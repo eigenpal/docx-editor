@@ -2,7 +2,11 @@
 // CT_Tc, ECMA-376 Part 1 §17.4.65).
 //
 // Paragraphs (`w:p`, §17.3.1.22) fill the rectangle row by row: paragraph `row` of the
-// fragment goes into every cell of that rectangle row. A table (`w:tbl`, CT_Tbl, §17.4.37)
+// fragment goes into every cell of that rectangle row. A paragraph with tab characters
+// (`w:tab`, §17.3.3.32) fills that row column by column instead, one part between tabs per
+// cell, as tab-separated plain text does (`fragment-paragraph-columns.ts`). The columns repeat
+// when the rectangle is wider than the widest paragraph; a cell past the end of a shorter
+// paragraph is left empty. A final empty paragraph ends the last row and adds none. A table (`w:tbl`, CT_Tbl, §17.4.37)
 // fills it cell by cell: the cell at rectangle row `r`, column `c` takes the paragraphs of
 // source cell (`r` mod rows, `c` mod columns), so a smaller table repeats and a larger one is
 // cut off at the rectangle. The target cell keeps its own cell properties and the mark of its
@@ -18,6 +22,7 @@ import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { createNodeIdAllocator } from '../package/ooxml-edit.ts';
 import { withFreshIds } from '../package/hf-lifecycle-shell.ts';
+import { emptyColumnOf, paragraphColumns } from './fragment-paragraph-columns.ts';
 
 /** The blocks that the cell at a rectangle row and column takes. */
 export type FragmentCellSource = (row: number, column: number) => readonly OoxmlNode[];
@@ -25,6 +30,8 @@ export type FragmentCellSource = (row: number, column: number) => readonly Ooxml
 /** How a fragment fills a rectangle: row by row (paragraphs) or cell by cell (a table). */
 export interface FragmentCellFill {
   readonly shape: 'paragraphs' | 'table';
+  /** The widest row, in columns: parts between tabs, or source table cells. */
+  readonly columns: number;
   readonly source: FragmentCellSource;
 }
 
@@ -116,7 +123,23 @@ function isEmptyParagraph(node: OoxmlNode): boolean {
 export function fragmentCellFill(blocks: readonly OoxmlNode[]): FragmentCellFill | null {
   if (blocks.length === 0) return null;
   if (blocks.every((block) => block.kind === 'paragraph')) {
-    return { shape: 'paragraphs', source: (row) => [blocks[row % blocks.length]!] };
+    // A final empty paragraph is the paragraph break that ends the last row, as one final
+    // line break is in plain text: a copy that ends at the start of the next paragraph holds it.
+    const lines =
+      blocks.length > 1 && isEmptyParagraph(blocks[blocks.length - 1]!)
+        ? blocks.slice(0, -1)
+        : blocks;
+    // Split once: the same parts serve the size count and the copies.
+    const rows = lines.map(paragraphColumns);
+    const width = rows.reduce((widest, columns) => Math.max(widest, columns.length), 1);
+    return {
+      shape: 'paragraphs',
+      columns: width,
+      source: (row, column) => {
+        const index = row % rows.length;
+        return [rows[index]![column % width] ?? emptyColumnOf(lines[index]!)];
+      },
+    };
   }
   // A body cannot end with a table, so a copied table carries an empty paragraph after it.
   const content = blocks.filter((block, index) => index === 0 || !isEmptyParagraph(block));
@@ -125,6 +148,7 @@ export function fragmentCellFill(blocks: readonly OoxmlNode[]): FragmentCellFill
   if (!grid) return null;
   return {
     shape: 'table',
+    columns: grid.reduce((widest, cells) => Math.max(widest, cells.length), 1),
     source: (row, column) => {
       const cells = grid[row % grid.length]!;
       return cells[column % cells.length]!;
