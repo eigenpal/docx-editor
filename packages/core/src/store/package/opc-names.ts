@@ -51,15 +51,21 @@ const ENCODED_SEP_RE = /%(2f|5c)/i; // %2f "/", %5c "\"
 const ENCODED_DOT_RE = /%2e/i; // %2e "."
 const DRIVE_RE = /^[a-zA-Z]:/;
 
+/**
+ * A percent-encoding: `%` and two hexadecimal digits (RFC 3986, 2.1). A decoded name that still
+ * holds one was encoded twice, such as `%252E`.
+ */
+const PERCENT_ENCODING_RE = /%[0-9a-f]{2}/i;
+
 /** Shared pre-decode rejections applied to any archive/part/relationship name. */
-function preScreen(raw: string): NameRejection | null {
+function preScreen(raw: string, allowEncodedDot = false): NameRejection | null {
   if (raw.length === 0) return 'empty';
   if (CONTROL_RE.test(raw)) return 'control-char';
   if (raw.includes('\\')) return 'backslash';
   if (DRIVE_RE.test(raw)) return 'drive-or-unc';
   if (raw.startsWith('//')) return 'drive-or-unc'; // UNC form
   if (ENCODED_SEP_RE.test(raw)) return 'encoded-separator';
-  if (ENCODED_DOT_RE.test(raw)) return 'encoded-dot';
+  if (!allowEncodedDot && ENCODED_DOT_RE.test(raw)) return 'encoded-dot';
   return null;
 }
 
@@ -74,6 +80,10 @@ function decode(raw: string): { ok: true; value: string } | { ok: false; reason:
   // A decoded value must not smuggle a control char or backslash back in.
   if (CONTROL_RE.test(decoded)) return { ok: false, reason: 'control-char' };
   if (decoded.includes('\\')) return { ok: false, reason: 'backslash' };
+  // A percent-encoding that survives one decode was encoded twice, such as `%252E`. Decoding is
+  // done once, so the name would not be stable: a second decode of the same canonical name gives
+  // another part name, and two archive entries could then claim one part.
+  if (PERCENT_ENCODING_RE.test(decoded)) return { ok: false, reason: 'bad-encoding' };
   return { ok: true, value: decoded };
 }
 
@@ -108,6 +118,18 @@ export function normalizePartName(raw: string): NameResult {
     if (bad) return { ok: false, reason: bad };
   }
   return { ok: true, partName: '/' + segments.join('/') };
+}
+
+/**
+ * Normalize a ZIP item name into a canonical part name. Some writers store `\` as the path
+ * separator; ZIP item names follow the ZIP Appnote, whose separator is `/` (ECMA-376 Part 2,
+ * 7.3.3 and 7.3.5). Each `\` becomes `/` first, and then {@link normalizePartName} applies every
+ * check, so `..\x` is still a dot segment and `C:\x` still a drive form. A name that starts
+ * with `\` is a root or UNC path and is refused.
+ */
+export function normalizeZipItemName(raw: string): NameResult {
+  if (raw.startsWith('\\')) return { ok: false, reason: 'drive-or-unc' };
+  return normalizePartName(raw.includes('\\') ? raw.replaceAll('\\', '/') : raw);
 }
 
 const MAIN_DOCUMENT_PART_RESULT = normalizePartName('word/document.xml');
@@ -166,18 +188,31 @@ export function detectDuplicateNames(rawNames: readonly string[]): {
  * segments resolve on a stack; popping above root is `traversal-escape`.
  */
 export function resolveInternalTarget(ownerPartName: string, rawTarget: string): NameResult {
-  const pre = preScreen(rawTarget);
+  // A target is an IRI reference (ECMA-376 Part 2, 6.4.1), so `%2E` is a percent-encoded `.`
+  // and decodes. Part names hold no percent-encoded `/` or `\` (6.2.2.2): those stay refused.
+  const pre = preScreen(rawTarget, true);
   if (pre) return { ok: false, reason: pre };
-  const dec = decode(rawTarget);
-  if (!dec.ok) return dec;
-  const target = dec.value;
+  const absolute = rawTarget.startsWith('/');
 
   // Base = owner's folder segments (drop the owner's own filename).
   const ownerSegs = ownerPartName.replace(/^\//, '').split('/');
   ownerSegs.pop();
-  const stack: string[] = target.startsWith('/') ? [] : [...ownerSegs];
+  const stack: string[] = absolute ? [] : [...ownerSegs];
 
-  for (const seg of (target.startsWith('/') ? target.slice(1) : target).split('/')) {
+  // Split on the literal separators, then decode each segment once. Every check below runs
+  // on the decoded segment.
+  const rawSegs = (absolute ? rawTarget.slice(1) : rawTarget).split('/');
+  for (let i = 0; i < rawSegs.length; i++) {
+    const rawSeg = rawSegs[i]!;
+    const dec = decode(rawSeg);
+    if (!dec.ok) return dec;
+    const seg = dec.value;
+    if (seg !== rawSeg) {
+      // An encoded `.` or `..` segment is never a dot segment: it is refused, not resolved.
+      if (seg === '.' || seg === '..') return { ok: false, reason: 'encoded-dot' };
+      // A decoded drive, such as `C%3A`, is not a relative segment.
+      if (i === 0 && DRIVE_RE.test(seg)) return { ok: false, reason: 'drive-or-unc' };
+    }
     if (seg === '' || seg === '.') continue; // collapse empty and current-dir
     if (seg === '..') {
       if (stack.length === 0) return { ok: false, reason: 'traversal-escape' };

@@ -32,6 +32,7 @@ import {
   type ZipRejection,
   DEFAULT_ZIP_LIMITS,
 } from './zip.ts';
+import { compoundFileKind } from './compound-file.ts';
 import {
   readXml,
   XML_HARD_MAX_BYTES,
@@ -257,7 +258,10 @@ export type OoxmlPackageRejection =
   | 'duplicate-relationship-id'
   | 'too-many-relationships'
   | 'too-many-xml-parts'
-  | 'not-wordprocessingml';
+  | 'not-wordprocessingml'
+  // A compound file, not a ZIP package: a legacy binary document, or an encrypted package.
+  | 'legacy-binary-format'
+  | 'password-protected';
 
 /** A loaded package, or a typed refusal. Never throws. */
 export type OoxmlPackageResult =
@@ -555,6 +559,14 @@ export function* readOoxmlPackageSteps(
   packageReadCount += 1;
   const budgets = resolvePackageLimits(limits);
   if (!budgets) return { ok: false, reason: 'invalid-limits' };
+  // A compound file is not a ZIP package. Name it before the unzip reports it as damaged.
+  const compound = compoundFileKind(bytes);
+  if (compound !== null) {
+    return {
+      ok: false,
+      reason: compound === 'encrypted-package' ? 'password-protected' : 'legacy-binary-format',
+    };
+  }
   const zip = readZip(bytes, budgets.zip);
   yield;
   if (!zip.ok)

@@ -3933,7 +3933,7 @@ export interface OoxmlPackageLimits {
 }
 
 // @public
-export type OoxmlPackageRejection = ZipRejection | OoxmlReadRejection | 'no-content-types' | 'bad-content-types' | 'no-main-document' | 'bad-relationship-target' | 'duplicate-relationship-id' | 'too-many-relationships' | 'too-many-xml-parts' | 'not-wordprocessingml';
+export type OoxmlPackageRejection = ZipRejection | OoxmlReadRejection | 'no-content-types' | 'bad-content-types' | 'no-main-document' | 'bad-relationship-target' | 'duplicate-relationship-id' | 'too-many-relationships' | 'too-many-xml-parts' | 'not-wordprocessingml' | 'legacy-binary-format' | 'password-protected';
 
 // @public
 export type OoxmlPackageResult = {

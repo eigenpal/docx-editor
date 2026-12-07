@@ -17,6 +17,8 @@ import { unloadableSourceReason } from './docx-editor-support.ts';
 const REASONS: Readonly<Record<DocumentOpenDiagnosticCode, DocumentOpenFailureReason>> = {
   'open.zip-corrupt': 'damaged',
   'open.zip-invalid-entry-name': 'damaged',
+  'open.legacy-binary-format': 'legacy-format',
+  'open.password-protected': 'password-protected',
   'open.xml-malformed': 'damaged',
   'open.content-types-invalid': 'damaged',
   'open.relationships-invalid': 'damaged',

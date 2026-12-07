@@ -779,7 +779,9 @@
       "notDocx": "Bu dosya bir .docx belgesi değil. Bir .docx dosyası seçin veya bu dosyayı bir masaüstü kelime işlemcide .docx olarak kaydedip tekrar deneyin.",
       "tooLarge": "Bu dosya burada açılamayacak kadar büyük veya karmaşık. Daha küçük bir kopya deneyin; örneğin daha az sayfa veya görsel içeren bir kopya.",
       "blocked": "Bu dosya, düzenleyicinin güvenlik nedeniyle açmadığı içerik barındırıyor. Bir masaüstü kelime işlemcide yeniden .docx olarak kaydedin ve tekrar deneyin.",
-      "unknown": "Bu dosya açılırken bir sorun oluştu. Tekrar deneyin. Sorun devam ederse dosyanın başka bir kopyasını deneyin."
+      "unknown": "Bu dosya açılırken bir sorun oluştu. Tekrar deneyin. Sorun devam ederse dosyanın başka bir kopyasını deneyin.",
+      "legacyFormat": "Bu dosya, düzenleyicinin desteklemediği eski .doc biçimini kullanıyor. Açmadan önce dosyayı .docx biçimine dönüştürün.",
+      "passwordProtected": "Bu belge parolayla korunuyor. Açmadan önce parolayı kaldırın ve belgeyi yeniden kaydedin."
     },
     "code": "Hata kodu: {code}"
   },

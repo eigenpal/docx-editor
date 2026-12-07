@@ -795,7 +795,9 @@
       "notDocx": "Ce fichier n’est pas un document .docx. Choisissez un fichier .docx, ou enregistrez ce fichier au format .docx dans un traitement de texte de bureau, puis réessayez.",
       "tooLarge": "Ce fichier est trop volumineux ou trop complexe pour être ouvert ici. Essayez une copie plus légère, par exemple avec moins de pages ou d’images.",
       "blocked": "Ce fichier contient du contenu que l’éditeur n’ouvre pas, pour des raisons de sécurité. Enregistrez-le de nouveau au format .docx dans un traitement de texte de bureau, puis réessayez.",
-      "unknown": "Une erreur s’est produite à l’ouverture de ce fichier. Réessayez. Si le problème persiste, essayez une autre copie du fichier."
+      "unknown": "Une erreur s’est produite à l’ouverture de ce fichier. Réessayez. Si le problème persiste, essayez une autre copie du fichier.",
+      "legacyFormat": "Ce fichier utilise l’ancien format .doc, que l’éditeur ne prend pas en charge. Convertissez le fichier en .docx avant de l’ouvrir.",
+      "passwordProtected": "Ce document est protégé par un mot de passe. Supprimez le mot de passe et enregistrez-le de nouveau avant de l’ouvrir."
     },
     "code": "Code d’erreur : {code}"
   },

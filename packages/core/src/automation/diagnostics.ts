@@ -62,6 +62,9 @@ const OPEN_CODES: Readonly<
   'too-many-xml-parts': 'open.part-limit',
   // The main part is not a WordprocessingML document, such as a renamed workbook.
   'not-wordprocessingml': 'open.missing-main-document',
+  // A compound file: a legacy binary document, or a password-protected package.
+  'legacy-binary-format': 'open.legacy-binary-format',
+  'password-protected': 'open.password-protected',
 };
 
 /**

@@ -90,12 +90,16 @@ In a composed editor, pass the same function as `actions` to `DocxEditor.OpenFai
 
 `openFailure` stays set until another document starts to open. Each refusal is a new object, so a repeated refusal of the same file shows the dialog again.
 
+The editor opens a zero-byte document as a blank one-page document. `replaceDocument` and server hosts still refuse zero bytes. Relationship targets with percent-encoded characters, such as `%2E`, decode before the safety checks run. Archive entry names that use `\` as the separator read as `/`.
+
 The `reason` groups codes by what a person can do:
 
 | `reason` | Codes | Suggested action |
 | --- | --- | --- |
 | `damaged` | `open.zip-corrupt`, `open.zip-invalid-entry-name`, `open.xml-malformed`, `open.content-types-invalid`, `open.relationships-invalid` | Save the file again as `.docx` in a desktop editor. |
 | `not-docx` | `open.unsupported-source`, `open.missing-main-document` | Choose a `.docx` file. |
+| `legacy-format` | `open.legacy-binary-format` | Convert the legacy `.doc` file to `.docx`. |
+| `password-protected` | `open.password-protected` | Remove the password, and save the file again. |
 | `too-large` | `open.zip-entry-limit`, `open.zip-size-limit`, `open.zip-ratio-limit`, `open.xml-part-size-limit`, `open.xml-depth-limit`, `open.xml-element-limit`, `open.relationship-limit`, `open.part-limit` | Try a smaller copy. |
 | `blocked` | `open.xml-dtd-forbidden` | Save the file again as `.docx`. The editor refuses this content for security. |
 | `unknown` | `open.invalid-limits`, `open.failed` | Try again, or try another copy. |

@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The package reader refused ZIP item names with a `\\` separator, relationship targets with percent-encoded characters such as `%2E`, and zero bytes. A compound file, such as a legacy `.doc` or a password-protected `.docx`, was refused as a damaged ZIP archive.",
+  "after": "ZIP item names read `\\` as `/`, and relationship targets decode before the safety checks run. Zero bytes open as the blank document. A compound file reports `open.legacy-binary-format` or `open.password-protected`.",
+  "reason": "Only package open changes. Parts keep canonical names, so shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/package-open-names-editors.test.ts",
+    "packages/core/src/store/__tests__/package-open-names.test.ts",
+    "packages/core/src/editor/__tests__/document-open-failure.test.ts"
+  ],
+  "changeset": "package-open-names-compound-files",
+  "migration": null
+}

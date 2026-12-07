@@ -776,7 +776,9 @@
       "notDocx": "Diese Datei ist kein .docx-Dokument. Wählen Sie eine .docx-Datei aus, oder speichern Sie diese Datei in einer Desktop-Textverarbeitung als .docx und versuchen Sie es dann erneut.",
       "tooLarge": "Diese Datei ist zu groß oder zu komplex, um sie hier zu öffnen. Versuchen Sie es mit einer kleineren Kopie, zum Beispiel mit weniger Seiten oder Bildern.",
       "blocked": "Diese Datei enthält Inhalte, die der Editor aus Sicherheitsgründen nicht öffnet. Speichern Sie sie in einer Desktop-Textverarbeitung erneut als .docx und versuchen Sie es dann erneut.",
-      "unknown": "Beim Öffnen dieser Datei ist ein Fehler aufgetreten. Versuchen Sie es erneut. Wenn das Problem weiterhin besteht, versuchen Sie es mit einer anderen Kopie der Datei."
+      "unknown": "Beim Öffnen dieser Datei ist ein Fehler aufgetreten. Versuchen Sie es erneut. Wenn das Problem weiterhin besteht, versuchen Sie es mit einer anderen Kopie der Datei.",
+      "legacyFormat": "Diese Datei verwendet das alte .doc-Format, das der Editor nicht unterstützt. Konvertieren Sie die Datei in .docx, bevor Sie sie öffnen.",
+      "passwordProtected": "Dieses Dokument ist kennwortgeschützt. Entfernen Sie das Kennwort, und speichern Sie das Dokument erneut, bevor Sie es öffnen."
     },
     "code": "Fehlercode: {code}"
   },

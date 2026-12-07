@@ -158,7 +158,9 @@ Limits marked **configurable** accept a higher value for a trusted file through 
 | --- | --- | --- |
 | <a id="open-unsupported-source" />`open.unsupported-source` | The input is not DOCX bytes. | Pass a `Uint8Array` or `ArrayBuffer` of a `.docx` file, or `'blank'`. |
 | <a id="open-zip-corrupt" />`open.zip-corrupt` | Not a valid ZIP archive, or an entry is damaged. | Ask for a fresh copy. |
-| <a id="open-zip-invalid-entry-name" />`open.zip-invalid-entry-name` | An entry path is unsafe, such as `..` or a leading `/`. | Refused for safety. |
+| <a id="open-zip-invalid-entry-name" />`open.zip-invalid-entry-name` | An entry path is unsafe, such as `..` or a drive letter. A `\` separator reads as `/` first. | Refused for safety. |
+| <a id="open-legacy-binary-format" />`open.legacy-binary-format` | The file is a compound file, such as a legacy binary `.doc`, not a `.docx` package. | Convert the file to `.docx`. |
+| <a id="open-password-protected" />`open.password-protected` | The file is a password-protected `.docx`, stored as an encrypted compound file. | Remove the password and save the file again. |
 | <a id="open-zip-entry-limit" />`open.zip-entry-limit` | Too many archive entries. | Configurable: `limits.zip.maxEntries`. |
 | <a id="open-zip-size-limit" />`open.zip-size-limit` | The archive expands past the total size limit. | Configurable: `limits.zip.maxTotalBytes`. |
 | <a id="open-zip-ratio-limit" />`open.zip-ratio-limit` | The expansion ratio looks like a decompression bomb. | Configurable: `limits.zip.maxRatio`. |

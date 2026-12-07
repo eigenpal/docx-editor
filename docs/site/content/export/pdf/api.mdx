@@ -128,7 +128,7 @@ Handle unknown codes by severity, because the set can grow. A chart with a saved
 | `ExportResourceError` | `aborted`, `timedOut`, `nonConvergent`, `disposed`, `layoutInvariant`, `layoutFailed` | Optional `cause` |
 | `TypeError`, `RangeError` | None | Invalid arguments or internal size limits. |
 
-Each message states the cause in plain words and names the limit that the input exceeds. A compound file (CFB), such as an encrypted or password-protected document, is refused with `reason: 'inflate-error'` and `detail: 'compound-file'`. Use codes for program control and messages for logs.
+Each message states the cause in plain words and names the limit that the input exceeds. A compound file (CFB) is refused with `reason: 'password-protected'` for an encrypted document, and with `reason: 'legacy-binary-format'` for any other, such as a legacy `.doc`. Use codes for program control and messages for logs.
 
 A strict font refusal throws `ExportResourceError` with `code: 'layoutFailed'`. Use `onFontResolution` to keep its evidence. Failure codes use camelCase; diagnostic codes use kebab-case.
 

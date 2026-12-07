@@ -314,9 +314,10 @@ describe('refusal messages', () => {
       );
     const header = new Uint8Array(512);
     header.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
-    const encrypted = compare(plain, header);
-    expect(encrypted).toMatchObject({ ok: false, code: 'invalidRevised' });
-    if (!encrypted.ok) expect(encrypted.message).toContain('encrypted or password-protected');
+    const legacy = compare(plain, header);
+    expect(legacy).toMatchObject({ ok: false, code: 'invalidRevised' });
+    if (!legacy.ok)
+      expect(legacy.message).toContain('compound file (CFB) in a legacy binary format');
   });
 
   test('a size refusal names the limit', () => {

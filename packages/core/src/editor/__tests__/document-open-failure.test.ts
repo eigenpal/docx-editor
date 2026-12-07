@@ -57,6 +57,46 @@ describe('snapshot().openFailure', () => {
     expect(editor.snapshot().parseError).toBeNull();
   });
 
+  test('zero bytes open as a blank one-page document', () => {
+    for (const empty of [new Uint8Array(0), new ArrayBuffer(0)]) {
+      const editor = createDocxEditor({
+        container: document.createElement('div'),
+        document: empty,
+      });
+      expect(editor.snapshot().openFailure).toBeNull();
+      expect(editor.snapshot().parseError).toBeNull();
+      expect(editor.surface!.state().pageCount).toBe(1);
+    }
+    const loaded = createDocxEditor({ container: document.createElement('div') });
+    loaded.load(new Uint8Array(0));
+    expect(loaded.snapshot().openFailure).toBeNull();
+    expect(loaded.surface!.state().pageCount).toBe(1);
+  });
+
+  test('a compound file reads as the legacy format or as password-protected', () => {
+    const compound = (stream: string): Uint8Array => {
+      const bytes = new Uint8Array(512 * 3);
+      bytes.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+      const entry = 512 + 128;
+      for (let i = 0; i < stream.length; i++) bytes[entry + i * 2] = stream.charCodeAt(i);
+      bytes[entry + 0x40] = (stream.length + 1) * 2;
+      bytes[entry + 0x42] = 2;
+      return bytes;
+    };
+    const editor = createDocxEditor({ container: document.createElement('div') });
+    editor.on('error', () => {});
+    editor.load(compound('WordDocument'));
+    expect(editor.snapshot().openFailure).toEqual({
+      code: 'open.legacy-binary-format',
+      reason: 'legacy-format',
+    });
+    editor.load(compound('EncryptedPackage'));
+    expect(editor.snapshot().openFailure).toEqual({
+      code: 'open.password-protected',
+      reason: 'password-protected',
+    });
+  });
+
   test('a source that is not bytes reads as not a .docx document', () => {
     const editor = createDocxEditor({
       container: document.createElement('div'),
