@@ -263,7 +263,9 @@
     "refreshPageNumbers": "تحديث أرقام الصفحات",
     "remove": "إزالة جدول المحتويات",
     "tabLabel": "جدول المحتويات",
-    "tabRefresh": "تحديث"
+    "tabRefresh": "تحديث",
+    "emptyHint": "لا توجد إدخالات بعد. حدّث لإنشاء جدول المحتويات.",
+    "emptyHintReadOnly": "لا توجد إدخالات في جدول المحتويات بعد."
   },
   "formattingBar": {
     "label": "عناصر تحكم التنسيق",

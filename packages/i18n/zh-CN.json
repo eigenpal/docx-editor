@@ -858,7 +858,9 @@
     "refreshPageNumbers": "仅更新页码",
     "remove": "删除目录",
     "tabLabel": "目录",
-    "tabRefresh": "更新"
+    "tabRefresh": "更新",
+    "emptyHint": "尚无条目。更新以生成目录。",
+    "emptyHintReadOnly": "目录中尚无条目。"
   },
   "reviewers": {
     "label": "审阅者",

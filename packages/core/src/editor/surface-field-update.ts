@@ -11,6 +11,11 @@
 // A document can ask for an update on open: `w:updateFields` in the settings part
 // (`CT_OnOff`, §17.15.1.90), or `w:dirty` on a field (§17.16.18, §17.16.19). The editor never
 // updates on its own; it reports the request, and the user decides.
+//
+// A table of contents (TOC field, §17.16.5.68) counts too: converters write the field with no
+// result and mark it `w:dirty`, so the application builds it. A document update rebuilds every
+// body table of contents through the refresh command, then writes the other fields, so a
+// PAGEREF reads the pagination after the new rows. A TOC with `w:fldLock` keeps its rows.
 
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SemanticLayout } from '@docx-editor.dev/core/layout';
@@ -30,7 +35,9 @@ import { resolveNotesPart } from '../store/package/note-references.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { readOnOffChild } from '../store/package/ooxml-shared.ts';
-import { inBodyToc } from '../store/package/toc-detect.ts';
+import { detectBodyTocs, inBodyToc, type DetectedToc } from '../store/package/toc-detect.ts';
+import { resolveTocSources } from '../store/package/toc-sources.ts';
+import { TOC_NOT_REFRESHABLE } from './surface-toc-commands.ts';
 import type { CommitHistoryGroup } from './history-group-scope.ts';
 
 /** Which fields an update covers: the ones the selection touches, or every one. */
@@ -46,7 +53,10 @@ export interface FieldUpdateRefusal {
 export interface FieldUpdateState {
   /** The selection touches a REF, NOTEREF, or PAGEREF field. */
   readonly atSelection: boolean;
-  /** The document asks for a field update on open, and the user has not run one. */
+  /**
+   * The document asks for a field update on open (also through a dirty table of contents),
+   * and the user has not run one.
+   */
   readonly requested: boolean;
 }
 
@@ -93,6 +103,11 @@ export interface FieldUpdateDeps {
   readonly refuse: (reason: string) => void;
   readonly history: CommitHistoryGroup;
   readonly owner: () => object;
+  /** The table of contents refresh: whether it can run for a TOC, and a full refresh. */
+  readonly tocs?: {
+    readonly canRefresh: (tocId: string) => boolean;
+    readonly refresh: (tocId: string) => boolean;
+  };
 }
 
 const BODY: StoryScope = { kind: 'body' };
@@ -116,6 +131,12 @@ interface FieldsInRange {
   readonly unsupported: number;
 }
 const NO_FIELDS: FieldsInRange = { fields: new Map(), locked: 0, unsupported: 0 };
+
+/** Whether the begin field character (or simple field) of a TOC has `attribute` on. */
+function tocFieldFlag(part: OoxmlPart, toc: DetectedToc, attribute: 'dirty' | 'fldLock'): boolean {
+  const begin = findNode(part, toc.beginNodeId);
+  return !!begin && fieldOnOffAttribute(begin, attribute) === true;
+}
 
 /** The REF-family fields of the paragraphs a selection covers. */
 function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
@@ -226,8 +247,17 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
   function requestedOnOpen(): boolean {
     if (requested !== undefined) return requested;
     const settings = session.settingsRoot();
+    // Only a table of contents an update can rebuild asks: a locked one, or one whose entry
+    // sources the editor cannot read, would leave a request that every update refuses.
+    const part = session.part();
+    const tocs = detectBodyTocs(part).filter(
+      (toc) =>
+        !tocFieldFlag(part, toc, 'fldLock') &&
+        resolveTocSources(part, session.documentOutline(), toc.instruction) !== null
+    );
     if (settings && readOnOffChild(settings, 'updateFields'))
-      return (requested = documentFieldsOf().supported);
+      return (requested = documentFieldsOf().supported || tocs.length > 0);
+    if (tocs.some((toc) => tocFieldFlag(part, toc, 'dirty'))) return (requested = true);
     const pkg = session.currentPackage();
     const stories: [OoxmlPart, readonly string[]][] = [[session.part(), session.paragraphIds()]];
     for (const kind of ['footnote', 'endnote'] as const) {
@@ -262,10 +292,39 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
       }
     } else {
       const fields = documentFieldsOf();
-      if (!fields.any) return { code: 'notFound', reason: NO_FIELD_IN_DOCUMENT };
+      const tocs = documentTocs();
+      if (!fields.any && tocs.all === 0) return { code: 'notFound', reason: NO_FIELD_IN_DOCUMENT };
+      // A table of contents to rebuild is enough: fields that cannot be written keep theirs.
+      if (tocs.refreshable.length > 0) return null;
+      if (!fields.supported && !fields.any)
+        return tocs.locked > 0
+          ? { code: 'locked', reason: FIELD_LOCKED }
+          : { code: 'unsupported', reason: TOC_NOT_REFRESHABLE };
       if (!fields.supported) return { code: 'unsupported', reason: FIELD_NOT_COMPUTABLE };
     }
     return plannedRefusal(scope);
+  }
+
+  /** The body tables of contents a document update rebuilds, memoized per revision and mode. */
+  let tocCache: {
+    key: string;
+    tocs: { all: number; locked: number; refreshable: readonly string[] };
+  } | null = null;
+  function documentTocs(): { all: number; locked: number; refreshable: readonly string[] } {
+    // The outline the sources read is keyed on the body revision too (the styles are fixed).
+    const key = `${session.revision()}\u0000${deps.editingMode()}\u0000${session.editable}`;
+    if (tocCache?.key === key) return tocCache.tocs;
+    const part = session.part();
+    const tocs = detectBodyTocs(part);
+    const unlocked = tocs.filter((toc) => !tocFieldFlag(part, toc, 'fldLock'));
+    const refreshable = deps.tocs
+      ? unlocked.filter((toc) => deps.tocs!.canRefresh(toc.id)).map((toc) => toc.id)
+      : [];
+    tocCache = {
+      key,
+      tocs: { all: tocs.length, locked: tocs.length - unlocked.length, refreshable },
+    };
+    return tocCache.tocs;
   }
 
   /** The plan's own refusal, memoized per revision, scope, and selection. Reads no layout. */
@@ -311,6 +370,29 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
       return false;
     }
     deps.completeOpen(); // PAGEREF results read the whole pagination.
+    const tocIds = scope === 'document' && deps.tocs ? documentTocs().refreshable : [];
+    if (tocIds.length === 0) return writeFieldResults(scope, false);
+    // One undo step: each table of contents refresh joins this group, and so do the fields. A
+    // refresh that a write guard refuses is skipped, as a field the update cannot compute is,
+    // so the update never reports a failure after it has written.
+    const run = (): boolean => {
+      let refreshed = 0;
+      for (const tocId of tocIds) if (deps.tocs!.refresh(tocId)) refreshed += 1;
+      // Every refresh refused and no field to write: the refusal of the refresh stands.
+      if (refreshed === 0 && !documentFieldsOf().supported) return false;
+      const fields = writeFieldResults(scope, refreshed > 0);
+      return refreshed > 0 || fields;
+    };
+    const done = deps.history.value ? run() : deps.history.around(deps.owner(), run, (ok) => ok);
+    if (done) handled = true;
+    return done;
+  }
+
+  /**
+   * Write the planned field results. After a table of contents refresh, a plan with nothing
+   * to write is no refusal: the update already did its work.
+   */
+  function writeFieldResults(scope: FieldUpdateScope, tocsRefreshed: boolean): boolean {
     const selection = selectionFor(scope);
     const plan = planFieldUpdates(
       session.part(),
@@ -326,7 +408,7 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
       groups.push({ scope: { kind: 'notesPart', noteKind: note.noteKind }, ops: [note.op] });
     if (groups.length === 0) {
       // Nothing to write: every field is fresh, or none can be written. Say which.
-      const nothing = planRefusal(selection);
+      const nothing = tocsRefreshed ? null : planRefusal(selection);
       if (nothing) {
         deps.refuse(nothing.reason);
         return false;

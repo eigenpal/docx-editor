@@ -858,7 +858,9 @@
     "refreshPageNumbers": "Nur Seitenzahlen aktualisieren",
     "remove": "Inhaltsverzeichnis entfernen",
     "tabLabel": "Inhaltsverzeichnis",
-    "tabRefresh": "Aktualisieren"
+    "tabRefresh": "Aktualisieren",
+    "emptyHint": "Noch keine Einträge. Aktualisieren Sie, um das Inhaltsverzeichnis zu erstellen.",
+    "emptyHintReadOnly": "Das Inhaltsverzeichnis hat noch keine Einträge."
   },
   "reviewers": {
     "label": "Prüfer",

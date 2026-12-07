@@ -858,7 +858,9 @@
     "refreshPageNumbers": "Atualizar apenas números de página",
     "remove": "Remover sumário",
     "tabLabel": "Sumário",
-    "tabRefresh": "Atualizar"
+    "tabRefresh": "Atualizar",
+    "emptyHint": "Ainda não há entradas. Atualize para criar o sumário.",
+    "emptyHintReadOnly": "O sumário ainda não tem entradas."
   },
   "reviewers": {
     "label": "Revisores",

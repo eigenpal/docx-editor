@@ -1072,7 +1072,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert one table of contents, and refresh complex or simple TOC fields from the Insert menu or a right-click. Generated entries stay read-only links. Unsupported source switches prevent refresh, and suggesting mode prevents refresh and removal.',
+      'Insert one table of contents, and refresh TOC fields from the Insert menu, a right-click, or Update all fields. Generated entries stay read-only links. Unsupported source switches prevent refresh, and suggesting mode prevents refresh and removal.',
   },
   {
     id: 'fields.cross-references',

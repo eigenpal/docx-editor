@@ -858,7 +858,9 @@
     "refreshPageNumbers": "Yalnızca sayfa numaralarını güncelle",
     "remove": "İçindekiler tablosunu kaldır",
     "tabLabel": "İçindekiler",
-    "tabRefresh": "Güncelle"
+    "tabRefresh": "Güncelle",
+    "emptyHint": "Henüz girdi yok. İçindekiler tablosunu oluşturmak için güncelleyin.",
+    "emptyHintReadOnly": "İçindekiler tablosunda henüz girdi yok."
   },
   "reviewers": {
     "label": "Gözden geçirenler",

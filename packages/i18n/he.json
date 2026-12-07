@@ -859,7 +859,9 @@
     "refreshPageNumbers": "עדכון מספרי עמודים בלבד",
     "remove": "הסרת תוכן העניינים",
     "tabLabel": "תוכן העניינים",
-    "tabRefresh": "עדכון"
+    "tabRefresh": "עדכון",
+    "emptyHint": "אין עדיין ערכים. עדכנו כדי לבנות את תוכן העניינים.",
+    "emptyHintReadOnly": "אין עדיין ערכים בתוכן העניינים."
   },
   "reviewers": {
     "label": "סוקרים",

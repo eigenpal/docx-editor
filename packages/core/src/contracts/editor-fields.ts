@@ -42,11 +42,13 @@ export interface EditorFieldCommands {
   /**
    * Update the cached results of REF, NOTEREF, and PAGEREF fields from the values the engine
    * computes, as one undo step. `scope` `'selection'` (the default) updates the fields the
-   * selection touches; `'document'` updates every one in the body and the notes. The field
-   * instruction is never executed. A REF with a number switch updates only to a value that
-   * reproduced its saved result on open. Refuses with `notFound` when there is no field, with
-   * `unsupported` while suggesting or when the engine cannot compute the field, and with
-   * `locked` for protected content. See `EditorSnapshot.fieldUpdate`.
+   * selection touches; `'document'` updates every one in the body and the notes, and also
+   * rebuilds every table of contents in the body, as `refreshToc` with the `entire` mode does.
+   * A table of contents with `w:fldLock` keeps its rows. The field instruction is never
+   * executed. A REF with a number switch updates only to a value that reproduced its saved
+   * result on open. Refuses with `notFound` when there is no field, with `unsupported` while
+   * suggesting or when the engine cannot compute the field, and with `locked` for protected
+   * content. See `EditorSnapshot.fieldUpdate`.
    */
   updateFields: { scope?: 'selection' | 'document' };
 }

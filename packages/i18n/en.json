@@ -263,7 +263,9 @@
     "refreshPageNumbers": "Refresh page numbers",
     "remove": "Remove table of contents",
     "tabLabel": "Table of contents",
-    "tabRefresh": "Refresh"
+    "tabRefresh": "Refresh",
+    "emptyHint": "No entries yet. Refresh to build the table of contents.",
+    "emptyHintReadOnly": "No table of contents entries yet."
   },
   "formattingBar": {
     "label": "Formatting controls",

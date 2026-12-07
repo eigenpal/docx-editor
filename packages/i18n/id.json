@@ -858,7 +858,9 @@
     "refreshPageNumbers": "Perbarui nomor halaman saja",
     "remove": "Hapus daftar isi",
     "tabLabel": "Daftar isi",
-    "tabRefresh": "Perbarui"
+    "tabRefresh": "Perbarui",
+    "emptyHint": "Belum ada entri. Perbarui untuk membuat daftar isi.",
+    "emptyHintReadOnly": "Daftar isi belum memiliki entri."
   },
   "reviewers": {
     "label": "Peninjau",

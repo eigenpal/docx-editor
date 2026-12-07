@@ -263,7 +263,9 @@
     "refreshPageNumbers": "Aggiorna numeri di pagina",
     "remove": "Rimuovi sommario",
     "tabLabel": "Sommario",
-    "tabRefresh": "Aggiorna"
+    "tabRefresh": "Aggiorna",
+    "emptyHint": "Nessuna voce. Aggiorna per creare il sommario.",
+    "emptyHintReadOnly": "Il sommario non ha ancora voci."
   },
   "formattingBar": {
     "label": "Controlli di formattazione",

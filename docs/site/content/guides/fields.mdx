@@ -152,12 +152,12 @@ Insertion writes the instruction as text and never evaluates it. For field types
 A saved `REF`, `NOTEREF`, or `PAGEREF` result can be out of date. The editor does not change it until you update the field. To update fields, do one of these steps:
 
 - Right-click a field and select **Update field**, or press F9. This updates the fields that the selection touches.
-- Right-click a field and select **Update all fields**. This updates the fields in the body, footnotes, and endnotes.
+- Right-click a field and select **Update all fields**. This updates the fields in the body, footnotes, and endnotes, and rebuilds each table of contents in the body.
 - Run the command from code:
 
 ```ts
 editor.exec({ type: 'updateFields' }); // the fields at the selection
-editor.exec({ type: 'updateFields', scope: 'document' }); // every supported field
+editor.exec({ type: 'updateFields', scope: 'document' }); // every supported field and TOC
 ```
 
 Each update is one undo step. The command writes these values:
@@ -166,11 +166,11 @@ Each update is one undo step. The command writes these values:
 - `PAGEREF` in the body: the page number of the bookmark in the current layout.
 - `REF` with `\n`, `\r`, or `\w`: the computed number only when it matched the saved result at open. Otherwise the editor refuses the update and keeps the saved result.
 
-A field with `w:fldLock`, a field in protected content, a field in a header, footer, or text box, a `REF` whose bookmark ends in a later paragraph, and the rows of a table of contents keep their saved results. To update a table of contents, see [Refresh a table of contents](#refresh-a-table-of-contents). A document update skips the fields that it cannot compute and updates the others. The command is refused in suggesting mode. Check `editor.can({ type: 'updateFields' })` for the reason.
+A field with `w:fldLock`, a field in protected content, a field in a header, footer, or text box, a `REF` whose bookmark ends in a later paragraph, and a field in the rows of a table of contents keep their saved results. A document update rebuilds each table of contents in the body first, as a full [table of contents refresh](#refresh-a-table-of-contents) does, then updates the other fields. A table of contents with `w:fldLock` keeps its rows. A document update skips the fields that it cannot compute and updates the others. The command is refused in suggesting mode. Check `editor.can({ type: 'updateFields' })` for the reason.
 
 ### Documents that ask for an update
 
-A document can ask for a field update when it opens, with `w:updateFields` in its settings or `w:dirty` on a field. The editor never updates fields when it opens a document. Instead, `snapshot().fieldUpdate.requested` is `true`, and the packaged editor shows a bar with **Update fields** and **Dismiss**. Set `fieldUpdateNotice={false}` to remove the bar, or compose `DocxEditor.FieldUpdateNotice` yourself. An update does not remove `w:updateFields` or `w:dirty` from the saved file, because the file can hold other fields that need an update. The bar shows again when you reopen the file.
+A document can ask for a field update when it opens, with `w:updateFields` in its settings or `w:dirty` on a field. This includes a `TOC` field marked `w:dirty`, which tools that convert other formats to DOCX often write with no entries. The editor never updates fields when it opens a document. Instead, `snapshot().fieldUpdate.requested` is `true`, and the packaged editor shows a bar with **Update fields** and **Dismiss**. Set `fieldUpdateNotice={false}` to remove the bar, or compose `DocxEditor.FieldUpdateNotice` yourself. An update does not remove `w:updateFields` or `w:dirty` from the saved file, because the file can hold other fields that need an update. The bar shows again when you reopen the file.
 
 ## Refresh results on save
 
@@ -236,6 +236,8 @@ editor.exec({ type: 'refreshToc', mode: 'pageNumbers' });
 ```
 
 The context menu on a TOC offers the same two rows. A right-click anywhere on the TOC opens them: on an entry, its dot leader, the closing line, or a heading inside the TOC content control. **Insert** > **Refresh table of contents** runs a full refresh of the TOC at the caret, or of the only TOC in the document. While the caret is in a TOC, a label tab above its top-left corner shows the name of the region and a **Refresh** button. The button runs `refreshToc` with the `entire` mode, so it is disabled with the same reason `can()` gives, for example in a protected document or in suggesting mode. After a full refresh from the menu, from the tab, or with the caret in the TOC, the caret is in the first entry, and one undo puts it back. A page-number refresh keeps the caret where it is. In viewing mode, the tab shows the name without the button.
+
+A TOC field with no entries, as tools that convert other formats to DOCX often write it, shows a box on one line. The box holds a hint to refresh the table. The hint is editor chrome: it is not saved, copied, printed, or exported, and it does not change pagination. The caret does not enter the box, so the label tab shows while the pointer is over the table. It also shows while the caret is in the heading of the TOC content control.
 
 The editor detects a TOC field in either form:
 
