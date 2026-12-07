@@ -81,6 +81,18 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'the first page number must be a whole number from 0 to 9999': 'disabledReason.pageNumberStart',
   'the page number format is not supported': 'disabledReason.pageNumberFormat',
   'this section holds no paragraph to address it by': 'disabledReason.sectionUnaddressable',
+  // Keyed on the refusals in the engine's `surface-list-restart.ts`; the sentences must stay
+  // the same.
+  'the paragraph is not a numbered list item': 'disabledReason.listNotNumbered',
+  'select one list item to change its numbering': 'disabledReason.listOneItem',
+  'a later item of the list is locked': 'disabledReason.listItemLocked',
+  'the list already starts at that value here': 'disabledReason.listRestartNoOp',
+  'the numbering of a heading style cannot restart at one paragraph':
+    'disabledReason.listRestartHeading',
+  'the start value must be a whole number from 0 to 9999': 'disabledReason.listRestartValue',
+  'no earlier numbered list to continue': 'disabledReason.listContinueNone',
+  'only the first item of a list can continue an earlier list':
+    'disabledReason.listContinueFirstItem',
   // Sentences earlier releases gave; hosts that override their keys keep working.
   // Earlier releases refused paragraph formatting inside a data-bound control with this one.
   'this content is bound to data and cannot change': 'disabledReason.boundParagraphFormat',

@@ -39,7 +39,7 @@ const NUMBERING_CONTENT_TYPE =
 const RELS_CONTENT_TYPE = 'application/vnd.openxmlformats-package.relationships+xml';
 const CONTENT_TYPES_NS = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const CONTENT_TYPES_PART = '/[Content_Types].xml';
-const NUMBERING_PART = '/word/numbering.xml';
+export const NUMBERING_PART = '/word/numbering.xml';
 
 /** The two list kinds a toolbar offers. */
 export type ListKind = 'bullet' | 'ordered';
@@ -63,7 +63,7 @@ const BULLETS = [
 const NUMBER_FORMATS = ['decimal', 'lowerLetter', 'lowerRoman'] as const;
 
 /** Nine levels, the count `w:ilvl` allows (ECMA-376 17.9.24). */
-const LEVEL_COUNT = 9;
+export const LEVEL_COUNT = 9;
 
 /** `ST_SignedTwipsMeasure` bound the layout index also clamps level indents to (22"). */
 const MAX_LEVEL_INDENT_TWIPS = 31_680;
@@ -278,7 +278,7 @@ function emptyNumberingPart(): OoxmlPart | null {
   return read.ok ? read.part : null;
 }
 
-const childrenNamed = (node: OoxmlElement, localName: string): OoxmlElement[] => {
+export const childrenNamed = (node: OoxmlElement, localName: string): OoxmlElement[] => {
   const found: OoxmlElement[] = [];
   for (const child of node.children) {
     if (child.kind === 'textValue' || child.localName !== localName) continue;
@@ -292,7 +292,7 @@ const childrenNamed = (node: OoxmlElement, localName: string): OoxmlElement[] =>
   return found;
 };
 
-const attribute = (node: OoxmlElement, localName: string): string | undefined =>
+export const attribute = (node: OoxmlElement, localName: string): string | undefined =>
   node.attributes.find((entry) => entry.localName === localName)?.value;
 
 /** What one grafted element must look like, verified AFTER the authored XML is parsed. */
@@ -311,7 +311,7 @@ interface AuthoredShape {
  * interpolation grafts NOTHING instead of grafting a surprise. Returns the elements in
  * shape order, or null when the parse or the shape check refuses.
  */
-function authoredElements(
+export function authoredElements(
   xml: string,
   shapes: readonly AuthoredShape[]
 ): readonly OoxmlElement[] | null {
@@ -345,7 +345,7 @@ function authoredElements(
  * `numPicBullet*, abstractNum*, num*, numIdMacAtCleanup?` is a strict `xsd:sequence`, so a
  * new child's position is fixed by the SEQUENCE, not by where its own kind happens to end.
  */
-const CT_NUMBERING_SEQUENCE = ['numPicBullet', 'abstractNum', 'num', 'numIdMacAtCleanup'];
+export const CT_NUMBERING_SEQUENCE = ['numPicBullet', 'abstractNum', 'num', 'numIdMacAtCleanup'];
 
 /**
  * Where a new child of `localName` belongs among `children`, per a strict `xsd:sequence`.
@@ -362,7 +362,7 @@ const CT_NUMBERING_SEQUENCE = ['numPicBullet', 'abstractNum', 'num', 'numIdMacAt
  * private to it and specific to a property container, so this is a local, four-name twin
  * rather than a shared abstraction.
  */
-function sequenceInsertIndex(
+export function sequenceInsertIndex(
   children: readonly OoxmlNode[],
   sequence: readonly string[],
   localName: string
@@ -386,7 +386,7 @@ function sequenceInsertIndex(
  * An attached actor takes the next unused id in its residue, so two peers creating lists
  * from the same snapshot cannot weld `numbering.xml` onto one shared `numId`.
  */
-function nextFreeId(nodes: readonly OoxmlElement[], attributeName: string): number {
+export function nextFreeId(nodes: readonly OoxmlElement[], attributeName: string): number {
   const used = new Set<string>(['0']);
   let max = 0;
   for (const node of nodes) {
@@ -720,7 +720,7 @@ export function ensureNumberingLevel(
 }
 
 /** Re-key a grafted subtree so it cannot collide with the part it is joining. */
-function withFreshIds(node: OoxmlNode, nextId: () => string): OoxmlNode {
+export function withFreshIds(node: OoxmlNode, nextId: () => string): OoxmlNode {
   if (node.kind === 'textValue') return { ...node, id: nextId() } as OoxmlNode;
   return {
     ...node,

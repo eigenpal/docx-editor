@@ -200,6 +200,39 @@ export const ContextMenuParagraph = Object.assign(
   { docxRow: 'paragraph.dialog' }
 );
 
+const ORDERED_LIST: EditorCommand = { type: 'toggleList', kind: 'ordered' };
+
+/** Whether the selection is a numbered list, which earns the numbering rows. @internal */
+export function useNumberedListAtSelection(): boolean {
+  return useEditorCommand(ORDERED_LIST).isActive;
+}
+
+/**
+ * Restart the numbered list at the caret at 1: a new `w:num` with a `w:startOverride`
+ * (CT_NumLvl, §17.9.8; §17.9.26). In the default set on a numbered list item. @public
+ */
+export const ContextMenuRestartNumbering = defineCommandRow(
+  'list.restartNumbering',
+  { type: 'restartListNumbering' },
+  {
+    labelKey: 'contextMenu.restartNumbering',
+    paths: chromeControlForSlot('list.numbered')?.paths ?? [],
+  }
+);
+
+/**
+ * Continue the numbered list before the caret's list: the items take its `w:numId`
+ * (§17.9.18). In the default set on a numbered list item. @public
+ */
+export const ContextMenuContinueNumbering = defineCommandRow(
+  'list.continueNumbering',
+  { type: 'continueListNumbering' },
+  {
+    labelKey: 'contextMenu.continueNumbering',
+    paths: chromeControlForSlot('list.numbered')?.paths ?? [],
+  }
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Paste — the one row that reaches outside the engine
 // ─────────────────────────────────────────────────────────────────────────────

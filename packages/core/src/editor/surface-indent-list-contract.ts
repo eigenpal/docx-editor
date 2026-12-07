@@ -99,4 +99,19 @@ export interface SurfaceIndentAndListOps {
   toggleList(kind: 'bullet' | 'ordered'): boolean;
   /** Whether every paragraph the selection touches is already a list of `kind`. */
   isListActive(kind: 'bullet' | 'ordered'): boolean;
+  /**
+   * Restart the numbered list at the caret: the caret item and the later items of its list
+   * count again from `startAt` (default 1). False, with a published refusal, when
+   * {@link restartListNumberingRefusal} names a reason.
+   */
+  restartListNumbering(startAt?: number): boolean;
+  /** Why {@link restartListNumbering} would refuse at the caret, or null when it would act. */
+  restartListNumberingRefusal(startAt?: number): string | null;
+  /**
+   * Continue the numbered list before the caret's list: the caret item, which starts its
+   * list, and the later items of that list count on from the earlier list.
+   */
+  continueListNumbering(): boolean;
+  /** Why {@link continueListNumbering} would refuse at the caret, or null when it would act. */
+  continueListNumberingRefusal(): string | null;
 }

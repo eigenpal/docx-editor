@@ -167,6 +167,7 @@ import {
   ORIGIN_IDS,
   paragraphTextOf,
   resolveTocRowHeadings,
+  validateTreeOp,
   type OoxmlElement,
   type StoryScope,
   type TreeDocOp,
@@ -223,7 +224,7 @@ import { hostTimers, hostWindowOf } from './host-realm.ts';
 import { afterNextPaint, landingGuard } from './surface-composition-commit.ts';
 import { createSurfaceHosting } from './surface-host-move.ts';
 import { reviewItemsAtSelection } from '../store/store/review-items.ts';
-import { mergedPredecessorsOf } from '../layout/line-segments.ts';
+import { markerHolding, mergedPredecessorsOf } from '../layout/line-segments.ts';
 import type { CaretGeometry } from '../layout/semantic-interaction.ts';
 import {
   paintSelectionOverlay,
@@ -357,10 +358,11 @@ import { createReviewViewState } from './surface-review-view.ts';
 import { selectionsEqual } from './dom-selection.ts';
 import { createSurfaceSelectionSync } from './surface-selection-sync.ts';
 import { createSurfaceStructure } from './surface-structure.ts';
+import { createSurfaceListRestart, LIST_ITEM_LOCKED_REFUSAL } from './surface-list-restart.ts';
 import { sectionBreakBackspace, surfaceSectionBreakOps } from './section-break-edits.ts';
 import { caretMark } from './caret-mark.ts';
 import { createCompositionPageBreak } from './surface-composition-page-break.ts';
-import { listDefinitionReads } from './list-level-geometry.ts';
+import { isOutlineStyle, listDefinitionReads } from './list-level-geometry.ts';
 // Deep import, not the store barrel: re-exporting a bound from there pulls the whole store
 // namespace into the published editor-api surface for one number.
 import { createFieldLinkRegistry } from './surface-field-links.ts';
@@ -1436,6 +1438,53 @@ export function mountPaginatedSurface(
     ),
     styleCascade,
     defaultTabStopPt,
+  });
+  // Restart and continue numbering: their own lane, over the same session and commit.
+  const listRestart = createSurfaceListRestart({
+    order: paragraphOrder,
+    // A restart or continue moves every later item, so the write lays out the whole story.
+    completeLayout: () => completeProgressiveOpen(surface),
+    // A caret, or a range inside one paragraph: a right-click on a selected word keeps it.
+    caretParagraphId: () =>
+      selection.anchor.paragraphId === selection.head.paragraphId
+        ? selection.head.paragraphId
+        : null,
+    markerOf: (paragraphId) => markerHolding(editingLayout(), paragraphId),
+    headingLevel: (numId, level) => {
+      const styleId = listDefinitionReads(
+        () => withNumberingStyleLinks(numberingIndex(), styleCascade()),
+        () => session.numberingRoot()
+      ).listLevelStyleOf(numId, level);
+      return styleId !== null && isOutlineStyle(styleCascade(), styleId);
+    },
+    ensureRestartedListInstance: (numId, level, startAt) =>
+      runWithTransactionActor(collaborationSession?.identity.actorId, () =>
+        session.ensureRestartedListInstance(numId, level, startAt)
+      ),
+    // The checks a commit makes, without writing: the mode rules, then each op's structural
+    // and content-lock validation against the open story.
+    opsRefusal: (ops) => {
+      const refusal = writeRefusal(true, ops, false);
+      if (refusal) return refusal;
+      const part = session.partFor(storyScope()) ?? session.part();
+      const lockOptions = options.contentLockPolicy
+        ? { contentLockPolicy: options.contentLockPolicy }
+        : {};
+      for (const op of ops) {
+        if (validateTreeOp(part, op, lockOptions)) return LIST_ITEM_LOCKED_REFUSAL;
+      }
+      return null;
+    },
+    commitOps: (ops) => {
+      let committed = false;
+      commit(() => {
+        const result = gatedSession.applyTreeOps(ops, selectionMark(), undefined, storyScope());
+        committed = result.committed;
+        return result;
+      });
+      return committed;
+    },
+    publishRefusal,
   });
   /** The contract's `replacementLanding`; the hyperlink lane reads the same rule. */
   function replacementLanding(paragraphId: string, start: number, end: number): number | null {
@@ -4894,6 +4943,7 @@ export function mountPaginatedSurface(
     },
 
     ...structure,
+    ...listRestart,
     ...surfaceSectionBreakOps(
       () => surface,
       (id) => textOf(id).length

@@ -35,6 +35,8 @@ export {
   ContextMenuSelectAll,
   ContextMenuInsertPageBreak,
   ContextMenuParagraph,
+  ContextMenuRestartNumbering,
+  ContextMenuContinueNumbering,
   ContextMenuRefreshToc,
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,
