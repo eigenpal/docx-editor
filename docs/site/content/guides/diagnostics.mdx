@@ -254,17 +254,18 @@ Limits marked **configurable** accept a higher value for a trusted file through 
 
 ### Font
 
-The editor substitutes a font for each of these codes, except `font.browser-measured`, which is a notice.
+The editor substitutes a font for each of these codes, except `font.browser-measured` and `font.installed`, which are notices.
 
-The editor reports `font.missing` once for each editor and each family, also when you configure no font source. If you collect diagnostics and intend to use browser measurement, filter this code.
+The editor reports `font.missing` and `font.installed` once for each editor and each family, also when you configure no font source or pass `fonts: []`. If you collect diagnostics and intend to use browser measurement, filter these codes.
 
-A diagnostic never names a font family. To find which families have no font file, read `editor.snapshot().fontSubstitutions` when `font.missing` arrives. The list holds family names from the document, and never the fonts installed on the computer. See [Log missing font families](/docs/2.x/guides/fonts#log-missing-font-families).
+A diagnostic never names a font family. To find which families have no font file, read `editor.snapshot().fontSubstitutions` when `font.missing` arrives, and `editor.snapshot().installedFontFamilies` when `font.installed` arrives. The lists hold family names from the document, and never other fonts installed on the computer. See [Log missing font families](/docs/2.x/guides/fonts#log-missing-font-families).
 
 | Code | Cause | Action |
 | --- | --- | --- |
 | <a id="font-shaper-unavailable" />`font.shaper-unavailable` | The text shaper did not load; fallback metrics apply. | Serve the HarfBuzz WebAssembly file from your bundler. |
 | <a id="font-load-failed" />`font.load-failed` | A font face did not load. | Check the source URL and its CORS headers. |
-| <a id="font-missing" />`font.missing` | A requested font is not available, or document text uses a family that has no font file. | Add the face to the `fonts` option. See [Recommended setup](/docs/2.x/guides/fonts#recommended-setup). |
+| <a id="font-missing" />`font.missing` | A requested font is not available, or document text uses a family that has no font file. The text uses a fallback font, so layout is approximate. | Add `packagedFonts()` and `googleFonts({ source })`, or your own files, to the `fonts` option. See [Recommended setup](/docs/2.x/guides/fonts#recommended-setup). |
+| <a id="font-installed" />`font.installed` | A notice: document text uses a family that has no font file, and the reader's computer supplies it. The browser measures it, so layout can differ for each reader. | Add font files for the families in `installedFontFamilies`. |
 | <a id="font-integrity-mismatch" />`font.integrity-mismatch` | A face does not match its declared hash or metadata. | None. |
 | <a id="font-malformed" />`font.malformed` | A file is not a valid font. | Check the file the source points at. |
 | <a id="font-size-limit" />`font.size-limit` | A file exceeds the font byte budget. | Subset it, or serve a smaller face. |

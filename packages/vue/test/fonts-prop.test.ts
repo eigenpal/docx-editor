@@ -80,4 +80,42 @@ describe('fonts prop', () => {
       }
     });
   }
+
+  for (const host of ['root', 'sugar'] as const) {
+    test(`${host}: an inline empty list keeps the fonts across renders`, async () => {
+      const tick = shallowRef(0);
+      const ready: Editor[] = [];
+      const container = document.createElement('div');
+      document.body.append(container);
+      const app = createApp({
+        render: () =>
+          tree(host, {
+            document: SOURCE,
+            // A new `[]` on each render. Every empty list is the same choice.
+            fonts: [],
+            'data-tick': tick.value,
+            onReady: (e: Editor) => ready.push(e),
+          }),
+      });
+      try {
+        app.mount(container);
+        await flush();
+        await settle();
+        const editor = ready[0] as DocxEditorInstance;
+        const replaced: unknown[] = [];
+        const setFonts = editor.setFonts.bind(editor);
+        editor.setFonts = (fonts) => (replaced.push(fonts), setFonts(fonts));
+        for (let render = 1; render <= 3; render += 1) {
+          tick.value = render;
+          await flush();
+        }
+        await settle();
+        expect(replaced).toEqual([]);
+        expect(ready).toHaveLength(1);
+      } finally {
+        app.unmount();
+        container.remove();
+      }
+    });
+  }
 });

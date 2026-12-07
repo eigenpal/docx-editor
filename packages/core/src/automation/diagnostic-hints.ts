@@ -199,7 +199,9 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'font.load-failed':
     'A font face could not be loaded. The editor uses a substitute. Check the font source URL and its CORS headers.',
   'font.missing':
-    'A font the document asks for is not available. The editor uses a substitute. Add the face to the fonts option.',
+    'Document text uses a font family with no font file, so the editor uses a fallback font. Layout is approximate: page numbers, line counts, and page fits can differ from the original. Add packagedFonts() and googleFonts({ source }), or your own font files, to the fonts option. Read the families from snapshot().fontSubstitutions.',
+  'font.installed':
+    "Document text uses a font family with no font file, and the reader's computer supplies it, so the browser draws and measures it. Layout can differ for each reader. Add font files for the families in snapshot().installedFontFamilies to get the same pages for every reader.",
   'font.integrity-mismatch':
     'A font face does not match its declared hash or metadata, so the editor refused it and used a substitute.',
   'font.malformed':

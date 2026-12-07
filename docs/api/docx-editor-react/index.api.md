@@ -2046,7 +2046,7 @@ export interface DocxEditorProps {
     fieldResults?: FieldResultsMode;
     fieldUpdateNotice?: boolean | DocxEditorFieldUpdateNoticeProps;
     fontNotice?: boolean | DocxEditorFontNoticeProps;
-    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
     fontShaping?: FontShapingOptions;
     hyperlinkPopup?: boolean;
     i18n?: Translations;
@@ -2192,7 +2192,7 @@ export interface DocxEditorRootProps {
     document?: DocumentSource;
     fieldDate?: Date;
     fieldResults?: FieldResultsMode;
-    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
     limits?: OoxmlPackageLimits;

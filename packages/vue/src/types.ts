@@ -51,8 +51,12 @@ export type EditorMode = 'edit' | 'view' | 'suggesting';
 /** Props for the Vue `DocxEditor` sugar host. @public */
 export interface DocxEditorProps {
   popups?: import('./editor/popup-config').DocxEditorPopups;
-  /** Font sources. A new value replaces them in place, keeping edits, selection and history. */
-  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+  /**
+   * Font sources. A new value replaces them in place, keeping edits, selection and history.
+   * Omitted, the editor prints a console error for text without a font file. Pass `[]` to use
+   * no font files on purpose.
+   */
+  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
   /** Explicit shaping byte ceiling. A changed maxFontBytes value remounts; equal values keep the instance. */
   fontShaping?: FontShapingOptions;
   /**

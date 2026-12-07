@@ -78,13 +78,17 @@ export interface DocxEditorConfig {
    */
   document?: DocumentSource;
   /**
-   * Font bytes for accurate (HarfBuzz-shaped) line wrap and pagination. Omitted,
-   * layout falls back to a fixed-width estimate; fonts embedded in the document are
-   * wired in automatically either way. For the common default faces (Calibri, Times New
-   * Roman, …) pass `await loadDefaultFonts()` from `@docx-editor.dev/fonts` — a bare
-   * fragment (`{ sources, substitutions }`) is accepted and composed with defaults, or
-   * merge several origins yourself with `composeFontConfiguration`. Sampled per load;
-   * failures degrade to the fixed measurer and report through `onFontError`.
+   * Font bytes for accurate (HarfBuzz-shaped) line wrap and pagination. Every editor needs
+   * them: pass `packagedFonts()` and `googleFonts()` from `@docx-editor.dev/fonts`, or your own
+   * font files. Fonts embedded in the document are wired in automatically either way. A bare
+   * fragment (`{ sources, substitutions }`) is accepted and composed with defaults, or merge
+   * several origins yourself with `composeFontConfiguration`. Sampled per load; failures
+   * degrade to the fixed measurer and report through `onFontError`.
+   *
+   * Omitted, text without a font file uses browser measurement or fallback metrics, and the
+   * editor prints a console error once for each family. Pass `[]` to use no font files on
+   * purpose: layout is the same, and the console stays quiet. The `font.missing` and
+   * `font.installed` diagnostics report in each case.
    *
    * Pass a {@link FontResolver} instead to resolve ON DEMAND: the function is called once
    * per load, after the document is parsed, with the families it actually declares, and
@@ -92,7 +96,7 @@ export interface DocxEditorConfig {
    * nothing. Note that a fetching resolver makes opening a document perform network
    * requests — the engine never supplies one, so that stays your call.
    */
-  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
   /** Explicit shaping execution limits. Omitted, the per-face byte ceiling remains 16 MiB. */
   fontShaping?: FontShapingOptions;
   /**
