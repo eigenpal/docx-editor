@@ -16,8 +16,10 @@ import {
   coverPage,
   isFindShortcut,
   isGoToShortcut,
+  isReplaceShortcut,
   ownsShortcutTarget,
   paneEntryTarget,
+  replaceEntryTarget,
   publishViewportSize,
   returnFocus,
 } from './navigation-keys';
@@ -28,6 +30,8 @@ export interface NavigationFocus {
   readonly rootRef: ShallowRef<HTMLElement | null>;
   readonly intents: NavigationIntents;
   readonly onKeyDown: (event: KeyboardEvent) => void;
+  /** Whether the Find panel shows its Replace field. The replace shortcut opens it. */
+  readonly replaceOpen: ShallowRef<boolean>;
 }
 
 /** @internal */
@@ -45,10 +49,15 @@ export function useNavigationFocus(
   let restoreRequest = false;
   // A pick from an overlaying pane asked to close it; the document takes focus once it has.
   let pickRequest = false;
+  // The replace shortcut asks for the Replace field, once it renders, as the entry.
+  let replaceEntryRequest = false;
+  const replaceOpen = shallowRef(false);
 
   const focusEntry = () => {
     focusRequest = false;
-    const target = paneEntryTarget(rootRef.value, pane.tab.value);
+    const replaceTarget = replaceEntryRequest ? replaceEntryTarget(rootRef.value) : null;
+    if (replaceTarget) replaceEntryRequest = false;
+    const target = replaceTarget ?? paneEntryTarget(rootRef.value, pane.tab.value);
     if (target) focusPaneEntry(target);
   };
 
@@ -77,6 +86,7 @@ export function useNavigationFocus(
         // The close is answered: the page's `inert` went in the watch cleanup before this.
         if (!pane.open.value) editor.value?.focus();
       }
+      replaceEntryRequest = false;
     });
   };
 
@@ -135,8 +145,9 @@ export function useNavigationFocus(
   // them first, and an event either of them claimed (default prevented) is left alone.
   const onDocumentKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented) return;
+    const replace = findShortcut() && isReplaceShortcut(event);
     const tab: NavigationTab | null =
-      findShortcut() && isFindShortcut(event)
+      replace || (findShortcut() && isFindShortcut(event))
         ? 'find'
         : goToShortcut() && isGoToShortcut(event)
           ? 'goto'
@@ -152,6 +163,16 @@ export function useNavigationFocus(
     event.preventDefault();
     const active = rootRef.value?.ownerDocument.activeElement;
     openTab(tab, isHTMLElementNode(active) ? active : null);
+    if (replace) {
+      // The Replace field can render only after this event: the flush that shows it answers
+      // the request and focuses the field.
+      replaceEntryRequest = true;
+      focusRequest = true;
+      replaceOpen.value = true;
+      // A field already on screen takes focus now.
+      if (pane.open.value && replaceEntryTarget(rootRef.value)) focusEntry();
+      answerRequests();
+    }
   };
   let listening: Document | null = null;
   onMounted(() => {
@@ -199,5 +220,5 @@ export function useNavigationFocus(
     close();
   };
 
-  return { rootRef, intents, onKeyDown };
+  return { rootRef, intents, onKeyDown, replaceOpen };
 }

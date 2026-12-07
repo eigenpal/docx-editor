@@ -79,6 +79,11 @@ import { allParagraphs } from '../binding/tree-binding.ts';
 import { paragraphStyleId } from '../binding/document-outline.ts';
 import type { PaginatedSurface, ScaleMutableSurface } from './paginated-surface-contract.ts';
 import { bookmarkCommandRefusal } from './docx-editor-bookmarks.ts';
+import {
+  NO_TOC_IN_DOCUMENT,
+  TOC_EXISTS_REFUSAL,
+  TOC_NOT_REFRESHABLE,
+} from './surface-toc-commands.ts';
 
 /**
  * THE unified formatting derivation — the one place surface formatting becomes the
@@ -157,6 +162,12 @@ export function pageSetupOf(surface: PaginatedSurface | null): PageSetup | null 
       left: section.margins.leftTwips,
     },
     gutterTwips: section.margins.gutterTwips,
+    ...(section.pageNumbering?.fmt !== undefined
+      ? { pageNumberFormat: section.pageNumbering.fmt }
+      : {}),
+    ...(section.pageNumbering?.start !== undefined
+      ? { pageNumberStart: section.pageNumbering.start }
+      : {}),
   };
 }
 
@@ -546,6 +557,13 @@ export function gateCommand(
       },
     };
   }
+  // After the caret and mode gates, so a view or protected caret names its real blocker.
+  if (command.type === 'insertToc' && surface.hasTableOfContents()) {
+    return {
+      ok: false,
+      refusal: { ok: false, code: 'unsupported', reason: TOC_EXISTS_REFUSAL },
+    };
+  }
   if (command.type === 'editTextFormField' && !surface.canEditTextFormField())
     return {
       ok: false,
@@ -558,14 +576,22 @@ export function gateCommand(
     };
   }
   if (command.type === 'refreshToc' && !surface.canRefreshToc(command.tocId)) {
+    // A TOC that resolves but cannot be rebuilt is `unsupported`; no TOC to address is
+    // `notFound`. With none in the document, "at the selection" would send the user looking.
+    const found = surface.hasTocTarget(command.tocId);
+    const reason = found
+      ? TOC_NOT_REFRESHABLE
+      : surface.hasTableOfContents()
+        ? 'there is no refreshable table of contents at the selection'
+        : NO_TOC_IN_DOCUMENT;
     return {
       ok: false,
-      refusal: {
-        ok: false,
-        code: 'notFound',
-        reason: 'there is no refreshable table of contents at the selection',
-      },
+      refusal: { ok: false, code: found ? 'unsupported' : 'notFound', reason },
     };
+  }
+  if (command.type === 'updateFields') {
+    const refusal = surface.fieldUpdateRefusal(command.scope ?? 'selection');
+    if (refusal) return { ok: false, refusal: { ok: false, ...refusal } };
   }
   if (command.type === 'removeToc') {
     const refusal = surface.removeTocRefusal(command.tocId);

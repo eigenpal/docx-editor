@@ -25,6 +25,21 @@ export function ownKeysExactly(value: unknown, allowed: readonly string[]): bool
   return allowed.every((key) => Object.prototype.hasOwnProperty.call(value, key));
 }
 
+/** A resize command's keys, with an optional array of laid-out column widths. */
+function ownKeysWithOptionalLayoutWidths(value: unknown, required: readonly string[]): boolean {
+  if (!isPlainObject(value)) return false;
+  if (value.layoutWidthsTwips === undefined) {
+    const { layoutWidthsTwips: _absent, ...rest } = value;
+    return ownKeysExactly(rest, required);
+  }
+  const widths = value.layoutWidthsTwips;
+  return (
+    ownKeysExactly(value, [...required, 'layoutWidthsTwips']) &&
+    Array.isArray(widths) &&
+    widths.every((width) => typeof width === 'number')
+  );
+}
+
 function validateColorValue(value: unknown): value is ColorValue {
   if (!isPlainObject(value)) return false;
   const kind = value.kind;
@@ -235,7 +250,12 @@ export function tableCommandShapeRefusal(command: EditorCommand): string | null 
     case 'commitTableColumnDividerResize':
       if (
         !isPlainObject(command) ||
-        !ownKeysExactly(command, ['type', 'target', 'leftWidthTwips', 'rightWidthTwips']) ||
+        !ownKeysWithOptionalLayoutWidths(command, [
+          'type',
+          'target',
+          'leftWidthTwips',
+          'rightWidthTwips',
+        ]) ||
         !validateDividerResizeTarget(command.target) ||
         typeof command.leftWidthTwips !== 'number' ||
         typeof command.rightWidthTwips !== 'number'
@@ -246,7 +266,12 @@ export function tableCommandShapeRefusal(command: EditorCommand): string | null 
     case 'commitTableRightEdgeResize':
       if (
         !isPlainObject(command) ||
-        !ownKeysExactly(command, ['type', 'target', 'columnWidthTwips', 'tableWidthTwips']) ||
+        !ownKeysWithOptionalLayoutWidths(command, [
+          'type',
+          'target',
+          'columnWidthTwips',
+          'tableWidthTwips',
+        ]) ||
         !validateRightEdgeResizeTarget(command.target) ||
         typeof command.columnWidthTwips !== 'number' ||
         typeof command.tableWidthTwips !== 'number'

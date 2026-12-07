@@ -63,7 +63,21 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "Imprimer les commentaires",
     "printCommentsNote": "Hors du mode {mode}, les commentaires s’impriment comme notes sur le texte commenté.",
-    "printMarkup": "Marques de révision"
+    "printMarkup": "Marques de révision",
+    "writeLock": {
+      "contentLocked": "Contenu verrouillé",
+      "dataBound": "Contenu lié aux données",
+      "preview": "Aperçu ouvert",
+      "protected": "Protégé",
+      "readOnly": "Lecture seule",
+      "refresh": "Mise à jour",
+      "tableOfContents": "Curseur dans la table des matières",
+      "viewing": "Aucune modification en lecture"
+    },
+    "refreshToc": "Mettre à jour la table des matières",
+    "insertFooter": "Pied de page",
+    "insertHeader": "En-tête",
+    "pageNumbers": "Numéros de page…"
   },
   "formattingBar": {
     "groups": {
@@ -407,7 +421,8 @@
       "notShown": "Non affiché ici",
       "direction": "Orientation",
       "directionLtr": "De gauche à droite",
-      "directionRtl": "De droite à gauche"
+      "directionRtl": "De droite à gauche",
+      "menuRow": "Paragraphe…"
     },
     "bookmark": {
       "title": "Signet",
@@ -444,6 +459,23 @@
       "deleteRows": "Supprimer toute la ligne",
       "ok": "OK",
       "title": "Supprimer les cellules"
+    },
+    "pageNumbers": {
+      "continue": "Continuer à partir de la section précédente",
+      "format": "Format des numéros",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Numérotation des pages",
+      "range": "Saisissez un nombre entier de 0 à {max}",
+      "scope": "Appliquer à",
+      "scopeDocument": "À tout le document",
+      "scopeSection": "À cette section",
+      "startAt": "Commencer à",
+      "title": "Numéros de page",
+      "formatOther": "Autre (conserver le format actuel)"
     }
   },
   "units": {
@@ -494,7 +526,10 @@
     "insertPageBreakShortcut": "Ctrl+Entrée",
     "removeSectionBreak": "Supprimer le saut de section",
     "sectionBreakToContinuous": "Changer en saut de section continu",
-    "sectionBreakToNextPage": "Changer en saut de section page suivante"
+    "sectionBreakToNextPage": "Changer en saut de section page suivante",
+    "updateAllFields": "Mettre à jour tous les champs",
+    "updateField": "Mettre à jour le champ",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "Plan du document",
@@ -533,6 +568,10 @@
     "moveColumnLeft": "Déplacer la colonne vers la gauche",
     "moveColumnRight": "Déplacer la colonne vers la droite",
     "dragRow": "Faites glisser pour déplacer la ligne",
+    "dragColumn": "Faites glisser pour déplacer la colonne",
+    "dragTable": "Faites glisser pour déplacer le tableau",
+    "rowOptions": "Options de ligne",
+    "columnOptions": "Options de colonne",
     "deleteTable": "Supprimer le tableau",
     "mergeCells": "Fusionner les cellules",
     "splitCell": "Fractionner la cellule",
@@ -848,7 +887,19 @@
       "searching": "Recherche…",
       "wholeWord": "Mots entiers uniquement",
       "total": "{total, plural, one {# résultat} other {# résultats}}",
-      "totalTruncated": "{total, plural, other {#+ résultats}}"
+      "totalTruncated": "{total, plural, other {#+ résultats}}",
+      "replace": {
+        "inputAriaLabel": "Remplacer par",
+        "placeholder": "Remplacer par",
+        "refused": "Cette occurrence ne peut pas être remplacée.",
+        "refusedAll": "Les occurrences ne peuvent pas être remplacées.",
+        "replace": "Remplacer",
+        "replaceAll": "Tout remplacer",
+        "replaced": "{count, plural, =0 {Aucune occurrence remplacée.} one {# occurrence remplacée.} other {# occurrences remplacées.}}",
+        "skipped": "{count, plural, one {# occurrence ne peut pas être modifiée.} other {# occurrences ne peuvent pas être modifiées.}}",
+        "toggle": "Remplacer",
+        "toggleTitle": "Remplacer ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "Aucun titre trouvé. Ajoutez des titres à votre document pour les voir ici."
@@ -1094,6 +1145,7 @@
     "columnMoveSuggesting": "Désactivez le mode suggestion pour déplacer une colonne. Le déplacement d’une colonne ne peut pas être suggéré.",
     "rowMoveSuggesting": "Désactivez le mode suggestion pour déplacer ces lignes. Les lignes contenant des signets, des commentaires, des notes, des champs, des images, des contrôles de contenu, des tableaux imbriqués ou des modifications suivies ne peuvent pas être déplacées en tant que suggestion.",
     "rowDropInMerge": "Une ligne ne peut pas être déposée à l’intérieur de cellules fusionnées",
+    "columnDropInMerge": "Une colonne ne peut pas être déposée à l’intérieur de cellules fusionnées",
     "rowsSplitMerge": "Ces lignes partagent des cellules fusionnées avec des lignes hors de la sélection. Sélectionnez toutes les lignes fusionnées pour les déplacer",
     "selectTableRowUnsupported": "La sélection d'une ligne entière du tableau est indisponible",
     "selectTableColumnUnsupported": "La sélection d'une colonne entière du tableau est indisponible",
@@ -1214,7 +1266,20 @@
     "suggestingTableJoin": "Désactivez le mode suggestion pour joindre ce paragraphe au tableau. La jonction ne peut pas être suggérée.",
     "staleCaret": "Le curseur n’est plus dans le document. Cliquez à l’endroit où vous voulez écrire.",
     "selectedCellsChanged": "Un collaborateur a modifié les cellules sélectionnées. Sélectionnez-les à nouveau.",
-    "columnsMergedToEdge": "Une cellule fusionnée couvre ces colonnes et leurs voisines jusqu’au bord du tableau, elles ne peuvent donc pas être déplacées dans ce sens"
+    "columnsMergedToEdge": "Une cellule fusionnée couvre ces colonnes et leurs voisines jusqu’au bord du tableau, elles ne peuvent donc pas être déplacées dans ce sens",
+    "fieldLocked": "Le champ est verrouillé contre les mises à jour.",
+    "fieldNotComputable": "L’éditeur ne peut pas calculer le résultat de ce champ.",
+    "fieldProtected": "Le champ se trouve dans un contenu protégé.",
+    "fieldUpdateSuggesting": "Impossible de mettre à jour les champs en mode suggestion. Désactivez le mode suggestion pour les mettre à jour.",
+    "noFieldAtSelection": "Aucun champ à mettre à jour dans la sélection.",
+    "noFieldInDocument": "Le document ne contient aucun champ à mettre à jour.",
+    "noRefreshableToc": "Placez le curseur dans la table des matières à mettre à jour.",
+    "tocExists": "Ce document contient déjà une table des matières. Mettez-la plutôt à jour.",
+    "noTocInDocument": "Ce document ne contient pas de table des matières.",
+    "tocNotRefreshable": "L'éditeur ne peut pas mettre à jour cette table des matières.",
+    "pageNumberFormat": "Ce format de numéro de page n'est pas pris en charge",
+    "pageNumberStart": "Le premier numéro de page doit être un nombre entier de 0 à 9999",
+    "sectionUnaddressable": "Cette section n'a aucun paragraphe que l'éditeur peut utiliser pour la modifier"
   },
   "equationPopup": {
     "apply": "Appliquer",
@@ -1352,7 +1417,10 @@
     "sectionBreakEvenPage": "Saut de section (page paire)",
     "sectionBreakNextColumn": "Saut de section (nouvelle colonne)",
     "sectionBreakNextPage": "Saut de section (page suivante)",
-    "sectionBreakOddPage": "Saut de section (page impaire)"
+    "sectionBreakOddPage": "Saut de section (page impaire)",
+    "keepLinesTogether": "Lignes solidaires",
+    "keepWithNext": "Paragraphes solidaires",
+    "pageBreakBefore": "Saut de page avant"
   },
   "compareDocuments": {
     "author": "Auteur des modifications",
@@ -1588,5 +1656,11 @@
     "refresh": "La modification est suspendue pendant l’actualisation du document.",
     "tableOfContents": "La table des matières est générée. Actualisez-la, ou déplacez le curseur hors de celle-ci pour modifier.",
     "viewing": "Vous consultez ce document. Passez en mode Édition ou Suggestion pour apporter des modifications."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "Avis de mise à jour des champs",
+    "dismiss": "Ignorer",
+    "message": "Ce document demande la mise à jour de ses champs. Les résultats enregistrés peuvent être obsolètes.",
+    "update": "Mettre à jour les champs"
   }
 }

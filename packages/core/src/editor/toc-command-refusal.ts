@@ -141,6 +141,7 @@ const TOC_POLICIES: Readonly<Record<EditorCommand['type'], TocPolicy>> = {
   // Writes through `setParagraphFormat`, which commits the selection as one unit.
   removeTabMark: { kind: 'paragraphFormat', whole: true },
   removeToc: NONE,
+  updateFields: NONE,
   // Its own lane answers: the mark it deletes is checked by the write's TOC guard.
   removeSectionBreak: NONE,
   replaceAcceptedText: NONE,
@@ -174,6 +175,7 @@ const TOC_POLICIES: Readonly<Record<EditorCommand['type'], TocPolicy>> = {
   decreaseFontSize: RUN_FORMAT,
   setNoteProperties: NONE,
   setPageSetup: NONE,
+  setPageNumbering: NONE,
   setSectionBreakType: NONE,
   setParagraphDirection: PARAGRAPH_FORMAT,
   setParagraphFormat: { kind: 'paragraphFormat', whole: true },

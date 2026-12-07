@@ -236,9 +236,11 @@
 
   /* Selected table cells. A native selection is a run of characters and cannot
     * express a rectangle of cells, so that one highlight is drawn rather than
-    * left to the browser. Kept close to the browser's own selection tint so the
-    * two read as the same gesture. */
-  --doc-cell-selection: rgba(26, 115, 232, 0.22);
+    * left to the browser. A light tint keeps the cell fill readable under it, and
+    * an edge in the accent color marks each selected cell, so a selected cell
+    * never looks like a cell with a light-blue fill. */
+  --doc-cell-selection: rgba(26, 115, 232, 0.12);
+  --doc-cell-selection-edge: var(--doc-primary);
 
   /* Shadows & overlays */
   --doc-shadow: rgba(0, 0, 0, 0.15);
@@ -453,6 +455,7 @@
   --doc-hf-dim-opacity: 0.4;
   --doc-focus-ring: rgba(78, 157, 255, 0.45);
   --doc-selection: rgba(78, 157, 255, 0.32);
+  --doc-cell-selection: rgba(78, 157, 255, 0.18);
 
   /* Document canvas in dark mode (a VIEW transform — the saved DOCX never
     * changes). It does not just swap two colors; it perceptually inverts the
@@ -1709,51 +1712,31 @@ a.docx-hyperlink:focus-visible {
   pointer-events: none;
 }
 
-.docx-table-insert-column,
-.docx-table-select-handle {
-  pointer-events: auto;
-  width: 16px;
-  height: 16px;
-  padding: 0;
-  border: 1px solid var(--doc-border-dark);
-  border-radius: 2px;
-  background: var(--doc-surface);
-  color: var(--doc-text-muted);
-  font-size: 12px;
-  line-height: 14px;
-  cursor: pointer;
-}
-
-/* A hover control the engine would refuse: its tooltip and description give the reason. */
-.docx-table-insert-column[aria-disabled='true'] {
-  color: var(--doc-text-muted);
-  border-color: var(--doc-border);
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.docx-table-select-handle[data-draggable='true'] {
-  cursor: move;
-}
-
+/* The table grip outside the table's top-right corner: a square of six dots. A press selects
+ * the table and a drag moves it. Quiet, as the row and column grips are. */
 .docx-table-select-handle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  pointer-events: auto;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--doc-border);
+  border-radius: 4px;
+  background: var(--doc-surface);
+  color: var(--doc-text-muted);
+  cursor: pointer;
+}
+
+.docx-table-select-handle[data-draggable='true'] {
+  cursor: grab;
 }
 
 .docx-table-select-handle svg {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   fill: currentColor;
-}
-
-/* The table handle is a quiet icon, as the row grip is: a fill on hover, a ring on focus. */
-.docx-table-select-handle {
-  border-color: transparent;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--doc-text-muted);
 }
 
 .docx-table-select-handle:hover,
@@ -1772,99 +1755,129 @@ a.docx-hyperlink:focus-visible {
   background-color: var(--doc-primary);
 }
 
-/* The row controls: one rounded bar flush against the table's edge, as tall as the row, with
- * the grip and the "+" as quiet icon buttons. Seen while the pointer is over the row
- * or a button has focus. */
-.docx-table-row-controls {
+/* The row and column controls: one small rounded pill centered on the table's border, with a
+ * grip, an options button, and a "+" as quiet icon buttons. A row's pill is vertical on the
+ * table's left edge (right edge in a right-to-left table); a column's is horizontal on its
+ * top border. Seen while the pointer is over the row or column, a button has focus, or its
+ * menu is open. */
+.docx-table-row-controls,
+.docx-table-column-controls {
   display: flex;
   align-items: center;
   gap: 1px;
   box-sizing: border-box;
-  padding: 0 2px;
+  padding: 2px;
   border: 1px solid var(--doc-border);
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--doc-surface);
-  box-shadow: 0 1px 2px var(--doc-shadow-subtle);
+  box-shadow: 0 1px 3px var(--doc-shadow-subtle);
+  transform: translate(-50%, -50%);
   opacity: 0;
-  /* A bar that is not seen does not take the pointer: a tap there reaches the page. */
+  /* A pill that is not seen does not take the pointer: a tap there reaches the page. */
   pointer-events: none;
   transition: opacity 0.12s ease;
 }
 
-.docx-table-row-controls[data-side='left'] {
-  transform: translateX(-100%);
+.docx-table-row-controls {
+  flex-direction: column;
 }
 
-.docx-table-row-controls[data-side='right'] {
-  flex-direction: row-reverse;
-}
-
+/* A hovered pill is seen. It takes the pointer only once the pointer is outside the table
+   edge, or while it is in use, so a press on the cell text under its inner half reaches it. */
 .docx-table-row-controls[data-hover='true'],
+.docx-table-column-controls[data-hover='true'] {
+  opacity: 1;
+}
+
+.docx-table-row-controls[data-armed='true'],
 .docx-table-row-controls:hover,
 .docx-table-row-controls:focus-within,
-.docx-table-row-controls:has([data-dragging='true']) {
+.docx-table-row-controls:has([aria-expanded='true']),
+.docx-table-row-controls:has([data-dragging='true']),
+.docx-table-column-controls[data-armed='true'],
+.docx-table-column-controls:hover,
+.docx-table-column-controls:focus-within,
+.docx-table-column-controls:has([aria-expanded='true']),
+.docx-table-column-controls:has([data-dragging='true']) {
   opacity: 1;
   pointer-events: auto;
 }
 
-.docx-table-row-controls > button {
+.docx-table-row-controls > button,
+.docx-table-column-controls > button {
   position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 20px;
+  height: 20px;
   padding: 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: 999px;
   background: transparent;
   color: var(--doc-text-muted);
   cursor: pointer;
 }
 
 .docx-table-row-controls > button:hover,
-.docx-table-row-controls > button:focus-visible {
+.docx-table-row-controls > button:focus-visible,
+.docx-table-row-controls > button[aria-expanded='true'],
+.docx-table-column-controls > button:hover,
+.docx-table-column-controls > button:focus-visible,
+.docx-table-column-controls > button[aria-expanded='true'] {
   background: var(--doc-bg-hover);
   color: var(--doc-text);
 }
 
-.docx-table-row-controls > button:focus-visible {
+.docx-table-row-controls > button:focus-visible,
+.docx-table-column-controls > button:focus-visible {
   outline: 2px solid var(--doc-primary);
   outline-offset: -1px;
 }
 
-.docx-table-row-controls > button svg {
+.docx-table-row-controls > button svg,
+.docx-table-column-controls > button svg {
   width: 16px;
   height: 16px;
   fill: currentColor;
 }
 
-.docx-table-row-controls > .docx-table-row-handle {
-  width: 16px;
+/* The column pill's grip and options icon lie on their side, along the border. */
+.docx-table-column-controls > .docx-table-column-handle svg,
+.docx-table-column-controls > .docx-table-column-options svg {
+  transform: rotate(90deg);
+}
+
+.docx-table-row-controls > .docx-table-row-handle,
+.docx-table-column-controls > .docx-table-column-handle {
   cursor: grab;
 }
 
-.docx-table-row-controls > .docx-table-row-handle[data-dragging='true'] {
+.docx-table-row-controls > .docx-table-row-handle[data-dragging='true'],
+.docx-table-column-controls > .docx-table-column-handle[data-dragging='true'] {
   cursor: grabbing;
 }
 
 /* Unavailable: the icon fades, and the tooltip, which gives the reason, stays legible. */
-.docx-table-row-controls > button[aria-disabled='true'] {
+.docx-table-row-controls > button[aria-disabled='true'],
+.docx-table-column-controls > button[aria-disabled='true'] {
   color: var(--doc-text-muted);
   cursor: not-allowed;
 }
 
-.docx-table-row-controls > button[aria-disabled='true'] svg {
+.docx-table-row-controls > button[aria-disabled='true'] svg,
+.docx-table-column-controls > button[aria-disabled='true'] svg {
   opacity: 0.5;
 }
 
-/* A button's name, and its reason when unavailable, after a short delay above the button and
- * out over the margin: a native tooltip opens below the pointer and covers the next row. */
-.docx-table-row-controls > button::after {
+/* A button's name, and its reason when unavailable, after a short delay, out over the margin
+ * for a row and above the table for a column: a native tooltip opens below the pointer and
+ * covers the cells. */
+.docx-table-row-controls > button::after,
+.docx-table-column-controls > button::after {
   content: attr(data-tooltip);
   position: absolute;
-  bottom: calc(100% + 6px);
   padding: 2px 6px;
   border: 1px solid var(--doc-border);
   border-radius: 4px;
@@ -1883,20 +1896,31 @@ a.docx-hyperlink:focus-visible {
 }
 
 .docx-table-row-controls[data-side='left'] > button::after {
-  right: 0;
+  right: calc(100% + 6px);
 }
 
 .docx-table-row-controls[data-side='right'] > button::after {
-  left: 0;
+  left: calc(100% + 6px);
+}
+
+.docx-table-column-controls > button::after {
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
 }
 
 .docx-table-row-controls > button:hover::after,
-.docx-table-row-controls > button:focus-visible::after {
+.docx-table-row-controls > button:focus-visible::after,
+.docx-table-column-controls > button:hover::after,
+.docx-table-column-controls > button:focus-visible::after {
   opacity: 1;
   transition-delay: 0.5s;
 }
 
-.docx-table-row-controls > button[data-dragging='true']::after {
+.docx-table-row-controls > button[data-dragging='true']::after,
+.docx-table-row-controls > button[aria-expanded='true']::after,
+.docx-table-column-controls > button[data-dragging='true']::after,
+.docx-table-column-controls > button[aria-expanded='true']::after {
   display: none;
 }
 
@@ -1905,8 +1929,73 @@ a.docx-hyperlink:focus-visible {
   background-color: var(--doc-primary);
 }
 
-.docx-table-row-drop-indicator[data-refused='true'] {
+.docx-table-column-drop-indicator {
+  width: 2px;
+  background-color: var(--doc-primary);
+}
+
+.docx-table-row-drop-indicator[data-refused='true'],
+.docx-table-column-drop-indicator[data-refused='true'] {
   background-color: var(--doc-error);
+}
+
+/* The options menu of a row or column handle. */
+.docx-table-handle-menu {
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 180px;
+  padding: 4px;
+  border: 1px solid var(--doc-border);
+  border-radius: 8px;
+  background: var(--doc-popover-bg);
+  color: var(--doc-popover-fg);
+  box-shadow: 0 4px 12px var(--doc-shadow);
+  pointer-events: auto;
+}
+
+.docx-table-handle-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.docx-table-handle-menu__item svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+}
+
+.docx-table-handle-menu__item:hover,
+.docx-table-handle-menu__item:focus-visible,
+.docx-table-handle-menu__item:focus {
+  background: var(--doc-bg-hover);
+  outline: none;
+}
+
+.docx-table-handle-menu__item[data-destructive='true'] {
+  color: var(--doc-destructive);
+}
+
+.docx-table-handle-menu__item[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.docx-table-handle-menu__separator {
+  height: 1px;
+  margin: 4px 0;
+  background: var(--doc-border);
 }
 
 /* Table chrome — contextual border/fill controls (Task 9). */
@@ -4518,6 +4607,14 @@ a.docx-hyperlink:focus-visible {
 
 :is(.docx-paginated-surface, .docx-preview-surface) .docx-cell-selection-rect {
   background-color: var(--doc-cell-selection);
+  box-shadow: inset 0 0 0 1.5px var(--doc-cell-selection-edge);
+}
+
+/* A selection is a view aid, never part of the printed page. */
+@media print {
+  :is(.docx-paginated-surface, .docx-preview-surface) .docx-selection-overlay {
+    display: none;
+  }
 }
 
 /*
@@ -4872,6 +4969,40 @@ a.docx-hyperlink:focus-visible {
   display: none;
 }
 
+/* Why the bar is disabled: shown while the editor refuses edits at the selection. Fixed
+ * width, so the fit costs it like a pinned group; the full sentence is its tooltip and is
+ * read by assistive technology. */
+.docx-toolbar__write-lock {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 4px;
+  /* At the end of the row in either direction, before the More trigger. */
+  margin-inline-start: auto;
+  /* Keep translated labels short (about 25 characters); a longer one is cut with an ellipsis
+   * and is read in full from the tooltip and by assistive technology. */
+  max-width: 220px;
+  padding: 2px 8px;
+  border: 1px solid var(--doc-border);
+  border-radius: 999px;
+  color: var(--doc-text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+
+.docx-toolbar__write-lock > span[aria-hidden] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.docx-toolbar__write-lock > svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
 /* The trigger sits at the row's end, whatever is in front of it. */
 .docx-toolbar__more {
   position: relative;
@@ -4879,6 +5010,11 @@ a.docx-hyperlink:focus-visible {
   align-items: center;
   flex: none;
   margin-inline-start: auto;
+}
+
+/* After the write-lock status, which takes the free space, the trigger follows it. */
+.docx-toolbar__write-lock + .docx-toolbar__more {
+  margin-inline-start: 0;
 }
 
 /* The panel scrolls when it is taller than the room under the bar. A nested menu
@@ -7331,7 +7467,8 @@ a.docx-hyperlink:focus-visible {
   flex: none;
 }
 
-.docx-editor .docx-nav__search-input {
+.docx-editor .docx-nav__search-input,
+.docx-editor .docx-nav__replace-input {
   flex: 1;
   min-width: 0;
   border: none;
@@ -7342,7 +7479,8 @@ a.docx-hyperlink:focus-visible {
   color: var(--doc-text);
 }
 
-.docx-editor .docx-nav__search-input::placeholder {
+.docx-editor .docx-nav__search-input::placeholder,
+.docx-editor .docx-nav__replace-input::placeholder {
   color: var(--doc-text-placeholder);
 }
 
@@ -7387,6 +7525,82 @@ a.docx-hyperlink:focus-visible {
   font-size: 12px;
   color: var(--doc-text-muted);
   cursor: pointer;
+}
+
+/* Replace: the toggle ends the options row; the field and its buttons follow it. */
+.docx-editor .docx-nav__options-row {
+  display: flex;
+  align-items: center;
+  gap: 4px 12px;
+  flex: none;
+}
+
+.docx-editor .docx-nav__replace-toggle {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-inline-start: auto;
+  padding: 0 4px;
+  border: none;
+  border-radius: 4px;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--doc-text-muted);
+  cursor: pointer;
+}
+
+.docx-editor .docx-nav__replace-toggle:hover,
+.docx-editor .docx-nav__replace-toggle[aria-expanded='true'] {
+  color: var(--doc-text);
+}
+
+.docx-editor .docx-nav__replace-toggle:hover {
+  background: var(--doc-bg-hover);
+}
+
+.docx-editor .docx-nav__replace {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: none;
+}
+
+.docx-editor .docx-nav__replace-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.docx-editor .docx-nav__replace-button {
+  flex: 1;
+  min-height: 28px;
+  padding: 2px 8px;
+  border: 1px solid var(--doc-border-input);
+  border-radius: 4px;
+  background: var(--doc-bg-input);
+  font: inherit;
+  font-size: 12px;
+  color: var(--doc-text);
+  cursor: pointer;
+}
+
+.docx-editor .docx-nav__replace-button:hover:not(:disabled) {
+  background: var(--doc-bg-hover);
+}
+
+.docx-editor .docx-nav__replace-button:disabled {
+  color: var(--doc-text-placeholder);
+  cursor: default;
+}
+
+.docx-editor .docx-nav__replace-status {
+  margin: 0;
+  font-size: 12px;
+  color: var(--doc-text-muted);
+}
+
+.docx-editor .docx-nav__replace-status:empty {
+  display: none;
 }
 
 .docx-editor .docx-nav__resultbar {
@@ -9083,7 +9297,8 @@ p.docx-review__refused {
 
 /* Font compatibility notice (DocxEditor.FontNotice): the bar shown between the toolbar
    and the workspace when declared faces render in fallbacks. */
-.docx-font-notice {
+.docx-font-notice,
+.docx-notice-bar {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -9113,7 +9328,12 @@ p.docx-review__refused {
   cursor: pointer;
 }
 
-.docx-font-notice__dismiss:hover {
+.docx-font-notice__dismiss:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.docx-font-notice__dismiss:hover:not(:disabled) {
   background: var(--doc-bg-hover);
 }
 
@@ -9382,10 +9602,18 @@ p.docx-review__refused {
   padding: 0;
   border: 0;
 }
-/* Delete cells: a short list of choices, sized to its rows. */
+/* Delete cells and page numbers: a short list of choices, sized to its rows. */
 .docx-editor :where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset,
-.docx-editor:where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset {
+.docx-editor:where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset,
+.docx-editor :where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset,
+.docx-editor:where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset {
   flex: none;
+}
+/* A fieldset legend heads its choices, so it sizes to its text. */
+.docx-editor .docx-dialog__fieldset > legend.docx-dialog__label {
+  width: auto;
+  padding: 0;
+  margin-bottom: 4px;
 }
 .docx-editor .docx-dialog__preview {
   position: relative;

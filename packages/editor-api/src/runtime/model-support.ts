@@ -32,6 +32,7 @@ export {
   hydratedSpans,
   hydratedStyle,
   hydratedStyles,
+  hydratedTableOfContents,
   hydratedText,
 } from './hydrate.ts';
 export { internalsOf, type ContextInternals, type RootHandles } from './internals.ts';

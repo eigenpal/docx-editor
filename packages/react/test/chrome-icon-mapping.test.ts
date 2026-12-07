@@ -121,8 +121,12 @@ const ICON_FOR_SLOT: Record<string, string> = {
   'insert.sectionBreakNextPage': 'horizontal_rule',
   'insert.sectionBreakContinuous': 'border_horizontal',
   'insert.toc': 'toc',
+  'insert.refreshToc': 'toc',
   'insert.bookmark': 'bookmark',
   'insert.goToBookmark': 'bookmarks',
+  'insert.header': 'vertical_align_top',
+  'insert.footer': 'vertical_align_bottom',
+  'insert.pageNumbers': 'format_list_numbered',
   'insert.watermark': 'branding_watermark',
 };
 

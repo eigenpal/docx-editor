@@ -55,6 +55,7 @@
     "columnMoveSuggesting": "أوقف وضع الاقتراح لنقل عمود. لا يمكن اقتراح نقل عمود.",
     "rowMoveSuggesting": "أوقف وضع الاقتراح لنقل هذه الصفوف. لا يمكن نقل الصفوف التي تحتوي على إشارات مرجعية أو تعليقات أو ملاحظات أو حقول أو صور أو عناصر تحكم في المحتوى أو جداول متداخلة أو تغييرات متعقبة كاقتراح.",
     "rowDropInMerge": "لا يمكن إفلات صف داخل خلايا مدمجة",
+    "columnDropInMerge": "لا يمكن إفلات عمود داخل خلايا مدمجة",
     "rowsSplitMerge": "تشترك هذه الصفوف في خلايا مدمجة مع صفوف خارج التحديد. حدد كل الصفوف المدمجة لنقلها",
     "selectTableRowUnsupported": "تحديد صف جدول كامل غير متاح",
     "selectTableColumnUnsupported": "تحديد عمود جدول كامل غير متاح",
@@ -110,7 +111,7 @@
     "equationMatrixCell": "لا يمكنك تحرير هذه المصفوفة في الرياضيات الخطية، لأن إحدى الخلايا تحتوي على نص مثل & أو @ أو قوس غير مغلق.",
     "equationMatrixDelimiter": "يمكنك تحرير المحدِّد في الرياضيات الخطية فقط كزوج واحد من الأقواس حول مصفوفة، من دون إعدادات محدِّد أخرى.",
     "equationMatrixFence": "لا يمكنك تحرير أحرف التحديد هذه في الرياضيات الخطية. حول المصفوفة، استخدم () أو [] أو || أو ‖‖.",
-    "equationMatrixNotationText": "لا يمكنك تحرير هذه المعادلة في الرياضيات الخطية، لأن نصها يحتوي على \u2066■(\u2069 أو \u2066\\matrix(\u2069، الذي يبدأ مصفوفة.",
+    "equationMatrixNotationText": "لا يمكنك تحرير هذه المعادلة في الرياضيات الخطية، لأن نصها يحتوي على ⁦■(⁩ أو ⁦\\matrix(⁩، الذي يبدأ مصفوفة.",
     "equationMatrixRagged": "اجعل عدد الخلايا متساويًا في كل صفوف المصفوفة.",
     "equationTooLarge": "هذه المعادلة كبيرة جدًا. استخدم أجزاء متداخلة أو متكررة أقل.",
     "equationTextTooLong": "هذه المعادلة طويلة جدًا. استخدم 512 حرفًا على الأكثر.",
@@ -159,7 +160,20 @@
     "suggestingTableJoin": "أوقف وضع الاقتراح لدمج هذه الفقرة في الجدول. لا يمكن اقتراح الدمج.",
     "staleCaret": "لم يعد المؤشر في المستند. انقر حيث تريد الكتابة.",
     "selectedCellsChanged": "غيّر أحد المتعاونين الخلايا المحددة. حدّدها مرة أخرى.",
-    "columnsMergedToEdge": "تمتد خلية مدمجة عبر هذه الأعمدة والأعمدة المجاورة لها حتى حافة الجدول، لذا لا يمكن نقلها في هذا الاتجاه"
+    "columnsMergedToEdge": "تمتد خلية مدمجة عبر هذه الأعمدة والأعمدة المجاورة لها حتى حافة الجدول، لذا لا يمكن نقلها في هذا الاتجاه",
+    "fieldLocked": "الحقل مقفل ضد التحديث.",
+    "fieldNotComputable": "لا يستطيع المحرر حساب نتيجة هذا الحقل.",
+    "fieldProtected": "الحقل داخل محتوى محمي.",
+    "fieldUpdateSuggesting": "لا يمكن تحديث الحقول أثناء وضع الاقتراح. أوقف الاقتراح لتحديثها.",
+    "noFieldAtSelection": "لا يوجد حقل لتحديثه عند التحديد.",
+    "noFieldInDocument": "لا يحتوي المستند على حقل لتحديثه.",
+    "noRefreshableToc": "ضع المؤشر في جدول المحتويات الذي تريد تحديثه.",
+    "tocExists": "يحتوي هذا المستند على جدول محتويات بالفعل. حدّثه بدلًا من ذلك.",
+    "noTocInDocument": "لا يحتوي هذا المستند على جدول محتويات.",
+    "tocNotRefreshable": "لا يمكن للمحرر تحديث جدول المحتويات هذا.",
+    "pageNumberFormat": "تنسيق رقم الصفحة هذا غير مدعوم",
+    "pageNumberStart": "يجب أن يكون رقم الصفحة الأول عددًا صحيحًا من 0 إلى 9999",
+    "sectionUnaddressable": "لا يحتوي هذا المقطع على فقرة يمكن للمحرر استخدامها لتغييره"
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",
@@ -217,7 +231,21 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "طباعة التعليقات",
     "printCommentsNote": "خارج {mode}، تُطبع التعليقات كملاحظات على النص المعلَّق عليه.",
-    "printMarkup": "العلامات"
+    "printMarkup": "العلامات",
+    "writeLock": {
+      "contentLocked": "محتوى مقفل",
+      "dataBound": "محتوى مرتبط بالبيانات",
+      "preview": "المعاينة مفتوحة",
+      "protected": "محمي",
+      "readOnly": "للقراءة فقط",
+      "refresh": "جارٍ التحديث",
+      "tableOfContents": "المؤشر في جدول المحتويات",
+      "viewing": "لا تعديلات أثناء العرض"
+    },
+    "refreshToc": "تحديث جدول المحتويات",
+    "insertFooter": "تذييل الصفحة",
+    "insertHeader": "رأس الصفحة",
+    "pageNumbers": "أرقام الصفحات…"
   },
   "toc": {
     "refresh": "تحديث جدول المحتويات",
@@ -395,7 +423,7 @@
     "lighterPercent": "{color}، أفتح بنسبة {percent}%",
     "darkerPercent": "{color}، أغمق بنسبة {percent}%",
     "hexColor": "لون سداسي عشري",
-    "invalidHex": "اكتب اللون بصيغة \u2066#RRGGBB\u2069."
+    "invalidHex": "اكتب اللون بصيغة ⁦#RRGGBB⁩."
   },
   "dialogs": {
     "imageProperties": {
@@ -568,7 +596,8 @@
       "refused": "لا يمكن تطبيق هذه القيم هنا.",
       "tabMixed": "تحتوي الفقرات المحددة على علامات جدولة مختلفة.",
       "mixed": "مختلط",
-      "notShown": "غير معروض هنا"
+      "notShown": "غير معروض هنا",
+      "menuRow": "فقرة…"
     },
     "bookmark": {
       "title": "إشارة مرجعية",
@@ -605,6 +634,23 @@
       "deleteRows": "حذف الصف بالكامل",
       "ok": "موافق",
       "title": "حذف الخلايا"
+    },
+    "pageNumbers": {
+      "continue": "المتابعة من المقطع السابق",
+      "format": "تنسيق الرقم",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "ترقيم الصفحات",
+      "range": "أدخل عددًا صحيحًا من 0 إلى {max}",
+      "scope": "تطبيق على",
+      "scopeDocument": "المستند بأكمله",
+      "scopeSection": "هذا المقطع",
+      "startAt": "البدء من",
+      "title": "أرقام الصفحات",
+      "formatOther": "آخر (الإبقاء على التنسيق الحالي)"
     }
   },
   "units": {
@@ -709,7 +755,10 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "حذف فاصل المقطع",
     "sectionBreakToContinuous": "التغيير إلى فاصل مقطع متصل",
-    "sectionBreakToNextPage": "التغيير إلى فاصل مقطع (الصفحة التالية)"
+    "sectionBreakToNextPage": "التغيير إلى فاصل مقطع (الصفحة التالية)",
+    "updateAllFields": "تحديث كل الحقول",
+    "updateField": "تحديث الحقل",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "مخطط المستند",
@@ -749,7 +798,19 @@
       "counter": "النتيجة {current} من {total}",
       "counterTruncated": "النتيجة {current} من {total}+",
       "total": "{total, plural, zero {لا توجد نتائج} one {نتيجة واحدة} two {نتيجتان} few {# نتائج} many {# نتيجة} other {# نتيجة}}",
-      "totalTruncated": "{total, plural, few {#+ نتائج} other {#+ نتيجة}}"
+      "totalTruncated": "{total, plural, few {#+ نتائج} other {#+ نتيجة}}",
+      "replace": {
+        "inputAriaLabel": "استبدال بـ",
+        "placeholder": "استبدال بـ",
+        "refused": "لا يمكن استبدال هذا التطابق.",
+        "refusedAll": "لا يمكن استبدال التطابقات.",
+        "replace": "استبدال",
+        "replaceAll": "استبدال الكل",
+        "replaced": "{count, plural, =0 {لم يُستبدل أي تطابق.} one {تم استبدال تطابق واحد.} two {تم استبدال تطابقين.} few {تم استبدال # تطابقات.} many {تم استبدال # تطابقًا.} other {تم استبدال # تطابق.}}",
+        "skipped": "{count, plural, zero {لا توجد تطابقات لا يمكن تغييرها.} one {لا يمكن تغيير تطابق واحد.} two {لا يمكن تغيير تطابقين.} few {لا يمكن تغيير # تطابقات.} many {لا يمكن تغيير # تطابقًا.} other {لا يمكن تغيير # تطابق.}}",
+        "toggle": "استبدال",
+        "toggleTitle": "استبدال ({shortcut})"
+      }
     },
     "goTo": {
       "tabTitle": "الانتقال إلى إشارة مرجعية ({shortcut})",
@@ -811,6 +872,10 @@
     "moveColumnLeft": "نقل العمود لليسار",
     "moveColumnRight": "نقل العمود لليمين",
     "dragRow": "اسحب لنقل الصف",
+    "dragColumn": "اسحب لنقل العمود",
+    "dragTable": "اسحب لنقل الجدول",
+    "rowOptions": "خيارات الصف",
+    "columnOptions": "خيارات العمود",
     "deleteTable": "حذف الجدول",
     "selectTable": "تحديد الجدول بأكمله",
     "select": "تحديد",
@@ -998,7 +1063,7 @@
   "equationPopup": {
     "title": "تحرير المعادلة",
     "inputLabel": "رياضيات خطية",
-    "placeholder": "أدخل معادلة، مثل \u2066\\matrix(a&b@c&d)\u2069",
+    "placeholder": "أدخل معادلة، مثل ⁦\\matrix(a&b@c&d)⁩",
     "apply": "تطبيق",
     "delete": "حذف",
     "refused": "تعذر تطبيق هذه المعادلة. تحقق من بناء الجملة وحاول مرة أخرى."
@@ -1091,7 +1156,10 @@
     "sectionBreakNextPage": "فاصل مقطع (الصفحة التالية)",
     "sectionBreakEvenPage": "فاصل مقطع (صفحة زوجية)",
     "sectionBreakOddPage": "فاصل مقطع (صفحة فردية)",
-    "sectionBreakNextColumn": "فاصل مقطع (عمود جديد)"
+    "sectionBreakNextColumn": "فاصل مقطع (عمود جديد)",
+    "keepLinesTogether": "إبقاء الأسطر معًا",
+    "keepWithNext": "ربط بالتالي",
+    "pageBreakBefore": "فاصل صفحة قبل"
   },
   "image": {
     "unsupportedFormat": "تنسيق صورة غير مدعوم ({format})",
@@ -1529,7 +1597,7 @@
       "emptyBody": "حدد شكلًا أو مربع نص أو خطًا في المستند لتنسيقه.",
       "emptyTitle": "لم يتم تحديد شكل",
       "errors": {
-        "color": "اكتب اللون بالصيغة \u2066#RRGGBB\u2069 أو كاسم لون.",
+        "color": "اكتب اللون بالصيغة ⁦#RRGGBB⁩ أو كاسم لون.",
         "noSolidFill": "اختر لون التعبئة أولًا.",
         "transparency": "اكتب رقمًا من 0 إلى 100.",
         "width": "اكتب عرضًا من 0.25 إلى 1584 نقطة.",
@@ -1546,7 +1614,7 @@
         "picture": "صورة",
         "solid": "خالصة"
       },
-      "hexHelp": "اكتب \u2066#RRGGBB\u2069 أو اسم لون، ثم اضغط على Enter.",
+      "hexHelp": "اكتب ⁦#RRGGBB⁩ أو اسم لون، ثم اضغط على Enter.",
       "mixedOutline": "للأشكال في هذه المجموعة مخططات تفصيلية مختلفة.",
       "noFill": "بلا تعبئة",
       "noOutline": "بلا خط",
@@ -1588,5 +1656,11 @@
     "refresh": "التحرير متوقف مؤقتًا أثناء تحديث المستند.",
     "tableOfContents": "جدول المحتويات مُنشأ تلقائيًا. حدّثه، أو انقل المؤشر خارجه للتحرير.",
     "viewing": "أنت تعرض هذا المستند. انتقل إلى «تحرير» أو «اقتراح» لإجراء تغييرات."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "إشعار تحديث الحقول",
+    "dismiss": "تجاهل",
+    "message": "يطلب هذا المستند تحديث حقوله. قد تكون النتائج المحفوظة قديمة.",
+    "update": "تحديث الحقول"
   }
 }

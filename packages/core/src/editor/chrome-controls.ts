@@ -806,8 +806,12 @@ export type ChromeSlotId =
   | 'insert.sectionBreakNextPage'
   | 'insert.sectionBreakContinuous'
   | 'insert.toc'
+  | 'insert.refreshToc'
   | 'insert.bookmark'
   | 'insert.goToBookmark'
+  | 'insert.header'
+  | 'insert.footer'
+  | 'insert.pageNumbers'
   | 'insert.watermark';
 
 /**
@@ -935,6 +939,8 @@ export function formattingBarChromeGroups(
 // setup, breaks — because the formatting bar is derived from `defaultChromeGroups()` and
 // those groups are all `contextual`. Both structures read the SAME registry.
 
+import { INSERT_MENU } from './chrome-insert-menu.ts';
+
 export type {
   ChromeMenu,
   ChromeMenuEntry,
@@ -1008,37 +1014,7 @@ export const CHROME_MENUS: readonly ChromeMenu[] = [
       { kind: 'item', slot: 'format.clear' },
     ],
   },
-  {
-    id: 'insert',
-    labelKey: 'toolbar.insert',
-    // `image.insert` opens the adapters' shared file picker; the row dispatches through the
-    // same slot as `DocxEditor.Toolbar.ImageInsert`, so a host that wants a different picker
-    // still replaces one part, not a second registry.
-    entries: [
-      { kind: 'item', slot: 'image.insert' },
-      { kind: 'item', slot: 'insert.textBox' },
-      { kind: 'item', slot: 'insert.chart', picker: 'chartType' },
-      { kind: 'item', slot: 'table.insert', picker: 'tableGrid' },
-      { kind: 'separator' },
-      { kind: 'item', slot: 'insert.footnote' },
-      { kind: 'item', slot: 'insert.endnote' },
-      { kind: 'separator' },
-      {
-        kind: 'submenu',
-        labelKey: 'toolbar.break',
-        paths: GENERATED_ICON_PATHS['page_break'],
-        items: [
-          { kind: 'item', slot: 'insert.pageBreak' },
-          { kind: 'item', slot: 'insert.sectionBreakNextPage' },
-          { kind: 'item', slot: 'insert.sectionBreakContinuous' },
-        ],
-      },
-      { kind: 'item', slot: 'insert.toc' },
-      { kind: 'item', slot: 'insert.bookmark', shortcutKey: 'toolbar.bookmarkShortcut' },
-      { kind: 'item', slot: 'insert.goToBookmark' },
-      { kind: 'item', slot: 'insert.watermark' },
-    ],
-  },
+  INSERT_MENU,
   {
     // The adapters supply the document-dependent reviewer rows beneath Markup Options.
     id: 'review',

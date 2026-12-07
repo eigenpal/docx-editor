@@ -63,7 +63,21 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "टिप्पणियाँ प्रिंट करें",
     "printCommentsNote": "{mode} के अलावा, टिप्पणियाँ टिप्पणी किए गए टेक्स्ट पर नोट के रूप में प्रिंट होती हैं।",
-    "printMarkup": "मार्कअप"
+    "printMarkup": "मार्कअप",
+    "writeLock": {
+      "contentLocked": "लॉक की गई सामग्री",
+      "dataBound": "डेटा से जुड़ी सामग्री",
+      "preview": "पूर्वावलोकन खुला है",
+      "protected": "सुरक्षित",
+      "readOnly": "केवल पढ़ने के लिए",
+      "refresh": "रीफ़्रेश हो रहा है",
+      "tableOfContents": "कर्सर विषय-सूची में है",
+      "viewing": "देखते समय संपादन नहीं"
+    },
+    "refreshToc": "विषय-सूची रीफ़्रेश करें",
+    "insertFooter": "फुटर",
+    "insertHeader": "हेडर",
+    "pageNumbers": "पृष्ठ क्रमांक…"
   },
   "formattingBar": {
     "groups": {
@@ -407,7 +421,8 @@
       "notShown": "यहाँ नहीं दिखाया गया",
       "direction": "दिशा",
       "directionLtr": "बाएँ से दाएँ",
-      "directionRtl": "दाएँ से बाएँ"
+      "directionRtl": "दाएँ से बाएँ",
+      "menuRow": "पैराग्राफ…"
     },
     "bookmark": {
       "title": "बुकमार्क",
@@ -444,6 +459,23 @@
       "deleteRows": "पूरी पंक्ति हटाएं",
       "ok": "ठीक",
       "title": "सेल हटाएं"
+    },
+    "pageNumbers": {
+      "continue": "पिछले अनुभाग से जारी रखें",
+      "format": "संख्या प्रारूप",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "पृष्ठ क्रमांकन",
+      "range": "0 से {max} तक की पूर्ण संख्या दर्ज करें",
+      "scope": "इस पर लागू करें",
+      "scopeDocument": "संपूर्ण दस्तावेज़",
+      "scopeSection": "यह अनुभाग",
+      "startAt": "यहाँ से शुरू करें",
+      "title": "पृष्ठ क्रमांक",
+      "formatOther": "अन्य (वर्तमान प्रारूप रखें)"
     }
   },
   "units": {
@@ -494,7 +526,10 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "अनुभाग ब्रेक हटाएँ",
     "sectionBreakToContinuous": "निरंतर अनुभाग ब्रेक में बदलें",
-    "sectionBreakToNextPage": "अगला पृष्ठ अनुभाग ब्रेक में बदलें"
+    "sectionBreakToNextPage": "अगला पृष्ठ अनुभाग ब्रेक में बदलें",
+    "updateAllFields": "सभी फ़ील्ड अपडेट करें",
+    "updateField": "फ़ील्ड अपडेट करें",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "दस्तावेज़ की रूपरेखा",
@@ -533,6 +568,10 @@
     "moveColumnLeft": "स्तंभ बाएँ ले जाएँ",
     "moveColumnRight": "स्तंभ दाएँ ले जाएँ",
     "dragRow": "पंक्ति ले जाने के लिए खींचें",
+    "dragColumn": "स्तंभ को ले जाने के लिए खींचें",
+    "dragTable": "तालिका को ले जाने के लिए खींचें",
+    "rowOptions": "पंक्ति विकल्प",
+    "columnOptions": "स्तंभ विकल्प",
     "deleteTable": "तालिका हटाएं",
     "mergeCells": "सेल मर्ज करें",
     "splitCell": "सेल विभाजित करें",
@@ -848,7 +887,19 @@
       "searching": "खोजा जा रहा है…",
       "wholeWord": "केवल पूर्ण शब्द",
       "total": "{total, plural, one {# परिणाम} other {# परिणाम}}",
-      "totalTruncated": "{total, plural, other {#+ परिणाम}}"
+      "totalTruncated": "{total, plural, other {#+ परिणाम}}",
+      "replace": {
+        "inputAriaLabel": "इससे बदलें",
+        "placeholder": "इससे बदलें",
+        "refused": "यह मिलान बदला नहीं जा सकता।",
+        "refusedAll": "मिलान बदले नहीं जा सकते।",
+        "replace": "बदलें",
+        "replaceAll": "सभी बदलें",
+        "replaced": "{count, plural, =0 {कोई मिलान नहीं बदला गया।} one {# मिलान बदला गया।} other {# मिलान बदले गए।}}",
+        "skipped": "{count, plural, one {# मिलान बदला नहीं जा सकता।} other {# मिलान बदले नहीं जा सकते।}}",
+        "toggle": "बदलें",
+        "toggleTitle": "बदलें ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "कोई शीर्षक नहीं मिला. उन्हें यहाँ देखने के लिए दस्तावेज़ में शीर्षक जोड़ें."
@@ -1094,6 +1145,7 @@
     "columnMoveSuggesting": "स्तंभ ले जाने के लिए सुझाव मोड बंद करें। स्तंभ ले जाने का सुझाव नहीं दिया जा सकता।",
     "rowMoveSuggesting": "इन पंक्तियों को ले जाने के लिए सुझाव मोड बंद करें। बुकमार्क, टिप्पणियाँ, नोट्स, फ़ील्ड, चित्र, सामग्री नियंत्रण, नेस्टेड तालिकाएँ या ट्रैक किए गए परिवर्तन वाली पंक्तियाँ सुझाव के रूप में नहीं ले जाई जा सकतीं।",
     "rowDropInMerge": "मर्ज किए गए कक्षों के अंदर पंक्ति नहीं छोड़ी जा सकती",
+    "columnDropInMerge": "मर्ज किए गए कक्षों के अंदर स्तंभ नहीं छोड़ा जा सकता",
     "rowsSplitMerge": "ये पंक्तियाँ चयन के बाहर की पंक्तियों के साथ मर्ज किए गए कक्ष साझा करती हैं। इन्हें ले जाने के लिए सभी मर्ज की गई पंक्तियाँ चुनें",
     "selectTableRowUnsupported": "पूरी तालिका पंक्ति का चयन उपलब्ध नहीं है",
     "selectTableColumnUnsupported": "पूरे तालिका स्तंभ का चयन उपलब्ध नहीं है",
@@ -1214,7 +1266,20 @@
     "suggestingTableJoin": "इस अनुच्छेद को तालिका से जोड़ने के लिए सुझाव मोड बंद करें। जोड़ने का सुझाव नहीं दिया जा सकता।",
     "staleCaret": "कर्सर अब दस्तावेज़ में नहीं है। जहाँ लिखना है वहाँ क्लिक करें।",
     "selectedCellsChanged": "किसी सहयोगी ने चयनित सेल बदल दिए। उन्हें फिर से चुनें।",
-    "columnsMergedToEdge": "एक मर्ज किया गया कक्ष इन स्तंभों और इनके पास के स्तंभों पर तालिका के किनारे तक फैला है, इसलिए इन्हें इस दिशा में नहीं ले जाया जा सकता"
+    "columnsMergedToEdge": "एक मर्ज किया गया कक्ष इन स्तंभों और इनके पास के स्तंभों पर तालिका के किनारे तक फैला है, इसलिए इन्हें इस दिशा में नहीं ले जाया जा सकता",
+    "fieldLocked": "फ़ील्ड अपडेट के लिए लॉक है।",
+    "fieldNotComputable": "संपादक इस फ़ील्ड का परिणाम नहीं निकाल सकता।",
+    "fieldProtected": "फ़ील्ड सुरक्षित सामग्री में है।",
+    "fieldUpdateSuggesting": "सुझाव मोड में फ़ील्ड अपडेट नहीं हो सकते। उन्हें अपडेट करने के लिए सुझाव मोड बंद करें।",
+    "noFieldAtSelection": "चयन में अपडेट करने के लिए कोई फ़ील्ड नहीं है।",
+    "noFieldInDocument": "दस्तावेज़ में अपडेट करने के लिए कोई फ़ील्ड नहीं है।",
+    "noRefreshableToc": "कर्सर को उस विषय-सूची में रखें जिसे आप रीफ़्रेश करना चाहते हैं।",
+    "tocExists": "इस दस्तावेज़ में पहले से एक विषय-सूची है। इसके बजाय उसे रीफ़्रेश करें।",
+    "noTocInDocument": "इस दस्तावेज़ में कोई विषय-सूची नहीं है।",
+    "tocNotRefreshable": "संपादक इस विषय-सूची को रीफ़्रेश नहीं कर सकता।",
+    "pageNumberFormat": "यह पृष्ठ क्रमांक प्रारूप समर्थित नहीं है",
+    "pageNumberStart": "पहला पृष्ठ क्रमांक 0 से 9999 तक की पूर्ण संख्या होना चाहिए",
+    "sectionUnaddressable": "इस अनुभाग में ऐसा कोई अनुच्छेद नहीं है जिसका उपयोग संपादक इसे बदलने के लिए कर सके"
   },
   "equationPopup": {
     "apply": "लागू करें",
@@ -1352,7 +1417,10 @@
     "sectionBreakEvenPage": "अनुभाग ब्रेक (सम पृष्ठ)",
     "sectionBreakNextColumn": "अनुभाग ब्रेक (अगला कॉलम)",
     "sectionBreakNextPage": "अनुभाग ब्रेक (अगला पृष्ठ)",
-    "sectionBreakOddPage": "अनुभाग ब्रेक (विषम पृष्ठ)"
+    "sectionBreakOddPage": "अनुभाग ब्रेक (विषम पृष्ठ)",
+    "keepLinesTogether": "पंक्तियाँ साथ रखें",
+    "keepWithNext": "अगले के साथ रखें",
+    "pageBreakBefore": "पहले पृष्ठ विराम"
   },
   "compareDocuments": {
     "author": "परिवर्तनों के लेखक",
@@ -1588,5 +1656,11 @@
     "refresh": "दस्तावेज़ रीफ़्रेश होने तक संपादन रुका हुआ है।",
     "tableOfContents": "विषय-सूची स्वचालित रूप से बनती है। संपादन के लिए इसे रीफ़्रेश करें, या कर्सर को इससे बाहर ले जाएँ।",
     "viewing": "आप यह दस्तावेज़ देख रहे हैं। बदलाव करने के लिए संपादन या सुझाव पर जाएँ।"
+  },
+  "fieldUpdate": {
+    "ariaLabel": "फ़ील्ड अपडेट सूचना",
+    "dismiss": "खारिज करें",
+    "message": "यह दस्तावेज़ अपने फ़ील्ड अपडेट करने का अनुरोध करता है। सहेजे गए परिणाम पुराने हो सकते हैं।",
+    "update": "फ़ील्ड अपडेट करें"
   }
 }

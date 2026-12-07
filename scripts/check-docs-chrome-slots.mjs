@@ -49,6 +49,8 @@ const expectedSlotSet = new Set(expectedSlots);
 const documentedSlotSet = new Set(documentedSlots);
 
 const helpers = new Set(['Button', 'Action', 'Separator', 'Group', 'Slot']);
+// Named parts that bind no slot. The guide names each one outside the slot tables.
+const nonSlotParts = new Set(['WriteLockStatus']);
 const reactParts = toolbarParts(react, 'React').filter((part) => !helpers.has(part));
 const vueParts = toolbarParts(vue, 'Vue').filter((part) => !helpers.has(part));
 const documentedPartCells = [
@@ -78,7 +80,15 @@ const onlyVue = difference(vueParts, reactPartSet);
 if (onlyReact.length > 0) errors.push(`toolbar parts missing from Vue: ${onlyReact.join(', ')}`);
 if (onlyVue.length > 0) errors.push(`toolbar parts missing from React: ${onlyVue.join(', ')}`);
 
-const missingParts = difference(reactParts, documentedParts);
+const missingParts = difference(
+  reactParts.filter((part) => !nonSlotParts.has(part)),
+  documentedParts
+);
+const unnamedNonSlotParts = reactParts.filter(
+  (part) => nonSlotParts.has(part) && !docs.includes(`\`${part}\``)
+);
+if (unnamedNonSlotParts.length > 0)
+  errors.push(`undocumented non-slot toolbar parts: ${unnamedNonSlotParts.join(', ')}`);
 if (missingParts.length > 0) errors.push(`undocumented toolbar parts: ${missingParts.join(', ')}`);
 
 if (errors.length > 0) {

@@ -63,7 +63,21 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "Drukuj komentarze",
     "printCommentsNote": "Poza trybem {mode} komentarze drukują się jako notatki przy komentowanym tekście.",
-    "printMarkup": "Adiustacja"
+    "printMarkup": "Adiustacja",
+    "writeLock": {
+      "contentLocked": "Zablokowana zawartość",
+      "dataBound": "Zawartość powiązana z danymi",
+      "preview": "Podgląd otwarty",
+      "protected": "Chronione",
+      "readOnly": "Tylko do odczytu",
+      "refresh": "Odświeżanie",
+      "tableOfContents": "Kursor w spisie treści",
+      "viewing": "Brak edycji podczas wyświetlania"
+    },
+    "refreshToc": "Aktualizuj spis treści",
+    "insertFooter": "Stopka",
+    "insertHeader": "Nagłówek",
+    "pageNumbers": "Numery stron…"
   },
   "formattingBar": {
     "groups": {
@@ -407,7 +421,8 @@
       "notShown": "Niewyświetlane tutaj",
       "direction": "Kierunek",
       "directionLtr": "Od lewej do prawej",
-      "directionRtl": "Od prawej do lewej"
+      "directionRtl": "Od prawej do lewej",
+      "menuRow": "Akapit…"
     },
     "bookmark": {
       "title": "Zakładka",
@@ -444,6 +459,23 @@
       "deleteRows": "Usuń cały wiersz",
       "ok": "OK",
       "title": "Usuń komórki"
+    },
+    "pageNumbers": {
+      "continue": "Kontynuuj od poprzedniej sekcji",
+      "format": "Format numeru",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Numerowanie stron",
+      "range": "Wpisz liczbę całkowitą od 0 do {max}",
+      "scope": "Zastosuj do",
+      "scopeDocument": "Cały dokument",
+      "scopeSection": "Ta sekcja",
+      "startAt": "Zacznij od",
+      "title": "Numery stron",
+      "formatOther": "Inny (zachowaj bieżący format)"
     }
   },
   "units": {
@@ -494,7 +526,10 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "Usuń podział sekcji",
     "sectionBreakToContinuous": "Zmień na ciągły podział sekcji",
-    "sectionBreakToNextPage": "Zmień na podział sekcji od następnej strony"
+    "sectionBreakToNextPage": "Zmień na podział sekcji od następnej strony",
+    "updateAllFields": "Aktualizuj wszystkie pola",
+    "updateField": "Aktualizuj pole",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "Konspekt dokumentu",
@@ -530,6 +565,10 @@
     "moveColumnLeft": "Przenieś kolumnę w lewo",
     "moveColumnRight": "Przenieś kolumnę w prawo",
     "dragRow": "Przeciągnij, aby przenieść wiersz",
+    "dragColumn": "Przeciągnij, aby przenieść kolumnę",
+    "dragTable": "Przeciągnij, aby przenieść tabelę",
+    "rowOptions": "Opcje wiersza",
+    "columnOptions": "Opcje kolumny",
     "deleteTable": "Usuń tabelę",
     "mergeCells": "Scal komórki",
     "splitCell": "Podziel komórkę",
@@ -848,7 +887,19 @@
       "searching": "Wyszukiwanie…",
       "wholeWord": "Tylko całe wyrazy",
       "total": "{total, plural, one {# wynik} few {# wyniki} many {# wyników} other {# wyniku}}",
-      "totalTruncated": "{total, plural, other {#+ wyników}}"
+      "totalTruncated": "{total, plural, other {#+ wyników}}",
+      "replace": {
+        "inputAriaLabel": "Zamień na",
+        "placeholder": "Zamień na",
+        "refused": "Nie można zamienić tego wyniku.",
+        "refusedAll": "Nie można zamienić wyników.",
+        "replace": "Zamień",
+        "replaceAll": "Zamień wszystko",
+        "replaced": "{count, plural, =0 {Nie zamieniono żadnych wyników.} one {Zamieniono # wynik.} few {Zamieniono # wyniki.} many {Zamieniono # wyników.} other {Zamieniono # wyniku.}}",
+        "skipped": "{count, plural, one {Nie można zmienić # wyniku.} few {Nie można zmienić # wyników.} many {Nie można zmienić # wyników.} other {Nie można zmienić # wyniku.}}",
+        "toggle": "Zamień",
+        "toggleTitle": "Zamień ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "Nie znaleziono nagłówków. Dodaj nagłówki do dokumentu, aby zobaczyć je tutaj."
@@ -1094,6 +1145,7 @@
     "columnMoveSuggesting": "Wyłącz tryb sugestii, aby przenieść kolumnę. Przeniesienia kolumny nie można zasugerować.",
     "rowMoveSuggesting": "Wyłącz tryb sugestii, aby przenieść te wiersze. Wierszy z zakładkami, komentarzami, przypisami, polami, obrazami, kontrolkami zawartości, tabelami zagnieżdżonymi lub śledzonymi zmianami nie można przenieść jako sugestii.",
     "rowDropInMerge": "Wiersza nie można upuścić wewnątrz scalonych komórek",
+    "columnDropInMerge": "Kolumny nie można upuścić wewnątrz scalonych komórek",
     "rowsSplitMerge": "Te wiersze mają scalone komórki wspólne z wierszami spoza zaznaczenia. Zaznacz wszystkie scalone wiersze, aby je przenieść",
     "selectTableRowUnsupported": "Zaznaczanie całego wiersza tabeli jest niedostępne",
     "selectTableColumnUnsupported": "Zaznaczanie całej kolumny tabeli jest niedostępne",
@@ -1214,7 +1266,20 @@
     "suggestingTableJoin": "Wyłącz tryb sugestii, aby połączyć ten akapit z tabelą. Połączenia nie można zasugerować.",
     "staleCaret": "Kursor nie znajduje się już w dokumencie. Kliknij miejsce, w którym chcesz pisać.",
     "selectedCellsChanged": "Współpracownik zmienił zaznaczone komórki. Zaznacz je ponownie.",
-    "columnsMergedToEdge": "Scalona komórka obejmuje te kolumny i sąsiednie kolumny aż do krawędzi tabeli, więc nie można ich przenieść w tę stronę"
+    "columnsMergedToEdge": "Scalona komórka obejmuje te kolumny i sąsiednie kolumny aż do krawędzi tabeli, więc nie można ich przenieść w tę stronę",
+    "fieldLocked": "Pole jest zablokowane przed aktualizacją.",
+    "fieldNotComputable": "Edytor nie może obliczyć wyniku tego pola.",
+    "fieldProtected": "Pole znajduje się w chronionej treści.",
+    "fieldUpdateSuggesting": "Nie można aktualizować pól w trybie sugestii. Wyłącz tryb sugestii, aby je zaktualizować.",
+    "noFieldAtSelection": "W zaznaczeniu nie ma pola do zaktualizowania.",
+    "noFieldInDocument": "Dokument nie zawiera pól do zaktualizowania.",
+    "noRefreshableToc": "Umieść kursor w spisie treści, który chcesz zaktualizować.",
+    "tocExists": "Ten dokument ma już spis treści. Zamiast tego zaktualizuj go.",
+    "noTocInDocument": "Ten dokument nie ma spisu treści.",
+    "tocNotRefreshable": "Edytor nie może zaktualizować tego spisu treści.",
+    "pageNumberFormat": "Ten format numeru strony nie jest obsługiwany",
+    "pageNumberStart": "Pierwszy numer strony musi być liczbą całkowitą od 0 do 9999",
+    "sectionUnaddressable": "Ta sekcja nie ma akapitu, którego edytor może użyć, aby ją zmienić"
   },
   "equationPopup": {
     "apply": "Zastosuj",
@@ -1352,7 +1417,10 @@
     "sectionBreakEvenPage": "Podział sekcji (na stronie parzystej)",
     "sectionBreakNextColumn": "Podział sekcji (nowa kolumna)",
     "sectionBreakNextPage": "Podział sekcji (na następnej stronie)",
-    "sectionBreakOddPage": "Podział sekcji (na stronie nieparzystej)"
+    "sectionBreakOddPage": "Podział sekcji (na stronie nieparzystej)",
+    "keepLinesTogether": "Zachowaj wiersze razem",
+    "keepWithNext": "Razem z następnym",
+    "pageBreakBefore": "Podział strony przed"
   },
   "compareDocuments": {
     "author": "Autor zmian",
@@ -1588,5 +1656,11 @@
     "refresh": "Edytowanie jest wstrzymane podczas odświeżania dokumentu.",
     "tableOfContents": "Spis treści jest generowany. Odśwież go lub przenieś kursor poza niego, aby edytować.",
     "viewing": "Przeglądasz ten dokument. Przełącz na Edytowanie lub Sugerowanie, aby wprowadzić zmiany."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "Powiadomienie o aktualizacji pól",
+    "dismiss": "Zamknij",
+    "message": "Ten dokument prosi o aktualizację pól. Zapisane wyniki mogą być nieaktualne.",
+    "update": "Aktualizuj pola"
   }
 }

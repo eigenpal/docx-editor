@@ -190,6 +190,7 @@ test.each([
     'rowMoveSuggesting',
   ],
   ['a row cannot be dropped inside merged cells', 'rowDropInMerge'],
+  ['a column cannot be dropped inside merged cells', 'columnDropInMerge'],
   [
     'these rows share merged cells with rows outside the selection; select all the merged rows to move them',
     'rowsSplitMerge',
@@ -205,6 +206,13 @@ test.each([
   ['nothing to redo', 'nothingToRedo'],
   ['the selection is already at the outermost level', 'outermostLevel'],
   ['the selection cannot indent any further', 'cannotIndentFurther'],
+  ['the document already has a table of contents; refresh it instead', 'tocExists'],
+  ['there is no refreshable table of contents at the selection', 'noRefreshableToc'],
+  ['the document has no table of contents', 'noTocInDocument'],
+  ['the editor cannot refresh this table of contents', 'tocNotRefreshable'],
+  ['the first page number must be a whole number from 0 to 9999', 'pageNumberStart'],
+  ['the page number format is not supported', 'pageNumberFormat'],
+  ['this section holds no paragraph to address it by', 'sectionUnaddressable'],
   ['no Go To view is registered', 'noGoToView'],
   ['no bookmark dialog is registered', 'noBookmarkDialog'],
 ] as const)('the chrome refusal "%s" is translatable', (reason, key) => {

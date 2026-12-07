@@ -171,6 +171,27 @@ describe('reading anchor across a peer change', () => {
     expect(scroller.scrollTop).toBe(start);
   });
 
+  test("a paint says whether it shows only a peer's changes, so it does not follow the caret", () => {
+    const { container } = viewport(0, 1000);
+    const keeper = createReadingAnchorKeeper(
+      container,
+      () => before,
+      () => scale
+    );
+    // Also at the document start, where the reader has no anchor.
+    keeper.note(true);
+    keeper.note(true);
+    expect(keeper.restore(before, scale)).toBe(true);
+    // The next paint has no change.
+    expect(keeper.restore(before, scale)).toBe(false);
+    // An own edit in the same paint is followed as before.
+    keeper.note(true);
+    keeper.note(false);
+    expect(keeper.restore(before, scale)).toBe(false);
+    keeper.note(false);
+    expect(keeper.restore(before, scale)).toBe(false);
+  });
+
   test('a reader at the document start has no anchor, and a removed line keeps the clamp', () => {
     expect(captureReadingAnchor(viewport(0, 1000).container, before, scale)).toBeNull();
     const { scroller, container } = viewport(topOf(before, 'Target') * scale, 1000);

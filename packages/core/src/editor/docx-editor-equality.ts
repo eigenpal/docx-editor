@@ -170,7 +170,9 @@ export function pageSetupEqual(a: PageSetup | null, b: PageSetup | null): boolea
     a.marginsTwips.right === b.marginsTwips.right &&
     a.marginsTwips.bottom === b.marginsTwips.bottom &&
     a.marginsTwips.left === b.marginsTwips.left &&
-    a.gutterTwips === b.gutterTwips
+    a.gutterTwips === b.gutterTwips &&
+    a.pageNumberFormat === b.pageNumberFormat &&
+    a.pageNumberStart === b.pageNumberStart
   );
 }
 
@@ -255,6 +257,7 @@ const SNAPSHOT_FIELDS = {
   canRedo: 'compared',
   pageSetup: 'compared',
   sectionBreak: 'compared',
+  fieldUpdate: 'compared',
   reviewPaneOpen: 'compared',
   reviewPane: 'compared',
   showParagraphMarks: 'compared',

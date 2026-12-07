@@ -20,6 +20,7 @@ import {
 } from '@docx-editor.dev/core/editor';
 import { docxSlotOf, unwrapFragment } from '../merge-arrangement';
 import { flattenChildren } from '../../lib/flattenChildren';
+import { ToolbarWriteLockStatus } from './WriteLockStatus';
 import { useEditorState } from '../useEditorState';
 import { useChromeDir } from '../../i18n';
 import { useChromeScopeClassName } from '../color-mode-context';
@@ -265,6 +266,7 @@ function buildDefaultGroups(
 
 const selectToolbarImage = (snapshot: EditorSnapshot) => snapshot.image;
 const selectToolbarChart = (snapshot: EditorSnapshot) => snapshot.chart !== null;
+const selectWriteLockCode = (snapshot: EditorSnapshot) => snapshot.writeLock?.code ?? '';
 const selectToolbarDisabled = (snapshot: EditorSnapshot) =>
   snapshot.isLoading || snapshot.isOpening === true;
 const selectTableChromeVisible = (snapshot: EditorSnapshot) => snapshot.table !== null;
@@ -317,6 +319,12 @@ export interface DocxEditorToolbarProps {
   onSave?: () => void;
   preset?: boolean;
   overflow?: boolean;
+  /**
+   * `false` hides the status the bar shows while edits at the selection are refused
+   * (`snapshot().writeLock`). Default `true`. A `Toolbar.WriteLockStatus` you place shows
+   * anyway. The packaged `<DocxEditor>` turns it off while it shows its write-lock notice.
+   */
+  writeLockStatus?: boolean;
   children?: DocxEditorChildren;
 }
 
@@ -335,6 +343,11 @@ export interface DocxEditorToolbarNamespace {
   readonly Slot: typeof ToolbarSlot;
   /** Opens a comment draft on the selection in the review rail. */
   readonly AddComment: typeof ToolbarAddComment;
+  /**
+   * Why the bar is disabled, while the editor refuses edits at the selection. The preset bar
+   * shows it at its end; place it yourself in a bar with `preset` set to false.
+   */
+  readonly WriteLockStatus: typeof ToolbarWriteLockStatus;
   readonly Undo: ToolbarPartComponent;
   readonly Redo: ToolbarPartComponent;
   readonly Bold: ToolbarPartComponent;
@@ -397,6 +410,7 @@ const DocxEditorToolbarRoot = defineComponent({
     onSave: { type: Function as PropType<() => void>, default: undefined },
     preset: { type: Boolean, default: true },
     overflow: { type: Boolean, default: true },
+    writeLockStatus: { type: Boolean, default: true },
   },
   setup(props, { slots }) {
     const scopeClassName = useChromeScopeClassName();
@@ -438,14 +452,21 @@ const DocxEditorToolbarRoot = defineComponent({
       order: [],
     });
     const measuring = computed(() => props.preset && props.overflow);
+    // A lock change re-measures: the status may mount or unmount with it.
+    const writeLockCode = useEditorState(selectWriteLockCode);
     const { attach, overflow } = useToolbarOverflow(
       () => measuring.value,
       () => layout.value.groups,
-      () => layout.value.order
+      () => layout.value.order,
+      () => writeLockCode.value
     );
 
     return () => {
-      const kids = flattenChildren(slots.default?.());
+      const allKids = flattenChildren(slots.default?.());
+      // A part the host placed in a preset bar renders where the bar puts its own, once.
+      const placed = props.preset && allKids.some((kid) => kid.type === ToolbarWriteLockStatus);
+      const kids = placed ? allKids.filter((kid) => kid.type !== ToolbarWriteLockStatus) : allKids;
+      const showWriteLock = props.writeLockStatus || placed;
       let content: VNode | VNode[] | null;
 
       if (!props.preset) {
@@ -629,6 +650,7 @@ const DocxEditorToolbarRoot = defineComponent({
           ...(appended.length > 0
             ? [h('div', { class: 'docx-toolbar__group', [FIXED_ATTRIBUTE]: '' }, [...appended])]
             : []),
+          ...(showWriteLock ? [h(ToolbarWriteLockStatus)] : []),
           ...(ordered.length > 0 ? [h(ToolbarOverflow, { sections: ordered })] : []),
         ];
       }
@@ -826,6 +848,7 @@ export const DocxEditorToolbar = Object.assign(DocxEditorToolbarRoot, {
   Group: ToolbarHostGroup,
   Slot: ToolbarSlot,
   AddComment: ToolbarAddComment,
+  WriteLockStatus: ToolbarWriteLockStatus,
   Undo: ToolbarUndo,
   Redo: ToolbarRedo,
   Bold: ToolbarBold,

@@ -165,7 +165,7 @@ The handler takes no arguments. Read the selection with `editor.getSelectionPlac
 | Hook | Returns |
 | --- | --- |
 | `useDocumentOutline()` | `{ items, headings, selectedBlockId, goTo, isEmpty }` |
-| `useDocumentSearch(options?)` | `{ query, setQuery, find, matches, activeIndex, activeMatch, next, previous, goTo, clear, isPending, truncated, matchCase, setMatchCase, wholeWord, setWholeWord }` |
+| `useDocumentSearch(options?)` | `{ query, setQuery, find, matches, activeIndex, activeMatch, next, previous, goTo, replace, replaceAll, clear, isPending, truncated, matchCase, setMatchCase, wholeWord, setWholeWord }` |
 | `useHighlights(name, source, options?)` | `UseHighlightsReturn`: `{ applied, unavailable, refresh }` |
 | `useHighlightAt(name?)` | Highlight under the pointer, or `null` |
 | `useNavigationPane(options?)` | `{ open, setOpen, toggle, tab, setTab, paneWidth, shift, overlay }` |
@@ -247,6 +247,7 @@ Call these hooks in a child of the matching dialog. Each returns `values`, `setV
 | `useWatermarkDialog()` | `WatermarkDialogFields` | `kind`, `imageData`, `imageName`, `scale`, `washout`, `text`, `fontFamily`, `fontSizePt`, `bold`, `italic`, `transparency`, `color`, `layout` |
 | `useBookmarkDialog()` | `BookmarkDialogFields` | `name`, `sortBy`, `showHidden` |
 | `useSplitCellDialog()` | `SplitCellDialogFields` | `columns`, `rows` (strings) |
+| `usePageNumbersDialog()` | `PageNumbersDialogFields` | `format`, `numbering` (`continue` or `start`), `start` (string), `scope` |
 
 Most custom `Field` names match draft keys, with two exceptions:
 

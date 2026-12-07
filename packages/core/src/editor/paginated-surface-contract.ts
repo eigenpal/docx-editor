@@ -1,3 +1,4 @@
+import type { PageNumberFormat } from '../store/store/tree-op-section-page-numbering.ts';
 import type { UnsupportedElementRule } from '../layout/unsupported-content-types.ts';
 import type { ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
 // paginated-surface.ts implements and re-exports this public surface contract.
@@ -51,6 +52,7 @@ import type { SurfaceIndentAndListOps } from './surface-indent-list-contract.ts'
 import type { SurfaceChartOps } from './surface-chart-ops.ts';
 import type { SurfaceEmbeddedObjectOps } from './surface-embedded-object-ops.ts';
 import type { SurfaceSectionBreakOps } from './section-break-edits.ts';
+import type { SurfaceFieldUpdateOps } from './surface-field-update.ts';
 import type { SurfaceLayoutReads } from './surface-layout-reads-contract.ts';
 export type { ReviewWriteIntent, ContentControlOps, ContentControlSurfaceState };
 export type {
@@ -109,6 +111,7 @@ export interface PaginatedSurface
     SurfaceChartOps,
     SurfaceEmbeddedObjectOps,
     SurfaceSectionBreakOps,
+    SurfaceFieldUpdateOps,
     SurfaceLayoutReads {
   readonly session: TreeDocxSessionView;
   /** The collaboration replica a `collaborationModule` attached, or null. */
@@ -375,6 +378,8 @@ export interface PaginatedSurface
     readonly marginBottomTwips?: number;
     readonly marginLeftTwips?: number;
     readonly breakType?: 'nextPage' | 'continuous';
+    readonly pageNumberFormat?: PageNumberFormat | null;
+    readonly pageNumberStart?: number | null;
     readonly anchorParagraphId?: string;
   }): boolean;
   /**
@@ -434,6 +439,10 @@ export interface PaginatedSurface
   insertTable(rows: number, cols: number): boolean;
   /** Whether the addressed (or caret-local) body TOC can be refreshed. */
   canRefreshToc(tocId?: string): boolean;
+  /** Whether the body has a TOC from headings or entry fields; Insert › TOC then refuses. */
+  hasTableOfContents(): boolean;
+  /** Whether a table of contents resolves for the id, the last right-click, or the caret. */
+  hasTocTarget(tocId?: string): boolean;
   /** Whether a generated body TOC can be inserted before the caret paragraph. */
   canInsertToc(): boolean;
   /** Insert and populate a generated body TOC before the caret paragraph. */

@@ -12,9 +12,9 @@
     "headerFooterLifecycle": 7,
     "noteLifecycle": 5,
     "treeDocOpUnsupported": 2,
-    "chromeSlots": 104,
-    "chromeCommandWired": 52,
-    "chromeProbe": 8,
+    "chromeSlots": 108,
+    "chromeCommandWired": 55,
+    "chromeProbe": 9,
     "acceptedRunProperties": 19,
     "acceptedParagraphProperties": 13,
     "insertableContentControlTypes": 5,
@@ -684,8 +684,8 @@
       "commitPath": "applyTreeOp",
       "storyScopes": ["body", "headerFooter", "notesPart"],
       "storyParity": "same",
-      "commandExposure": ["setPageSetup"],
-      "chromeSlots": ["file.pageSetup"],
+      "commandExposure": ["setPageSetup", "setPageNumbering"],
+      "chromeSlots": ["file.pageSetup", "insert.pageNumbers"],
       "packageIntents": [],
       "openSpec": ["typed-ooxml-paragraph-editor"]
     },
@@ -1289,6 +1289,7 @@
       "storyScopes": ["body"],
       "storyParity": "bodyOnly",
       "commandExposure": ["refreshToc"],
+      "chromeSlots": ["insert.refreshToc"],
       "packageIntents": [],
       "openSpec": ["typed-toc-refresh"]
     },
@@ -1315,7 +1316,7 @@
       "commitPath": "applyTreeOp",
       "storyScopes": ["body"],
       "storyParity": "bodyOnly",
-      "commandExposure": ["refreshRefFieldResults"],
+      "commandExposure": ["refreshRefFieldResults", "updateFields"],
       "packageIntents": [],
       "openSpec": []
     },
@@ -1593,8 +1594,12 @@
       "insert.sectionBreakNextPage",
       "insert.sectionBreakContinuous",
       "insert.toc",
+      "insert.refreshToc",
       "insert.bookmark",
       "insert.goToBookmark",
+      "insert.header",
+      "insert.footer",
+      "insert.pageNumbers",
       "insert.watermark"
     ],
     "commandWired": [
@@ -1648,8 +1653,11 @@
       "insert.sectionBreakNextPage",
       "insert.sectionBreakContinuous",
       "insert.toc",
+      "insert.refreshToc",
       "insert.bookmark",
-      "insert.goToBookmark"
+      "insert.goToBookmark",
+      "insert.header",
+      "insert.footer"
     ],
     "probe": [
       "text.link",
@@ -1659,6 +1667,7 @@
       "table.splitCell",
       "paragraph.dialog",
       "file.pageSetup",
+      "insert.pageNumbers",
       "insert.watermark"
     ],
     "unwiredCommandShaped": [

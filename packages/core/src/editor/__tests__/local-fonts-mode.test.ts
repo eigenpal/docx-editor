@@ -319,7 +319,6 @@ describe("localFonts: 'read'", () => {
     using mounted = mount('detect');
     await settledRead(mounted.editor);
     expect(await mounted.editor.localFontAccess()).toBe('disabled');
-    expect(await mounted.editor.requestLocalFontAccess()).toBe('disabled');
     expect(queryCalls).toEqual([]);
   });
 

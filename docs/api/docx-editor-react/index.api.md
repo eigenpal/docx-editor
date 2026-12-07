@@ -151,6 +151,7 @@ import { ObjectSlotReadValueMap } from '@docx-editor.dev/core/editor';
 import { ObjectSlotValueMap } from '@docx-editor.dev/core/editor';
 import { ObjectToggleSlotId } from '@docx-editor.dev/core/editor';
 import { OoxmlPackageLimits } from '@docx-editor.dev/core/editor';
+import { PageNumbersDialogDraft } from '@docx-editor.dev/core/editor';
 import { PageSetup } from '@docx-editor.dev/core/contracts/editor';
 import { PaginatedSurfaceState } from '@docx-editor.dev/core/editor';
 import { PANE_SECTIONS } from '@docx-editor.dev/core/editor';
@@ -699,6 +700,11 @@ export const ContextMenuMoveRowUp: ((input: ContextMenuTableRowProps) => react.J
 };
 
 // @public
+export const ContextMenuParagraph: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
 export function ContextMenuPaste(input: ContextMenuCommandProps): react.JSX.Element | null;
 
 // @public (undocumented)
@@ -813,6 +819,16 @@ export interface ContextMenuStartProps {
 export interface ContextMenuTableRowProps extends ContextMenuCommandProps {
     destructive?: boolean;
 }
+
+// @public
+export const ContextMenuUpdateAllFields: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: "field.updateAll";
+};
+
+// @public
+export const ContextMenuUpdateField: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: "field.update";
+};
 
 export { createDocumentRefresh }
 
@@ -1180,6 +1196,7 @@ export interface DocxEditorContextMenuNamespace {
     readonly MoveRowDown: typeof ContextMenuMoveRowDown;
     // (undocumented)
     readonly MoveRowUp: typeof ContextMenuMoveRowUp;
+    readonly Paragraph: typeof ContextMenuParagraph;
     // (undocumented)
     readonly Paste: typeof ContextMenuPaste;
     // (undocumented)
@@ -1215,6 +1232,10 @@ export interface DocxEditorContextMenuNamespace {
     readonly Start: typeof ContextMenuStart;
     // (undocumented)
     readonly Submenu: typeof MenuSubmenu;
+    // (undocumented)
+    readonly UpdateAllFields: typeof ContextMenuUpdateAllFields;
+    // (undocumented)
+    readonly UpdateField: typeof ContextMenuUpdateField;
 }
 
 // @public
@@ -1267,6 +1288,16 @@ export interface DocxEditorExportDialogProps {
     open: boolean;
     pending: boolean;
     style?: CSSProperties;
+}
+
+// @public
+export function DocxEditorFieldUpdateNotice(props: DocxEditorFieldUpdateNoticeProps): react.JSX.Element | null;
+
+// @public
+export interface DocxEditorFieldUpdateNoticeProps {
+    className?: string;
+    style?: CSSProperties;
+    t?: TFunction;
 }
 
 // @public
@@ -1447,6 +1478,7 @@ export interface DocxEditorMenuNamespace {
     readonly Menu: typeof Menu;
     // (undocumented)
     readonly Open: typeof MenuOpen;
+    readonly PageNumbers: typeof MenuPageNumbers;
     // (undocumented)
     readonly PageSetup: typeof MenuPageSetup;
     // (undocumented)
@@ -1517,6 +1549,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<DocxEdito
     readonly DocumentOutline: typeof DocxEditorDocumentOutline;
     readonly Equation: typeof DocxEditorEquation;
     readonly ExportDialog: typeof DocxEditorExportDialog;
+    readonly FieldUpdateNotice: typeof DocxEditorFieldUpdateNotice;
     readonly FontNotice: typeof DocxEditorFontNotice;
     readonly HeaderFooterChrome: typeof DocxEditorHeaderFooterChrome;
     readonly HorizontalRuler: typeof DocxEditorHorizontalRuler;
@@ -1540,6 +1573,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<DocxEdito
     readonly NotesContextMenu: typeof DocxEditorNotesContextMenu;
     readonly OpenFailure: typeof DocxEditorOpenFailure;
     readonly PageNumber: typeof DocxEditorPageNumber;
+    readonly PageNumbersDialog: typeof DocxEditorPageNumbersDialog;
     readonly PageSetupDialog: typeof DocxEditorPageSetupDialog;
     readonly PaneSections: typeof DocxEditorPaneSections;
     // (undocumented)
@@ -1748,6 +1782,40 @@ export interface DocxEditorPageNumberProps {
 }
 
 // @public
+export const DocxEditorPageNumbersDialog: typeof PageNumbersDialogRoot & {
+    Apply: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Body: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Cancel: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Error: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Field: (props: DialogPartProps & {
+        name: "format" | "numbering" | "scope";
+    }) => react.ReactNode;
+    Footer: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Header: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Title: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+};
+
+// @public
+export interface DocxEditorPageNumbersDialogProps extends DialogCustomizationProps {
+    onClose: () => void;
+    open: boolean;
+}
+
+// @public
 export const DocxEditorPageSetupDialog: typeof PageSetupDialogRoot & {
     Apply: (props: DialogPartProps & {
         name?: "marginBottom" | "marginLeft" | "marginRight" | "marginTop" | "orientation" | "pageSize" | "scope" | undefined;
@@ -1859,6 +1927,7 @@ export interface DocxEditorPopups {
     noteProperties?: DocxEditorPopup<DocxEditorNotePropertiesDialogProps>;
     // (undocumented)
     notesContextMenu?: DocxEditorPopup<DocxEditorNotesContextMenuProps>;
+    pageNumbers?: DocxEditorPopup<DocxEditorPageNumbersDialogProps>;
     // (undocumented)
     pageSetup?: DocxEditorPopup<DocxEditorPageSetupDialogProps>;
     // (undocumented)
@@ -1905,6 +1974,7 @@ export interface DocxEditorProps {
     document?: DocumentSource;
     fieldDate?: Date;
     fieldResults?: FieldResultsMode;
+    fieldUpdateNotice?: boolean | DocxEditorFieldUpdateNoticeProps;
     fontNotice?: boolean | DocxEditorFontNoticeProps;
     fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
     fontShaping?: FontShapingOptions;
@@ -2341,6 +2411,7 @@ export interface DocxEditorToolbarNamespace {
     readonly Underline: ToolbarPartComponent;
     // (undocumented)
     readonly Undo: ToolbarPartComponent;
+    readonly WriteLockStatus: typeof ToolbarWriteLockStatus;
     // (undocumented)
     readonly Zoom: ToolbarSlotPartComponent;
 }
@@ -2354,6 +2425,7 @@ export interface DocxEditorToolbarProps {
     overflow?: boolean;
     preset?: boolean;
     t?: ToolbarTranslate;
+    writeLockStatus?: boolean;
 }
 
 // @public
@@ -2904,6 +2976,11 @@ export interface MenuItemProps extends MenuItemBaseProps {
 }
 
 // @public
+export const MenuPageNumbers: ((props: MenuActionProps) => react.JSX.Element) & {
+    docxSlot: 'insert.pageNumbers';
+};
+
+// @public
 export interface MenuPartComponent {
     // (undocumented)
     (props: Omit<MenuProps, 'id'>): ReactNode;
@@ -3178,6 +3255,9 @@ export interface PageIndicatorProps {
     // (undocumented)
     visible: boolean;
 }
+
+// @public
+export type PageNumbersDialogFields = PageNumbersDialogDraft;
 
 // @public
 export const PageNumberTranslationContext: react.Context<((key: string) => string) | null>;
@@ -4133,6 +4213,8 @@ export interface UseDocumentSearchResult {
     // (undocumented)
     readonly previous: () => boolean;
     readonly query: string;
+    readonly replace: (text: string) => ExecResult;
+    readonly replaceAll: (text: string) => ExecResult;
     // (undocumented)
     readonly setMatchCase: (value: boolean) => void;
     readonly setQuery: (query: string) => void;
@@ -4365,6 +4447,13 @@ export interface UseOpenFailureReturn {
     }): void;
     readonly failure: DocumentOpenFailure | null;
     readonly message: string | null;
+}
+
+// @public
+export function usePageNumbersDialog(): UsePageNumbersDialogReturn;
+
+// @public
+export interface UsePageNumbersDialogReturn extends UseDialogReturn<PageNumbersDialogFields> {
 }
 
 // @public

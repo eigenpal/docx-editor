@@ -32,6 +32,8 @@ export interface MenuContextValue {
   readonly onParagraphDialog: (() => void) | undefined;
   /** Open the Watermark dialog. Undefined before the editor is ready. */
   readonly onWatermarkDialog?: (() => void) | undefined;
+  /** Open the Page numbers dialog. Undefined before the editor is ready. */
+  readonly onPageNumbersDialog?: (() => void) | undefined;
   readonly onReportIssue: (() => void) | undefined;
   readonly reportIssue: boolean | undefined;
   /** A document is opening: the bar is disabled, like the toolbar. */
@@ -50,6 +52,7 @@ const defaultMenuContext: MenuContextValue = {
   onPageSetup: undefined,
   onParagraphDialog: undefined,
   onWatermarkDialog: undefined,
+  onPageNumbersDialog: undefined,
   onReportIssue: undefined,
   reportIssue: undefined,
 };

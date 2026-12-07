@@ -178,6 +178,9 @@ export const SLOT_PARITY: Readonly<Record<ChromeSlotId, ParityRule>> = Object.fr
   'file.print': { parity: 'same' },
   'file.pageSetup': { parity: 'same' },
   'insert.watermark': { parity: 'same' },
+  'insert.header': { parity: 'same' },
+  'insert.footer': { parity: 'same' },
+  'insert.pageNumbers': { parity: 'same' },
   'insert.bookmark': { parity: 'same' },
   'insert.goToBookmark': { parity: 'same' },
 
@@ -200,6 +203,9 @@ export const SLOT_PARITY: Readonly<Record<ChromeSlotId, ParityRule>> = Object.fr
     // this is an exemption rather than a passing assertion.
     bodyRefusedAt: ['a block content control'],
   },
+  // Refresh addresses the body table of contents from any story: the right-clicked one, the one
+  // at the caret, or the only one. With none in the document, every story refuses alike.
+  'insert.refreshToc': { parity: 'same' },
 
   // Only the body paginates. A header is laid out once per variant at flow height and attached
   // to every page; a note flows inside the note area. A `w:br w:type="page"` in either is markup

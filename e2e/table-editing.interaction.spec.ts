@@ -23,7 +23,9 @@ import {
 } from './fixtures/table-editing-assertions.ts';
 
 const FIXTURE = 'table-editing-nested.docx';
-const DEMO_URL = `http://localhost:5273/?e2e=1&fixture=${FIXTURE}`;
+// The React demo port follows the `EDITOR_SMOKE_REACT_PORT` override of the smoke config.
+const REACT_PORT = process.env.EDITOR_SMOKE_REACT_PORT ?? '5273';
+const DEMO_URL = `http://localhost:${REACT_PORT}/?e2e=1&fixture=${FIXTURE}`;
 const SCROLLER = '.docx-editor__scroll-container';
 const PAGES = '.docx-pages';
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -122,6 +124,10 @@ async function focusInnerCell(page: Page, expected?: { rowCount: number; columnC
   await settle(page);
   const cell = page.locator('.docx-paragraph-fragment').filter({ hasText: 'INNER-NW' }).first();
   await expect(cell).toBeVisible();
+  // A pill that the pointer is on takes the press. Move the pointer away first, so the press
+  // comes from inside the cell, where a pill lets it through to the text.
+  await page.mouse.move(1, 1);
+  await page.waitForTimeout(200);
   await cell.click();
   await settle(page);
   const selected = await e2eGetSelectedTable(page);
