@@ -972,6 +972,114 @@
         "package-lock.json": "bc3740585da4459c01d3e7ca0914eba303a9d66684df737e03569d7ca203b407",
         "fixture.json": "03f39ed8deac995cdb4b0e804894dfc5e7e3577239d5e2a89ac1b8c47e3597e5"
       }
+    },
+    {
+      "version": "2.42.0",
+      "commit": "e93408cffc673627d5dacc40cebea26c56cbad6c",
+      "sourceLockHash": "2197975d13ea53d8e3fe72a51d9bfb708949a9a1dcea9fd7e4bf9e60fbdda559",
+      "format": "docx-collaboration:1.5.5.1",
+      "versions": {
+        "protocolVersion": 1,
+        "sharedSchemaVersion": 5,
+        "repairVersion": 5,
+        "canonicalModelVersion": 1
+      },
+      "directory": ".collaboration/releases/2.42.0",
+      "packages": {
+        "@docx-editor.dev/i18n": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/i18n/-/i18n-2.42.0.tgz",
+          "integrity": "sha512-6GioEGCWAjH0FKSLkHTBsYA0g7Wz5AQw9mqOQJnBrnt8Rqjgs3+fuO29Z3tYM9XnqFemwMFe+v/l7669e6Q0vw=="
+        },
+        "@docx-editor.dev/core": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/core/-/core-2.42.0.tgz",
+          "integrity": "sha512-bjm2ngfj+dWc5IWctQ9UyqSq+YpLuiJeucT0c/Mpr5CJfOfVQfuBd8ppiKxGMROCQLZo4+McrFUpfN+zO19mPw=="
+        },
+        "@docx-editor.dev/editor-api": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/editor-api/-/editor-api-2.42.0.tgz",
+          "integrity": "sha512-9v1BE5sUrwop7nvijW1ovBl/L5icS3pthTg+uZOHU+4tBm8RReAUOdOjf4JDdXfZ/f8zRsA7/KEFx0YivlXn5A=="
+        },
+        "@docx-editor.dev/pro": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/pro/-/pro-2.42.0.tgz",
+          "integrity": "sha512-80WNZYXu8/FQN/WsRm8xcsSmfmqgmESOGWWmwkA9FcIH0vDDhU5h+oZZM5SgPwDUv+2yKH6z+vHS1lDLG+TE2A=="
+        }
+      },
+      "hashes": {
+        "package.json": "f61ad9b1cb5cf90a37bc9b40b73cac33ec578e5d19996659894885c853d8732d",
+        "package-lock.json": "2840098188b01ff8b9530f93ced03d615d0ba83e5cd7a09bfc4fa9ca2417146f",
+        "fixture.json": "fc20f863143ae1e61122a23ed2803ce5370257f128be724c93e23982dbcd86e0"
+      }
+    },
+    {
+      "version": "2.42.1",
+      "commit": "a104b4a547e553c79d88cc005ac119f257b0b3bc",
+      "sourceLockHash": "9111676a942386097b19a28838cc220c4080c95ad1f3a97c5ec40b85ff52bfc6",
+      "format": "docx-collaboration:1.5.5.1",
+      "versions": {
+        "protocolVersion": 1,
+        "sharedSchemaVersion": 5,
+        "repairVersion": 5,
+        "canonicalModelVersion": 1
+      },
+      "directory": ".collaboration/releases/2.42.1",
+      "packages": {
+        "@docx-editor.dev/i18n": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/i18n/-/i18n-2.42.1.tgz",
+          "integrity": "sha512-WXoRmhg0uGJasvglR8pV5pYNdWjG6PoAEmTxAAyrYJIbfEPuQ/xOzrI1KdX56ogvBec3ymqP9oqxfvanEp+nsg=="
+        },
+        "@docx-editor.dev/core": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/core/-/core-2.42.1.tgz",
+          "integrity": "sha512-PkTio9UX5adkFpCSQVz2VD76l2xH36aqWPv+V2AOvrEw/o4kCFg161p2FVC+enww9HBsSLBJjVYa/Y6J9HmIsQ=="
+        },
+        "@docx-editor.dev/editor-api": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/editor-api/-/editor-api-2.42.1.tgz",
+          "integrity": "sha512-qZnZMj6qrkwhb9fK3qZ85byDoapqE+hkYs0ZxZuYi5Mmry7eLrMEuxmkE7lLJI8POn1Yn88ARZVMWCg9b8yqiQ=="
+        },
+        "@docx-editor.dev/pro": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/pro/-/pro-2.42.1.tgz",
+          "integrity": "sha512-G1ChbV97EWm+8a+mJzEGwGOrgXnJuiJ8TxmXtLoxJOdXUPxELn5KqGrygN3LNBf490iqRa8N4c8nIzJwKyGm9Q=="
+        }
+      },
+      "hashes": {
+        "package.json": "3f093f562b2c8782afcd58959b8867876e4fd726c78b4f4fc685f073015e9176",
+        "package-lock.json": "841999f56e670736963191711b02846ac514cf6ca462415ecaca8a3f556957be",
+        "fixture.json": "d53f073098024f6e2ebf7771fc3541d09bed7ba07b65075b01e021befb41aff9"
+      }
+    },
+    {
+      "version": "2.43.0",
+      "commit": "a3be68083166340ee50fbfe9718b838835cc013a",
+      "sourceLockHash": "a9a131b3254d55e040376a2a6bbf67c5a65a934fdc2299196afee5ecf8c7e9c5",
+      "format": "docx-collaboration:1.5.5.1",
+      "versions": {
+        "protocolVersion": 1,
+        "sharedSchemaVersion": 5,
+        "repairVersion": 5,
+        "canonicalModelVersion": 1
+      },
+      "directory": ".collaboration/releases/2.43.0",
+      "packages": {
+        "@docx-editor.dev/i18n": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/i18n/-/i18n-2.43.0.tgz",
+          "integrity": "sha512-y289QqSeYr+6GzmbVfXUbl5viDTsxfeNJ9tO08vPaJZD9ORSyIVKQzYQkzLrWwhasRbkDSuISH4+oNlVoqFnTw=="
+        },
+        "@docx-editor.dev/core": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/core/-/core-2.43.0.tgz",
+          "integrity": "sha512-fReiW0y220o9+OV3MeMu6WNBSBpy5n2vELWqV1n6XTId81MktykzC+wHgFjSb1K2MxbyieZLaTgwKghCWj1SGg=="
+        },
+        "@docx-editor.dev/editor-api": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/editor-api/-/editor-api-2.43.0.tgz",
+          "integrity": "sha512-sk/Kz3q0QCTTUwJDQ96BpYEebKQ1oD6lC9xE/MFwi9P72EjIAeR7cVQxaXm0EME1RXm0R2Fqbt6qUJaOAcMBIw=="
+        },
+        "@docx-editor.dev/pro": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/pro/-/pro-2.43.0.tgz",
+          "integrity": "sha512-ZU8aXxQwl/bQQUhgtF9FsQftJsBUUxVg+8m33kFbfx/2qgcmr1A7oe/7QzaeV4FyEIG0hzcPQef18Qvwrj5NpA=="
+        }
+      },
+      "hashes": {
+        "package.json": "8f9fd93b3f4f291f621ff97f9df10e6b23104b33a0b06a3caf0d18bd6a995e18",
+        "package-lock.json": "742ef8767df124d0ced2f22b01d88a2f6b20c4574e9ff123d1282d78a10f0ad7",
+        "fixture.json": "efb6d4010b85ec289757b937fa31e3fe89ba1feedae352f23d2859703547b8d3"
+      }
     }
   ]
 }
