@@ -15,7 +15,6 @@ import type { ResolvedReviewPane } from './review-pane.ts';
  */
 
 import type { ZoomMode } from './editor-zoom.ts';
-
 export type { ZoomFitTarget, ZoomMode } from './editor-zoom.ts';
 import type { TextMatch } from './editor-text-match.ts';
 export type { ReplaceAllMatchesOutcome, TextMatch } from './editor-text-match.ts';
@@ -46,26 +45,9 @@ import type { DocumentOpenFailure } from './editor-open-failure.ts';
 import type { ReviewActivationOptions } from './review-activation.ts';
 export type { ReviewActivationOptions } from './review-activation.ts';
 import type { ReviewItemPlacement } from './editor-review-placement.ts';
-export type {
-  ReviewCommentPlacement,
-  ReviewCustomPlacement,
-  ReviewItemPlacement,
-  ReviewItemPlacementBase,
-  ReviewRevisionPlacement,
-} from './editor-review-placement.ts';
+export type * from './editor-review-placement.ts';
 export type { EditorReviewHits, ReviewItemHit } from './editor-review-hits.ts';
-export type {
-  DocumentChange,
-  EditorError,
-  EditorEvents,
-  EditorHostChange,
-  EditorHostDocument,
-  EditorRefusalEvent,
-  ParagraphsChangeEvent,
-  ReviewChangesResolvedEvent,
-  ReviewItemRevealEvent,
-  ReviewItemRevealSource,
-} from './editor-events.ts';
+export type * from './editor-events.ts';
 import type {
   DocumentEditingMode,
   ResolveReviewChangesOptions,
@@ -1133,6 +1115,19 @@ export interface EditorCommands
   setParagraphFormat: ParagraphFormatCommand;
 
   toggleList: { kind: 'bullet' | 'ordered' };
+  /**
+   * Restart the numbered list at the caret. The caret item and the later items of its list
+   * count again from `startAt`, a whole number from 0 to 9999 (default 1). The list gets a
+   * new `w:num` instance with a `w:startOverride` (ECMA-376 §17.9.26). A caret that is not in
+   * a numbered list item, or in a heading numbered through its style, is refused.
+   */
+  restartListNumbering: { startAt?: number };
+  /**
+   * Continue the numbered list before the caret's list. The caret must be in the first item
+   * of its list. That item and the later items of its list move to the earlier list's
+   * `w:numId` (ECMA-376 §17.9.18) and count on from its last number.
+   */
+  continueListNumbering: Record<never, never>;
 
   insertRow: { where: 'above' | 'below'; target?: TableRowOccurrenceTarget };
   insertColumn: { where: 'left' | 'right'; target?: TableColumnOccurrenceTarget };
@@ -1146,6 +1141,13 @@ export interface EditorCommands
   setCellFill: { color: ColorValue | null };
   /** Vertically align content inside the selected table cells. */
   setTableCellVerticalAlignment: { alignment: TableCellVerticalAlignment };
+  /**
+   * Repeat the selected rows as header rows (`w:tblHeader`, CT_OnOff in CT_TrPr, ECMA-376
+   * Part 1, 17.4.49), or stop repeating them when they all repeat. The rows must start inside
+   * the header run at the top of the table or directly after it. Turning a row off also turns
+   * off the header rows below it. Refused while suggesting. `isActive` reports whether every
+   * selected row repeats.
+   */
   toggleHeaderRow: Record<never, never>;
   /**
    * Selected-cell borders. Concrete edge scopes require a complete spec;

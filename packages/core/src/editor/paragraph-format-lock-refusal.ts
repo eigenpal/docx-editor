@@ -41,6 +41,8 @@ type ParagraphFormatCommand = Extract<
       | 'setIndent'
       | 'adjustIndent'
       | 'toggleList'
+      | 'restartListNumbering'
+      | 'continueListNumbering'
       | 'setParagraphStyle'
       | 'setParagraphFormat';
   }
@@ -56,6 +58,8 @@ const PARAGRAPH_FORMAT_COMMANDS: ReadonlySet<EditorCommand['type']> = new Set<
   'setIndent',
   'adjustIndent',
   'toggleList',
+  'restartListNumbering',
+  'continueListNumbering',
   'setParagraphStyle',
   'setParagraphFormat',
 ]);
@@ -86,6 +90,8 @@ function lockReachOf(command: ParagraphFormatCommand): LockReach {
       return 'indentStep';
     case 'setParagraphDirection':
     case 'toggleList':
+    case 'restartListNumbering':
+    case 'continueListNumbering':
     case 'setParagraphStyle':
       return 'locked';
     case 'setParagraphFormat': {

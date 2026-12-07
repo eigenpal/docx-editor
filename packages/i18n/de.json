@@ -529,7 +529,9 @@
     "sectionBreakToNextPage": "In Abschnittsumbruch (nächste Seite) ändern",
     "updateAllFields": "Alle Felder aktualisieren",
     "updateField": "Feld aktualisieren",
-    "updateFieldShortcut": "F9"
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "Nummerierung fortsetzen",
+    "restartNumbering": "Neu beginnen bei 1"
   },
   "documentOutline": {
     "ariaLabel": "Dokumentgliederung",
@@ -615,7 +617,8 @@
     },
     "clearCellFill": "Zellenfüllung entfernen",
     "deleteColumns": "Spalten löschen",
-    "deleteRows": "Zeilen löschen"
+    "deleteRows": "Zeilen löschen",
+    "repeatHeaderRow": "Als Überschriftenzeile wiederholen"
   },
   "tableAdvanced": {
     "verticalAlignment": "Vertikale Ausrichtung",
@@ -1279,7 +1282,18 @@
     "tocNotRefreshable": "Der Editor kann dieses Inhaltsverzeichnis nicht aktualisieren.",
     "pageNumberFormat": "Dieses Seitenzahlenformat wird nicht unterstützt",
     "pageNumberStart": "Die erste Seitenzahl muss eine ganze Zahl von 0 bis 9999 sein",
-    "sectionUnaddressable": "Dieser Abschnitt hat keinen Absatz, über den der Editor ihn ändern kann"
+    "sectionUnaddressable": "Dieser Abschnitt hat keinen Absatz, über den der Editor ihn ändern kann",
+    "headerRowSuggesting": "Überschriftenzeilen können sich beim Vorschlagen nicht ändern. Beenden Sie das Vorschlagen, um sie zu ändern.",
+    "headerRowsAtTop": "Überschriftenzeilen beginnen in der ersten Zeile. Markieren Sie zuerst die Zeilen darüber als Überschriftenzeilen.",
+    "headerRowsMerged": "Eine verbundene Zelle aus einer Überschriftenzeile hält diese Zeilen in den Überschriftenzeilen",
+    "listContinueFirstItem": "Nur das erste Element einer Liste kann eine vorherige Liste fortsetzen",
+    "listContinueNone": "Es gibt keine vorherige nummerierte Liste zum Fortsetzen",
+    "listNotNumbered": "Der Cursor befindet sich nicht in einem nummerierten Listenelement",
+    "listRestartHeading": "Die Überschriftennummerierung kann nicht bei einer einzelnen Überschrift neu beginnen",
+    "listRestartNoOp": "Die Liste beginnt hier bereits mit dieser Nummer",
+    "listRestartValue": "Der Startwert muss eine ganze Zahl von 0 bis 9999 sein",
+    "listOneItem": "Wählen Sie ein Listenelement aus, um seine Nummerierung zu ändern",
+    "listItemLocked": "Ein späteres Element der Liste ist gesperrt"
   },
   "equationPopup": {
     "apply": "Übernehmen",

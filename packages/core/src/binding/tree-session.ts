@@ -74,6 +74,7 @@ import {
   type TreeModelChange,
 } from '@docx-editor.dev/core/store';
 import { headerFooterPartsFromResolution } from '../store/package/hf-references.ts';
+import { ensureRestartedListInstance } from '../store/package/numbering-restart.ts';
 import {
   collectDocumentFonts,
   collectDocumentStyles,
@@ -1246,6 +1247,23 @@ export function openTreeSessionFromPackage(
           },
           (outcome) => outcome.changed
         ).ok;
+      },
+
+      ensureRestartedListInstance(numId, level, startAt) {
+        // Same lane as `ensureListDefinition`: a package write, armed for replication, that
+        // undo leaves in place.
+        return runObservedStoreTransaction(
+          packageStore,
+          () => {
+            const ensured = ensureRestartedListInstance(currentPackage(), numId, level, startAt);
+            if (!ensured) return null;
+            packageStore.replacePackageShell(ensured.pkg);
+            numberingRootPackage = null;
+            numberingRoot = null;
+            return ensured.numId;
+          },
+          (created) => created !== null
+        );
       },
 
       insertImage(scope, input) {

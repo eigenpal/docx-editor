@@ -152,6 +152,8 @@ Selections containing both list items and plain paragraphs start a separate list
 
 Paragraphs joining ordinary lists use the level of the item they continue. For lists with style-linked levels, each joining paragraph's indent determines its level. A paragraph joining a level linked to a heading style takes that style.
 
+To restart a numbered list at 1, right-click an item and select **Restart at 1**. The item and the later items of its list count again from 1. To join a list to the numbered list before it, right-click its first item and select **Continue numbering**. Each command is one undo step. The `restartListNumbering` command also takes a `startAt` value to set the number of the item.
+
 If every selected paragraph already uses the selected list kind, the button removes list membership. For programmatic list creation and level settings, see [Lists and numbering](/docs/2.x/editor-api/lists).
 
 ## Keep host controls responsive

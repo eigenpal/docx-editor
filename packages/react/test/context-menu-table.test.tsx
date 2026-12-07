@@ -31,7 +31,7 @@ afterEach(() => {
 describe('table context rows (Task 10)', () => {
   // The packaged table rows, in menu order, inside and outside the submenus.
   const TABLE_ROW_IDS = (
-    'insertRowAbove insertRowBelow moveRowUp moveRowDown deleteRow insertColumnLeft ' +
+    'insertRowAbove insertRowBelow moveRowUp moveRowDown headerRow deleteRow insertColumnLeft ' +
     'insertColumnRight moveColumnLeft moveColumnRight deleteColumn mergeCells splitCell ' +
     'deleteTable'
   )
@@ -91,7 +91,9 @@ describe('table context rows (Task 10)', () => {
     ] as const) {
       const submenu = openSubmenu(view, key);
       const children = [...submenu.children];
-      const separator = children.findIndex((child) => child.getAttribute('role') === 'separator');
+      const separator = children.findLastIndex(
+        (child) => child.getAttribute('role') === 'separator'
+      );
       expect(separator).toBe(children.length - 2);
       expect(
         children.at(-1)!.querySelector<HTMLElement>('[role="menuitem"]')?.dataset.slot ??
@@ -111,7 +113,8 @@ describe('table context rows (Task 10)', () => {
     rightClick(view);
     const submenu = openSubmenu(view, 'table.rows');
     expect(submenu.querySelector('[data-slot="table.deleteRow"]')).toBeNull();
-    expect(submenu.querySelector('[role="separator"]')).toBeNull();
+    // Only the separator before Repeat as header row stays.
+    expect(submenu.querySelectorAll('[role="separator"]')).toHaveLength(1);
     expect(
       [...submenu.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((r) => r.dataset.slot)
     ).toEqual([

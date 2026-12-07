@@ -529,7 +529,9 @@
     "sectionBreakToNextPage": "Sonraki sayfa bölüm sonuna dönüştür",
     "updateAllFields": "Tüm alanları güncelle",
     "updateField": "Alanı güncelle",
-    "updateFieldShortcut": "F9"
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "Numaralandırmaya devam et",
+    "restartNumbering": "1'den yeniden başlat"
   },
   "documentOutline": {
     "ariaLabel": "Belge ana hattı",
@@ -618,7 +620,8 @@
     },
     "clearCellFill": "Hücre dolgusunu temizle",
     "deleteColumns": "Sütunları sil",
-    "deleteRows": "Satırları sil"
+    "deleteRows": "Satırları sil",
+    "repeatHeaderRow": "Başlık satırı olarak yinele"
   },
   "tableAdvanced": {
     "verticalAlignment": "Dikey hizalama",
@@ -1279,7 +1282,18 @@
     "tocNotRefreshable": "Düzenleyici bu içindekiler tablosunu yenileyemez.",
     "pageNumberFormat": "Bu sayfa numarası biçimi desteklenmiyor",
     "pageNumberStart": "İlk sayfa numarası 0 ile 9999 arasında bir tam sayı olmalıdır",
-    "sectionUnaddressable": "Bu bölümde, düzenleyicinin onu değiştirmek için kullanabileceği bir paragraf yok"
+    "sectionUnaddressable": "Bu bölümde, düzenleyicinin onu değiştirmek için kullanabileceği bir paragraf yok",
+    "headerRowSuggesting": "Öneri yaparken başlık satırları değiştirilemez. Değiştirmek için öneri yapmayı durdurun.",
+    "headerRowsAtTop": "Başlık satırları ilk satırdan başlar. Önce üstteki satırları başlık satırı olarak işaretleyin.",
+    "headerRowsMerged": "Bir başlık satırındaki birleştirilmiş hücre bu satırları başlık satırlarında tutar",
+    "listContinueFirstItem": "Yalnızca listenin ilk öğesi önceki bir listeyi sürdürebilir",
+    "listContinueNone": "Sürdürülecek önceki bir numaralı liste yok",
+    "listNotNumbered": "İmleç numaralı bir liste öğesinde değil",
+    "listRestartHeading": "Başlık numaralandırması tek bir başlıkta yeniden başlatılamaz",
+    "listRestartNoOp": "Liste burada zaten bu numarayla başlıyor",
+    "listRestartValue": "Başlangıç değeri 0 ile 9999 arasında bir tam sayı olmalıdır",
+    "listOneItem": "Numaralandırmasını değiştirmek için bir liste öğesi seçin",
+    "listItemLocked": "Listenin sonraki bir öğesi kilitli"
   },
   "equationPopup": {
     "apply": "Uygula",

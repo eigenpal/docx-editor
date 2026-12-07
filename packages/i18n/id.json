@@ -583,7 +583,9 @@
     "sectionBreakToNextPage": "Ubah ke pemisah bagian halaman berikutnya",
     "updateAllFields": "Perbarui semua bidang",
     "updateField": "Perbarui bidang",
-    "updateFieldShortcut": "F9"
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "Lanjutkan penomoran",
+    "restartNumbering": "Mulai ulang dari 1"
   },
   "documentOutline": {
     "ariaLabel": "Struktur dokumen",
@@ -672,7 +674,8 @@
     },
     "clearCellFill": "Hapus isian sel",
     "deleteColumns": "Hapus Kolom",
-    "deleteRows": "Hapus Baris"
+    "deleteRows": "Hapus Baris",
+    "repeatHeaderRow": "Ulangi sebagai baris header"
   },
   "tableAdvanced": {
     "verticalAlignment": "Perataan Vertikal",
@@ -1279,7 +1282,18 @@
     "tocNotRefreshable": "Editor tidak dapat menyegarkan daftar isi ini.",
     "pageNumberFormat": "Format nomor halaman ini tidak didukung",
     "pageNumberStart": "Nomor halaman pertama harus bilangan bulat dari 0 hingga 9999",
-    "sectionUnaddressable": "Bagian ini tidak memiliki paragraf yang dapat digunakan editor untuk mengubahnya"
+    "sectionUnaddressable": "Bagian ini tidak memiliki paragraf yang dapat digunakan editor untuk mengubahnya",
+    "headerRowSuggesting": "Baris header tidak dapat diubah saat Anda menyarankan. Berhenti menyarankan untuk mengubahnya.",
+    "headerRowsAtTop": "Baris header dimulai dari baris pertama. Tandai dulu baris di atasnya sebagai baris header.",
+    "headerRowsMerged": "Sel gabungan dari baris header menahan baris ini di dalam baris header",
+    "listContinueFirstItem": "Hanya item pertama daftar yang dapat melanjutkan daftar sebelumnya",
+    "listContinueNone": "Tidak ada daftar bernomor sebelumnya untuk dilanjutkan",
+    "listNotNumbered": "Kursor tidak berada di item daftar bernomor",
+    "listRestartHeading": "Penomoran judul tidak dapat dimulai ulang pada satu judul",
+    "listRestartNoOp": "Daftar sudah dimulai dari nomor ini di sini",
+    "listRestartValue": "Nilai awal harus berupa bilangan bulat dari 0 hingga 9999",
+    "listOneItem": "Pilih satu item daftar untuk mengubah penomorannya",
+    "listItemLocked": "Item berikutnya dalam daftar terkunci"
   },
   "equationPopup": {
     "apply": "Terapkan",

@@ -1174,6 +1174,7 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
         target: TableRightEdgeResizeTarget;
     };
     compareDocuments: CompareDocumentsRequest;
+    continueListNumbering: Record<never, never>;
     copy: Record<never, never>;
     cut: Record<never, never>;
     decreaseFontSize: Record<never, never>;
@@ -1268,6 +1269,9 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
         text: string;
     };
     resolveAllReviewChanges: ResolveReviewChangesOptions;
+    restartListNumbering: {
+        startAt?: number;
+    };
     selectAll: Record<never, never>;
     selectTableRegion: {
         region: 'table' | 'row' | 'column' | 'cell';
@@ -1377,7 +1381,6 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
         rows: number;
     };
     toggleDocumentProtection: Record<never, never>;
-    // (undocumented)
     toggleHeaderRow: Record<never, never>;
     // (undocumented)
     toggleList: {
