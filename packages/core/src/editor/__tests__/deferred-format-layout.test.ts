@@ -3,13 +3,16 @@
 // After Select All the selection ends on the last page. Those pages counted as seen, so Bold over
 // a long document laid out every page inside the keystroke. Run and paragraph properties move no
 // offset, so the selection's ends can stay on the previous layout's pages until the pass ends.
-// Any other commit, undo included, keeps the selection's pages in the foreground.
+// Undo and redo of such a change keep that. Any other commit keeps the selection's pages in the
+// foreground.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
+import type { OoxmlPackage } from '../../store/package/ooxml-package.ts';
+import type { OoxmlPart } from '../../store/package/ooxml-tree.ts';
 import type { TreeDocOp } from '../../store/store/tree-op-types.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 import { setDeferredLayoutForTest } from '../surface-deferred-layout.ts';
@@ -106,7 +109,30 @@ describe('a whole-document format change', () => {
         cold.surface.destroy();
       }
 
-      // Undo is not a format commit this surface wrote: it lays out every page at once.
+      // Undo and redo restore packages that the format change connects: positions still hold.
+      surface.undo();
+      expect(container.hasAttribute('data-docx-layout-pending')).toBe(true);
+      await settled(container);
+      surface.redo();
+      expect(container.hasAttribute('data-docx-layout-pending')).toBe(true);
+      await settled(container);
+      expect(pageTexts(surface)).toBe(finished);
+    } finally {
+      dispose();
+    }
+  });
+
+  test('undo of a text edit lays out the selection pages in the commit', async () => {
+    const { surface, container, dispose } = mount();
+    try {
+      const last = surface.session.paragraphIds().at(-1)!;
+      surface.setSelection({
+        anchor: { paragraphId: last, offset: 0 },
+        head: { paragraphId: last, offset: 0 },
+      });
+      surface.insertPlainText('x');
+      await settled(container);
+      surface.selectAll();
       surface.undo();
       expect(container.hasAttribute('data-docx-layout-pending')).toBe(false);
     } finally {
@@ -174,42 +200,125 @@ describe('createStablePositions', () => {
     properties: [],
   } as unknown as TreeDocOp;
   const split: TreeDocOp = { op: 'splitParagraph', paragraphId: 'p', offset: 0 } as TreeDocOp;
+  /** A package of one main part; `n` names the part object, so equal `n` means equal content. */
+  const parts = new Map<number, OoxmlPart>();
+  const pkg = (n: number): OoxmlPackage => {
+    if (!parts.has(n)) parts.set(n, { name: '/word/document.xml' } as OoxmlPart);
+    return {
+      mainDocumentPart: '/word/document.xml',
+      parts: new Map([['/word/document.xml', parts.get(n)!]]),
+    } as unknown as OoxmlPackage;
+  };
+  /** A tracker over a document that stands at package `now`, revision `now`. */
+  const tracked = () => {
+    let now = 0;
+    const stable = createStablePositions({
+      currentPackage: () => pkg(now),
+      packageRevision: () => now,
+    });
+    return {
+      at(n: number) {
+        now = n;
+        return stable;
+      },
+      laidOut(n: number) {
+        now = n;
+        stable.noteLayout({ revision: n }, true);
+      },
+      commit(ops: readonly TreeDocOp[], from: number, to: number) {
+        stable.noteCommit(ops, pkg(from), pkg(to));
+        now = to;
+      },
+      stableAt: (n: number) => ((now = n), stable.stableAt()),
+    };
+  };
 
   test('format commits after a full layout keep positions stable', () => {
-    const stable = createStablePositions();
-    stable.noteLayout({ revision: 3 }, true);
-    expect(stable.stableAt(3)).toBe(true);
-    stable.noteCommit([format], 3, 4);
-    stable.noteCommit([format], 4, 5);
-    expect(stable.stableAt(5)).toBe(true);
+    const t = tracked();
+    t.laidOut(3);
+    expect(t.stableAt(3)).toBe(true);
+    t.commit([format], 3, 4);
+    t.commit([format], 4, 5);
+    expect(t.stableAt(5)).toBe(true);
   });
 
   test('a commit with any other op breaks the chain until the next full layout', () => {
-    const stable = createStablePositions();
-    stable.noteLayout({ revision: 3 }, true);
-    stable.noteCommit([format, split], 3, 4);
-    expect(stable.stableAt(4)).toBe(false);
-    stable.noteCommit([format], 4, 5);
-    expect(stable.stableAt(5)).toBe(false);
-    stable.noteLayout({ revision: 5 }, true);
-    stable.noteCommit([format], 5, 6);
-    expect(stable.stableAt(6)).toBe(true);
+    const t = tracked();
+    t.laidOut(3);
+    t.commit([format, split], 3, 4);
+    expect(t.stableAt(4)).toBe(false);
+    t.commit([format], 4, 5);
+    expect(t.stableAt(5)).toBe(false);
+    t.laidOut(5);
+    t.commit([format], 5, 6);
+    expect(t.stableAt(6)).toBe(true);
   });
 
-  test('a revision this tracker did not see breaks the chain', () => {
-    const stable = createStablePositions();
-    stable.noteLayout({ revision: 3 }, true);
-    stable.noteCommit([format], 3, 4);
-    // Revision 5 came from undo or a peer.
-    expect(stable.stableAt(5)).toBe(false);
-    stable.noteCommit([format], 5, 6);
-    expect(stable.stableAt(6)).toBe(false);
+  test('a package this tracker did not see is not stable', () => {
+    const t = tracked();
+    t.laidOut(3);
+    t.commit([format], 3, 4);
+    // Package 5 came from a peer.
+    expect(t.stableAt(5)).toBe(false);
+    t.commit([format], 5, 6);
+    expect(t.stableAt(6)).toBe(false);
+  });
+
+  test('undo and redo across format commits stay stable, across other commits they do not', () => {
+    const t = tracked();
+    t.laidOut(1);
+    t.commit([format], 1, 2);
+    t.laidOut(2);
+    // Undo back to package 1, then redo to package 2: the same part objects return.
+    expect(t.stableAt(1)).toBe(true);
+    t.laidOut(1);
+    expect(t.stableAt(2)).toBe(true);
+    t.commit([split], 2, 3);
+    t.laidOut(3);
+    // Undo of the split restores package 2: its offsets differ from package 3.
+    expect(t.stableAt(2)).toBe(false);
+  });
+
+  test('a layout of an older revision is not a full layout of the current package', () => {
+    const t = tracked();
+    t.laidOut(1);
+    t.commit([split], 1, 2);
+    t.at(2).noteLayout({ revision: 1 }, true);
+    expect(t.stableAt(2)).toBe(false);
+  });
+
+  test('a partial layout of a structural edit keeps positions moved after an undo', () => {
+    const t = tracked();
+    t.laidOut(1);
+    t.commit([split], 1, 2);
+    // The split's pass defers: its pages show before the background pass ends.
+    t.at(2).noteLayout({ revision: 2 }, false);
+    // Undo restores package 1 before that pass ends. The pages after the screen hold package 2.
+    expect(t.stableAt(1)).toBe(false);
+    t.laidOut(1);
+    expect(t.stableAt(1)).toBe(true);
+  });
+
+  test('a partial layout of a format commit keeps positions stable', () => {
+    const t = tracked();
+    t.laidOut(1);
+    t.commit([format], 1, 2);
+    t.at(2).noteLayout({ revision: 2 }, false);
+    expect(t.stableAt(1)).toBe(true);
+    expect(t.stableAt(2)).toBe(true);
+  });
+
+  test('a long chain of format commits stays stable after the window drops its start', () => {
+    const t = tracked();
+    t.laidOut(1);
+    for (let n = 1; n < 40; n += 1) t.commit([format], n, n + 1);
+    expect(t.stableAt(40)).toBe(true);
   });
 
   test('an empty transaction is not a format commit', () => {
-    const stable = createStablePositions();
-    stable.noteLayout({ revision: 1 }, true);
-    stable.noteCommit([], 1, 2);
-    expect(stable.stableAt(2)).toBe(false);
+    const t = tracked();
+    t.laidOut(1);
+    t.commit([], 1, 2);
+    expect(t.stableAt(2)).toBe(false);
   });
 });

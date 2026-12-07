@@ -93,7 +93,7 @@ export function createJournaledApply(deps: JournaledApplyDeps) {
       if (result.rejected) return result;
     }
     const rest = packageEdits?.filter((edit) => !setup.includes(edit));
-    const before = session.packageRevision();
+    const before = session.currentPackage();
     // The group of the commit in flight travels with the transaction into local history and,
     // through the journal, to the collaboration undo authority.
     const result = session.applyTreeOps(
@@ -105,7 +105,7 @@ export function createJournaledApply(deps: JournaledApplyDeps) {
     );
     // A package edit can change anything, so it is never a format-only commit.
     if (result.committed) {
-      deps.positions?.noteCommit(rest?.length ? [] : ops, before, session.packageRevision());
+      deps.positions?.noteCommit(rest?.length ? [] : ops, before, session.currentPackage());
     }
     return result;
   }

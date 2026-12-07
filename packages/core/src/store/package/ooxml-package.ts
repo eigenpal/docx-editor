@@ -893,6 +893,36 @@ export function withPart(pkg: OoxmlPackage, part: OoxmlPart): OoxmlPackage {
   return next;
 }
 
+/**
+ * `withPart` for the many ops of one transaction.
+ *
+ * `withPart` copies the whole parts map, and a formatting write stages one op per run, so a
+ * whole-document format in a document with many header and footer parts copied the map
+ * thousands of times. The writer copies the map once, on its first write, and then writes
+ * each later part into that copy. Each call still returns a new frozen package, so a cache
+ * keyed on the package object gets a new key for each write.
+ *
+ * Only for a caller that owns a commit boundary and drops every intermediate package: the
+ * map of an intermediate package changes after it is handed back. A package that the writer
+ * did not make (an `applyPackage` result, for example) gets a fresh copy again.
+ *
+ * @internal
+ */
+export function createStagedPackageWriter(): (pkg: OoxmlPackage, part: OoxmlPart) => OoxmlPackage {
+  let owned: Map<string, OoxmlPart> | null = null;
+  return (pkg, part) => {
+    if (owned === null || pkg.parts !== owned) {
+      const next = withPart(pkg, part);
+      owned = next.parts as Map<string, OoxmlPart>;
+      return next;
+    }
+    const previous = owned.get(part.name);
+    owned.set(part.name, part);
+    if (!previous || previous.root.id !== part.root.id) captureXmlPartRoot(part);
+    return Object.freeze({ ...pkg, parts: owned });
+  };
+}
+
 export {
   DEFAULT_DRAWING_PROJECTION_LIMITS,
   DEFAULT_SUPPORTED_MC_REQUIRES,
