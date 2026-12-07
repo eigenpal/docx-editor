@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'b
 import { readFileSync } from 'node:fs';
 import { sha256FontBytes } from '../../layout/index.ts';
 import { defineFontResolver } from '../../layout/font-resolver.ts';
+import { composeFontConfiguration } from '../../layout/font-composition.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import {
   FONT_SETUP_GUIDE_URL,
@@ -104,7 +105,8 @@ describe('font setup message', () => {
       text:
         '[docx-editor] The editor has no fonts option, and no font file for: Aptos, Georgia. ' +
         'Text in these fonts uses a fallback font, so line and page breaks differ from the ' +
-        'original. Pass fonts with packagedFonts() and googleFonts(), or your own font files. ' +
+        'original. Pass fonts with packagedFonts() and googleFonts() from @docx-editor.dev/fonts, ' +
+        'or your own font files. ' +
         `To use no font files on purpose, pass fonts: []. ${FONT_SETUP_GUIDE_URL}`,
     });
   });
@@ -177,8 +179,10 @@ describe('fonts option', () => {
     expect(error).not.toHaveBeenCalled();
   });
 
-  test('a list with entries is refused with an error that names the fix', () => {
+  test('a list with entries is refused with an error that names the fix, once', () => {
     expect(fontsChoiceOf([{ sources: [] }])).toBe('invalid');
+    expect(fontsChoiceOf([{ sources: [] }])).toBe('invalid');
+    expect(error).toHaveBeenCalledTimes(1);
     expect(configuredFontsOf([{ sources: [] }] as unknown as readonly [])).toBeUndefined();
     expect(String(error.mock.calls[0]?.[0])).toContain(
       '[docx-editor] fonts: the editor ignores this list. Pass [] to use no font files, or ' +
@@ -201,13 +205,18 @@ describe('font gaps', () => {
     expect(fontGapsOf(families, installed)).toEqual({
       families: ['Aptos', 'Georgia', 'Bad"Name'],
       installed: ['Georgia'],
+      missing: ['Aptos'],
     });
   });
 
   test('without installed fonts, every family is missing; no family gives one constant', () => {
-    expect(fontGapsOf(families, () => false)).toEqual({ families: all, installed: [] });
+    expect(fontGapsOf(families, () => false)).toEqual({
+      families: all,
+      installed: [],
+      missing: all,
+    });
     const none = fontGapsOf(() => [], installed);
-    expect(none).toEqual({ families: [], installed: [] });
+    expect(none).toEqual({ families: [], installed: [], missing: [] });
     expect(fontGapsOf(() => [], installed)).toBe(none);
   });
 });
@@ -344,13 +353,24 @@ describe('font setup check', () => {
     expect(first.printed[0]?.level).toBe('error');
     expect(first.printed[0]?.text).toStartWith('[docx-editor] The editor has no fonts option. ');
     expect(first.reports).toEqual([]);
-    // A configured editor, or a host that listens for diagnostics, hears nothing.
+    // A configured editor hears nothing. A listener does not hide a missing option.
     resetFontSetupWarningForTests();
     const configured = checker(() => state({ families: [] }));
     configured.check();
+    expect(configured.printed).toEqual([]);
     const handled = checker(() => state({ families: [], choice: 'omitted' }), true);
     handled.check();
-    expect([...configured.printed, ...handled.printed]).toEqual([]);
+    expect(handled.printed).toHaveLength(1);
+  });
+
+  test('a listener does not hide a missing fonts option once text renders', () => {
+    const { check, printed, reports } = checker(
+      () => state({ families: ['Aptos'], choice: 'omitted' }),
+      true
+    );
+    check();
+    expect(reports).toEqual(['missingFont']);
+    expect(printed.map((message) => message.level)).toEqual(['error']);
   });
 
   test('does nothing before fonts settle', () => {
@@ -381,6 +401,28 @@ describe('font setup warning in the editor', () => {
       expect(error.mock.calls[0]?.[0]).toBe('%s');
       expect(editor.snapshot().fontSubstitutions).toEqual(['Aptos']);
       expect(editor.snapshot().installedFontFamilies).toEqual(['Georgia']);
+    } finally {
+      editor.destroy();
+    }
+  });
+
+  test('fonts that load no face are a configuration: one font error and a warning', async () => {
+    // What `useDocxSource` passes when every eager origin fails.
+    const errors: string[] = [];
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: docx(runIn('Aptos', 'one')),
+      fonts: composeFontConfiguration({ sources: [] }),
+      onFontError: (fontError) => errors.push(fontError.code),
+    });
+    try {
+      await settle(editor);
+      expect(editor.fontMeasurement().measurer).toBe('fixed');
+      expect(errors).toEqual(['missing']);
+      expect(setupErrors()).toEqual([]);
+      expect(setupWarnings()).toEqual([
+        expect.stringContaining('[docx-editor] No font file for: Aptos.'),
+      ]);
     } finally {
       editor.destroy();
     }
@@ -489,6 +531,7 @@ describe('font setup warning in the editor', () => {
     const editor = createDocxEditor({
       container: document.createElement('div'),
       document: docx(runIn('Aptos', 'one')),
+      fonts: { sources: [face('DejaVu Sans')] },
     });
     const diagnostics: unknown[] = [];
     const off = editor.on('diagnostic', (event) => diagnostics.push(event));

@@ -8,7 +8,7 @@ seoTitle: 'Vite Vue DOCX editor setup'
 ## Install
 
 ```bash
-npm install @docx-editor.dev/vue @docx-editor.dev/core
+npm install @docx-editor.dev/vue @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 ## Mount the editor
@@ -29,15 +29,21 @@ Render the editor in a container with a height:
 ```vue
 <!-- src/App.vue -->
 <script setup lang="ts">
-import { DocxEditor } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
+
+const fonts = useFonts(packagedFonts(), googleFonts());
 </script>
 
 <template>
   <div style="height: 100vh">
-    <DocxEditor document="blank" />
+    <DocxEditor document="blank" :fonts="fonts" />
   </div>
 </template>
 ```
+
+The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 
 To open and download files, use the Vue component from the [quickstart](/docs/2.x/quickstart).
 

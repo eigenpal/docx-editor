@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 import {
   DocxEditor,
   DocumentRefreshError,
   createDocumentRefresh,
   useDocxEditor,
   useEditorState,
+  useFonts,
 } from '@docx-editor.dev/react';
 import { exampleText as t } from '../../shared/example-text';
 import '@docx-editor.dev/core/styles/editor.css';
@@ -237,6 +240,8 @@ function ReadyControls({ editor }: { editor: NonNullable<ReturnType<typeof useDo
 function App() {
   const [bytes, setBytes] = useState<ArrayBuffer | null>(null);
   const [error, setError] = useState('');
+  // Font files give the same line and page breaks for every reader.
+  const fonts = useFonts(packagedFonts(), googleFonts());
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -264,7 +269,7 @@ function App() {
         flexDirection: 'column',
       }}
     >
-      <DocxEditor.Root document={bytes} mode="edit">
+      <DocxEditor.Root document={bytes} fonts={fonts} mode="edit">
         <UpdateControls />
         <DocxEditor.Toolbar />
         <DocxEditor.Viewport style={{ flex: 1, minHeight: 0 }}>

@@ -54,11 +54,11 @@ const fonts = useFonts(packagedFonts(), googleFonts());
 
 ## Troubleshoot missing fonts
 
-The editor prints a console message when document text uses a family without a font file. Each message names each new family one time.
+The editor prints a console message when document text uses a family without a font file. The editor names each family once.
 
 | Message | Level | Cause |
 | --- | --- | --- |
-| `[docx-editor] The editor has no fonts option` | Error | You did not pass `fonts`. The editor prints this when the document opens, also before text renders. Add the [recommended setup](#recommended-setup). |
+| `[docx-editor] The editor has no fonts option` | Error | You did not pass `fonts`. The editor prints this when the document opens, also before text renders, and also when you listen for diagnostics. Add the [recommended setup](#recommended-setup). |
 | `[docx-editor] No font file for:` | Warning | Your `fonts` option has no file for a family that the document uses. |
 | `[docx-editor] fonts: the editor ignores this list` | Error | You passed a list of font sources. Merge them with `useFonts()` instead. |
 
@@ -78,7 +78,7 @@ A CSS font declaration or a font picker entry does not supply a file to the edit
 | The family is a licensed brand font | Supply its regular, bold, and italic files as needed with `customFonts()`. |
 | Breaks differ with a packaged substitute | Supply the original files. A substitute can have different kerning. |
 
-To handle the message in your app, register an `onDiagnostic` listener when you create the editor. Listen for events with kind `font.failed` and code `font.missing` or `font.installed`. The listener suppresses the built-in console message. See [Capture diagnostics](/docs/2.x/guides/diagnostics#capture-diagnostics) and [Log missing font families](#log-missing-font-families).
+To handle the message in your app, register an `onDiagnostic` listener when you create the editor. Listen for events with kind `font.failed` and code `font.missing` or `font.installed`. The listener suppresses the built-in console warning. The error for a missing `fonts` option still prints. See [Capture diagnostics](/docs/2.x/guides/diagnostics#capture-diagnostics) and [Log missing font families](#log-missing-font-families).
 
 ## Serve fonts from your own server
 
@@ -345,7 +345,7 @@ In an editor, `editor.snapshot().fontSubstitutions` names the families that rend
 
 ### Rule for agents
 
-When a `font-substitution` diagnostic, a `font.missing` or `font.installed` diagnostic, `fontSubstitutions`, or `installedFontFamilies` names a family, treat page numbers, page counts, and line counts as approximate. Do not report them as exact, and do not edit text only to move a page or line break.
+When a `font-substitution` diagnostic names a family, a `font.missing` or `font.installed` diagnostic arrives, or `fontSubstitutions` or `installedFontFamilies` lists a family, treat page numbers, page counts, and line counts as approximate. Do not report them as exact, and do not edit text only to move a page or line break.
 
 ## Load fonts before or after the document opens
 

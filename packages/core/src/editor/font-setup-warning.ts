@@ -24,7 +24,8 @@
 //   that fails on console errors keeps working.
 // - A `fonts` option that does not cover a family: a warning. The document chose the family.
 // - A host that listens for diagnostics hears the same facts, and the console stays quiet.
-//   The `[fonts]` warnings of `@docx-editor.dev/fonts` follow the same rule.
+//   The `[fonts]` warnings of `@docx-editor.dev/fonts` follow the same rule. A missing `fonts`
+//   option still prints: no diagnostic carries it, and telemetry modules listen by default.
 //
 // A message prints when new families without a file appear, and names each family once per
 // page (or process), however many editors there are. Without a canvas (an editor mounted in a
@@ -72,6 +73,8 @@ export function fontsChoiceOf(fonts: unknown): FontsChoice {
   if (fonts === undefined || fonts === null) return 'omitted';
   if (!Array.isArray(fonts)) return 'configured';
   if (fonts.length === 0) return 'none';
+  if (printedRefusal) return 'invalid'; // an inline list prints once, not on each render
+  printedRefusal = true;
   console.error(
     '[docx-editor] fonts: the editor ignores this list. Pass [] to use no font files, or ' +
       'merge font sources into one value: useFonts(packagedFonts(), googleFonts()) in React ' +
@@ -122,9 +125,15 @@ export interface FontGaps {
   readonly families: readonly string[];
   /** The families of `families` that the reader's computer supplies. */
   readonly installed: readonly string[];
+  /** The families that nothing supplies, as the font notice lists them (`fontSubstitutions`). */
+  readonly missing: readonly string[];
 }
 
-const NO_GAPS: FontGaps = Object.freeze({ families: NO_FAMILIES, installed: NO_FAMILIES });
+const NO_GAPS: FontGaps = Object.freeze({
+  families: NO_FAMILIES,
+  installed: NO_FAMILIES,
+  missing: NO_FAMILIES,
+});
 
 /**
  * The families with no font file. `families(() => false)` lists each of them, and
@@ -141,7 +150,7 @@ export function fontGapsOf(
   const all = families(() => false);
   if (all.length === 0) return NO_GAPS;
   const missing = families(installed);
-  if (all.length === missing.length) return { families: all, installed: NO_FAMILIES };
+  if (all.length === missing.length) return { families: all, installed: NO_FAMILIES, missing };
   const folded = new Set(missing.map((family) => family.toLowerCase()));
   const supplied: string[] = [];
   const kept = all.filter((family) => {
@@ -150,7 +159,7 @@ export function fontGapsOf(
     supplied.push(family);
     return true;
   });
-  return { families: kept, installed: supplied.length === 0 ? NO_FAMILIES : supplied };
+  return { families: kept, installed: supplied.length === 0 ? NO_FAMILIES : supplied, missing };
 }
 
 /** What the message describes. */
@@ -216,7 +225,8 @@ export function fontSetupMessage(state: FontSetupState): FontSetupMessage {
       text:
         '[docx-editor] The editor has no fonts option. Text without a font file uses browser ' +
         'measurement or fallback metrics, so line and page breaks can differ from the original ' +
-        'and from one reader to the next. Pass fonts with packagedFonts() and googleFonts(), ' +
+        'and from one reader to the next. Pass fonts with packagedFonts() and googleFonts() ' +
+        'from @docx-editor.dev/fonts, ' +
         `or your own font files. To use no font files on purpose, pass fonts: []. ${FONT_SETUP_GUIDE_URL}`,
     };
   }
@@ -229,7 +239,7 @@ export function fontSetupMessage(state: FontSetupState): FontSetupMessage {
       text:
         `[docx-editor] The editor has no fonts option, and no font file for: ` +
         `${listOf(state.families)}. ${effect} Pass fonts with packagedFonts() and ` +
-        `googleFonts(), or your own font files. To use no font files on purpose, pass ` +
+        `googleFonts() from @docx-editor.dev/fonts, or your own font files. To use no font files on purpose, pass ` +
         `fonts: []. ${FONT_SETUP_GUIDE_URL}`,
     };
   }
@@ -261,11 +271,14 @@ export interface FontSetupWarningOptions {
 const printedFamilies = new Set<string>();
 /** Whether this page or process printed the error for a missing `fonts` option. */
 let printedOmitted = false;
+/** Whether this page or process printed the error for a refused `fonts` list. */
+let printedRefusal = false;
 
 /** Forget the families that a console message named. For tests. */
 export function resetFontSetupWarningForTests(): void {
   printedFamilies.clear();
   printedOmitted = false;
+  printedRefusal = false;
 }
 
 /**
@@ -299,7 +312,8 @@ export function createFontSetupWarning(options: FontSetupWarningOptions): () => 
     if (!state) return;
     if (state.families.length === 0) {
       // Name a missing `fonts` option at once, before text with a family renders.
-      if (state.choice !== 'omitted' || printedOmitted || options.handled()) return;
+      // A listener does not hide it: it is a setup fact, and no diagnostic carries it.
+      if (state.choice !== 'omitted' || printedOmitted) return;
       printedOmitted = true;
       print(fontSetupMessage(state));
       return;
@@ -313,8 +327,10 @@ export function createFontSetupWarning(options: FontSetupWarningOptions): () => 
     if (newMissing) options.report('missingFont');
     if (newInstalled) options.report('installedFont');
     if (!newMissing && !newInstalled) return;
-    // `'invalid'` printed its own error when the host set the list.
-    if (state.choice === 'none' || state.choice === 'invalid' || options.handled()) return;
+    // `'invalid'` printed its own error when the host set the list. A missing `fonts` option
+    // prints even for a host that listens for diagnostics: it is a setup fact.
+    if (state.choice === 'none' || state.choice === 'invalid') return;
+    if (state.choice !== 'omitted' && options.handled()) return;
     if (!remember(printedFamilies, folded)) return;
     if (state.choice === 'omitted') printedOmitted = true;
     print(fontSetupMessage(state));

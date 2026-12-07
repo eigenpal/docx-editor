@@ -73,6 +73,7 @@
         "@ai-sdk/react": "^4.0.51",
         "@docx-editor.dev/core": "workspace:*",
         "@docx-editor.dev/editor-api": "workspace:*",
+        "@docx-editor.dev/fonts": "workspace:*",
         "@docx-editor.dev/pro": "workspace:*",
         "@docx-editor.dev/react": "workspace:*",
         "ai": "^7.0.48",
@@ -93,6 +94,7 @@
       "name": "docx-editor-example-anchor-navigation",
       "dependencies": {
         "@docx-editor.dev/core": "workspace:*",
+        "@docx-editor.dev/fonts": "workspace:*",
         "@docx-editor.dev/i18n": "workspace:*",
         "@docx-editor.dev/react": "workspace:*",
         "fflate": "^0.8.2",
@@ -141,6 +143,7 @@
       "dependencies": {
         "@docx-editor.dev/core": "workspace:*",
         "@docx-editor.dev/editor-api": "workspace:*",
+        "@docx-editor.dev/fonts": "workspace:*",
         "@docx-editor.dev/i18n": "workspace:*",
         "@docx-editor.dev/pro": "workspace:*",
         "fflate": "^0.8.3",
@@ -180,6 +183,7 @@
       "name": "docx-editor-example-custom-nodes",
       "dependencies": {
         "@docx-editor.dev/core": "workspace:*",
+        "@docx-editor.dev/fonts": "workspace:*",
         "@docx-editor.dev/i18n": "workspace:*",
         "@docx-editor.dev/pro": "workspace:*",
         "@docx-editor.dev/react": "workspace:*",
@@ -199,6 +203,7 @@
       "name": "docx-editor-example-document-refresh",
       "dependencies": {
         "@docx-editor.dev/core": "workspace:*",
+        "@docx-editor.dev/fonts": "workspace:*",
         "@docx-editor.dev/i18n": "workspace:*",
         "@docx-editor.dev/react": "workspace:*",
         "react": "^19.0.0",
@@ -378,6 +383,7 @@
       "name": "docx-editor-example-popout-window",
       "dependencies": {
         "@docx-editor.dev/core": "workspace:*",
+        "@docx-editor.dev/fonts": "workspace:*",
         "@docx-editor.dev/pro": "workspace:*",
         "@docx-editor.dev/react": "workspace:*",
         "react": "^19.3.0",
@@ -556,6 +562,7 @@
         "@ai-sdk/react": "^4.0.51",
         "@docx-editor.dev/core": "workspace:*",
         "@docx-editor.dev/editor-api": "workspace:*",
+        "@docx-editor.dev/fonts": "workspace:*",
         "@docx-editor.dev/pro": "workspace:*",
         "@docx-editor.dev/react": "workspace:*",
         "ai": "^7.0.48",

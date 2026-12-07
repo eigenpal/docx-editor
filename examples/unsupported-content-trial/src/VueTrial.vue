@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue';
-import { DocxEditor, type DocxEditorRef } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts, type DocxEditorRef } from '@docx-editor.dev/vue';
 import GraphicCard from './GraphicCard.vue';
 import {
   drawingMatch,
@@ -15,6 +17,8 @@ const editor = ref<DocxEditorRef | null>(null);
 const registered = ref(true);
 const custom = ref(true);
 const zoom = ref(1);
+// Font files give the same line and page breaks for every reader.
+const fonts = useFonts(packagedFonts(), googleFonts());
 async function save() {
   const bytes = await editor.value?.save();
   if (!bytes) return;
@@ -37,7 +41,7 @@ async function save() {
       ><button type="button" @click="save">Save DOCX</button>
     </header>
     <div class="editor-box">
-      <DocxEditor ref="editor" :document="bytes" :zoom="zoom">
+      <DocxEditor ref="editor" :document="bytes" :fonts="fonts" :zoom="zoom">
         <DocxEditor.UnsupportedElement
           v-if="registered"
           :match="approvalMatch"

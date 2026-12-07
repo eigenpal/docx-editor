@@ -1,4 +1,6 @@
-import { definePopup, useDocxEditor, useTableMenuSession } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { definePopup, useDocxEditor, useFonts, useTableMenuSession } from '@docx-editor.dev/react';
 import { createContext, useContext, useState, type ComponentProps } from 'react';
 import {
   DocxEditor,
@@ -100,6 +102,8 @@ const popups: DocxEditorPopups = {
 /** Two independently themed editors using the same custom button. */
 export function DialogCustomizationDemo() {
   const [status, setStatus] = useState('');
+  // One font configuration serves both editors.
+  const fonts = useFonts(packagedFonts(), googleFonts());
   return (
     <StatusContext.Provider value={setStatus}>
       <main className="dialog-demo">
@@ -110,8 +114,8 @@ export function DialogCustomizationDemo() {
         </p>
         <p role="status">{status}</p>
         <div className="dialog-demo-editors">
-          <DocxEditor document="blank" className="brand-indigo" popups={popups} />
-          <DocxEditor document="blank" className="brand-green" popups={popups} />
+          <DocxEditor document="blank" fonts={fonts} className="brand-indigo" popups={popups} />
+          <DocxEditor document="blank" fonts={fonts} className="brand-green" popups={popups} />
         </div>
       </main>
     </StatusContext.Provider>

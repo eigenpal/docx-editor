@@ -1436,6 +1436,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
   function deriveSnapshot(): EditorSnapshot {
     const state = surface?.state() ?? null;
+    const gaps = fontGaps();
     const scope = surface?.activeScope?.() ?? SCOPE_BODY;
     return {
       scope,
@@ -1491,8 +1492,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       editingMode,
       // A standing configuration refusal must not be hidden by an older surface refusal.
       lastRejection: facadeRejection ?? state?.lastRejection ?? null,
-      fontSubstitutions: substitutedFamilies(localFonts.noticeInstalled),
-      installedFontFamilies: fontGaps().installed,
+      fontSubstitutions: gaps.missing,
+      installedFontFamilies: gaps.installed,
       // Reference-stable, or a frozen constant without a surface: the cache compares with `===`.
       formatPainter: state?.formatPainter ?? FORMAT_PAINTER_OFF,
       activeNote: activeNoteOf(),

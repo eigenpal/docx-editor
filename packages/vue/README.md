@@ -23,27 +23,29 @@ The shared engine handles document state, editing, layout, and rendering.
 
 ## Install
 
-Install the adapter and its required engine peer:
+Install the adapter, its required engine peer, and the font package:
 
 ```bash
-npm install @docx-editor.dev/vue @docx-editor.dev/core
+npm install @docx-editor.dev/vue @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 ## Quick start
 
-For consistent pagination, supply files for the families your documents use. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
-
-Import the stylesheet once and give the editor a container with a defined height:
+Import the stylesheet once and give the editor a container with a defined height. The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
 
 ```vue
 <script setup lang="ts">
-import { DocxEditor } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
 import '@docx-editor.dev/vue/styles.css';
+
+const fonts = useFonts(packagedFonts(), googleFonts());
 </script>
 
 <template>
   <div style="height: 100vh">
-    <DocxEditor document="blank" />
+    <DocxEditor document="blank" :fonts="fonts" />
   </div>
 </template>
 ```

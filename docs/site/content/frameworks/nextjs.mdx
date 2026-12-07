@@ -8,7 +8,7 @@ seoTitle: 'Next.js DOCX editor setup'
 ## Install
 
 ```bash
-npm install @docx-editor.dev/react @docx-editor.dev/core
+npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 ## Load the editor on the client
@@ -41,17 +41,22 @@ The editor component imports the stylesheet and fills a container with a height:
 // app/components/Editor.tsx
 'use client';
 
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import '@docx-editor.dev/core/styles/editor.css';
 
 export function Editor() {
+  const fonts = useFonts(packagedFonts(), googleFonts());
   return (
     <div style={{ height: '100vh' }}>
-      <DocxEditor document="blank" />
+      <DocxEditor document="blank" fonts={fonts} />
     </div>
   );
 }
 ```
+
+The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 
 To open and download files, use the component from the [quickstart](/docs/2.x/quickstart).
 
