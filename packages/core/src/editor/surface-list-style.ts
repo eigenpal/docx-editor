@@ -120,8 +120,7 @@ export interface ListStyleWrites {
    * Enter on an empty item is the "I am done with this list" gesture, and it returns the text
    * to the LEFT MARGIN. Dropping only `w:numPr` leaves the style's own `w:ind w:left="720"`
    * standing, so the paragraph would keep sitting half an inch in with no marker to explain
-   * it. The toolbar toggle deliberately does NOT do this: clicking Bullets off
-   * leaves the paragraph styled, and indented.
+   * it. The toolbar toggle that turns a list off uses the same write.
    */
   clearOp(paragraphId: string): TreeDocOp | null;
   /**

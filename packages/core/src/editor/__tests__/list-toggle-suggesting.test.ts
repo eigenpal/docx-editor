@@ -168,12 +168,26 @@ describe('a suggested list change is a revision', () => {
       expect(surface.toggleList('ordered')).toBe(true);
       expect(markers(surface)).toEqual([null, null]);
       expect(pendingChanges(surface)).toBe(2);
-      for (const properties of paragraphProperties(surface))
+      for (const properties of paragraphProperties(surface)) {
         expect(properties).toMatch(/<w:pPrChange[^>]*><w:pPr>.*<w:numId w:val="1"\/>/);
+        // The paragraph leaves List Paragraph too, in the same revision (#2609).
+        expect(properties).toMatch(/^<w:pPrChange[^>]*><w:pPr><w:pStyle w:val="ListParagraph"\/>/);
+      }
 
       decide(surface, 'rejectAllRevisions');
       expect(markers(surface)).toEqual(['1.', '2.']);
       expect(paragraphProperties(surface)).toEqual(before);
+    });
+  });
+
+  test('a list turned on and off again leaves no revision (#2609)', () => {
+    withSuggesting(plain('alpha'), (surface) => {
+      select(surface, 0);
+      expect(surface.toggleList('bullet')).toBe(true);
+      expect(surface.toggleList('bullet')).toBe(true);
+      expect(markers(surface)).toEqual([null]);
+      expect(paragraphProperties(surface)[0]).not.toContain('ListParagraph');
+      expect(pendingChanges(surface)).toBe(0);
     });
   });
 

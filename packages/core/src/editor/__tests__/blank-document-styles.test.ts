@@ -283,14 +283,39 @@ describe('toggleList applies List Paragraph', () => {
     expect(blockLefts(surface)).toEqual([36, 0]);
   });
 
-  test('turning the list back off keeps the style', async () => {
+  test('turning the list back off returns the paragraph to the margin (#2609)', async () => {
     const { editor, surface } = mount(blankDocumentBytes());
     surface.type('one');
     expect(surface.toggleList('bullet')).toBe(true);
     expect(surface.toggleList('bullet')).toBe(true);
 
     const saved = await savedDocument(editor);
+    // The toggle leaves List Paragraph as Enter on an empty item does, so no indent stays.
+    expect(saved).not.toContain('<w:pStyle w:val="ListParagraph"/>');
+    expect(saved).not.toContain('<w:numPr>');
+    expect(blockLefts(surface)).toEqual([0]);
+  });
+
+  test('one undo puts the list back after the off toggle', async () => {
+    const { editor, surface } = mount(blankDocumentBytes());
+    surface.type('one');
+    expect(surface.toggleList('bullet')).toBe(true);
+    expect(surface.toggleList('bullet')).toBe(true);
+    editor.exec({ type: 'undo' });
+    const saved = await savedDocument(editor);
     expect(saved).toContain('<w:pStyle w:val="ListParagraph"/>');
+    expect(saved).toContain('<w:numPr>');
+    expect(blockLefts(surface)).toEqual([36]);
+  });
+
+  test('turning the list off keeps a style that is not List Paragraph', async () => {
+    const { editor, surface } = mount(blankDocumentBytes());
+    surface.type('one');
+    expect(editor.exec({ type: 'setParagraphStyle', styleId: 'Heading1' }).ok).toBe(true);
+    expect(surface.toggleList('bullet')).toBe(true);
+    expect(surface.toggleList('bullet')).toBe(true);
+    const saved = await savedDocument(editor);
+    expect(saved).toContain('<w:pStyle w:val="Heading1"/>');
     expect(saved).not.toContain('<w:numPr>');
   });
 
