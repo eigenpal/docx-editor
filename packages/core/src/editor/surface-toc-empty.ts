@@ -51,8 +51,7 @@ const TOC_CHROME = '.docx-content-control-chrome[data-docx-toc]';
 export function tocTabUnderPointer(
   pagesLayer: HTMLElement,
   event: MouseEvent,
-  hoveredControlId: string | null,
-  besideTab?: (controlId: string) => Element | null
+  hoveredControlId: string | null
 ): string | null {
   const target = event.target as Element | null;
   const chrome = target?.closest?.<HTMLElement>(TOC_CHROME);
@@ -62,9 +61,7 @@ export function tocTabUnderPointer(
     `${TOC_CHROME}[data-toc-empty][data-hover]`
   )) {
     if (shown.getAttribute('data-docx-content-control') !== hoveredControlId) continue;
-    // The tab beside the page, when it shows there, else the painted one above the region.
-    const beside = besideTab?.(hoveredControlId);
-    const tab = (beside ?? shown.querySelector('.docx-toc-tab'))?.getBoundingClientRect();
+    const tab = shown.querySelector('.docx-toc-tab')?.getBoundingClientRect();
     const region = shown.querySelector('.docx-content-control-boundary')?.getBoundingClientRect();
     if (!tab || tab.width === 0 || !region) continue;
     if (

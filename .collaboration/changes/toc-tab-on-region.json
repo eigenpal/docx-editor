@@ -1,0 +1,20 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The label tab of a table of contents showed beside the page sheet when the table started below other content or a deep header, and on top of the region on every page the table reached.",
+  "after": "The label tab shows on top of the region on the page where the table of contents starts. A page that the table continues to marks its chrome with a local attribute, and the stylesheet hides the tab there.",
+  "reason": "Only local editor chrome changes: where the tab shows. The refresh sends the same table of contents operations through the same gated path. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/toc-label-tab.test.ts",
+    "packages/pro/src/collaboration/__tests__/toc-refresh-undo-peers.test.ts"
+  ],
+  "supersedesTests": [
+    {
+      "path": "packages/core/src/editor/__tests__/toc-gutter-tab.test.ts",
+      "reasonCategory": "feature-removed",
+      "reason": "The tab beside the page is removed; the tab shows on top of the region."
+    }
+  ],
+  "changeset": "toc-tab-on-top-of-region",
+  "migration": null
+}
