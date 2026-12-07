@@ -185,3 +185,46 @@ test("a same-position host write keeps buffered keys in order after a peer's com
     expect(count(text, `[Q${round}]`)).toBe(1);
   }
 });
+
+test('a host caret move during selection notification lands earlier keys at the mapped caret', async () => {
+  const { alice, bob, deliver, pause, resume } = await pair();
+  const paragraphId = caretAtEnd(alice);
+  const start = { paragraphId, offset: 0 };
+  bob.surface!.setSelection({ anchor: start, head: start });
+  pause();
+  expect(bob.exec({ type: 'insertText', text: 'XY' }).ok).toBe(true);
+  alice.surface!.enqueueType('ab');
+  resume();
+  deliver();
+  let moved = false;
+  const off = alice.on('selectionChange', () => {
+    if (moved) return;
+    moved = true;
+    alice.surface!.setSelection({ anchor: start, head: start });
+  });
+  try {
+    alice.surface!.flushPendingInput();
+    expect(moved).toBe(true);
+    deliver();
+    expect(textOf(alice, paragraphId)).toBe('XYSharedab');
+    expect(textOf(bob, paragraphId)).toBe('XYSharedab');
+    expect(alice.surface!.state().selection.head.offset).toBe(0);
+  } finally {
+    off();
+  }
+});
+
+test('a host can set an absolute offset after a peer edit when no keys are buffered', async () => {
+  const { alice, bob, deliver, pause, resume } = await pair();
+  const paragraphId = caretAtEnd(alice);
+  const start = { paragraphId, offset: 0 };
+  bob.surface!.setSelection({ anchor: start, head: start });
+  pause();
+  expect(bob.exec({ type: 'insertText', text: 'XY' }).ok).toBe(true);
+  resume();
+  deliver();
+  const target = { paragraphId, offset: 6 };
+  alice.surface!.setSelection({ anchor: target, head: target });
+  expect(textOf(alice, paragraphId)).toBe('XYShared');
+  expect(alice.surface!.state().selection.head.offset).toBe(6);
+});

@@ -4860,8 +4860,8 @@ export function mountPaginatedSurface(
     setSelection: (next, options) => {
       const moved = !selectionsEqual(next, selection);
       // A move lands buffered keys first, at the caret carried across a peer's commit: the
-      // discard below drops that carry. A same-position write keeps the keys and the carry.
-      if (moved) flushTypeBuffer();
+      // discard below drops that carry. A same-position write preserves pending typing.
+      if (moved) typeBuffer.flush('selectionMove');
       clearPromptBoundary();
       // An explicit host write that MOVES the caret is an intentional selection — a test or
       // an automation host addressing a drawing's anchor means the drawing. A same-position
@@ -4869,7 +4869,7 @@ export function mountPaginatedSurface(
       // during a plain open, and that restore must not select a drawing the user never did
       // (the carried initialDrawingSelectionIntent already preserves a real one).
       if (moved) setDrawingIntent({ kind: 'programmatic' }, false);
-      if (moved) remoteCaret.discard();
+      if (moved || !typeBuffer.pending()) remoteCaret.discard();
       if (options?.preventScroll) withoutCaretFollow(() => setSelection(next, false, 'none'));
       else setSelection(next);
     },
