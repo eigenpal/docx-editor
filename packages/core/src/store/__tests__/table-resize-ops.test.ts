@@ -14,7 +14,7 @@ import { diffSemanticDigests, semanticDigest } from '../package/ooxml-digest.ts'
 import { readTableStructure } from '../../layout/semantic-table.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../../layout/semantic-layout.ts';
 import { applyTreeOp, validateTreeOp } from '../store/tree-ops.ts';
-import { validateTableResizeOp } from '../store/tree-op-tables.ts';
+import { validateTableResizeOp } from '../store/tree-op-table-resize.ts';
 import { wmlChildNamed } from '../store/tree-op-table-shared.ts';
 import { wmlFreshNamespaceContextAt } from '../package/wml-namespace.ts';
 import {

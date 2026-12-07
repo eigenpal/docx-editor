@@ -1,3 +1,4 @@
+import type { PageNumberFormat } from './tree-op-section-page-numbering.ts';
 import type { SetLegacyDropdownOp } from './legacy-dropdown-fields.ts';
 import type { SetFieldCodeOp } from './tree-op-field-code.ts';
 import type { PasteTableRowsOp } from './tree-op-paste-table-rows.ts';
@@ -81,7 +82,6 @@ export type TableBorderTarget =
 export type TableBorderEdgeTarget = Exclude<TableBorderTarget, 'none'>;
 
 /** Complete border spec for non-`none` selected-cell border scopes. Size is in eighths of a point. */
-/** A complete border spec: style, width and colour. Ops carry all three, never a partial edit. */
 export interface TableBorderSpecInput {
   readonly style: TableBorderStyle;
   readonly size: number;
@@ -185,6 +185,16 @@ export {
   type RevisionAddress,
   type RevisionAttributionInput,
 } from './tree-op-revision-attribution.ts';
+
+/**
+ * One row's `w:tblHeader` edit in `setTableProperties`.
+ *
+ * @public
+ */
+export interface TableHeaderRowFlag {
+  readonly rowId: string;
+  readonly flag: 'on' | 'off' | 'clear';
+}
 
 /**
  * Every mutation the store accepts, as one JSON-safe discriminated union.
@@ -527,6 +537,16 @@ export type TreeDocOp =
        */
       readonly breakType?: 'nextPage' | 'continuous';
       /**
+       * `w:pgNumType/@w:fmt` (§17.6.12, `ST_NumberFormat` §17.18.59): the format of the PAGE
+       * field in the section. `null` removes it, so the section numbers in decimal.
+       */
+      readonly pageNumberFormat?: PageNumberFormat | null;
+      /**
+       * `w:pgNumType/@w:start` (§17.6.12), 0 to 9999: the number of the first page of the
+       * section. `null` removes it, so the section continues from the one before it.
+       */
+      readonly pageNumberStart?: number | null;
+      /**
        * "Apply to: This section": update only the section GOVERNING this
        * paragraph — the nearest mid-body `w:sectPr` at or after it, else the body-level
        * one. Absent means every section.
@@ -772,7 +792,7 @@ export type TreeDocOp =
   | {
       /**
        * Resize one internal divider between two adjacent canonical grid columns.
-       * Preserves the pair total and sets fixed table layout.
+       * Preserves the pair total. Without `layoutWidthsTwips`, sets fixed table layout.
        */
       readonly op: 'setTableColumnWidths';
       readonly tableId: string;
@@ -780,16 +800,25 @@ export type TreeDocOp =
       readonly rightGridColumnId: string;
       readonly leftWidthTwips: number;
       readonly rightWidthTwips: number;
+      /**
+       * Laid-out width of each grid column before the resize, in grid order. When present, the
+       * resize starts from these widths, writes them to every `w:gridCol` (17.4.16) and `w:tcW`
+       * (17.4.71), and keeps `w:tblLayout` (17.4.52). An autofit table stays autofit.
+       */
+      readonly layoutWidthsTwips?: readonly number[];
     }
   | {
       /**
        * Resize the outer-right edge: last grid column, matching cells, and `w:tblW` total.
+       * Without `layoutWidthsTwips`, sets fixed table layout.
        */
       readonly op: 'setTableRightEdgeWidth';
       readonly tableId: string;
       readonly gridColumnId: string;
       readonly columnWidthTwips: number;
       readonly tableWidthTwips: number;
+      /** Laid-out column widths before the resize, as for `setTableColumnWidths`. */
+      readonly layoutWidthsTwips?: readonly number[];
     }
   | {
       /** Atomic semantic table authoring. Newly created nodes never need caller-supplied IDs. */
@@ -817,6 +846,12 @@ export type TreeDocOp =
       readonly tableId: string;
       readonly styleId?: string;
       readonly headerRowCount?: number;
+      /**
+       * Per-row `w:tblHeader` edits (CT_OnOff in CT_TrPr, ECMA-376 Part 1, 17.4.49), exclusive
+       * with `headerRowCount`. `on` writes the toggle on. `off` writes `w:val="0"`, so a table
+       * style cannot turn the row on. `clear` removes the toggle and a `w:trPr` left empty.
+       */
+      readonly headerRowFlags?: readonly TableHeaderRowFlag[];
       readonly columnWidthsTwips?: readonly number[];
     }
   | {

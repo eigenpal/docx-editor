@@ -1,5 +1,6 @@
 import { fontFamilyStack } from './glyph-fallback-aliases.ts';
 import { usesInstalledFamilies } from './installed-font-policy.ts';
+import { layoutShapingScriptOf } from './layout-run-shape.ts';
 import { isRunKerningEnabled, kernsText } from './run-kerning.ts';
 // Browser/canvas-backed text measurement for the semantic layout lane.
 //
@@ -433,6 +434,7 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
 
   const fontOf = (
     style: ResolvedRunStyle,
+    text = '',
     sizePx: number = style.fontSizePt * glyphSizeFactorOf(style) * scale
   ): string => {
     // Re-validated at the sink: a font name is file-derived and this builds a CSS font
@@ -444,7 +446,9 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
     const alias = aliased && FONT_NAME.test(aliased) ? aliased : null;
     const stack = fallbackStackForFamily(declared, fallbackFamily, options.serifHangulFace);
     // The same list as paint, with the glyph fallback faces behind the alias.
-    const family = declared ? fontFamilyStack(fontAlias, alias, declared, stack) : fallbackFamily;
+    const family = declared
+      ? fontFamilyStack(fontAlias, alias, declared, stack, layoutShapingScriptOf(style, text))
+      : fallbackFamily;
     const weight = style.bold ? 'bold' : 'normal';
     const slant = style.italic ? 'italic' : 'normal';
     const variant = style.smallCaps ? 'small-caps' : 'normal';
@@ -465,7 +469,7 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
   };
   /** Before a cache miss measures: it sets the context font. */
   const noteFace = (style: ResolvedRunStyle): void => {
-    const face = fontOf(style, FACE_PRINT_PX);
+    const face = fontOf(style, '', FACE_PRINT_PX);
     if (facePrints.has(face)) return;
     if (facePrints.size >= MAX_FACE_PRINTS) facesBeyondPrints = true;
     else facePrints.set(face, printOf(face));
@@ -495,7 +499,7 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
   const canvas: TextMeasurer = {
     measure(text, style) {
       if (text.length === 0) return 0;
-      const font = fontOf(style);
+      const font = fontOf(style, text);
       const kerns = kernsText(style, text);
       const key = `${font}\0${kerns}\0${text}`;
       const cached = widthCache.get(key);
@@ -515,7 +519,7 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
         segmentGraphemes(text).length !== 1
       )
         return undefined;
-      ctx.font = fontOf(style);
+      ctx.font = fontOf(style, text);
       if ('fontKerning' in ctx) ctx.fontKerning = isRunKerningEnabled(style) ? 'normal' : 'none';
       // Canvas bearings are relative to textAlign. Paint uses a left glyph origin.
       const alignment = ctx.textAlign;
@@ -543,7 +547,7 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
     },
     textOutline(text, style) {
       if (!text || style.shaping?.direction === 'rtl') return undefined;
-      ctx.font = fontOf(style);
+      ctx.font = fontOf(style, text);
       if ('fontKerning' in ctx) ctx.fontKerning = isRunKerningEnabled(style) ? 'normal' : 'none';
       const alignment = ctx.textAlign;
       const baseline = ctx.textBaseline;
@@ -592,7 +596,7 @@ export function tryCreateCanvasMeasurer(options: CanvasMeasurerOptions = {}): Te
       let baseline = size * 0.8;
 
       // Read at the reference size, not the painted one: see `LINE_BOX_REFERENCE_PX`.
-      ctx.font = fontOf(style, LINE_BOX_REFERENCE_PX);
+      ctx.font = fontOf(style, '', LINE_BOX_REFERENCE_PX);
       if ('fontKerning' in ctx) ctx.fontKerning = isRunKerningEnabled(style) ? 'normal' : 'none';
       const metrics = ctx.measureText('Hxg');
       const ascent = metrics.fontBoundingBoxAscent;

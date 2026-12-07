@@ -233,6 +233,9 @@ export {
   ContextMenuPasteWithoutFormatting,
   ContextMenuSelectAll,
   ContextMenuInsertPageBreak,
+  ContextMenuParagraph,
+  ContextMenuRestartNumbering,
+  ContextMenuContinueNumbering,
   ContextMenuDeleteTable,
   ContextMenuDeleteTableColumn,
   ContextMenuDeleteTableRow,
@@ -240,6 +243,7 @@ export {
   ContextMenuInsertColumnRight,
   ContextMenuMoveRowUp,
   ContextMenuMoveRowDown,
+  ContextMenuRepeatHeaderRow,
   ContextMenuMoveColumnLeft,
   ContextMenuMoveColumnRight,
   ContextMenuMergeCells,
@@ -258,6 +262,8 @@ export {
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,
   ContextMenuRemoveSectionBreak,
+  ContextMenuUpdateAllFields,
+  ContextMenuUpdateField,
   ContextMenuSectionBreakType,
   type ContextMenuAnchor,
   type ContextMenuCommandProps,
@@ -347,6 +353,10 @@ export {
   type DocxEditorFontNoticeContext,
   type DocxEditorFontNoticeProps,
 } from './editor/DocxEditorFontNotice';
+export {
+  DocxEditorFieldUpdateNotice,
+  type DocxEditorFieldUpdateNoticeProps,
+} from './editor/DocxEditorFieldUpdateNotice';
 export {
   DocxEditorWriteLockNotice,
   type DocxEditorWriteLockNoticeContext,
@@ -514,6 +524,14 @@ export {
   type SplitCellDialogFields,
   type UseSplitCellDialogReturn,
 } from './editor/DocxEditorSplitCell';
+export {
+  DocxEditorPageNumbersDialog,
+  usePageNumbersDialog,
+  type DocxEditorPageNumbersDialogProps,
+  type PageNumbersDialogFields,
+  type UsePageNumbersDialogReturn,
+} from './editor/DocxEditorPageNumbers';
+export { MenuPageNumbers } from './editor/menu/menu-watermark';
 export {
   DocxEditorDeleteCellsDialog,
   type DocxEditorDeleteCellsDialogProps,

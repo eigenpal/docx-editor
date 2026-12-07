@@ -23,6 +23,7 @@
       "navigation",
       "openFailure",
       "fontNotice",
+      "fieldUpdateNotice",
       "writeLockNotice",
       "refusalNotice",
       "rulers",

@@ -10,18 +10,10 @@ import {
   type PaginatedSurface,
   type PaginatedSurfaceOptions,
 } from '../paginated-surface.ts';
-import type { TableInteractionLabelKey } from '../surface-table-interaction.ts';
 import type { TableCommandPlan } from '../table-command-plan.ts';
-import { planTableCommand } from '../table-command-plan.ts';
-import { paragraphTextOf } from '../../store/store/tree-ops.ts';
 import { readEditableTableTopology } from '../../store/store/tree-op-table-topology.ts';
 import { wmlAttributeValue, wmlChildNamed } from '../../store/store/tree-op-table-shared.ts';
 import { MIN_TABLE_ROW_HEIGHT_TWIPS } from '../../store/store/table-constraints.ts';
-import { selectCellRectangle } from './paginated-surface-fixtures.ts';
-import {
-  findTableOccurrence,
-  tableColumnOccurrenceTargetFrom,
-} from '../../layout/table-interaction-targets.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -54,13 +46,14 @@ const TABLE =
   '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
   `${tr(tc(p('A1'), 3000) + tc(p('B1'), 3000))}${tr(tc(p('A2'), 3000) + tc(p('B2'), 3000))}</w:tbl>`;
 
+// Fixed layout keeps the painted columns at their grid widths, so a drag has room to move.
 const NESTED_INDENTED =
   `${p('lead')}` +
-  '<w:tbl><w:tblPr><w:tblInd w:w="720" w:type="dxa"/></w:tblPr>' +
+  '<w:tbl><w:tblPr><w:tblInd w:w="720" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
   '<w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
   `${tr(
     tc(
-      '<w:tbl><w:tblGrid><w:gridCol w:w="1500"/><w:gridCol w:w="1500"/></w:tblGrid>' +
+      '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="1500"/><w:gridCol w:w="1500"/></w:tblGrid>' +
         `${tr(tc(p('I1')) + tc(p('I2')))}</w:tbl>` +
         p('after')
     ) + tc(p('right'))
@@ -194,13 +187,6 @@ async function revealDividerAt(
   return handle!;
 }
 
-function paragraphByText(surface: PaginatedSurface, text: string): string {
-  for (const id of surface.session.paragraphIds()) {
-    if (paragraphTextOf(surface.session.part(), id) === text) return id;
-  }
-  throw new Error(`paragraph ${text} not found`);
-}
-
 function tableOnPage(layout: ReturnType<PaginatedSurface['layout']>, pageIndex = 0) {
   const table = layout.pages[pageIndex]!.fragments.find((fragment) => fragment.kind === 'table');
   if (!table || table.kind !== 'table') throw new Error('expected table');
@@ -223,103 +209,6 @@ function planTargetTableId(plan: TableCommandPlan): string | null {
   return JSON.stringify(plan.ops).match(/"tableId":"([^"]+)"/)?.[1] ?? null;
 }
 
-function insertControls(mounted: Mounted): NodeListOf<HTMLButtonElement> {
-  return mounted.furniture.querySelectorAll<HTMLButtonElement>(
-    '.docx-table-insert-row, .docx-table-insert-column'
-  );
-}
-
-function testLabels(keys: Record<TableInteractionLabelKey, string>): PaginatedSurfaceOptions {
-  return {
-    tableInteractionLabel: (key) => keys[key],
-  };
-}
-
-/**
- * The content point of grid column `column`'s "+" hit, above the table. A row's "+" is in the
- * row controls beside its grip, so the furniture's insert machinery is driven through columns.
- */
-function columnInsertAt(
-  table: ReturnType<typeof tableOnPage>,
-  column: number
-): [x: number, y: number] {
-  const left = table.columnEdges[column] ?? 0;
-  const right = table.columnEdges[column + 1] ?? table.box.width;
-  return [table.box.x + (left + right) / 2, table.box.y - 6];
-}
-
-async function focusedHideInsertColumnAt(
-  mounted: Mounted,
-  contentX: number,
-  contentY: number
-): Promise<HTMLButtonElement> {
-  const control = await revealInsertColumnAt(mounted, contentX, contentY);
-  control.focus();
-  mounted.pages.dispatchEvent(
-    pointerAtPageContent(mounted.surface, mounted.pages, 0, -40, contentY)
-  );
-  await new Promise((resolve) => setTimeout(resolve, 150));
-  expect(insertControls(mounted).length).toBe(1);
-  return control;
-}
-
-function deleteTableColumn(mounted: Mounted, gridColumn: number): void {
-  const layout = mounted.surface.layout();
-  const table = tableOnPage(layout);
-  const row = table.rows.find((candidate) => !candidate.isHeaderRepeat) ?? table.rows[0]!;
-  const ref = findTableOccurrence(layout, table.tableId, row.id, row.isHeaderRepeat);
-  if (!ref) throw new Error('row occurrence missing');
-  const cell = ref.row.cells.find((candidate) => candidate.gridColumn === gridColumn);
-  if (!cell) throw new Error('grid column missing');
-  const target = tableColumnOccurrenceTargetFrom(layout.revision, ref, cell);
-  if (!target) throw new Error('column target missing');
-  const state = mounted.surface.state();
-  const plan = planTableCommand({
-    command: { type: 'deleteColumn', target },
-    part: mounted.surface.session.part(),
-    layout,
-    storeRevision: mounted.surface.session.packageRevision(),
-    selection: state.selection,
-    cellSelection: state.cellSelection,
-    themeColors: mounted.surface.session.documentThemeColors(),
-    editable: true,
-    viewing: false,
-  });
-  const result = mounted.surface.applyTableCommandPlan(plan);
-  if (!result.ok) throw new Error(`deleteColumn failed: ${result.reason ?? 'unknown'}`);
-}
-
-function deleteTable(mounted: Mounted): void {
-  const state = mounted.surface.state();
-  const plan = planTableCommand({
-    command: { type: 'deleteTable' },
-    part: mounted.surface.session.part(),
-    layout: mounted.surface.layout(),
-    storeRevision: mounted.surface.session.packageRevision(),
-    selection: state.selection,
-    cellSelection: state.cellSelection,
-    themeColors: mounted.surface.session.documentThemeColors(),
-    editable: true,
-    viewing: false,
-  });
-  const result = mounted.surface.applyTableCommandPlan(plan);
-  if (!result.ok) throw new Error(`deleteTable failed: ${result.reason ?? 'unknown'}`);
-}
-
-async function revealInsertColumnAt(
-  mounted: Mounted,
-  colX: number,
-  colY: number
-): Promise<HTMLButtonElement> {
-  mounted.pages.dispatchEvent(pointerAtPageContent(mounted.surface, mounted.pages, 0, colX, colY));
-  await new Promise((resolve) => setTimeout(resolve, 200));
-  mounted.pages.dispatchEvent(pointerAtPageContent(mounted.surface, mounted.pages, 0, colX, colY));
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  const control = mounted.furniture.querySelector<HTMLButtonElement>('.docx-table-insert-column');
-  expect(control).not.toBeNull();
-  return control!;
-}
-
 describe('surface table interaction furniture', () => {
   test('furniture layer exists as contenteditable=false sibling without aria-hidden', () => {
     const { furniture } = mount(TABLE);
@@ -327,70 +216,6 @@ describe('surface table interaction furniture', () => {
     expect(furniture.getAttribute('contenteditable')).toBe('false');
     expect(furniture.getAttribute('aria-hidden')).toBeNull();
     expect(furniture.style.pointerEvents).toBe('none');
-  });
-
-  test('insert column control appears immediately on pointer move', () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const cell = table.rows[0]!.cells[0]!;
-    const left = table.columnEdges[cell.gridColumn] ?? 0;
-    const right = table.columnEdges[cell.gridColumn + 1] ?? table.box.width;
-    const colX = table.box.x + (left + right) / 2;
-    const colY = table.box.y - 6;
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, colX, colY)
-    );
-    expect(mounted.furniture.querySelector('.docx-table-insert-column')).not.toBeNull();
-  });
-
-  test('the first column "+" shows at the top-left corner, where the row band meets it', () => {
-    const mounted = mount(TABLE);
-    const table = tableOnPage(mounted.surface.layout());
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, table.box.x + 2, table.box.y - 4)
-    );
-    const control = mounted.furniture.querySelector<HTMLButtonElement>('.docx-table-insert-column');
-    expect(control?.dataset.gridColumnId).toBe(table.rows[0]!.cells[0]!.gridColumnId);
-  });
-
-  test('retargeting column insert updates button identity synchronously', () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, ...columnInsertAt(table, 0))
-    );
-    const control = mounted.furniture.querySelector<HTMLButtonElement>('.docx-table-insert-column');
-    expect(control).not.toBeNull();
-    expect(control!.dataset.gridColumnId).toBe(table.rows[0]!.cells[0]!.gridColumnId);
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, ...columnInsertAt(table, 1))
-    );
-    expect(mounted.furniture.querySelectorAll('.docx-table-insert-column').length).toBe(1);
-    expect(control!.dataset.gridColumnId).toBe(table.rows[0]!.cells[1]!.gridColumnId);
-  });
-
-  test('returning to an insertion hit replaces the immediate resize handle', () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const rowMidY = table.rows[0]!.box.y + table.rows[0]!.box.height / 2;
-    const dividerX = table.box.x + table.columnEdges[1]!;
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, ...columnInsertAt(table, 0))
-    );
-    expect(mounted.furniture.querySelector('.docx-table-insert-column')).not.toBeNull();
-    expect(mounted.furniture.querySelector('.docx-table-divider-handle')).toBeNull();
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, dividerX, rowMidY)
-    );
-    expect(mounted.furniture.querySelector('.docx-table-divider-handle')).not.toBeNull();
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, ...columnInsertAt(table, 0))
-    );
-    expect(mounted.furniture.querySelector('.docx-table-divider-handle')).toBeNull();
-    expect(mounted.furniture.querySelector('.docx-table-insert-column')).not.toBeNull();
   });
 
   test('hover reveals a blue divider handle and resize cursor immediately', () => {
@@ -534,44 +359,6 @@ describe('surface table interaction furniture', () => {
     mounted.surface.destroy();
   });
 
-  test('moving between same-kind targets refreshes furniture identity', async () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const col0 = columnInsertAt(table, 0);
-    const col1 = columnInsertAt(table, 1);
-    mounted.pages.dispatchEvent(pointer('pointermove', ...col0));
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    mounted.pages.dispatchEvent(pointer('pointermove', ...col0));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(mounted.furniture.querySelector('.docx-table-insert-column')).not.toBeNull();
-    mounted.pages.dispatchEvent(pointer('pointermove', ...col1));
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    mounted.pages.dispatchEvent(pointer('pointermove', ...col1));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    const controls = mounted.furniture.querySelectorAll('.docx-table-insert-column');
-    expect(controls.length).toBe(1);
-  });
-
-  test('hide delay allows crossing to insertion control', async () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const [colX, colY] = columnInsertAt(table, 0);
-    mounted.pages.dispatchEvent(pointer('pointermove', colX, colY));
-    await new Promise((resolve) => setTimeout(resolve, 180));
-    mounted.pages.dispatchEvent(pointer('pointermove', colX, colY));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    const insertControl = mounted.furniture.querySelector('.docx-table-insert-column');
-    expect(insertControl).not.toBeNull();
-    insertControl!.dispatchEvent(
-      new PointerEvent('pointerenter', { bubbles: true, pointerId: 1, ...clientOf(colX, -12) })
-    );
-    mounted.pages.dispatchEvent(pointer('pointermove', colX, -30));
-    await new Promise((resolve) => setTimeout(resolve, 80));
-    expect(mounted.furniture.querySelector('.docx-table-insert-column')).not.toBeNull();
-  });
-
   test('resize drag shows preview and commits once on pointerup', async () => {
     const mounted = mount(TABLE);
     const layout = mounted.surface.layout();
@@ -704,72 +491,6 @@ describe('surface table interaction furniture', () => {
     expect(mounted.furniture.querySelector('.docx-table-divider-handle')).toBeNull();
   });
 
-  test('viewing mode retires focused column insert without mutating selection', async () => {
-    const mounted = mount(TABLE);
-    mounted.pages.focus();
-    const b1 = paragraphByText(mounted.surface, 'B1');
-    mounted.surface.setSelection({
-      anchor: { paragraphId: b1, offset: 1 },
-      head: { paragraphId: b1, offset: 1 },
-    });
-    const selectionBefore = mounted.surface.state().selection;
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const cell = table.rows[0]!.cells[0]!;
-    const left = table.columnEdges[cell.gridColumn] ?? 0;
-    const right = table.columnEdges[cell.gridColumn + 1] ?? table.box.width;
-    const colX = table.box.x + (left + right) / 2;
-    const colY = table.box.y - 6;
-    const control = await revealInsertColumnAt(mounted, colX, colY);
-    control.focus();
-    mounted.surface.setEditingMode('view');
-    expect(insertControls(mounted).length).toBe(0);
-    expect(document.activeElement).toBe(mounted.pages);
-    expect(mounted.surface.state().selection).toEqual(selectionBefore);
-    control.click();
-  });
-
-  test('viewing mode removes unfocused insert without stealing pages focus', async () => {
-    const mounted = mount(TABLE);
-    mounted.pages.focus();
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const control = await revealInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    expect(document.activeElement).toBe(mounted.pages);
-    mounted.surface.setEditingMode('view');
-    expect(insertControls(mounted).length).toBe(0);
-    expect(document.activeElement).toBe(mounted.pages);
-    control.click();
-  });
-
-  test('returning to edit requires fresh insert furniture and current revision', async () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const stale = await revealInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    stale.focus();
-    mounted.surface.setEditingMode('view');
-    expect(insertControls(mounted).length).toBe(0);
-    mounted.surface.setEditingMode('edit');
-    expect(insertControls(mounted).length).toBe(0);
-    expect(mounted.furniture.contains(stale)).toBe(false);
-    const fresh = await revealInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    expect(fresh).not.toBe(stale);
-    const revisionBefore = mounted.surface.layout().revision;
-    const plans: TableCommandPlan[] = [];
-    const original = mounted.surface.applyTableCommandPlan.bind(mounted.surface);
-    mounted.surface.applyTableCommandPlan = (plan) => {
-      plans.push(plan);
-      return original(plan);
-    };
-    mounted.surface.type('x');
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(mounted.surface.layout().revision).toBeGreaterThan(revisionBefore);
-    fresh.click();
-    expect(plans.length).toBe(1);
-    expect(plans[0]?.ok).toBe(true);
-  });
-
   test('nested divider resize at painted page-content coordinates targets inner table', async () => {
     const mounted = mount(NESTED_INDENTED);
     mounted.pages.focus();
@@ -872,29 +593,6 @@ describe('surface table interaction furniture', () => {
     expect(planTargetTableId(plans[0]!)).toBe(inner.tableId);
   });
 
-  test('nested column insertion at painted coordinates targets inner table', async () => {
-    const mounted = mount(NESTED_INDENTED);
-    const layout = mounted.surface.layout();
-    const inner = innerTableOnPage(layout);
-    const outer = tableOnPage(layout);
-    const colMidX = inner.box.x + (inner.columnEdges[0]! + inner.columnEdges[1]!) / 2;
-    const colY = inner.box.y - 10;
-    const control = await revealInsertColumnAt(mounted, colMidX, colY);
-    const plans: TableCommandPlan[] = [];
-    const original = mounted.surface.applyTableCommandPlan.bind(mounted.surface);
-    mounted.surface.applyTableCommandPlan = (plan) => {
-      plans.push(plan);
-      return original(plan);
-    };
-    control.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, colMidX, colY, 'pointerdown')
-    );
-    control.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-    expect(plans.length).toBe(1);
-    expect(planTargetTableId(plans[0]!)).toBe(inner.tableId);
-    expect(planTargetTableId(plans[0]!)).not.toBe(outer.tableId);
-  });
-
   test('resize commit refuses stale captured sourceRevision after store advances', async () => {
     const mounted = mount(TABLE);
     const layout = mounted.surface.layout();
@@ -934,339 +632,6 @@ describe('surface table interaction furniture', () => {
     mounted.pages.dispatchEvent(pointerAtPageContent(mounted.surface, mounted.pages, 0, edgeX, y));
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(mounted.furniture.querySelector('.docx-table-divider-handle')).not.toBeNull();
-  });
-
-  test('insertion controls are native buttons with visible plus glyph', async () => {
-    const mounted = mount(TABLE);
-    const table = tableOnPage(mounted.surface.layout());
-    const colBtn = await revealInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    expect(colBtn.tagName).toBe('BUTTON');
-    expect(colBtn.type).toBe('button');
-    expect(colBtn.textContent).toBe('+');
-  });
-
-  test('the column insertion control takes its localized aria-label', async () => {
-    const labels = { 'table.insertColumnRight': 'provider-column-label' };
-    const mounted = mount(TABLE, 1, testLabels(labels));
-    const table = tableOnPage(mounted.surface.layout());
-    const colBtn = await revealInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    expect(colBtn.getAttribute('aria-label')).toBe(labels['table.insertColumnRight']);
-  });
-
-  test('focused insert control retarget keeps a single button', async () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const control = await revealInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    control.focus();
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, ...columnInsertAt(table, 1))
-    );
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, ...columnInsertAt(table, 1))
-    );
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(insertControls(mounted).length).toBe(1);
-    expect(document.activeElement).toBe(control);
-    expect(control.classList.contains('docx-table-insert-column')).toBe(true);
-  });
-
-  test('refreshTableInteractionLabels repaints visible insert control without relayout', async () => {
-    const labels = testLabels({
-      'table.insertColumnRight': 'initial-column-label',
-    });
-    const mounted = mount(TABLE, 1, labels);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const control = await revealInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    control.focus();
-    expect(control.getAttribute('aria-label')).toBe('initial-column-label');
-    const revisionBefore = mounted.surface.layout().revision;
-    mounted.surface.setTableInteractionLabel((key) =>
-      key === 'table.insertColumnRight' ? 'updated-column-label' : 'other-label'
-    );
-    expect(mounted.surface.layout().revision).toBe(revisionBefore);
-    expect(control.getAttribute('aria-label')).toBe('updated-column-label');
-    expect(insertControls(mounted).length).toBe(1);
-    expect(document.activeElement).toBe(control);
-  });
-
-  test('relayout refreshes focused insert control revision without stale refusal', async () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const control = await revealInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    control.focus();
-    const revisionBefore = layout.revision;
-    const plans: TableCommandPlan[] = [];
-    const original = mounted.surface.applyTableCommandPlan.bind(mounted.surface);
-    mounted.surface.applyTableCommandPlan = (plan) => {
-      plans.push(plan);
-      return original(plan);
-    };
-    mounted.surface.type('x');
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(mounted.surface.layout().revision).toBeGreaterThan(revisionBefore);
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, ...columnInsertAt(table, 0))
-    );
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(insertControls(mounted).length).toBe(1);
-    control.click();
-    expect(plans.length).toBe(1);
-    expect(plans[0]?.ok).toBe(true);
-  });
-
-  test('blur removes retained focused insert control', async () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const rowMidY = table.rows[0]!.box.y + table.rows[0]!.box.height / 2;
-    const control = await revealInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    control.focus();
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, -40, rowMidY)
-    );
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    mounted.pages.focus();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(insertControls(mounted).length).toBe(0);
-    expect(document.activeElement).toBe(mounted.pages);
-  });
-
-  test('focused hide then retarget never duplicates insert controls', async () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const row0Y = table.rows[0]!.box.y + table.rows[0]!.box.height / 2;
-    const control = await revealInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    control.focus();
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, -40, row0Y)
-    );
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(insertControls(mounted).length).toBe(1);
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, ...columnInsertAt(table, 1))
-    );
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, ...columnInsertAt(table, 1))
-    );
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(insertControls(mounted).length).toBe(1);
-  });
-
-  test('focused hide then relayout refreshes hit and click activates once', async () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const control = await focusedHideInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    const revisionBefore = layout.revision;
-    const storeBeforeEdit = mounted.surface.session.packageRevision();
-    const plans: TableCommandPlan[] = [];
-    const original = mounted.surface.applyTableCommandPlan.bind(mounted.surface);
-    mounted.surface.applyTableCommandPlan = (plan) => {
-      plans.push(plan);
-      return original(plan);
-    };
-    mounted.surface.type('x');
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(mounted.surface.layout().revision).toBeGreaterThan(revisionBefore);
-    expect(insertControls(mounted).length).toBe(1);
-    expect(document.activeElement).toBe(control);
-    const storeBeforeInsert = mounted.surface.session.packageRevision();
-    expect(storeBeforeInsert).toBeGreaterThan(storeBeforeEdit);
-    control.click();
-    expect(plans.length).toBe(1);
-    expect(plans[0]?.ok).toBe(true);
-    expect(mounted.surface.session.packageRevision()).toBe(storeBeforeInsert + 1);
-  });
-
-  test('focused hide then relayout supports keyboard activation once', async () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const control = await focusedHideInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    const plans: TableCommandPlan[] = [];
-    const original = mounted.surface.applyTableCommandPlan.bind(mounted.surface);
-    mounted.surface.applyTableCommandPlan = (plan) => {
-      plans.push(plan);
-      return original(plan);
-    };
-    mounted.surface.type('x');
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(mounted.surface.layout().revision).toBeGreaterThan(layout.revision);
-    control.dispatchEvent(
-      new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })
-    );
-    control.dispatchEvent(
-      new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })
-    );
-    if (plans.length === 0) control.click();
-    expect(plans.length).toBe(1);
-    expect(plans[0]?.ok).toBe(true);
-  });
-
-  test('focused hide then target column removed restores pages focus and selection', async () => {
-    const mounted = mount(TABLE);
-    mounted.pages.focus();
-    const b1 = paragraphByText(mounted.surface, 'B1');
-    mounted.surface.setSelection({
-      anchor: { paragraphId: b1, offset: 1 },
-      head: { paragraphId: b1, offset: 1 },
-    });
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const cell = table.rows[0]!.cells[0]!;
-    const left = table.columnEdges[cell.gridColumn] ?? 0;
-    const right = table.columnEdges[cell.gridColumn + 1] ?? table.box.width;
-    const colX = table.box.x + (left + right) / 2;
-    const colY = table.box.y - 6;
-    const control = await revealInsertColumnAt(mounted, colX, colY);
-    control.focus();
-    mounted.pages.dispatchEvent(pointerAtPageContent(mounted.surface, mounted.pages, 0, -40, colY));
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    deleteTableColumn(mounted, 0);
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    const selectionAfterDelete = mounted.surface.state().selection;
-    expect(insertControls(mounted).length).toBe(0);
-    expect(document.activeElement).toBe(mounted.pages);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(mounted.surface.state().selection).toEqual(selectionAfterDelete);
-    const plans: TableCommandPlan[] = [];
-    const original = mounted.surface.applyTableCommandPlan.bind(mounted.surface);
-    mounted.surface.applyTableCommandPlan = (plan) => {
-      plans.push(plan);
-      return original(plan);
-    };
-    control.click();
-    expect(plans.length).toBe(0);
-  });
-
-  test('focused hide then table removed restores pages focus without mutating selection', async () => {
-    const mounted = mount(`${p('lead')}${TABLE}`);
-    mounted.pages.focus();
-    const a1 = paragraphByText(mounted.surface, 'A1');
-    mounted.surface.setSelection({
-      anchor: { paragraphId: a1, offset: 1 },
-      head: { paragraphId: a1, offset: 1 },
-    });
-    const selectionBefore = mounted.surface.state().selection;
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const control = await focusedHideInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    deleteTable(mounted);
-    await new Promise((resolve) => setTimeout(resolve, 30));
-    expect(mounted.surface.state().selection).not.toEqual(selectionBefore);
-    const selectionAfterDelete = mounted.surface.state().selection;
-    expect(insertControls(mounted).length).toBe(0);
-    expect(document.activeElement).toBe(mounted.pages);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(mounted.surface.state().selection).toEqual(selectionAfterDelete);
-    control.click();
-  });
-
-  test('voluntary blur cleanup removes control without restoring pages focus', async () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const rowMidY = table.rows[0]!.box.y + table.rows[0]!.box.height / 2;
-    const control = await revealInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    control.focus();
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, -40, rowMidY)
-    );
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    control.blur();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(insertControls(mounted).length).toBe(0);
-    expect(document.activeElement).not.toBe(mounted.pages);
-    expect(document.activeElement).not.toBe(control);
-  });
-
-  test('destroy removes furniture without focusing pages layer', async () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const control = await revealInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    control.focus();
-    expect(document.activeElement).toBe(control);
-    mounted.surface.destroy();
-    expect(mounted.container.querySelector('.docx-table-furniture')).toBeNull();
-    expect(document.activeElement).not.toBe(mounted.pages);
-  });
-
-  test('column insertion preserves rectangular selection until commit', async () => {
-    const mounted = mount(TABLE);
-    mounted.pages.focus();
-    selectCellRectangle(mounted.surface, { row: 0, column: 0 }, { row: 1, column: 1 });
-    const rectBefore = mounted.surface.state().cellSelection?.cellIds;
-    expect(rectBefore?.length).toBe(4);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const cell = table.rows[0]!.cells[0]!;
-    const left = table.columnEdges[cell.gridColumn] ?? 0;
-    const right = table.columnEdges[cell.gridColumn + 1] ?? table.box.width;
-    const colX = table.box.x + (left + right) / 2;
-    const colY = table.box.y - 6;
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, colX, colY)
-    );
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, colX, colY)
-    );
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    const control = mounted.furniture.querySelector<HTMLButtonElement>(
-      '.docx-table-insert-column'
-    )!;
-    control.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, colX, colY, 'pointerdown')
-    );
-    expect(document.activeElement).toBe(mounted.pages);
-    expect(mounted.surface.state().cellSelection?.cellIds).toEqual(rectBefore);
-    control.click();
-    expect(mounted.surface.state().cellSelection).toBeNull();
-    const head = mounted.surface.state().selection.head.paragraphId;
-    expect(paragraphTextOf(mounted.surface.session.part(), head)).not.toBe('A1');
-    expect(paragraphTextOf(mounted.surface.session.part(), head)).not.toBe('B1');
-  });
-
-  test('keyboard-focused insert control survives pointer leaving the table band', async () => {
-    const mounted = mount(TABLE);
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const rowMidY = table.rows[0]!.box.y + table.rows[0]!.box.height / 2;
-    const control = await revealInsertColumnAt(mounted, ...columnInsertAt(table, 0));
-    control.focus();
-    expect(document.activeElement).toBe(control);
-    mounted.pages.dispatchEvent(
-      pointerAtPageContent(mounted.surface, mounted.pages, 0, -40, rowMidY)
-    );
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(document.activeElement).toBe(control);
-    expect(mounted.furniture.querySelector('.docx-table-insert-column')).toBe(control);
-  });
-
-  test('column insertion pointerdown retains pages focus', async () => {
-    const mounted = mount(TABLE);
-    mounted.pages.focus();
-    const layout = mounted.surface.layout();
-    const table = tableOnPage(layout);
-    const cell = table.rows[0]!.cells[0]!;
-    const left = table.columnEdges[cell.gridColumn] ?? 0;
-    const right = table.columnEdges[cell.gridColumn + 1] ?? table.box.width;
-    const colX = table.box.x + (left + right) / 2;
-    const colY = table.box.y - 6;
-    mounted.pages.dispatchEvent(pointer('pointermove', colX, colY));
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    mounted.pages.dispatchEvent(pointer('pointermove', colX, colY));
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    const colControl = mounted.furniture.querySelector<HTMLElement>('.docx-table-insert-column')!;
-    colControl.dispatchEvent(pointer('pointerdown', colX, colY));
-    expect(document.activeElement).toBe(mounted.pages);
   });
 
   test('destroy removes furniture and listeners', () => {

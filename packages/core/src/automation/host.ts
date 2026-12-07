@@ -248,6 +248,9 @@ export function createAutomationHost(composition: AutomationHostComposition): Au
         ? { replacementLanding: port.replacementLanding.bind(port) }
         : {}),
       ...(port.fieldPageContext ? { fieldPageContext: port.fieldPageContext.bind(port) } : {}),
+      ...(port.paragraphPageNumbers
+        ? { paragraphPageNumbers: port.paragraphPageNumbers.bind(port) }
+        : {}),
       ...(port.select ? { select: port.select.bind(port) } : {}),
       ...(port.selectRefusal ? { selectRefusal: port.selectRefusal.bind(port) } : {}),
     });

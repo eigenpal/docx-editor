@@ -161,6 +161,78 @@ export const ContextMenuInsertPageBreak = defineCommandRow(
   }
 );
 
+/** A selected picture, shape, or chart: the menu acts on it, not on its paragraph. */
+const selectsDrawing = (snapshot: EditorSnapshot): boolean =>
+  snapshot.image !== null || snapshot.chart !== null;
+
+/**
+ * Open the Paragraph dialog for the paragraphs at the selection: alignment, indents, spacing,
+ * and the pagination settings `w:keepNext` (§17.3.1.15), `w:keepLines` (§17.3.1.14), and
+ * `w:pageBreakBefore` (§17.3.1.23). The `paragraph.dialog` slot's probe gives the enabled state.
+ * In the default set after the format painter rows. Hidden while a picture, shape, or chart is
+ * selected. @public
+ */
+export const ContextMenuParagraph = Object.assign(
+  ({ icon, labelKey, className, hidden }: ContextMenuCommandProps) => {
+    const { close } = useContextMenuContext();
+    const label = useMenuLabel();
+    const dialogs = useDialogHost();
+    const { isEnabled, disabledReason } = useEditorCommand('paragraph.dialog');
+    const drawing = useEditorState(selectsDrawing);
+    if (hidden || !dialogs || drawing) return null;
+    return (
+      <MenuRow
+        slot="paragraph.dialog"
+        icon={icon ?? chromeIcon(chromeControlForSlot('paragraph.dialog')?.paths)}
+        disabled={!isEnabled}
+        {...(disabledReason ? { title: disabledReason } : {})}
+        {...(className ? { className } : {})}
+        onSelect={() => {
+          // Focus goes back to the document first, so closing the dialog returns it there.
+          close(true);
+          dialogs.open('paragraph');
+        }}
+      >
+        {label(labelKey ?? 'dialogs.paragraph.menuRow')}
+      </MenuRow>
+    );
+  },
+  { docxRow: 'paragraph.dialog' }
+);
+
+const ORDERED_LIST: EditorCommand = { type: 'toggleList', kind: 'ordered' };
+
+/** Whether the selection is a numbered list, which earns the numbering rows. @internal */
+export function useNumberedListAtSelection(): boolean {
+  return useEditorCommand(ORDERED_LIST).isActive;
+}
+
+/**
+ * Restart the numbered list at the caret at 1: a new `w:num` with a `w:startOverride`
+ * (CT_NumLvl, §17.9.8; §17.9.26). In the default set on a numbered list item. @public
+ */
+export const ContextMenuRestartNumbering = defineCommandRow(
+  'list.restartNumbering',
+  { type: 'restartListNumbering' },
+  {
+    labelKey: 'contextMenu.restartNumbering',
+    paths: chromeControlForSlot('list.numbered')?.paths ?? [],
+  }
+);
+
+/**
+ * Continue the numbered list before the caret's list: the items take its `w:numId`
+ * (§17.9.18). In the default set on a numbered list item. @public
+ */
+export const ContextMenuContinueNumbering = defineCommandRow(
+  'list.continueNumbering',
+  { type: 'continueListNumbering' },
+  {
+    labelKey: 'contextMenu.continueNumbering',
+    paths: chromeControlForSlot('list.numbered')?.paths ?? [],
+  }
+);
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Paste — the one row that reaches outside the engine
 // ─────────────────────────────────────────────────────────────────────────────
@@ -352,6 +424,8 @@ interface TableRowDefaults {
   readonly paths: readonly string[];
   readonly destructive?: boolean;
   readonly plural?: { readonly labelKey: string; readonly by: 'selectedRows' | 'selectedColumns' };
+  /** The row toggles: it shows a checked state from `Editor.isActive`. */
+  readonly toggle?: true;
 }
 
 /** Props for packaged table context-menu rows. @public */
@@ -369,7 +443,7 @@ function defineTableCommandRow(rowId: string, command: EditorCommand, defaults: 
     const { close } = useContextMenuContext();
     const label = useMenuLabel();
     const tableVisible = useTableContextMenuVisible();
-    const { isEnabled, disabledReason, execute } = useEditorCommand(command);
+    const { isEnabled, disabledReason, execute, isActive } = useEditorCommand(command);
     const several = useEditorState(selectsSeveral, (a, b) => a === b);
     if (hidden || !tableVisible) return null;
     return (
@@ -377,6 +451,7 @@ function defineTableCommandRow(rowId: string, command: EditorCommand, defaults: 
         slot={rowId}
         icon={icon ?? chromeIcon(defaults.paths)}
         disabled={!isEnabled}
+        {...(defaults.toggle ? { active: isActive } : {})}
         {...(disabledReason ? { title: disabledReason } : {})}
         className={`${(destructive ?? defaults.destructive) ? 'docx-table-chrome__destructive-row' : ''}${className ? ` ${className}` : ''}`}
         onSelect={() => {
@@ -444,6 +519,13 @@ export const ContextMenuMoveRowDown = defineTableCommandRow(
   'table.moveRowDown',
   { type: 'moveRow', direction: 'down' },
   { labelKey: 'table.moveRowDown', paths: tableChromeIconPaths('arrow_downward') }
+);
+
+/** Repeat the selected top rows as header rows on each page; checked while they repeat. @public */
+export const ContextMenuRepeatHeaderRow = defineTableCommandRow(
+  'table.headerRow',
+  { type: 'toggleHeaderRow' },
+  { labelKey: 'table.repeatHeaderRow', paths: tableChromeIconPaths('table_rows'), toggle: true }
 );
 
 /** Insert a column to the left of the current column. @public */
@@ -718,6 +800,7 @@ export const TABLE_CONTEXT_ROWS = [
   ContextMenuInsertRowBelow,
   ContextMenuMoveRowUp,
   ContextMenuMoveRowDown,
+  ContextMenuRepeatHeaderRow,
   ContextMenuInsertColumnLeft,
   ContextMenuInsertColumnRight,
   ContextMenuMoveColumnLeft,

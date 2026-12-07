@@ -34,7 +34,7 @@ Render a fixed-command slot that has no named part with the generic toolbar butt
 | **Packaged surface** | Where the standard editor places the control. **Explicit composition** means you add the named part yourself. |
 | **Toolbar part** | The shared suffix. `Bold` means `DocxEditor.Toolbar.Bold` in React and `DocxEditorToolbar.Bold` in Vue. An em dash means no named part. |
 
-For `Action`, `Group`, `Slot`, and `Separator`, see [Customize the toolbar](/docs/2.x/guides/toolbar).
+For `Action`, `Group`, `Slot`, and `Separator`, see [Customize the toolbar](/docs/2.x/guides/toolbar). `WriteLockStatus` binds no slot. It shows why the toolbar is disabled. See [Editing status](/docs/2.x/guides/editing-status#toolbar-status).
 
 ## Find a slot
 
@@ -124,7 +124,7 @@ Comments and reviewer filtering require the Pro review module. Content-control s
 
 The toolbar shows image controls when you select an image. It shows table border, fill, merge, and split controls when you place the caret or a cell selection in a table. The Insert menu also provides image and table insertion.
 
-The move slots dispatch `moveRow` and `moveColumn`. A move keeps vertically merged rows and spanning cells whole, and you undo it in one step. Rows that share a vertically merged cell move only together: select all of them, or the move is refused with a reason. Alt+Shift+Up and Alt+Shift+Down move the caret row. On macOS, use Control+Shift+Up and Control+Shift+Down, because Option+Shift+Up and Option+Shift+Down extend the selection. When you point at a row, its controls appear beside the table: a grip and an insert button that adds a row below. The hover controls do not delete. To delete a row or column, use the context menu or the delete slots. Drag the grip to move the row, or press it to select the row. With the grip focused, Up and Down move the row. With the whole table selected, the same keys move the table up or down past one paragraph or table. With the table select handle focused, Up and Down move the table too. The table enters a block-level content control and stops between its paragraphs, and it leaves the control at its edge. A locked control stops the table, and the editor says why. In suggesting mode, a row move is proposed as a tracked move: the rows show as moved where they arrive and as moved away where they were. The review lists the move as two changes, and accepting or rejecting either one decides the whole move. Moving the arrived rows again moves the proposal.
+The move slots dispatch `moveRow` and `moveColumn`. A move keeps vertically merged rows and spanning cells whole, and you undo it in one step. Rows that share a vertically merged cell move only together: select all of them, or the move is refused with a reason. Alt+Shift+Up and Alt+Shift+Down move the caret row. On macOS, use Control+Shift+Up and Control+Shift+Down, because Option+Shift+Up and Option+Shift+Down extend the selection. When you point at a row, a vertical pill appears on the table's left edge. It holds a grip, an options button, and an insert button that adds a row below. When you point at a column, a pill appears on that column's top border with the same three buttons, and the insert button adds a column to the right. The options button opens a menu that inserts, moves, selects, or deletes the row or column. The pills have no one-press delete. Drag a grip to move its row or column, or press it to select the row or column. With a row grip focused, Up and Down move the row. With a column grip focused, Left and Right move the column. A column moves with the columns that a spanning cell joins to it, and in suggesting mode a column move is refused with a reason. A pill takes the pointer only near or outside the table edge, so you can still click the cell text under it. With the whole table selected, the same keys move the table up or down past one paragraph or table. The table grip sits outside the table's top-right corner. Press it to select the table, or drag it to move the table. With the table grip focused, Up and Down move the table too. The table enters a block-level content control and stops between its paragraphs, and it leaves the control at its edge. A locked control stops the table, and the editor says why. In suggesting mode, a row move is proposed as a tracked move: the rows show as moved where they arrive and as moved away where they were. The review lists the move as two changes, and accepting or rejecting either one decides the whole move. Moving the arrived rows again moves the proposal.
 
 Other tracked changes in the moved rows follow these rules:
 
@@ -156,6 +156,7 @@ At the first or last row, a move takes the rows out of the table. They pass the 
 | `table.splitCell` | Table context, context menu | `TableSplitCell` | Open the Split cells dialog |
 | `table.moveRowUp` | Context menu | — | Move the selected rows up past the row or merged rows above, or out of the table at its first row |
 | `table.moveRowDown` | Context menu | — | Move the selected rows down past the row or merged rows below, or out of the table at its last row |
+| `table.headerRow` | Context menu | — | Repeat the selected rows as header rows on each page, or stop repeating them. The rows must start at the first row or directly after the header rows. Unavailable in suggesting mode |
 | `table.moveColumnLeft` | Context menu | — | Move the selected columns one step left |
 | `table.moveColumnRight` | Context menu | — | Move the selected columns one step right |
 
@@ -204,9 +205,13 @@ The packaged menus provide file, break, note, and table-of-contents slots. Heade
 | `insert.pageBreak` | Insert menu | — | Insert a page break |
 | `insert.sectionBreakNextPage` | Insert menu | — | Start a section on the next page |
 | `insert.sectionBreakContinuous` | Insert menu | — | Start a section on the current page |
-| `insert.toc` | Insert menu | — | Insert a table of contents |
+| `insert.toc` | Insert menu | — | Insert a table of contents. Disabled while the body has one built from headings or entry fields |
+| `insert.refreshToc` | Insert menu | — | Refresh the table of contents at the selection, or the only one |
 | `insert.bookmark` | Insert menu | — | Open the Bookmark dialog |
 | `insert.goToBookmark` | Insert menu | — | Open the Bookmarks tab of the navigation pane |
+| `insert.header` | Insert menu | — | Open the header of the section for editing |
+| `insert.footer` | Insert menu | — | Open the footer of the section for editing |
+| `insert.pageNumbers` | Insert menu | — | Open the Page numbers dialog |
 | `insert.watermark` | Insert menu | — | Open the Watermark dialog |
 
 ## Check command requirements

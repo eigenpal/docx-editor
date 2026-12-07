@@ -14,6 +14,7 @@ import {
   planBookmarks,
   withEnclosedBookmarkDrops,
 } from './plan-bookmarks.ts';
+import { isTableOfContentsOperation, planTablesOfContents } from './plan-tables-of-contents.ts';
 import { planCompare } from './plan-compare.ts';
 import { planReplaceDocument } from './plan-replace-document.ts';
 import { planPackageOperation } from './plan-package-operations.ts';
@@ -179,12 +180,7 @@ import {
   customNodeWriteOf,
 } from './custom-node-plan.ts';
 
-/** A position in the symbolic story order. Bound to a real id after the commit. */
-interface Slot {
-  id: string | null;
-}
-
-import type { BatchPlanner, BatchPlannerHost } from './plan-planner-types.ts';
+import type { BatchPlanner, BatchPlannerHost, Slot, StoryPlan } from './plan-planner-types.ts';
 import {
   fieldCodeDeleteRefusal,
   fieldCodeParagraphDeleteRefusal,
@@ -196,30 +192,6 @@ export type { BatchPlanner, BatchPlannerHost };
 const removed = (message: string) => refuse('invalid-handle', message, TARGET_REMOVED);
 
 const APPLIED: AutomationValue = Object.freeze({ kind: 'applied' as const });
-
-/** Planning state remains separate for each story and scoped body. */
-interface StoryPlan {
-  externalCreatedCount: number;
-  /**
-   * Set when a command replaces the whole package (a compare). Its new paragraphs bind to no
-   * slot, so settling does not count them. Such a command commits alone.
-   */
-  wholesale: boolean;
-  readonly reads: AutomationStoryReads;
-  /** The symbolic story order: bound slots for paragraphs that exist, unbound for created ones. */
-  readonly order: Slot[];
-  readonly slotById: Map<string, Slot>;
-  readonly created: Slot[];
-  /** Paragraphs a command has restructured, and paragraphs any command has touched. */
-  readonly restructured: Set<string>;
-  readonly touched: Set<string>;
-  readonly textEdits: TextEditLedger;
-  /** Property containers a command has written, as `container:paragraphId` (`claimFormatting`). */
-  readonly formatted: Set<string>;
-  /** Selections resolve before writes but apply afterward; edits cannot share their paragraphs. */
-  readonly selected: Set<string>;
-  readonly retargets: { readonly from: string; readonly slot: Slot }[];
-}
 
 export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
   const { runPropertyEdits, mergedParagraphMarkProperties } = createContextualRunFormatting(
@@ -1541,6 +1513,11 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       );
     const protectedRevision = revisionProtectionRefusal(operation, packageReads.package);
     if (protectedRevision) return protectedRevision;
+    if (isTableOfContentsOperation(operation))
+      return planTablesOfContents(operation, handles, packageReads, {
+        admit: bookmarkWriteAdmission(planFor, pinWrite, claim),
+        ...(host.paragraphPageNumbers ? { paragraphPageNumbers: host.paragraphPageNumbers } : {}),
+      });
     switch (operation.op) {
       case 'getShapes':
       case 'getShape':

@@ -19,6 +19,7 @@ export {
   type TabStopWrite,
   type ParagraphOffsetIndex,
   type Segment,
+  type TableHeaderRowFlag,
   type TreeDocOp,
   type TreeDocOpKind,
   type DrawingTreeDocOp,
@@ -280,5 +281,6 @@ export {
 } from './history-group.ts';
 
 export type { SetLegacyDropdownOp } from './legacy-dropdown-fields.ts';
+export type { PageNumberFormat } from './tree-op-section-page-numbering.ts';
 
 export { normalizeCommentBodyText } from './comment-body.ts';

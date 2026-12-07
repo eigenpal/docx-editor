@@ -15,7 +15,6 @@ import type { ResolvedReviewPane } from './review-pane.ts';
  */
 
 import type { ZoomMode } from './editor-zoom.ts';
-
 export type { ZoomFitTarget, ZoomMode } from './editor-zoom.ts';
 import type { TextMatch } from './editor-text-match.ts';
 export type { ReplaceAllMatchesOutcome, TextMatch } from './editor-text-match.ts';
@@ -46,26 +45,9 @@ import type { DocumentOpenFailure } from './editor-open-failure.ts';
 import type { ReviewActivationOptions } from './review-activation.ts';
 export type { ReviewActivationOptions } from './review-activation.ts';
 import type { ReviewItemPlacement } from './editor-review-placement.ts';
-export type {
-  ReviewCommentPlacement,
-  ReviewCustomPlacement,
-  ReviewItemPlacement,
-  ReviewItemPlacementBase,
-  ReviewRevisionPlacement,
-} from './editor-review-placement.ts';
+export type * from './editor-review-placement.ts';
 export type { EditorReviewHits, ReviewItemHit } from './editor-review-hits.ts';
-export type {
-  DocumentChange,
-  EditorError,
-  EditorEvents,
-  EditorHostChange,
-  EditorHostDocument,
-  EditorRefusalEvent,
-  ParagraphsChangeEvent,
-  ReviewChangesResolvedEvent,
-  ReviewItemRevealEvent,
-  ReviewItemRevealSource,
-} from './editor-events.ts';
+export type * from './editor-events.ts';
 import type {
   DocumentEditingMode,
   ResolveReviewChangesOptions,
@@ -1133,6 +1115,19 @@ export interface EditorCommands
   setParagraphFormat: ParagraphFormatCommand;
 
   toggleList: { kind: 'bullet' | 'ordered' };
+  /**
+   * Restart the numbered list at the caret. The caret item and the later items of its list
+   * count again from `startAt`, a whole number from 0 to 9999 (default 1). The list gets a
+   * new `w:num` instance with a `w:startOverride` (ECMA-376 §17.9.26). A caret that is not in
+   * a numbered list item, or in a heading numbered through its style, is refused.
+   */
+  restartListNumbering: { startAt?: number };
+  /**
+   * Continue the numbered list before the caret's list. The caret must be in the first item
+   * of its list. That item and the later items of its list move to the earlier list's
+   * `w:numId` (ECMA-376 §17.9.18) and count on from its last number.
+   */
+  continueListNumbering: Record<never, never>;
 
   insertRow: { where: 'above' | 'below'; target?: TableRowOccurrenceTarget };
   insertColumn: { where: 'left' | 'right'; target?: TableColumnOccurrenceTarget };
@@ -1146,6 +1141,13 @@ export interface EditorCommands
   setCellFill: { color: ColorValue | null };
   /** Vertically align content inside the selected table cells. */
   setTableCellVerticalAlignment: { alignment: TableCellVerticalAlignment };
+  /**
+   * Repeat the selected rows as header rows (`w:tblHeader`, CT_OnOff in CT_TrPr, ECMA-376
+   * Part 1, 17.4.49), or stop repeating them when they all repeat. The rows must start inside
+   * the header run at the top of the table or directly after it. Turning a row off also turns
+   * off the header rows below it. Refused while suggesting. `isActive` reports whether every
+   * selected row repeats.
+   */
   toggleHeaderRow: Record<never, never>;
   /**
    * Selected-cell borders. Concrete edge scopes require a complete spec;
@@ -1158,21 +1160,28 @@ export interface EditorCommands
   /**
    * Commit an internal column-divider resize from an explicit pointer target.
    * Widths are twips for the adjacent pair; their sum must match the pre-drag total.
+   * `layoutWidthsTwips` is the laid-out width of every grid column before the drag, in grid
+   * order. With it, the resize starts from the painted widths, writes them to all columns, and
+   * keeps the table layout type. Without it, the resize starts from `w:gridCol` and sets fixed
+   * layout.
    */
   commitTableColumnDividerResize: {
     target: TableColumnDividerResizeTarget;
     leftWidthTwips: number;
     rightWidthTwips: number;
+    layoutWidthsTwips?: readonly number[];
   };
 
   /**
    * Commit an outer-right table-edge resize from an explicit pointer target.
-   * Updates the last grid column and overall table width together.
+   * Updates the last grid column and overall table width together. `layoutWidthsTwips` works
+   * as in `commitTableColumnDividerResize`.
    */
   commitTableRightEdgeResize: {
     target: TableRightEdgeResizeTarget;
     columnWidthTwips: number;
     tableWidthTwips: number;
+    layoutWidthsTwips?: readonly number[];
   };
 
   /**
@@ -1357,7 +1366,12 @@ export interface EditorCommands
    * document; a refusal writes nothing. See {@link Watermark} for the options and defaults.
    */
   setWatermark: { watermark: Watermark | null };
-  /** Insert a generated, hyperlink-enabled TOC for heading levels 1–3 at the selection. */
+  /**
+   * Insert a generated, hyperlink-enabled TOC for heading levels 1–3 at the selection. Refuses
+   * with `unsupported` and the reason "the document already has a table of contents; refresh
+   * it instead" while the body has a table of contents built from headings or entry fields;
+   * run `refreshToc` instead. A list of figures or tables does not block it.
+   */
   insertToc: Record<never, never>;
   /** Open options for the selected or context-clicked legacy text form. */
   editTextFormField: Record<never, never>;
@@ -1369,6 +1383,16 @@ export interface EditorCommands
    * Refuses with `notFound` when there is none, and while suggesting.
    */
   removeToc: { tocId?: string };
+  /**
+   * Update the cached results of REF, NOTEREF, and PAGEREF fields from the values the engine
+   * computes, as one undo step. `scope` `'selection'` (the default) updates the fields the
+   * selection touches; `'document'` updates every one in the body and the notes. The field
+   * instruction is never executed. A REF with a number switch updates only to a value that
+   * reproduced its saved result on open. Refuses with `notFound` when there is no field, with
+   * `unsupported` while suggesting or when the engine cannot compute the field, and with
+   * `locked` for protected content. See {@link EditorSnapshot.fieldUpdate}.
+   */
+  updateFields: { scope?: 'selection' | 'document' };
 
   undo: Record<never, never>;
   redo: Record<never, never>;
@@ -1562,6 +1586,14 @@ export interface EditorSnapshot {
    * document body. Optional and additive like `pageSetup`.
    */
   readonly sectionBreak?: SectionBreakKind | null;
+  /**
+   * Field update state. `atSelection` is true when the selection touches a REF, NOTEREF, or
+   * PAGEREF field. `requested` is true when the document asks for a field update on open
+   * (`w:updateFields` in the settings, or `w:dirty` on such a field) and no
+   * `updateFields` command with `scope: 'document'` has run. The editor never updates fields on
+   * its own. Optional and additive like `sectionBreak`.
+   */
+  readonly fieldUpdate?: { readonly atSelection: boolean; readonly requested: boolean };
   /**
    * Whether the review pane is showing its cards.
    *

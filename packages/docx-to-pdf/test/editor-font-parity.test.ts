@@ -94,8 +94,11 @@ afterEach(() => {
   cleanup = undefined;
 });
 
-/** The editor's lines for `bytes`, with the files its host was asked to fetch. */
-async function editorLines(bytes: Uint8Array) {
+/**
+ * The editor's lines for `bytes`, with the files its host was asked to fetch. `own` is a font
+ * source that the host composes before the packaged faces.
+ */
+async function editorLines(bytes: Uint8Array, own?: object) {
   const fetched: string[] = [];
   const fetcher = ((input: RequestInfo | URL) => {
     const url = String(input);
@@ -114,6 +117,7 @@ async function editorLines(bytes: Uint8Array) {
     return Promise.resolve(new Response(new Uint8Array(readFileSync(cjkFace))));
   }) as typeof fetch;
   const origins = [
+    ...(own ? [own] : []),
     packagedFonts({ fetcher, onFailure: () => {} }),
     cjkFonts({ fetcher: cjkFetcher, loading: 'wait', onFailure: () => {} }),
   ];
@@ -122,7 +126,7 @@ async function editorLines(bytes: Uint8Array) {
   const editor = createDocxEditor({
     document: bytes,
     fonts: defineFontResolver((request: FontResolutionRequest) =>
-      composeFontOrigins(origins as never, request)
+      composeFontOrigins(origins as never, request, { onOriginFailure() {} })
     ),
   });
   cleanup = () => {
@@ -150,9 +154,15 @@ async function editorLines(bytes: Uint8Array) {
   return { lines, fetched, measurer: editor.fontMeasurement().measurer };
 }
 
-/** The export's lines for `bytes`, from the packaged faces alone. */
-async function exportLines(bytes: Uint8Array) {
-  const opened = await openExportSession(bytes, { useSystemFonts: false });
+/** The export's lines for `bytes`, from `own` and the packaged faces. */
+async function exportLines(
+  bytes: Uint8Array,
+  own?: Parameters<typeof openExportSession>[1]['fonts']
+) {
+  const opened = await openExportSession(bytes, {
+    useSystemFonts: false,
+    ...(own ? { fonts: own } : {}),
+  });
   if (!opened.ok) throw new Error(opened.reason);
   try {
     return linesOf(await opened.session.layout()).map((line) => ({
@@ -233,3 +243,70 @@ test('a fixed configuration that holds a fallback face uses it, with no request'
   // The symbol face is taller than the text face, so the lines that hold a symbol grow.
   expect(withSymbols).not.toBe(plain);
 });
+
+const failedFaceBold = new Uint8Array(
+  readFileSync(
+    new URL('../../core/src/layout/__tests__/fixtures/fonts/DejaVuSans-Bold.ttf', import.meta.url)
+  )
+);
+/**
+ * A font source that declares a family at 400 and 700, and only the bold file loads. With
+ * `file`, the source serves the document's Brand Sans from that family.
+ */
+const failedRegular = (file = 'Brand Sans') => ({
+  sources: [
+    {
+      request: { family: file, weight: 700, style: 'normal' as const },
+      id: 'brand-bold',
+      bytes: failedFaceBold,
+      hash: sha256FontBytes(failedFaceBold),
+      faceIndex: 0,
+    },
+  ],
+  ...(file === 'Brand Sans'
+    ? {}
+    : {
+        substitutions: [400, 700].map((weight) => ({
+          from: { family: 'Brand Sans', weight, style: 'normal' as const },
+          to: { family: file, weight, style: 'normal' as const },
+        })),
+      }),
+  // The shape of a `loadFonts` failure.
+  failures: [
+    {
+      url: 'https://fonts.example.test/brand-regular.ttf',
+      request: { family: file, weight: 400, style: 'normal' as const },
+      reason: 'httpError',
+      status: 404,
+    },
+  ],
+});
+/** One wrapping paragraph of Brand Sans in each style. */
+const styledParagraphs = (['', '<w:b/>', '<w:i/>', '<w:b/><w:i/>'] as const)
+  .map((style) =>
+    paragraph(
+      `<w:r><w:rPr><w:rFonts w:ascii="Brand Sans" w:hAnsi="Brand Sans"/>${style}` +
+        `<w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${SENTENCE}</w:t></w:r>`
+    )
+  )
+  .join('');
+
+test.each([
+  ['under its own name', 'Brand Sans'],
+  ['through a substitution', 'Brand File'],
+])(
+  'the editor and the export draw a face that failed to load %s in the same face',
+  async (_name, file) => {
+    // Regular text takes the fallback face of the sans-serif class in both, never the bold
+    // face. Regular italic reaches the failed slot first and takes the same face; bold italic
+    // reaches the bold face first.
+    const bytes = docx(styledParagraphs);
+    const exported = await exportLines(bytes, failedRegular(file));
+    const edited = await editorLines(bytes, failedRegular(file));
+    expect(edited.measurer).toBe('shaped');
+    expect(edited.fetched).toContain('LiberationSans-Regular.ttf');
+    expect(edited.fetched.filter((one) => /LiberationSans-(Bold|Italic)/.test(one))).toEqual([]);
+    expect(exported.length).toBeGreaterThan(4);
+    expect(edited.lines).toEqual(exported);
+  }
+);

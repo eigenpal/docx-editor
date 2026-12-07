@@ -40,6 +40,7 @@ export const VUE_COMPOSABLES = [
   'useNoteScopeState',
   'useObjectControl',
   'useOpenFailure',
+  'usePageNumbersDialog',
   'usePageSetup',
   'usePageSetupDialog',
   'usePaneRequest',

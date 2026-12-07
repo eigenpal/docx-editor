@@ -1162,16 +1162,19 @@ export type EditorCommand = {
 export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHeaderFooterCommands, EditorNoteCommands, EditorFormatPainterCommands, EditorTableMoveCommands, EditorSectionCommands, EditorBookmarkCommands, EditorChartCommands, EditorEmbeddedObjectCommands {
     clearFormatting: Record<never, never>;
     commitTableColumnDividerResize: {
+        layoutWidthsTwips?: readonly number[];
         leftWidthTwips: number;
         rightWidthTwips: number;
         target: TableColumnDividerResizeTarget;
     };
     commitTableRightEdgeResize: {
         columnWidthTwips: number;
+        layoutWidthsTwips?: readonly number[];
         tableWidthTwips: number;
         target: TableRightEdgeResizeTarget;
     };
     compareDocuments: CompareDocumentsRequest;
+    continueListNumbering: Record<never, never>;
     copy: Record<never, never>;
     cut: Record<never, never>;
     decreaseFontSize: Record<never, never>;
@@ -1266,6 +1269,9 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
         text: string;
     };
     resolveAllReviewChanges: ResolveReviewChangesOptions;
+    restartListNumbering: {
+        startAt?: number;
+    };
     selectAll: Record<never, never>;
     selectTableRegion: {
         region: 'table' | 'row' | 'column' | 'cell';
@@ -1375,7 +1381,6 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
         rows: number;
     };
     toggleDocumentProtection: Record<never, never>;
-    // (undocumented)
     toggleHeaderRow: Record<never, never>;
     // (undocumented)
     toggleList: {
@@ -1394,6 +1399,9 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
     };
     // (undocumented)
     undo: Record<never, never>;
+    updateFields: {
+        scope?: 'selection' | 'document';
+    };
 }
 
 // @public
@@ -1739,6 +1747,11 @@ export type EditorScope = {
 // @public
 export interface EditorSectionCommands {
     removeSectionBreak: Record<never, never>;
+    setPageNumbering: {
+        format?: 'decimal' | 'lowerRoman' | 'upperRoman' | 'lowerLetter' | 'upperLetter';
+        scope?: 'document' | 'section';
+        start?: number | null;
+    };
     setPageSetup: {
         marginBottom?: number;
         marginLeft?: number;
@@ -1792,6 +1805,10 @@ export interface EditorSnapshot {
     readonly editable: boolean;
     readonly editingMode?: DocumentEditingMode;
     readonly embeddedObject?: EmbeddedObjectInfo | null;
+    readonly fieldUpdate?: {
+        readonly atSelection: boolean;
+        readonly requested: boolean;
+    };
     readonly fontSubstitutions?: readonly string[];
     readonly formatPainter?: FormatPainterSurfaceState;
     // (undocumented)
@@ -2363,6 +2380,8 @@ export interface PageSetup {
     readonly orientation: 'portrait' | 'landscape';
     // (undocumented)
     readonly pageHeightTwips: number;
+    readonly pageNumberFormat?: string;
+    readonly pageNumberStart?: number;
     // (undocumented)
     readonly pageWidthTwips: number;
 }
@@ -3445,7 +3464,7 @@ export interface TableContext {
 }
 
 // @public
-export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow';
+export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow' | 'table.dragColumn' | 'table.dragTable' | 'table.rowOptions' | 'table.columnOptions' | 'table.insertRowAbove' | 'table.insertColumnLeft' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'table.selectRow' | 'table.selectColumn';
 
 // @public
 export interface TableRightEdgeResizeTarget {

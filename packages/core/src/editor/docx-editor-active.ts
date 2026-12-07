@@ -6,19 +6,27 @@
 
 import type { EditorCommand } from '../contracts/editor.ts';
 import type { RunFormatting } from '../contracts/types.ts';
+import type { PaginatedSurface } from './paginated-surface.ts';
+import { headerRowActive } from './table-header-rows.ts';
 
 /**
  * Whether a formatting command is currently applied, from the snapshot's `formatting`.
  *
- * `isListActive` answers for the list toggles, because whether the WHOLE selection is one
- * list is a question about the paragraphs, not about the run formatting the snapshot holds.
+ * The surface answers for the list toggles and the header row toggle, because whether the
+ * WHOLE selection is one list, or repeats as header rows, is a question about the paragraphs
+ * and rows, not about the run formatting the snapshot holds.
  */
 export function formattingCommandActive(
   command: EditorCommand,
   formatting: RunFormatting | null,
-  isListActive: (kind: 'bullet' | 'ordered') => boolean
+  surface: PaginatedSurface | null
 ): boolean {
-  if (!formatting) return false;
+  if (command.type === 'toggleHeaderRow') {
+    if (!surface) return false;
+    const { selection, cellSelection } = surface.state();
+    return headerRowActive(surface.session.part(), surface.layout(), selection, cellSelection);
+  }
+  if (!formatting || !surface) return false;
   switch (command.type) {
     case 'toggleMark':
       switch (command.mark) {
@@ -47,7 +55,7 @@ export function formattingCommandActive(
     case 'toggleList':
       // Pressed only when the WHOLE selection is that list, matching the toggle's own
       // rule: a mixed selection is not "on".
-      return isListActive(command.kind);
+      return surface.isListActive(command.kind);
     default:
       return false;
   }

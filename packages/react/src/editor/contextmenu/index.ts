@@ -17,6 +17,7 @@ export {
   ContextMenuInsertColumnRight,
   ContextMenuMoveRowUp,
   ContextMenuMoveRowDown,
+  ContextMenuRepeatHeaderRow,
   ContextMenuMoveColumnLeft,
   ContextMenuMoveColumnRight,
   ContextMenuMergeCells,
@@ -33,6 +34,9 @@ export {
   ContextMenuPasteWithoutFormatting,
   ContextMenuSelectAll,
   ContextMenuInsertPageBreak,
+  ContextMenuParagraph,
+  ContextMenuRestartNumbering,
+  ContextMenuContinueNumbering,
   ContextMenuRefreshToc,
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,
@@ -56,3 +60,4 @@ export {
 } from './table-submenus';
 export { ContextMenuStart } from './start';
 export { ContextMenuRemoveSectionBreak, ContextMenuSectionBreakType } from './section-break-rows';
+export { ContextMenuUpdateAllFields, ContextMenuUpdateField } from './field-update-rows';

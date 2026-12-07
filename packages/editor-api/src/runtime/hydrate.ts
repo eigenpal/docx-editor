@@ -19,6 +19,7 @@ import type {
   AutomationParagraphFormatRead,
   AutomationSpan,
   AutomationStyleRead,
+  AutomationTableOfContentsRead,
   AutomationValue,
 } from '@docx-editor.dev/core/automation';
 import { DocxEditorError } from './errors.ts';
@@ -116,6 +117,14 @@ export function hydratedFlag(value: AutomationValue, target: string): boolean {
 export function hydratedPageSetup(value: AutomationValue, target: string): AutomationPageSetupRead {
   if (value.kind !== 'pageSetup') throw wrongShape(target);
   return value.setup;
+}
+
+export function hydratedTableOfContents(
+  value: AutomationValue,
+  target: string
+): AutomationTableOfContentsRead {
+  if (value.kind !== 'tableOfContents') throw wrongShape(target);
+  return value.tableOfContents;
 }
 
 /** A command's answer. There is nothing in it: the effect is the batch having committed. */

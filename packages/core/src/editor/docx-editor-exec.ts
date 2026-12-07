@@ -2,6 +2,7 @@ import { diagnosticCodeOfRefusal } from './diagnostic-codes.ts';
 import { insertTextbox } from './textbox-commands.ts';
 import { execChartCommand } from './chart-commands.ts';
 import { execSetWatermark } from './docx-editor-watermark.ts';
+import { execSetPageNumbering } from './page-numbering-command.ts';
 import { execBookmarkCommand } from './docx-editor-bookmarks.ts';
 import { DRAWING_CLIPBOARD_REASONS } from './surface-drawing-clipboard.ts';
 import { CHART_CLIPBOARD_REASON, fragmentRefusalOf } from './clipboard-object-selection.ts';
@@ -331,6 +332,24 @@ export function execEditorCommand(
         };
       }
       break;
+    case 'restartListNumbering':
+      if (!mounted.restartListNumbering(command.startAt)) {
+        return {
+          ok: false,
+          code: 'invalidArgs',
+          reason: mounted.state().lastRejection ?? 'the list restart was refused',
+        };
+      }
+      break;
+    case 'continueListNumbering':
+      if (!mounted.continueListNumbering()) {
+        return {
+          ok: false,
+          code: 'invalidArgs',
+          reason: mounted.state().lastRejection ?? 'no earlier numbered list to continue',
+        };
+      }
+      break;
     case 'adjustIndent':
       if (!mounted.adjustIndent(command.direction)) {
         return {
@@ -512,6 +531,19 @@ export function execEditorCommand(
         };
       }
       break;
+    case 'updateFields': {
+      const scope = command.scope ?? 'selection';
+      if (!mounted.updateFields(scope)) {
+        // A refused update writes nothing, so the gate gives the same code again.
+        const refusal = mounted.fieldUpdateRefusal(scope);
+        return {
+          ok: false,
+          code: refusal?.code ?? 'unsupported',
+          reason: refusal?.reason ?? mounted.state().lastRejection ?? 'the fields were not updated',
+        };
+      }
+      break;
+    }
     case 'removeToc':
       if (!mounted.removeToc(command.tocId)) {
         return {
@@ -557,6 +589,8 @@ export function execEditorCommand(
       return execSetHeaderFooterOptions(mounted, command);
     case 'setWatermark':
       return execSetWatermark(mounted, command.watermark);
+    case 'setPageNumbering':
+      return execSetPageNumbering(mounted, command);
     case 'insertBookmark':
     case 'deleteBookmark':
     case 'keepFirstBookmark':

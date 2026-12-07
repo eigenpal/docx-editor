@@ -55,6 +55,7 @@
     "columnMoveSuggesting": "列を移動するには提案モードをオフにしてください。列の移動は提案できません。",
     "rowMoveSuggesting": "これらの行を移動するには提案モードをオフにしてください。ブックマーク、コメント、注、フィールド、画像、コンテンツ コントロール、入れ子の表、または変更履歴を含む行は提案として移動できません。",
     "rowDropInMerge": "結合されたセルの中に行をドロップすることはできません",
+    "columnDropInMerge": "結合されたセルの中に列をドロップすることはできません",
     "rowsSplitMerge": "これらの行は、選択範囲外の行と結合されたセルを共有しています。移動するには、結合されたすべての行を選択してください",
     "selectTableRowUnsupported": "表の行全体を選択することはできません",
     "selectTableColumnUnsupported": "表の列全体を選択することはできません",
@@ -159,7 +160,31 @@
     "suggestingTableJoin": "この段落を表に結合するには、提案モードをオフにしてください。結合は提案できません。",
     "staleCaret": "カーソルが文書内にありません。入力する位置をクリックしてください。",
     "selectedCellsChanged": "共同編集者が選択したセルを変更しました。もう一度選択してください。",
-    "columnsMergedToEdge": "結合されたセルがこれらの列と隣の列にまたがって表の端まで続いているため、この方向には移動できません"
+    "columnsMergedToEdge": "結合されたセルがこれらの列と隣の列にまたがって表の端まで続いているため、この方向には移動できません",
+    "fieldLocked": "このフィールドは更新がロックされています。",
+    "fieldNotComputable": "エディターはこのフィールドの結果を計算できません。",
+    "fieldProtected": "このフィールドは保護されたコンテンツ内にあります。",
+    "fieldUpdateSuggesting": "提案モード中はフィールドを更新できません。更新するには提案モードをオフにしてください。",
+    "noFieldAtSelection": "選択範囲に更新するフィールドがありません。",
+    "noFieldInDocument": "ドキュメントに更新するフィールドがありません。",
+    "noRefreshableToc": "更新する目次の中にカーソルを置いてください。",
+    "tocExists": "この文書には既に目次があります。代わりに目次を更新してください。",
+    "noTocInDocument": "この文書には目次がありません。",
+    "tocNotRefreshable": "エディターはこの目次を更新できません。",
+    "pageNumberFormat": "このページ番号の書式はサポートされていません",
+    "pageNumberStart": "最初のページ番号は 0 から 9999 までの整数にしてください",
+    "sectionUnaddressable": "このセクションには、エディターが変更に使用できる段落がありません",
+    "headerRowSuggesting": "提案中は見出し行を変更できません。変更するには提案を終了してください。",
+    "headerRowsAtTop": "見出し行は最初の行から始まります。先に上の行を見出し行にしてください。",
+    "headerRowsMerged": "見出し行の結合されたセルにより、これらの行は見出し行のままになります",
+    "listContinueFirstItem": "前のリストを継続できるのはリストの最初の項目だけです",
+    "listContinueNone": "継続できる前の番号付きリストがありません",
+    "listNotNumbered": "カーソルが番号付きリストの項目にありません",
+    "listRestartHeading": "見出しの番号は 1 つの見出しで再開できません",
+    "listRestartNoOp": "リストはここで既にこの番号から始まっています",
+    "listRestartValue": "開始値は 0 から 9999 までの整数である必要があります",
+    "listOneItem": "番号を変更するリスト項目を 1 つ選択してください",
+    "listItemLocked": "リストの後の項目がロックされています"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -217,7 +242,21 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "コメントを印刷",
     "printCommentsNote": "{mode} 以外では、コメントはコメント対象のテキストに注釈として印刷されます。",
-    "printMarkup": "変更履歴の表示"
+    "printMarkup": "変更履歴の表示",
+    "writeLock": {
+      "contentLocked": "ロックされたコンテンツ",
+      "dataBound": "データにバインドされたコンテンツ",
+      "preview": "プレビュー表示中",
+      "protected": "保護",
+      "readOnly": "読み取り専用",
+      "refresh": "更新中",
+      "tableOfContents": "カーソルが目次内",
+      "viewing": "表示中は編集不可"
+    },
+    "refreshToc": "目次の更新",
+    "insertFooter": "フッター",
+    "insertHeader": "ヘッダー",
+    "pageNumbers": "ページ番号…"
   },
   "toc": {
     "refresh": "目次の更新",
@@ -568,7 +607,8 @@
       "refused": "この位置には指定した値を適用できません。",
       "tabMixed": "選択した段落のタブ位置は統一されていません。",
       "mixed": "複数の値",
-      "notShown": "ここには表示されません"
+      "notShown": "ここには表示されません",
+      "menuRow": "段落…"
     },
     "bookmark": {
       "title": "ブックマーク",
@@ -605,6 +645,23 @@
       "deleteRows": "行全体を削除",
       "ok": "OK",
       "title": "セルの削除"
+    },
+    "pageNumbers": {
+      "continue": "前のセクションから継続",
+      "format": "番号書式",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "連続番号",
+      "range": "0 から {max} までの整数を入力してください",
+      "scope": "設定対象",
+      "scopeDocument": "文書全体",
+      "scopeSection": "このセクション",
+      "startAt": "開始番号",
+      "title": "ページ番号",
+      "formatOther": "その他 (現在の書式を維持)"
     }
   },
   "units": {
@@ -709,7 +766,12 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "セクション区切りを削除",
     "sectionBreakToContinuous": "現在の位置から開始するセクション区切りに変更",
-    "sectionBreakToNextPage": "次のページから開始するセクション区切りに変更"
+    "sectionBreakToNextPage": "次のページから開始するセクション区切りに変更",
+    "updateAllFields": "すべてのフィールドを更新",
+    "updateField": "フィールドを更新",
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "番号の継続",
+    "restartNumbering": "1 から再開"
   },
   "documentOutline": {
     "ariaLabel": "文書のアウトライン",
@@ -823,6 +885,10 @@
     "moveColumnLeft": "列を左へ移動",
     "moveColumnRight": "列を右へ移動",
     "dragRow": "ドラッグして行を移動",
+    "dragColumn": "ドラッグして列を移動",
+    "dragTable": "ドラッグして表を移動",
+    "rowOptions": "行のオプション",
+    "columnOptions": "列のオプション",
     "deleteTable": "表の削除",
     "selectTable": "表全体を選択",
     "select": "選択",
@@ -869,7 +935,8 @@
     },
     "moreOptions": "表のその他のオプション",
     "deleteColumns": "列の削除",
-    "deleteRows": "行の削除"
+    "deleteRows": "行の削除",
+    "repeatHeaderRow": "タイトル行の繰り返し"
   },
   "tableAdvanced": {
     "verticalAlignment": "垂直方向の配置",
@@ -1364,7 +1431,10 @@
     "sectionBreakEvenPage": "セクション区切り (偶数ページから新しいセクション)",
     "sectionBreakNextColumn": "セクション区切り (次の段から新しいセクション)",
     "sectionBreakNextPage": "セクション区切り (次のページから新しいセクション)",
-    "sectionBreakOddPage": "セクション区切り (奇数ページから新しいセクション)"
+    "sectionBreakOddPage": "セクション区切り (奇数ページから新しいセクション)",
+    "keepLinesTogether": "段落を分割しない",
+    "keepWithNext": "次の段落と分離しない",
+    "pageBreakBefore": "段落前で改ページする"
   },
   "compareDocuments": {
     "author": "変更の作成者",
@@ -1600,5 +1670,11 @@
     "refresh": "ドキュメントの更新中は編集が一時停止します。",
     "tableOfContents": "目次は自動生成されます。編集するには、目次を更新するか、カーソルを目次の外に移動してください。",
     "viewing": "このドキュメントを表示しています。変更するには「編集」または「提案」に切り替えてください。"
+  },
+  "fieldUpdate": {
+    "ariaLabel": "フィールド更新の通知",
+    "dismiss": "閉じる",
+    "message": "このドキュメントはフィールドの更新を求めています。保存された結果は古い可能性があります。",
+    "update": "フィールドを更新"
   }
 }

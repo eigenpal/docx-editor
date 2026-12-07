@@ -97,8 +97,9 @@ export function replacementFormatOps(input: ReplacementFormatInput): TreeDocOp[]
  * An edit inside one paragraph is applied ahead to a copy, which is cheap and exact. An edit
  * across paragraphs is not: applying a deletion of many paragraphs twice doubled the cost of
  * select-all-and-type. There the store's insertion rule is read instead. An untracked
- * replacement lands at the range start and takes the run on its left, or, at offset 0, the
- * first character left after the range. A tracked one lands in a new `w:ins` run, so writing
+ * replacement inserted first takes the first replaced character's run. Otherwise it lands at
+ * the range start and takes the run on its left, or, at offset 0, the first character left
+ * after the range. A tracked one lands in a new `w:ins` run, so writing
  * its properties splits nothing.
  */
 function givenProperties(input: ReplacementFormatInput): readonly SurfaceProperty[] | null {
@@ -112,6 +113,19 @@ function givenProperties(input: ReplacementFormatInput): readonly SurfacePropert
       authorFilter,
       REPLACED_RUN_PROPERTIES
     );
+  // Inserted first with right bias, the text goes into the first replaced character's run
+  // (`surface-replacement-order.ts`), so the pre-edit read is exact.
+  const first = input.ops[0];
+  if (
+    first?.op === 'insertText' &&
+    first.bias === 'right' &&
+    first.paragraphId === from.paragraphId &&
+    first.offset === from.offset &&
+    landing.paragraphId === from.paragraphId &&
+    landing.offset === from.offset
+  ) {
+    return read(part, from.paragraphId, from.offset + 1);
+  }
   if (input.ops.every((op) => 'paragraphId' in op && op.paragraphId === from.paragraphId)) {
     let after: OoxmlPart = part;
     for (const op of input.ops) {

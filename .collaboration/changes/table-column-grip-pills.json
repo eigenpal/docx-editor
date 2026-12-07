@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Columns moved only through the context menu and commands. The row controls held a grip and an insert button.",
+  "after": "A column pill drags or key-steps the column, and row and column pills open a menu that inserts, moves, selects, or deletes. Each action applies the existing moveTableColumns, moveTableRows, insert, or delete operations.",
+  "reason": "Only local chrome changes. The pills plan the same table commands as the context menu and commands, so operations, fields, node identities, and serialization stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-column-handle.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-move-table-rows.test.ts",
+    "packages/core/src/editor/__tests__/surface-table-column-handle.test.ts"
+  ],
+  "changeset": "table-column-grip-pills",
+  "migration": null
+}

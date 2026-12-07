@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A numbered list restarted or continued only by the rule of the list buttons.",
+  "after": "Restart and continue commands move the caret item and the later items of its list to another list instance.",
+  "reason": "A restart adds a w:num with w:lvlOverride and w:startOverride through the existing package intent lane that new list definitions use, after the same lock and mode checks the commit makes, and the instance stays after undo so a peer's item never names a missing instance. The paragraphs move with the existing setListNumbering operation. No shared field or operation shape changes. Two collaborating editors converge through a concurrent restart and new item, two concurrent restarts, a continue with a concurrent deletion, an undo after a peer adds an item, redo, and save and reopen.",
+  "tests": [
+    "packages/core/src/editor/__tests__/list-restart-continue.test.ts",
+    "packages/core/src/editor/__tests__/list-restart-styles.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-list-restart-continue.test.ts"
+  ],
+  "changeset": "list-restart-continue",
+  "migration": null
+}

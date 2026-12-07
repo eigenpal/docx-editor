@@ -967,6 +967,13 @@ export const CHROME_GROUPS: readonly [{
             readonly kind: 'command';
         };
     }, {
+        readonly id: 'headerRow';
+        readonly labelKey: 'table.repeatHeaderRow';
+        readonly paths: readonly string[];
+        readonly state: {
+            readonly kind: 'command';
+        };
+    }, {
         readonly id: 'moveRowUp';
         readonly labelKey: 'table.moveRowUp';
         readonly paths: readonly string[];
@@ -1145,6 +1152,13 @@ export const CHROME_GROUPS: readonly [{
             readonly kind: 'command';
         };
     }, {
+        readonly id: 'refreshToc';
+        readonly labelKey: 'toolbar.refreshToc';
+        readonly paths: readonly string[];
+        readonly state: {
+            readonly kind: 'command';
+        };
+    }, {
         readonly id: 'bookmark';
         readonly labelKey: 'toolbar.bookmark';
         readonly paths: readonly string[];
@@ -1154,6 +1168,27 @@ export const CHROME_GROUPS: readonly [{
     }, {
         readonly id: 'goToBookmark';
         readonly labelKey: 'toolbar.goToBookmark';
+        readonly paths: readonly string[];
+        readonly state: {
+            readonly kind: 'command';
+        };
+    }, {
+        readonly id: 'header';
+        readonly labelKey: 'toolbar.insertHeader';
+        readonly paths: readonly string[];
+        readonly state: {
+            readonly kind: 'command';
+        };
+    }, {
+        readonly id: 'footer';
+        readonly labelKey: 'toolbar.insertFooter';
+        readonly paths: readonly string[];
+        readonly state: {
+            readonly kind: 'command';
+        };
+    }, {
+        readonly id: 'pageNumbers';
+        readonly labelKey: 'toolbar.pageNumbers';
         readonly paths: readonly string[];
         readonly state: {
             readonly kind: 'command';
@@ -1298,7 +1333,7 @@ export interface ChromePrintSettings {
 }
 
 // @public
-export type ChromeSlotId = 'history.undo' | 'history.redo' | 'zoom.level' | 'styles.style' | 'font.family' | 'font.size' | 'text.bold' | 'text.italic' | 'text.underline' | 'text.strike' | 'text.color' | 'text.highlight' | 'text.link' | 'script.super' | 'script.sub' | 'alignment.left' | 'alignment.center' | 'alignment.right' | 'alignment.justify' | 'direction.ltr' | 'direction.rtl' | 'list.bullet' | 'list.numbered' | 'list.outdent' | 'list.indent' | 'list.lineSpacing' | 'format.painter' | 'format.clear' | 'review.revisionMarkup' | 'review.comments' | 'review.addComment' | 'review.paragraphMarks' | 'review.bookmarks' | 'review.protectDocument' | 'review.compareDocuments' | 'review.simpleMarkup' | 'review.allMarkup' | 'review.noMarkup' | 'review.original' | 'review.previousChange' | 'review.nextChange' | 'review.acceptAllChanges' | 'review.rejectAllChanges' | 'review.authors' | 'review.editingMode' | 'contentControl.showAll' | 'contentControl.formFill' | 'contentControl.inspector' | 'contentControl.remove' | 'image.insert' | 'image.properties' | 'image.editChart' | 'image.formatShape' | 'image.wrap' | 'image.altText' | 'shape.fill' | 'shape.fillTransparency' | 'shape.outlineColor' | 'shape.outlineWidth' | 'shape.outlineDash' | 'chart.type' | 'chart.title' | 'chart.legend' | 'chart.dataLabels' | 'chart.axes' | 'chart.gridlines' | 'chart.categoryAxisTitle' | 'chart.valueAxisTitle' | 'chart.seriesColor' | 'chart.data' | 'table.insert' | 'table.borderTarget' | 'table.borderColor' | 'table.borderStyle' | 'table.borderWidth' | 'table.cellFill' | 'table.mergeCells' | 'table.splitCell' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'file.open' | 'file.save' | 'file.exportMarkdown' | 'file.exportPdf' | 'file.print' | 'paragraph.dialog' | 'file.pageSetup' | 'insert.textBox' | 'insert.chart' | 'insert.footnote' | 'insert.endnote' | 'insert.pageNumber' | 'insert.totalPages' | 'insert.sectionPages' | 'insert.pageXofY' | 'insert.pageBreak' | 'insert.sectionBreakNextPage' | 'insert.sectionBreakContinuous' | 'insert.toc' | 'insert.bookmark' | 'insert.goToBookmark' | 'insert.watermark';
+export type ChromeSlotId = 'history.undo' | 'history.redo' | 'zoom.level' | 'styles.style' | 'font.family' | 'font.size' | 'text.bold' | 'text.italic' | 'text.underline' | 'text.strike' | 'text.color' | 'text.highlight' | 'text.link' | 'script.super' | 'script.sub' | 'alignment.left' | 'alignment.center' | 'alignment.right' | 'alignment.justify' | 'direction.ltr' | 'direction.rtl' | 'list.bullet' | 'list.numbered' | 'list.outdent' | 'list.indent' | 'list.lineSpacing' | 'format.painter' | 'format.clear' | 'review.revisionMarkup' | 'review.comments' | 'review.addComment' | 'review.paragraphMarks' | 'review.bookmarks' | 'review.protectDocument' | 'review.compareDocuments' | 'review.simpleMarkup' | 'review.allMarkup' | 'review.noMarkup' | 'review.original' | 'review.previousChange' | 'review.nextChange' | 'review.acceptAllChanges' | 'review.rejectAllChanges' | 'review.authors' | 'review.editingMode' | 'contentControl.showAll' | 'contentControl.formFill' | 'contentControl.inspector' | 'contentControl.remove' | 'image.insert' | 'image.properties' | 'image.editChart' | 'image.formatShape' | 'image.wrap' | 'image.altText' | 'shape.fill' | 'shape.fillTransparency' | 'shape.outlineColor' | 'shape.outlineWidth' | 'shape.outlineDash' | 'chart.type' | 'chart.title' | 'chart.legend' | 'chart.dataLabels' | 'chart.axes' | 'chart.gridlines' | 'chart.categoryAxisTitle' | 'chart.valueAxisTitle' | 'chart.seriesColor' | 'chart.data' | 'table.insert' | 'table.borderTarget' | 'table.borderColor' | 'table.borderStyle' | 'table.borderWidth' | 'table.cellFill' | 'table.mergeCells' | 'table.splitCell' | 'table.headerRow' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'file.open' | 'file.save' | 'file.exportMarkdown' | 'file.exportPdf' | 'file.print' | 'paragraph.dialog' | 'file.pageSetup' | 'insert.textBox' | 'insert.chart' | 'insert.footnote' | 'insert.endnote' | 'insert.pageNumber' | 'insert.totalPages' | 'insert.sectionPages' | 'insert.pageXofY' | 'insert.pageBreak' | 'insert.sectionBreakNextPage' | 'insert.sectionBreakContinuous' | 'insert.toc' | 'insert.refreshToc' | 'insert.bookmark' | 'insert.goToBookmark' | 'insert.header' | 'insert.footer' | 'insert.pageNumbers' | 'insert.watermark';
 
 // @public
 export interface ClearAnchorHighlightOptions {
@@ -2248,7 +2283,6 @@ export interface DocxEditorInstance extends Editor {
     localFontAccess(): Promise<LocalFontAccess>;
     readonly mountGeneration: number;
     presenceColorFor(name: string): string;
-    requestLocalFontAccess(): Promise<LocalFontAccess>;
     setAllReviewAuthorsVisible(visible: boolean): void;
     setAuthor(author: string | undefined): void;
     setBookmarkChrome(handlers: BookmarkChromeHandlers): Unsubscribe;
@@ -2566,16 +2600,19 @@ export type EditorCommand = {
 export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHeaderFooterCommands, EditorNoteCommands, EditorFormatPainterCommands, EditorTableMoveCommands, EditorSectionCommands, EditorBookmarkCommands, EditorChartCommands, EditorEmbeddedObjectCommands {
     clearFormatting: Record<never, never>;
     commitTableColumnDividerResize: {
+        layoutWidthsTwips?: readonly number[];
         leftWidthTwips: number;
         rightWidthTwips: number;
         target: TableColumnDividerResizeTarget;
     };
     commitTableRightEdgeResize: {
         columnWidthTwips: number;
+        layoutWidthsTwips?: readonly number[];
         tableWidthTwips: number;
         target: TableRightEdgeResizeTarget;
     };
     compareDocuments: CompareDocumentsRequest;
+    continueListNumbering: Record<never, never>;
     copy: Record<never, never>;
     cut: Record<never, never>;
     decreaseFontSize: Record<never, never>;
@@ -2670,6 +2707,9 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
         text: string;
     };
     resolveAllReviewChanges: ResolveReviewChangesOptions;
+    restartListNumbering: {
+        startAt?: number;
+    };
     selectAll: Record<never, never>;
     selectTableRegion: {
         region: 'table' | 'row' | 'column' | 'cell';
@@ -2779,7 +2819,6 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
         rows: number;
     };
     toggleDocumentProtection: Record<never, never>;
-    // (undocumented)
     toggleHeaderRow: Record<never, never>;
     // (undocumented)
     toggleList: {
@@ -2798,6 +2837,9 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
     };
     // (undocumented)
     undo: Record<never, never>;
+    updateFields: {
+        scope?: 'selection' | 'document';
+    };
 }
 
 // @public
@@ -3155,6 +3197,11 @@ export type EditorScope = {
 // @public
 export interface EditorSectionCommands {
     removeSectionBreak: Record<never, never>;
+    setPageNumbering: {
+        format?: 'decimal' | 'lowerRoman' | 'upperRoman' | 'lowerLetter' | 'upperLetter';
+        scope?: 'document' | 'section';
+        start?: number | null;
+    };
     setPageSetup: {
         marginBottom?: number;
         marginLeft?: number;
@@ -3208,6 +3255,10 @@ export interface EditorSnapshot {
     readonly editable: boolean;
     readonly editingMode?: DocumentEditingMode;
     readonly embeddedObject?: EmbeddedObjectInfo | null;
+    readonly fieldUpdate?: {
+        readonly atSelection: boolean;
+        readonly requested: boolean;
+    };
     readonly fontSubstitutions?: readonly string[];
     readonly formatPainter?: FormatPainterSurfaceState;
     // (undocumented)
@@ -4235,6 +4286,8 @@ export interface PageSetup {
     readonly orientation: 'portrait' | 'landscape';
     // (undocumented)
     readonly pageHeightTwips: number;
+    readonly pageNumberFormat?: string;
+    readonly pageNumberStart?: number;
     // (undocumented)
     readonly pageWidthTwips: number;
 }
@@ -5483,7 +5536,7 @@ export interface TableContext {
 }
 
 // @public
-export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow';
+export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow' | 'table.dragColumn' | 'table.dragTable' | 'table.rowOptions' | 'table.columnOptions' | 'table.insertRowAbove' | 'table.insertColumnLeft' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'table.selectRow' | 'table.selectColumn';
 
 // @public
 export interface TableRightEdgeResizeTarget {

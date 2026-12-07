@@ -64,7 +64,21 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "הדפס הערות",
     "printCommentsNote": "מחוץ למצב {mode}, ההערות מודפסות כהערות על הטקסט שהוערה.",
-    "printMarkup": "סימון"
+    "printMarkup": "סימון",
+    "writeLock": {
+      "contentLocked": "תוכן נעול",
+      "dataBound": "תוכן מקושר לנתונים",
+      "preview": "תצוגה מקדימה פתוחה",
+      "protected": "מוגן",
+      "readOnly": "לקריאה בלבד",
+      "refresh": "מרענן",
+      "tableOfContents": "הסמן בתוכן העניינים",
+      "viewing": "אין עריכה בזמן צפייה"
+    },
+    "refreshToc": "רענן תוכן עניינים",
+    "insertFooter": "כותרת תחתונה",
+    "insertHeader": "כותרת עליונה",
+    "pageNumbers": "מספרי עמודים…"
   },
   "formattingBar": {
     "groups": {
@@ -408,7 +422,8 @@
       "notShown": "לא מוצג כאן",
       "direction": "כיוון",
       "directionLtr": "משמאל לימין",
-      "directionRtl": "מימין לשמאל"
+      "directionRtl": "מימין לשמאל",
+      "menuRow": "פסקה…"
     },
     "bookmark": {
       "title": "סימנייה",
@@ -445,6 +460,23 @@
       "deleteRows": "מחק שורה שלמה",
       "ok": "אישור",
       "title": "מחק תאים"
+    },
+    "pageNumbers": {
+      "continue": "המשך מהמקטע הקודם",
+      "format": "תבנית מספר",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "מספור עמודים",
+      "range": "הזן מספר שלם מ-0 עד {max}",
+      "scope": "החל על",
+      "scopeDocument": "כל המסמך",
+      "scopeSection": "מקטע זה",
+      "startAt": "התחל ב-",
+      "title": "מספרי עמודים",
+      "formatOther": "אחר (שמור את התבנית הנוכחית)"
     }
   },
   "units": {
@@ -495,7 +527,12 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "מחיקת מעבר מקטע",
     "sectionBreakToContinuous": "שינוי למעבר מקטע רציף",
-    "sectionBreakToNextPage": "שינוי למעבר מקטע (עמוד הבא)"
+    "sectionBreakToNextPage": "שינוי למעבר מקטע (עמוד הבא)",
+    "updateAllFields": "עדכון כל השדות",
+    "updateField": "עדכון שדה",
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "המשך מספור",
+    "restartNumbering": "התחל מחדש מ-1"
   },
   "documentOutline": {
     "ariaLabel": "מתווה המסמך",
@@ -531,6 +568,10 @@
     "moveColumnLeft": "העבר עמודה שמאלה",
     "moveColumnRight": "העבר עמודה ימינה",
     "dragRow": "גרור כדי להעביר את השורה",
+    "dragColumn": "גרור כדי להזיז את העמודה",
+    "dragTable": "גרור כדי להזיז את הטבלה",
+    "rowOptions": "אפשרויות שורה",
+    "columnOptions": "אפשרויות עמודה",
     "deleteTable": "מחק טבלה",
     "mergeCells": "מזג תאים",
     "splitCell": "פצל תא",
@@ -577,7 +618,8 @@
     },
     "clearCellFill": "נקה מילוי תא",
     "deleteColumns": "מחק עמודות",
-    "deleteRows": "מחק שורות"
+    "deleteRows": "מחק שורות",
+    "repeatHeaderRow": "חזור כשורת כותרת"
   },
   "tableAdvanced": {
     "verticalAlignment": "יישור אנכי",
@@ -1107,6 +1149,7 @@
     "columnMoveSuggesting": "כבה את מצב ההצעות כדי להעביר עמודה. לא ניתן להציע העברת עמודה.",
     "rowMoveSuggesting": "כבה את מצב ההצעות כדי להעביר שורות אלה. לא ניתן להעביר כהצעה שורות עם סימניות, הערות, הערות שוליים, שדות, תמונות, פקדי תוכן, טבלאות מקוננות או שינויים במעקב.",
     "rowDropInMerge": "לא ניתן לשחרר שורה בתוך תאים ממוזגים",
+    "columnDropInMerge": "לא ניתן לשחרר עמודה בתוך תאים ממוזגים",
     "rowsSplitMerge": "שורות אלה חולקות תאים ממוזגים עם שורות מחוץ לבחירה. בחר את כל השורות הממוזגות כדי להזיז אותן",
     "selectTableRowUnsupported": "בחירה של שורה שלמה בטבלה אינה זמינה",
     "selectTableColumnUnsupported": "בחירה של עמודה שלמה בטבלה אינה זמינה",
@@ -1227,7 +1270,31 @@
     "suggestingTableJoin": "כבה את מצב ההצעות כדי לצרף את הפסקה הזו לטבלה. לא ניתן להציע את הצירוף.",
     "staleCaret": "הסמן כבר לא נמצא במסמך. לחצו במקום שבו ברצונכם להקליד.",
     "selectedCellsChanged": "משתתף אחר שינה את התאים שנבחרו. בחר אותם שוב.",
-    "columnsMergedToEdge": "תא ממוזג משתרע על עמודות אלה ועל העמודות שלצידן עד קצה הטבלה, ולכן לא ניתן להזיז אותן לכיוון זה"
+    "columnsMergedToEdge": "תא ממוזג משתרע על עמודות אלה ועל העמודות שלצידן עד קצה הטבלה, ולכן לא ניתן להזיז אותן לכיוון זה",
+    "fieldLocked": "השדה נעול לעדכונים.",
+    "fieldNotComputable": "העורך אינו יכול לחשב את התוצאה של שדה זה.",
+    "fieldProtected": "השדה נמצא בתוכן מוגן.",
+    "fieldUpdateSuggesting": "אי אפשר לעדכן שדות במצב הצעות. כבו את מצב ההצעות כדי לעדכן אותם.",
+    "noFieldAtSelection": "אין שדה לעדכון בבחירה.",
+    "noFieldInDocument": "אין במסמך שדה לעדכון.",
+    "noRefreshableToc": "מקם את הסמן בתוכן העניינים שברצונך לרענן.",
+    "tocExists": "במסמך זה כבר יש תוכן עניינים. רענן אותו במקום זאת.",
+    "noTocInDocument": "במסמך זה אין תוכן עניינים.",
+    "tocNotRefreshable": "העורך אינו יכול לרענן את תוכן העניינים הזה.",
+    "pageNumberFormat": "תבנית מספר עמוד זו אינה נתמכת",
+    "pageNumberStart": "מספר העמוד הראשון חייב להיות מספר שלם מ-0 עד 9999",
+    "sectionUnaddressable": "במקטע זה אין פסקה שהעורך יכול להשתמש בה כדי לשנות אותו",
+    "headerRowSuggesting": "לא ניתן לשנות שורות כותרת בזמן הצעה. הפסק להציע כדי לשנות אותן.",
+    "headerRowsAtTop": "שורות כותרת מתחילות בשורה הראשונה. סמן קודם את השורות שמעל כשורות כותרת.",
+    "headerRowsMerged": "תא ממוזג משורת כותרת משאיר שורות אלה בשורות הכותרת",
+    "listContinueFirstItem": "רק הפריט הראשון ברשימה יכול להמשיך רשימה קודמת",
+    "listContinueNone": "אין רשימה ממוספרת קודמת להמשך",
+    "listNotNumbered": "הסמן אינו בפריט של רשימה ממוספרת",
+    "listRestartHeading": "לא ניתן להתחיל מחדש מספור כותרות בכותרת אחת",
+    "listRestartNoOp": "הרשימה כבר מתחילה במספר זה כאן",
+    "listRestartValue": "ערך ההתחלה חייב להיות מספר שלם מ-0 עד 9999",
+    "listOneItem": "בחר פריט רשימה אחד כדי לשנות את המספור שלו",
+    "listItemLocked": "פריט מאוחר יותר ברשימה נעול"
   },
   "equationPopup": {
     "apply": "החלה",
@@ -1365,7 +1432,10 @@
     "sectionBreakEvenPage": "מעבר מקטע (עמוד זוגי)",
     "sectionBreakNextColumn": "מעבר מקטע (טור חדש)",
     "sectionBreakNextPage": "מעבר מקטע (עמוד חדש)",
-    "sectionBreakOddPage": "מעבר מקטע (עמוד אי-זוגי)"
+    "sectionBreakOddPage": "מעבר מקטע (עמוד אי-זוגי)",
+    "keepLinesTogether": "מנע הפרדת שורות",
+    "keepWithNext": "מנע הפרדת פסקאות",
+    "pageBreakBefore": "מעבר עמוד לפני"
   },
   "compareDocuments": {
     "author": "מחבר השינויים",
@@ -1601,5 +1671,11 @@
     "refresh": "העריכה מושהית בזמן שהמסמך מתרענן.",
     "tableOfContents": "תוכן העניינים נוצר אוטומטית. רענן אותו, או הזז את הסמן אל מחוצה לו כדי לערוך.",
     "viewing": "אתה צופה במסמך זה. עבור ל\"עריכה\" או ל\"הצעות\" כדי לבצע שינויים."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "הודעת עדכון שדות",
+    "dismiss": "סגירה",
+    "message": "מסמך זה מבקש לעדכן את השדות שלו. ייתכן שהתוצאות השמורות אינן עדכניות.",
+    "update": "עדכון שדות"
   }
 }

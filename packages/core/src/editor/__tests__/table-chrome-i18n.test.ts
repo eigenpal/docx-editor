@@ -67,6 +67,7 @@ describe('table chrome i18n catalogue (Task 9 fix round 1)', () => {
       ...TABLE_CHROME_SLOT_IDS,
       'table.mergeCells',
       'table.splitCell',
+      'table.headerRow',
       'table.moveRowUp',
       'table.moveRowDown',
       'table.moveColumnLeft',

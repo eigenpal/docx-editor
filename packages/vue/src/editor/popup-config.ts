@@ -20,6 +20,7 @@ import type { DocxEditorParagraphDialogProps } from './DocxEditorParagraphDialog
 import type { DocxEditorWatermarkDialogProps } from './DocxEditorWatermark';
 import type { DocxEditorBookmarkDialogProps } from './DocxEditorBookmark';
 import type { DocxEditorSplitCellDialogProps } from './DocxEditorSplitCell';
+import type { DocxEditorPageNumbersDialogProps } from './DocxEditorPageNumbers';
 import type { DocxEditorDeleteCellsDialogProps } from './DocxEditorDeleteCellsDialog';
 import type { DocxEditorTextFormFieldDialogProps } from './DocxEditorTextFormFieldDialog';
 import { DocxEditorHyperLink, type HyperLinkProps } from './DocxEditorHyperLink';
@@ -67,6 +68,8 @@ export interface DocxEditorPopups {
   bookmark?: DocxEditorPopup<DocxEditorBookmarkDialogProps>;
   /** The Split cells dialog the table context menu and toolbar open. */
   splitCell?: DocxEditorPopup<DocxEditorSplitCellDialogProps>;
+  /** The Page numbers dialog the Insert menu and the header and footer options open. */
+  pageNumbers?: DocxEditorPopup<DocxEditorPageNumbersDialogProps>;
   /**
    * The Delete cells dialog that Backspace opens over a block of selected cells. False
    * registers nothing, so Backspace clears the cells.

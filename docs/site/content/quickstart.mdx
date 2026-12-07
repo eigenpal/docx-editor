@@ -8,20 +8,20 @@ Build a browser editor that opens a local `.docx` and downloads the edited file.
 
 ## Install the editor
 
-Install an adapter and its engine peer:
+Install the adapter, the engine, and the font package:
 
 <FrameworkTabs>
 <Framework value="react">
 
 ```bash
-npm install @docx-editor.dev/react @docx-editor.dev/core
+npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 </Framework>
 <Framework value="vue">
 
 ```bash
-npm install @docx-editor.dev/vue @docx-editor.dev/core
+npm install @docx-editor.dev/vue @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 </Framework>
@@ -39,10 +39,13 @@ This component reads a file input, edits the document, and downloads the result:
 ```tsx
 // App.tsx
 import { useRef, useState } from 'react';
-import { DocxEditor, type DocxEditorRef } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts, type DocxEditorRef } from '@docx-editor.dev/react';
 import '@docx-editor.dev/core/styles/editor.css';
 
 export default function App() {
+  const fonts = useFonts(packagedFonts(), googleFonts());
   const editorRef = useRef<DocxEditorRef>(null);
   const [file, setFile] = useState<File | null>(null);
   const [bytes, setBytes] = useState<Uint8Array>();
@@ -74,7 +77,7 @@ export default function App() {
         <button onClick={download}>Download .docx</button>
       </div>
       <div style={{ flex: 1, minHeight: 0 }}>
-        {bytes && <DocxEditor ref={editorRef} document={bytes} mode="edit" />}
+        {bytes && <DocxEditor ref={editorRef} document={bytes} fonts={fonts} mode="edit" />}
       </div>
     </div>
   );
@@ -88,9 +91,12 @@ export default function App() {
 <!-- App.vue -->
 <script setup lang="ts">
 import { ref, shallowRef } from 'vue';
-import { DocxEditor, type DocxEditorRef } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts, type DocxEditorRef } from '@docx-editor.dev/vue';
 import '@docx-editor.dev/vue/styles.css';
 
+const fonts = useFonts(packagedFonts(), googleFonts());
 const editorRef = ref<DocxEditorRef | null>(null);
 const fileName = ref<string>();
 const bytes = shallowRef<Uint8Array>();
@@ -123,7 +129,7 @@ async function download() {
       <button type="button" @click="download">Download .docx</button>
     </div>
     <div style="flex: 1; min-height: 0">
-      <DocxEditor v-if="bytes" ref="editorRef" :document="bytes" mode="edit" />
+      <DocxEditor v-if="bytes" ref="editorRef" :document="bytes" :fonts="fonts" mode="edit" />
     </div>
   </div>
 </template>

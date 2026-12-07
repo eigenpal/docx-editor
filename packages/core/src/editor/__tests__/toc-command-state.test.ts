@@ -25,6 +25,11 @@ const SECTIONED = `<w:p>${run('Before')}</w:p><w:p>${begin}${run('Entry 1')}</w:
 const INLINE = `<w:p>${run('Before')}${begin}${run('Entry 1')}</w:p><w:p>${run('Pg')}${end}${run('Heading')}</w:p><w:p>${run('After')}</w:p>`;
 // 0 Before, 1 cached row, 2 end mark + "Heading" (a closing line the next paragraph joined), 3 After.
 const JOINED = `<w:p>${run('Before')}</w:p><w:p>${begin}${run('Entry 1')}</w:p><w:p>${end}${run('Heading')}</w:p><w:p>${run('After')}</w:p>`;
+// A list of figures (`TOC \\c`) in place of the heading TOC. Insert › Table of contents refuses
+// beside a heading TOC, so these bodies test where a new one goes beside a list of figures.
+const figures = (body: string) => body.replace('TOC \\o "1-1" \\h', 'TOC \\c "Figure"');
+const FIGURES = figures(BODY);
+const FIGURES_JOINED = figures(JOINED);
 
 const editors: DocxEditorInstance[] = [];
 afterEach(() => {
@@ -172,10 +177,16 @@ const CASES: readonly (readonly [string, string, Place, EditorCommand, boolean])
   ['text before a TOC: footnote', INLINE, [0, 3, 0, 3], NOTE, false],
   ['caret in a row: chart', BODY, [1, 2, 1, 2], CHART, true],
   ['range across the TOC: chart would remove it', BODY, [0, 1, 4, 2], CHART, true],
-  ['closing line: a new TOC goes after it', BODY, [3, 0, 3, 0], TOC, false],
+  ['closing line: a new TOC goes after it', FIGURES, [3, 0, 3, 0], TOC, false],
   ['caret in a row: TOC', BODY, [1, 2, 1, 2], TOC, true],
-  ['joined heading: a new TOC goes after the closing line', JOINED, [2, 3, 2, 3], TOC, false],
-  ['after the TOC: TOC', BODY, [4, 1, 4, 1], TOC, false],
+  [
+    'joined heading: a new TOC goes after the closing line',
+    FIGURES_JOINED,
+    [2, 3, 2, 3],
+    TOC,
+    false,
+  ],
+  ['after the TOC: TOC', FIGURES, [4, 1, 4, 1], TOC, false],
   [
     'range across the TOC: indent writes the selection as one unit',
     BODY,

@@ -11,6 +11,7 @@
 // borders, picture bullets) repaints the paragraph, as does any difference in run data,
 // line height, line count or the painted structure.
 
+import { hasPaginationMark } from './semantic-pagination-mark.ts';
 import type { LayoutBox, LineRecord, ParagraphFragmentRecord } from '../layout/semantic-records.ts';
 import { paragraphIsRtl } from '../layout/rtl-paragraph.ts';
 import { lineTerminatorEdge } from './semantic-paragraph-marks.ts';
@@ -110,6 +111,12 @@ function sameParagraphPaint(
       (paint.showParagraphMarks && Boolean(line.manualBreakAfter)) ||
       (index === last && markOnLast);
     if (!sameLinePaint(before.lines[index]!, line, paint.gapOf, terminator, rtl)) return false;
+  }
+  // The pagination mark sits at the column edge, relative to the first line's aligned origin.
+  if (paint.showParagraphMarks && after.fragmentIndex === 0 && hasPaginationMark(after.props)) {
+    const edge = (line: LineRecord) =>
+      (rtl ? line.box.x + line.box.width : line.box.x) - line.contentX;
+    if (edge(before.lines[0]!) !== edge(after.lines[0]!)) return false;
   }
   return true;
 }

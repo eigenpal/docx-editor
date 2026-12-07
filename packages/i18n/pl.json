@@ -63,7 +63,21 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "Drukuj komentarze",
     "printCommentsNote": "Poza trybem {mode} komentarze drukują się jako notatki przy komentowanym tekście.",
-    "printMarkup": "Adiustacja"
+    "printMarkup": "Adiustacja",
+    "writeLock": {
+      "contentLocked": "Zablokowana zawartość",
+      "dataBound": "Zawartość powiązana z danymi",
+      "preview": "Podgląd otwarty",
+      "protected": "Chronione",
+      "readOnly": "Tylko do odczytu",
+      "refresh": "Odświeżanie",
+      "tableOfContents": "Kursor w spisie treści",
+      "viewing": "Brak edycji podczas wyświetlania"
+    },
+    "refreshToc": "Aktualizuj spis treści",
+    "insertFooter": "Stopka",
+    "insertHeader": "Nagłówek",
+    "pageNumbers": "Numery stron…"
   },
   "formattingBar": {
     "groups": {
@@ -407,7 +421,8 @@
       "notShown": "Niewyświetlane tutaj",
       "direction": "Kierunek",
       "directionLtr": "Od lewej do prawej",
-      "directionRtl": "Od prawej do lewej"
+      "directionRtl": "Od prawej do lewej",
+      "menuRow": "Akapit…"
     },
     "bookmark": {
       "title": "Zakładka",
@@ -444,6 +459,23 @@
       "deleteRows": "Usuń cały wiersz",
       "ok": "OK",
       "title": "Usuń komórki"
+    },
+    "pageNumbers": {
+      "continue": "Kontynuuj od poprzedniej sekcji",
+      "format": "Format numeru",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Numerowanie stron",
+      "range": "Wpisz liczbę całkowitą od 0 do {max}",
+      "scope": "Zastosuj do",
+      "scopeDocument": "Cały dokument",
+      "scopeSection": "Ta sekcja",
+      "startAt": "Zacznij od",
+      "title": "Numery stron",
+      "formatOther": "Inny (zachowaj bieżący format)"
     }
   },
   "units": {
@@ -494,7 +526,12 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "Usuń podział sekcji",
     "sectionBreakToContinuous": "Zmień na ciągły podział sekcji",
-    "sectionBreakToNextPage": "Zmień na podział sekcji od następnej strony"
+    "sectionBreakToNextPage": "Zmień na podział sekcji od następnej strony",
+    "updateAllFields": "Aktualizuj wszystkie pola",
+    "updateField": "Aktualizuj pole",
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "Kontynuuj numerowanie",
+    "restartNumbering": "Rozpocznij od 1"
   },
   "documentOutline": {
     "ariaLabel": "Konspekt dokumentu",
@@ -530,6 +567,10 @@
     "moveColumnLeft": "Przenieś kolumnę w lewo",
     "moveColumnRight": "Przenieś kolumnę w prawo",
     "dragRow": "Przeciągnij, aby przenieść wiersz",
+    "dragColumn": "Przeciągnij, aby przenieść kolumnę",
+    "dragTable": "Przeciągnij, aby przenieść tabelę",
+    "rowOptions": "Opcje wiersza",
+    "columnOptions": "Opcje kolumny",
     "deleteTable": "Usuń tabelę",
     "mergeCells": "Scal komórki",
     "splitCell": "Podziel komórkę",
@@ -576,7 +617,8 @@
     },
     "clearCellFill": "Wyczyść wypełnienie komórki",
     "deleteColumns": "Usuń kolumny",
-    "deleteRows": "Usuń wiersze"
+    "deleteRows": "Usuń wiersze",
+    "repeatHeaderRow": "Powtarzaj jako wiersz nagłówka"
   },
   "tableAdvanced": {
     "verticalAlignment": "Wyrównanie pionowe",
@@ -1106,6 +1148,7 @@
     "columnMoveSuggesting": "Wyłącz tryb sugestii, aby przenieść kolumnę. Przeniesienia kolumny nie można zasugerować.",
     "rowMoveSuggesting": "Wyłącz tryb sugestii, aby przenieść te wiersze. Wierszy z zakładkami, komentarzami, przypisami, polami, obrazami, kontrolkami zawartości, tabelami zagnieżdżonymi lub śledzonymi zmianami nie można przenieść jako sugestii.",
     "rowDropInMerge": "Wiersza nie można upuścić wewnątrz scalonych komórek",
+    "columnDropInMerge": "Kolumny nie można upuścić wewnątrz scalonych komórek",
     "rowsSplitMerge": "Te wiersze mają scalone komórki wspólne z wierszami spoza zaznaczenia. Zaznacz wszystkie scalone wiersze, aby je przenieść",
     "selectTableRowUnsupported": "Zaznaczanie całego wiersza tabeli jest niedostępne",
     "selectTableColumnUnsupported": "Zaznaczanie całej kolumny tabeli jest niedostępne",
@@ -1226,7 +1269,31 @@
     "suggestingTableJoin": "Wyłącz tryb sugestii, aby połączyć ten akapit z tabelą. Połączenia nie można zasugerować.",
     "staleCaret": "Kursor nie znajduje się już w dokumencie. Kliknij miejsce, w którym chcesz pisać.",
     "selectedCellsChanged": "Współpracownik zmienił zaznaczone komórki. Zaznacz je ponownie.",
-    "columnsMergedToEdge": "Scalona komórka obejmuje te kolumny i sąsiednie kolumny aż do krawędzi tabeli, więc nie można ich przenieść w tę stronę"
+    "columnsMergedToEdge": "Scalona komórka obejmuje te kolumny i sąsiednie kolumny aż do krawędzi tabeli, więc nie można ich przenieść w tę stronę",
+    "fieldLocked": "Pole jest zablokowane przed aktualizacją.",
+    "fieldNotComputable": "Edytor nie może obliczyć wyniku tego pola.",
+    "fieldProtected": "Pole znajduje się w chronionej treści.",
+    "fieldUpdateSuggesting": "Nie można aktualizować pól w trybie sugestii. Wyłącz tryb sugestii, aby je zaktualizować.",
+    "noFieldAtSelection": "W zaznaczeniu nie ma pola do zaktualizowania.",
+    "noFieldInDocument": "Dokument nie zawiera pól do zaktualizowania.",
+    "noRefreshableToc": "Umieść kursor w spisie treści, który chcesz zaktualizować.",
+    "tocExists": "Ten dokument ma już spis treści. Zamiast tego zaktualizuj go.",
+    "noTocInDocument": "Ten dokument nie ma spisu treści.",
+    "tocNotRefreshable": "Edytor nie może zaktualizować tego spisu treści.",
+    "pageNumberFormat": "Ten format numeru strony nie jest obsługiwany",
+    "pageNumberStart": "Pierwszy numer strony musi być liczbą całkowitą od 0 do 9999",
+    "sectionUnaddressable": "Ta sekcja nie ma akapitu, którego edytor może użyć, aby ją zmienić",
+    "headerRowSuggesting": "Wierszy nagłówka nie można zmieniać podczas sugerowania. Zakończ sugerowanie, aby je zmienić.",
+    "headerRowsAtTop": "Wiersze nagłówka zaczynają się od pierwszego wiersza. Najpierw oznacz wiersze powyżej jako wiersze nagłówka.",
+    "headerRowsMerged": "Scalona komórka z wiersza nagłówka utrzymuje te wiersze w wierszach nagłówka",
+    "listContinueFirstItem": "Tylko pierwszy element listy może kontynuować wcześniejszą listę",
+    "listContinueNone": "Brak wcześniejszej listy numerowanej do kontynuowania",
+    "listNotNumbered": "Kursor nie znajduje się w elemencie listy numerowanej",
+    "listRestartHeading": "Numerowania nagłówków nie można rozpocząć od nowa przy jednym nagłówku",
+    "listRestartNoOp": "Lista już zaczyna się tutaj od tego numeru",
+    "listRestartValue": "Wartość początkowa musi być liczbą całkowitą od 0 do 9999",
+    "listOneItem": "Zaznacz jeden element listy, aby zmienić jego numerowanie",
+    "listItemLocked": "Późniejszy element listy jest zablokowany"
   },
   "equationPopup": {
     "apply": "Zastosuj",
@@ -1364,7 +1431,10 @@
     "sectionBreakEvenPage": "Podział sekcji (na stronie parzystej)",
     "sectionBreakNextColumn": "Podział sekcji (nowa kolumna)",
     "sectionBreakNextPage": "Podział sekcji (na następnej stronie)",
-    "sectionBreakOddPage": "Podział sekcji (na stronie nieparzystej)"
+    "sectionBreakOddPage": "Podział sekcji (na stronie nieparzystej)",
+    "keepLinesTogether": "Zachowaj wiersze razem",
+    "keepWithNext": "Razem z następnym",
+    "pageBreakBefore": "Podział strony przed"
   },
   "compareDocuments": {
     "author": "Autor zmian",
@@ -1600,5 +1670,11 @@
     "refresh": "Edytowanie jest wstrzymane podczas odświeżania dokumentu.",
     "tableOfContents": "Spis treści jest generowany. Odśwież go lub przenieś kursor poza niego, aby edytować.",
     "viewing": "Przeglądasz ten dokument. Przełącz na Edytowanie lub Sugerowanie, aby wprowadzić zmiany."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "Powiadomienie o aktualizacji pól",
+    "dismiss": "Zamknij",
+    "message": "Ten dokument prosi o aktualizację pól. Zapisane wyniki mogą być nieaktualne.",
+    "update": "Aktualizuj pola"
   }
 }

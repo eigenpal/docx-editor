@@ -169,6 +169,7 @@ export {
   type ToolbarCommandState,
 } from './toolbar-commands.ts';
 export { editorCommandKey } from './command-key.ts';
+export { TOOLBAR_WRITE_LOCK_ICON } from './toolbar-write-lock.ts';
 export { FONT_SIZE_PRESETS_PT } from '../store/package/font-size-steps.ts';
 export {
   arrangeToolbarGroups,
@@ -549,21 +550,7 @@ export type {
   ParagraphFormatUpdate,
 } from './paragraph-dialog-types.ts';
 export * from './paragraph-dialog-exports.ts';
-export {
-  SPLIT_CELL_FALLBACK_MAX,
-  initialSplitCellCounts,
-  readSplitCellCounts,
-  type SplitCellCountProblem,
-  type SplitCellCounts,
-  type SplitCellLimits,
-} from './split-cell-dialog-model.ts';
-/** The fields a Page Setup dialog sends. Internal: shared by the React and Vue dialogs. */
-export {
-  pageSetupDialogChanges,
-  pageSetupDialogDraft,
-  type PageSetupDialogChanges,
-  type PageSetupDialogDraft,
-} from './page-setup-dialog-model.ts';
+export * from './dialog-model-exports.ts';
 export { TEXT_FORM_FORMATS } from '../store/store/text-form-field-options.ts';
 
 export * from './popup-session-exports.ts';
@@ -776,20 +763,6 @@ export {
   type WatermarkSize,
 } from './watermark-geometry.ts';
 
-/** The Bookmark dialog's list order and name rules, shared by the React and Vue dialogs (internal to the adapters). */
-export {
-  bookmarkDialogInitialName,
-  bookmarkDialogNameState,
-  bookmarkDialogRows,
-  goToBookmarkGroups,
-  goToBookmarkMatch,
-  goToBookmarkRows,
-  goToBookmarkTarget,
-  type BookmarkDialogNameState,
-  type GoToBookmarkGroup,
-  type BookmarkSortOrder,
-} from './bookmark-dialog-model.ts';
-
 export { unsupportedElementRuleMatches } from '../layout/unsupported-content-types.ts';
 
 export type {
@@ -946,13 +919,7 @@ export {
   type PaneSectionId,
   type PaneSectionIds,
 } from './pane-sections.ts';
-export type { SurfaceChartOps } from './surface-chart-ops.ts';
-export type { SurfaceLayoutReads } from './surface-layout-reads-contract.ts';
-export type {
-  SurfaceEmbeddedObjectOps,
-  SurfaceEmbeddedObjectReplacement,
-  SurfaceReplacementOptions,
-} from './surface-embedded-object-ops.ts';
+export * from './surface-ops-exports.ts';
 export type {
   EmbeddedObjectLanes,
   EmbeddedObjectReplacement,

@@ -1,3 +1,4 @@
+import { DIALOG_SLOT_REASONS } from './chrome-dialog-slots.ts';
 import {
   toolbarFormattingValue,
   type ToolbarValueSlot,
@@ -33,7 +34,7 @@ import type { ChromeSlotId } from './chrome-controls.ts';
 import { NOTHING_TO_COPY_FORMATTING } from './surface-format-painter-contract.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { tableCommandState } from './docx-editor-derive.ts';
-import { TABLE_MOVE_SLOT_COMMANDS } from './table-move-plan.ts';
+import { TABLE_SLOT_COMMANDS } from './table-chrome-controls.ts';
 import {
   applyTableChromePick,
   DEFAULT_TABLE_CHROME_DRAFT,
@@ -128,12 +129,15 @@ const SLOT_COMMANDS: Partial<Record<ChromeSlotId, EditorCommand>> = {
   'insert.sectionBreakNextPage': { type: 'insertBreak', kind: 'section' },
   'insert.sectionBreakContinuous': { type: 'insertBreak', kind: 'sectionContinuous' },
   'insert.toc': { type: 'insertToc' },
+  // Refreshes the table of contents at the selection, or the only one in the document.
+  'insert.refreshToc': { type: 'refreshToc', mode: 'entire' },
+  'insert.header': { type: 'editHeaderFooter', position: 'header' },
+  'insert.footer': { type: 'editHeaderFooter', position: 'footer' },
   // Content-control remove maps to the public edit shape; the Editor facade resolves the
   // caret control. Show-all / form-fill / inspector are surface chrome, not commands — see
   // the special cases in `toolbarCommandState` / `runToolbarCommand`.
   'contentControl.remove': { type: 'removeContentControl' },
-  'table.mergeCells': { type: 'mergeCells' },
-  ...TABLE_MOVE_SLOT_COMMANDS,
+  ...TABLE_SLOT_COMMANDS,
 };
 
 /**
@@ -171,17 +175,6 @@ export const IMAGE_INSERT_PROBE = Object.freeze({
   heightPoints: 72,
 } as const);
 
-/**
- * Why a dialog slot cannot run as a command, naming the public way to open the dialog. The
- * engine can judge the slot, but the values come from a dialog the host renders.
- */
-const DIALOG_SLOT_REASONS: Partial<Record<ChromeSlotId, string>> = {
-  'file.pageSetup':
-    'page setup is not a command; render DocxEditor.PageSetupDialog with open and onClose',
-  'paragraph.dialog':
-    'the paragraph dialog is not a command; render DocxEditor.ParagraphDialog with open and onClose',
-};
-
 const CHROME_PROBES: Partial<Record<ChromeSlotId, EditorCommand>> = {
   'text.link': LINK_PROBE,
   // Both carry a real command whose ARGUMENTS come from chrome the registry does not own —
@@ -205,6 +198,9 @@ const CHROME_PROBES: Partial<Record<ChromeSlotId, EditorCommand>> = {
   // The Watermark dialog: whether the document's headers can carry a watermark is the
   // engine's question, which text or picture is the dialog's. Never executed.
   'insert.watermark': { type: 'setWatermark', watermark: { text: 'DRAFT' } },
+  // The Page Numbers dialog: whether the section's numbering can change is the engine's
+  // question, which format and start is the dialog's. Never executed.
+  'insert.pageNumbers': { type: 'setPageNumbering', start: null },
   // The Split Cells dialog: whether the cell splits is the engine's question, into how many
   // rows and columns is the dialog's. Never executed.
   'table.splitCell': { type: 'splitCell', rows: 1, cols: 2 },
@@ -667,6 +663,7 @@ export function chromeSlotIsToggle(slotId: ChromeSlotId): boolean {
     command?.type === 'toggleMark' ||
     command?.type === 'toggleParagraphMarks' ||
     command?.type === 'toggleBookmarks' ||
+    command?.type === 'toggleHeaderRow' ||
     command?.type === 'toggleDocumentProtection' ||
     command?.type === 'setReviewDisplayMode' ||
     command?.type === 'setAlignment' ||

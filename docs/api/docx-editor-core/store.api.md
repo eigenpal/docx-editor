@@ -4195,6 +4195,9 @@ export type PackageTransactResult = {
 export const PAGE_BREAK_CHAR = "\f";
 
 // @public
+export type PageNumberFormat = 'decimal' | 'lowerRoman' | 'upperRoman' | 'lowerLetter' | 'upperLetter';
+
+// @public
 export type ParagraphBorderEdgeName = 'top' | 'left' | 'bottom' | 'right' | 'between' | 'bar';
 
 // @public
@@ -5382,6 +5385,14 @@ export const TABLE_BORDER_STYLES: readonly ['single', 'dashed', 'dotted', 'doubl
 export type TableBorderStyle = (typeof TABLE_BORDER_STYLES)[number];
 
 // @public
+export interface TableHeaderRowFlag {
+    // (undocumented)
+    readonly flag: 'on' | 'off' | 'clear';
+    // (undocumented)
+    readonly rowId: string;
+}
+
+// @public
 export type TabStopWrite = ParagraphTabStop;
 
 // @public
@@ -5773,6 +5784,8 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly op: 'setSectionProperties';
     readonly orientation?: 'portrait' | 'landscape';
     readonly pageHeightTwips?: number;
+    readonly pageNumberFormat?: PageNumberFormat | null;
+    readonly pageNumberStart?: number | null;
     readonly pageWidthTwips?: number;
 } | {
     readonly breakType?: 'nextPage' | 'continuous';
@@ -5877,6 +5890,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly rows: number;
     readonly tableId: string;
 } | {
+    readonly layoutWidthsTwips?: readonly number[];
     readonly leftGridColumnId: string;
     readonly leftWidthTwips: number;
     readonly op: 'setTableColumnWidths';
@@ -5886,6 +5900,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
 } | {
     readonly columnWidthTwips: number;
     readonly gridColumnId: string;
+    readonly layoutWidthsTwips?: readonly number[];
     readonly op: 'setTableRightEdgeWidth';
     readonly tableId: string;
     readonly tableWidthTwips: number;
@@ -5907,6 +5922,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
 } | {
     readonly columnWidthsTwips?: readonly number[];
     readonly headerRowCount?: number;
+    readonly headerRowFlags?: readonly TableHeaderRowFlag[];
     readonly op: 'setTableProperties';
     readonly styleId?: string;
     readonly tableId: string;

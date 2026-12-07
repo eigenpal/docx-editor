@@ -46,7 +46,7 @@ const MARKS = new Map([
   [15, sectPr('continuous')],
 ]);
 const PARAGRAPHS = 120;
-const fixture = zipDocument(
+const plain = zipDocument(
   Array.from(
     { length: PARAGRAPHS },
     (_, index) =>
@@ -54,8 +54,21 @@ const fixture = zipDocument(
       `<w:r><w:t>p${index}</w:t></w:r></w:p>`
   ).join('') + sectPr()
 );
+/**
+ * The same document where each other paragraph has its own properties (`w:pPr`, `CT_PPr`,
+ * §17.3.1.26) and run properties (`w:rPr`, `CT_RPr`, §17.3.2.28). A split copies the
+ * paragraph properties into the new paragraph, so the undo also takes them out of it.
+ */
+const formatted = zipDocument(
+  Array.from(
+    { length: PARAGRAPHS },
+    (_, index) =>
+      `<w:p><w:pPr>${MARKS.get(index) ?? '<w:spacing w:after="120"/><w:jc w:val="both"/>'}</w:pPr>` +
+      `<w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>p${index}</w:t></w:r></w:p>`
+  ).join('') + sectPr()
+);
 
-async function peer(name: string, host?: { ydoc: Y.Doc }) {
+async function peer(name: string, fixture: Uint8Array, host?: { ydoc: Y.Doc }) {
   const ydoc = new Y.Doc();
   const awareness = new Awareness(ydoc);
   if (host) Y.applyUpdate(ydoc, Y.encodeStateAsUpdate(host.ydoc));
@@ -146,9 +159,12 @@ function caretOf(peer: Peer) {
   return { index, offset: head.offset };
 }
 
-test('undo of two splits near the top stays incremental on both editors', async () => {
-  const a = await peer('Alice');
-  const b = await peer('Bob', a);
+test.each([
+  ['plain paragraphs', plain],
+  ['paragraphs with their own properties', formatted],
+])('undo of two splits near the top stays incremental on both editors: %s', async (_, fixture) => {
+  const a = await peer('Alice', fixture);
+  const b = await peer('Bob', fixture, a);
   try {
     // Bob works further down the document.
     const bobs = b.surface.session.paragraphIds()[80]!;

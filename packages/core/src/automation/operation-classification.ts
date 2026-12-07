@@ -88,6 +88,9 @@ export const AUTOMATION_QUERY_OPERATIONS = [
   'getContentControlText',
   'getContentControlParagraphs',
   'getContentControlRange',
+  'getTablesOfContents',
+  'getTableOfContents',
+  'getTableOfContentsRange',
 ] as const satisfies readonly AutomationOperationKind[];
 
 /** Operations that write. Every one of these goes through the single transaction path. */
@@ -155,6 +158,8 @@ export const AUTOMATION_COMMAND_OPERATIONS = [
   'insertContentControlText',
   'insertContentControl',
   'insertCustomNode',
+  'deleteTableOfContents',
+  'updateTableOfContentsPageNumbers',
 ] as const satisfies readonly AutomationOperationKind[];
 
 /**

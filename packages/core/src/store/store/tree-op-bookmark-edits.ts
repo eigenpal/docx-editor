@@ -82,6 +82,23 @@ function touchesBookmarks(part: OoxmlPart, paragraphId: string): boolean {
 }
 
 /**
+ * Whether a bookmark marker sits after `start` and at or before `end`. A replacement that
+ * deletes such a range first moves the marker to `start`, in front of the new text. An
+ * insertion first would leave the marker after the new text.
+ */
+export function bookmarkMarkerWithin(
+  part: OoxmlPart,
+  paragraphId: string,
+  start: number,
+  end: number
+): boolean {
+  if (!touchesBookmarks(part, paragraphId)) return false;
+  return paragraphMarkers(part, paragraphId).some(
+    (marker) => marker.offset > start && marker.offset <= end
+  );
+}
+
+/**
  * Move the markers that sat at `offset` (`atOffset`, read before the edit) back in front of
  * text inserted there.
  */

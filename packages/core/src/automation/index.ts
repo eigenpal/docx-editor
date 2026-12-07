@@ -151,6 +151,8 @@ export type {
   CompareDocumentsEngineResult,
 } from '../contracts/document-compare.ts';
 
+export type { AutomationTableOfContentsRead } from './tables-of-contents.ts';
+
 export {
   createAutomationPaginationProvider,
   type AutomationPaginationOptions,

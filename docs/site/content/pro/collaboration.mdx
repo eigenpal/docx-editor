@@ -919,6 +919,7 @@ room.session.undo(); // Later: revert the operation, keep others' edits.
 - Edits are refused when the session is destroyed, not ready, or not attached. An outage pauses editing only with `offlineEditing: false`.
 - Collaboration undo follows the [typing and undo](/docs/2.x/core#typing-and-undo) rules and keeps other participants' edits.
 - An incomplete update pauses edits only in affected paragraphs, with `collaboration-session-not-ready`.
+- When your host restores the current caret, pending typing follows the caret through a peer's edits. To place the caret at absolute document offsets, call `surface.setSelection(range, { flushPendingInput: true })`. This commits pending typing before applying the range.
 - Participants converge on one document, and carets stay beside the same characters. Two concurrent cases can surprise users:
   - Formatting applied while another participant moves that text to another paragraph can be lost.
   - A split, a concurrent join, and a third participant's typing can place the typed text earlier than expected. It appears once everywhere.

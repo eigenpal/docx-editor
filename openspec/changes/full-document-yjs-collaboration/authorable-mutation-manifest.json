@@ -12,15 +12,15 @@
     "headerFooterLifecycle": 7,
     "noteLifecycle": 5,
     "treeDocOpUnsupported": 2,
-    "chromeSlots": 104,
-    "chromeCommandWired": 52,
-    "chromeProbe": 8,
+    "chromeSlots": 109,
+    "chromeCommandWired": 56,
+    "chromeProbe": 9,
     "acceptedRunProperties": 19,
     "acceptedParagraphProperties": 13,
     "insertableContentControlTypes": 5,
     "imageWrapTargets": 9,
     "storyScopeKinds": 3,
-    "namedPackageIntents": 16,
+    "namedPackageIntents": 17,
     "unsupportedRows": 16,
     "activeOpenSpecChanges": 27
   },
@@ -546,9 +546,13 @@
       "commitPath": "applyTreeOp",
       "storyScopes": ["body", "headerFooter", "notesPart"],
       "storyParity": "same",
-      "commandExposure": ["toggleList"],
+      "commandExposure": ["toggleList", "restartListNumbering", "continueListNumbering"],
       "chromeSlots": ["list.bullet", "list.numbered"],
-      "packageIntents": ["ensureListDefinition", "ensureNumberingLevel"],
+      "packageIntents": [
+        "ensureListDefinition",
+        "ensureNumberingLevel",
+        "ensureRestartedListInstance"
+      ],
       "openSpec": ["typed-ooxml-paragraph-editor"]
     },
     {
@@ -684,8 +688,8 @@
       "commitPath": "applyTreeOp",
       "storyScopes": ["body", "headerFooter", "notesPart"],
       "storyParity": "same",
-      "commandExposure": ["setPageSetup"],
-      "chromeSlots": ["file.pageSetup"],
+      "commandExposure": ["setPageSetup", "setPageNumbering"],
+      "chromeSlots": ["file.pageSetup", "insert.pageNumbers"],
       "packageIntents": [],
       "openSpec": ["typed-ooxml-paragraph-editor"]
     },
@@ -952,7 +956,8 @@
       "commitPath": "applyTreeOp",
       "storyScopes": ["body", "headerFooter", "notesPart"],
       "storyParity": "all",
-      "commandExposure": [],
+      "commandExposure": ["toggleHeaderRow"],
+      "chromeSlots": ["table.headerRow"],
       "packageIntents": [],
       "openSpec": ["agent-editing-subset"]
     },
@@ -1289,6 +1294,7 @@
       "storyScopes": ["body"],
       "storyParity": "bodyOnly",
       "commandExposure": ["refreshToc"],
+      "chromeSlots": ["insert.refreshToc"],
       "packageIntents": [],
       "openSpec": ["typed-toc-refresh"]
     },
@@ -1315,7 +1321,7 @@
       "commitPath": "applyTreeOp",
       "storyScopes": ["body"],
       "storyParity": "bodyOnly",
-      "commandExposure": ["refreshRefFieldResults"],
+      "commandExposure": ["refreshRefFieldResults", "updateFields"],
       "packageIntents": [],
       "openSpec": []
     },
@@ -1488,6 +1494,12 @@
       "file": "packages/core/src/store/package/numbering-part.ts",
       "publicExport": false,
       "role": "Ensure a numbering level exists for a list definition."
+    },
+    {
+      "name": "ensureRestartedListInstance",
+      "file": "packages/core/src/store/package/numbering-restart.ts",
+      "publicExport": false,
+      "role": "Add a list instance that restarts its definition's numbering."
     }
   ],
   "chromeSlots": {
@@ -1570,6 +1582,7 @@
       "table.cellFill",
       "table.mergeCells",
       "table.splitCell",
+      "table.headerRow",
       "table.moveRowUp",
       "table.moveRowDown",
       "table.moveColumnLeft",
@@ -1593,8 +1606,12 @@
       "insert.sectionBreakNextPage",
       "insert.sectionBreakContinuous",
       "insert.toc",
+      "insert.refreshToc",
       "insert.bookmark",
       "insert.goToBookmark",
+      "insert.header",
+      "insert.footer",
+      "insert.pageNumbers",
       "insert.watermark"
     ],
     "commandWired": [
@@ -1633,6 +1650,7 @@
       "review.comments",
       "contentControl.remove",
       "table.mergeCells",
+      "table.headerRow",
       "table.moveRowUp",
       "table.moveRowDown",
       "table.moveColumnLeft",
@@ -1648,8 +1666,11 @@
       "insert.sectionBreakNextPage",
       "insert.sectionBreakContinuous",
       "insert.toc",
+      "insert.refreshToc",
       "insert.bookmark",
-      "insert.goToBookmark"
+      "insert.goToBookmark",
+      "insert.header",
+      "insert.footer"
     ],
     "probe": [
       "text.link",
@@ -1659,6 +1680,7 @@
       "table.splitCell",
       "paragraph.dialog",
       "file.pageSetup",
+      "insert.pageNumbers",
       "insert.watermark"
     ],
     "unwiredCommandShaped": [
@@ -1707,7 +1729,7 @@
     },
     {
       "id": "table-properties-header-select",
-      "commands": ["toggleHeaderRow", "selectTableRegion", "setTableProperties"],
+      "commands": ["selectTableRegion", "setTableProperties"],
       "layer": "EditorCommand",
       "evidence": "planTableCommand refuses command '…' is not supported by the tree editor. No TreeDocOp.",
       "openSpec": ["typed-ooxml-paragraph-editor"]

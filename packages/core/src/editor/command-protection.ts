@@ -133,18 +133,22 @@ export function commandProtectionRefusal(
     case 'setIndent':
     case 'adjustIndent':
     case 'toggleList':
+    case 'restartListNumbering':
+    case 'continueListNumbering':
     case 'setParagraphStyle':
     case 'setParagraphFormat':
     case 'removeTabMark':
       intent = 'paragraph';
       break;
     case 'setPageSetup':
+    case 'setPageNumbering':
     case 'setHeaderFooterOptions':
     case 'setWatermark':
     case 'convertAllNotes':
     case 'insertToc':
     case 'refreshToc':
     case 'removeToc':
+    case 'updateFields':
     case 'setSectionBreakType':
     case 'replaceAllMatches':
     case 'resolveAllReviewChanges':

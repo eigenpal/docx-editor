@@ -16,6 +16,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * that undo can write the record again in a later transaction, when the parent no longer
  * changes, so the node stays known until a parent lists it again or no pass finds it loose.
  *
+ * The undo also takes each child out of the new node when that child was made in the same
+ * step, such as the paragraph properties a split copies into the new paragraph. Such a child
+ * left a parent that itself left in this change (`leftWithShownParent`), so the whole
+ * subtree leaves with its root and the pass stays incremental too. No pass reaches such a
+ * child, so it stays known for the next pass only; a later write to it alone takes the full pass.
+ *
  * Any other parentless node still takes the full pass. A node that was loose from the
  * start, such as the member of a concurrent first-create, is one. In a long document a full
  * pass is one long task on each replica, so each undo of a new paragraph blocked the page.
@@ -59,10 +65,54 @@ export class StructureWatch {
     if (view.partRoots.has(id)) return true;
     if (view.registry.parentOf(id) !== null || view.registry.isTombstoned(id)) return false;
     if (this.left.has(id)) return false;
-    if (!leftShownParent(view, id, rawDirty)) return true;
+    if (!leftShownParent(view, id, rawDirty) && !this.leftWithShownParent(view, id, rawDirty)) {
+      return true;
+    }
     this.left.add(id);
     return false;
   }
+
+  /**
+   * Whether `id` left the child array of a shown parent that itself left its own parent in
+   * this change. Neither shows any more, so the incremental pass reaches the same tree as a
+   * full pass. The walk goes up through parents that left, to the one that left a parent
+   * that is still shown.
+   */
+  private leftWithShownParent(
+    view: StructureView,
+    id: LogicalId,
+    rawDirty: ReadonlySet<LogicalId>
+  ): boolean {
+    let child = id;
+    for (let depth = 0; depth < view.registry.limits.maxTreeDepth; depth++) {
+      const parent = view.shownUnder.get(child);
+      if (parent === undefined || !listedInChangedBuild(view, parent, child, rawDirty)) {
+        return false;
+      }
+      if (view.registry.parentOf(parent) !== null || view.registry.isTombstoned(parent)) {
+        return false;
+      }
+      if (this.left.has(parent) || leftShownParent(view, parent, rawDirty)) return true;
+      child = parent;
+    }
+    return false;
+  }
+}
+
+/** Whether `parent` changed in this pass and its last build showed `child`. */
+function listedInChangedBuild(
+  view: StructureView,
+  parent: LogicalId,
+  child: LogicalId,
+  rawDirty: ReadonlySet<LogicalId>
+): boolean {
+  if (!rawDirty.has(parent)) return false;
+  const built = view.built(parent);
+  return (
+    built !== undefined &&
+    built.kind !== 'textValue' &&
+    built.children.some((c) => idOf(c) === child)
+  );
 }
 
 /**
@@ -79,11 +129,7 @@ function leftShownParent(
   rawDirty: ReadonlySet<LogicalId>
 ): boolean {
   const parent = view.shownUnder.get(id);
-  if (parent === undefined || !rawDirty.has(parent)) return false;
-  const built = view.built(parent);
-  if (!built || built.kind === 'textValue' || !built.children.some((c) => idOf(c) === id)) {
-    return false;
-  }
+  if (parent === undefined || !listedInChangedBuild(view, parent, id, rawDirty)) return false;
   let at: LogicalId | null = parent;
   for (let depth = 0; at !== null && depth < view.registry.limits.maxTreeDepth; depth++) {
     if (view.registry.isTombstoned(at)) return false;

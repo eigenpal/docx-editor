@@ -132,21 +132,26 @@ describe('the row controls', () => {
     );
     const { container } = mounted;
     expect(container.querySelectorAll('.docx-table-row-controls')).toHaveLength(1);
-    for (const selector of ['.docx-table-row-handle', '.docx-table-insert-row']) {
+    for (const selector of [
+      '.docx-table-row-handle',
+      '.docx-table-row-options',
+      '.docx-table-insert-row',
+    ]) {
       const found = container.querySelectorAll(selector);
       expect(found).toHaveLength(1);
       expect(found[0]!.parentElement).toBe(mounted.bar());
     }
     expect(mounted.bar()!.dataset.rowId).toBe(b.row.id);
     expect(container.querySelector('.docx-table-delete-row')).toBeNull();
-    // Grip, "+": the "+" is nearest the table.
+    // Grip, options, "+", top to bottom in one vertical pill.
     expect([...mounted.bar()!.children].map((child) => child.className)).toEqual([
       'docx-table-row-handle',
+      'docx-table-row-options',
       'docx-table-insert-row',
     ]);
   });
 
-  test('sit flush against the left edge, as tall as the row, at every zoom', () => {
+  test('are centered on the left edge at the row middle, at every zoom', () => {
     for (const scale of [1, 2]) {
       const mounted = mount(TABLE, { scale });
       mounted.hoverRow('B1');
@@ -157,11 +162,9 @@ describe('the row controls', () => {
       expect(parseFloat(bar.style.left)).toBeCloseTo(
         (occ.pageContentBox.x + occ.table.box.x) * scale
       );
-      const rowTop = (occ.pageContentBox.y + occ.row.box.y) * scale;
-      const rowHeight = occ.row.box.height * scale;
-      const height = Math.max(rowHeight, 26);
-      expect(parseFloat(bar.style.height)).toBeCloseTo(height);
-      expect(parseFloat(bar.style.top)).toBeCloseTo(rowTop + (rowHeight - height) / 2);
+      // The pill is centered on this point by its own `translate(-50%, -50%)`.
+      const rowMiddle = (occ.pageContentBox.y + occ.row.box.y + occ.row.box.height / 2) * scale;
+      expect(parseFloat(bar.style.top)).toBeCloseTo(rowMiddle);
     }
   });
 
@@ -348,5 +351,53 @@ describe('a row button the engine refuses', () => {
       expect(mounted.texts()).toEqual(before);
       expect(mounted.surface.state().lastRejection).toBeTruthy();
     }
+  });
+});
+
+describe('the row options menu', () => {
+  const open = (mounted: ReturnType<typeof mount>) => {
+    mounted.bar()!.querySelector<HTMLButtonElement>('.docx-table-row-options')!.click();
+    return mounted.container.querySelector<HTMLElement>('.docx-table-handle-menu')!;
+  };
+  const firstCells = (mounted: ReturnType<typeof mount>) =>
+    mounted.texts().filter((text) => /^[A-C]1$/.test(text));
+
+  test('lists insert, move, select, and delete, with delete marked destructive', () => {
+    const mounted = mount(TABLE);
+    mounted.hoverRow('B1');
+    const menu = open(mounted);
+    expect(menu.getAttribute('role')).toBe('menu');
+    expect(
+      [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
+        (item) => item.dataset.action
+      )
+    ).toEqual(['insertAbove', 'insertBelow', 'moveUp', 'moveDown', 'select', 'delete']);
+    expect(menu.querySelector<HTMLElement>('[data-action="delete"]')!.dataset.destructive).toBe(
+      'true'
+    );
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(mounted.container.querySelector('.docx-table-handle-menu')).toBeNull();
+    expect(document.activeElement).toBe(mounted.bar()!.querySelector('.docx-table-row-options'));
+  });
+
+  test('move and delete run as single undoable edits', () => {
+    const mounted = mount(TABLE);
+    mounted.hoverRow('B1');
+    open(mounted).querySelector<HTMLButtonElement>('[data-action="moveDown"]')!.click();
+    expect(firstCells(mounted)).toEqual(['A1', 'C1', 'B1']);
+    mounted.surface.undo();
+    expect(firstCells(mounted)).toEqual(['A1', 'B1', 'C1']);
+    mounted.hoverRow('B1');
+    open(mounted).querySelector<HTMLButtonElement>('[data-action="delete"]')!.click();
+    expect(firstCells(mounted)).toEqual(['A1', 'C1']);
+    mounted.surface.undo();
+    expect(firstCells(mounted)).toEqual(['A1', 'B1', 'C1']);
+  });
+
+  test('select selects the whole row', () => {
+    const mounted = mount(TABLE);
+    mounted.hoverRow('C1');
+    open(mounted).querySelector<HTMLButtonElement>('[data-action="select"]')!.click();
+    expect(mounted.surface.state().cellSelection?.rows).toEqual({ from: 2, to: 2 });
   });
 });

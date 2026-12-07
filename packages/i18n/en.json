@@ -52,6 +52,9 @@
     "tableDeleteSuggesting": "Turn off suggesting to delete the whole table, or delete its rows one at a time. Deleting a whole table can't be suggested.",
     "tableMoveSuggesting": "Turn off suggesting to move the table. Moving a table can't be suggested.",
     "rowsAtTop": "Nothing is above the table for the rows to move past",
+    "headerRowsAtTop": "Header rows start at the first row. Mark the rows above as header rows first.",
+    "headerRowsMerged": "A merged cell from a header row keeps these rows in the header rows",
+    "headerRowSuggesting": "Header rows cannot change while you suggest. Stop suggesting to change them.",
     "rowsAtBottom": "Nothing is below the table for the rows to move past",
     "columnsAtLeft": "The columns are already at the left edge of the table",
     "columnsAtRight": "The columns are already at the right edge of the table",
@@ -63,6 +66,7 @@
     "columnMoveSuggesting": "Turn off suggesting to move a column. Moving a column can't be suggested.",
     "rowMoveSuggesting": "Turn off suggesting to move these rows. Rows with bookmarks, comments, notes, fields, pictures, content controls, nested tables, or tracked changes can't be moved as a suggestion.",
     "rowDropInMerge": "A row can't be dropped inside merged cells",
+    "columnDropInMerge": "A column can't be dropped inside merged cells",
     "rowsSplitMerge": "These rows share merged cells with rows outside the selection. Select all the merged rows to move them",
     "selectTableRowUnsupported": "Selecting a whole table row is unavailable",
     "selectTableColumnUnsupported": "Selecting a whole table column is unavailable",
@@ -148,6 +152,9 @@
     "nothingToRedo": "There is nothing to redo",
     "outermostLevel": "The selection is already at the outermost level",
     "cannotIndentFurther": "The selection can't be indented any further",
+    "pageNumberStart": "The first page number must be a whole number from 0 to 9999",
+    "pageNumberFormat": "This page number format isn't supported",
+    "sectionUnaddressable": "This section has no paragraph that the editor can use to change it",
     "noGoToView": "Go To isn't available here",
     "noBookmarkDialog": "Bookmarks can't be added here",
     "dataBound": "This content is bound to data.",
@@ -159,7 +166,25 @@
     "bodyOnlySectionBreakEdit": "Section breaks can only be changed in the document body",
     "cellsCannotShift": "These cells cannot shift, because a merged cell or an uneven row is in the way.",
     "suggestingCellShift": "Suggesting cannot shift cells. Stop suggesting to shift them, or delete whole rows or columns.",
-    "sharedUndoRefused": "Another participant edited this content, so it cannot be undone."
+    "sharedUndoRefused": "Another participant edited this content, so it cannot be undone.",
+    "noFieldAtSelection": "There is no field to update at the selection.",
+    "noFieldInDocument": "The document has no field to update.",
+    "fieldNotComputable": "The editor cannot compute the result of this field.",
+    "fieldProtected": "The field is in protected content.",
+    "fieldLocked": "The field is locked against updates.",
+    "fieldUpdateSuggesting": "Fields cannot be updated while suggesting. Turn off suggesting to update them.",
+    "tocExists": "This document already has a table of contents. Refresh it instead.",
+    "noRefreshableToc": "Put the cursor in the table of contents you want to refresh.",
+    "noTocInDocument": "This document has no table of contents.",
+    "tocNotRefreshable": "The editor can't refresh this table of contents.",
+    "listNotNumbered": "The cursor isn't in a numbered list item",
+    "listOneItem": "Select one list item to change its numbering",
+    "listItemLocked": "A later item of the list is locked",
+    "listRestartNoOp": "The list already starts at this number here",
+    "listRestartHeading": "Heading numbering can't restart at one heading",
+    "listRestartValue": "The start value must be a whole number from 0 to 9999",
+    "listContinueNone": "There's no earlier numbered list to continue",
+    "listContinueFirstItem": "Only the first item of a list can continue an earlier list"
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",
@@ -186,7 +211,20 @@
     "sectionBreakNextPage": "Section break (next page)",
     "sectionBreakContinuous": "Section break (continuous)",
     "tableOfContents": "Table of contents",
+    "writeLock": {
+      "refresh": "Refreshing",
+      "preview": "Preview open",
+      "readOnly": "Read-only",
+      "viewing": "No edits while viewing",
+      "protected": "Protected",
+      "tableOfContents": "Cursor in table of contents",
+      "contentLocked": "Locked content",
+      "dataBound": "Content bound to data"
+    },
     "watermark": "Watermark",
+    "insertHeader": "Header",
+    "insertFooter": "Footer",
+    "pageNumbers": "Page numbers…",
     "help": "Help",
     "reportIssue": "Report issue",
     "export": "Export",
@@ -217,7 +255,8 @@
     "bookmarkShortcut": "Ctrl+Shift+F5",
     "goToBookmark": "Go To Bookmark…",
     "goToBookmarkShortcut": "Ctrl+G",
-    "goToBookmarkShortcutApple": "Ctrl+Alt+G"
+    "goToBookmarkShortcutApple": "Ctrl+Alt+G",
+    "refreshToc": "Refresh table of contents"
   },
   "toc": {
     "refresh": "Refresh table of contents",
@@ -509,6 +548,7 @@
     },
     "paragraph": {
       "title": "Paragraph",
+      "menuRow": "Paragraph…",
       "general": "General",
       "alignment": "Alignment",
       "alignLeft": "Left",
@@ -597,6 +637,23 @@
       "range": "Enter a whole number from 1 to {max}",
       "oneCell": "Split into at least two cells",
       "submit": "Split"
+    },
+    "pageNumbers": {
+      "title": "Page numbers",
+      "format": "Number format",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperRoman": "I, II, III",
+      "formatLowerLetter": "a, b, c",
+      "formatUpperLetter": "A, B, C",
+      "formatOther": "Other (keep the current format)",
+      "numbering": "Page numbering",
+      "continue": "Continue from the previous section",
+      "startAt": "Start at",
+      "range": "Enter a whole number from 0 to {max}",
+      "scope": "Apply to",
+      "scopeSection": "This section",
+      "scopeDocument": "Whole document"
     },
     "deleteCells": {
       "shiftLeft": "Shift cells left",
@@ -709,7 +766,12 @@
     "removeCustomNode": "Remove {label}",
     "removeSectionBreak": "Delete section break",
     "sectionBreakToContinuous": "Change to continuous section break",
-    "sectionBreakToNextPage": "Change to next page section break"
+    "sectionBreakToNextPage": "Change to next page section break",
+    "updateField": "Update field",
+    "updateFieldShortcut": "F9",
+    "updateAllFields": "Update all fields",
+    "restartNumbering": "Restart at 1",
+    "continueNumbering": "Continue numbering"
   },
   "documentOutline": {
     "ariaLabel": "Document outline",
@@ -825,6 +887,10 @@
     "moveColumnLeft": "Move column left",
     "moveColumnRight": "Move column right",
     "dragRow": "Drag to move the row",
+    "dragColumn": "Drag to move the column",
+    "dragTable": "Drag to move the table",
+    "rowOptions": "Row options",
+    "columnOptions": "Column options",
     "deleteTable": "Delete table",
     "selectTable": "Select entire table",
     "select": "Select",
@@ -836,6 +902,7 @@
     "selectRow": "Select row",
     "mergeCells": "Merge cells",
     "splitCell": "Split cell",
+    "repeatHeaderRow": "Repeat as header row",
     "editingTools": "Table editing tools",
     "label": "Table:",
     "cellFillColor": "Cell Fill Color",
@@ -1103,7 +1170,10 @@
     "sectionBreakNextPage": "Section break (next page)",
     "sectionBreakEvenPage": "Section break (even page)",
     "sectionBreakOddPage": "Section break (odd page)",
-    "sectionBreakNextColumn": "Section break (new column)"
+    "sectionBreakNextColumn": "Section break (new column)",
+    "pageBreakBefore": "Page break before",
+    "keepWithNext": "Keep with next",
+    "keepLinesTogether": "Keep lines together"
   },
   "image": {
     "unsupportedFormat": "Unsupported image format ({format})",
@@ -1600,5 +1670,11 @@
     "tableOfContents": "The table of contents is generated. Refresh it, or move the cursor out of it to edit.",
     "contentLocked": "This content is locked.",
     "dataBound": "This content is bound to data and cannot be edited here."
+  },
+  "fieldUpdate": {
+    "message": "This document asks to update its fields. The saved results can be out of date.",
+    "update": "Update fields",
+    "dismiss": "Dismiss",
+    "ariaLabel": "Field update notice"
   }
 }

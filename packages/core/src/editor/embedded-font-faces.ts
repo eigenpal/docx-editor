@@ -24,8 +24,10 @@ import {
   type FontResourceSnapshot,
 } from '../layout/font-resource.ts';
 import { isOwnFamilyHostFace } from '../layout/served-font-families.ts';
+import { isFailedSlotStandIn } from '../layout/failed-slot-stand-ins.ts';
 import { sfntFaceIsBold } from '../layout/synthetic-bold.ts';
 import { readFontVariationAxes, variableFaceIsBold } from '../layout/font-variation-axes.ts';
+import { faceBytesDeclareScript } from '../layout/font-script-support.ts';
 import { materializeCollectionFace } from './font-collection-face.ts';
 
 /** The slice of `FontFace` this module needs; injectable for tests. */
@@ -58,6 +60,11 @@ export interface EmbeddedFontFaceRegistration {
    */
   readonly alias: (family: string) => string | undefined;
   /**
+   * Whether the face under `alias` declares GSUB lookups for an ISO 15924 `script`, read from
+   * its first registered face, so the painter can order glyph fallback faces as the shaper does.
+   */
+  readonly declaresScript: (alias: string, script: string) => boolean;
+  /**
    * Register the same faces in another document's `FontFaceSet`, once per document. A set is
    * per document, so a surface that moves to a pop-out window or an iframe paints in
    * fallback glyphs until its new document has them too.
@@ -69,6 +76,7 @@ export interface EmbeddedFontFaceRegistration {
 const NO_REGISTRATION: EmbeddedFontFaceRegistration = Object.freeze({
   installed: 0,
   alias: () => undefined,
+  declaresScript: () => false,
   showIn() {},
   dispose() {},
 });
@@ -314,26 +322,51 @@ export async function registerEmbeddedFontFaces(
   // different families paints through the one its regular face measures with. When that
   // face's target earned no alias, the family borrows none: its regular text would otherwise
   // paint in a bold or italic face.
+  // The fallback face of a failed slot fills that slot only: the family borrows the alias of
+  // its other faces, and `registerHostFacesOfOwnFamilies` adds the slot to it.
+  const borrowing = substitutions.filter((substitution) => !isFailedSlotStandIn(substitution));
   const withRegular = new Set(
-    substitutions
+    borrowing
       .filter((substitution) => isRegular(substitution.from))
       .map((s) => familyKey(s.from.family))
   );
-  for (const substitution of substitutions) {
+  /** The family whose alias each substituted-from family borrows. */
+  const borrowed = new Map<string, string>();
+  for (const substitution of borrowing) {
     const from = familyKey(substitution.from.family);
     if (aliases.has(from) || (withRegular.has(from) && !isRegular(substitution.from))) continue;
     const alias = aliases.get(familyKey(substitution.to.family));
-    if (alias !== undefined) aliases.set(from, alias);
+    if (alias === undefined) continue;
+    aliases.set(from, alias);
+    borrowed.set(from, familyKey(substitution.to.family));
   }
-  await registerHostFacesOfOwnFamilies(byFamily, aliases, substitutions, register);
+  await registerHostFacesOfOwnFamilies(byFamily, aliases, substitutions, register, borrowed);
   const installed = added.length;
   await registerPlaceholders();
 
   let disposed = false;
   const shownIn = new WeakSet<object>([fontSet]);
+  const scriptReaders = new Map<string, (script: string) => boolean>();
   return {
     installed,
     alias: (family) => (disposed ? undefined : aliases.get(familyKey(family))),
+    declaresScript(alias, script) {
+      if (disposed) return false;
+      let reader = scriptReaders.get(alias);
+      if (!reader) {
+        // An upright face speaks for its family: faces land here in load order.
+        const faces = accepted.filter((entry) => entry.alias === alias);
+        const face = (faces.find((entry) => entry.descriptors.style === 'normal') ?? faces[0])
+          ?.source;
+        try {
+          reader = face ? faceBytesDeclareScript(face.bytes, face.faceIndex) : () => false;
+        } catch {
+          reader = () => false; // unreadable tables keep the face in its place, read once
+        }
+        scriptReaders.set(alias, reader);
+      }
+      return reader(script);
+    },
     showIn(doc) {
       if (disposed) return;
       const target = fontFaceEnvironmentOf(doc);
@@ -369,6 +402,10 @@ export async function registerEmbeddedFontFaces(
 /**
  * Give a family with faces of its own the faces a host substitutes for it.
  *
+ * A family that borrows the alias of another family (`borrowed`) gets the fallback face of each
+ * failed slot the same way (`isFailedSlotStandIn`): its alias holds the faces of the family it
+ * borrows, plus the fallback face in each failed slot that it fills.
+ *
  * A host can substitute one exact face of a family that also has its own bytes (an embedded
  * regular face, and a bold face from the host's resolver). Measurement then uses the host's
  * face for that face. The family's own alias holds only its own faces, so paint would draw
@@ -389,7 +426,8 @@ async function registerHostFacesOfOwnFamilies(
     alias: string,
     face: FontSource,
     as?: FontSourceSubstitution['from']
-  ) => Promise<boolean>
+  ) => Promise<boolean>,
+  borrowed: ReadonlyMap<string, string> = new Map()
 ): Promise<void> {
   const sourceOf = new Map<string, FontSource>();
   for (const faces of byFamily.values())
@@ -398,9 +436,16 @@ async function registerHostFacesOfOwnFamilies(
       if (!sourceOf.has(key)) sourceOf.set(key, face);
     }
   const hostFaces = new Map<string, { as: FontSourceSubstitution['from']; source: FontSource }[]>();
-  for (const { from, to } of substitutions) {
+  /** The faces under each family's alias: its own, or those of the family it borrows. */
+  const facesUnder = (family: string): readonly FontSource[] | undefined =>
+    byFamily.get(family) ??
+    (borrowed.has(family) ? byFamily.get(borrowed.get(family)!) : undefined);
+  for (const substitution of substitutions) {
+    const { from, to } = substitution;
     const family = familyKey(from.family);
-    if (!aliases.has(family) || !byFamily.has(family) || !isOwnFamilyHostFace(from, to)) continue;
+    if (!aliases.has(family) || !isOwnFamilyHostFace(from, to)) continue;
+    if (!byFamily.has(family) && !(borrowed.has(family) && isFailedSlotStandIn(substitution)))
+      continue;
     const source = sourceOf.get(faceKey(to));
     if (!source) continue;
     const list = hostFaces.get(family);
@@ -409,7 +454,7 @@ async function registerHostFacesOfOwnFamilies(
   }
   await Promise.all(
     [...hostFaces].map(async ([family, extra]) => {
-      const own = byFamily.get(family)!;
+      const own = facesUnder(family) ?? [];
       const alias = aliasForFamily([
         ...own.map((face) => `${face.hash}:face:${face.faceIndex}`),
         ...extra.map(

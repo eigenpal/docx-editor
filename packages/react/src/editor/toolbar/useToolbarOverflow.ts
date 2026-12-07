@@ -59,7 +59,12 @@ export interface UseToolbarOverflowResult {
 export function useToolbarOverflow(
   enabled: boolean,
   groups: readonly ToolbarFitGroup[],
-  order: readonly string[]
+  order: readonly string[],
+  /**
+   * Changes when a fixed element mounts or unmounts, such as the write-lock status. The bar
+   * does not resize when one appears, so the change itself has to start a measurement.
+   */
+  fixedKey = ''
 ): UseToolbarOverflowResult {
   const barRef = useRef<HTMLElement | null>(null);
   // Widths SURVIVE a control leaving the bar. See `ToolbarRowMemory`.
@@ -131,7 +136,7 @@ export function useToolbarOverflow(
       return;
     }
     measure();
-  }, [enabled, groupsKey, measure, orderKey]);
+  }, [enabled, fixedKey, groupsKey, measure, orderKey]);
 
   // Width changes come from two directions and both are observed: the bar's own box (window
   // resize, a navigation pane opening) and each group's content (a longer font name, a
@@ -167,7 +172,7 @@ export function useToolbarOverflow(
     // Re-observes when the composition changes: a group that just came back into the bar is
     // a new element, and an unobserved one stops reporting the growth that would push it out
     // again. `overflow` in the deps is what makes that re-attachment happen.
-  }, [enabled, groupsKey, measure, orderKey, overflow]);
+  }, [enabled, fixedKey, groupsKey, measure, orderKey, overflow]);
 
   return { attach, overflow };
 }

@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Characters that a participant typed while a peer's commit waited for layout could land inside the peer's text, out of typing order.",
+  "after": "Typed characters land after the caret moves across the peer's commit, so each participant's characters keep their typing order.",
+  "reason": "The fix changes only when the editor lands its own buffered typing. Shared nodes, operations, and package serialization are unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-concurrent-typing-buffer.test.ts"
+  ],
+  "changeset": "buffered-typing-peer-order",
+  "migration": null
+}

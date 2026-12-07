@@ -33,6 +33,7 @@ import type {
 } from '../contracts/editor.ts';
 import { englishFamily } from '../store/package/default-font-faces.ts';
 import { HARD_MAX_FONT_SOURCES, fontRequestKey } from './font-resource.ts';
+import { isFailedSlotStandIn } from './failed-slot-stand-ins.ts';
 
 type Face = FontSourceSubstitution['from'];
 type Supplied = Pick<FontSourceSubstitution, 'to' | 'lineMetrics'>;
@@ -197,13 +198,15 @@ export function servedFontFamilies(
     const face = fontRequestKey({ ...from, family: key });
     if (!entry.faces.has(face)) entry.faces.set(face, supplied);
   };
+  const slotFills = new WeakSet<Supplied>();
   for (const substitution of configuration.substitutions ?? []) {
     const to = sources.get(fontRequestKey(substitution.to));
     if (!to) continue;
-    serve(
-      substitution.from,
-      substitution.lineMetrics ? { to, lineMetrics: substitution.lineMetrics } : { to }
-    );
+    const supplied = substitution.lineMetrics
+      ? { to, lineMetrics: substitution.lineMetrics }
+      : { to };
+    if (isFailedSlotStandIn(substitution)) slotFills.add(supplied);
+    serve(substitution.from, supplied);
   }
   const localizedByEnglish = new Map<string, string>();
   for (const [key, { name }] of served) {
@@ -219,11 +222,12 @@ export function servedFontFamilies(
   };
   // The family that serves the regular face (or the first served face) decides: one paint
   // alias holds every face of a document family, so every face stands in through one family.
+  // The fallback face of a failed slot fills that slot only (`isFailedSlotStandIn`).
   const servingFamily = (key: string): Supplied | undefined => {
     const faces = served.get(key)!.faces;
     for (const [weight, style] of SERVING_ORDER) {
       const supplied = faces.get(fontRequestKey({ family: key, weight, style }));
-      if (supplied) return supplied;
+      if (supplied && !slotFills.has(supplied)) return supplied;
     }
     return undefined;
   };

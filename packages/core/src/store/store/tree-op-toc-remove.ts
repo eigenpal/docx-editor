@@ -212,7 +212,8 @@ function holdsControl(node: OoxmlNode): boolean {
   );
 }
 
-function galleryOf(control: OoxmlElement): string | undefined {
+/** The `w:docPartGallery` value of a control's `w:docPartObj` (ECMA-376 §17.5.2.11), if any. */
+export function galleryOf(control: OoxmlElement): string | undefined {
   const properties = namedChild(control, 'sdtPr');
   const gallery = namedChild(namedChild(properties, 'docPartObj'), 'docPartGallery');
   return gallery?.attributes.find((attribute) => attribute.localName === 'val')?.value;

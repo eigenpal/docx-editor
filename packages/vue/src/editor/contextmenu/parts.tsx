@@ -1,4 +1,4 @@
-import { computed, defineComponent, h, type PropType, type VNode } from 'vue';
+import { computed, defineComponent, h, type ComputedRef, type PropType, type VNode } from 'vue';
 import type { DocxEditorChildren } from '../../docx-editor-children';
 import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
 import {
@@ -136,6 +136,90 @@ export const ContextMenuInsertPageBreak = defineCommandRow(
     labelKey: 'contextMenu.insertPageBreak',
     shortcutKey: 'contextMenu.insertPageBreakShortcut',
     paths: chromeControlForSlot('insert.pageBreak')?.paths ?? [],
+  }
+);
+
+/**
+ * Open the Paragraph dialog for the paragraphs at the selection: alignment, indents, spacing,
+ * and the pagination settings `w:keepNext` (§17.3.1.15), `w:keepLines` (§17.3.1.14), and
+ * `w:pageBreakBefore` (§17.3.1.23). The `paragraph.dialog` slot's probe gives the enabled state.
+ * In the default set after the format painter rows. Hidden while a picture, shape, or chart is
+ * selected. @public
+ */
+export const ContextMenuParagraph = Object.assign(
+  defineComponent({
+    name: 'ContextMenuParagraph',
+    props: {
+      icon: { type: null as unknown as PropType<VNode>, default: undefined },
+      labelKey: { type: String, default: undefined },
+      className: { type: String, default: undefined },
+      hidden: { type: Boolean, default: undefined },
+    },
+    setup(props) {
+      const { close } = useContextMenuContext();
+      const label = useMenuLabel();
+      const dialogs = useDialogHost();
+      const cmd = useEditorCommand('paragraph.dialog');
+      // A selected picture, shape, or chart: the menu acts on it, not on its paragraph.
+      const drawing = useEditorState(
+        (snapshot) => snapshot.image !== null || snapshot.chart !== null
+      );
+      return () => {
+        if (props.hidden || !dialogs || drawing.value) return null;
+        return (
+          <MenuRow
+            {...menuRowSlot('paragraph.dialog')}
+            icon={
+              props.icon ?? chromeIcon(chromeControlForSlot('paragraph.dialog')?.paths) ?? undefined
+            }
+            disabled={!cmd.isEnabled.value}
+            {...(cmd.disabledReason.value ? { title: cmd.disabledReason.value } : {})}
+            {...(props.className ? { class: props.className } : {})}
+            onSelect={() => {
+              // Focus goes back to the document first, so closing the dialog returns it there.
+              close(true);
+              dialogs.open('paragraph');
+            }}
+          >
+            {{ default: () => label(props.labelKey ?? 'dialogs.paragraph.menuRow') }}
+          </MenuRow>
+        );
+      };
+    },
+  }),
+  { docxRow: 'paragraph.dialog' }
+);
+
+const ORDERED_LIST: EditorCommand = { type: 'toggleList', kind: 'ordered' };
+
+/** Whether the selection is a numbered list, which earns the numbering rows. @internal */
+export function useNumberedListAtSelection(): ComputedRef<boolean> {
+  return useEditorCommand(ORDERED_LIST).isActive;
+}
+
+/**
+ * Restart the numbered list at the caret at 1: a new `w:num` with a `w:startOverride`
+ * (CT_NumLvl, §17.9.8; §17.9.26). In the default set on a numbered list item. @public
+ */
+export const ContextMenuRestartNumbering = defineCommandRow(
+  'list.restartNumbering',
+  { type: 'restartListNumbering' },
+  {
+    labelKey: 'contextMenu.restartNumbering',
+    paths: chromeControlForSlot('list.numbered')?.paths ?? [],
+  }
+);
+
+/**
+ * Continue the numbered list before the caret's list: the items take its `w:numId`
+ * (§17.9.18). In the default set on a numbered list item. @public
+ */
+export const ContextMenuContinueNumbering = defineCommandRow(
+  'list.continueNumbering',
+  { type: 'continueListNumbering' },
+  {
+    labelKey: 'contextMenu.continueNumbering',
+    paths: chromeControlForSlot('list.numbered')?.paths ?? [],
   }
 );
 
@@ -317,6 +401,8 @@ interface TableRowDefaults {
   readonly paths: readonly string[];
   readonly destructive?: boolean;
   readonly plural?: { readonly labelKey: string; readonly by: 'selectedRows' | 'selectedColumns' };
+  /** The row toggles: it shows a checked state from `Editor.isActive`. */
+  readonly toggle?: true;
 }
 
 function defineTableCommandRow(rowId: string, command: EditorCommand, defaults: TableRowDefaults) {
@@ -348,6 +434,7 @@ function defineTableCommandRow(rowId: string, command: EditorCommand, defaults: 
             {...menuRowSlot(rowId)}
             icon={props.icon ?? chromeIcon(defaults.paths) ?? undefined}
             disabled={!cmd.isEnabled.value}
+            {...(defaults.toggle ? { active: cmd.isActive.value } : {})}
             {...(cmd.disabledReason.value ? { title: cmd.disabledReason.value } : {})}
             class={`${destructive ? 'docx-table-chrome__destructive-row' : ''}${props.className ? ` ${props.className}` : ''}`}
             onSelect={() => {
@@ -417,6 +504,13 @@ export const ContextMenuMoveRowDown = defineTableCommandRow(
   'table.moveRowDown',
   { type: 'moveRow', direction: 'down' },
   { labelKey: 'table.moveRowDown', paths: tableChromeIconPaths('arrow_downward') }
+);
+
+/** Repeat the selected top rows as header rows on each page; checked while they repeat. @public */
+export const ContextMenuRepeatHeaderRow = defineTableCommandRow(
+  'table.headerRow',
+  { type: 'toggleHeaderRow' },
+  { labelKey: 'table.repeatHeaderRow', paths: tableChromeIconPaths('table_rows'), toggle: true }
 );
 
 /** @public */
@@ -694,6 +788,7 @@ export const TABLE_CONTEXT_ROWS = [
   ContextMenuInsertRowBelow,
   ContextMenuMoveRowUp,
   ContextMenuMoveRowDown,
+  ContextMenuRepeatHeaderRow,
   ContextMenuInsertColumnLeft,
   ContextMenuInsertColumnRight,
   ContextMenuMoveColumnLeft,

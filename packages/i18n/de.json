@@ -63,7 +63,21 @@
     "goToBookmarkShortcutApple": "Strg+Alt+G",
     "printComments": "Kommentare drucken",
     "printCommentsNote": "Außerhalb von {mode} werden Kommentare als Notizen am kommentierten Text gedruckt.",
-    "printMarkup": "Markup"
+    "printMarkup": "Markup",
+    "writeLock": {
+      "contentLocked": "Gesperrter Inhalt",
+      "dataBound": "An Daten gebundener Inhalt",
+      "preview": "Vorschau geöffnet",
+      "protected": "Geschützt",
+      "readOnly": "Schreibgeschützt",
+      "refresh": "Wird aktualisiert",
+      "tableOfContents": "Cursor im Inhaltsverzeichnis",
+      "viewing": "Keine Bearbeitung beim Anzeigen"
+    },
+    "refreshToc": "Inhaltsverzeichnis aktualisieren",
+    "insertFooter": "Fußzeile",
+    "insertHeader": "Kopfzeile",
+    "pageNumbers": "Seitenzahlen…"
   },
   "formattingBar": {
     "groups": {
@@ -407,7 +421,8 @@
       "notShown": "Hier nicht angezeigt",
       "direction": "Richtung",
       "directionLtr": "Von links nach rechts",
-      "directionRtl": "Von rechts nach links"
+      "directionRtl": "Von rechts nach links",
+      "menuRow": "Absatz…"
     },
     "bookmark": {
       "title": "Textmarke",
@@ -444,6 +459,23 @@
       "deleteRows": "Ganze Zeile löschen",
       "ok": "OK",
       "title": "Zellen löschen"
+    },
+    "pageNumbers": {
+      "continue": "Fortsetzen vom vorherigen Abschnitt",
+      "format": "Zahlenformat",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Seitennummerierung",
+      "range": "Geben Sie eine ganze Zahl von 0 bis {max} ein",
+      "scope": "Übernehmen für",
+      "scopeDocument": "Gesamtes Dokument",
+      "scopeSection": "Aktuellen Abschnitt",
+      "startAt": "Beginnen bei",
+      "title": "Seitenzahlen",
+      "formatOther": "Andere (aktuelles Format beibehalten)"
     }
   },
   "units": {
@@ -494,7 +526,12 @@
     "insertPageBreakShortcut": "Strg+Eingabe",
     "removeSectionBreak": "Abschnittsumbruch löschen",
     "sectionBreakToContinuous": "In fortlaufenden Abschnittsumbruch ändern",
-    "sectionBreakToNextPage": "In Abschnittsumbruch (nächste Seite) ändern"
+    "sectionBreakToNextPage": "In Abschnittsumbruch (nächste Seite) ändern",
+    "updateAllFields": "Alle Felder aktualisieren",
+    "updateField": "Feld aktualisieren",
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "Nummerierung fortsetzen",
+    "restartNumbering": "Neu beginnen bei 1"
   },
   "documentOutline": {
     "ariaLabel": "Dokumentgliederung",
@@ -530,6 +567,10 @@
     "moveColumnLeft": "Spalte nach links verschieben",
     "moveColumnRight": "Spalte nach rechts verschieben",
     "dragRow": "Ziehen, um die Zeile zu verschieben",
+    "dragColumn": "Ziehen, um die Spalte zu verschieben",
+    "dragTable": "Ziehen, um die Tabelle zu verschieben",
+    "rowOptions": "Zeilenoptionen",
+    "columnOptions": "Spaltenoptionen",
     "deleteTable": "Tabelle löschen",
     "mergeCells": "Zellen verbinden",
     "splitCell": "Zelle teilen",
@@ -576,7 +617,8 @@
     },
     "clearCellFill": "Zellenfüllung entfernen",
     "deleteColumns": "Spalten löschen",
-    "deleteRows": "Zeilen löschen"
+    "deleteRows": "Zeilen löschen",
+    "repeatHeaderRow": "Als Überschriftenzeile wiederholen"
   },
   "tableAdvanced": {
     "verticalAlignment": "Vertikale Ausrichtung",
@@ -1106,6 +1148,7 @@
     "columnMoveSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um eine Spalte zu verschieben. Das Verschieben einer Spalte lässt sich nicht vorschlagen.",
     "rowMoveSuggesting": "Deaktivieren Sie den Vorschlagsmodus, um diese Zeilen zu verschieben. Zeilen mit Textmarken, Kommentaren, Fußnoten, Feldern, Bildern, Inhaltssteuerelementen, verschachtelten Tabellen oder nachverfolgten Änderungen lassen sich nicht als Vorschlag verschieben.",
     "rowDropInMerge": "Eine Zeile kann nicht innerhalb verbundener Zellen abgelegt werden",
+    "columnDropInMerge": "Eine Spalte kann nicht innerhalb verbundener Zellen abgelegt werden",
     "rowsSplitMerge": "Diese Zeilen teilen verbundene Zellen mit Zeilen außerhalb der Auswahl. Wählen Sie alle verbundenen Zeilen aus, um sie zu verschieben",
     "selectTableRowUnsupported": "Das Auswählen einer ganzen Tabellenzeile ist nicht verfügbar",
     "selectTableColumnUnsupported": "Das Auswählen einer ganzen Tabellenspalte ist nicht verfügbar",
@@ -1226,7 +1269,31 @@
     "suggestingTableJoin": "Deaktivieren Sie den Vorschlagsmodus, um diesen Absatz mit der Tabelle zu verbinden. Die Verbindung kann nicht vorgeschlagen werden.",
     "staleCaret": "Die Einfügemarke befindet sich nicht mehr im Dokument. Klicken Sie an die Stelle, an der Sie tippen möchten.",
     "selectedCellsChanged": "Ein Mitarbeiter hat die ausgewählten Zellen geändert. Wählen Sie sie erneut aus.",
-    "columnsMergedToEdge": "Eine verbundene Zelle erstreckt sich über diese Spalten und die benachbarten Spalten bis zum Tabellenrand, daher können sie nicht in diese Richtung verschoben werden"
+    "columnsMergedToEdge": "Eine verbundene Zelle erstreckt sich über diese Spalten und die benachbarten Spalten bis zum Tabellenrand, daher können sie nicht in diese Richtung verschoben werden",
+    "fieldLocked": "Das Feld ist gegen Aktualisierungen gesperrt.",
+    "fieldNotComputable": "Der Editor kann das Ergebnis dieses Felds nicht berechnen.",
+    "fieldProtected": "Das Feld befindet sich in geschütztem Inhalt.",
+    "fieldUpdateSuggesting": "Felder können im Vorschlagsmodus nicht aktualisiert werden. Schalten Sie den Vorschlagsmodus aus, um sie zu aktualisieren.",
+    "noFieldAtSelection": "An der Auswahl gibt es kein Feld zum Aktualisieren.",
+    "noFieldInDocument": "Das Dokument enthält kein Feld zum Aktualisieren.",
+    "noRefreshableToc": "Setzen Sie den Cursor in das Inhaltsverzeichnis, das Sie aktualisieren möchten.",
+    "tocExists": "Dieses Dokument hat bereits ein Inhaltsverzeichnis. Aktualisieren Sie es stattdessen.",
+    "noTocInDocument": "Dieses Dokument hat kein Inhaltsverzeichnis.",
+    "tocNotRefreshable": "Der Editor kann dieses Inhaltsverzeichnis nicht aktualisieren.",
+    "pageNumberFormat": "Dieses Seitenzahlenformat wird nicht unterstützt",
+    "pageNumberStart": "Die erste Seitenzahl muss eine ganze Zahl von 0 bis 9999 sein",
+    "sectionUnaddressable": "Dieser Abschnitt hat keinen Absatz, über den der Editor ihn ändern kann",
+    "headerRowSuggesting": "Überschriftenzeilen können sich beim Vorschlagen nicht ändern. Beenden Sie das Vorschlagen, um sie zu ändern.",
+    "headerRowsAtTop": "Überschriftenzeilen beginnen in der ersten Zeile. Markieren Sie zuerst die Zeilen darüber als Überschriftenzeilen.",
+    "headerRowsMerged": "Eine verbundene Zelle aus einer Überschriftenzeile hält diese Zeilen in den Überschriftenzeilen",
+    "listContinueFirstItem": "Nur das erste Element einer Liste kann eine vorherige Liste fortsetzen",
+    "listContinueNone": "Es gibt keine vorherige nummerierte Liste zum Fortsetzen",
+    "listNotNumbered": "Der Cursor befindet sich nicht in einem nummerierten Listenelement",
+    "listRestartHeading": "Die Überschriftennummerierung kann nicht bei einer einzelnen Überschrift neu beginnen",
+    "listRestartNoOp": "Die Liste beginnt hier bereits mit dieser Nummer",
+    "listRestartValue": "Der Startwert muss eine ganze Zahl von 0 bis 9999 sein",
+    "listOneItem": "Wählen Sie ein Listenelement aus, um seine Nummerierung zu ändern",
+    "listItemLocked": "Ein späteres Element der Liste ist gesperrt"
   },
   "equationPopup": {
     "apply": "Übernehmen",
@@ -1364,7 +1431,10 @@
     "sectionBreakEvenPage": "Abschnittswechsel (Gerade Seite)",
     "sectionBreakNextColumn": "Abschnittswechsel (Neue Spalte)",
     "sectionBreakNextPage": "Abschnittswechsel (Nächste Seite)",
-    "sectionBreakOddPage": "Abschnittswechsel (Ungerade Seite)"
+    "sectionBreakOddPage": "Abschnittswechsel (Ungerade Seite)",
+    "keepLinesTogether": "Diesen Absatz zusammenhalten",
+    "keepWithNext": "Nicht vom nächsten Absatz trennen",
+    "pageBreakBefore": "Seitenumbruch oberhalb"
   },
   "compareDocuments": {
     "author": "Autor der Änderungen",
@@ -1600,5 +1670,11 @@
     "refresh": "Die Bearbeitung ist angehalten, während das Dokument aktualisiert wird.",
     "tableOfContents": "Das Inhaltsverzeichnis wird generiert. Aktualisieren Sie es, oder bewegen Sie den Cursor aus ihm heraus, um zu bearbeiten.",
     "viewing": "Sie sehen dieses Dokument an. Wechseln Sie zu „Bearbeiten“ oder „Vorschlagen“, um Änderungen vorzunehmen."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "Hinweis zur Feldaktualisierung",
+    "dismiss": "Schließen",
+    "message": "Dieses Dokument fordert eine Aktualisierung seiner Felder an. Die gespeicherten Ergebnisse können veraltet sein.",
+    "update": "Felder aktualisieren"
   }
 }
