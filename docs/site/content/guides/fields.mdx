@@ -170,6 +170,10 @@ Each update is one undo step. The command writes these values:
 
 A document update first [rebuilds each unlocked table of contents](#refresh-a-table-of-contents) in the body. It then updates supported references outside those tables. It skips locked fields, protected content, headers, footers, text boxes, and `REF` bookmarks that span paragraphs. In suggesting mode, call `editor.can({ type: 'updateFields' })` for the refusal reason.
 
+If the editor refuses one part of an update and another part changes the document, the command returns `ok: true` with `changed: true`. The written part is one undo step, and `snapshot().lastRejection` gives the reason for the refused part. The command returns `ok: false` only when it changed nothing.
+
+The update keeps the selection, a cell selection, and the formatting set for the next typed text. A caret in the rows of a table of contents that the update rebuilds moves to the first new row. If the rebuilt table has no rows, the caret moves next to the table. Undo restores a caret or a selection inside one paragraph.
+
 ### Documents that ask for an update
 
 On open, `snapshot().fieldUpdate.requested` reports a document's `w:updateFields` setting or a field's `w:dirty` flag. For example, an imported file can contain an empty table of contents marked dirty. The editor displays its saved contents and offers **Update fields** and **Dismiss**.

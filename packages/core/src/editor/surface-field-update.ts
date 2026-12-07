@@ -16,10 +16,17 @@
 // result and mark it `w:dirty`, so the application builds it. A document update rebuilds every
 // body table of contents through the refresh command, then writes the other fields, so a
 // PAGEREF reads the pagination after the new rows. A TOC with `w:fldLock` keeps its rows.
+//
+// An update writes the body and the notes only. The PAGE fields (§17.16.5.44) of the header
+// and footer parts (§11.3.9, §11.3.6; `w:hdr` and `w:ftr`, `CT_HdrFtr`, §17.10.4, §17.10.3)
+// are painted per page, not written. The update is one surface commit, so the selection stays
+// where the user had it, the repaint writes that selection back into the pages, and undo
+// returns it. The caret does not move into another story. It moves only from the rows of a
+// table of contents that the update rebuilds, to the first new row.
 
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SemanticLayout } from '@docx-editor.dev/core/layout';
-import type { StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
+import type { SelectionMark, StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
 import { fieldsInParagraph } from '../automation/fields.ts';
 import {
   pageRefPageNumbersFromLayout,
@@ -38,7 +45,6 @@ import { readOnOffChild } from '../store/package/ooxml-shared.ts';
 import { detectBodyTocs, inBodyToc, type DetectedToc } from '../store/package/toc-detect.ts';
 import { resolveTocSources } from '../store/package/toc-sources.ts';
 import { TOC_NOT_REFRESHABLE } from './surface-toc-commands.ts';
-import type { CommitHistoryGroup } from './history-group-scope.ts';
 
 /** Which fields an update covers: the ones the selection touches, or every one. */
 export type FieldUpdateScope = 'selection' | 'document';
@@ -78,7 +84,11 @@ function invalidScope(scope: unknown): FieldUpdateRefusal | null {
 
 /** The field update operations of the paginated surface. */
 export interface SurfaceFieldUpdateOps {
-  /** Update the fields of `scope` as one undo step. False, with a refusal, when it cannot. */
+  /**
+   * Update the fields of `scope` as one undo step. True when it changed the package, also when
+   * a part was refused (`lastRejection` then gives the reason). False, with a refusal, when it
+   * changed nothing.
+   */
   updateFields(scope: FieldUpdateScope): boolean;
   /** Why `updateFields(scope)` would refuse, or null. Reads no layout. */
   fieldUpdateRefusal(scope: FieldUpdateScope): FieldUpdateRefusal | null;
@@ -88,6 +98,8 @@ export interface SurfaceFieldUpdateOps {
 
 export interface FieldUpdateDeps {
   readonly session: TreeDocxSessionView;
+  /** Land typing that waits in the buffer, so the update reads the selection after it. */
+  readonly flushPendingInput: () => void;
   readonly layout: () => SemanticLayout;
   readonly completeOpen: () => void;
   readonly refreshOptions: () => Omit<RefFieldRefreshOptions, 'pageRefPageNumberOf'>;
@@ -99,14 +111,23 @@ export interface FieldUpdateDeps {
     readonly end: { readonly paragraphId: string; readonly offset: number };
   };
   readonly writeRefusal: (ops: readonly TreeDocOp[]) => string | null;
-  readonly apply: (ops: readonly TreeDocOp[], scope: StoryScope) => TreeApplyResult;
+  /** The selection before the update, as undo restores it. */
+  readonly selectionMark: () => SelectionMark | null;
+  readonly apply: (
+    ops: readonly TreeDocOp[],
+    scope: StoryScope,
+    before: SelectionMark | null
+  ) => TreeApplyResult;
+  /**
+   * Run the whole update as one surface commit: one undo step, the selection kept, and the
+   * repaint writes the model selection into the pages instead of reading the stale one back.
+   */
+  readonly commit: (run: () => boolean) => boolean;
   readonly refuse: (reason: string) => void;
-  readonly history: CommitHistoryGroup;
-  readonly owner: () => object;
   /** The table of contents refresh: whether it can run for a TOC, and a full refresh. */
   readonly tocs?: {
     readonly canRefresh: (tocId: string) => boolean;
-    readonly refresh: (tocId: string) => boolean;
+    readonly refresh: (tocId: string, before: SelectionMark | null) => boolean;
   };
 }
 
@@ -364,6 +385,7 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
   }
 
   function updateFields(scope: FieldUpdateScope): boolean {
+    deps.flushPendingInput();
     const refusal = fieldUpdateRefusal(scope);
     if (refusal) {
       deps.refuse(refusal.reason);
@@ -371,20 +393,22 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
     }
     deps.completeOpen(); // PAGEREF results read the whole pagination.
     const tocIds = scope === 'document' && deps.tocs ? documentTocs().refreshable : [];
-    if (tocIds.length === 0) return writeFieldResults(scope, false);
-    // One undo step: each table of contents refresh joins this group, and so do the fields. A
-    // refresh that a write guard refuses is skipped, as a field the update cannot compute is,
-    // so the update never reports a failure after it has written.
-    const run = (): boolean => {
+    // Undo returns the selection the user had, for every write of the update.
+    const before = deps.selectionMark();
+    const done = deps.commit(() => {
+      if (tocIds.length === 0) return writeFieldResults(scope, false, before);
+      // One undo step: each table of contents refresh joins this group, and so do the fields.
+      // A refresh that a write guard refuses is skipped, as a field the update cannot compute
+      // is, so the update never reports a failure after it has written.
       let refreshed = 0;
-      for (const tocId of tocIds) if (deps.tocs!.refresh(tocId)) refreshed += 1;
+      for (const tocId of tocIds) if (deps.tocs!.refresh(tocId, before)) refreshed += 1;
       // Every refresh refused and no field to write: the refusal of the refresh stands.
       if (refreshed === 0 && !documentFieldsOf().supported) return false;
-      const fields = writeFieldResults(scope, refreshed > 0);
+      const fields = writeFieldResults(scope, refreshed > 0, before);
       return refreshed > 0 || fields;
-    };
-    const done = deps.history.value ? run() : deps.history.around(deps.owner(), run, (ok) => ok);
-    if (done) handled = true;
+    });
+    // An update that changed the package answers the request, also when a part was refused.
+    if (done && scope === 'document') handled = true;
     return done;
   }
 
@@ -392,7 +416,11 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
    * Write the planned field results. After a table of contents refresh, a plan with nothing
    * to write is no refusal: the update already did its work.
    */
-  function writeFieldResults(scope: FieldUpdateScope, tocsRefreshed: boolean): boolean {
+  function writeFieldResults(
+    scope: FieldUpdateScope,
+    tocsRefreshed: boolean,
+    before: SelectionMark | null
+  ): boolean {
     const selection = selectionFor(scope);
     const plan = planFieldUpdates(
       session.part(),
@@ -416,20 +444,16 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
       if (scope === 'document') handled = true;
       return true;
     }
-    const run = (): boolean => {
-      for (const group of groups) {
-        const result = deps.apply(group.ops, group.scope);
-        if (!result.committed) {
-          deps.refuse(result.reason ?? FIELD_PROTECTED);
-          return false;
-        }
+    // One undo step for every story the update writes: `deps.commit` holds the group.
+    for (const group of groups) {
+      const result = deps.apply(group.ops, group.scope, before);
+      if (!result.committed) {
+        deps.refuse(result.reason ?? FIELD_PROTECTED);
+        return false;
       }
-      return true;
-    };
-    // One undo step for every story the update writes.
-    const done = deps.history.value ? run() : deps.history.around(deps.owner(), run, (ok) => ok);
-    if (done && scope === 'document') handled = true;
-    return done;
+    }
+    if (scope === 'document') handled = true;
+    return true;
   }
 
   function fieldUpdateState(): FieldUpdateState {

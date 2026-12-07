@@ -19,6 +19,11 @@ export interface SurfaceCommitOptions {
    * a proposed picture or object copy stays selected, also after undo and redo.
    */
   readonly selectsDrawing?: boolean;
+  /**
+   * The run sets `lastRejection` itself and the commit leaves it as the run left it, so a
+   * refusal of the run is published once, with the reason the run gave.
+   */
+  readonly runOwnsRejection?: boolean;
 }
 
 /**

@@ -67,6 +67,7 @@ import {
   liveMenuTocId,
   markTocRowLink,
   menuUndoMark,
+  selectionEndInToc,
   markTocTabRefresh,
   pastEmptyTocPlaceholder,
   tocAtSelectionEnd,
@@ -3284,7 +3285,7 @@ export function mountPaginatedSurface(
         const raw = String(rejection.reason ?? UNEXPLAINED_WRITE_REFUSAL);
         rejected = lastRejection = refuse(writeRejectionReason(raw, session.settingsRoot()), raw);
       } else {
-        lastRejection = null;
+        if (!options?.runOwnsRejection) lastRejection = null;
         if (typeof result === 'boolean' ? result : result.committed)
           editError = errorOf(reportEdit);
         // The post-edit selection is installed BEFORE the paint, so one render paints the new
@@ -4084,10 +4085,15 @@ export function mountPaginatedSurface(
     pointed: (toc) =>
       liveMenuTocId(session.part(), selection, contextTocId, contextSelection) === toc.id ||
       menuUndoMark(session.part(), selection, toc) !== undefined,
+    caretInRows: (toc) => selectionEndInToc(session.part(), selection, toc),
     undoMark: (toc) => menuUndoMark(session.part(), selection, toc) ?? pointAtToc(toc),
     apply: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
     refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
-    select: (at) => setSelection(collapsedAt(at)),
+    // Inside a field update the commit installs the caret, with one paint that follows it.
+    select: (at) => {
+      if (fieldUpdateCaret !== undefined) fieldUpdateCaret = at;
+      else setSelection(collapsedAt(at));
+    },
     actorId: () => collaborationSession?.identity.actorId,
     history: commitHistoryGroup,
     owner: () => surface,
@@ -4187,6 +4193,7 @@ export function mountPaginatedSurface(
 
   const fieldUpdates = createFieldUpdates({
     session,
+    flushPendingInput: flushPendingInputAndLayout,
     layout: () => surface.layout(),
     completeOpen: () => completeProgressiveOpen(surface),
     refreshOptions: () => ({
@@ -4199,12 +4206,65 @@ export function mountPaginatedSurface(
     storyScope,
     range: () => ({ start: orderedRange().from, end: orderedRange().to }),
     writeRefusal: (ops) => writeRefusal(true, ops, false),
-    apply: (ops, scope) => applyJournaledOps(ops, selectionMark(), undefined, scope),
+    selectionMark,
+    apply: (ops, scope, before) => applyJournaledOps(ops, before, undefined, scope),
+    commit: commitFieldUpdate,
     refuse: (reason) => void (lastRejection = refuse(reason)),
-    history: commitHistoryGroup,
-    owner: () => surface,
-    tocs: { canRefresh: canRefreshToc, refresh: (tocId) => refreshToc(tocId, 'entire') },
+    tocs: {
+      canRefresh: canRefreshToc,
+      refresh: (tocId, before) => refreshToc(tocId, 'entire', before),
+    },
   });
+
+  /**
+   * A field update as one commit. It sets no post-edit caret, so the selection stays where it
+   * was. The commit marks the model as moved, so the repaint writes that selection into the
+   * pages. A cell selection stays, and so does an armed caret format while the caret stays.
+   *
+   * One rule for a part that is refused: the update succeeds when it changed the package,
+   * and `lastRejection` keeps the reason of the refused part. It fails only when it changed
+   * nothing. The run owns `lastRejection`, so the commit publishes the reason once. An edit
+   * is reported, and the history group kept, when the package changed.
+   */
+  function commitFieldUpdate(run: () => boolean): boolean {
+    let done = false;
+    let ran = false;
+    const revision = session.packageRevision();
+    const armed = armedAtCaret();
+    const commitOptions: { -readonly [K in keyof SurfaceCommitOptions]: SurfaceCommitOptions[K] } =
+      { keepCellSelection: true, runOwnsRejection: true };
+    if (armed) commitOptions.rearmPending = armed;
+    fieldUpdateCaret = null;
+    let refused: string | null;
+    try {
+      refused = commit(
+        () => {
+          ran = true;
+          lastRejection = null;
+          done = run();
+          // A rebuilt table of contents took the caret: the armed format belonged to the old one.
+          if (fieldUpdateCaret) delete commitOptions.rearmPending;
+          const changed = session.packageRevision() !== revision;
+          done ||= changed;
+          return changed;
+        },
+        // No caret of its own: only a caret that a rebuilt table of contents moved, followed
+        // into view by the commit's one paint.
+        () => (fieldUpdateCaret ? collapsedAt(fieldUpdateCaret) : null),
+        commitOptions
+      );
+    } finally {
+      fieldUpdateCaret = undefined;
+    }
+    // A commit guard refused before the run: report that reason, not an older one.
+    if (!ran && refused !== null) {
+      lastRejection = refused;
+      options.onChange?.(currentState());
+    }
+    return done;
+  }
+  /** Where a TOC rebuild inside a field update put the caret; undefined outside an update. */
+  let fieldUpdateCaret: SemanticPosition | null | undefined;
 
   // Clipboard glue over the payload builder and the paste router. Also above the surface
   // object: `insertPlainText` is handed to `createBeforeInputHandler` by reference.

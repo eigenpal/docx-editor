@@ -14,6 +14,8 @@ import {
   type SelectionMark,
 } from '@docx-editor.dev/core/store';
 import type { NavigationCommand } from '../layout/semantic-interaction.ts';
+import { findNode } from '../store/package/ooxml-edit.ts';
+import { paragraphLength } from '../store/store/tree-op-segments.ts';
 import { collapsedAt } from './surface-selection-ops.ts';
 import {
   selectionTouchesTocRange,
@@ -46,6 +48,20 @@ export function tocAtSelectionEnd(
 }
 
 /**
+ * Whether either end of `selection` is in the rows of `toc`. A rebuild replaces those rows,
+ * so an end there would be left in a removed paragraph.
+ */
+export function selectionEndInToc(
+  part: OoxmlPart,
+  selection: SemanticSelection,
+  toc: DetectedToc
+): boolean {
+  return [selection.anchor, selection.head].some(
+    (end) => tocAtSelectionEnd(part, collapsedAt(end))?.id === toc.id
+  );
+}
+
+/**
  * The first caret position inside a TOC's rows. The edge before a field that begins in its
  * first row is outside it, so the caret goes one step in, where a write is refused.
  */
@@ -64,6 +80,30 @@ export function firstTocRowCaret(part: OoxmlPart, toc: DetectedToc): SemanticPos
       return at;
   }
   return undefined;
+}
+
+/**
+ * A caret next to a TOC that has no row to take it: the start of the next body paragraph after
+ * the table; at the end of the body, the end of the paragraph before it; when the table is the
+ * whole body, the end of its own closing paragraph, after the field end.
+ */
+export function caretBesideToc(
+  part: OoxmlPart,
+  paragraphIds: readonly string[],
+  toc: DetectedToc
+): SemanticPosition | undefined {
+  const endOf = (paragraphId: string): SemanticPosition | undefined => {
+    const paragraph = findNode(part, paragraphId);
+    return paragraph?.kind === 'paragraph'
+      ? { paragraphId, offset: paragraphLength(paragraph) }
+      : undefined;
+  };
+  const end = paragraphIds.indexOf(toc.endParagraphId);
+  const after = end < 0 ? undefined : paragraphIds[end + 1];
+  if (after !== undefined) return { paragraphId: after, offset: 0 };
+  const begin = paragraphIds.indexOf(toc.beginParagraphId);
+  const before = begin <= 0 ? undefined : paragraphIds[begin - 1];
+  return before !== undefined ? endOf(before) : endOf(toc.endParagraphId);
 }
 
 /** Motions toward the start of the story. */

@@ -87,7 +87,7 @@ async function peer(name: string, host?: { ydoc: Y.Doc }, bytes: Uint8Array = fi
     ydoc.destroy();
   };
   opened.push(destroy);
-  return { ydoc, editor, destroy };
+  return { ydoc, editor, container, destroy };
 }
 type Peer = Awaited<ReturnType<typeof peer>>;
 
@@ -179,4 +179,40 @@ test('a heading renamed while the other participant updates converges', async ()
   sync(a, b);
   const after = await converged(a, b);
   expect(after).toContain('Summary notes');
+});
+
+test('the updating participant keeps the selection, and undo restores it while the other edits', async () => {
+  const a = await peer('Alice');
+  const b = await peer('Bob', a);
+  caretAt(a, 'Body words', 4);
+  caretAt(b, 'Summary', 7);
+  const before = a.editor.surface!.state().selection;
+  // Alice right-clicks the table of contents and closes the menu: the caret stays in the body,
+  // and the rebuild must not take it to the table.
+  const surface = a.editor.surface!;
+  const contents = surface.session
+    .paragraphIds()
+    .find((id) => paragraphTextOf(surface.session.part(), id) === 'Contents')!;
+  a.container
+    .querySelector(`[data-paragraph-id="${contents}"]`)!
+    .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  expect(a.editor.snapshot().tocContext).not.toBeNull();
+  expect(surface.state().selection).toEqual(before);
+
+  expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  expect(a.editor.surface!.state().selection).toEqual(before);
+  expect(b.editor.exec({ type: 'insertText', text: ' notes' }).ok).toBe(true);
+  sync(a, b);
+  const after = await converged(a, b);
+  expect(rows(after)).toBe(2);
+  expect(a.editor.surface!.state().selection).toEqual(before);
+
+  // Undo returns Alice to her own caret, not to the table of contents, and Bob's words stay.
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(a.editor.surface!.state().selection).toEqual(before);
+  sync(a, b);
+  const undone = await converged(a, b);
+  expect(rows(undone)).toBe(0);
+  expect(undone).toContain('Summary notes');
+  expect(a.editor.surface!.state().selection).toEqual(before);
 });

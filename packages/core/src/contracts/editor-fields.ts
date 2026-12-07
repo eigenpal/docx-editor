@@ -54,7 +54,12 @@ export interface EditorFieldCommands {
    * executed. A REF with a number switch updates only to a value that reproduced its saved
    * result on open. Refuses with `notFound` when there is no field, with `unsupported` while
    * suggesting or when the engine cannot compute the field, and with `locked` for protected
-   * content. See `EditorSnapshot.fieldUpdate`.
+   * content. When one part is refused and another part changed the document, the command
+   * succeeds with `changed: true`, the written part is one undo step, and
+   * `snapshot().lastRejection` gives the reason of the refused part. The command fails only
+   * when it changed nothing. The selection stays; a caret in the rows of a table of contents
+   * that the update rebuilds moves to the first new row, or next to the table when it has
+   * none. See `EditorSnapshot.fieldUpdate`.
    */
   updateFields: { scope?: 'selection' | 'document' };
 }
