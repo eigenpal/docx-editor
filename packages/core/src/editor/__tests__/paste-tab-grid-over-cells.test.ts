@@ -185,6 +185,21 @@ describe('a copied tab-separated paragraph pasted over a table row', () => {
     expect(rows(mounted)[1]).toEqual(['Red', 'Green', 'Blue']);
   });
 
+  test('a field after a tab lands whole in its own cell', () => {
+    const field =
+      '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+    const mounted = mount(`<w:p><w:r><w:t>Page</w:t><w:tab/></w:r>${field}</w:p>`);
+    const copied = copySource(mounted);
+    selectCellRectangle(mounted.surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+    paste(mounted, copied, false);
+    expect(rows(mounted)[1]).toEqual(['Page', '1', 'three']);
+    const [, second] = rowCells(mounted);
+    expect(second).toContain('w:fldCharType="begin"');
+    expect(second).toContain('w:fldCharType="end"');
+  });
+
   test('a line with no tab still fills every selected cell', () => {
     const mounted = mount('<w:p><w:r><w:t>Same</w:t></w:r></w:p>');
     const copied = copySource(mounted);

@@ -76,7 +76,6 @@ import {
 import {
   cellRectanglePasteOps,
   fragmentCellLayout,
-  fragmentCellShape,
   pastedTextColumns,
   pastedTextGrid,
 } from './cell-rectangle-paste.ts';
@@ -550,7 +549,8 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   function pasteFragmentBytes(
     bytes: Uint8Array,
     lastMarkCovered: boolean,
-    wholeRows?: boolean
+    wholeRows?: boolean,
+    ownCopy = false
   ): boolean | 'unsupported-content' | 'refused' {
     const suggestion = deps.editingMode() === 'suggest' ? deps.suggestion?.() : undefined;
     if (deps.editingMode() !== 'edit' && suggestion === undefined) return false;
@@ -582,7 +582,8 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // cells copied from a cell selection that is not whole rows (`wholeRows` false, not
     // absent): they overwrite the selected cells, and add no rows with a partial grid.
     const selectedCells = deps.cellSelection();
-    if (selectedCells && wholeRows !== false && fragmentCellShape(bytes) !== 'paragraphs') {
+    const cellLayout = selectedCells ? fragmentCellLayout(bytes) : null;
+    if (selectedCells && wholeRows !== false && cellLayout?.shape !== 'paragraphs') {
       deps.flushPendingInputAndLayout();
       const rows = selectedRowsTarget(session.part(), selectedCells);
       const overRows = rows ? pasteTableOverRows(bytes, rows, suggestion) : 'not-a-table';
@@ -595,13 +596,15 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // runs (`FragmentPasteInput.cells`), as plain text fills the cells line by line. A table
     // with a plain grid fills cell by cell, with each source cell's formatting.
     const rectangle = deps.cellSelection();
-    const cellLayout = rectangle ? fragmentCellLayout(bytes) : null;
-    const shape = cellLayout?.shape ?? null;
+    const shape = rectangle ? (cellLayout?.shape ?? null) : null;
     // Another block over cells pastes as text, through the next lane.
     if (rectangle && !shape) return false;
     // HTML white space can turn the tabs of the copied text into spaces. When the plain text
     // is a tab grid and the pasted paragraphs hold no tab, the plain text fills the cells.
+    // This editor's own copy keeps its tabs, and a tab inside a field splits nothing.
     if (
+      !ownCopy &&
+      rectangle &&
       cellLayout?.shape === 'paragraphs' &&
       cellLayout.columns === 1 &&
       pastedTextColumns(insertableText(routedPlainText)) > 1
@@ -845,8 +848,8 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
           richStory &&
           (deps.editingMode() === 'edit' ||
             (deps.editingMode() === 'suggest' && deps.suggestion?.() !== undefined)),
-        pasteFragment: (fragmentBytes, lastMarkCovered, wholeRows) =>
-          pasteFragmentBytes(fragmentBytes, lastMarkCovered, wholeRows),
+        pasteFragment: (fragmentBytes, lastMarkCovered, wholeRows, ownCopy) =>
+          pasteFragmentBytes(fragmentBytes, lastMarkCovered, wholeRows, ownCopy),
         insertPlainText,
       },
       { html, text, forcePlain }

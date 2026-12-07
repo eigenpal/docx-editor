@@ -43,12 +43,12 @@ const TARGET =
     .join('') +
   '</w:tbl>';
 
-function mount() {
+function mount(source = SOURCE) {
   const container = document.createElement('div');
   document.body.append(container);
   const editor = createDocxEditor({
     container,
-    document: docx(`${SOURCE}<w:p/>${TARGET}<w:p/>`),
+    document: docx(`${source}<w:p/>${TARGET}<w:p/>`),
   });
   opened.push(() => {
     editor.destroy();
@@ -195,6 +195,22 @@ describe('cells copied from another table', () => {
     const rows = target(mounted);
     expect(rows).toHaveLength(6);
     expect(rows[3]).toEqual(untouched(1));
+  });
+
+  test('cells with a bookmark, pasted over whole rows, overwrite them as text', () => {
+    // A bookmark (`w:bookmarkStart`, §17.13.6.2) cannot repeat, so the cells paste as text.
+    const marked = SOURCE.replace(
+      '<w:p><w:r><w:rPr><w:b/>',
+      '<w:p><w:bookmarkStart w:id="1" w:name="mark"/><w:bookmarkEnd w:id="1"/><w:r><w:rPr><w:b/>'
+    );
+    const mounted = mount(marked);
+    select(mounted, 0, [0, 0], [0, 1]);
+    const copied = copy(mounted);
+    select(mounted, 1, [1, 0], [1, 2]);
+    paste(mounted, copied, false);
+    const rows = target(mounted);
+    expect(rows).toHaveLength(4);
+    expect(rows[1]!.map((cell) => cell.split(' ')[0])).toEqual(['S11', 'S12', 'S11']);
   });
 
   test('whole rows pasted over whole rows still go above them', () => {

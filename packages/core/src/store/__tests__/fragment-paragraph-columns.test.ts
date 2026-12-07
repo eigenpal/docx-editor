@@ -69,13 +69,33 @@ describe('paragraphColumns', () => {
     ).toHaveLength(1);
   });
 
-  test('a paragraph with a field stays whole', () => {
+  test('a tab outside a field splits, and the field lands whole in one part', () => {
     expect(
       columns(
         '<w:r><w:t>a</w:t><w:tab/></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
-          '<w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>'
+          '<w:r><w:instrText> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+          '<w:r><w:t>1</w:t><w:tab/><w:t>2</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>' +
+          '<w:r><w:tab/><w:t>b</w:t></w:r>'
       )
+    ).toEqual([
+      'p(r(a))',
+      'p(r(fldChar())r(instrText( PAGE ))r(fldChar())r(1|2)r(fldChar()))',
+      'p(r(b))',
+    ]);
+  });
+
+  test('a tab inside a simple field splits nothing', () => {
+    expect(
+      columns('<w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t><w:tab/></w:r></w:fldSimple>')
     ).toHaveLength(1);
+  });
+
+  test('splits a smart tag and keeps its properties in each part', () => {
+    expect(
+      columns(
+        '<w:smartTag w:uri="u" w:element="e"><w:smartTagPr/><w:r><w:t>a</w:t><w:tab/><w:t>b</w:t></w:r></w:smartTag>'
+      )
+    ).toEqual(['p(smartTag(smartTagPr()r(a)))', 'p(smartTag(smartTagPr()r(b)))']);
   });
 
   test('a paragraph with no tab is returned as it is', () => {

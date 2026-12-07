@@ -4,10 +4,10 @@
 // Paragraphs (`w:p`, §17.3.1.22) fill the rectangle row by row: paragraph `row` of the
 // fragment goes into every cell of that rectangle row. A paragraph with tab characters
 // (`w:tab`, §17.3.3.32) fills that row column by column instead, one part between tabs per
-// cell, as tab-separated plain text does (`fragment-paragraph-columns.ts`). The columns repeat
-// when the rectangle is wider than the widest paragraph; a cell past the end of a shorter
-// paragraph is left empty. A final empty paragraph ends the last row and adds none. A table (`w:tbl`, CT_Tbl, §17.4.37)
-// fills it cell by cell: the cell at rectangle row `r`, column `c` takes the paragraphs of
+// cell, as tab-separated plain text does (`fragment-paragraph-columns.ts`). The columns
+// repeat when the rectangle is wider than the widest paragraph; a cell past the end of a
+// shorter paragraph is left empty. A final empty paragraph ends the last row and adds none.
+// A table (`w:tbl`, CT_Tbl, §17.4.37) fills it cell by cell: the cell at rectangle row `r`, column `c` takes the paragraphs of
 // source cell (`r` mod rows, `c` mod columns), so a smaller table repeats and a larger one is
 // cut off at the rectangle. The target cell keeps its own cell properties and the mark of its
 // last paragraph; only the content moves.
