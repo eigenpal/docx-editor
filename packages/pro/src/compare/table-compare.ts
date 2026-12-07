@@ -12,7 +12,13 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { diffKeys } from './sequence-diff.ts';
 import { propertiesInner, type EmitContext } from './emit.ts';
 import { compareContainer } from './story-compare.ts';
-import { rowKey, unitsOf, type SideContext } from './units.ts';
+import {
+  isCommentRangeMarker,
+  revisedCommentMarker,
+  rowKey,
+  unitsOf,
+  type SideContext,
+} from './units.ts';
 import { childNamed, elementChildren, type ElementNode } from './xml-fragments.ts';
 
 const DROP_CHANGE = (name: string): ReadonlySet<string> => new Set([name]);
@@ -104,7 +110,29 @@ const cellsOf = (row: ElementNode) =>
 interface Extra {
   readonly at: number;
   readonly xml: string;
+  /**
+   * A range marker, which is zero-width and belongs to one document: it sits where as many of
+   * that document's rows or cells precede it as in the input, whatever the other document has.
+   */
+  readonly only?: 'base' | 'revised';
 }
+
+const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+
+/**
+ * Range markers a table or row can hold between its rows or cells (EG_RangeMarkupElements,
+ * ECMA-376 Part 1 17.4.37 tbl and 17.4.78 tr): bookmarks (17.13.6.2 bookmarkStart, 17.13.6.1
+ * bookmarkEnd), comment ranges (17.13.4.4 commentRangeStart, 17.13.4.3 commentRangeEnd), and
+ * permission ranges. They hold no content, so they need no revision form.
+ */
+const RANGE_MARKERS = new Set([
+  'bookmarkStart',
+  'bookmarkEnd',
+  'commentRangeStart',
+  'commentRangeEnd',
+  'permStart',
+  'permEnd',
+]);
 
 const TABLE_OWN = new Set(['tblPr', 'tblGrid', 'tr']);
 const ROW_OWN = new Set(['tblPrEx', 'trPr', 'tc']);
@@ -119,7 +147,13 @@ function extrasOf(
   let at = 0;
   for (const child of node ? elementChildren(node) : []) {
     if (child.localName === item) at++;
-    else if (!own.has(child.localName)) out.push({ at, xml: side.serialize(child) });
+    else if (child.namespaceUri === W_NS && RANGE_MARKERS.has(child.localName)) {
+      // As in paragraphs: the original's markers stay, and of the revised document's markers
+      // only its comment ranges, whose ids become placeholders that assembly numbers.
+      if (side.name === 'base') out.push({ at, xml: side.serialize(child), only: 'base' });
+      else if (isCommentRangeMarker(child))
+        out.push({ at, xml: revisedCommentMarker(side.serialize(child)), only: 'revised' });
+    } else if (!own.has(child.localName)) out.push({ at, xml: side.serialize(child) });
   }
   return out;
 }
@@ -129,9 +163,8 @@ const sameExtras = (a: readonly Extra[], b: readonly Extra[]) =>
   a.every((extra, i) => extra.at === b[i]!.at && normalize(extra.xml) === normalize(b[i]!.xml));
 
 /**
- * The extras an output table or row carries. They have no revision form, so they are kept only
- * when a reject and an accept both keep them: the same in both documents, or in a deleted
- * table or row (from the original). Inserted ones, or ones that differ, refuse the compare.
+ * The extras an output table or row carries: its range markers, and the other extras that
+ * `carriedContent` keeps.
  */
 function carriedExtras(
   base: ElementNode | null,
@@ -140,9 +173,29 @@ function carriedExtras(
   item: string,
   ctx: EmitContext
 ): Extra[] {
-  const before = extrasOf(base, own, item, ctx.base);
+  const markers = [
+    ...extrasOf(base, own, item, ctx.base),
+    ...extrasOf(revised, own, item, ctx.revised),
+  ].filter((extra) => extra.only);
+  return [...carriedContent(base, revised, own, item, ctx), ...markers];
+}
+
+/**
+ * The extras other than range markers that an output table or row carries. They have no
+ * revision form, so they are kept only when a reject and an accept both keep them: the same in
+ * both documents, or in a deleted table or row (from the original). Inserted ones, or ones that
+ * differ, refuse the compare.
+ */
+function carriedContent(
+  base: ElementNode | null,
+  revised: ElementNode | null,
+  own: ReadonlySet<string>,
+  item: string,
+  ctx: EmitContext
+): Extra[] {
+  const before = extrasOf(base, own, item, ctx.base).filter((extra) => !extra.only);
   if (!revised) return before;
-  const after = extrasOf(revised, own, item, ctx.revised);
+  const after = extrasOf(revised, own, item, ctx.revised).filter((extra) => !extra.only);
   if (after.length > 0 && (!base || !sameExtras(before, after))) ctx.state.untracked++;
   else if (before.length > 0 && !sameExtras(before, after)) ctx.state.untracked++;
   return base ? before : [];
@@ -173,14 +226,22 @@ export function compareTable(
     (propertiesDiffer('tblPr', base, revised, ctx) || grid.includes('<w:tblGridChange'));
   const baseRows = base ? rowsOf(base) : [];
   const revisedRows = revised ? rowsOf(revised) : [];
-  const extras = carriedExtras(base, revised, TABLE_OWN, 'tr', ctx);
+  const all = carriedExtras(base, revised, TABLE_OWN, 'tr', ctx);
+  const extras = all.filter((extra) => !extra.only);
+  const baseMarkers = all.filter((extra) => extra.only === 'base');
+  const revisedMarkers = all.filter((extra) => extra.only === 'revised');
   // An extra sits before the rows that follow it in both documents: it is written where as many
   // original rows and as many revised rows precede it as in each input, so both an accept and
   // a reject keep it in place. With no such place, it cannot be kept.
   let baseCount = 0;
   let revisedCount = 0;
   let next = 0;
+  const placeMarkers = (markers: Extra[], count: number) => {
+    while (markers.length > 0 && markers[0]!.at <= count) out += markers.shift()!.xml;
+  };
   const place = () => {
+    placeMarkers(baseMarkers, baseCount);
+    placeMarkers(revisedMarkers, revisedCount);
     while (next < extras.length) {
       const at = extras[next]!.at;
       const baseAt = !base || baseCount === at;
@@ -243,6 +304,7 @@ export function compareTable(
     flush();
   }
   place();
+  out += [...baseMarkers, ...revisedMarkers].map((extra) => extra.xml).join('');
   if (next < extras.length) ctx.state.untracked++;
   void own;
   return `${out}</w:tbl>`;
@@ -315,12 +377,14 @@ function deletedRow(row: ElementNode, ctx: EmitContext, tableBundle: boolean): s
 }
 
 function insertedRow(row: ElementNode, ctx: EmitContext): string {
-  carriedExtras(null, row, ROW_OWN, 'tc', ctx);
+  // Only the revised document's comment range markers come back; other extras refuse.
+  const extrasAt = positioned(carriedExtras(null, row, ROW_OWN, 'tc', ctx));
   let out = `<w:tr>${rowStart(row, ctx.revised)}${properties('trPr', null, row, ctx, `<w:ins${ctx.attrs()}/>`)}`;
-  for (const cell of cellsOf(row)) {
-    out += `<w:tc>${properties('tcPr', null, cell, ctx)}${compareContainer([], unitsOf(cell, ctx.revised), ctx)}</w:tc>`;
+  const cells = cellsOf(row);
+  for (const [index, cell] of cells.entries()) {
+    out += `${extrasAt(index)}<w:tc>${properties('tcPr', null, cell, ctx)}${compareContainer([], unitsOf(cell, ctx.revised), ctx)}</w:tc>`;
   }
-  return `${out}</w:tr>`;
+  return `${out}${extrasAt(cells.length)}</w:tr>`;
 }
 
 /** A block content control: the revised shell around compared content. */

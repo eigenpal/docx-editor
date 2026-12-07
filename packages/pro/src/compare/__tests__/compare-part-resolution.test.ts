@@ -198,12 +198,32 @@ test('a section record names the settings only the revised document states', () 
   expect(record).toContain('<w:pgNumType w:start="0"/>');
 });
 
+test('page borders and note settings only the revised section states are recorded', () => {
+  const base = buildDocx({ body: p('Same text.') });
+  const revised = edited(base, (files) => {
+    files['word/document.xml'] = files['word/document.xml']!.replace(
+      '</w:sectPr>',
+      '<w:footnotePr><w:numFmt w:val="lowerRoman"/></w:footnotePr>' +
+        '<w:pgBorders w:offsetFrom="page"><w:top w:val="single" w:sz="4" w:space="24" w:color="auto"/></w:pgBorders></w:sectPr>'
+    );
+  });
+  const record = /<w:sectPrChange\b[\s\S]*?<\/w:sectPrChange>/.exec(
+    compared(base, revised)['word/document.xml']!
+  )?.[0];
+  // Borders that show nothing, and every note setting with the value the original shows.
+  expect(record).toContain('<w:top w:val="nil"/><w:left w:val="nil"/>');
+  expect(record).toContain('w:offsetFrom="text"');
+  expect(record).toContain(
+    '<w:footnotePr><w:pos w:val="pageBottom"/><w:numFmt w:val="decimal"/><w:numStart w:val="1"/><w:numRestart w:val="continuous"/></w:footnotePr>'
+  );
+});
+
 test('a section setting with no value to restore is refused', () => {
   const base = buildDocx({ body: p('Same text.') });
   const revised = edited(base, (files) => {
     files['word/document.xml'] = files['word/document.xml']!.replace(
       '</w:sectPr>',
-      '<w:pgBorders><w:top w:val="single" w:sz="4" w:space="24" w:color="auto"/></w:pgBorders></w:sectPr>'
+      '<w:pgNumType w:chapStyle="1"/></w:sectPr>'
     );
   });
   const result = compareDocuments(base, revised, { authorName: 'Test', date: DATE });

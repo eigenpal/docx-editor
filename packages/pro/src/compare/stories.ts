@@ -115,9 +115,18 @@ interface EarlierFurniture {
    * The output adds a reference to each in the original's section break.
    */
   readonly added: { readonly index: number; readonly ref: FurnitureRef }[];
+  /**
+   * The sections do not pair: the original's earlier parts stay as they are, and each part only
+   * the revised document's earlier sections show takes a new part whose content is all
+   * inserted. A section break the compare deletes keeps its own headers and footers, and one it
+   * inserts shows the revised ones. A `w:sectPrChange` (ECMA-376 Part 1, 17.13.5.32) cannot
+   * record references, because CT_SectPrBase has none. The self-check verifies what every
+   * section shows after accept and after reject.
+   */
+  readonly unpaired?: true;
 }
 
-const earlierCache = new WeakMap<OoxmlPackage, WeakMap<OoxmlPackage, EarlierFurniture | null>>();
+const earlierCache = new WeakMap<OoxmlPackage, WeakMap<OoxmlPackage, EarlierFurniture>>();
 
 /**
  * Original headers and footers that only earlier sections show, each paired with the revised
@@ -126,14 +135,15 @@ const earlierCache = new WeakMap<OoxmlPackage, WeakMap<OoxmlPackage, EarlierFurn
  * must be the same in both. Null when a part cannot be paired: one original part would take
  * two different revised parts. An original part the revised document does not show is deleted.
  */
-function earlierFurniturePairs(
-  basePkg: OoxmlPackage,
-  revisedPkg: OoxmlPackage
-): EarlierFurniture | null {
+function earlierFurniturePairs(basePkg: OoxmlPackage, revisedPkg: OoxmlPackage): EarlierFurniture {
   let byRevised = earlierCache.get(basePkg);
   if (!byRevised) earlierCache.set(basePkg, (byRevised = new WeakMap()));
   if (byRevised.has(revisedPkg)) return byRevised.get(revisedPkg)!;
-  const result = pairEarlierFurniture(basePkg, revisedPkg);
+  const result = pairEarlierFurniture(basePkg, revisedPkg) ?? {
+    pairs: [],
+    added: [],
+    unpaired: true,
+  };
   byRevised.set(revisedPkg, result);
   return result;
 }
@@ -226,14 +236,23 @@ function revisedFurnitureOutputs(
     if (!ids.has(revised.part.name)) ids.set(revised.part.name, id);
   }
   const earlier = earlierFurniturePairs(basePkg, revisedPkg);
-  for (const { base, revised } of earlier?.pairs ?? []) {
+  for (const { base, revised } of earlier.pairs) {
     if (revised && !ids.has(revised.part.name)) ids.set(revised.part.name, base.rId);
   }
   // A slot only the revised document shows in an earlier section takes a part whose content
   // is all inserted, so a reject leaves it empty there. A part the original shows elsewhere
   // would bring back that part's original content instead.
   const created: FurnitureOutputs['created'][number][] = [];
-  for (const { index, ref } of earlier?.added ?? []) {
+  const slots = [...earlier.added];
+  if (earlier.unpaired) {
+    // Unpaired sections: every part a revised earlier section shows and no output part holds.
+    const sections = resolveHeaderFooterResolutionBySection(revisedPkg);
+    sections.slice(0, -1).forEach((section, index) => {
+      for (const ref of slotRefs(section).values())
+        if (!ids.has(ref.part.name)) slots.push({ index, ref });
+    });
+  }
+  for (const { index, ref } of slots) {
     if (insertedIds.has(ref.part.name)) continue;
     const stem = `/word/compare-${ref.kind}-${ref.type}-s${index + 1}`;
     let partName = `${stem}.xml`;
@@ -258,7 +277,7 @@ export function addedSectionReferences(
 ): Map<number, SectionReference[]> {
   const { insertedIds } = revisedFurnitureOutputs(basePkg, revisedPkg);
   const out = new Map<number, SectionReference[]>();
-  for (const { index, ref } of earlierFurniturePairs(basePkg, revisedPkg)?.added ?? []) {
+  for (const { index, ref } of earlierFurniturePairs(basePkg, revisedPkg).added) {
     const list = out.get(index) ?? [];
     list.push({ kind: ref.kind, type: ref.type, id: insertedIds.get(ref.part.name)! });
     out.set(index, list);
@@ -366,7 +385,7 @@ export function compareFurniture(
     }
   }
   const earlier = earlierFurniturePairs(basePkg, revisedPkg);
-  for (const { base, revised } of earlier?.pairs ?? []) {
+  for (const { base, revised } of earlier.pairs) {
     outputs.push({
       partName: base.part.name,
       contentType: base.part.contentType,
@@ -383,7 +402,7 @@ export function compareFurniture(
       relType: `${REL_BASE}/${ref.kind}`,
     });
   }
-  return { outputs, extraRefs, unpaired: earlier === null };
+  return { outputs, extraRefs, unpaired: earlier.unpaired === true };
 }
 
 const NOTE_SEPARATORS = new Set(['separator', 'continuationSeparator', 'continuationNotice']);

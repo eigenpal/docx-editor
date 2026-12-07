@@ -114,18 +114,36 @@ test('markup around rows and cells stays in a compared table', () => {
   expect(out).toContain('<w:sdt>');
 });
 
-test('markup only the revised table has is refused', () => {
-  const table = (extra: string) =>
+test('range markers between rows of either table stay paired; other markup is refused', () => {
+  const table = (extra: string, end = '') =>
     docx(
       `<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>${extra}` +
-        `<w:tr><w:tc>${p('a')}</w:tc></w:tr></w:tbl>${p('')}`
+        `<w:tr><w:tc>${p('a')}</w:tc></w:tr>${end}</w:tbl>${p('')}`
     );
-  const result = compareDocuments(
+  // The revised document's bookmarks are not kept, as in paragraphs; the original's are.
+  const added = compareDocuments(
     table(''),
-    table('<w:bookmarkStart w:id="1" w:name="New"/><w:bookmarkEnd w:id="1"/>'),
+    table('<w:bookmarkStart w:id="1" w:name="New"/>', '<w:bookmarkEnd w:id="1"/>'),
     { authorName: 'Test', date: DATE }
   );
-  expect(result.ok ? '' : result.code).toBe('unsupportedContent');
+  if (!added.ok) throw new Error(added.message);
+  expect(mainXml(added.bytes)).not.toContain('bookmarkStart');
+  const kept = compareDocuments(
+    table('<w:bookmarkStart w:id="1" w:name="Old"/>', '<w:bookmarkEnd w:id="1"/>'),
+    table(''),
+    { authorName: 'Test', date: DATE }
+  );
+  if (!kept.ok) throw new Error(kept.message);
+  const xml = mainXml(kept.bytes);
+  expect(xml).toContain('w:name="Old"');
+  expect(xml).toContain('<w:bookmarkEnd w:id="1"/>');
+  // A content control around a row has no tracked form.
+  const control = compareDocuments(
+    table(''),
+    table(`<w:sdt><w:sdtContent><w:tr><w:tc>${p('b')}</w:tc></w:tr></w:sdtContent></w:sdt>`),
+    { authorName: 'Test', date: DATE }
+  );
+  expect(control.ok ? '' : control.code).toBe('unsupportedContent');
 });
 
 test('a row exception only the original has is recorded; a reject restores it', () => {

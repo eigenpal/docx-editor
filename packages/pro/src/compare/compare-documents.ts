@@ -388,15 +388,6 @@ function compareOnce(
         'The documents differ in block content that has no tracked-change form, such as an embedded file chunk.',
     };
   }
-  if (furniture.unpaired) {
-    return {
-      ok: false,
-      code: 'unsupportedContent',
-      reason: 'headerFooter',
-      message:
-        'A header or footer of an earlier section differs, and that section has no matching section in the other document that uses the same headers and footers.',
-    };
-  }
   if (ctx.state.unrecordedProperties > 0) {
     return {
       ok: false,
@@ -435,6 +426,17 @@ function compareOnce(
       message:
         'The documents differ inside a content control that is locked or bound to data. ' +
         'Changes there cannot be accepted or rejected.',
+    };
+  }
+  // Sections that do not pair keep the original's earlier headers and footers. When a section
+  // then shows other ones than its document, no tracked form of the difference exists here.
+  if (!unchecked && furniture.unpaired && check.furniture === false) {
+    return {
+      ok: false,
+      code: 'unsupportedContent',
+      reason: 'headerFooter',
+      message:
+        'A header or footer of an earlier section differs, and that section has no matching section in the other document that uses the same headers and footers.',
     };
   }
   if (!unchecked && (!check.accept || !check.reject || check.guard)) {

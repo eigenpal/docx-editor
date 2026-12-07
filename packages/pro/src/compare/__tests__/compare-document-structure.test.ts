@@ -153,6 +153,43 @@ test('a header the revised earlier section adds over an inherited one is refused
     expect(result).toMatchObject({ code: 'unsupportedContent', reason: 'headerFooter' });
 });
 
+test('a removed section break keeps its own header, and an added one shows the revised header', () => {
+  // The documents have other numbers of sections, so no section pairs by position. A break
+  // only one document has carries its own headers: the compare deletes or inserts the break
+  // with them, and the self-check verifies what every section shows after accept and reject.
+  const twoSections = (first: string, last: string) =>
+    docx(
+      `<w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr></w:pPr><w:r><w:t>One</w:t></w:r></w:p>` +
+        `${p('Two')}<w:sectPr><w:headerReference w:type="default" r:id="rId2"/></w:sectPr>`,
+      [header('header1.xml', first), header('header2.xml', last)]
+    );
+  const oneSection = docx(
+    `${p('One')}${p('Two')}<w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr>`,
+    [header('header1.xml', 'Last header')]
+  );
+  const removed = compareDocuments(twoSections('Old first header', 'Last header'), oneSection, {
+    authorName: 'Test',
+    date: DATE,
+  });
+  if (!removed.ok) throw new Error(removed.message);
+  const added = compareDocuments(oneSection, twoSections('New first header', 'Last header'), {
+    authorName: 'Test',
+    date: DATE,
+  });
+  if (!added.ok) throw new Error(added.message);
+  const files = unzipSync(added.bytes);
+  const document = strFromU8(files['word/document.xml']!);
+  const firstBreak = /<w:pPr>.*?<w:sectPr>(.*?)<\/w:sectPr>/.exec(document)?.[1] ?? '';
+  // The relationships prefix is whatever the writer declares.
+  const id = /<w:headerReference\b[^>]*\b\w+:id="([^"]+)"/.exec(firstBreak)?.[1];
+  const rels = strFromU8(files['word/_rels/document.xml.rels']!);
+  const target = new RegExp(`Id="${id}"[^>]*Target="([^"]+)"`).exec(rels)?.[1];
+  // The added break shows a new part whose content is all inserted.
+  const part = strFromU8(files[`word/${target}`]!);
+  expect(part).toContain('New first header');
+  expect(part).toContain('<w:ins');
+});
+
 test('block content controls that go are compared: their content is deleted, their shells stay', () => {
   const control = (text: string) =>
     `<w:sdt><w:sdtPr><w:alias w:val="${text}"/></w:sdtPr><w:sdtContent>${p(text)}</w:sdtContent></w:sdt>`;

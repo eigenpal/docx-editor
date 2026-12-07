@@ -437,6 +437,8 @@ export interface SelfCheckResult {
   readonly reject: boolean;
   /** Paragraph properties also agree in both directions. */
   readonly properties: boolean;
+  /** False when the text agrees but a section shows other headers or footers. */
+  readonly furniture?: boolean;
   /**
    * Why some revisions cannot be accepted or rejected, comma-separated: `locked` or `bound` for
    * a lock or a data binding on a content control, `undecided` for any other refusal or a
@@ -508,13 +510,15 @@ export function selfCheck(
     };
   };
   const stories = check('text');
-  const text = stories.accept && stories.reject ? furniture() : stories;
+  const sections = stories.accept && stories.reject ? furniture() : undefined;
+  const text = sections ?? stories;
   const properties = text.accept && text.reject ? check('properties') : text;
   const detail = text.detail ?? properties.detail;
   return {
     accept: text.accept,
     reject: text.reject,
     properties: properties.accept && properties.reject,
+    ...(sections ? { furniture: sections.accept && sections.reject } : {}),
     ...(guards.size > 0 ? { guard: [...guards].sort().join(',') } : {}),
     ...(detail === undefined ? {} : { detail }),
   };
