@@ -468,7 +468,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      "Lists that share a numbering definition count together, and a start override restarts the count. The context menu restarts or continues a list, or sets the number of an item. Headers and footers count apart from the body.",
+      'Lists that share a numbering definition count together, and a start override restarts the count. The context menu restarts or continues a list, or sets the number of an item. Headers and footers count apart from the body.',
   },
   {
     id: 'lists.picture-bullets',
@@ -513,8 +513,9 @@ export const wordFeatures: WordFeature[] = [
     rendering: 'full',
     roundTrip: 'full',
     tier: 'community',
+    docsLink: '/docs/2.x/customization/table-menus',
     notes:
-      'Both adapters insert, delete, move, and resize rows and columns, and delete cells with a shift left or up. Pasted rows go above selected rows or the caret row, cutting rows removes them, and moving edge rows takes them out. Merged cells limit resizing, shifting, and row moves; suggesting mode cannot shift cells, move columns, or move or delete tables.',
+      'Insert, delete, move, or resize rows and columns. Merged cells can limit resizing, cell shifts, and row moves. Suggesting mode prevents cell shifts, column moves, and whole-table moves or deletions.',
   },
   {
     id: 'tables.borders-shading',
@@ -1071,8 +1072,9 @@ export const wordFeatures: WordFeature[] = [
     rendering: 'full',
     roundTrip: 'full',
     tier: 'community',
+    docsLink: '/docs/2.x/guides/fields#refresh-a-table-of-contents',
     notes:
-      'Insert one table of contents, and refresh TOC fields from the Insert menu, a right-click, or Update all fields. Generated entries stay read-only links. Unsupported source switches prevent refresh, and suggesting mode prevents refresh and removal.',
+      'Insert one table of contents or refresh an existing TOC field. Generated entries are read-only. Unsupported source switches prevent refresh, and suggesting mode prevents refresh and removal.',
   },
   {
     id: 'fields.cross-references',
@@ -1306,7 +1308,7 @@ export const wordFeatures: WordFeature[] = [
     rendering: 'full',
     roundTrip: 'full',
     tier: 'community',
-    docsLink: '/docs/2.x/guides/navigation#open-find-with-ctrlf',
+    docsLink: '/docs/2.x/guides/navigation#search-and-replace-text',
     notes:
       'Find searches the body, tables, headers, footers, notes, text boxes, and saved field results. Replace writes plain text, tracked in suggesting mode, and skips text boxes, field results, deleted text, and locked content. Search highlights stay local and do not appear in saved files.',
   },

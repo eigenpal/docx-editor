@@ -95,9 +95,11 @@ async function download() {
 
 | `document` value | Result |
 | --- | --- |
-| `Uint8Array` | Opens the DOCX bytes. |
-| `undefined` | Shows the loading screen and disables every control. Use it while you fetch bytes. |
+| `Uint8Array` or `ArrayBuffer` | Opens the DOCX bytes. A zero-byte buffer opens a blank document. |
+| `undefined` | Shows the loading screen while you fetch bytes. Editing requires an open document. |
 | `'blank'` | Opens an editable empty page in Calibri 11 pt with the standard built-in styles. |
+
+A `DocumentHandle` identifies an open document and its revision. To open the same content in another editor, save the bytes and pass them to that editor.
 
 `useDocxSource()` accepts a URL string, `URL`, `Uint8Array`, or `ArrayBuffer`. For a file input, read the file into bytes first:
 
@@ -305,13 +307,15 @@ Each result that you apply with [document refresh](/docs/2.x/guides/document-ref
 
 A save captures the document when you call `save()`, then writes the file in short steps while the page stays responsive. Edits made during a save belong to the next save. Later saves reuse unchanged paragraphs and table rows, so they cost less than the first save.
 
-Save also validates and updates fields:
+If your workflow requires the Strict conformance class, keep the original file. The editor saves Strict documents as Transitional DOCX.
+
+During a save, the editor also checks field values.
 
 - Pending protected form input is validated and formatted. Invalid input rejects the save with `invalidArgs`.
 - Collaborative sessions reject saves that require form-field formatting.
-- Stale `REF` and `NOTEREF` results refresh in the saved file. The refresh adds no undo step, so undo after a save reverses your last edit.
+- The editor saves supported live `REF` and `NOTEREF` results in the body and notes. It also saves live `PAGEREF` results in the body. The refresh adds no undo step.
 
-For field rules, see [Fields and cross-references](/docs/2.x/guides/fields).
+See [Refresh results on save](/docs/2.x/guides/fields#refresh-results-on-save) for restrictions and collaboration behavior.
 
 ## Autosave safely
 

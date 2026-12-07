@@ -817,7 +817,7 @@ async function openRoom(name: string) {
 
 1. Sync the provider before `bootstrap: { kind: 'join' }`, or the join fails with `initialization-timeout` after 30 seconds.
 2. Pass an `Awareness` from `y-protocols/awareness` for presence.
-3. Send connection events to `session.setTransportStatus`, or the status stays `ready` during an outage. The second argument is a `CollaborationFailureCode`; the third holds diagnostic text.
+3. Forward connection events to `session.setTransportStatus`. After each reconnect, call `session.setTransportStatus('ready')` to restore the participant's presence if the provider cleared it. Republish any custom awareness fields your host owns.
 4. Report rejected credentials as `error` with `authentication-failed`, because `disconnected` still permits offline editing.
 
 The factory rejects with `CollaborationSchemaError`; see [Failure codes](#failure-codes). Custom ports and direct store integrations must call `room.session.gateOperations(ops, scope)` before committing edits, and stop on an error code.

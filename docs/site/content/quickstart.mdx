@@ -138,13 +138,15 @@ async function download() {
 </Framework>
 </FrameworkTabs>
 
-Parsing, editing, and serialization run in the browser. The editor does not upload the document anywhere.
+The document stays in the browser. By default, `googleFonts()` requests missing catalog fonts from a third party. To keep font requests on your domain, [serve the catalog from your own server](/docs/2.x/guides/fonts#serve-fonts-from-your-own-server).
 
-## Check the required options
+## Configure the editor
+
+<a id="check-the-required-options" />
 
 | Option | Values | Notes |
 | --- | --- | --- |
-| `document` | `Uint8Array`, `ArrayBuffer`, `DocumentHandle`, or `'blank'` | `'blank'` opens an empty document. An omitted `document` means no document: the editor shows its loading screen, and editing controls stay unavailable until a document loads. **File > Open** works once the editor instance exists. |
+| `document` | `Uint8Array`, `ArrayBuffer`, or `'blank'` | `'blank'` opens an empty document. An omitted `document` means no document: the editor shows its loading screen, and editing controls stay unavailable until a document loads. **File > Open** works once the editor instance exists. |
 | `mode` | `'edit'` (default), `'view'`, or `'suggesting'` | Changes apply without a remount. `'suggesting'` requires a review module and a nonempty `author`. |
 | `save()` on the ref | `Promise<ArrayBuffer \| null>` | Returns a complete `.docx`, or `null` when no document is loaded. |
 | Stylesheet | `@docx-editor.dev/core/styles/editor.css` (React) or `@docx-editor.dev/vue/styles.css` (Vue) | Import it once per app. |

@@ -6,7 +6,7 @@ category: 'Customization'
 
 When you point at a table, the editor shows three grips:
 
-- A row pill outside the table's left edge, with a grip and a button that inserts a row below.
+- A row grip and an **Insert row below** button beside the row. They appear on the right in right-to-left tables.
 - A column pill above the column's top border, with a grip and a button that inserts a column to the right.
 - A table grip outside the table's top-right corner.
 
@@ -101,7 +101,7 @@ function RowMenu(props: DocxEditorTableMenuProps) {
 </Framework>
 </FrameworkTabs>
 
-Your handler can read the selected row with `editor.getSelectionRange()`, or run a selection command, such as `editor.exec({ type: 'toggleHeaderRow' })`.
+Read the row index from `editor.snapshot().table?.rowIndex`. A grip selects whole cells, so `editor.getSelectionRange()` returns `null`. Run selection commands directly, for example `editor.exec({ type: 'toggleHeaderRow' })`.
 
 ## Change the order
 
@@ -239,7 +239,7 @@ function addRow() {
 
 In Vue, `useTableMenu` also takes its options as a ref or a getter. The menu registers again when they change.
 
-Mount the component inside `DocxEditor.Root`. A menu that you build from the hook handles its own keyboard navigation and closes on a press outside. The packaged menu does this for you.
+Mount the component inside `DocxEditor.Root`. For a custom menu, implement keyboard navigation, Escape, and dismissal when the user clicks outside. The packaged menu handles these interactions.
 
 `TableMenuSession` has these members:
 
@@ -312,6 +312,32 @@ const remove = useEditorCommand({ type: 'deleteRow' });
 </FrameworkTabs>
 
 For the column, use `insertColumn`, `moveColumn` with `left` or `right`, and `deleteColumn`. For a whole row or column selection, run `{ type: 'selectTableRegion', region: 'row' }` or `region: 'column'` first.
+
+## Move rows, columns, and tables
+
+| Selection or focus | Shortcut | Result |
+| --- | --- | --- |
+| Caret in a row | Alt+Shift+Up or Down (Control+Shift+Up or Down on macOS) | Move the row. |
+| Whole table selected | Same shortcut | Move the table past the adjacent paragraph or table. |
+| Row or table grip focused | Up or Down | Move the row or table. |
+| Column grip focused | Left or Right | Move the column. Down opens the menu. |
+
+Each move takes one undo step. Select all rows that share a vertically merged cell before moving them. A column move includes every column joined by a spanning cell.
+
+Moving the first row up or the last row down takes it past the adjacent paragraph or content control. The rows form a separate table or join an adjacent table with the same number of grid columns. A whole table can enter or leave an unlocked block content control.
+
+### Move rows in suggesting mode
+
+A row move normally creates two linked changes. Accept or reject either change to decide the whole move. Moving the destination rows again moves the proposal. The editor refuses column moves in suggesting mode.
+
+Existing changes affect how the editor records a row move:
+
+- Another author's pending insertions stay at the source. Rejecting the move accepts them. Rejecting their inserted row removes the source rows and makes the destination rows your insertion.
+- Pending formatting changes stay in both places. The editor moves previously deleted text as ordinary text.
+- Moving your pending insertion creates inserted rows at the destination and deleted rows at the source.
+- Block content controls move with their rows. A content lock leaves the destination unmarked and proposes deleting the source. Any of the three linked changes decides the move. A control locked against deletion prevents either decision.
+
+The editor refuses tracked moves of rows containing nested tables, inline content controls, or pending row deletions. Paragraph formatting changes, bookmarks, comments, fields, and pictures in the rows can also prevent the move. Use the command's disabled reason in custom controls.
 
 ## Style the grips
 

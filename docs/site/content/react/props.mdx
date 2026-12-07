@@ -43,7 +43,7 @@ For generated signatures, see the [React API reference](/docs/2.x/api/react).
 
 | Prop | Type | Description |
 | --- | --- | --- |
-| `document` | `DocumentSource` | DOCX bytes, `'blank'`, or an existing `DocumentHandle`. |
+| `document` | `DocumentSource` | Pass DOCX bytes or `'blank'`. |
 | `mode` | `'edit' \| 'view' \| 'suggesting'` | Editing mode. Updates without a remount. |
 | `author` | `string` | Author for later comments, replies, and tracked changes. Updates without a remount; existing revisions keep their authors. |
 | `locale` | `string` | BCP 47 locale for regional date input and generated labels. No default value: dates format as `en-US` when it is unset. Updates without a remount. |
@@ -125,7 +125,7 @@ editorRef.current?.focus();
 | Method | Returns | Description |
 | --- | --- | --- |
 | `save()` | `Promise<ArrayBuffer \| null>` | Serializes the document to `.docx`. Returns `null` when no document is loaded. |
-| `load(document)` | `void` | Loads DOCX bytes, `'blank'`, or a `DocumentHandle`. |
+| `load(document)` | `void` | Loads DOCX bytes or `'blank'`. |
 | `getDocumentHandle()` | `DocumentHandle \| null` | Returns the current document's `revision` and its `loadId`, which changes on every load. |
 | `getEditor()` | `Editor \| null` | Returns the full editor facade. |
 | `exec(command, options?)` | `ExecResult` | Runs a typed command. Options name a scope and a `historyGroup`. |
