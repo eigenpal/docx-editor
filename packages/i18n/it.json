@@ -569,7 +569,7 @@
       "tabMixed": "I paragrafi selezionati hanno tabulazioni diverse.",
       "mixed": "Misto",
       "notShown": "Non mostrato qui",
-      "menuRow": null
+      "menuRow": "Paragrafo…"
     },
     "bookmark": {
       "title": "Segnalibro",
@@ -1093,9 +1093,9 @@
     "sectionBreakEvenPage": "Interruzione di sezione (pagina pari)",
     "sectionBreakOddPage": "Interruzione di sezione (pagina dispari)",
     "sectionBreakNextColumn": "Interruzione di sezione (nuova colonna)",
-    "keepLinesTogether": null,
-    "keepWithNext": null,
-    "pageBreakBefore": null
+    "keepLinesTogether": "Mantieni righe insieme",
+    "keepWithNext": "Mantieni con il successivo",
+    "pageBreakBefore": "Interruzione di pagina prima"
   },
   "image": {
     "unsupportedFormat": "Formato immagine non supportato ({format})",

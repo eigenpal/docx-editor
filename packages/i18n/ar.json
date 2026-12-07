@@ -569,7 +569,7 @@
       "tabMixed": "تحتوي الفقرات المحددة على علامات جدولة مختلفة.",
       "mixed": "مختلط",
       "notShown": "غير معروض هنا",
-      "menuRow": null
+      "menuRow": "فقرة…"
     },
     "bookmark": {
       "title": "إشارة مرجعية",
@@ -1093,9 +1093,9 @@
     "sectionBreakEvenPage": "فاصل مقطع (صفحة زوجية)",
     "sectionBreakOddPage": "فاصل مقطع (صفحة فردية)",
     "sectionBreakNextColumn": "فاصل مقطع (عمود جديد)",
-    "keepLinesTogether": null,
-    "keepWithNext": null,
-    "pageBreakBefore": null
+    "keepLinesTogether": "إبقاء الأسطر معًا",
+    "keepWithNext": "ربط بالتالي",
+    "pageBreakBefore": "فاصل صفحة قبل"
   },
   "image": {
     "unsupportedFormat": "تنسيق صورة غير مدعوم ({format})",

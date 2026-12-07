@@ -408,7 +408,7 @@
       "direction": "Direção",
       "directionLtr": "Da esquerda para a direita",
       "directionRtl": "Da direita para a esquerda",
-      "menuRow": null
+      "menuRow": "Parágrafo…"
     },
     "bookmark": {
       "title": "Indicador",
@@ -1354,9 +1354,9 @@
     "sectionBreakNextColumn": "Quebra de seção (nova coluna)",
     "sectionBreakNextPage": "Quebra de seção (próxima página)",
     "sectionBreakOddPage": "Quebra de seção (página ímpar)",
-    "keepLinesTogether": null,
-    "keepWithNext": null,
-    "pageBreakBefore": null
+    "keepLinesTogether": "Manter linhas juntas",
+    "keepWithNext": "Manter com o próximo",
+    "pageBreakBefore": "Quebrar página antes"
   },
   "compareDocuments": {
     "author": "Autor das alterações",

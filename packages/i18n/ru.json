@@ -415,7 +415,7 @@
       "unitInches": "дюйм",
       "unitPoints": "pt",
       "widowControl": "Запретить висячие строки",
-      "menuRow": null
+      "menuRow": "Абзац…"
     },
     "bookmark": {
       "title": "Закладка",
@@ -1354,9 +1354,9 @@
     "sectionBreakNextColumn": "Разрыв раздела (с новой колонки)",
     "sectionBreakNextPage": "Разрыв раздела (со следующей страницы)",
     "sectionBreakOddPage": "Разрыв раздела (с нечётной страницы)",
-    "keepLinesTogether": null,
-    "keepWithNext": null,
-    "pageBreakBefore": null
+    "keepLinesTogether": "Не разрывать абзац",
+    "keepWithNext": "Не отрывать от следующего",
+    "pageBreakBefore": "С новой страницы"
   },
   "compareDocuments": {
     "author": "Автор изменений",
