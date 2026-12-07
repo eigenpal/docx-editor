@@ -11,11 +11,12 @@
 import { describe, expect, test } from 'bun:test';
 import postcss from 'postcss';
 import cssnano from 'cssnano';
+import defaultPreset from 'cssnano/presets/default';
 import { coreCssProblems, normalizeSelector } from '../core-css-assertions.mjs';
 
 /** The exact minifier configuration scripts/build-core-styles.mjs ships with. */
 const minify = (css: string): Promise<string> =>
-  postcss([cssnano({ preset: ['default'] })])
+  postcss([cssnano({ preset: defaultPreset })])
     .process(css, { from: undefined })
     .then((result) => result.css);
 
