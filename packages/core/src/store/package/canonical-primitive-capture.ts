@@ -226,6 +226,8 @@ export function runObservedStoreTransaction<T>(
 ): T {
   const observed = storeObserverCount(store) > 0;
   pushFrame(observed, historyGroup);
+  transactionDepth += 1;
+  let failed = false;
   try {
     const result = run();
     const frame = popFrame();
@@ -240,9 +242,72 @@ export function runObservedStoreTransaction<T>(
     }
     return result;
   } catch (error) {
+    failed = true;
     popFrame();
     throw error;
+  } finally {
+    transactionDepth -= 1;
+    if (transactionDepth === 0) runAfterTransactions(failed);
   }
+}
+
+/** Store transactions in progress, with the journals that they publish. */
+let transactionDepth = 0;
+/** Callbacks that read a finished transaction. */
+const reads: (() => void)[] = [];
+/** Callbacks that hand a read result to code that can open another transaction. */
+const deliveries: (() => void)[] = [];
+let delivering = false;
+
+/**
+ * Run `read` after the outermost store transaction, with the journal that it publishes, ends,
+ * and then `deliver`. Outside a transaction, run both now. A store subscriber reads its commit
+ * here: while the journal publishes, a collaboration session gives the new nodes their shared
+ * ids in a nested transaction, so a read inside the subscriber saw the temporary ids.
+ *
+ * A `read` runs when its transaction ends, before any delivery that follows it. Deliveries run
+ * in order, one at a time: a delivery that edits the document (a host listener) never moves
+ * the document that a later `read` describes.
+ */
+export function afterStoreTransactions(read: () => void, deliver?: () => void): void {
+  if (transactionDepth > 0) {
+    reads.push(read);
+    if (deliver) deliveries.push(deliver);
+    return;
+  }
+  read();
+  if (!deliver) return;
+  if (delivering) deliveries.push(deliver);
+  else deliver();
+}
+
+/** Run the queued callbacks. Every callback runs; the first error is thrown after them. */
+function runAfterTransactions(failed: boolean): void {
+  let first: { readonly value: unknown } | undefined;
+  const run = (callback: () => void) => {
+    try {
+      callback();
+    } catch (value) {
+      first ??= { value };
+    }
+  };
+  while (reads.length > 0) run(reads.shift()!);
+  // A transaction that a delivery opened queues its delivery behind the running ones.
+  if (!delivering) {
+    delivering = true;
+    try {
+      while (deliveries.length > 0) run(deliveries.shift()!);
+    } finally {
+      delivering = false;
+    }
+  }
+  if (!first) return;
+  const { value } = first;
+  if (!failed) throw value;
+  // The transaction's own error propagates; this one reports as uncaught.
+  queueMicrotask(() => {
+    throw value;
+  });
 }
 
 /** Whether a package transact result published a change. */

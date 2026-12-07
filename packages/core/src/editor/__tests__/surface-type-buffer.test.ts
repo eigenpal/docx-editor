@@ -172,7 +172,10 @@ test('a land that throws after its commit does not keep the text for a second la
   });
   typeDuring = () => buffer.enqueue('c');
   buffer.enqueue('ab');
-  expect(() => buffer.flush()).toThrow('listener failed');
+  // The flush holds the error for the edit that it runs ahead of, which takes it once.
+  buffer.flush();
+  expect((buffer.takeHostError()?.value as Error).message).toBe('listener failed');
+  expect(buffer.takeHostError()).toBeUndefined();
   // The typing run continues, and only the text typed during the failed land waits.
   expect(state.landed).toBe(1);
   expect(buffer.pending()).toBe(true);

@@ -34,6 +34,8 @@ export interface EditorEvents {
   /**
    * A document mutation committed, with the ids it touched. The handler runs after the edit
    * completes. An error that it throws reaches the caller of the edit, and the edit stays.
+   * When a command first lands buffered keys, the command still runs, and then its caller
+   * receives the error. An error from keys that land without a caller reports as uncaught.
    */
   change: (change: DocumentChange) => void;
   /**

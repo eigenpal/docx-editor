@@ -68,6 +68,36 @@ export function errorOf(run: () => void): ThrownError | undefined {
   }
 }
 
+/**
+ * Throw `first`, or else `second`. When both hold an error, `first` reaches the caller and
+ * `second` reports as uncaught in a microtask.
+ */
+export function throwFirst(first: ThrownError | undefined, second: ThrownError | undefined): void {
+  if (first) {
+    if (second) {
+      const { value } = second;
+      queueMicrotask(() => {
+        throw value;
+      });
+    }
+    throw first.value;
+  }
+  if (second) throw second.value;
+}
+
+/**
+ * Run `run`, then throw the error that `held` returns, or else the one `run` threw. A held
+ * error came first: buffered keys landed it ahead of this call's own edit.
+ */
+export function finishThenThrowHeld<T>(run: () => T, held: () => ThrownError | undefined): T {
+  let result: T | undefined;
+  const error = errorOf(() => {
+    result = run();
+  });
+  throwFirst(held(), error);
+  return result as T;
+}
+
 interface ActiveCommit {
   depth: number;
   settled?: Promise<void>;

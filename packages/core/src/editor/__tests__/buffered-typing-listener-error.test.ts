@@ -170,3 +170,132 @@ test('a commit that fails before it lands keeps the buffered keys for the next f
     surface.destroy();
   }
 });
+
+// A command flushes buffered keys before it edits. The keys' listener error waits for the
+// command, which still runs. Enter splits the paragraph: §17.3.1.22 `p` (`CT_P`).
+const COMMANDS = {
+  splitParagraph: { command: { type: 'splitParagraph' }, texts: ['headab', 'tail', 'other'] },
+  insertText: { command: { type: 'insertText', text: 'Z' }, texts: ['headabZtail', 'other'] },
+} as const;
+
+for (const [name, { command, texts }] of Object.entries(COMMANDS)) {
+  test(`a change listener that throws on buffered keys keeps a later ${name}`, () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    const editor = createDocxEditor({
+      document: docx(paragraph('headtail') + paragraph('other')),
+      container,
+    }) as DocxEditorInstance;
+    try {
+      const surface = editor.surface!;
+      const [match] = editor.findMatches('headtail');
+      const caret = { paragraphId: match!.blockId, offset: 4 };
+      expect(editor.exec({ type: 'setSelection', range: { anchor: caret, head: caret } }).ok).toBe(
+        true
+      );
+      surface.enqueueType('ab');
+      let armed = true;
+      const heard: number[] = [];
+      editor.on('change', (change) => {
+        heard.push(change.revision);
+        if (!armed) return;
+        armed = false;
+        throw HOST_ERROR;
+      });
+      // Each commit lists only its own paragraphs, and every listed id reads back at once.
+      const unread: string[] = [];
+      const events: number[] = [];
+      editor.on('paragraphsChange', (event) => {
+        events.push(event.revision);
+        for (const id of [...event.added, ...event.changed]) {
+          if (!editor.getParagraphText(id)) unread.push(id);
+        }
+      });
+      expect(thrownBy(() => editor.exec(command))).toBe(HOST_ERROR);
+      expect(editor.getParagraphs().map((p) => p.text)).toEqual([...texts]);
+      expect(heard).toHaveLength(2);
+      expect(events).toEqual(heard);
+      expect(unread).toEqual([]);
+      // Typing continues after the command.
+      surface.enqueueType('c');
+      surface.flushPendingInput();
+      expect(
+        editor
+          .getParagraphs()
+          .map((p) => p.text)
+          .join('|')
+      ).toContain('c');
+      while (surface.session.bodyText() !== 'headtail\nother') {
+        expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+      }
+      expect(editor.getParagraphs().map((p) => p.text)).toEqual(['headtail', 'other']);
+    } finally {
+      editor.destroy();
+      container.remove();
+    }
+  });
+}
+
+test('a surface onEdit that throws on buffered keys keeps a later Enter', () => {
+  let armed = false;
+  const result = mountPaginatedSurface(
+    document.createElement('div'),
+    docx(paragraph('headtail') + paragraph('other')),
+    {
+      scale: 1,
+      onEdit: () => {
+        if (!armed) return;
+        armed = false;
+        throw HOST_ERROR;
+      },
+    }
+  );
+  if (!result.ok) throw new Error(result.reason);
+  const surface = result.surface;
+  try {
+    putCaret(surface, 4);
+    surface.enqueueType('ab');
+    armed = true;
+    expect(thrownBy(() => surface.splitParagraph())).toBe(HOST_ERROR);
+    expect(surface.session.bodyText()).toBe('headab\ntail\nother');
+    expect(surface.state().selection.head.offset).toBe(0);
+    surface.enqueueType('c');
+    surface.flushPendingInput();
+    expect(surface.session.bodyText()).toBe('headab\nctail\nother');
+  } finally {
+    surface.destroy();
+  }
+});
+
+for (const direction of ['undo', 'redo'] as const) {
+  test(`a surface onEdit that throws on ${direction} keeps the caret, and typing continues`, async () => {
+    let armed = false;
+    const result = mountPaginatedSurface(document.createElement('div'), docx(paragraph('Shared')), {
+      scale: 1,
+      onEdit: () => {
+        if (!armed) return;
+        armed = false;
+        throw HOST_ERROR;
+      },
+    });
+    if (!result.ok) throw new Error(result.reason);
+    const surface = result.surface;
+    try {
+      putCaret(surface, 6);
+      surface.enqueueType('abcd');
+      surface.flushPendingInput();
+      if (direction === 'redo') surface.undo();
+      armed = true;
+      expect(thrownBy(() => surface[direction]())).toBe(HOST_ERROR);
+      const text = direction === 'undo' ? 'Shared' : 'Sharedabcd';
+      expect(surface.session.bodyText()).toBe(text);
+      expect(surface.state().selection.head.offset).toBe(text.length);
+      surface.enqueueType('Z');
+      surface.flushPendingInput();
+      expect(surface.session.bodyText()).toBe(`${text}Z`);
+      expect(reopenedText(new Uint8Array(await surface.save()))).toBe(`${text}Z`);
+    } finally {
+      surface.destroy();
+    }
+  });
+}

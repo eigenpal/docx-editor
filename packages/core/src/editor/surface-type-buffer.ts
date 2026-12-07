@@ -55,6 +55,13 @@ export interface TypeBuffer {
   flushing(): boolean;
   /** Whether typed text waits to land. */
   pending(): boolean;
+  /**
+   * Takes the error that code after a landed commit threw, such as a host listener. A flush
+   * holds that error instead of throwing it: the flush often runs first inside another edit
+   * (Enter, a command), and that edit must still run. The edit's caller then throws it. An
+   * error that nobody takes reports as uncaught in a microtask.
+   */
+  takeHostError(): { readonly value: unknown } | undefined;
 }
 
 export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
@@ -63,6 +70,25 @@ export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
   let flushing = false;
   /** The layout pass that carries the selection across a peer's commit is running. */
   let carrying = false;
+  /** The first error that a landed commit's host code threw, until a caller takes it. */
+  let hostError: { readonly value: unknown } | undefined;
+
+  function holdHostError(value: unknown): void {
+    if (hostError) {
+      // Only the first error reaches a caller; a later one still reports.
+      queueMicrotask(() => {
+        throw value;
+      });
+      return;
+    }
+    const held = { value };
+    hostError = held;
+    queueMicrotask(() => {
+      if (hostError !== held) return;
+      hostError = undefined;
+      throw value;
+    });
+  }
 
   /** Land the buffer in its own task, once the input events already queued have appended. */
   function arm(): void {
@@ -115,10 +141,13 @@ export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
       } catch (error) {
         // A land that fails before its commit must not eat the keystrokes: put them back
         // (ahead of anything enqueued meanwhile, preserving order) for the next flush point.
+        if (deps.revision() === before) {
+          buffer = text + buffer;
+          throw error;
+        }
         // A land that fails after its commit already holds them: putting them back typed
-        // them twice (#2683).
-        if (deps.revision() === before) buffer = text + buffer;
-        throw error;
+        // them twice (#2683). The edit that this flush runs ahead of still runs.
+        holdHostError(error);
       } finally {
         flushing = false;
         // The typing run continues after a host listener that threw after the commit.
@@ -135,5 +164,10 @@ export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
     flush,
     flushing: () => flushing,
     pending: () => buffer.length > 0,
+    takeHostError() {
+      const held = hostError;
+      hostError = undefined;
+      return held;
+    },
   };
 }

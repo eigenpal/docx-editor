@@ -121,6 +121,8 @@ import {
   contentControlValueOps,
   contentControlWidgetItems,
   contentControlWidgetDate,
+  contentControlWidgetChecked,
+  contentControlTabIndex,
   contentControlWidgetValue,
 } from './content-control-widget-session.ts';
 import { createContentControlPictureWidget } from './content-control-picture-widget.ts';
@@ -142,6 +144,7 @@ import { applyTextFormOperation, applyTextFormSave } from './surface-text-form-a
 import {
   beginSurfaceCommit,
   errorOf,
+  finishThenThrowHeld,
   withSplitSelection,
   type SurfaceCommitOptions,
 } from './surface-commit-state.ts';
@@ -757,12 +760,17 @@ export function mountPaginatedSurface(
     }
     // Batched typing becomes its own undo step BEFORE the rewind, so undo
     // first removes what was just typed rather than skipping past it.
-    hostNotifications(() => {
-      typeBuffer.flush();
-      typingHistory.end();
-      collaborationSession?.flushPendingJournals();
-      caretFormatHistory.step(direction, restoreCaretFormat, () => moveDocumentHistory(direction));
-    });
+    const step = () => moveDocumentHistory(direction);
+    finishThenThrowHeld(
+      () =>
+        hostNotifications(() => {
+          typeBuffer.flush();
+          typingHistory.end();
+          collaborationSession?.flushPendingJournals();
+          caretFormatHistory.step(direction, restoreCaretFormat, step);
+        }),
+      typeBuffer.takeHostError
+    );
   }
 
   function moveDocumentHistory(direction: 'undo' | 'redo'): void {
@@ -776,11 +784,13 @@ export function mountPaginatedSurface(
       return session.packageRevision() !== revision;
     });
     if (!result.changed) return;
-    reportEdit();
+    // A host `onEdit` that throws must not skip the caret restore, or later typing is lost.
+    const editError = errorOf(reportEdit);
     // The restore below writes the selection without moving the view; `revealHistoryStep`
     // then decides whether the view moves.
     caretView.without(() => restoreHistorySelection(result, mark, member, direction));
     revealHistoryStep(result.standsForEdit);
+    if (editError) throw editError.value;
   }
   function restoreHistorySelection(
     result: ReturnType<DocumentSelectionHistory['step']>,
@@ -2365,26 +2375,7 @@ export function mountPaginatedSurface(
     return node;
   }
 
-  function tabIndexOfControl(controlId: string): number | null {
-    const control = findControl(controlId);
-    if (!control) return null;
-    for (const child of control.children) {
-      if (child.kind === 'textValue') continue;
-      if (
-        (child as { kind?: string }).kind === 'contentControlProperties' ||
-        child.localName === 'sdtPr'
-      ) {
-        for (const prop of child.children) {
-          if (prop.kind === 'textValue' || prop.localName !== 'tabIndex') continue;
-          const raw = prop.attributes.find((a) => a.localName === 'val')?.value;
-          if (raw === undefined) return null;
-          const n = Number(raw);
-          return Number.isFinite(n) ? n : null;
-        }
-      }
-    }
-    return null;
-  }
+  const tabIndexOfControl = (id: string) => contentControlTabIndex(findControl(id));
 
   /**
    * The controls Tab cycles, in the OPEN story.
@@ -2474,28 +2465,7 @@ export function mountPaginatedSurface(
   const listItemsOfControl = (id: string) =>
     contentControlWidgetItems(findControl(id), () => session.currentPackage());
 
-  function checkboxChecked(controlId: string): boolean {
-    const control = findControl(controlId);
-    if (!control) return false;
-    for (const child of control.children) {
-      if (child.kind === 'textValue') continue;
-      if (
-        (child as { kind?: string }).kind !== 'contentControlProperties' &&
-        child.localName !== 'sdtPr'
-      ) {
-        continue;
-      }
-      for (const prop of child.children) {
-        if (prop.kind !== 'contentControlCheckbox') continue;
-        for (const state of prop.children) {
-          if (state.kind !== 'contentControlChecked') continue;
-          const val = state.attributes.find((a) => a.localName === 'val')?.value;
-          return !(val === '0' || val === 'false' || val === 'off');
-        }
-      }
-    }
-    return false;
-  }
+  const checkboxChecked = (id: string) => contentControlWidgetChecked(findControl(id));
 
   const dateValueOfControl = (id: string) => contentControlWidgetDate(findControl(id));
 
@@ -3300,7 +3270,11 @@ export function mountPaginatedSurface(
     if (noteOps?.removedNoteBlocksEdit()) return refuse(REMOVED_NOTE);
     const finish = beginSurfaceCommit(container);
     try {
-      return hostNotifications(() => commitNow(...args));
+      // Buffered keys that landed ahead of this edit hold their host error until it is done.
+      return finishThenThrowHeld(
+        () => hostNotifications(() => commitNow(...args)),
+        () => (typeBuffer.flushing() ? undefined : typeBuffer.takeHostError())
+      );
     } finally {
       finish();
     }
@@ -4455,7 +4429,9 @@ export function mountPaginatedSurface(
     },
 
     enqueueType: (text) => typeBuffer.enqueue(text),
-    flushPendingInput: flushPendingInputAndLayout,
+    // This call landed the keys, so their host error is its own.
+    flushPendingInput: () =>
+      finishThenThrowHeld(flushPendingInputAndLayout, typeBuffer.takeHostError),
 
     type(text) {
       // Insert at the selection's START, not at its head. Deleting a selection removes the
@@ -5689,7 +5665,7 @@ export function mountPaginatedSurface(
       // commit tail, and a deferral swallowed by `scheduler.cancel()` below
       // would silence the last keystrokes for an onChange-driven host.
       try {
-        flushToPaint();
+        finishThenThrowHeld(flushToPaint, typeBuffer.takeHostError);
       } finally {
         pagesLayer.removeEventListener('pointerdown', onDrawingPointerGesture, { capture: true });
         pagesLayer.removeEventListener('keydown', onDrawingKeyGesture, { capture: true });

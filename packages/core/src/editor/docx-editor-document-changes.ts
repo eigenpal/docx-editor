@@ -4,6 +4,7 @@ import type { DocumentChange, ParagraphsChangeEvent } from '@docx-editor.dev/cor
 import type { PaginatedSurface } from './paginated-surface.ts';
 import { createParagraphChangeTracker } from './paragraph-changes.ts';
 import { refreshEditActive } from './refresh-edit-source.ts';
+import { afterStoreTransactions } from '../store/package/canonical-primitive-capture.ts';
 
 export interface DocumentChangeHooks {
   /** A commit can move a page-fit zoom's numerator. */
@@ -54,23 +55,31 @@ export function subscribeDocumentChanges(
       // An undoable document update is the processor's result, not a user edit.
       ...(refreshEditActive(surface.session) ? { source: 'refresh' as const } : {}),
     };
-    // Capture this commit now: the commit's host listeners run after it completes, and
-    // another commit in the same scope (buffered keys, then a command) moves the document
-    // first. Captured later, this commit's event also described the next one (#2683).
-    const event = paragraphs.note(change, documentChange.revision, hooks.wantsParagraphs());
-    hooks.defer(() => {
-      // A commit can move a fit's numerator: `setPageSetup` directly, and undo by both of its
-      // routes (the keymap's `surface.undo()` and `exec`), neither of which passes a command
-      // hook. Guarded on the authored page width. Reading that width enumerates the sections,
-      // and a text-local change edits only run content, never a `w:sectPr`, so a keystroke
-      // skips it. Refitting can notify selection listeners, so defer those callbacks too.
-      if (change.impact !== 'text-local') hooks.refitIfPageResized();
-      // Bump BEFORE dispatch, so a handler reading `snapshot()` sees the new state.
-      hooks.bump();
-      hooks.emit(documentChange);
-      // Queue both notifications together so listener edits follow this commit's event.
-      if (event) hooks.emitParagraphs(event, () => active);
-    });
+    // Read the paragraphs once the commit's store transaction ends: a collaboration session
+    // gives a split's or paste's new paragraphs their shared ids inside it. Read before any
+    // later commit, such as a command after buffered keys, so this event never describes
+    // that commit too (#2683). Host listeners run after every read of the transaction.
+    let event: ParagraphsChangeEvent | null = null;
+    afterStoreTransactions(
+      () => {
+        event = paragraphs.note(change, documentChange.revision, hooks.wantsParagraphs());
+      },
+      () =>
+        hooks.defer(() => {
+          // A commit can move a fit's numerator: `setPageSetup` directly, and undo by both of
+          // its routes (the keymap's `surface.undo()` and `exec`), neither of which passes a
+          // command hook. Guarded on the authored page width. Reading that width enumerates
+          // the sections, and a text-local change edits only run content, never a `w:sectPr`,
+          // so a keystroke skips it. Refitting can notify selection listeners, so defer those
+          // callbacks too.
+          if (change.impact !== 'text-local') hooks.refitIfPageResized();
+          // Bump BEFORE dispatch, so a handler reading `snapshot()` sees the new state.
+          hooks.bump();
+          hooks.emit(documentChange);
+          // Queue both notifications together so listener edits follow this commit's event.
+          if (event) hooks.emitParagraphs(event, () => active);
+        })
+    );
   });
   return () => {
     active = false;

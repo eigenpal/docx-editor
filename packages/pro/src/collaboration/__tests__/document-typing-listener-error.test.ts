@@ -158,3 +158,73 @@ for (const [lane, land] of Object.entries(LANDS)) {
     expect(reopened.findMatches('abab')).toHaveLength(0);
   });
 }
+
+// A split or paste with buffered keys ahead of it, while a `change` listener throws. Each
+// `paragraphsChange` lists the shared ids that the collaboration session gives the new
+// paragraphs, and every listed id reads back in the listener (§17.3.1.22 `p`, `CT_P`).
+const STRUCTURAL = {
+  splitParagraph: { command: { type: 'splitParagraph' }, after: ['Shab', 'ared'] },
+  paste: {
+    command: { type: 'paste', text: 'One\nTwo', html: '<p>One</p><p>Two</p>' },
+    after: ['ShabOne', 'Twoared'],
+  },
+} as const;
+
+for (const [name, { command, after }] of Object.entries(STRUCTURAL)) {
+  test(`a throwing change listener keeps buffered keys and a ${name} whole on both peers`, async () => {
+    const { alice, bob, deliver } = await pair();
+    caretAt(alice, 2);
+    const unread: string[] = [];
+    const sources = new Set<string>();
+    const follow = (editor: Editor) =>
+      editor.on('paragraphsChange', (event) => {
+        sources.add(`${editor === alice ? 'alice' : 'bob'}:${event.source}`);
+        for (const id of [...event.added, ...event.changed]) {
+          if (!editor.getParagraphText(id)) unread.push(id);
+        }
+      });
+    follow(alice);
+    follow(bob);
+    alice.surface!.enqueueType('ab');
+    const heard = throwOnNextChange(alice);
+    expect(thrownBy(() => alice.exec(command))).toBe(HOST_ERROR);
+    expect(heard()).toBe(1);
+    deliver();
+    await settle();
+    deliver();
+    const texts = (editor: Editor) => editor.getParagraphs().map((p) => p.text);
+    expect(texts(alice)).toEqual([...after]);
+    expect(texts(bob)).toEqual([...after]);
+    expect(unread).toEqual([]);
+    expect(sources).toEqual(new Set(['alice:local', 'bob:remote']));
+    // The caret follows the edit, and later keys land there on both peers.
+    alice.surface!.enqueueType('c');
+    alice.surface!.flushPendingInput();
+    deliver();
+    expect(texts(bob)).toEqual(texts(alice));
+    expect(texts(alice).join('')).toContain(name === 'paste' ? 'Twocared' : 'cared');
+    expect(await savedFingerprint(alice)).toBe(await savedFingerprint(bob));
+
+    // Undo removes the edit on both peers, and redo brings it back.
+    for (let step = 0; step < 6 && texts(alice).join('|') !== 'Shared'; step += 1) {
+      expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+    }
+    deliver();
+    expect(texts(alice)).toEqual(['Shared']);
+    expect(texts(bob)).toEqual(['Shared']);
+    for (let step = 0; step < 6 && texts(bob).length === 1; step += 1) {
+      expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+      deliver();
+    }
+    expect(texts(bob)).toEqual(texts(alice));
+    expect(unread).toEqual([]);
+
+    const reopened = createDocxEditor({
+      container: document.createElement('div'),
+      document: new Uint8Array(await bob.save()),
+    });
+    editors.push(reopened);
+    for (let attempt = 0; attempt < 50 && !reopened.surface; attempt += 1) await settle();
+    expect(reopened.getParagraphs().map((p) => p.text)).toEqual(texts(alice));
+  });
+}

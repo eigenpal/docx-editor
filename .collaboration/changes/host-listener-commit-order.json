@@ -3,10 +3,12 @@
   "fields": [],
   "before": "A host listener error could duplicate typed text or prevent peers from receiving an edit.",
   "after": "Peers receive the committed edit once, including when a host listener throws.",
-  "reason": "The editor completes the local commit and records the existing collaboration operations before it calls host listeners.",
+  "reason": "The editor completes the local commit, records the existing collaboration operations, and reads the paragraph ids that the session assigns before it calls host listeners.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-typing-listener-error.test.ts",
-    "packages/core/src/editor/__tests__/buffered-typing-listener-error.test.ts"
+    "packages/pro/src/collaboration/__tests__/document-paragraph-changes-editors.test.ts",
+    "packages/core/src/editor/__tests__/buffered-typing-listener-error.test.ts",
+    "packages/core/src/store/package/__tests__/after-store-transactions.test.ts"
   ],
   "changeset": "host-listener-error-typing",
   "migration": null
