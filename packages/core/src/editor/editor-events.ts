@@ -115,6 +115,21 @@ export function createEditorEvents(
       }
     }
   };
+  // A remote change has no local caller. Catch its listener error when the notification
+  // actually runs, even if a read or a nested edit deferred it. A provider must still see
+  // a successful apply. Store and provider failures stay on their normal error path.
+  const dispatchChange = (remote: boolean, notify: () => void): void => {
+    if (!remote) return dispatch(notify);
+    dispatch(() => {
+      try {
+        notify();
+      } catch (error) {
+        queueMicrotask(() => {
+          throw error;
+        });
+      }
+    });
+  };
   /**
    * Run every queued notification, in order: first the held ones of a read, then the rest.
    * Returns the first error of the rest. A listener error of a held notification belongs to
@@ -267,14 +282,14 @@ export function createEditorEvents(
         }
       });
     },
-    emitDocumentChange(change: DocumentChange) {
-      dispatch(() => {
+    emitDocumentChange(change: DocumentChange, remote = false) {
+      dispatchChange(remote, () => {
         tick();
         for (const handler of [...handlers.change]) handler(change);
       });
     },
     emitParagraphsChange(event: ParagraphsChangeEvent, isCurrent?: () => boolean) {
-      dispatch(() => {
+      dispatchChange(event.source === 'remote', () => {
         for (const handler of [...handlers.paragraphsChange]) {
           if (isCurrent && !isCurrent()) return;
           handler(event);

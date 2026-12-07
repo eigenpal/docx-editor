@@ -35,8 +35,8 @@ export interface EditorEvents {
    * A document mutation committed, with the ids it touched. A local handler runs after the edit
    * completes. If it throws, the edit stays committed. A command that flushes buffered typing
    * and then commits receives a typing listener's error after both edits finish. A command
-   * that makes no edit can leave the error to report as uncaught. An error from another
-   * participant's listener reports as uncaught without interrupting the sender.
+   * that makes no edit can leave the error to report as uncaught. If a listener throws while
+   * handling a peer's update, the receiver reports that error as uncaught and stays editable.
    */
   change: (change: DocumentChange) => void;
   /**

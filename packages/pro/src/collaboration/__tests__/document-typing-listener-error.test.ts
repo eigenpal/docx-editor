@@ -297,3 +297,36 @@ test("a visible editor's listener error does not stop a headless agent's next sy
     agent.dispose();
   }
 });
+
+for (const event of ['change', 'paragraphsChange'] as const) {
+  test(`a delayed peer update with a throwing ${event} handler leaves the receiver editable`, async () => {
+    const { alice, bob, deliver, pause, resume } = await pair();
+    const id = caretAt(alice, 6);
+    pause();
+    const off = bob.on(event, () => {
+      off();
+      throw HOST_ERROR;
+    });
+    expect(alice.exec({ type: 'insertText', text: 'A' }).ok).toBe(true);
+    deliver();
+    expect(textOf(bob, id)).toBe('Shared');
+    await expectRemoteError(async () => {
+      resume();
+      await settle();
+      expect(bob.surface!.collaborationSession()!.status()).toBe('ready');
+      expect(textOf(bob, id)).toBe('SharedA');
+      caretAt(bob, 7);
+      expect(bob.exec({ type: 'insertText', text: 'B' }).ok).toBe(true);
+      deliver();
+      expect(textOf(bob, id)).toBe('SharedAB');
+      expect(textOf(alice, id)).toBe('SharedAB');
+      expect(bob.exec({ type: 'undo' }).ok).toBe(true);
+      deliver();
+      expect(textOf(alice, id)).toBe('SharedA');
+      expect(bob.exec({ type: 'redo' }).ok).toBe(true);
+      deliver();
+      expect(textOf(alice, id)).toBe('SharedAB');
+      expect(await savedFingerprint(alice)).toBe(await savedFingerprint(bob));
+    });
+  });
+}

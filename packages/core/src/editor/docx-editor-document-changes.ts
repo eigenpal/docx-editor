@@ -2,7 +2,7 @@
 
 import type { DocumentChange, ParagraphsChangeEvent } from '@docx-editor.dev/core/contracts/editor';
 import type { PaginatedSurface } from './paginated-surface.ts';
-import { createParagraphChangeTracker } from './paragraph-changes.ts';
+import { createParagraphChangeTracker, isPeerChange } from './paragraph-changes.ts';
 import { refreshEditActive } from './refresh-edit-source.ts';
 import { afterStoreTransactions } from '../store/package/canonical-primitive-capture.ts';
 
@@ -11,7 +11,7 @@ export interface DocumentChangeHooks {
   refitIfPageResized(): void;
   /** Move the snapshot version. */
   bump(): void;
-  emit(change: DocumentChange): void;
+  emit(change: DocumentChange, remote: boolean): void;
   /** Whether anything listens to `paragraphsChange`, so a commit nobody reads costs nothing. */
   wantsParagraphs(): boolean;
   emitParagraphs(event: ParagraphsChangeEvent, isCurrent: () => boolean): void;
@@ -75,7 +75,7 @@ export function subscribeDocumentChanges(
           if (change.impact !== 'text-local') hooks.refitIfPageResized();
           // Bump BEFORE dispatch, so a handler reading `snapshot()` sees the new state.
           hooks.bump();
-          hooks.emit(documentChange);
+          hooks.emit(documentChange, isPeerChange(change, actor));
           // Queue both notifications together so listener edits follow this commit's event.
           if (event) hooks.emitParagraphs(event, () => active);
         })
