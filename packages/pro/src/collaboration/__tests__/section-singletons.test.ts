@@ -117,6 +117,29 @@ describe('merged w:pgMar sides', () => {
     );
   });
 
+  test('incomplete older copies supply each other’s missing sides', () => {
+    const foreign = { namespaceUri: 'urn:other', localName: 'footer', value: 'keep' };
+    const merged = mergedMarginAttributes(
+      [side('header', '500'), foreign],
+      [[side('header', '720'), side('footer', '400')]]
+    );
+    expect(merged).toContainEqual(foreign);
+    const sides = Object.fromEntries(
+      merged!
+        .filter((item) => item.namespaceUri === WML_NAMESPACE_URI)
+        .map((item) => [item.localName, item.value])
+    );
+    expect(sides).toEqual({
+      header: '500',
+      footer: '400',
+      gutter: '0',
+      top: '1440',
+      right: '1440',
+      bottom: '1440',
+      left: '1440',
+    });
+  });
+
   test('a side both copies changed keeps the shown copy value', () => {
     expect(mergedMarginAttributes(margins('720', '1440'), [margins('900', '1440')])).toBeNull();
   });

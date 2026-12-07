@@ -6,7 +6,9 @@
   "reason": "The rules change which children and attribute values a replica shows for the same shared state, so they are repair semantics. A replica with repairVersion 5 shows one copy of the body w:sectPr, or two w:pgMar in one w:sectPr, and a replica with these rules shows the merged section, so the two read different section properties. The pending format on this branch already increases repairVersion to 6 (format docx-collaboration:1.6.6.1), so this change joins that increment, and the two versions refuse to share a room before any update applies. A local edit of a merged section lists the other copies' children in the copy that shows, and a side write to a merged w:pgMar writes the copies too, with ordinary child and attribute writes, so no stored field or identity changes, and sharedSchemaVersion does not change.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/body-section-merge-peers.test.ts",
-    "packages/pro/src/collaboration/__tests__/section-singletons.test.ts"
+    "packages/pro/src/collaboration/__tests__/section-singletons.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-projected-journal.test.ts",
+    "packages/core/src/store/__tests__/hf-lifecycle.test.ts"
   ],
   "changeset": "concurrent-body-section-merge",
   "migration": "upgrade-rooms-to-format-1661"

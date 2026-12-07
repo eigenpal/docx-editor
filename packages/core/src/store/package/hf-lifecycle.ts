@@ -15,9 +15,16 @@ import {
   insertChildren,
   replaceChildren,
 } from './ooxml-edit.ts';
-import { readOoxmlPart, type OoxmlElement, type OoxmlNode, type OoxmlPart } from './ooxml-tree.ts';
+import {
+  readOoxmlPart,
+  type OoxmlElement,
+  type OoxmlGenericElementNode,
+  type OoxmlNode,
+  type OoxmlPart,
+} from './ooxml-tree.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
 import { withPart } from './ooxml-package.ts';
+import { metricsOfSection } from '../store/tree-op-section-address.ts';
 import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import { partNumberCandidates } from './actor-scoped-ids.ts';
 import { withoutPart } from './package-edit.ts';
@@ -710,30 +717,27 @@ function patchSectionFurniture(
 
   if (options.headerDistanceTwips !== undefined || options.footerDistanceTwips !== undefined) {
     const existing = children.find(
-      (child): child is OoxmlElement => child.kind !== 'textValue' && child.localName === 'pgMar'
+      (child): child is OoxmlGenericElementNode =>
+        child.kind === 'generic' && child.namespaceUri === W && child.localName === 'pgMar'
     );
-    const attrs = new Map<string, string>();
-    if (existing) {
-      for (const attribute of existing.attributes) {
-        attrs.set(attribute.localName, attribute.value);
-      }
+    // ECMA-376 Part 1 §17.6.11, CT_PageMar: all seven attributes are required.
+    // Preserve values and extension attributes on the existing element.
+    const defaults = metricsOfSection(null);
+    const sides = ['top', 'right', 'bottom', 'left', 'header', 'footer', 'gutter'] as const;
+    const attributes = [...(existing?.attributes ?? [])];
+    const edits = { header: options.headerDistanceTwips, footer: options.footerDistanceTwips };
+    for (const side of sides) {
+      const index = attributes.findIndex(
+        (attr) => attr.namespaceUri === W && attr.localName === side
+      );
+      const distance = side === 'header' || side === 'footer' ? edits[side] : undefined;
+      if (index < 0)
+        attributes.push(wmlAttribute(side, String(distance ?? defaults[`${side}Twips`])));
+      else if (distance !== undefined) attributes[index] = wmlAttribute(side, String(distance));
     }
-    if (options.headerDistanceTwips !== undefined) {
-      attrs.set('header', String(options.headerDistanceTwips));
-    }
-    if (options.footerDistanceTwips !== undefined) {
-      attrs.set('footer', String(options.footerDistanceTwips));
-    }
-    // Ensure required margin attrs exist so a bare distance write is still valid pgMar.
-    for (const name of ['top', 'right', 'bottom', 'left'] as const) {
-      if (!attrs.has(name)) attrs.set(name, name === 'top' || name === 'bottom' ? '1440' : '1440');
-    }
-    const pgMar = sectionElement(
-      existing?.id ?? nextId(),
-      'pgMar',
-      [...attrs.entries()].map(([localName, value]) => wmlAttribute(localName, value)),
-      []
-    );
+    const pgMar = existing
+      ? { ...existing, attributes }
+      : sectionElement(nextId(), 'pgMar', attributes, []);
     if (existing) {
       children = children.map((child) => (child.id === existing.id ? pgMar : child));
     } else {

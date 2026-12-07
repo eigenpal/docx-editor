@@ -361,6 +361,41 @@ const MARGIN_BODIES = [
 // `CT_PageMar` (§17.6.11) requires every side, so a first margin edit writes all of them, and
 // two participants who change different sides each write a whole `w:pgMar`.
 describe.each(ORDERS)('concurrent first margin edits (%s)', (_, clientIds) => {
+  test.each(MARGIN_BODIES)('header and footer distances both survive, in %s', async (_, body) => {
+    const { alice, bob, pause, resume, converged, expectJoinerAgrees } = await pair(
+      clientIds,
+      body
+    );
+    pause();
+    later();
+    expect(
+      alice.exec({ type: 'setHeaderFooterOptions', sectionIndex: 0, headerDistanceTwips: 500 }).ok
+    ).toBe(true);
+    later();
+    expect(
+      bob.exec({ type: 'setHeaderFooterOptions', sectionIndex: 0, footerDistanceTwips: 400 }).ok
+    ).toBe(true);
+    resume();
+    converged();
+    await expectJoinerAgrees();
+    const own = await saved(alice);
+    expectOneFinalSection(own);
+    const margins = own.sections[0]!.match(/<w:pgMar\b[^>]*>/g);
+    expect(margins).toHaveLength(1);
+    for (const [side, value] of Object.entries({
+      header: 500,
+      footer: 400,
+      gutter: 0,
+      top: 1440,
+      right: 1440,
+      bottom: 1440,
+      left: 1440,
+    }))
+      expect(margins![0]).toContain(`w:${side}="${value}"`);
+    expect(await saved(bob)).toEqual(own);
+    expect(await saved(await reopened(alice))).toEqual(own);
+  });
+
   test.each(MARGIN_BODIES)('different sides both survive, in %s', async (_, body) => {
     const { alice, bob, converged, pause, resume, expectJoinerAgrees } = await pair(
       clientIds,

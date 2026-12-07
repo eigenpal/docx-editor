@@ -13,12 +13,13 @@ import type { JournalProjection } from './journal-projection.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { mergesAttributes } from './section-singletons.ts';
 import type { SharedEffect } from './shared-effect.ts';
-import { mergesCopies, type ChildShell } from './singleton-children.ts';
+import { MERGED_KINDS, mergesCopies, type ChildShell } from './singleton-children.ts';
 import { splitMarkMoves } from './split-mark-moves.ts';
 
 export interface ProjectedMergeContext {
   readonly registry: DocumentRegistry;
   readonly raw: JournalProjection;
+  readonly kindOf: (id: LogicalId) => string | null;
   readonly shellOf: (id: LogicalId) => ChildShell | null;
   /** The hidden copies of each shown child of `parentId`, by index, as the rule lays it out. */
   readonly companionsOf: (
@@ -45,10 +46,13 @@ export interface ProjectedMerges {
 }
 
 export function projectedMerges(context: ProjectedMergeContext): ProjectedMerges {
-  const { registry, raw, shellOf, companionsOf, emit } = context;
+  const { registry, raw, kindOf, shellOf, companionsOf, emit } = context;
   const copiesOf = (containerId: LogicalId): LogicalId[] => {
-    const shell = shellOf(containerId);
-    if (!shell || !mergesCopies(shell)) return [];
+    const kind = kindOf(containerId);
+    if (kind === 'generic') {
+      const shell = shellOf(containerId);
+      if (!shell || !mergesCopies(shell)) return [];
+    } else if (!kind || !MERGED_KINDS.has(kind)) return [];
     const parentId = registry.parentOf(containerId);
     const parent = parentId ? raw.node(parentId) : null;
     if (!parentId || !parent || parent.isText) return [];
@@ -101,6 +105,7 @@ export function projectedMerges(context: ProjectedMergeContext): ProjectedMerges
     });
   };
   const mirrorsOf = (id: LogicalId): LogicalId[] => {
+    if (kindOf(id) !== 'generic') return [];
     const shell = shellOf(id);
     if (!shell || !mergesAttributes(shell)) return [];
     // A copy can also sit in a hidden copy of the parent, as when two participants each added

@@ -751,6 +751,7 @@ export function projectJournalToShared(
     });
   };
   const merges = projectedMerges({
+    kindOf,
     registry,
     raw,
     shellOf,

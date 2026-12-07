@@ -23,6 +23,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * known starting state: nothing tells which properties each copy changed, so they stay as loaded.
  */
 import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
+import type { EncodedAttribute } from './schema.ts';
 
 /** The rule kind of a `w:sectPr` element, a generic element in the canonical tree. */
 export const SECTION_PROPERTIES = 'sectionProperties';
@@ -160,38 +161,40 @@ export function mergesAttributes(shell: Shell): boolean {
   return isWml(shell) && shell.localName === 'pgMar';
 }
 
-interface Attribute {
-  readonly namespaceUri: string;
-  readonly localName: string;
-  readonly value: string;
-}
-
 /**
- * The attributes a shown `w:pgMar` holds: its own, except that a side it holds at the implicit
- * value takes the first hidden copy's other value for that side. Null when nothing changes.
+ * A missing side has the same implicit value as an unwritten side. Older writers omitted
+ * some required sides. Keep the first explicit change in shared order, and complete all
+ * seven attributes of the merged w:pgMar (CT_PageMar, ECMA-376 Part 1 §17.6.11).
  */
-export function mergedMarginAttributes<Item extends Attribute>(
-  own: readonly Item[],
-  copies: readonly (readonly Item[])[]
-): Item[] | null {
-  let changed = false;
-  const merged = own.map((attribute) => {
-    const implicit =
-      attribute.namespaceUri === WML_NAMESPACE_URI
-        ? IMPLICIT_MARGINS.get(attribute.localName)
-        : undefined;
-    if (implicit === undefined || attribute.value !== implicit) return attribute;
+export function mergedMarginAttributes(
+  own: readonly EncodedAttribute[],
+  copies: readonly (readonly EncodedAttribute[])[]
+): EncodedAttribute[] | null {
+  let merged: EncodedAttribute[] | null = null;
+  for (const [localName, implicit] of IMPLICIT_MARGINS) {
+    const matches = (entry: EncodedAttribute) =>
+      entry.namespaceUri === WML_NAMESPACE_URI && entry.localName === localName;
+    const index = own.findIndex(matches);
+    const original = own[index];
+    if (original && original.value !== implicit) continue;
+    let replacement: EncodedAttribute | undefined;
     for (const copy of copies) {
-      const other = copy.find(
-        (entry) =>
-          entry.namespaceUri === WML_NAMESPACE_URI && entry.localName === attribute.localName
-      );
-      if (other && other.value !== implicit) {
-        changed = true;
-        return { ...attribute, value: other.value };
+      const side = copy.find(matches);
+      if (side && side.value !== implicit) {
+        replacement = side;
+        break;
       }
     }
-    return attribute;
-  });
-  return changed ? merged : null;
+    if (original) {
+      if (!replacement) continue;
+      merged ??= [...own];
+      merged[index] = { ...original, value: replacement.value };
+    } else {
+      merged ??= [...own];
+      merged.push(
+        replacement ?? { namespaceUri: WML_NAMESPACE_URI, prefix: 'w', localName, value: implicit }
+      );
+    }
+  }
+  return merged;
 }
