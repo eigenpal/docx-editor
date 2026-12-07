@@ -329,6 +329,10 @@ export {
   type OmittedDocDefaults,
 } from './application-doc-defaults.ts';
 export {
+  FORMAT_DEFAULT_EAST_ASIAN_FAMILY,
+  FORMAT_DEFAULT_LATIN_FAMILY,
+} from './default-font-faces.ts';
+export {
   deriveOoxmlIndexes,
   indexStyles,
   numberingRootOf,

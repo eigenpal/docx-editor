@@ -2,7 +2,7 @@
   "impact": "no-impact",
   "fields": [],
   "before": "The core store package kept the omitted document default halves and the application properties for them internal to the store.",
-  "after": "The core store package also exports omittedDocDefaults and the application property lists as internal names, so the compare reads the defaults that each document shows. A compare output can hold property records in the document defaults and in the default paragraph style.",
+  "after": "The core store package also exports omittedDocDefaults, the application property lists, and the format default faces as internal names, so the compare reads the defaults that each document shows. A compare output can hold property records in the default paragraph style.",
   "reason": "Only new internal exports of existing read-only functions and constants. The property records in the styles part use the existing style record operations, which peers already sync, decide, and undo. Compare is unavailable while a collaboration session is attached. No shared field, operation, node identity, snapshot, or awareness payload changes.",
   "tests": [
     "packages/pro/src/compare/__tests__/compare-document-defaults.test.ts",

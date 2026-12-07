@@ -4,8 +4,8 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // A compare output records changed document defaults (§17.7.5.1) and a default paragraph style
-// under another id (§17.7.4.17) as `w:rPrChange` (§17.13.5.31) and `w:pPrChange` (§17.13.5.29)
-// in the styles part. Two peers load that output; a decision on one peer must reach the other,
+// under another id in the default paragraph style (§17.7.4.17), as `w:rPrChange` (§17.13.5.31)
+// and `w:pPrChange` (§17.13.5.29). Two peers load that output; a decision on one peer must reach the other,
 // converge, and undo and redo as one unit.
 import { afterEach, expect, test } from 'bun:test';
 import { planRevisionBatch, serializeOoxmlPart, stylesPartOf } from '@docx-editor.dev/core/store';
@@ -28,7 +28,11 @@ const docx = (size: string, id: string, style = '') =>
   });
 
 const CASES = [
-  { name: 'document defaults', base: docx('22', 'Normal'), revised: docx('28', 'Normal') },
+  {
+    name: 'document defaults in the default style',
+    base: docx('22', 'Normal'),
+    revised: docx('28', 'Normal'),
+  },
   {
     name: 'document defaults and a default style under another id',
     base: docx('22', 'Normal', '<w:rPr><w:color w:val="00FF00"/></w:rPr>'),
@@ -59,10 +63,12 @@ for (const { name, base, revised } of CASES)
       peers.expectConverged(alice, bob);
       const after = serializeOoxmlPart(stylesPartOf(bob.store.currentPackage())!);
       expect(after).not.toContain('PrChange');
-      expect(after).toContain(action === 'accept' ? 'w:val="28"' : 'w:val="22"');
-      if (name !== 'document defaults') {
-        // The original's default style keeps its id and shows the decided look.
-        const normal = /<w:style\b[^>]*w:styleId="Normal"[\s\S]*?<\/w:style>/.exec(after)![0];
+      // The original's document defaults stay; the default style shows the decided look.
+      expect(/<w:docDefaults>[\s\S]*?<\/w:docDefaults>/.exec(after)![0]).toContain('w:val="22"');
+      const normal = /<w:style\b[^>]*w:styleId="Normal"[\s\S]*?<\/w:style>/.exec(after)![0];
+      expect(normal.includes('w:val="28"')).toBe(action === 'accept');
+      if (name !== 'document defaults in the default style') {
+        // The original's default style keeps its id.
         expect(normal.includes('<w:b/>')).toBe(action === 'accept');
         expect(normal.includes('00FF00')).toBe(action === 'reject');
       }

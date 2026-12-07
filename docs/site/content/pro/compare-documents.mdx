@@ -116,7 +116,9 @@ To always compare on the main thread, pass `compareWorker: false`. To replace th
 
 - Tracked changes already in either document count as accepted. The dialog shows a notice when the open document has them.
 - Accept all gives the revised text. Reject all gives the original text, but not its style definitions, content control properties, or comments. Use undo to restore the complete original.
-- When the document defaults differ, the result records the revised defaults as tracked formatting changes. The review pane lists them. Accept all shows the revised defaults, and Reject all shows the original defaults.
+- When the document defaults differ, the result keeps the original defaults, so deleted content keeps its original look. It records the difference in the default paragraph style as tracked formatting changes, which the review pane lists. Accept all shows the revised look, and Reject all shows the original look.
+- Paragraph styles without a parent style, character styles, and documents without a default paragraph style keep the original defaults.
+- A property that a table style in the document sets stays out of the default paragraph style, so table cells keep the table style's value.
 - When the default paragraph styles have different style IDs, the result keeps the original style ID. It records the revised paragraph and run properties of that style as tracked formatting changes. If the two styles also differ in their parent, next, or linked style, the result keeps the original default style unchanged.
 - Comparison is unavailable while a collaboration session is attached.
 

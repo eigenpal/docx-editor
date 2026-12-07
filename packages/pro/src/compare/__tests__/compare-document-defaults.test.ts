@@ -3,10 +3,11 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// The output takes the revised document defaults (§17.7.5.1) as a tracked change that keeps the
-// original's: `w:rPrChange` (§17.13.5.31) in the default run properties and `w:pPrChange`
-// (§17.13.5.29) in the default paragraph properties. Each test reads the look through the
-// engine's own style cascade, so it checks what the editor paints.
+// The output keeps the original's document defaults (§17.7.5.1). When the two documents show
+// other defaults, the difference goes into the default paragraph style (§17.7.4.17) with a
+// record of the original style's properties: `w:pPrChange` (§17.13.5.29) and `w:rPrChange`
+// (§17.13.5.31). Each test reads the look through the engine's own style cascade and run and
+// paragraph resolvers, so it checks what the editor paints.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
@@ -22,7 +23,6 @@ import {
   type OoxmlElement,
   type OoxmlPackage,
   type OoxmlPart,
-  type OoxmlProperty,
 } from '@docx-editor.dev/core/store';
 import {
   buildStyleCascadeTable,
@@ -30,6 +30,12 @@ import {
   cascadeTableFormatting,
   tableCellStyleFormatting,
 } from '../../../../core/src/layout/style-cascade.ts';
+import { resolveRunStyle } from '../../../../core/src/layout/run-style.ts';
+import { isRunKerningEnabled } from '../../../../core/src/layout/run-kerning.ts';
+import {
+  paragraphLineSpacing,
+  paragraphSpacing,
+} from '../../../../core/src/layout/paragraph-style.ts';
 import { compareDocuments } from '../index.ts';
 import { selfCheck } from '../self-check.ts';
 import { reviewModule } from '../../index.ts';
@@ -118,17 +124,12 @@ const PLACES: Readonly<Record<string, Place>> = {
   cell: { table: 'TableGrid' },
 };
 
-const merged = (properties: readonly OoxmlProperty[], names: readonly string[]) => {
-  const out: Record<string, Record<string, string>> = {};
-  for (const property of properties)
-    if (names.includes(property.localName))
-      out[property.localName] = { ...out[property.localName], ...property.attributes };
-  return out;
-};
+/** The theme faces a document shows. */
+const THEME = { major: 'Heading Face', minor: 'Body Face', minorEastAsia: 'Body East Asian Face' };
 
-/** What a paragraph at `place` shows, as the engine's style cascade resolves it. */
+/** What a paragraph at `place` paints, as the engine's style cascade resolves it. */
 function look(root: OoxmlElement | null, place: Place = {}) {
-  const table = buildStyleCascadeTable(root);
+  const table = buildStyleCascadeTable(root, THEME);
   const pPr = place.pPr
     ? (
         readOoxmlPart(`<w:pPr xmlns:w="${W}">${place.pPr}</w:pPr>`, {
@@ -141,9 +142,20 @@ function look(root: OoxmlElement | null, place: Place = {}) {
     ? tableCellStyleFormatting(cascadeTableFormatting(table, place.table), [])
     : undefined;
   const cascaded = cascadeParagraphFormatting(table, pPr, cell);
+  const run = resolveRunStyle(cascaded.runProperties, THEME);
+  const jc = [...cascaded.paragraphProperties]
+    .reverse()
+    .find((property) => property.localName === 'jc')?.attributes?.val;
   return {
-    paragraph: merged(cascaded.paragraphProperties, ['spacing', 'ind', 'jc']),
-    run: merged(cascaded.runProperties, ['rFonts', 'sz', 'szCs', 'color', 'lang', 'b', 'kern']),
+    font: run.fontFamily,
+    size: run.fontSizePt,
+    bold: run.bold,
+    italic: run.italic,
+    color: run.color,
+    kerning: isRunKerningEnabled(run),
+    ...paragraphSpacing(cascaded.paragraphProperties),
+    line: paragraphLineSpacing(cascaded.paragraphProperties),
+    jc: jc === undefined || jc === 'left' ? 'start' : jc === 'right' ? 'end' : jc,
   };
 }
 
@@ -172,38 +184,45 @@ function expectBothLooks(
   }
 }
 
-test('accept shows the revised defaults and reject the original, in every style and in tables', () => {
+test('a table style keeps its properties in cells, and the rest moves into the default style', () => {
   const base = CALIBRI + normal() + GRID + TITLE + heading(48);
   const revised = APTOS + normal('<w:rPr><w:b/></w:rPr>') + GRID + TITLE + heading(48);
-  const result = compare(base, revised);
+  const table =
+    '<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/></w:tblPr><w:tr><w:tc><w:p><w:r><w:t>Cell.</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+  const result = compare(base, revised, { body: [SAME + table, SAME + table] });
   const xml = strFromU8(unzipSync(result.bytes)['word/styles.xml']!);
-  expect(xml).toContain('<w:rPrChange');
-  expect(xml).toContain('<w:pPrChange');
-  // The records sit in the document defaults, not in a style.
-  expect(/<w:style\b[\s\S]*PrChange/.test(xml)).toBe(false);
-  // The paragraph style is above the table style (§17.7.2), so the table keeps its spacing.
-  expect(look(stylesRoot(docx(revised)), PLACES.cell).paragraph.spacing).toMatchObject({
-    after: '0',
-    line: '240',
-  });
-  // The revised Normal style is a style definition, which reject keeps; compare the rest.
-  expectBothLooks(result.bytes, base, revised, ['body', 'title', 'heading', 'cell'], false);
-  const rejected = decided(stylesPartOf(readPackage(result.bytes))!, 'rejectAllRevisions')
-    .root as OoxmlElement;
-  expect(look(rejected, PLACES.title)).toEqual(look(stylesRoot(docx(base)), PLACES.title));
-  expect(result.revisionCount).toBe(2);
+  // The original's document defaults stay as they are.
+  const docDefaultsOf = (text: string) => /<w:docDefaults>[\s\S]*?<\/w:docDefaults>/.exec(text)![0];
+  expect(docDefaultsOf(xml)).toBe(
+    docDefaultsOf(serializeOoxmlPart(stylesPartOf(readPackage(docx(base)))!))
+  );
+  // The record sits in the default paragraph style.
+  expect(xml).toMatch(/w:styleId="Normal"[\s\S]*<w:rPrChange/);
+  // The cells show the revised look after accept and the original look after reject.
+  expectBothLooks(result.bytes, base, revised, ['cell']);
+  const styles = stylesPartOf(readPackage(result.bytes))!;
+  const accepted = decided(styles, 'acceptAllRevisions').root as OoxmlElement;
+  // The table style states the size and the spacing (§17.7.2), so the default style does not
+  // take them: the body keeps the original's size and spacing, and takes the rest.
+  const body = look(accepted);
+  const original = look(stylesRoot(docx(base)));
+  expect(body).toMatchObject({ font: 'Aptos', bold: true, color: null });
+  expect(body).toMatchObject({ size: original.size, after: original.after, line: original.line });
+  expect(result.revisionCount).toBe(1);
 });
 
-test('a property only the original defaults state is gone after accept', () => {
-  const base = CALIBRI + normal();
-  const revised = APTOS + normal();
+test('accept shows the revised defaults, and a property only the original states is reset', () => {
+  const base = CALIBRI + normal() + heading(48);
+  const revised = APTOS + normal() + heading(48);
   const result = compare(base, revised);
-  expectBothLooks(result.bytes, base, revised, ['body', 'title']);
-  const accepted = decided(stylesPartOf(readPackage(result.bytes))!, 'acceptAllRevisions');
-  const run = look(accepted.root as OoxmlElement).run;
-  expect(run.color).toBeUndefined();
-  expect(run.lang).toBeUndefined();
-  expect(run.rFonts).toEqual({ ascii: 'Aptos', hAnsi: 'Aptos' });
+  expectBothLooks(result.bytes, base, revised, ['body', 'heading']);
+  const accepted = look(
+    decided(stylesPartOf(readPackage(result.bytes))!, 'acceptAllRevisions').root as OoxmlElement
+  );
+  expect(accepted).toMatchObject({ font: 'Aptos', size: 12, color: null, after: 10 });
+  const xml = strFromU8(unzipSync(result.bytes)['word/styles.xml']!);
+  expect(xml).toContain('<w:color w:val="auto"/>');
+  expect(result.revisionCount).toBe(2);
 });
 
 test('an omitted half of the defaults takes the properties the application supplies', () => {
@@ -217,9 +236,9 @@ test('an omitted half of the defaults takes the properties the application suppl
     ['', APTOS],
   ];
   for (const [baseDefaults, revisedDefaults] of cases) {
-    const base = baseDefaults + normal();
-    const revised = revisedDefaults + normal();
-    expectBothLooks(compare(base, revised).bytes, base, revised, ['body', 'title', 'cell']);
+    const base = baseDefaults + normal() + heading(48);
+    const revised = revisedDefaults + normal() + heading(48);
+    expectBothLooks(compare(base, revised).bytes, base, revised, ['body', 'heading']);
   }
   // Without paragraph defaults the revised document shows 8 pt after and 278/240 lines.
   const revised = defaults('<w:sz w:val="24"/>', null) + normal();
@@ -227,18 +246,50 @@ test('an omitted half of the defaults takes the properties the application suppl
     stylesPartOf(readPackage(compare(CALIBRI + normal(), revised).bytes))!,
     'acceptAllRevisions'
   );
-  expect(look(accepted.root as OoxmlElement).paragraph.spacing).toMatchObject({
-    after: '160',
-    line: '278',
+  expect(look(accepted.root as OoxmlElement)).toMatchObject({ after: 8, size: 12 });
+});
+
+test('an empty original paragraph default keeps deleted original-only paragraphs as they were', () => {
+  const legacy = style('paragraph', 'Legacy', '<w:rPr><w:i/></w:rPr>');
+  const base = defaults('', '') + normal() + legacy;
+  const revised =
+    defaults('', '<w:spacing w:after="200" w:line="276" w:lineRule="auto"/>') + normal();
+  const old =
+    '<w:p><w:pPr><w:pStyle w:val="Legacy"/></w:pPr><w:r><w:t>Old words.</w:t></w:r></w:p>';
+  const result = compare(base, revised, { body: [SAME + old, SAME] });
+  const document = strFromU8(unzipSync(result.bytes)['word/document.xml']!);
+  expect(document).toContain('<w:delText>Old words.</w:delText>');
+  // The output as it opens: the deleted paragraphs keep no spacing, and paragraphs in the
+  // default style show the revised spacing.
+  const shown = stylesRoot(result.bytes);
+  expect(look(shown, { pPr: '<w:pStyle w:val="Legacy"/>' })).toMatchObject({
+    before: 0,
+    after: 0,
+    line: look(stylesRoot(docx(base))).line,
   });
+  expect(look(shown)).toMatchObject({ after: 10 });
+  expect(look(shown)).toEqual(look(stylesRoot(docx(revised))));
+  expect(look(shown).line).not.toEqual(look(shown, { pPr: '<w:pStyle w:val="Legacy"/>' }).line);
+});
+
+test('a paragraph style without a parent style keeps the original defaults', () => {
+  const base = CALIBRI + normal() + TITLE;
+  const revised = APTOS + normal() + TITLE;
+  const result = compare(base, revised);
+  const accepted = decided(stylesPartOf(readPackage(result.bytes))!, 'acceptAllRevisions')
+    .root as OoxmlElement;
+  // A style without `w:basedOn` does not inherit from the default paragraph style.
+  expect(look(accepted, PLACES.title)).toEqual(look(stylesRoot(docx(base)), PLACES.title));
+  expect(look(accepted, PLACES.title)).not.toEqual(look(stylesRoot(docx(revised)), PLACES.title));
+  expect(look(accepted)).toEqual(look(stylesRoot(docx(revised))));
 });
 
 test('a document without a styles part keeps the application defaults on its side', () => {
-  for (const [base, revised] of [
-    [null, APTOS + normal()],
-    [CALIBRI + normal(), null],
-  ] as const)
-    expectBothLooks(compare(base, revised).bytes, base, revised, ['body']);
+  const base = CALIBRI + normal();
+  expectBothLooks(compare(base, null).bytes, base, null, ['body']);
+  // Without an original default paragraph style nothing takes the revised defaults.
+  const result = compare(null, APTOS + normal());
+  expect(look(stylesRoot(result.bytes))).toEqual(look(null));
 });
 
 test('the same shown defaults write no record', () => {
@@ -246,7 +297,7 @@ test('the same shown defaults write no record', () => {
   const base = defaults(null, null) + normal();
   const revised =
     defaults(
-      '<w:kern w:val="2"/><w:sz w:val="24"/><w:szCs w:val="24"/>',
+      '<w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi" w:eastAsiaTheme="minorEastAsia"/><w:kern w:val="2"/><w:sz w:val="24"/><w:szCs w:val="24"/>',
       '<w:spacing w:after="160" w:line="278" w:lineRule="auto"/>'
     ) + normal();
   const result = compare(base, revised);
@@ -263,12 +314,13 @@ test('styles that differ above equal defaults are not a reason to record', () =>
   expect(result.revisionCount).toBe(0);
 });
 
-test('different defaults under equal default styles still give the revised look', () => {
-  const base = CALIBRI + normal() + heading(48);
-  const revised = APTOS + normal() + heading(56);
+test('different defaults under different default styles record the original style', () => {
+  const base = CALIBRI + normal('<w:rPr><w:color w:val="00FF00"/></w:rPr>') + heading(48);
+  const revised = APTOS + normal('<w:pPr><w:jc w:val="center"/></w:pPr>') + heading(56);
   const result = compare(base, revised);
-  expectBothLooks(result.bytes, base, revised, ['body', 'heading', 'title'], false);
-  expectBothLooks(result.bytes, base, revised, ['body', 'title'], true);
+  // Reject gives the original default style back; the revised heading is a definition.
+  expectBothLooks(result.bytes, base, revised, ['body', 'heading'], false);
+  expectBothLooks(result.bytes, base, revised, ['body'], true);
 });
 
 test('a default paragraph style with another style id records the revised look', () => {
@@ -279,8 +331,8 @@ test('a default paragraph style with another style id records the revised look',
   const xml = strFromU8(unzipSync(result.bytes)['word/styles.xml']!);
   // The original's default style keeps its id and name.
   expect(xml).toMatch(/w:styleId="Normal"[^>]*><w:name w:val="Normal"\/>/);
-  // Two default records and the record in the default style.
-  expect(result.revisionCount).toBe(3);
+  // One record for each property set of the default style.
+  expect(result.revisionCount).toBe(2);
 });
 
 /** The default style `Normal` in green, and a style based on it only in the original. */
@@ -301,16 +353,16 @@ test('reject of a default style with another style id restores the look of every
     const rejected = decided(styles, 'rejectAllRevisions').root as OoxmlElement;
     // Unchanged original paragraphs show the revised look after accept.
     expect(look(accepted)).toEqual(look(stylesRoot(docx(revised))));
-    expect(look(accepted).run.b).toBeDefined();
-    expect(look(accepted).run.color).not.toEqual({ val: '00FF00' });
+    expect(look(accepted).bold).toBe(true);
+    expect(look(accepted).color).not.toBe('00FF00');
     // Reject gives the original look, also to the style based on the default style.
     for (const name of PLACES_WITH_HEADING)
       expect({ name, look: look(rejected, PLACES[name]) }).toEqual({
         name,
         look: look(stylesRoot(docx(base)), PLACES[name]),
       });
-    expect(look(rejected, PLACES.heading).run.color).toEqual({ val: '00FF00' });
-    expect(look(rejected).run.b).toBeUndefined();
+    expect(look(rejected, PLACES.heading).color).toBe('00FF00');
+    expect(look(rejected).bold).toBe(false);
   }
 });
 
@@ -377,15 +429,15 @@ test('default records and body revisions take distinct ids', () => {
   expect(new Set(ids).size).toBe(ids.length);
 });
 
-test('the self-check refuses default records that resolve to other defaults', () => {
-  const base = CALIBRI + normal();
-  const revised = APTOS + normal();
+test('the self-check refuses a default style record that rejects to another style', () => {
+  const base = CALIBRI + normal('<w:rPr><w:color w:val="00FF00"/></w:rPr>');
+  const revised = APTOS + normal('<w:rPr><w:b/></w:rPr>');
   const output = readPackage(compare(base, revised).bytes);
   const original = readPackage(docx(base));
   const revisedPackage = readPackage(docx(revised));
   expect(selfCheck(output, original, revisedPackage).guard).toBeUndefined();
-  // The same stories with the two documents swapped: only the defaults disagree.
-  expect(selfCheck(output, revisedPackage, original).guard).toContain('defaults');
+  // The same stories with the two documents swapped: only the default style disagrees.
+  expect(selfCheck(output, revisedPackage, original).guard).toContain('default-style');
 });
 
 let editor: DocxEditorInstance | undefined;

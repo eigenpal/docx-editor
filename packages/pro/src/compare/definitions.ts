@@ -18,9 +18,9 @@ import { freeIds, referencedIds } from './free-ids.ts';
 import {
   declarationsOf,
   defaultParagraphStyle,
-  outputDocumentDefaults,
   withoutDeclarationsIn,
 } from './document-defaults.ts';
+import { revisedDefaultLook, tableStyleProperties } from './default-look.ts';
 import {
   attributeOf,
   childNamed,
@@ -167,34 +167,30 @@ function mergeStyles(
     const xml = renamedDefault(defaultStyle, revisedDefault, from!, lists, record, rootScope);
     if (xml !== null) replaced.set(defaultStyle, xml);
   }
-  // The revised document defaults, as a tracked change that keeps the original's.
-  const defaults = outputDocumentDefaults({
-    baseStyles: into ? (into.root as ElementNode) : null,
-    revisedStyles: from ? (from.root as ElementNode) : null,
-    scope: rootScope,
-    record,
-  });
-  if (!added && replaced.size === 0 && defaults === null) return null;
-  // Without an original styles part, the added styles go in a new one. Its document defaults
-  // state what the original showed without them, under a record when the revised differ.
-  if (!into)
-    return newPart(
-      base,
-      `<w:styles xmlns:w="${W_NS}">${defaults ?? ''}${added}</w:styles>`,
-      'styles'
-    );
-  const original = elementChildren(into.root).find(
-    (child) => child.namespaceUri === W_NS && child.localName === 'docDefaults'
-  );
-  if (defaults !== null && original) replaced.set(original, defaults);
-  const first = defaults !== null && !original ? defaults : '';
+  // The original's document defaults stay, so deleted and original-only content keeps its
+  // look. The default paragraph style takes the revised defaults, as a tracked change.
+  if (into && defaultStyle) {
+    const baseStyles = into.root as ElementNode;
+    const revisedStyles = from ? (from.root as ElementNode) : null;
+    const look = revisedDefaultLook({
+      baseStyles,
+      revisedStyles,
+      originalStyle: defaultStyle,
+      outputStyle: replaced.get(defaultStyle) ?? fragment(defaultStyle),
+      scope: rootScope,
+      kept: () => tableStyleProperties([base, revised], [baseStyles, revisedStyles]),
+      record,
+    });
+    if (look !== null) replaced.set(defaultStyle, look);
+  }
+  if (!added && replaced.size === 0) return null;
+  // Without an original styles part the added styles go in a new one, with no document
+  // defaults: the original keeps the look it had.
+  if (!into) return newPart(base, `<w:styles xmlns:w="${W_NS}">${added}</w:styles>`, 'styles');
   return {
     partName: into.name,
     contentType: into.contentType,
-    xml:
-      replaced.size === 0 && !first
-        ? insertBefore(into, [], added)
-        : rebuiltStyles(into, replaced, added, first),
+    xml: replaced.size === 0 ? insertBefore(into, [], added) : rebuiltStyles(into, replaced, added),
     isNew: false,
   };
 }
@@ -305,15 +301,14 @@ function innerOfFragment(xml: string): string {
 function rebuiltStyles(
   into: OoxmlPart,
   replaced: ReadonlyMap<ElementNode, string>,
-  added: string,
-  first = ''
+  added: string
 ): string {
   const root = into.root as ElementNode;
   const whole = fragment(root);
   const shell = /^<[^>]*?\/?>/.exec(whole)![0].replace(/\/>$/, '>');
   const name = /^<([^\s/>]+)/.exec(whole)![1];
   const scope = declarationsOf(shell);
-  let inner = first;
+  let inner = '';
   for (const child of elementChildren(root))
     inner += withoutDeclarationsIn(replaced.get(child) ?? fragment(child), scope);
   return `${shell}${inner}${added}</${name}>`;
