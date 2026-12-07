@@ -506,9 +506,9 @@
     "removeSectionBreak": "删除分节符",
     "sectionBreakToContinuous": "更改为连续分节符",
     "sectionBreakToNextPage": "更改为下一页分节符",
-    "updateAllFields": null,
-    "updateField": null,
-    "updateFieldShortcut": null
+    "updateAllFields": "更新所有域",
+    "updateField": "更新域",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "文档大纲",
@@ -1246,12 +1246,12 @@
     "staleCaret": "光标已不在文档中。请在要输入的位置单击。",
     "selectedCellsChanged": "协作者更改了所选单元格。请重新选择。",
     "columnsMergedToEdge": "一个合并单元格横跨这些列及其旁边的列直到表格边缘，因此无法向此方向移动",
-    "fieldLocked": null,
-    "fieldNotComputable": null,
-    "fieldProtected": null,
-    "fieldUpdateSuggesting": null,
-    "noFieldAtSelection": null,
-    "noFieldInDocument": null
+    "fieldLocked": "该域已锁定，无法更新。",
+    "fieldNotComputable": "编辑器无法计算此域的结果。",
+    "fieldProtected": "该域位于受保护的内容中。",
+    "fieldUpdateSuggesting": "建议模式下无法更新域。请关闭建议模式后再更新。",
+    "noFieldAtSelection": "所选内容中没有可更新的域。",
+    "noFieldInDocument": "文档中没有可更新的域。"
   },
   "equationPopup": {
     "apply": "应用",
@@ -1630,9 +1630,9 @@
     "viewing": "你正在查看此文档。切换到“编辑”或“建议”以进行更改。"
   },
   "fieldUpdate": {
-    "ariaLabel": null,
-    "dismiss": null,
-    "message": null,
-    "update": null
+    "ariaLabel": "域更新通知",
+    "dismiss": "关闭",
+    "message": "此文档请求更新其域。保存的结果可能已过时。",
+    "update": "更新域"
   }
 }

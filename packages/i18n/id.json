@@ -560,9 +560,9 @@
     "removeSectionBreak": "Hapus pemisah bagian",
     "sectionBreakToContinuous": "Ubah ke pemisah bagian berkelanjutan",
     "sectionBreakToNextPage": "Ubah ke pemisah bagian halaman berikutnya",
-    "updateAllFields": null,
-    "updateField": null,
-    "updateFieldShortcut": null
+    "updateAllFields": "Perbarui semua bidang",
+    "updateField": "Perbarui bidang",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "Struktur dokumen",
@@ -1246,12 +1246,12 @@
     "staleCaret": "Kursor tidak lagi berada di dokumen. Klik tempat Anda ingin mengetik.",
     "selectedCellsChanged": "Kolaborator mengubah sel yang dipilih. Pilih lagi sel tersebut.",
     "columnsMergedToEdge": "Sel yang digabungkan mencakup kolom ini dan kolom di sebelahnya hingga tepi tabel, sehingga kolom tidak dapat dipindahkan ke arah ini",
-    "fieldLocked": null,
-    "fieldNotComputable": null,
-    "fieldProtected": null,
-    "fieldUpdateSuggesting": null,
-    "noFieldAtSelection": null,
-    "noFieldInDocument": null
+    "fieldLocked": "Bidang ini dikunci dari pembaruan.",
+    "fieldNotComputable": "Editor tidak dapat menghitung hasil bidang ini.",
+    "fieldProtected": "Bidang ini berada di konten yang dilindungi.",
+    "fieldUpdateSuggesting": "Bidang tidak dapat diperbarui saat mode saran aktif. Matikan mode saran untuk memperbaruinya.",
+    "noFieldAtSelection": "Tidak ada bidang untuk diperbarui pada pilihan.",
+    "noFieldInDocument": "Dokumen tidak memiliki bidang untuk diperbarui."
   },
   "equationPopup": {
     "apply": "Terapkan",
@@ -1630,9 +1630,9 @@
     "viewing": "Anda sedang melihat dokumen ini. Beralih ke Pengeditan atau Saran untuk membuat perubahan."
   },
   "fieldUpdate": {
-    "ariaLabel": null,
-    "dismiss": null,
-    "message": null,
-    "update": null
+    "ariaLabel": "Pemberitahuan pembaruan bidang",
+    "dismiss": "Tutup",
+    "message": "Dokumen ini meminta pembaruan bidangnya. Hasil yang tersimpan mungkin sudah usang.",
+    "update": "Perbarui bidang"
   }
 }

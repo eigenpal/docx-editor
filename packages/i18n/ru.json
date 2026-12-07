@@ -567,9 +567,9 @@
     "removeSectionBreak": "Удалить разрыв раздела",
     "sectionBreakToContinuous": "Изменить на непрерывный разрыв раздела",
     "sectionBreakToNextPage": "Изменить на разрыв раздела со следующей страницы",
-    "updateAllFields": null,
-    "updateField": null,
-    "updateFieldShortcut": null
+    "updateAllFields": "Обновить все поля",
+    "updateField": "Обновить поле",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "Структура документа",
@@ -1052,12 +1052,12 @@
     "staleCaret": "Курсор больше не находится в документе. Щелкните там, где хотите вводить текст.",
     "selectedCellsChanged": "Соавтор изменил выделенные ячейки. Выделите их снова.",
     "columnsMergedToEdge": "Объединённая ячейка охватывает эти столбцы и соседние столбцы до края таблицы, поэтому их нельзя переместить в эту сторону",
-    "fieldLocked": null,
-    "fieldNotComputable": null,
-    "fieldProtected": null,
-    "fieldUpdateSuggesting": null,
-    "noFieldAtSelection": null,
-    "noFieldInDocument": null
+    "fieldLocked": "Поле заблокировано от обновления.",
+    "fieldNotComputable": "Редактор не может вычислить результат этого поля.",
+    "fieldProtected": "Поле находится в защищённом содержимом.",
+    "fieldUpdateSuggesting": "Нельзя обновлять поля в режиме предложений. Отключите режим предложений, чтобы обновить их.",
+    "noFieldAtSelection": "В выделении нет поля для обновления.",
+    "noFieldInDocument": "В документе нет полей для обновления."
   },
   "editingMode": {
     "editing": "Редактирование",
@@ -1630,9 +1630,9 @@
     "viewing": "Вы просматриваете этот документ. Переключитесь в режим «Редактирование» или «Предложения», чтобы вносить изменения."
   },
   "fieldUpdate": {
-    "ariaLabel": null,
-    "dismiss": null,
-    "message": null,
-    "update": null
+    "ariaLabel": "Уведомление об обновлении полей",
+    "dismiss": "Закрыть",
+    "message": "Этот документ запрашивает обновление полей. Сохранённые результаты могут быть устаревшими.",
+    "update": "Обновить поля"
   }
 }

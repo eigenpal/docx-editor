@@ -506,9 +506,9 @@
     "removeSectionBreak": "Excluir quebra de seção",
     "sectionBreakToContinuous": "Alterar para quebra de seção contínua",
     "sectionBreakToNextPage": "Alterar para quebra de seção de próxima página",
-    "updateAllFields": null,
-    "updateField": null,
-    "updateFieldShortcut": null
+    "updateAllFields": "Atualizar todos os campos",
+    "updateField": "Atualizar campo",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "Estrutura do documento",
@@ -1246,12 +1246,12 @@
     "staleCaret": "O cursor não está mais no documento. Clique onde você quer digitar.",
     "selectedCellsChanged": "Um colaborador alterou as células selecionadas. Selecione-as novamente.",
     "columnsMergedToEdge": "Uma célula mesclada abrange estas colunas e as vizinhas até a borda da tabela, por isso elas não podem ser movidas nesta direção",
-    "fieldLocked": null,
-    "fieldNotComputable": null,
-    "fieldProtected": null,
-    "fieldUpdateSuggesting": null,
-    "noFieldAtSelection": null,
-    "noFieldInDocument": null
+    "fieldLocked": "O campo está bloqueado para atualizações.",
+    "fieldNotComputable": "O editor não consegue calcular o resultado deste campo.",
+    "fieldProtected": "O campo está em conteúdo protegido.",
+    "fieldUpdateSuggesting": "Não é possível atualizar campos no modo de sugestão. Desative o modo de sugestão para atualizá-los.",
+    "noFieldAtSelection": "Não há campo para atualizar na seleção.",
+    "noFieldInDocument": "O documento não tem campos para atualizar."
   },
   "equationPopup": {
     "apply": "Aplicar",
@@ -1630,9 +1630,9 @@
     "viewing": "Você está visualizando este documento. Mude para Edição ou Sugestão para fazer alterações."
   },
   "fieldUpdate": {
-    "ariaLabel": null,
-    "dismiss": null,
-    "message": null,
-    "update": null
+    "ariaLabel": "Aviso de atualização de campos",
+    "dismiss": "Dispensar",
+    "message": "Este documento solicita a atualização dos seus campos. Os resultados salvos podem estar desatualizados.",
+    "update": "Atualizar campos"
   }
 }

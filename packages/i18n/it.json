@@ -161,12 +161,12 @@
     "staleCaret": "Il cursore non è più nel documento. Fai clic dove vuoi scrivere.",
     "selectedCellsChanged": "Un collaboratore ha modificato le celle selezionate. Selezionale di nuovo.",
     "columnsMergedToEdge": "Una cella unita si estende su queste colonne e su quelle accanto fino al bordo della tabella, quindi non possono essere spostate in questa direzione",
-    "fieldLocked": null,
-    "fieldNotComputable": null,
-    "fieldProtected": null,
-    "fieldUpdateSuggesting": null,
-    "noFieldAtSelection": null,
-    "noFieldInDocument": null
+    "fieldLocked": "Il campo è bloccato contro gli aggiornamenti.",
+    "fieldNotComputable": "L’editor non può calcolare il risultato di questo campo.",
+    "fieldProtected": "Il campo si trova in un contenuto protetto.",
+    "fieldUpdateSuggesting": "Non è possibile aggiornare i campi in modalità suggerimento. Disattiva i suggerimenti per aggiornarli.",
+    "noFieldAtSelection": "Nessun campo da aggiornare nella selezione.",
+    "noFieldInDocument": "Il documento non contiene campi da aggiornare."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -728,9 +728,9 @@
     "removeSectionBreak": "Elimina interruzione di sezione",
     "sectionBreakToContinuous": "Cambia in interruzione di sezione continua",
     "sectionBreakToNextPage": "Cambia in interruzione di sezione pagina successiva",
-    "updateAllFields": null,
-    "updateField": null,
-    "updateFieldShortcut": null
+    "updateAllFields": "Aggiorna tutti i campi",
+    "updateField": "Aggiorna campo",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "Struttura del documento",
@@ -1630,9 +1630,9 @@
     "viewing": "Stai visualizzando questo documento. Passa a Modifica o Suggerimenti per apportare modifiche."
   },
   "fieldUpdate": {
-    "ariaLabel": null,
-    "dismiss": null,
-    "message": null,
-    "update": null
+    "ariaLabel": "Avviso di aggiornamento dei campi",
+    "dismiss": "Ignora",
+    "message": "Questo documento chiede di aggiornare i suoi campi. I risultati salvati potrebbero non essere aggiornati.",
+    "update": "Aggiorna campi"
   }
 }
