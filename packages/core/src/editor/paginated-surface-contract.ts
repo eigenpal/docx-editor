@@ -227,7 +227,14 @@ export interface PaginatedSurface
    * `block: 'nearest'`, so an already-visible target never yanks the viewport.
    */
   revealPosition(position: SemanticPosition, options?: RevealOptions): boolean;
-  /** Set the selection directly. `preventScroll` sets it with no scroll, now or on a repaint. */
+  /**
+   * Set the selection directly. `preventScroll` sets it with no scroll, now or on a repaint.
+   *
+   * A move lands typed text that waits in the input buffer first, at the caret it was typed at.
+   * A write of the selection the surface already holds changes nothing: typed text that waits,
+   * and a caret that a collaborator's edit still has to move, stay as they are. Read positions
+   * through the layout (`layout()`) so that they include collaborators' edits.
+   */
   setSelection(next: SemanticSelection, options?: { readonly preventScroll?: boolean }): void;
   /**
    * Select one painted drawing at its host paragraph, as a pointer press would.
