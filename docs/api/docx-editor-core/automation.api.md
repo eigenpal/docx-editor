@@ -1132,13 +1132,6 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
     readonly target: string;
 }
 /**
-* The bookmarks a scope holds, in document order.
-*
-* `{ body }` is a whole story; a narrower span answers the ones it OVERLAPS, which is what
-* "the bookmarks of this range" means. Hidden scratch names (`_GoBack` and the rest of the
-* underscore-prefixed ones) are not answered by default.
-*/
-/**
 * The tables of contents of the main body, in document order (TOC field, ECMA-376 Part 1,
 * §17.16.5.68). A TOC field with `\a` or `\c` is a table of figures and is not listed.
 */
@@ -1168,7 +1161,15 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 | {
     readonly op: 'updateTableOfContentsPageNumbers';
     readonly tableOfContents: AutomationHandle;
-} | {
+}
+/**
+* The bookmarks a scope holds, in document order.
+*
+* `{ body }` is a whole story; a narrower span answers the ones it OVERLAPS, which is what
+* "the bookmarks of this range" means. Hidden scratch names (`_GoBack` and the rest of the
+* underscore-prefixed ones) are not answered by default.
+*/
+| {
     readonly op: 'getBookmarks';
     readonly scope: AutomationSpanRef;
 }
