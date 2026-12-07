@@ -410,7 +410,11 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
             so `defaultChromeGroups()` filters it out and only explicit composition mounts it.
             File -> Save in the menu bar carries it. */}
           <div style={TOOLBAR_ROW_STYLE}>
-            <DocxEditorToolbar t={translate} />
+            <DocxEditorToolbar
+              t={translate}
+              // One place for the reason: the notice below, or the bar when it is removed.
+              writeLockStatus={writeLockNotice === false}
+            />
           </div>
         </div>
         {/* The ruler belongs to the packaged frame: every editor this component is

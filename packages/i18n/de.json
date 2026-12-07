@@ -63,7 +63,17 @@
     "goToBookmarkShortcutApple": "Strg+Alt+G",
     "printComments": "Kommentare drucken",
     "printCommentsNote": "Außerhalb von {mode} werden Kommentare als Notizen am kommentierten Text gedruckt.",
-    "printMarkup": "Markup"
+    "printMarkup": "Markup",
+    "writeLock": {
+      "contentLocked": "Gesperrter Inhalt",
+      "dataBound": "An Daten gebundener Inhalt",
+      "preview": "Vorschau geöffnet",
+      "protected": "Geschützt",
+      "readOnly": "Schreibgeschützt",
+      "refresh": "Wird aktualisiert",
+      "tableOfContents": "Cursor im Inhaltsverzeichnis",
+      "viewing": "Keine Bearbeitung beim Anzeigen"
+    }
   },
   "formattingBar": {
     "groups": {

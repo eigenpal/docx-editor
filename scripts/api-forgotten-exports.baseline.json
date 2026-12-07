@@ -578,6 +578,7 @@
       "ToolbarReviewers",
       "ToolbarSeparator",
       "ToolbarSlot",
+      "ToolbarWriteLockStatus",
       "TrackedChangeSummary",
       "UseEditorStateOptions",
       "VerticalRulerProps",
@@ -661,6 +662,7 @@
       "ToolbarReviewers",
       "ToolbarSeparator",
       "ToolbarSlot",
+      "ToolbarWriteLockStatus",
       "UseEditorStateOptions"
     ]
   }

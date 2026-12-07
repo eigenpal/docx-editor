@@ -63,7 +63,17 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "Печатать примечания",
     "printCommentsNote": "Вне режима {mode} примечания печатаются как заметки у комментируемого текста.",
-    "printMarkup": "Разметка"
+    "printMarkup": "Разметка",
+    "writeLock": {
+      "contentLocked": "Заблокированное содержимое",
+      "dataBound": "Содержимое, связанное с данными",
+      "preview": "Открыт предпросмотр",
+      "protected": "Защищено",
+      "readOnly": "Только чтение",
+      "refresh": "Обновление",
+      "tableOfContents": "Курсор в оглавлении",
+      "viewing": "Без правок при просмотре"
+    }
   },
   "toc": {
     "refresh": "Обновить оглавление",

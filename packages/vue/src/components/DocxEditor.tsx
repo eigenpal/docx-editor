@@ -580,7 +580,10 @@ const DocxEditorFrame = defineComponent({
                   ]),
                   slots.titleBarRight?.(),
                 ]),
-                h('div', { style: TOOLBAR_ROW_STYLE }, [h(DocxEditorToolbar, { t })]),
+                h('div', { style: TOOLBAR_ROW_STYLE }, [
+                  // One place for the reason: the notice below, or the bar when it is removed.
+                  h(DocxEditorToolbar, { t, writeLockStatus: writeLockNotice.value === false }),
+                ]),
               ]),
               rulers.value
                 ? h('div', { style: RULER_ROW_STYLE, 'data-testid': 'docx-editor-ruler-row' }, [

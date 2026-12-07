@@ -64,7 +64,17 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "הדפס הערות",
     "printCommentsNote": "מחוץ למצב {mode}, ההערות מודפסות כהערות על הטקסט שהוערה.",
-    "printMarkup": "סימון"
+    "printMarkup": "סימון",
+    "writeLock": {
+      "contentLocked": "תוכן נעול",
+      "dataBound": "תוכן מקושר לנתונים",
+      "preview": "תצוגה מקדימה פתוחה",
+      "protected": "מוגן",
+      "readOnly": "לקריאה בלבד",
+      "refresh": "מרענן",
+      "tableOfContents": "הסמן בתוכן העניינים",
+      "viewing": "אין עריכה בזמן צפייה"
+    }
   },
   "formattingBar": {
     "groups": {

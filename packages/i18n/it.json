@@ -218,7 +218,17 @@
     "bookmarkShortcut": "Ctrl+Maiusc+F5",
     "goToBookmark": "Vai al segnalibro…",
     "goToBookmarkShortcut": "Ctrl+G",
-    "goToBookmarkShortcutApple": "Ctrl+Alt+G"
+    "goToBookmarkShortcutApple": "Ctrl+Alt+G",
+    "writeLock": {
+      "contentLocked": "Contenuto bloccato",
+      "dataBound": "Contenuto associato ai dati",
+      "preview": "Anteprima aperta",
+      "protected": "Protetto",
+      "readOnly": "Sola lettura",
+      "refresh": "Aggiornamento",
+      "tableOfContents": "Cursore nel sommario",
+      "viewing": "Nessuna modifica in visualizzazione"
+    }
   },
   "toc": {
     "refresh": "Aggiorna sommario",
