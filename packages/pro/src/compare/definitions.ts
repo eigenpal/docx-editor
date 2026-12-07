@@ -140,9 +140,9 @@ function mergeStyles(
   const rootStart = into ? /^<[^>]*?\/?>/.exec(fragment(into.root as ElementNode))![0] : '';
   const rootScope = into ? declarationsOf(rootStart) : new Map([['w', W_NS]]);
   let added = '';
-  // Styles both documents define take the revised definition, as the reference compare does:
-  // revised content shows as the revised document shows it, and rejecting changes keeps the
-  // definitions. The original's style element keeps its type, id, and default flag.
+  // Styles both documents define take the revised definition, so revised content shows as the
+  // revised document shows it, and rejecting changes keeps the definitions. The original's style
+  // element keeps its type, id, and default flag.
   const replaced = new Map<ElementNode, string>();
   for (const style of from ? elementChildren(from.root) : []) {
     if (style.localName !== 'style') continue;
