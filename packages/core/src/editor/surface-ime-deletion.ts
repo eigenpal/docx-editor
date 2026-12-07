@@ -31,6 +31,7 @@ import {
   semanticSelectionFromDom,
 } from './dom-selection.ts';
 import type { HostTimers } from './host-realm.ts';
+import { graphemesBetween } from '../layout/grapheme.ts';
 import { PAINTED_FURNITURE } from './surface-composition-readback.ts';
 import {
   createBrowserMutationRepair,
@@ -74,7 +75,7 @@ function samePosition(a: SemanticPosition, b: SemanticPosition): boolean {
 const MAX_BREAKS = 64;
 
 /**
- * How many single steps `[start, end)` holds in the model: one per UTF-16 unit, the unit one
+ * How many single steps `[start, end)` holds in the model: one per grapheme, the unit one
  * Backspace removes, and one per paragraph break between them, which one Backspace joins. The
  * paragraphs are followed back through the story order, so a range whose start is not in the
  * same story before its end (a header painted between two pages, a note) is not counted.
@@ -84,16 +85,18 @@ function stepsBetween(
   end: SemanticPosition,
   context: ImeDeletionContext
 ): number | null {
-  if (start.paragraphId === end.paragraphId) return end.offset - start.offset;
-  let steps = end.offset;
+  if (start.paragraphId === end.paragraphId)
+    return graphemesBetween(context.textOf(end.paragraphId), start.offset, end.offset);
+  let steps = graphemesBetween(context.textOf(end.paragraphId), 0, end.offset);
   let paragraph = end.paragraphId;
   for (let breaks = 0; breaks < MAX_BREAKS; breaks += 1) {
     const previous = context.previousParagraph(paragraph);
     if (previous === undefined) return null;
     steps += 1;
+    const text = context.textOf(previous);
     if (previous === start.paragraphId)
-      return steps + context.textOf(previous).length - start.offset;
-    steps += context.textOf(previous).length;
+      return steps + graphemesBetween(text, start.offset, text.length);
+    steps += graphemesBetween(text, 0, text.length);
     paragraph = previous;
   }
   return null;

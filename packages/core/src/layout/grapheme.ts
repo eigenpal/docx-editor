@@ -259,3 +259,31 @@ export function graphemeOffsetToUtf16(text: string, graphemeOffset: number): num
   if (clamped >= segments.length) return text.length;
   return segments[clamped]!.utf16From;
 }
+
+/** Whether a UTF-16 offset is a grapheme boundary of the text: never inside one character. */
+export function isGraphemeBoundary(text: string, utf16Offset: number): boolean {
+  if (utf16Offset <= 0 || utf16Offset >= text.length) return true;
+  return graphemeOffsetToUtf16(text, utf16OffsetToGrapheme(text, utf16Offset)) === utf16Offset;
+}
+
+/** The UTF-16 offset where the grapheme before `utf16Offset` starts: one Backspace's reach. */
+export function previousGraphemeBoundary(text: string, utf16Offset: number): number {
+  const index = utf16OffsetToGrapheme(text, utf16Offset);
+  const start = graphemeOffsetToUtf16(text, index);
+  return start < utf16Offset ? start : graphemeOffsetToUtf16(text, Math.max(0, index - 1));
+}
+
+/** The UTF-16 offset where the grapheme at `utf16Offset` ends: one Delete's reach. */
+export function nextGraphemeBoundary(text: string, utf16Offset: number): number {
+  if (utf16Offset >= text.length) return text.length;
+  return graphemeOffsetToUtf16(text, utf16OffsetToGrapheme(text, utf16Offset) + 1);
+}
+
+/** How many graphemes end in `(from, to]`: the Backspace presses that delete that range. */
+export function graphemesBetween(text: string, from: number, to: number): number {
+  if (to <= from) return 0;
+  const first = utf16OffsetToGrapheme(text, from);
+  const last = utf16OffsetToGrapheme(text, to);
+  // A `to` inside a grapheme still counts that grapheme: the range reaches into it.
+  return last - first + (isGraphemeBoundary(text, to) ? 0 : 1);
+}
