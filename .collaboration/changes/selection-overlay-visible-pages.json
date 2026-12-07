@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The selection overlay painted a rectangle for each selected paragraph mark on every page, also on pages that hold no content.",
+  "after": "The selection overlay paints rectangles only on the materialized pages, and paints again when scrolling builds other pages.",
+  "reason": "Only local overlay painting changes. Shared nodes, operations, presence, and package serialization remain unchanged; remote selections already paint only materialized pages.",
+  "tests": ["packages/core/src/editor/__tests__/selection-overlay-visible-pages.test.ts"],
+  "changeset": "selection-overlay-visible-pages",
+  "migration": null
+}
