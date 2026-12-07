@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "With the caret in the heading paragraph of a table of contents content control, the table of contents label tab did not show.",
+  "after": "The caret, hover, and right-click treat the heading paragraph in the table of contents content control as part of the table of contents chrome. The heading stays editable.",
+  "reason": "The change reads the tree and sets local chrome attributes only. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/toc-heading-chrome.test.ts"
+  ],
+  "changeset": "toc-heading-label-tab",
+  "migration": null
+}
