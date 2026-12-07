@@ -37,6 +37,13 @@ export interface TypeBufferDeps {
   readonly flushLayout: () => void;
   /** Commits `text` at the selection as one typing step. */
   readonly land: (text: string) => void;
+  /** Called after `land` returned, and after a `land` that committed and then threw. */
+  readonly landed: () => void;
+  /**
+   * The document revision. A `land` that throws after the revision moved committed the text:
+   * the error came from code that ran after the commit, such as a host listener.
+   */
+  readonly revision: () => number;
 }
 
 export interface TypeBuffer {
@@ -98,16 +105,23 @@ export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
     if (buffer.length > 0) {
       const text = buffer;
       buffer = '';
+      const before = deps.revision();
+      let returned = false;
       flushing = true;
       try {
         deps.land(text);
+        returned = true;
       } catch (error) {
-        // A throwing commit must not eat the keystrokes: put them back (ahead of anything
-        // enqueued meanwhile, preserving order) for the next flush point.
-        buffer = text + buffer;
+        // A land that fails before its commit must not eat the keystrokes: put them back
+        // (ahead of anything enqueued meanwhile, preserving order) for the next flush point.
+        // A land that fails after its commit already holds them: putting them back typed
+        // them twice (#2683).
+        if (deps.revision() === before) buffer = text + buffer;
         throw error;
       } finally {
         flushing = false;
+        // The typing run continues after a host listener that threw after the commit.
+        if (returned || deps.revision() !== before) deps.landed();
       }
     }
   }

@@ -1,0 +1,160 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+// A host `change` listener that throws while an edit commits (#2683). The listener ran inside
+// the store transaction, so its error skipped the collaboration journal and the post-edit
+// caret: the peer never received the text, and the buffered keys landed a second time.
+// Typed text: ECMA-376 Part 1 §17.3.3.31 `t` (`CT_Text`) in §17.3.2.25 `r` (`CT_R`).
+import { afterEach, expect, test } from 'bun:test';
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import {
+  canonicalOoxmlFingerprint,
+  paragraphTextOf,
+  readOoxmlPackage,
+} from '@docx-editor.dev/core/store';
+import { collaborationModule } from '../collaboration-module.ts';
+import { createPeerHarness, zipDocument } from './document-peer-support.ts';
+
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+const harness = createPeerHarness('typing-listener-error-room', { offlineEditing: true });
+type Editor = ReturnType<typeof createDocxEditor>;
+const editors: Editor[] = [];
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.destroy();
+  harness.cleanup();
+});
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+const HOST_ERROR = new Error('host listener failed');
+
+async function pair() {
+  const peers = await harness.pair(
+    zipDocument('<w:p><w:r><w:t>Shared</w:t></w:r></w:p><w:sectPr/>')
+  );
+  const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
+    peer.detach();
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: peer.room.document,
+      modules: [collaborationModule({ session: peer.room.session })],
+    });
+    editors.push(editor);
+    return editor;
+  }) as [Editor, Editor];
+  const deliver = () => {
+    peers.alice.room.session.flushPendingJournals();
+    peers.bob.room.session.flushPendingJournals();
+  };
+  return { alice, bob, deliver, pause: peers.pause, resume: peers.resume };
+}
+
+function caretAt(editor: Editor, offset: number): string {
+  const paragraphId = editor.findMatches('Shared')[0]!.blockId;
+  editor.surface!.setSelection({
+    anchor: { paragraphId, offset },
+    head: { paragraphId, offset },
+  });
+  return paragraphId;
+}
+
+function textOf(editor: Editor, paragraphId: string): string {
+  editor.surface!.layout();
+  return paragraphTextOf(editor.surface!.session.part(), paragraphId) ?? '';
+}
+
+async function savedFingerprint(editor: Editor): Promise<string> {
+  const loaded = readOoxmlPackage(new Uint8Array(await editor.save()));
+  if (!loaded.ok) throw new Error(loaded.reason);
+  return canonicalOoxmlFingerprint(loaded.package.parts.get(loaded.package.mainDocumentPart)!);
+}
+
+/** Arms one throw in the next `change` event `editor` emits. */
+function throwOnNextChange(editor: Editor): () => number {
+  let armed = true;
+  let heard = 0;
+  editor.on('change', () => {
+    if (!armed) return;
+    armed = false;
+    heard += 1;
+    throw HOST_ERROR;
+  });
+  return () => heard;
+}
+
+/** Runs `run` and returns what it threw, or `undefined`. */
+function thrownBy(run: () => unknown): unknown {
+  try {
+    run();
+  } catch (error) {
+    return error;
+  }
+  return undefined;
+}
+
+const LANDS = {
+  // Buffered keys, flushed after a peer's commit moved the caret's paragraph.
+  buffered: (editor: Editor, text: string) => {
+    editor.surface!.enqueueType(text);
+    return thrownBy(() => editor.surface!.flushPendingInput());
+  },
+  // The automation command, which commits at once.
+  command: (editor: Editor, text: string) =>
+    thrownBy(() => editor.exec({ type: 'insertText', text })),
+};
+
+for (const [lane, land] of Object.entries(LANDS)) {
+  test(`a throwing change listener keeps ${lane} typing whole on both peers`, async () => {
+    const { alice, bob, deliver, pause, resume } = await pair();
+    const paragraphId = caretAt(alice, 6);
+    caretAt(bob, 0);
+
+    // A peer edits the same paragraph while the typist's keys are on the way.
+    pause();
+    expect(bob.exec({ type: 'insertText', text: '[P]' }).ok).toBe(true);
+    resume();
+    deliver();
+    await settle();
+    const heard = throwOnNextChange(alice);
+
+    // The listener's own error reaches the caller once, after the commit completed.
+    expect(land(alice, 'ab')).toBe(HOST_ERROR);
+    expect(heard()).toBe(1);
+    expect(alice.surface!.state().selection.head.offset).toBe('[P]Sharedab'.length);
+    alice.surface!.flushPendingInput();
+    // Later keys follow the first ones.
+    alice.surface!.enqueueType('c');
+    alice.surface!.flushPendingInput();
+    await settle();
+    deliver();
+    expect(textOf(alice, paragraphId)).toBe('[P]Sharedabc');
+    expect(textOf(bob, paragraphId)).toBe('[P]Sharedabc');
+    expect(await savedFingerprint(alice)).toBe(await savedFingerprint(bob));
+
+    // Undo removes the typist's keys on both peers, and keeps the peer's text.
+    for (let step = 0; step < 4 && textOf(alice, paragraphId) !== '[P]Shared'; step += 1) {
+      expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+    }
+    expect(textOf(alice, paragraphId)).toBe('[P]Shared');
+    deliver();
+    expect(textOf(bob, paragraphId)).toBe('[P]Shared');
+    for (let step = 0; step < 4 && textOf(alice, paragraphId) !== '[P]Sharedabc'; step += 1) {
+      expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+    }
+    expect(textOf(alice, paragraphId)).toBe('[P]Sharedabc');
+    deliver();
+    expect(textOf(bob, paragraphId)).toBe('[P]Sharedabc');
+
+    // A saved copy reopens with the text once.
+    const reopened = createDocxEditor({
+      container: document.createElement('div'),
+      document: new Uint8Array(await alice.save()),
+    });
+    editors.push(reopened);
+    for (let attempt = 0; attempt < 50 && !reopened.surface; attempt += 1) await settle();
+    expect(reopened.findMatches('[P]Sharedabc')).toHaveLength(1);
+    expect(reopened.findMatches('abab')).toHaveLength(0);
+  });
+}

@@ -134,7 +134,7 @@ import { collapseHorizontalSelection as collapseSelection } from './surface-sele
 import { createParagraphMarkVisibility } from './surface-paragraph-mark-visibility.ts';
 import { saveSurfaceDocument, saveSurfaceDocumentSteps } from './docx-editor-save.ts';
 import { applyTextFormOperation, applyTextFormSave } from './surface-text-form-apply.ts';
-import { beginSurfaceCommit, withSplitSelection } from './surface-commit-state.ts';
+import { beginSurfaceCommit, errorOf, withSplitSelection } from './surface-commit-state.ts';
 import { createSurfaceDateLocale } from './surface-date-locale.ts';
 import {
   buildContentControlCalendar,
@@ -453,6 +453,8 @@ export function mountPaginatedSurface(
 ): OpenPaginatedResult {
   const runtimeOptions = options as PaginatedSurfaceRuntimeOptions;
   const fieldScope = surfaceFieldResultsScope(options);
+  /** Host listeners run after a commit's own work: see `deferHostNotifications`. */
+  const hostNotifications = runtimeOptions.deferHostNotifications ?? ((run) => run());
   /** Depth of `readPublished` reads, and whether one read a pending layout; see its contract. */
   let publishedReads = 0;
   let publishedReadWhilePending = false;
@@ -741,6 +743,15 @@ export function mountPaginatedSurface(
     () => promptBoundary(),
     () => cellSelection
   );
+  /** Undo or redo: lands batched typing as its own step first, then rewinds. */
+  function stepHistory(direction: 'undo' | 'redo'): void {
+    hostNotifications(() => {
+      flushTypeBuffer();
+      typingHistory.end();
+      collaborationSession?.flushPendingJournals();
+      caretFormatHistory.step(direction, restoreCaretFormat, () => moveDocumentHistory(direction));
+    });
+  }
   function moveDocumentHistory(direction: 'undo' | 'redo'): void {
     let mark: ReturnType<TreeDocxSession['undo']> = null;
     const member = drawingIntent.kind === 'pointer' ? drawingIntent : null;
@@ -1683,8 +1694,9 @@ export function mountPaginatedSurface(
     land: (text) => {
       const land = () => void surface.type(text);
       runWithHistoryGroup(surface, typingHistory.groupAt(selection), () => refusals.typed(land));
-      typingHistory.landed(selection);
     },
+    landed: () => typingHistory.landed(selection),
+    revision: () => session.packageRevision(),
   });
   function flushTypeBuffer(): void {
     typeBuffer.flush();
@@ -3183,7 +3195,7 @@ export function mountPaginatedSurface(
     if (noteOps?.removedNoteBlocksEdit()) return refuse(REMOVED_NOTE);
     const finish = beginSurfaceCommit(container);
     try {
-      return commitNow(...args);
+      return hostNotifications(() => commitNow(...args));
     } finally {
       finish();
     }
@@ -3240,6 +3252,8 @@ export function mountPaginatedSurface(
     commitRunDepth += 1;
     // Returned rather than read back from `lastRejection`, which a listener can move.
     let rejected: string | null = null;
+    // A host `onEdit` that throws must not skip the post-edit caret and the publish below.
+    let editError: ReturnType<typeof errorOf>;
     try {
       const result = commitHistoryGroup.around(
         surface,
@@ -3253,7 +3267,8 @@ export function mountPaginatedSurface(
         rejected = lastRejection = refuse(writeRejectionReason(raw, session.settingsRoot()), raw);
       } else {
         lastRejection = null;
-        if (typeof result === 'boolean' ? result : result.committed) reportEdit();
+        if (typeof result === 'boolean' ? result : result.committed)
+          editError = errorOf(reportEdit);
         // The post-edit selection is installed BEFORE the paint, so one render paints the new
         // pages and caret and reports one state change (a later `setSelection` doubled both).
         // A THUNK run after the ops: a caret in a `w:p` the commit minted has no id before.
@@ -3309,7 +3324,12 @@ export function mountPaginatedSurface(
     // nothing, so the surface still has to refresh the state it just changed. Under input
     // pressure the publish may hand layout+paint to the scheduler's own task — see
     // `publishAfterCommit`.
-    publishAfterCommit(rejected !== null, options?.composed?.publish === false);
+    const publishError = errorOf(() =>
+      publishAfterCommit(rejected !== null, options?.composed?.publish === false)
+    );
+    // The first host error is the one the caller hears.
+    const error = editError ?? publishError;
+    if (error) throw error.value;
     return rejected;
   }
 
@@ -5451,10 +5471,7 @@ export function mountPaginatedSurface(
       }
       // Batched typing becomes its own undo step BEFORE the rewind, so undo
       // first removes what was just typed rather than skipping past it.
-      flushTypeBuffer();
-      typingHistory.end();
-      collaborationSession?.flushPendingJournals();
-      caretFormatHistory.step('undo', restoreCaretFormat, () => moveDocumentHistory('undo'));
+      stepHistory('undo');
     },
     redo: () => {
       formatPainter.dropWaitingPaint();
@@ -5463,10 +5480,7 @@ export function mountPaginatedSurface(
         options.onChange?.(currentState());
         return;
       }
-      flushTypeBuffer();
-      typingHistory.end();
-      collaborationSession?.flushPendingJournals();
-      caretFormatHistory.step('redo', restoreCaretFormat, () => moveDocumentHistory('redo'));
+      stepHistory('redo');
     },
     sectionAtPage,
     activeScope: () => {

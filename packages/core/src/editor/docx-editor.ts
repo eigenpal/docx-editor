@@ -255,7 +255,6 @@ import {
 import {
   mountPaginatedSurface,
   type PaginatedSurface,
-  type PaginatedSurfaceOptions,
   type RemoteCaretLabelHost,
 } from './paginated-surface.ts';
 import { scrollToDocumentStart } from './surface-pages.ts';
@@ -838,6 +837,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       ...preparedOpen.takePreparedOpen(bytes, config, openingFonts),
       ...(modules.collaboration ? { collaborationModel: modules.collaboration } : {}),
       onHostMoved: followHost,
+      // Host listeners hear a commit after it completes, never from inside the store.
+      deferHostNotifications: (run) => events.defer(run, true),
       onDragEvent: (kind, event, position) => {
         if (surface && container)
           events.emitDragEvent(kind, {
@@ -896,7 +897,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         if (!reviewVisibilityMoved && moved === 'layout') layoutNotice();
         else emitSelectionChange();
       },
-    } as PaginatedSurfaceOptions & { readonly onTrackedChange?: () => void });
+    } as PaginatedSurfaceRuntimeOptions);
     if (!result.ok) {
       openFailure.reject(result.reason, result.limit, result.detail);
       // Failure is observable state too: `snapshot().parseError` moved.

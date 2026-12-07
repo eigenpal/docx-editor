@@ -30,6 +30,24 @@ export function withSplitSelection(
   }
 }
 
+/** An error a callback threw, boxed: a callback can throw `undefined`. */
+export interface ThrownError {
+  readonly value: unknown;
+}
+
+/**
+ * Runs `run` and returns what it threw. A commit uses it for host callbacks: the commit
+ * finishes its own work first, then throws the first host error.
+ */
+export function errorOf(run: () => void): ThrownError | undefined {
+  try {
+    run();
+    return undefined;
+  } catch (value) {
+    return { value };
+  }
+}
+
 interface ActiveCommit {
   depth: number;
   settled?: Promise<void>;

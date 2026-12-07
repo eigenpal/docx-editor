@@ -31,7 +31,10 @@ export interface EditorEvents {
   drop: (event: EditorDropEvent) => void;
   /** Local viewer preferences changed through the API or review dialog. */
   revisionMarkupChange: (settings: ResolvedRevisionMarkup) => void;
-  /** A document mutation committed, with the ids it touched. */
+  /**
+   * A document mutation committed, with the ids it touched. The handler runs after the edit
+   * completes. An error that it throws reaches the caller of the edit, and the edit stays.
+   */
   change: (change: DocumentChange) => void;
   /**
    * A committed change added, changed, or deleted paragraphs. The ids are the `blockId`s that

@@ -1,4 +1,5 @@
-// The type buffer lands typed text only after a peer's commit has carried the caret (#2673).
+// The type buffer lands typed text only after a peer's commit has carried the caret (#2673),
+// and keeps the text for a retry only when a failed land committed nothing (#2683).
 import { expect, test } from 'bun:test';
 import { createTypeBuffer, type TypeBufferDeps } from '../surface-type-buffer.ts';
 
@@ -6,7 +7,7 @@ function harness(overrides: Partial<TypeBufferDeps> = {}) {
   const log: string[] = [];
   const tasks = new Map<number, () => void>();
   let next = 0;
-  const state = { remote: false, reading: false };
+  const state = { remote: false, reading: false, revision: 0, landed: 0 };
   const buffer = createTypeBuffer({
     timers: {
       setTimeout: (run: () => void) => {
@@ -25,7 +26,12 @@ function harness(overrides: Partial<TypeBufferDeps> = {}) {
       log.push('layout');
       state.remote = false;
     },
-    land: (text) => log.push(`land ${text}`),
+    land: (text) => {
+      state.revision += 1;
+      log.push(`land ${text}`);
+    },
+    landed: () => void (state.landed += 1),
+    revision: () => state.revision,
     ...overrides,
   });
   const runTasks = () => {
@@ -87,7 +93,7 @@ test('a flush inside the carrying pass does not land the text early', () => {
 test('a throwing land keeps the text, ahead of text typed during it', () => {
   let fail = true;
   let typeDuring: (() => void) | null = null;
-  const { buffer, log } = harness({
+  const { buffer, log, state } = harness({
     land: (text) => {
       typeDuring?.();
       if (fail) throw new Error('refused');
@@ -97,6 +103,7 @@ test('a throwing land keeps the text, ahead of text typed during it', () => {
   typeDuring = () => buffer.enqueue('c');
   buffer.enqueue('ab');
   expect(() => buffer.flush()).toThrow('refused');
+  expect(state.landed).toBe(0);
   fail = false;
   typeDuring = null;
   buffer.flush();
@@ -133,4 +140,30 @@ test('the carrying pass is not typing, and a pass that throws keeps the text', (
   fail = false;
   buffer.flush();
   expect(log).toEqual(['land ab']);
+});
+
+test('a land that throws after its commit does not keep the text for a second land', () => {
+  let fail = true;
+  let typeDuring: (() => void) | null = null;
+  const { buffer, log, state } = harness({
+    land: (text) => {
+      state.revision += 1;
+      log.push(`land ${text}`);
+      typeDuring?.();
+      if (fail) throw new Error('listener failed');
+    },
+  });
+  typeDuring = () => buffer.enqueue('c');
+  buffer.enqueue('ab');
+  expect(() => buffer.flush()).toThrow('listener failed');
+  // The typing run continues, and only the text typed during the failed land waits.
+  expect(state.landed).toBe(1);
+  expect(buffer.pending()).toBe(true);
+  fail = false;
+  typeDuring = null;
+  buffer.flush();
+  buffer.flush();
+  expect(log).toEqual(['land ab', 'land c']);
+  expect(buffer.pending()).toBe(false);
+  expect(state.landed).toBe(2);
 });

@@ -54,9 +54,11 @@ export function subscribeDocumentChanges(
       // An undoable document update is the processor's result, not a user edit.
       ...(refreshEditActive(surface.session) ? { source: 'refresh' as const } : {}),
     };
+    // Capture this commit now: the commit's host listeners run after it completes, and
+    // another commit in the same scope (buffered keys, then a command) moves the document
+    // first. Captured later, this commit's event also described the next one (#2683).
+    const event = paragraphs.note(change, documentChange.revision, hooks.wantsParagraphs());
     hooks.defer(() => {
-      // Capture this commit before host code can edit the document again.
-      const event = paragraphs.note(change, documentChange.revision, hooks.wantsParagraphs());
       // A commit can move a fit's numerator: `setPageSetup` directly, and undo by both of its
       // routes (the keymap's `surface.undo()` and `exec`), neither of which passes a command
       // hook. Guarded on the authored page width. Reading that width enumerates the sections,
