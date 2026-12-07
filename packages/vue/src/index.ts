@@ -522,6 +522,14 @@ export {
   type UseSplitCellDialogReturn,
 } from './editor/DocxEditorSplitCell';
 export {
+  DocxEditorPageNumbersDialog,
+  usePageNumbersDialog,
+  type DocxEditorPageNumbersDialogProps,
+  type PageNumbersDialogFields,
+  type UsePageNumbersDialogReturn,
+} from './editor/DocxEditorPageNumbers';
+export { MenuPageNumbers } from './editor/menu/menu-watermark';
+export {
   DocxEditorDeleteCellsDialog,
   type DocxEditorDeleteCellsDialogProps,
 } from './editor/DocxEditorDeleteCellsDialog';

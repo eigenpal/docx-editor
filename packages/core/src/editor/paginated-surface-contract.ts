@@ -1,3 +1,4 @@
+import type { PageNumberFormat } from '../store/store/tree-op-section-page-numbering.ts';
 import type { UnsupportedElementRule } from '../layout/unsupported-content-types.ts';
 import type { ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
 // paginated-surface.ts implements and re-exports this public surface contract.
@@ -377,6 +378,8 @@ export interface PaginatedSurface
     readonly marginBottomTwips?: number;
     readonly marginLeftTwips?: number;
     readonly breakType?: 'nextPage' | 'continuous';
+    readonly pageNumberFormat?: PageNumberFormat | null;
+    readonly pageNumberStart?: number | null;
     readonly anchorParagraphId?: string;
   }): boolean;
   /**

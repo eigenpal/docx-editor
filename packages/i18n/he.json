@@ -75,7 +75,10 @@
       "tableOfContents": "הסמן בתוכן העניינים",
       "viewing": "אין עריכה בזמן צפייה"
     },
-    "refreshToc": "רענן תוכן עניינים"
+    "refreshToc": "רענן תוכן עניינים",
+    "insertFooter": "כותרת תחתונה",
+    "insertHeader": "כותרת עליונה",
+    "pageNumbers": "מספרי עמודים…"
   },
   "formattingBar": {
     "groups": {
@@ -457,6 +460,23 @@
       "deleteRows": "מחק שורה שלמה",
       "ok": "אישור",
       "title": "מחק תאים"
+    },
+    "pageNumbers": {
+      "continue": "המשך מהמקטע הקודם",
+      "format": "תבנית מספר",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "מספור עמודים",
+      "range": "הזן מספר שלם מ-0 עד {max}",
+      "scope": "החל על",
+      "scopeDocument": "כל המסמך",
+      "scopeSection": "מקטע זה",
+      "startAt": "התחל ב-",
+      "title": "מספרי עמודים",
+      "formatOther": "אחר (שמור את התבנית הנוכחית)"
     }
   },
   "units": {
@@ -1257,7 +1277,10 @@
     "noRefreshableToc": "מקם את הסמן בתוכן העניינים שברצונך לרענן.",
     "tocExists": "במסמך זה כבר יש תוכן עניינים. רענן אותו במקום זאת.",
     "noTocInDocument": "במסמך זה אין תוכן עניינים.",
-    "tocNotRefreshable": "העורך אינו יכול לרענן את תוכן העניינים הזה."
+    "tocNotRefreshable": "העורך אינו יכול לרענן את תוכן העניינים הזה.",
+    "pageNumberFormat": "תבנית מספר עמוד זו אינה נתמכת",
+    "pageNumberStart": "מספר העמוד הראשון חייב להיות מספר שלם מ-0 עד 9999",
+    "sectionUnaddressable": "במקטע זה אין פסקה שהעורך יכול להשתמש בה כדי לשנות אותו"
   },
   "equationPopup": {
     "apply": "החלה",

@@ -139,6 +139,7 @@ export function commandProtectionRefusal(
       intent = 'paragraph';
       break;
     case 'setPageSetup':
+    case 'setPageNumbering':
     case 'setHeaderFooterOptions':
     case 'setWatermark':
     case 'convertAllNotes':

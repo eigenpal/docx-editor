@@ -40,7 +40,7 @@ import { useMenuPanelPlacement } from './menu-panel-placement';
 import { usePlatformShortcut } from '../usePlatformShortcut';
 import { focusBy, focusEdge, panelItems } from './menu-keyboard';
 import { useImageInsertOptional } from '../images/ImageInsert';
-import { MenuWatermark } from './menu-watermark';
+import { MenuPageNumbers, MenuWatermark } from './menu-watermark';
 import { MenuBookmark, MenuGoToBookmarkRow } from './menu-bookmark';
 import { MenuLinkRow } from './menu-link-row';
 //
@@ -680,6 +680,7 @@ export const MenuEntry = defineComponent({
       if (entry.slot === 'file.pageSetup') return <MenuPageSetup />;
       if (entry.slot === 'paragraph.dialog') return <MenuParagraphDialog />;
       if (entry.slot === 'insert.watermark') return <MenuWatermark />;
+      if (entry.slot === 'insert.pageNumbers') return <MenuPageNumbers />;
       if (entry.slot === 'insert.bookmark') return <MenuBookmark />;
       if (entry.slot === 'insert.goToBookmark') return <MenuGoToBookmarkRow />;
       if (entry.slot === 'image.insert') return <MenuImageInsert />;

@@ -45,6 +45,21 @@ Outside a header or footer scope, the command returns `ok: false` with code `uns
 
 Page fields stay DOCX fields and update when the document reflows. The header **Options** menu offers the same insertions. For switch support, see [Fields and cross-references](/docs/2.x/guides/fields).
 
+## Set the page number format and start
+
+Each section stores its page number format and the number of its first page. For example, front matter can use i, ii, iii, and the body can start again at 1. Select **Insert** > **Page numbers**, or **Options** > **Page numbers** in an open header or footer. The dialog sets the format, and whether the section continues from the previous section or starts at a number. **Apply to** selects the current section or the whole document. With the whole document and **Start at**, every section starts at that number.
+
+Run `setPageNumbering` from code. An omitted field stays as it is, and `start: null` continues from the previous section:
+
+```ts
+const result = editor.exec({ type: 'setPageNumbering', format: 'lowerRoman', start: 1 });
+if (!result.ok) console.warn(result.reason);
+```
+
+The formats are `decimal`, `lowerRoman`, `upperRoman`, `lowerLetter`, and `upperLetter`. Other authored formats and chapter numbering stay as they are, but the editor cannot set them. The start is a whole number from 0 to 9999. A write that changes nothing returns `changed: false` and adds no undo step. The command is one undo step, and `snapshot().pageSetup` reports `pageNumberFormat` and `pageNumberStart` for the section of the selection.
+
+**Insert** > **Header** and **Insert** > **Footer** open the header or footer of the section for editing.
+
 ## Link a section to the previous section
 
 A section with its own header or footer can use the previous section's header or footer instead. In the packaged chrome, select **Options** > **Link to previous**. The editor asks for confirmation first, because linking deletes the section's own header or footer. Select **Yes** to link, or **No** to keep it.

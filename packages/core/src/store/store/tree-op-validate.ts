@@ -1,3 +1,4 @@
+import { pageNumberingValid, writesPageNumbering } from './tree-op-section-page-numbering.ts';
 import { joinIntoTableRefusal } from './tree-op-join-into-table.ts';
 import { validatePasteTableRows } from './tree-op-paste-table-rows.ts';
 import { validOwnParagraphFields } from './tree-op-page-break-paragraph.ts';
@@ -468,10 +469,12 @@ export function validateTreeOp(
       dims.every((value) => value === undefined) &&
       margins.every((value) => value === undefined) &&
       op.orientation === undefined &&
-      op.breakType === undefined
+      op.breakType === undefined &&
+      !writesPageNumbering(op)
     ) {
       return 'invalid-property-value';
     }
+    if (!pageNumberingValid(op)) return 'invalid-property-value';
     if (
       op.breakType !== undefined &&
       op.breakType !== 'nextPage' &&

@@ -74,7 +74,10 @@
       "tableOfContents": "कर्सर विषय-सूची में है",
       "viewing": "देखते समय संपादन नहीं"
     },
-    "refreshToc": "विषय-सूची रीफ़्रेश करें"
+    "refreshToc": "विषय-सूची रीफ़्रेश करें",
+    "insertFooter": "फुटर",
+    "insertHeader": "हेडर",
+    "pageNumbers": "पृष्ठ क्रमांक…"
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "पूरी पंक्ति हटाएं",
       "ok": "ठीक",
       "title": "सेल हटाएं"
+    },
+    "pageNumbers": {
+      "continue": "पिछले अनुभाग से जारी रखें",
+      "format": "संख्या प्रारूप",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "पृष्ठ क्रमांकन",
+      "range": "0 से {max} तक की पूर्ण संख्या दर्ज करें",
+      "scope": "इस पर लागू करें",
+      "scopeDocument": "संपूर्ण दस्तावेज़",
+      "scopeSection": "यह अनुभाग",
+      "startAt": "यहाँ से शुरू करें",
+      "title": "पृष्ठ क्रमांक",
+      "formatOther": "अन्य (वर्तमान प्रारूप रखें)"
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "कर्सर को उस विषय-सूची में रखें जिसे आप रीफ़्रेश करना चाहते हैं।",
     "tocExists": "इस दस्तावेज़ में पहले से एक विषय-सूची है। इसके बजाय उसे रीफ़्रेश करें।",
     "noTocInDocument": "इस दस्तावेज़ में कोई विषय-सूची नहीं है।",
-    "tocNotRefreshable": "संपादक इस विषय-सूची को रीफ़्रेश नहीं कर सकता।"
+    "tocNotRefreshable": "संपादक इस विषय-सूची को रीफ़्रेश नहीं कर सकता।",
+    "pageNumberFormat": "यह पृष्ठ क्रमांक प्रारूप समर्थित नहीं है",
+    "pageNumberStart": "पहला पृष्ठ क्रमांक 0 से 9999 तक की पूर्ण संख्या होना चाहिए",
+    "sectionUnaddressable": "इस अनुभाग में ऐसा कोई अनुच्छेद नहीं है जिसका उपयोग संपादक इसे बदलने के लिए कर सके"
   },
   "equationPopup": {
     "apply": "लागू करें",

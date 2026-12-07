@@ -170,7 +170,10 @@
     "noRefreshableToc": "Coloque el cursor en la tabla de contenido que desea actualizar.",
     "tocExists": "Este documento ya tiene una tabla de contenido. Actualícela en su lugar.",
     "noTocInDocument": "Este documento no tiene tabla de contenido.",
-    "tocNotRefreshable": "El editor no puede actualizar esta tabla de contenido."
+    "tocNotRefreshable": "El editor no puede actualizar esta tabla de contenido.",
+    "pageNumberFormat": "Este formato de número de página no es compatible",
+    "pageNumberStart": "El primer número de página debe ser un número entero de 0 a 9999",
+    "sectionUnaddressable": "Esta sección no tiene ningún párrafo que el editor pueda usar para cambiarla"
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -239,7 +242,10 @@
       "tableOfContents": "Cursor en la tabla de contenido",
       "viewing": "Sin ediciones al ver"
     },
-    "refreshToc": "Actualizar tabla de contenido"
+    "refreshToc": "Actualizar tabla de contenido",
+    "insertFooter": "Pie de página",
+    "insertHeader": "Encabezado",
+    "pageNumbers": "Números de página…"
   },
   "toc": {
     "refresh": "Actualizar tabla de contenido",
@@ -628,6 +634,23 @@
       "deleteRows": "Eliminar toda la fila",
       "ok": "Aceptar",
       "title": "Eliminar celdas"
+    },
+    "pageNumbers": {
+      "continue": "Continuar desde la sección anterior",
+      "format": "Formato de número",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Numeración de páginas",
+      "range": "Escriba un número entero de 0 a {max}",
+      "scope": "Aplicar a",
+      "scopeDocument": "Todo el documento",
+      "scopeSection": "Esta sección",
+      "startAt": "Iniciar en",
+      "title": "Números de página",
+      "formatOther": "Otro (mantener el formato actual)"
     }
   },
   "units": {

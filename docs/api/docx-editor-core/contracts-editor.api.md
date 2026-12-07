@@ -1744,6 +1744,11 @@ export type EditorScope = {
 // @public
 export interface EditorSectionCommands {
     removeSectionBreak: Record<never, never>;
+    setPageNumbering: {
+        format?: 'decimal' | 'lowerRoman' | 'upperRoman' | 'lowerLetter' | 'upperLetter';
+        scope?: 'document' | 'section';
+        start?: number | null;
+    };
     setPageSetup: {
         marginBottom?: number;
         marginLeft?: number;
@@ -2372,6 +2377,8 @@ export interface PageSetup {
     readonly orientation: 'portrait' | 'landscape';
     // (undocumented)
     readonly pageHeightTwips: number;
+    readonly pageNumberFormat?: string;
+    readonly pageNumberStart?: number;
     // (undocumented)
     readonly pageWidthTwips: number;
 }

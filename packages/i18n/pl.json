@@ -74,7 +74,10 @@
       "tableOfContents": "Kursor w spisie treści",
       "viewing": "Brak edycji podczas wyświetlania"
     },
-    "refreshToc": "Aktualizuj spis treści"
+    "refreshToc": "Aktualizuj spis treści",
+    "insertFooter": "Stopka",
+    "insertHeader": "Nagłówek",
+    "pageNumbers": "Numery stron…"
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "Usuń cały wiersz",
       "ok": "OK",
       "title": "Usuń komórki"
+    },
+    "pageNumbers": {
+      "continue": "Kontynuuj od poprzedniej sekcji",
+      "format": "Format numeru",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Numerowanie stron",
+      "range": "Wpisz liczbę całkowitą od 0 do {max}",
+      "scope": "Zastosuj do",
+      "scopeDocument": "Cały dokument",
+      "scopeSection": "Ta sekcja",
+      "startAt": "Zacznij od",
+      "title": "Numery stron",
+      "formatOther": "Inny (zachowaj bieżący format)"
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "Umieść kursor w spisie treści, który chcesz zaktualizować.",
     "tocExists": "Ten dokument ma już spis treści. Zamiast tego zaktualizuj go.",
     "noTocInDocument": "Ten dokument nie ma spisu treści.",
-    "tocNotRefreshable": "Edytor nie może zaktualizować tego spisu treści."
+    "tocNotRefreshable": "Edytor nie może zaktualizować tego spisu treści.",
+    "pageNumberFormat": "Ten format numeru strony nie jest obsługiwany",
+    "pageNumberStart": "Pierwszy numer strony musi być liczbą całkowitą od 0 do 9999",
+    "sectionUnaddressable": "Ta sekcja nie ma akapitu, którego edytor może użyć, aby ją zmienić"
   },
   "equationPopup": {
     "apply": "Zastosuj",

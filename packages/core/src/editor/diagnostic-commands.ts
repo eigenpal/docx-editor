@@ -111,6 +111,7 @@ const COMMANDS: Readonly<Record<EditorCommand['type'], true>> = {
   decreaseFontSize: true,
   setNoteProperties: true,
   setPageSetup: true,
+  setPageNumbering: true,
   setSectionBreakType: true,
   setParagraphDirection: true,
   setParagraphFormat: true,

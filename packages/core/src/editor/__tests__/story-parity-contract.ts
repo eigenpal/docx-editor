@@ -178,6 +178,9 @@ export const SLOT_PARITY: Readonly<Record<ChromeSlotId, ParityRule>> = Object.fr
   'file.print': { parity: 'same' },
   'file.pageSetup': { parity: 'same' },
   'insert.watermark': { parity: 'same' },
+  'insert.header': { parity: 'same' },
+  'insert.footer': { parity: 'same' },
+  'insert.pageNumbers': { parity: 'same' },
   'insert.bookmark': { parity: 'same' },
   'insert.goToBookmark': { parity: 'same' },
 

@@ -40,7 +40,8 @@ import { useTranslation, type TranslationKey } from '../../i18n';
 import { DocxEditorPageSetupDialog } from '../DocxEditorPageSetup';
 import { DocxEditorParagraphDialog } from '../DocxEditorParagraphDialog';
 import { DocxEditorWatermarkDialog } from '../DocxEditorWatermark';
-import { MenuWatermark } from './menu-watermark';
+import { DocxEditorPageNumbersDialog } from '../DocxEditorPageNumbers';
+import { MenuPageNumbers, MenuWatermark } from './menu-watermark';
 import { MenuBookmark } from './menu-bookmark';
 import type { ToolbarTranslate } from '../toolbar/toolbar-context';
 import { chromeIcon, guardToolbarMousedown } from '../toolbar/ToolbarButton';
@@ -237,6 +238,7 @@ const DocxEditorMenuRoot = defineComponent({
     const pageSetupOpen = ref(false);
     const paragraphDialogOpen = ref(false);
     const watermarkDialogOpen = ref(false);
+    const pageNumbersDialogOpen = ref(false);
     const rootRef = ref<HTMLDivElement | null>(null);
     const fileInputRef = ref<HTMLInputElement | null>(null);
 
@@ -308,6 +310,15 @@ const DocxEditorMenuRoot = defineComponent({
           rootRef.value?.querySelector<HTMLElement>('[data-menu="insert"] .docx-menubar__trigger')
         );
       else watermarkDialogOpen.value = true;
+    };
+
+    const packagedPageNumbersDialog = () => {
+      if (dialogs)
+        dialogs.open(
+          'pageNumbers',
+          rootRef.value?.querySelector<HTMLElement>('[data-menu="insert"] .docx-menubar__trigger')
+        );
+      else pageNumbersDialogOpen.value = true;
     };
 
     const resolvedOpen = computed(() =>
@@ -424,6 +435,7 @@ const DocxEditorMenuRoot = defineComponent({
       onPageSetup: resolvedPageSetup.value,
       onParagraphDialog: editorRef.value ? packagedParagraphDialog : undefined,
       onWatermarkDialog: editorRef.value ? packagedWatermarkDialog : undefined,
+      onPageNumbersDialog: editorRef.value ? packagedPageNumbersDialog : undefined,
       onReportIssue: props.onReportIssue,
       reportIssue: props.reportIssue,
       opening: opening.value,
@@ -674,6 +686,12 @@ const DocxEditorMenuRoot = defineComponent({
               watermarkDialogOpen.value = false;
             }}
           />
+          <DocxEditorPageNumbersDialog
+            open={pageNumbersDialogOpen.value}
+            onClose={() => {
+              pageNumbersDialogOpen.value = false;
+            }}
+          />
         </>
       );
     };
@@ -705,6 +723,8 @@ export interface DocxEditorMenuNamespace {
   readonly ImageInsert: typeof MenuImageInsert;
   /** Insert › Watermark, so a host can hide it or place it elsewhere by name. */
   readonly Watermark: typeof MenuWatermark;
+  /** Insert › Page numbers, so a host can hide it or place it elsewhere by name. */
+  readonly PageNumbers: typeof MenuPageNumbers;
   /** Insert › Bookmark, so a host can hide it or place it elsewhere by name. */
   readonly Bookmark: typeof MenuBookmark;
   readonly Reviewers: typeof MenuReviewers;
@@ -734,6 +754,7 @@ export const DocxEditorMenu = Object.assign(DocxEditorMenuRoot, {
   PageSetup: MenuPageSetup,
   ImageInsert: MenuImageInsert,
   Watermark: MenuWatermark,
+  PageNumbers: MenuPageNumbers,
   Bookmark: MenuBookmark,
   Reviewers: MenuReviewers,
   ReportIssue: MenuReportIssue,

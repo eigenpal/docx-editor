@@ -74,7 +74,10 @@
       "tableOfContents": "Cursor im Inhaltsverzeichnis",
       "viewing": "Keine Bearbeitung beim Anzeigen"
     },
-    "refreshToc": "Inhaltsverzeichnis aktualisieren"
+    "refreshToc": "Inhaltsverzeichnis aktualisieren",
+    "insertFooter": "Fußzeile",
+    "insertHeader": "Kopfzeile",
+    "pageNumbers": "Seitenzahlen…"
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "Ganze Zeile löschen",
       "ok": "OK",
       "title": "Zellen löschen"
+    },
+    "pageNumbers": {
+      "continue": "Fortsetzen vom vorherigen Abschnitt",
+      "format": "Zahlenformat",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Seitennummerierung",
+      "range": "Geben Sie eine ganze Zahl von 0 bis {max} ein",
+      "scope": "Übernehmen für",
+      "scopeDocument": "Gesamtes Dokument",
+      "scopeSection": "Aktuellen Abschnitt",
+      "startAt": "Beginnen bei",
+      "title": "Seitenzahlen",
+      "formatOther": "Andere (aktuelles Format beibehalten)"
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "Setzen Sie den Cursor in das Inhaltsverzeichnis, das Sie aktualisieren möchten.",
     "tocExists": "Dieses Dokument hat bereits ein Inhaltsverzeichnis. Aktualisieren Sie es stattdessen.",
     "noTocInDocument": "Dieses Dokument hat kein Inhaltsverzeichnis.",
-    "tocNotRefreshable": "Der Editor kann dieses Inhaltsverzeichnis nicht aktualisieren."
+    "tocNotRefreshable": "Der Editor kann dieses Inhaltsverzeichnis nicht aktualisieren.",
+    "pageNumberFormat": "Dieses Seitenzahlenformat wird nicht unterstützt",
+    "pageNumberStart": "Die erste Seitenzahl muss eine ganze Zahl von 0 bis 9999 sein",
+    "sectionUnaddressable": "Dieser Abschnitt hat keinen Absatz, über den der Editor ihn ändern kann"
   },
   "equationPopup": {
     "apply": "Übernehmen",

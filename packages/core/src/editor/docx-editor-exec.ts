@@ -2,6 +2,7 @@ import { diagnosticCodeOfRefusal } from './diagnostic-codes.ts';
 import { insertTextbox } from './textbox-commands.ts';
 import { execChartCommand } from './chart-commands.ts';
 import { execSetWatermark } from './docx-editor-watermark.ts';
+import { execSetPageNumbering } from './page-numbering-command.ts';
 import { execBookmarkCommand } from './docx-editor-bookmarks.ts';
 import { DRAWING_CLIPBOARD_REASONS } from './surface-drawing-clipboard.ts';
 import { CHART_CLIPBOARD_REASON, fragmentRefusalOf } from './clipboard-object-selection.ts';
@@ -570,6 +571,8 @@ export function execEditorCommand(
       return execSetHeaderFooterOptions(mounted, command);
     case 'setWatermark':
       return execSetWatermark(mounted, command.watermark);
+    case 'setPageNumbering':
+      return execSetPageNumbering(mounted, command);
     case 'insertBookmark':
     case 'deleteBookmark':
     case 'keepFirstBookmark':

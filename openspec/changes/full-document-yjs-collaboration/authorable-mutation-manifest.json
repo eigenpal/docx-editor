@@ -12,9 +12,9 @@
     "headerFooterLifecycle": 7,
     "noteLifecycle": 5,
     "treeDocOpUnsupported": 2,
-    "chromeSlots": 105,
-    "chromeCommandWired": 53,
-    "chromeProbe": 8,
+    "chromeSlots": 108,
+    "chromeCommandWired": 55,
+    "chromeProbe": 9,
     "acceptedRunProperties": 19,
     "acceptedParagraphProperties": 13,
     "insertableContentControlTypes": 5,
@@ -684,8 +684,8 @@
       "commitPath": "applyTreeOp",
       "storyScopes": ["body", "headerFooter", "notesPart"],
       "storyParity": "same",
-      "commandExposure": ["setPageSetup"],
-      "chromeSlots": ["file.pageSetup"],
+      "commandExposure": ["setPageSetup", "setPageNumbering"],
+      "chromeSlots": ["file.pageSetup", "insert.pageNumbers"],
       "packageIntents": [],
       "openSpec": ["typed-ooxml-paragraph-editor"]
     },
@@ -1597,6 +1597,9 @@
       "insert.refreshToc",
       "insert.bookmark",
       "insert.goToBookmark",
+      "insert.header",
+      "insert.footer",
+      "insert.pageNumbers",
       "insert.watermark"
     ],
     "commandWired": [
@@ -1652,7 +1655,9 @@
       "insert.toc",
       "insert.refreshToc",
       "insert.bookmark",
-      "insert.goToBookmark"
+      "insert.goToBookmark",
+      "insert.header",
+      "insert.footer"
     ],
     "probe": [
       "text.link",
@@ -1662,6 +1667,7 @@
       "table.splitCell",
       "paragraph.dialog",
       "file.pageSetup",
+      "insert.pageNumbers",
       "insert.watermark"
     ],
     "unwiredCommandShaped": [

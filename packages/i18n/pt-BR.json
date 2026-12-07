@@ -74,7 +74,10 @@
       "tableOfContents": "Cursor no sumário",
       "viewing": "Sem edições ao visualizar"
     },
-    "refreshToc": "Atualizar sumário"
+    "refreshToc": "Atualizar sumário",
+    "insertFooter": "Rodapé",
+    "insertHeader": "Cabeçalho",
+    "pageNumbers": "Números de página…"
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "Excluir linha inteira",
       "ok": "OK",
       "title": "Excluir células"
+    },
+    "pageNumbers": {
+      "continue": "Continuar da seção anterior",
+      "format": "Formato do número",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Numeração de páginas",
+      "range": "Digite um número inteiro de 0 a {max}",
+      "scope": "Aplicar a",
+      "scopeDocument": "Documento inteiro",
+      "scopeSection": "Esta seção",
+      "startAt": "Iniciar em",
+      "title": "Números de página",
+      "formatOther": "Outro (manter o formato atual)"
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "Coloque o cursor no sumário que você quer atualizar.",
     "tocExists": "Este documento já tem um sumário. Atualize-o em vez disso.",
     "noTocInDocument": "Este documento não tem sumário.",
-    "tocNotRefreshable": "O editor não pode atualizar este sumário."
+    "tocNotRefreshable": "O editor não pode atualizar este sumário.",
+    "pageNumberFormat": "Este formato de número de página não é compatível",
+    "pageNumberStart": "O primeiro número de página deve ser um número inteiro de 0 a 9999",
+    "sectionUnaddressable": "Esta seção não tem nenhum parágrafo que o editor possa usar para alterá-la"
   },
   "equationPopup": {
     "apply": "Aplicar",

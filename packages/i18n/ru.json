@@ -74,7 +74,10 @@
       "tableOfContents": "Курсор в оглавлении",
       "viewing": "Без правок при просмотре"
     },
-    "refreshToc": "Обновить оглавление"
+    "refreshToc": "Обновить оглавление",
+    "insertFooter": "Нижний колонтитул",
+    "insertHeader": "Верхний колонтитул",
+    "pageNumbers": "Номера страниц…"
   },
   "toc": {
     "refresh": "Обновить оглавление",
@@ -463,6 +466,23 @@
       "deleteRows": "Удалить всю строку",
       "ok": "ОК",
       "title": "Удалить ячейки"
+    },
+    "pageNumbers": {
+      "continue": "Продолжить с предыдущего раздела",
+      "format": "Формат номера",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Нумерация страниц",
+      "range": "Введите целое число от 0 до {max}",
+      "scope": "Применить",
+      "scopeDocument": "Ко всему документу",
+      "scopeSection": "К текущему разделу",
+      "startAt": "Начать с",
+      "title": "Номера страниц",
+      "formatOther": "Другой (сохранить текущий формат)"
     }
   },
   "units": {
@@ -1062,7 +1082,10 @@
     "noRefreshableToc": "Поместите курсор в оглавление, которое нужно обновить.",
     "tocExists": "В этом документе уже есть оглавление. Обновите его.",
     "noTocInDocument": "В этом документе нет оглавления.",
-    "tocNotRefreshable": "Редактор не может обновить это оглавление."
+    "tocNotRefreshable": "Редактор не может обновить это оглавление.",
+    "pageNumberFormat": "Этот формат номера страницы не поддерживается",
+    "pageNumberStart": "Первый номер страницы должен быть целым числом от 0 до 9999",
+    "sectionUnaddressable": "В этом разделе нет абзаца, через который редактор может его изменить"
   },
   "editingMode": {
     "editing": "Редактирование",

@@ -170,7 +170,10 @@
     "noRefreshableToc": "Posiziona il cursore nel sommario che vuoi aggiornare.",
     "tocExists": "Questo documento ha già un sommario. Aggiornalo invece.",
     "noTocInDocument": "Questo documento non ha un sommario.",
-    "tocNotRefreshable": "L'editor non può aggiornare questo sommario."
+    "tocNotRefreshable": "L'editor non può aggiornare questo sommario.",
+    "pageNumberFormat": "Questo formato del numero di pagina non è supportato",
+    "pageNumberStart": "Il primo numero di pagina deve essere un numero intero da 0 a 9999",
+    "sectionUnaddressable": "Questa sezione non ha alcun paragrafo che l'editor possa usare per modificarla"
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -239,7 +242,10 @@
       "tableOfContents": "Cursore nel sommario",
       "viewing": "Nessuna modifica in visualizzazione"
     },
-    "refreshToc": "Aggiorna sommario"
+    "refreshToc": "Aggiorna sommario",
+    "insertFooter": "Piè di pagina",
+    "insertHeader": "Intestazione",
+    "pageNumbers": "Numeri di pagina…"
   },
   "toc": {
     "refresh": "Aggiorna sommario",
@@ -628,6 +634,23 @@
       "deleteRows": "Elimina intera riga",
       "ok": "OK",
       "title": "Elimina celle"
+    },
+    "pageNumbers": {
+      "continue": "Continua dalla sezione precedente",
+      "format": "Formato numero",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Numerazione pagine",
+      "range": "Inserisci un numero intero da 0 a {max}",
+      "scope": "Applica a",
+      "scopeDocument": "Intero documento",
+      "scopeSection": "Questa sezione",
+      "startAt": "Inizia da",
+      "title": "Numeri di pagina",
+      "formatOther": "Altro (mantieni il formato attuale)"
     }
   },
   "units": {

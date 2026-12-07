@@ -246,6 +246,7 @@ export function DialogFrame({
     | 'watermark'
     | 'bookmark'
     | 'splitCell'
+    | 'pageNumbers'
     | 'deleteCells'
     | 'textFormField'
     | 'invalidTextFormField'

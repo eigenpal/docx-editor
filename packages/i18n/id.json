@@ -74,7 +74,10 @@
       "tableOfContents": "Kursor di daftar isi",
       "viewing": "Tidak ada edit saat melihat"
     },
-    "refreshToc": "Segarkan daftar isi"
+    "refreshToc": "Segarkan daftar isi",
+    "insertFooter": "Footer",
+    "insertHeader": "Header",
+    "pageNumbers": "Nomor halaman…"
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "Hapus seluruh baris",
       "ok": "OK",
       "title": "Hapus Sel"
+    },
+    "pageNumbers": {
+      "continue": "Lanjutkan dari bagian sebelumnya",
+      "format": "Format nomor",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Penomoran halaman",
+      "range": "Masukkan bilangan bulat dari 0 hingga {max}",
+      "scope": "Terapkan ke",
+      "scopeDocument": "Seluruh dokumen",
+      "scopeSection": "Bagian ini",
+      "startAt": "Mulai dari",
+      "title": "Nomor halaman",
+      "formatOther": "Lainnya (pertahankan format saat ini)"
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "Letakkan kursor di daftar isi yang ingin Anda segarkan.",
     "tocExists": "Dokumen ini sudah memiliki daftar isi. Segarkan daftar isi tersebut.",
     "noTocInDocument": "Dokumen ini tidak memiliki daftar isi.",
-    "tocNotRefreshable": "Editor tidak dapat menyegarkan daftar isi ini."
+    "tocNotRefreshable": "Editor tidak dapat menyegarkan daftar isi ini.",
+    "pageNumberFormat": "Format nomor halaman ini tidak didukung",
+    "pageNumberStart": "Nomor halaman pertama harus bilangan bulat dari 0 hingga 9999",
+    "sectionUnaddressable": "Bagian ini tidak memiliki paragraf yang dapat digunakan editor untuk mengubahnya"
   },
   "equationPopup": {
     "apply": "Terapkan",

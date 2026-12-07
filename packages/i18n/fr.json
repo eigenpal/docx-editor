@@ -74,7 +74,10 @@
       "tableOfContents": "Curseur dans la table des matières",
       "viewing": "Aucune modification en lecture"
     },
-    "refreshToc": "Mettre à jour la table des matières"
+    "refreshToc": "Mettre à jour la table des matières",
+    "insertFooter": "Pied de page",
+    "insertHeader": "En-tête",
+    "pageNumbers": "Numéros de page…"
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "Supprimer toute la ligne",
       "ok": "OK",
       "title": "Supprimer les cellules"
+    },
+    "pageNumbers": {
+      "continue": "Continuer à partir de la section précédente",
+      "format": "Format des numéros",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Numérotation des pages",
+      "range": "Saisissez un nombre entier de 0 à {max}",
+      "scope": "Appliquer à",
+      "scopeDocument": "À tout le document",
+      "scopeSection": "À cette section",
+      "startAt": "Commencer à",
+      "title": "Numéros de page",
+      "formatOther": "Autre (conserver le format actuel)"
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "Placez le curseur dans la table des matières à mettre à jour.",
     "tocExists": "Ce document contient déjà une table des matières. Mettez-la plutôt à jour.",
     "noTocInDocument": "Ce document ne contient pas de table des matières.",
-    "tocNotRefreshable": "L'éditeur ne peut pas mettre à jour cette table des matières."
+    "tocNotRefreshable": "L'éditeur ne peut pas mettre à jour cette table des matières.",
+    "pageNumberFormat": "Ce format de numéro de page n'est pas pris en charge",
+    "pageNumberStart": "Le premier numéro de page doit être un nombre entier de 0 à 9999",
+    "sectionUnaddressable": "Cette section n'a aucun paragraphe que l'éditeur peut utiliser pour la modifier"
   },
   "equationPopup": {
     "apply": "Appliquer",

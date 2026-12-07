@@ -74,7 +74,10 @@
       "tableOfContents": "İmleç içindekiler tablosunda",
       "viewing": "Görüntülerken düzenleme yok"
     },
-    "refreshToc": "İçindekiler tablosunu yenile"
+    "refreshToc": "İçindekiler tablosunu yenile",
+    "insertFooter": "Altbilgi",
+    "insertHeader": "Üstbilgi",
+    "pageNumbers": "Sayfa numaraları…"
   },
   "formattingBar": {
     "groups": {
@@ -456,6 +459,23 @@
       "deleteRows": "Satırın tamamını sil",
       "ok": "Tamam",
       "title": "Hücreleri sil"
+    },
+    "pageNumbers": {
+      "continue": "Önceki bölümden devam et",
+      "format": "Sayı biçimi",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Sayfa numaralandırma",
+      "range": "0 ile {max} arasında bir tam sayı girin",
+      "scope": "Uygulama yeri",
+      "scopeDocument": "Tüm belge",
+      "scopeSection": "Bu bölüm",
+      "startAt": "Başlangıç",
+      "title": "Sayfa numaraları",
+      "formatOther": "Diğer (geçerli biçimi koru)"
     }
   },
   "units": {
@@ -1256,7 +1276,10 @@
     "noRefreshableToc": "İmleci yenilemek istediğiniz içindekiler tablosuna yerleştirin.",
     "tocExists": "Bu belgede zaten bir içindekiler tablosu var. Bunun yerine onu yenileyin.",
     "noTocInDocument": "Bu belgede içindekiler tablosu yok.",
-    "tocNotRefreshable": "Düzenleyici bu içindekiler tablosunu yenileyemez."
+    "tocNotRefreshable": "Düzenleyici bu içindekiler tablosunu yenileyemez.",
+    "pageNumberFormat": "Bu sayfa numarası biçimi desteklenmiyor",
+    "pageNumberStart": "İlk sayfa numarası 0 ile 9999 arasında bir tam sayı olmalıdır",
+    "sectionUnaddressable": "Bu bölümde, düzenleyicinin onu değiştirmek için kullanabileceği bir paragraf yok"
   },
   "equationPopup": {
     "apply": "Uygula",

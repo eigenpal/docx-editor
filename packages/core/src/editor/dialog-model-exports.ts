@@ -28,3 +28,5 @@ export {
   type GoToBookmarkGroup,
   type BookmarkSortOrder,
 } from './bookmark-dialog-model.ts';
+export * from './page-numbers-dialog-model.ts';
+export type { PageNumberFormat } from '../store/store/tree-op-section-page-numbering.ts';

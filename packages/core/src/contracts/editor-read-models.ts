@@ -41,4 +41,14 @@ export interface PageSetup {
   };
   /** Binding gutter (`w:gutter`), folded into the left margin by layout. */
   readonly gutterTwips?: number;
+  /**
+   * The section's page number format (`w:pgNumType/@w:fmt`, ECMA-376 §17.6.12), as authored:
+   * an `ST_NumberFormat` value. Absent means decimal.
+   */
+  readonly pageNumberFormat?: string;
+  /**
+   * The number of the section's first page (`w:pgNumType/@w:start`). Absent means the section
+   * continues the page numbers of the section before it.
+   */
+  readonly pageNumberStart?: number;
 }
