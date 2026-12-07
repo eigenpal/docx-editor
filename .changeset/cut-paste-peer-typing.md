@@ -3,4 +3,4 @@
 '@docx-editor.dev/pro': patch
 ---
 
-In a collaboration session, a paste of cut content moves that content, so text that another participant typed into it shows in the pasted copy, also when it arrives after the paste. Only a paste of the copy that the cut wrote moves text; a delete, or a paste of other content with the same text, moves nothing.
+Moving a table by cut and paste keeps peer typing attached to the copied characters. Only the first matching paste in the editor that made the cut moves those edits.
