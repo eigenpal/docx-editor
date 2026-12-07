@@ -3808,6 +3808,12 @@ export type NumberingValueEditorCommand = Extract<EditorCommand, {
 }>;
 
 // @public
+export function numberingValueFixed(read: ListNumberingValue | null, mode: NumberingValueMode): boolean;
+
+// @public
+export const numberingValueFixedReason: string;
+
+// @public
 export type NumberingValueMode = 'restart' | 'continue';
 
 // @public

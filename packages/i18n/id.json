@@ -484,6 +484,7 @@
       "value": "Atur nilai ke",
       "preview": "Pratinjau: {value}",
       "range": "Masukkan bilangan bulat dari {min} hingga {max}",
+      "failed": "Nomor tidak dapat ditetapkan",
       "submit": "OK",
       "mode": "Cara menomori item"
     }
@@ -1311,7 +1312,8 @@
     "listOneItem": "Pilih satu item daftar untuk mengubah penomorannya",
     "listItemLocked": "Item berikutnya dalam daftar terkunci",
     "listContinueValue": "Nomor tidak boleh lebih kecil dari nomor berikutnya pada daftar sebelumnya",
-    "listContinueUnknown": "Nomor berikutnya pada daftar sebelumnya tidak diketahui di sini"
+    "listContinueUnknown": "Nomor berikutnya pada daftar sebelumnya tidak diketahui di sini",
+    "listContinueNextOnly": "Di atas 9999, daftar hanya berlanjut pada nomor berikutnya dari daftar sebelumnya"
   },
   "equationPopup": {
     "apply": "Terapkan",

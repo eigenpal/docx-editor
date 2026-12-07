@@ -186,7 +186,8 @@
     "listOneItem": "番号を変更するリスト項目を 1 つ選択してください",
     "listItemLocked": "リストの後の項目がロックされています",
     "listContinueValue": "番号を前のリストの次の番号より小さくすることはできません",
-    "listContinueUnknown": "前のリストの次の番号はここではわかりません"
+    "listContinueUnknown": "前のリストの次の番号はここではわかりません",
+    "listContinueNextOnly": "9999 を超えると、リストは前のリストの次の番号からのみ継続します"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -672,6 +673,7 @@
       "value": "開始番号",
       "preview": "プレビュー: {value}",
       "range": "{min} から {max} までの整数を入力してください",
+      "failed": "番号を設定できませんでした",
       "submit": "OK",
       "mode": "項目の番号の付け方"
     }

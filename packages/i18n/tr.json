@@ -484,6 +484,7 @@
       "value": "Değeri şuna ayarla",
       "preview": "Önizleme: {value}",
       "range": "{min} ile {max} arasında bir tam sayı girin",
+      "failed": "Numara ayarlanamadı",
       "submit": "Tamam",
       "mode": "Öğenin numaralandırılma biçimi"
     }
@@ -1311,7 +1312,8 @@
     "listOneItem": "Numaralandırmasını değiştirmek için bir liste öğesi seçin",
     "listItemLocked": "Listenin sonraki bir öğesi kilitli",
     "listContinueValue": "Numara, önceki listenin sonraki numarasından küçük olamaz",
-    "listContinueUnknown": "Önceki listenin sonraki numarası burada bilinmiyor"
+    "listContinueUnknown": "Önceki listenin sonraki numarası burada bilinmiyor",
+    "listContinueNextOnly": "9999'un üzerinde liste yalnızca önceki listenin sonraki numarasından devam eder"
   },
   "equationPopup": {
     "apply": "Uygula",

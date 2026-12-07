@@ -484,6 +484,7 @@
       "value": "Ustaw wartość na",
       "preview": "Podgląd: {value}",
       "range": "Wpisz liczbę całkowitą od {min} do {max}",
+      "failed": "Nie można ustawić numeru",
       "submit": "OK",
       "mode": "Sposób numerowania elementu"
     }
@@ -1311,7 +1312,8 @@
     "listOneItem": "Zaznacz jeden element listy, aby zmienić jego numerowanie",
     "listItemLocked": "Późniejszy element listy jest zablokowany",
     "listContinueValue": "Numer nie może być mniejszy niż następny numer poprzedniej listy",
-    "listContinueUnknown": "Następny numer poprzedniej listy nie jest tu znany"
+    "listContinueUnknown": "Następny numer poprzedniej listy nie jest tu znany",
+    "listContinueNextOnly": "Powyżej 9999 lista jest kontynuowana tylko od następnego numeru poprzedniej listy"
   },
   "equationPopup": {
     "apply": "Zastosuj",

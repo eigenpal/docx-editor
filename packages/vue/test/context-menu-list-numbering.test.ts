@@ -293,3 +293,30 @@ test('a refused OK keeps its reason until the item changes', async () => {
   await flush();
   expect(error()).toBe('');
 });
+
+test('a continue past 9999 shows a read-only field with its reason', async () => {
+  const { container, editor } = await mount();
+  await select(editor(), 0, 2);
+  expect(editor().exec({ type: 'toggleList', kind: 'ordered' }).ok).toBe(true);
+  await select(editor(), 0);
+  expect(editor().exec({ type: 'restartListNumbering', startAt: 9999 }).ok).toBe(true);
+  await select(editor(), 2);
+  expect(editor().exec({ type: 'restartListNumbering', startAt: 1 }).ok).toBe(true);
+  await flush();
+  expect(markers(editor())).toEqual(['9999.', '10000.', '1.', null]);
+  await openAt(container, editor(), 2);
+  row(container, 'list.setNumberingValue').click();
+  await flush();
+  modeInput('continue').click();
+  await flush();
+  expect(valueInput().value).toBe('10001');
+  expect(valueInput().readOnly).toBe(true);
+  const hint = dialog()!.querySelector<HTMLElement>(
+    '[data-docx-field="value"] + [data-docx-part="hint"]'
+  )!;
+  expect(valueInput().getAttribute('aria-describedby')).toContain(hint.id);
+  expect(hint.textContent).not.toBe('');
+  apply().click();
+  await flush();
+  expect(markers(editor())).toEqual(['9999.', '10000.', '10001.', null]);
+});

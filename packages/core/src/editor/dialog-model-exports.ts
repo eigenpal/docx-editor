@@ -39,6 +39,8 @@ export {
   initialNumberingValueDraft,
   isUnchangedNumberingValueDraft,
   numberingValueDraftForMode,
+  numberingValueFixed,
+  numberingValueFixedReason,
   numberingValuePreview,
   numberingValueReadKey,
   numberingValueRefusal,

@@ -9,10 +9,9 @@
 import type { CanResult, EditorCommand, ListNumberingValue } from '../contracts/editor.ts';
 import { formatNumFmt } from '@docx-editor.dev/core/layout';
 import {
-  LIST_CONTINUE_VALUE_REFUSAL,
+  LIST_CONTINUE_NEXT_ONLY_REFUSAL,
   LIST_RESTART_NO_OP_REFUSAL,
   LIST_RESTART_REFUSAL,
-  LIST_RESTART_VALUE_REFUSAL,
   MAX_RESTART_AT,
 } from './surface-list-restart.ts';
 
@@ -133,13 +132,7 @@ export function numberingValueOutcome(
     if (/^\d{1,9}$/.test(typed) && Number(typed) === read.continueValue) {
       return judged({ type: 'continueListNumbering' }, can);
     }
-    const below = /^\d{1,9}$/.test(typed) && Number(typed) < read.continueValue;
-    return {
-      command: null,
-      enabled: false,
-      range: null,
-      refusal: below ? LIST_CONTINUE_VALUE_REFUSAL : LIST_RESTART_VALUE_REFUSAL,
-    };
+    return { command: null, enabled: false, range: null, refusal: LIST_CONTINUE_NEXT_ONLY_REFUSAL };
   }
   const min = continues ? (read.continueValue ?? 0) : 0;
   const typed = draft.value.trim();
@@ -197,6 +190,22 @@ export function numberingValuePreview(
   if (own === '') return null;
   return format.markerPrefix + own + format.markerSuffix;
 }
+
+/**
+ * Whether the value field is fixed in `mode`: the earlier list counts past
+ * {@link NUMBERING_VALUE_MAX}, so a continue takes only its next number. A dialog then shows
+ * the field read-only, with {@link numberingValueFixedReason} as its description.
+ * @public
+ */
+export function numberingValueFixed(
+  read: ListNumberingValue | null,
+  mode: NumberingValueMode
+): boolean {
+  return mode === 'continue' && (read?.continueValue ?? 0) > NUMBERING_VALUE_MAX;
+}
+
+/** The engine's sentence for a fixed value field, which `localizeDisabledReason` translates. @public */
+export const numberingValueFixedReason: string = LIST_CONTINUE_NEXT_ONLY_REFUSAL;
 
 /**
  * A key that changes when the read changes, so a dialog can drop a refusal that no longer

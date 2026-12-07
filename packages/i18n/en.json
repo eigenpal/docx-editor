@@ -186,7 +186,8 @@
     "listContinueNone": "There's no earlier numbered list to continue",
     "listContinueFirstItem": "Only the first item of a list can continue an earlier list",
     "listContinueValue": "The number can't be lower than the next number of the earlier list",
-    "listContinueUnknown": "The next number of the earlier list isn't known here"
+    "listContinueUnknown": "The next number of the earlier list isn't known here",
+    "listContinueNextOnly": "Past 9999, the list continues only at the next number of the earlier list"
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",
@@ -673,6 +674,7 @@
       "value": "Set value to",
       "preview": "Preview: {value}",
       "range": "Enter a whole number from {min} to {max}",
+      "failed": "The number could not be set",
       "submit": "OK"
     }
   },

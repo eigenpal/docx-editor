@@ -343,3 +343,38 @@ test('a refused OK keeps its reason until the item changes', async () => {
   });
   expect(error()).toBe('');
 });
+
+test('a continue past 9999 shows a read-only field with its reason', () => {
+  const { view, editor } = mount();
+  select(editor(), 0, 2);
+  act(() => {
+    expect(editor().exec({ type: 'toggleList', kind: 'ordered' }).ok).toBe(true);
+  });
+  select(editor(), 0);
+  act(() => {
+    expect(editor().exec({ type: 'restartListNumbering', startAt: 9999 }).ok).toBe(true);
+  });
+  select(editor(), 2);
+  act(() => {
+    expect(editor().exec({ type: 'restartListNumbering', startAt: 1 }).ok).toBe(true);
+  });
+  expect(markers(editor())).toEqual(['9999.', '10000.', '1.', null]);
+  openAt(view, editor(), 2);
+  act(() => {
+    fireEvent.click(row(view, 'list.setNumberingValue'));
+  });
+  act(() => {
+    fireEvent.click(modeInput('continue'));
+  });
+  expect(valueInput().value).toBe('10001');
+  expect(valueInput().readOnly).toBe(true);
+  const hint = dialog()!.querySelector<HTMLElement>(
+    '[data-docx-field="value"] + [data-docx-part="hint"]'
+  )!;
+  expect(valueInput().getAttribute('aria-describedby')).toContain(hint.id);
+  expect(hint.textContent).not.toBe('');
+  act(() => {
+    fireEvent.click(apply());
+  });
+  expect(markers(editor())).toEqual(['9999.', '10000.', '10001.', null]);
+});

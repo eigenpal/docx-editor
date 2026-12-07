@@ -484,6 +484,7 @@
       "value": "Wert festlegen auf",
       "preview": "Vorschau: {value}",
       "range": "Geben Sie eine ganze Zahl von {min} bis {max} ein",
+      "failed": "Die Nummer konnte nicht festgelegt werden",
       "submit": "OK",
       "mode": "Nummerierung des Elements"
     }
@@ -1311,7 +1312,8 @@
     "listOneItem": "Wählen Sie ein Listenelement aus, um seine Nummerierung zu ändern",
     "listItemLocked": "Ein späteres Element der Liste ist gesperrt",
     "listContinueValue": "Die Nummer darf nicht kleiner als die nächste Nummer der vorherigen Liste sein",
-    "listContinueUnknown": "Die nächste Nummer der vorherigen Liste ist hier nicht bekannt"
+    "listContinueUnknown": "Die nächste Nummer der vorherigen Liste ist hier nicht bekannt",
+    "listContinueNextOnly": "Über 9999 wird die Liste nur mit der nächsten Nummer der vorherigen Liste fortgesetzt"
   },
   "equationPopup": {
     "apply": "Übernehmen",

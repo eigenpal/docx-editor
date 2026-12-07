@@ -484,6 +484,7 @@
       "value": "值设置为",
       "preview": "预览：{value}",
       "range": "请输入 {min} 到 {max} 之间的整数",
+      "failed": "无法设置编号",
       "submit": "确定",
       "mode": "项目的编号方式"
     }
@@ -1311,7 +1312,8 @@
     "listOneItem": "选择一个列表项以更改其编号",
     "listItemLocked": "列表中后面的某一项已锁定",
     "listContinueValue": "编号不能小于上一列表的下一个编号",
-    "listContinueUnknown": "此处无法确定上一列表的下一个编号"
+    "listContinueUnknown": "此处无法确定上一列表的下一个编号",
+    "listContinueNextOnly": "超过 9999 后，列表只能从上一列表的下一个编号继续"
   },
   "equationPopup": {
     "apply": "应用",

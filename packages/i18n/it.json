@@ -186,7 +186,8 @@
     "listOneItem": "Seleziona un elemento dell'elenco per modificarne la numerazione",
     "listItemLocked": "Un elemento successivo dell'elenco è bloccato",
     "listContinueValue": "Il numero non può essere inferiore al numero successivo dell'elenco precedente",
-    "listContinueUnknown": "Il numero successivo dell'elenco precedente non è noto qui"
+    "listContinueUnknown": "Il numero successivo dell'elenco precedente non è noto qui",
+    "listContinueNextOnly": "Oltre 9999, l'elenco continua solo dal numero successivo dell'elenco precedente"
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -672,6 +673,7 @@
       "value": "Imposta valore su",
       "preview": "Anteprima: {value}",
       "range": "Inserisci un numero intero da {min} a {max}",
+      "failed": "Impossibile impostare il numero",
       "submit": "OK",
       "mode": "Numerazione dell'elemento"
     }

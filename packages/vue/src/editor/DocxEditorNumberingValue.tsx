@@ -11,6 +11,8 @@ import {
   isUnchangedNumberingValueDraft,
   isHTMLElementNode,
   numberingValueDraftForMode,
+  numberingValueFixed,
+  numberingValueFixedReason,
   numberingValuePreview,
   numberingValueReadKey,
   numberingValueOutcome,
@@ -132,6 +134,7 @@ const OpenNumberingValueDialog = defineComponent({
     const valueId = useId();
     const messageId = useId();
     const continueHintId = useId();
+    const fixedHintId = useId();
     const groupName = useId();
 
     const outcome = computed(() =>
@@ -143,6 +146,7 @@ const OpenNumberingValueDialog = defineComponent({
       )
     );
     const canApply = computed(() => outcome.value.enabled);
+    const fixed = computed(() => numberingValueFixed(numbering.value, mode.value));
     const message = computed(() => {
       if (refusal.value) return refusal.value;
       const range = outcome.value.range;
@@ -193,7 +197,10 @@ const OpenNumberingValueDialog = defineComponent({
       }
       const result = current.exec(command);
       if (result.ok) props.onClose();
-      else refusal.value = localizeDisabledReason(result.reason ?? null, t);
+      // A write that gives no reason still says that it failed.
+      else
+        refusal.value =
+          localizeDisabledReason(result.reason ?? null, t) ?? t('dialogs.numberingValue.failed');
     };
 
     const setValue: UseNumberingValueDialogReturn['setValue'] = (field, next) => {
@@ -291,22 +298,24 @@ const OpenNumberingValueDialog = defineComponent({
                 min={mode.value === 'continue' ? (numbering.value?.continueValue ?? 0) : 0}
                 max={Math.max(NUMBERING_VALUE_MAX, numbering.value?.continueValue ?? 0)}
                 // A list that counts past the largest value continues at its next number only.
-                readonly={
-                  mode.value === 'continue' &&
-                  (numbering.value?.continueValue ?? 0) > NUMBERING_VALUE_MAX
-                }
+                readonly={fixed.value}
                 step={1}
                 value={value.value}
                 disabled={!numbering.value}
                 aria-invalid={outcome.value.range ? true : undefined}
                 // The value is what the dialog asks for, so it takes the focus.
                 data-docx-autofocus=""
-                aria-describedby={messageId}
+                aria-describedby={fixed.value ? `${fixedHintId} ${messageId}` : messageId}
                 onInput={(event: Event) =>
                   setValue('value', (event.target as HTMLInputElement).value)
                 }
               />
             </div>
+            {fixed.value ? (
+              <p id={fixedHintId} data-docx-part="hint" class="docx-dialog__hint">
+                {localizeDisabledReason(numberingValueFixedReason, t)}
+              </p>
+            ) : null}
             <div data-docx-part="preview" class="docx-dialog__row" aria-live="polite">
               {preview.value === null
                 ? null

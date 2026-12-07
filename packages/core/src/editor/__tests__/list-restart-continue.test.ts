@@ -13,6 +13,8 @@ import {
   initialNumberingValueDraft,
   isUnchangedNumberingValueDraft,
   numberingValueDraftForMode,
+  numberingValueFixed,
+  numberingValueFixedReason,
   numberingValueOutcome,
   numberingValuePreview,
   numberingValueReadKey,
@@ -829,7 +831,47 @@ describe('a continue after a list that counts past the largest value', () => {
       const outcome = numberingValueOutcome(read, { mode: 'continue', value }, can);
       expect(outcome.enabled).toBe(false);
       expect(outcome.command).toBeNull();
-      expect(outcome.refusal).not.toBeNull();
+      expect(outcome.refusal).toBe(numberingValueFixedReason);
     }
+    expect(numberingValueFixed(read, 'continue')).toBe(true);
+    expect(numberingValueFixed(read, 'restart')).toBe(false);
+  });
+
+  test('a real list past 9999 continues at its next number', () => {
+    // `w:num` 18 starts at 9998 (§17.9.26), so its four items count to 10001.
+    const past =
+      '<w:num w:numId="18"><w:abstractNumId w:val="0"/>' +
+      '<w:lvlOverride w:ilvl="0"><w:startOverride w:val="9998"/></w:lvlOverride></w:num>';
+    const editor = mount(
+      docx(
+        item('a', '18') +
+          item('b', '18') +
+          item('c', '18') +
+          item('d', '18') +
+          item('gap') +
+          item('e', '2') +
+          item('f', '2'),
+        past
+      )
+    );
+    expect(markers(editor)).toEqual(['9998.', '9999.', '10000.', '10001.', null, '1.', '2.']);
+    caretIn(editor, 5);
+    const read = editor.query({ type: 'listNumberingValue' })!;
+    expect(read.continueValue).toBe(10002);
+    expect(numberingValueFixed(read, 'continue')).toBe(true);
+    const draft = numberingValueDraftForMode(read, 'continue');
+    expect(numberingValuePreview(read, draft.value, 'continue')).toBe('10002.');
+    const outcome = numberingValueOutcome(read, draft, (command) => editor.can(command));
+    expect(outcome).toMatchObject({ enabled: true, command: { type: 'continueListNumbering' } });
+    expect(editor.exec(outcome.command!).ok).toBe(true);
+    expect(markers(editor)).toEqual([
+      '9998.',
+      '9999.',
+      '10000.',
+      '10001.',
+      null,
+      '10002.',
+      '10003.',
+    ]);
   });
 });

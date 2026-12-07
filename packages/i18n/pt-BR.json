@@ -484,6 +484,7 @@
       "value": "Definir valor como",
       "preview": "Visualização: {value}",
       "range": "Digite um número inteiro de {min} a {max}",
+      "failed": "Não foi possível definir o número",
       "submit": "OK",
       "mode": "Como numerar o item"
     }
@@ -1311,7 +1312,8 @@
     "listOneItem": "Selecione um item de lista para alterar sua numeração",
     "listItemLocked": "Um item posterior da lista está bloqueado",
     "listContinueValue": "O número não pode ser menor que o próximo número da lista anterior",
-    "listContinueUnknown": "O próximo número da lista anterior não é conhecido aqui"
+    "listContinueUnknown": "O próximo número da lista anterior não é conhecido aqui",
+    "listContinueNextOnly": "Acima de 9999, a lista continua apenas no próximo número da lista anterior"
   },
   "equationPopup": {
     "apply": "Aplicar",
