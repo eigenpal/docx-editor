@@ -786,7 +786,9 @@ describe('DocxEditorReview (Vue)', () => {
   });
 
   test('renders nothing until bytes arrive', async () => {
-    const mounted = mountReview(new Uint8Array(0));
+    // The Root mounts before its document, as a fetching host does. A zero-byte document is
+    // not "no bytes yet": it opens as a blank document.
+    const mounted = mountReview(undefined, {}, { document: undefined });
     try {
       await flush();
       expect(mounted.container.querySelector('[data-testid="review-rail"]')).toBeNull();
