@@ -71,6 +71,16 @@ describe('paste routing', () => {
     const { routeTarget, pasted } = target({ fragmentAnswers: [false, false] });
     routePaste(routeTarget, { html: rows, text: 'x', forcePlain: false });
     expect(pasted.map((entry) => entry.wholeRows)).toEqual([true, undefined]);
+    // A copy of cells that are not whole rows says so to both landings.
+    const cells = wrapInteropHtml('<table><tr><td>x</td></tr></table>', {
+      bytes: FRAGMENT_BYTES,
+      lastMarkCovered: true,
+      wholeRows: false,
+    });
+    expect(fragmentFromHtml(cells)!.partialCells).toBe(true);
+    const partial = target({ fragmentAnswers: [false, false] });
+    routePaste(partial.routeTarget, { html: cells, text: 'x', forcePlain: false });
+    expect(partial.pasted.map((entry) => entry.wholeRows)).toEqual([false, false]);
   });
 
   test('a fragment the target refused stops the paste: no projection, no plain text', () => {

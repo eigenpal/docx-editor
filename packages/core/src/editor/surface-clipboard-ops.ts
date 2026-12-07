@@ -75,7 +75,8 @@ import {
 } from './cell-selection-rows.ts';
 import {
   cellRectanglePasteOps,
-  fragmentCellShape,
+  fragmentCellLayout,
+  pastedTextColumns,
   pastedTextGrid,
 } from './cell-rectangle-paste.ts';
 import type { CellLanding } from './surface-range-edit.ts';
@@ -240,6 +241,8 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   let forcePlainPasteArmedAt: number | null = null;
   /** Set when a rich paste refused at field codes, so the plain fallback can say so. */
   let pasteKeptOnlyText = false;
+  /** The plain text flavour of the paste the router runs, for the cell grid check. */
+  let routedPlainText = '';
 
   const refuse = (reason: string): void =>
     deps.commit(
@@ -546,7 +549,8 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   function pasteFragmentBytes(
     bytes: Uint8Array,
     lastMarkCovered: boolean,
-    wholeRows = false
+    wholeRows?: boolean,
+    ownCopy = false
   ): boolean | 'unsupported-content' | 'refused' {
     const suggestion = deps.editingMode() === 'suggest' ? deps.suggestion?.() : undefined;
     if (deps.editingMode() !== 'edit' && suggestion === undefined) return false;
@@ -574,9 +578,12 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       if (atCaret !== 'not-a-table') return atCaret === 'landed' ? true : 'refused';
     }
     // A table pasted over whole selected rows lands above them (`pasteTableOverRows`).
-    // Paragraphs fill the cells instead, in the cell lane below, as over any rectangle.
+    // Paragraphs fill the cells instead, in the cell lane below, as over any rectangle. So do
+    // cells copied from a cell selection that is not whole rows (`wholeRows` false, not
+    // absent): they overwrite the selected cells, and add no rows with a partial grid.
     const selectedCells = deps.cellSelection();
-    if (selectedCells && fragmentCellShape(bytes) !== 'paragraphs') {
+    const cellLayout = selectedCells ? fragmentCellLayout(bytes) : null;
+    if (selectedCells && wholeRows !== false && cellLayout?.shape !== 'paragraphs') {
       deps.flushPendingInputAndLayout();
       const rows = selectedRowsTarget(session.part(), selectedCells);
       const overRows = rows ? pasteTableOverRows(bytes, rows, suggestion) : 'not-a-table';
@@ -589,9 +596,21 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // runs (`FragmentPasteInput.cells`), as plain text fills the cells line by line. A table
     // with a plain grid fills cell by cell, with each source cell's formatting.
     const rectangle = deps.cellSelection();
-    const shape = rectangle ? fragmentCellShape(bytes) : null;
+    const shape = rectangle ? (cellLayout?.shape ?? null) : null;
     // Another block over cells pastes as text, through the next lane.
     if (rectangle && !shape) return false;
+    // HTML white space can turn the tabs of the copied text into spaces. When the plain text
+    // is a tab grid and the pasted paragraphs hold no tab, the plain text fills the cells.
+    // This editor's own copy keeps its tabs, and a tab inside a field splits nothing.
+    if (
+      !ownCopy &&
+      rectangle &&
+      cellLayout?.shape === 'paragraphs' &&
+      cellLayout.columns === 1 &&
+      pastedTextColumns(insertableText(routedPlainText)) > 1
+    ) {
+      return false;
+    }
     const plan: RangeDeletionPlan & {
       readonly outsidePromptId?: string;
       readonly cellLandings?: readonly CellLanding[];
@@ -822,14 +841,15 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // Read again: a paste into a text box takes the text box's plain lane.
     const richStory = (deps.richPasteAllowed?.() ?? true) && deps.storyScope().kind === 'body';
     pasteKeptOnlyText = false;
+    routedPlainText = text;
     const lane = routePaste(
       {
         richLaneOpen:
           richStory &&
           (deps.editingMode() === 'edit' ||
             (deps.editingMode() === 'suggest' && deps.suggestion?.() !== undefined)),
-        pasteFragment: (fragmentBytes, lastMarkCovered, wholeRows) =>
-          pasteFragmentBytes(fragmentBytes, lastMarkCovered, wholeRows),
+        pasteFragment: (fragmentBytes, lastMarkCovered, wholeRows, ownCopy) =>
+          pasteFragmentBytes(fragmentBytes, lastMarkCovered, wholeRows, ownCopy),
         insertPlainText,
       },
       { html, text, forcePlain }
