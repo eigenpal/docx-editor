@@ -29,12 +29,13 @@ export interface NumberingValueDraft {
 export const NUMBERING_VALUE_MAX = MAX_RESTART_AT;
 
 /**
- * The draft a dialog opens with: a new list at the item's own number. On the first item of
- * a list, that changes nothing, and OK closes the dialog.
+ * The draft a dialog opens with: a new list at the item's own number, or at
+ * {@link NUMBERING_VALUE_MAX} above it. On the first item of a list, that changes nothing,
+ * and OK closes the dialog.
  * @public
  */
 export function initialNumberingValueDraft(read: ListNumberingValue): NumberingValueDraft {
-  return { mode: 'restart', value: String(read.value) };
+  return { mode: 'restart', value: String(Math.min(read.value, NUMBERING_VALUE_MAX)) };
 }
 
 /**
@@ -46,7 +47,11 @@ export function numberingValueDraftForMode(
   read: ListNumberingValue,
   mode: NumberingValueMode
 ): NumberingValueDraft {
-  const value = mode === 'continue' ? (read.continueValue ?? read.value) : read.value;
+  // A restart takes at most the largest value; a continue past it continues as it is.
+  const value =
+    mode === 'continue'
+      ? (read.continueValue ?? read.value)
+      : Math.min(read.value, NUMBERING_VALUE_MAX);
   return { mode, value: String(value) };
 }
 

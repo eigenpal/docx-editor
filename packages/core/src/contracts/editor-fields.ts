@@ -10,8 +10,10 @@ export interface EditorListNumberingCommands {
   /**
    * Restart the numbered list at the caret. The caret item and the later items of its list
    * count again from `startAt`, a whole number from 0 to 9999 (default 1). The list gets a
-   * new `w:num` instance with a `w:startOverride` (ECMA-376 §17.9.26). A caret that is not in
-   * a numbered list item, or in a heading numbered through its style, is refused.
+   * new `w:num` instance with a `w:startOverride` (ECMA-376 §17.9.26). On a sub-level, the
+   * items from the next higher item that restarts the level (`w:lvlRestart`, §17.9.10) on stay
+   * in the old list. A caret that is not in a numbered list item, or in a heading numbered
+   * through its style, is refused.
    */
   restartListNumbering: { startAt?: number };
   /**

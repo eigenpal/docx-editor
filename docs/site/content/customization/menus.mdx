@@ -167,7 +167,7 @@ The Set numbering value dialog sets the number of the item in one of two ways:
 - **Start new list** runs `restartListNumbering` with `startAt`. The item and the later items of its list count from the value.
 - **Continue from previous list** runs `continueListNumbering` with `startAt`. It is available on the first item of a list, when a numbered list comes before it. The items join that list, and the next number of that list is a plain continue. A higher value skips the numbers between, and a lower value is refused.
 
-The value is a whole number from 0 to 9999. The dialog previews the marker at the value, and each command is one undo step. When the caret leaves the item, the dialog closes. A continue that advances a sub-level changes the items up to the next higher item that restarts that level (`w:lvlRestart`). Later items count from the level's start value. To set a value without the dialog, run the command:
+The value is a whole number from 0 to 9999. The dialog previews the marker at the value, and each command is one undo step. When the caret leaves the item, the dialog closes. On a sub-level, a new list or an advanced continue changes the items up to the next higher item that restarts that level (`w:lvlRestart`). Later items stay in their list. To set a value without the dialog, run the command:
 
 ```ts
 editor.exec({ type: 'continueListNumbering', startAt: 7 });

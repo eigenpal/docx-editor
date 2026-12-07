@@ -9,7 +9,11 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
-import { numberingValuePreview } from '../numbering-value-dialog-model.ts';
+import {
+  initialNumberingValueDraft,
+  numberingValueDraftForMode,
+  numberingValuePreview,
+} from '../numbering-value-dialog-model.ts';
 import {
   LIST_CONTINUE_FIRST_ITEM_REFUSAL,
   LIST_CONTINUE_REFUSAL,
@@ -590,5 +594,44 @@ describe('an item that a hidden paragraph mark keeps off the page', () => {
     expect(markers(editor)).toEqual(['1-1', '2-2']);
     caretIn(editor, 1);
     expect(numberingValuePreview(editor.query({ type: 'listNumberingValue' })!, '7')).toBeNull();
+  });
+});
+
+describe('a restart on a sub-level', () => {
+  const nested =
+    `<w:abstractNum w:abstractNumId="7">${level(0, 'decimal', '%1.')}${level(1, 'decimal', '%1.%2')}</w:abstractNum>` +
+    '<w:num w:numId="12"><w:abstractNumId w:val="7"/></w:num>';
+
+  test('keeps the sub-lists under later higher items in their list', async () => {
+    const editor = mount(
+      docx(
+        item('a', '12') +
+          item('b', '12') +
+          item('b1', '12', 1) +
+          item('b2', '12', 1) +
+          item('c', '12') +
+          item('c1', '12', 1) +
+          item('c2', '12', 1),
+        nested
+      )
+    );
+    expect(markers(editor)).toEqual(['1.', '2.', '2.1', '2.2', '3.', '3.1', '3.2']);
+    caretIn(editor, 3);
+    expect(editor.exec({ type: 'restartListNumbering', startAt: 7 }).ok).toBe(true);
+    expect(markers(editor)).toEqual(['1.', '2.', '2.1', '2.7', '3.', '3.1', '3.2']);
+    expect(markers(await reopened(editor))).toEqual(['1.', '2.', '2.1', '2.7', '3.', '3.1', '3.2']);
+    // A new list at the item's own number changes no number.
+    editor.exec({ type: 'undo' });
+    caretIn(editor, 3);
+    expect(editor.exec({ type: 'restartListNumbering', startAt: 2 }).ok).toBe(true);
+    expect(markers(editor)).toEqual(['1.', '2.', '2.1', '2.2', '3.', '3.1', '3.2']);
+  });
+
+  test('a dialog opens at the largest value for an item numbered above it', () => {
+    const editor = mount(docx(item('a', '1') + item('b', '1')));
+    caretIn(editor, 1);
+    const read = { ...editor.query({ type: 'listNumberingValue' })!, value: 12000 };
+    expect(initialNumberingValueDraft(read).value).toBe('9999');
+    expect(numberingValueDraftForMode(read, 'restart').value).toBe('9999');
   });
 });

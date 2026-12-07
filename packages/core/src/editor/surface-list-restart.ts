@@ -147,6 +147,12 @@ export interface CountedListItem {
 /** An item before the caret item: counted by layout, or read off a drawn marker. */
 export type EarlierItem = Pick<CountedListItem, 'numId' | 'level' | 'ordinal' | 'counters'>;
 
+/** The items before the caret item, and the caret item as layout counted it, when it did. */
+interface EarlierItems {
+  readonly earlier: readonly EarlierItem[];
+  readonly own: CountedListItem | null;
+}
+
 export interface ListRestartMethods {
   restartListNumbering(startAt?: number): boolean;
   restartListNumberingRefusal(startAt?: number): string | null;
@@ -207,12 +213,13 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
   }
 
   /**
-   * The moves of an advanced continue. The items up to the next item that restarts the caret
-   * item's level (`w:lvlRestart`, §17.9.10) take `advanced`, whose `w:startOverride` sets the
-   * value. A level of that instance restarts at the override value each time, so from the
-   * restarting item on, the items take `joined` and count from the level's own start.
+   * The moves of a restart or an advanced continue. The items up to the next item that
+   * restarts the caret item's level (`w:lvlRestart`, §17.9.10) take `advanced`, whose
+   * `w:startOverride` sets the value. A level of that instance restarts at the override value
+   * each time, so from the restarting item on, the items take `joined` and count from the
+   * level's own start. An item already on its target takes no op.
    */
-  function advanceOps(
+  function splitMoveOps(
     order: readonly string[],
     item: CaretItem,
     advanced: string,
@@ -228,7 +235,8 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
       if (marker.level < item.marker.level && restartsLevel(restartAfter, marker.level)) {
         numId = joined;
       }
-      ops.push({ op: 'setListNumbering', paragraphId, numId, level: marker.level });
+      if (numId !== marker.numId)
+        ops.push({ op: 'setListNumbering', paragraphId, numId, level: marker.level });
     }
     return ops;
   }
@@ -280,7 +288,7 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
    * item's level, such as under `w:lvlRestart w:val="0"`, is passed over.
    */
   function continuedValue(
-    earlier: readonly EarlierItem[],
+    { earlier, own: counted }: EarlierItems,
     item: CaretItem,
     numId: string
   ): number | null {
@@ -296,7 +304,9 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
       }
       if (marker.level === level && marker.ordinal !== undefined) return marker.ordinal + 1;
     }
-    return own.start;
+    // A story that layout does not count here, such as a header, counts on from the stories
+    // before it, so with no item to count from, the value is not known.
+    return counted ? own.start : null;
   }
 
   /** The nearest earlier item over the definition of `numId`, at any level, or null. */
@@ -313,10 +323,7 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
    * The items before the caret item: layout's count when it holds the item, so a paragraph
    * that a hidden mark keeps off the page still counts, or else the drawn markers.
    */
-  function earlierItems(
-    order: readonly string[],
-    item: CaretItem
-  ): { readonly earlier: EarlierItem[]; readonly own: CountedListItem | null } {
+  function earlierItems(order: readonly string[], item: CaretItem): EarlierItems {
     const counted = deps.countedItems();
     const at = counted?.findIndex((entry) => entry.paragraphId === item.paragraphId) ?? -1;
     if (counted && at !== -1) return { earlier: counted.slice(0, at), own: counted[at]! };
@@ -354,7 +361,7 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
     }
     const target = earlierList(order, item);
     if (!target) return LIST_CONTINUE_REFUSAL;
-    const next = continuedValue(earlierItems(order, item).earlier, item, target.numId);
+    const next = continuedValue(earlierItems(order, item), item, target.numId);
     if (next === null) return LIST_CONTINUE_REFUSAL;
     if (startAt !== undefined && startAt < next) return LIST_CONTINUE_VALUE_REFUSAL;
     return opsRefusal(moveOps(order, item, target.numId)) ?? { item, target, next };
@@ -410,7 +417,9 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
         deps.publishRefusal?.(LIST_RESTART_REFUSAL);
         return false;
       }
-      return deps.commitOps(moveOps(order, item, numId));
+      // A sub-level restarts again under each later higher item, at the new instance's start
+      // value, so the items from the next one on stay in their list.
+      return deps.commitOps(splitMoveOps(order, item, numId, item.marker.numId));
     },
 
     continueListNumberingRefusal(startAt) {
@@ -443,7 +452,7 @@ export function createSurfaceListRestart(deps: ListRestartDeps): ListRestartMeth
         deps.publishRefusal?.(LIST_RESTART_REFUSAL);
         return false;
       }
-      return deps.commitOps(advanceOps(order, item, numId, target.numId));
+      return deps.commitOps(splitMoveOps(order, item, numId, target.numId));
     },
 
     listNumberingValue() {
