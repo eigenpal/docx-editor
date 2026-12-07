@@ -141,9 +141,10 @@ function paintTocTab(
   tab.style.left = `${(contentLeft + box.x) * scale}px`;
   // A fixed screen height, as for the label tab: the tab is chrome and does not zoom.
   tab.style.top = `${Math.max(0, (contentTop + box.y) * scale - CONTROL_LABEL_HEIGHT)}px`;
-  // Below other content the surface moves the tab beside the page (`surface-toc-gutter-tab`);
-  // this place above the region is the one it falls back to when the window has no room.
-  const outside = tocTabOutside(page, box);
+  // Below other content or a deep header the surface moves the tab beside the page
+  // (`surface-toc-gutter-tab`); this place above the region is the one it falls back to when
+  // the window has no room.
+  const outside = tocTabOutside(page, box, CONTROL_LABEL_HEIGHT / scale);
   if (outside) {
     tab.dataset.tocOutside = outside.side;
     tab.dataset.tocLineMiddle = `${(contentTop + outside.lineMiddle) * scale}`;
