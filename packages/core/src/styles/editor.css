@@ -938,8 +938,8 @@ a.docx-hyperlink:focus-visible {
  * identifiable and right-clickable. No minimum height: the box is exactly the line layout
  * reserved, so it cannot double up against the flow.
  *
- * The hint is a `::before` string from the interface language (`--docx-toc-empty-hint*` on
- * the pages layer; the English text is the fallback). Generated content is not document
+ * The hint is a `::before` string in the interface language (`--docx-toc-empty-hint` on
+ * the pages layer); with no string set, the box stays empty. Generated content is not document
  * text: it is not selected, copied, saved, or measured, and it fits inside the reserved
  * line, so it never moves the pagination. `--docx-toc-empty-size` comes from the painter.
  */
@@ -952,7 +952,7 @@ a.docx-hyperlink:focus-visible {
 }
 
 .docx-toc-empty-placeholder::before {
-  content: var(--docx-toc-empty-hint, 'No entries yet. Refresh to build the table of contents.');
+  content: var(--docx-toc-empty-hint, none);
   position: absolute;
   inset-inline: 6px;
   top: 50%;
@@ -969,11 +969,6 @@ a.docx-hyperlink:focus-visible {
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
-}
-
-/* No write can run, so the hint does not offer a refresh. */
-.docx-pages[aria-readonly='true'] .docx-toc-empty-placeholder::before {
-  content: var(--docx-toc-empty-hint-read-only, 'No table of contents entries yet.');
 }
 
 /* The box and its hint are screen furniture: a page on paper shows the empty line only. */

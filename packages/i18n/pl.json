@@ -859,8 +859,7 @@
     "remove": "Usuń spis treści",
     "tabLabel": "Spis treści",
     "tabRefresh": "Aktualizuj",
-    "emptyHint": "Brak pozycji. Aktualizuj, aby utworzyć spis treści.",
-    "emptyHintReadOnly": "Spis treści nie ma jeszcze pozycji."
+    "emptyHint": "Spis treści jest pusty."
   },
   "reviewers": {
     "label": "Recenzenci",

@@ -859,8 +859,7 @@
     "remove": "Supprimer la table des matières",
     "tabLabel": "Table des matières",
     "tabRefresh": "Mettre à jour",
-    "emptyHint": "Aucune entrée pour l’instant. Mettez à jour pour créer la table des matières.",
-    "emptyHintReadOnly": "La table des matières n’a encore aucune entrée."
+    "emptyHint": "La table des matières est vide."
   },
   "reviewers": {
     "label": "Réviseurs",

@@ -859,8 +859,7 @@
     "remove": "Hapus daftar isi",
     "tabLabel": "Daftar isi",
     "tabRefresh": "Perbarui",
-    "emptyHint": "Belum ada entri. Perbarui untuk membuat daftar isi.",
-    "emptyHintReadOnly": "Daftar isi belum memiliki entri."
+    "emptyHint": "Daftar isi kosong."
   },
   "reviewers": {
     "label": "Peninjau",

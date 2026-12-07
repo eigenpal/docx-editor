@@ -859,8 +859,7 @@
     "remove": "İçindekiler tablosunu kaldır",
     "tabLabel": "İçindekiler",
     "tabRefresh": "Güncelle",
-    "emptyHint": "Henüz girdi yok. İçindekiler tablosunu oluşturmak için güncelleyin.",
-    "emptyHintReadOnly": "İçindekiler tablosunda henüz girdi yok."
+    "emptyHint": "İçindekiler tablosu boş."
   },
   "reviewers": {
     "label": "Gözden geçirenler",

@@ -217,32 +217,27 @@ test('in viewing mode the tab has no button and the hint does not offer a refres
   hover(placeholder()!);
   expect(chrome()!.querySelector('.docx-toc-tab__name')).not.toBeNull();
   expect(chrome()!.querySelector('.docx-toc-tab__refresh')).toBeNull();
-  // The stylesheet picks the read-only hint from this attribute.
   expect(pages.getAttribute('aria-readonly')).toBe('true');
 });
 
-test('the hint is stylesheet text in the interface language, never document text', async () => {
-  const words: Record<string, string> = {
-    'toc.emptyHint': 'Brak pozycji.',
-    'toc.emptyHintReadOnly': 'Spis treści nie ma jeszcze pozycji.',
-  };
+test('the hint is one translated sentence, never document text', async () => {
+  const words: Record<string, string> = { 'toc.emptyHint': 'Spis treści jest pusty.' };
   const { editor, pages, placeholder } = mount(BODY, { translate: (key) => words[key] ?? key });
-  expect(pages.style.getPropertyValue('--docx-toc-empty-hint')).toBe('"Brak pozycji."');
-  expect(pages.style.getPropertyValue('--docx-toc-empty-hint-read-only')).toBe(
-    '"Spis treści nie ma jeszcze pozycji."'
-  );
+  expect(pages.style.getPropertyValue('--docx-toc-empty-hint')).toBe('"Spis treści jest pusty."');
   // Sized from the painted line, so it fits the line that layout keeps.
   expect(placeholder()!.style.getPropertyValue('--docx-toc-empty-size')).toMatch(/px$/);
   expect(placeholder()!.textContent?.trim()).toBe('');
   const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
-  expect(xml).not.toContain('Brak');
-  expect(xml).not.toContain('No entries');
+  expect(xml).not.toContain('Spis');
+  // The stylesheet carries no text of its own: with no string set, the box stays empty.
   const css = await Bun.file(new URL('../../styles/editor.css', import.meta.url)).text();
-  expect(css).toContain(
-    "content: var(--docx-toc-empty-hint, 'No entries yet. Refresh to build the table of contents.')"
-  );
-  expect(css).toContain(
-    "content: var(--docx-toc-empty-hint-read-only, 'No table of contents entries yet.')"
+  expect(css).toContain('content: var(--docx-toc-empty-hint, none);');
+});
+
+test('without a translate, the hint is the bundled English sentence', () => {
+  const { pages } = mount(BODY);
+  expect(pages.style.getPropertyValue('--docx-toc-empty-hint')).toBe(
+    '"Table of contents is empty."'
   );
 });
 

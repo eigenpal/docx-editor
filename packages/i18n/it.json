@@ -264,8 +264,7 @@
     "remove": "Rimuovi sommario",
     "tabLabel": "Sommario",
     "tabRefresh": "Aggiorna",
-    "emptyHint": "Nessuna voce. Aggiorna per creare il sommario.",
-    "emptyHintReadOnly": "Il sommario non ha ancora voci."
+    "emptyHint": "Il sommario è vuoto."
   },
   "formattingBar": {
     "label": "Controlli di formattazione",

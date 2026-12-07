@@ -264,8 +264,7 @@
     "remove": "Remove table of contents",
     "tabLabel": "Table of contents",
     "tabRefresh": "Refresh",
-    "emptyHint": "No entries yet. Refresh to build the table of contents.",
-    "emptyHintReadOnly": "No table of contents entries yet."
+    "emptyHint": "Table of contents is empty."
   },
   "formattingBar": {
     "label": "Formatting controls",

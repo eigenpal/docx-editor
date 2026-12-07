@@ -264,8 +264,7 @@
     "remove": "Quitar tabla de contenido",
     "tabLabel": "Tabla de contenido",
     "tabRefresh": "Actualizar",
-    "emptyHint": "Aún no hay entradas. Actualice para crear la tabla de contenido.",
-    "emptyHintReadOnly": "La tabla de contenido aún no tiene entradas."
+    "emptyHint": "La tabla de contenido está vacía."
   },
   "formattingBar": {
     "label": "Controles de formato",
