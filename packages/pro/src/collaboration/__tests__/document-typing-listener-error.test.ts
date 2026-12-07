@@ -31,10 +31,10 @@ afterEach(() => {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const HOST_ERROR = new Error('host listener failed');
 
-function mountEditor(peer: Peer): Editor {
+function mountEditor(peer: Peer, container = document.createElement('div')): Editor {
   peer.detach();
   const editor = createDocxEditor({
-    container: document.createElement('div'),
+    container,
     document: peer.room.document,
     modules: [collaborationModule({ session: peer.room.session })],
   });
@@ -330,3 +330,45 @@ for (const event of ['change', 'paragraphsChange'] as const) {
     });
   });
 }
+
+test('a delayed page resize keeps the receiver editable when a fit-zoom selection listener throws', async () => {
+  const peers = await harness.pair(
+    zipDocument(
+      '<w:p><w:r><w:t>Shared</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/></w:sectPr>'
+    )
+  );
+  const alice = mountEditor(peers.alice);
+  const viewport = document.createElement('div');
+  viewport.className = 'docx-editor__scroll-container';
+  Object.defineProperty(viewport, 'clientWidth', { value: 900 });
+  const container = document.createElement('div');
+  viewport.append(container);
+  document.body.append(viewport);
+  try {
+    const bob = mountEditor(peers.bob, container);
+    expect(bob.setZoomMode({ type: 'fit', fit: 'pageWidth' }).ok).toBe(true);
+    const before = bob.snapshot().zoom;
+    peers.pause();
+    const off = bob.on('selectionChange', () => {
+      off();
+      throw HOST_ERROR;
+    });
+    expect(alice.exec({ type: 'setPageSetup', orientation: 'landscape' }).ok).toBe(true);
+    peers.alice.room.session.flushPendingJournals();
+    expect(bob.snapshot().zoom).toBe(before);
+    await expectRemoteError(async () => {
+      peers.resume();
+      await settle();
+      expect(peers.bob.room.session.status()).toBe('ready');
+      expect(bob.snapshot().zoom).toBeLessThan(before);
+      const id = caretAt(bob, 6);
+      expect(bob.exec({ type: 'insertText', text: 'Z' }).ok).toBe(true);
+      peers.bob.room.session.flushPendingJournals();
+      expect(textOf(alice, id)).toBe('SharedZ');
+      expect(textOf(bob, id)).toBe('SharedZ');
+      expect(await savedFingerprint(alice)).toBe(await savedFingerprint(bob));
+    });
+  } finally {
+    viewport.remove();
+  }
+});

@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test';
+import { expect, spyOn, test } from 'bun:test';
 import { createEditorEvents } from '../editor-events.ts';
 
 for (const nested of [false, true]) {
@@ -241,4 +241,39 @@ test("another editor's commit inside a read waits for the read too", async () =>
   expect(seen).toEqual(['other:1', 'other:2']);
   other.emitDocumentChange({ revision: 3 });
   expect(seen).toEqual(['other:1', 'other:2', 'other:3']);
+});
+
+test('a remote notification keeps its error policy when a local edit drains it', () => {
+  const events = createEditorEvents(() => {
+    throw new Error('unexpected snapshot');
+  });
+  const receiverError = new Error('receiver listener');
+  const localError = new Error('local listener');
+  events.on('change', ({ revision }) => {
+    throw revision === 1 ? receiverError : localError;
+  });
+  const reports: Array<() => void> = [];
+  const microtasks = spyOn(globalThis, 'queueMicrotask').mockImplementation((callback) => {
+    reports.push(callback);
+  });
+  try {
+    expect(() =>
+      events.defer(() => {
+        events.defer(() => events.emitDocumentChange({ revision: 1 }), 'remote');
+        events.emitDocumentChange({ revision: 2 });
+      }, true)
+    ).toThrow(localError);
+    expect(reports).toHaveLength(1);
+    expect(reports[0]!).toThrow(receiverError);
+    // An actual apply failure still reaches the remote caller.
+    const applyError = new Error('invalid package');
+    expect(() =>
+      events.defer(() => {
+        throw applyError;
+      }, 'remote')
+    ).toThrow(applyError);
+    expect(reports).toHaveLength(1);
+  } finally {
+    microtasks.mockRestore();
+  }
 });

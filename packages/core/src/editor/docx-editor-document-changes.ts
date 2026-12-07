@@ -11,12 +11,12 @@ export interface DocumentChangeHooks {
   refitIfPageResized(): void;
   /** Move the snapshot version. */
   bump(): void;
-  emit(change: DocumentChange, remote: boolean): void;
+  emit(change: DocumentChange): void;
   /** Whether anything listens to `paragraphsChange`, so a commit nobody reads costs nothing. */
   wantsParagraphs(): boolean;
   emitParagraphs(event: ParagraphsChangeEvent, isCurrent: () => boolean): void;
   /** Queue one commit's notifications before a host listener can make another edit. */
-  defer<T>(run: () => T): T;
+  defer<T>(run: () => T, remote: boolean): T;
 }
 
 const localEdits = new WeakMap<PaginatedSurface, number>();
@@ -65,20 +65,23 @@ export function subscribeDocumentChanges(
         event = paragraphs.note(change, documentChange.revision, hooks.wantsParagraphs());
       },
       () =>
-        hooks.defer(() => {
-          // A commit can move a fit's numerator: `setPageSetup` directly, and undo by both of
-          // its routes (the keymap's `surface.undo()` and `exec`), neither of which passes a
-          // command hook. Guarded on the authored page width. Reading that width enumerates
-          // the sections, and a text-local change edits only run content, never a `w:sectPr`,
-          // so a keystroke skips it. Refitting can notify selection listeners, so defer those
-          // callbacks too.
-          if (change.impact !== 'text-local') hooks.refitIfPageResized();
-          // Bump BEFORE dispatch, so a handler reading `snapshot()` sees the new state.
-          hooks.bump();
-          hooks.emit(documentChange, isPeerChange(change, actor));
-          // Queue both notifications together so listener edits follow this commit's event.
-          if (event) hooks.emitParagraphs(event, () => active);
-        })
+        hooks.defer(
+          () => {
+            // A commit can move a fit's numerator: `setPageSetup` directly, and undo by both of
+            // its routes (the keymap's `surface.undo()` and `exec`), neither of which passes a
+            // command hook. Guarded on the authored page width. Reading that width enumerates
+            // the sections, and a text-local change edits only run content, never a `w:sectPr`,
+            // so a keystroke skips it. Refitting can notify selection listeners, so defer those
+            // callbacks too.
+            if (change.impact !== 'text-local') hooks.refitIfPageResized();
+            // Bump BEFORE dispatch, so a handler reading `snapshot()` sees the new state.
+            hooks.bump();
+            hooks.emit(documentChange);
+            // Queue both notifications together so listener edits follow this commit's event.
+            if (event) hooks.emitParagraphs(event, () => active);
+          },
+          isPeerChange(change, actor)
+        )
     );
   });
   return () => {
