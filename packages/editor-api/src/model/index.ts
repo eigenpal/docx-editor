@@ -12,6 +12,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 
 export { Body } from './body.ts';
 export { Bookmark, BookmarkCollection } from './bookmarks.ts';
+export { TableOfContents, TableOfContentsCollection } from './tables-of-contents.ts';
 export { ParagraphCollection, RangeCollection } from './collections.ts';
 export {
   ContentControl,

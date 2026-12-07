@@ -1,5 +1,25 @@
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SemanticSelection } from '@docx-editor.dev/core/layout';
+import type { ArmedFormat } from './caret-format-state.ts';
+
+export interface SurfaceCommitOptions {
+  readonly keepCellSelection?: boolean;
+  readonly automation?: boolean;
+  /**
+   * Re-anchor this armed typing format at the POST-edit caret instead of retiring
+   * it. The rule: Backspace, Delete and Enter keep the typing format — bold
+   * pressed at a caret survives deleting a character or opening a new paragraph,
+   * and applies to whatever is typed next there.
+   */
+  readonly rearmPending?: ArmedFormat;
+  /** Queued composed text: it precedes the type buffer, and may leave its publish. */
+  readonly composed?: { readonly publish: boolean };
+  /**
+   * The post-edit caret selects the drawing at it, as a host selection write does:
+   * a proposed picture or object copy stays selected, also after undo and redo.
+   */
+  readonly selectsDrawing?: boolean;
+}
 
 /**
  * Observe the store's split result without enumerating every paragraph in the story.

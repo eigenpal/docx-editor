@@ -536,9 +536,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   );
   // The alias lookup of paint and the canvas measurer, with the glyph fallback aliases.
   const paintFontAlias = () =>
-    localFonts.alias(
-      fallbackFonts.paintAlias(fontHold.alias(embeddedFaces?.alias), (f) => embeddedFaces?.alias(f))
-    );
+    localFonts.alias(fallbackFonts.paintAlias(fontHold.alias(embeddedFaces?.alias), embeddedFaces));
   let fontsResolving = false;
   let installedFontKey: string | undefined;
   const reportFontOnce = createFontReportOnce();
@@ -1480,6 +1478,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       canRedo: state?.canRedo ?? false,
       pageSetup: pageSetupWhileOpening(openScheduler, surface),
       sectionBreak: surface?.sectionBreakAtSelection() ?? null,
+      fieldUpdate: surface?.fieldUpdateState(),
       reviewPaneOpen,
       reviewPane: reviewPane.current(),
       ...views.snapshot(),
@@ -1494,8 +1493,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // A standing configuration refusal must not be hidden by an older surface refusal.
       lastRejection: facadeRejection ?? state?.lastRejection ?? null,
       fontSubstitutions: substitutedFamilies(probeLocalFont),
-      // Reference-stable from the surface, and a shared frozen constant when there is no
-      // surface — the snapshot cache below compares this field with `===`.
+      // Reference-stable, or a frozen constant without a surface: the cache compares with `===`.
       formatPainter: state?.formatPainter ?? FORMAT_PAINTER_OFF,
       activeNote: activeNoteOf(),
     };
@@ -1853,7 +1851,6 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
     stateVersion: () => stateVersion,
 
-    requestLocalFontAccess: () => localFonts.request(),
     localFontAccess: () => localFonts.access(),
     fontMeasurement: () => ({
       measurer: shapedMeasurer && !stillOpening() ? ('shaped' as const) : ('fixed' as const),

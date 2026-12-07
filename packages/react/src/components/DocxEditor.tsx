@@ -42,10 +42,12 @@ import { DocxEditorPageSetupDialog } from '../editor/DocxEditorPageSetup';
 import { DocxEditorWatermarkDialog } from '../editor/DocxEditorWatermark';
 import { DocxEditorBookmarkDialog } from '../editor/DocxEditorBookmark';
 import { DocxEditorSplitCellDialog } from '../editor/DocxEditorSplitCell';
+import { DocxEditorPageNumbersDialog } from '../editor/DocxEditorPageNumbers';
 import { DocxEditorDeleteCellsDialog } from '../editor/DocxEditorDeleteCellsDialog';
 import { DocxEditorParagraphDialog } from '../editor/DocxEditorParagraphDialog';
 import { DocxEditorPageNumber, PageNumberTranslationContext } from '../editor/DocxEditorPageNumber';
 import { DocxEditorFontNotice, warnFontNoticeRender } from '../editor/DocxEditorFontNotice';
+import { DocxEditorFieldUpdateNotice } from '../editor/DocxEditorFieldUpdateNotice';
 import { DocxEditorWriteLockNotice } from '../editor/DocxEditorWriteLockNotice';
 import { DocxEditorRefusalNotice } from '../editor/DocxEditorRefusalNotice';
 import { DocxEditorOpenFailure, warnOpenFailureActions } from '../editor/DocxEditorOpenFailure';
@@ -300,6 +302,7 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
       navigation = true,
       openFailure = true,
       fontNotice = true,
+      fieldUpdateNotice = true,
       writeLockNotice = true,
       refusalNotice = true,
       rulers = true,
@@ -410,7 +413,11 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
             so `defaultChromeGroups()` filters it out and only explicit composition mounts it.
             File -> Save in the menu bar carries it. */}
           <div style={TOOLBAR_ROW_STYLE}>
-            <DocxEditorToolbar t={translate} />
+            <DocxEditorToolbar
+              t={translate}
+              // One place for the reason: the notice below, or the bar when it is removed.
+              writeLockStatus={writeLockNotice === false}
+            />
           </div>
         </div>
         {/* The ruler belongs to the packaged frame: every editor this component is
@@ -432,6 +439,13 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
             t={translate}
             {...(typeof fontNotice === 'object' ? fontNotice : {})}
             {...(renderFontNotice ? { children: renderFontNotice } : {})}
+          />
+        )}
+        {/* The field update bar: shown when the document asks for a field update on open. */}
+        {fieldUpdateNotice === false ? null : (
+          <DocxEditorFieldUpdateNotice
+            t={translate}
+            {...(typeof fieldUpdateNotice === 'object' ? fieldUpdateNotice : {})}
           />
         )}
         {/* The navigation pane is a SIBLING of the viewport inside a positioned row, not a
@@ -653,6 +667,8 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
   readonly BookmarkDialog: typeof DocxEditorBookmarkDialog;
   /** Split cells dialog — split the cell at the selection into columns and rows. */
   readonly SplitCellDialog: typeof DocxEditorSplitCellDialog;
+  /** Page Numbers dialog — the format and first page number of a section, as one undo step. */
+  readonly PageNumbersDialog: typeof DocxEditorPageNumbersDialog;
   /** Delete cells dialog — Backspace over selected cells deletes their rows or columns. */
   readonly DeleteCellsDialog: typeof DocxEditorDeleteCellsDialog;
   /** The Paragraph dialog: alignment, indentation, spacing and the paragraph flags. */
@@ -662,6 +678,8 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
   readonly PageNumber: typeof DocxEditorPageNumber;
   /** A notice when document fonts render in substitute faces. */
   readonly FontNotice: typeof DocxEditorFontNotice;
+  /** Offers a field update when the document asks for one, from `snapshot().fieldUpdate`. */
+  readonly FieldUpdateNotice: typeof DocxEditorFieldUpdateNotice;
   /** Why the editor refuses edits at the selection, from `snapshot().writeLock`. */
   readonly WriteLockNotice: typeof DocxEditorWriteLockNotice;
   /** Why the editor refused the reader's last action, from the `refusal` event. */
@@ -748,11 +766,13 @@ export const DocxEditor: DocxEditorNamespace = Object.assign(DocxEditorImpl, {
   WatermarkDialog: DocxEditorWatermarkDialog,
   BookmarkDialog: DocxEditorBookmarkDialog,
   SplitCellDialog: DocxEditorSplitCellDialog,
+  PageNumbersDialog: DocxEditorPageNumbersDialog,
   DeleteCellsDialog: DocxEditorDeleteCellsDialog,
   ParagraphDialog: DocxEditorParagraphDialog,
   TextFormFieldDialog: DocxEditorTextFormFieldDialog,
   PageNumber: DocxEditorPageNumber,
   FontNotice: DocxEditorFontNotice,
+  FieldUpdateNotice: DocxEditorFieldUpdateNotice,
   WriteLockNotice: DocxEditorWriteLockNotice,
   RefusalNotice: DocxEditorRefusalNotice,
   OpenFailure: DocxEditorOpenFailure,

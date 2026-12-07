@@ -319,7 +319,9 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
         ? plan.ops.map((op) => (op === insert ? { ...insert, offset: landing } : op))
         : named
           ? plan.ops.map((op) => (op === insert ? named : op))
-          : plan.ops;
+          : remove && insert
+            ? (deps.orderReplacement?.(paragraphId, plan.ops) ?? plan.ops)
+            : plan.ops;
     const formatOps = insert
       ? (deps.pendingFormatOps?.(
           paragraphId,

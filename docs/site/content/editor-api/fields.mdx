@@ -47,7 +47,7 @@ For a typed field, `text` holds the arguments. For `Empty` or no type, it holds 
 | Length | 255 characters or fewer, with no tabs, line breaks, or control characters. |
 | Syntax | Switches, quoted strings, and bare words, separated by spaces. Quoted strings cannot contain `"` or `\`. |
 | Refused types | Types that fetch, embed, link, run, or prompt, such as `DDE`, `DDEAUTO`, `IncludeText`, `IncludePicture`, `Import`, `Link`, `MacroButton`, `AutoText`, `Hyperlink`, and `FillIn`, also inside arguments. |
-| `TOC` | Saves the instruction only. Duplicate or unknown switches, code writes, and `updateResult()` refuse. |
+| `TOC` | Saves the instruction only. Duplicate or unknown switches, code writes, and `updateResult()` refuse. See [Read and update tables of contents](#read-and-update-tables-of-contents). |
 | Enums | `FieldType` and `FieldTypeLiteral` list more types than creation supports. |
 
 The runtime marks fields other than `PAGE`, `NUMPAGES`, and `TOC` as dirty. A reader can use this flag to refresh their results.
@@ -175,6 +175,44 @@ await runtime.run(async (context) => {
 ```
 
 `Field.updateResult()` computes the result from measured pagination, including section page-number formats. Several updates can share a sync, but no other document writes, so finish layout-changing edits first. Updates fail with `NotSupported` without pagination, for unsupported instructions, or when the result cannot be rewritten.
+
+## Read and update tables of contents
+
+`context.document.tablesOfContents` lists the `TOC` fields of the main body, in document order. A `TOC` field with `\a` or `\c` lists captions, so it is a table of figures and is not in the collection. The properties are switches of the field instruction. The runtime reads them and never runs the field.
+
+```ts
+await runtime.run(async (context) => {
+  const tables = context.document.tablesOfContents;
+  tables.load('items/upperHeadingLevel,items/lowerHeadingLevel,items/arePageNumbersIncluded');
+  await context.sync();
+
+  for (const table of tables.items) table.updatePageNumbers(); // Requires pagination on a server.
+  await context.sync();
+});
+```
+
+| Member | Behavior |
+| --- | --- |
+| `upperHeadingLevel`, `lowerHeadingLevel` | The range of `\o "n-m"`, or 1 and 9 without a range. |
+| `arePageNumbersIncluded` | `false` when the instruction has `\n`. |
+| `areBuiltInHeadingStylesUsed`, `areFieldsUsed`, `areHyperlinksUsedOnWeb`, `arePageNumbersHiddenOnWeb` | `true` when the instruction has `\o`, `\f`, `\h`, or `\z`. |
+| `range` | Whole paragraphs, from the paragraph of the field begin to the paragraph of the field end. |
+| `delete()` | Removes the field, its rows, and its table of contents content control. The headings stay. |
+| `updatePageNumbers()` | Rewrites the page number of each row from measured pagination. The rows stay. |
+
+`updatePageNumbers()` needs the same pagination as [page fields](#configure-measured-server-pagination). Sync other edits first: page-number updates and field updates can share a sync, but no other edits. The update reads the layout from before the sync. If the new numbers move headings to other pages, call it again in a new sync. With `\n` and no level range, nothing changes. It keeps the rows, so a table with no rows stays empty. A row whose heading the engine cannot find keeps its number. To build rows for a new `TOC` field, refresh it in the editor.
+
+These calls refuse, and nothing changes:
+
+| Error | Cause |
+| --- | --- |
+| `NotSupported` | A property write, `set()`, `add()`, or `markTocEntry()`. |
+| `NotSupported` | A read of `arePageNumbersRightAligned`, `tabLeader`, or `tableId`. |
+| `NotSupported` | `updatePageNumbers()` without pagination, or for an instruction with switches the engine cannot read, such as `\p`, `\t`, or `\n` with a level range. |
+| `ConflictingChanges` | `updatePageNumbers()` shares a sync with an edit other than a page update. |
+| `NotSupported` | `delete()` or `updatePageNumbers()` with `TrackMineOnly`. |
+| `InvalidArgument` | The table is in a locked or data-bound content control. |
+| `InvalidObjectPath` | The table was deleted after you loaded it. Load the collection again. |
 
 ## Limits
 

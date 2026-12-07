@@ -6,39 +6,83 @@
 // in the order the shaper tries them. The canvas measurer and the painter both build their
 // stack from one alias lookup, so the aliases travel with that lookup: a host attaches them
 // once, and the two stacks cannot differ.
+//
+// The shaper puts a face that declares the run's script first (`orderFacesForScript`): a math
+// face maps the basic Arabic letters but cannot join them. The browser takes the first face in
+// the stack that covers a character, so the stack of a run puts the same faces first, or the
+// browser draws isolated Arabic letters in the math face, wider than the line laid out.
+// This applies when the run's complex script font (`w:rFonts` `w:cs`, `CT_Fonts`, ECMA-376
+// Part 1 §17.3.2.26) lacks the letters and the glyph fallback faces draw them.
 
+import { fallsBackPerCluster } from './font-script-support.ts';
 import { stackWithoutFamily, usesInstalledFamilies } from './installed-font-policy.ts';
 
 type FontAliasLookup = (family: string) => string | undefined;
 
+/** Whether the face under an alias declares GSUB lookups for an ISO 15924 script. */
+export type AliasDeclaresScript = (alias: string, script: string) => boolean;
+
+interface HeldAliases {
+  readonly aliases: readonly string[];
+  readonly declares?: AliasDeclaresScript;
+}
+
 /** The same bound the stack builders apply to an alias: engine-minted, never file-derived. */
 const ALIAS_NAME = /^[\p{L}\p{N}\p{M} \-.+_,;]{1,64}$/u;
 
-const aliasesByLookup = new WeakMap<FontAliasLookup, readonly string[]>();
+const aliasesByLookup = new WeakMap<FontAliasLookup, HeldAliases>();
 
-/** Attach the aliases of the held glyph fallback faces, in fallback order, to `lookup`. */
+/**
+ * Attach the aliases of the held glyph fallback faces, in fallback order, to `lookup`.
+ * `declares` tells the scripts each face can shape; without it the order stays as given.
+ */
 export function withGlyphFallbackAliases<T extends FontAliasLookup>(
   lookup: T,
-  aliases: readonly (string | undefined)[]
+  aliases: readonly (string | undefined)[],
+  declares?: AliasDeclaresScript
 ): T {
   const held = [...new Set(aliases.filter((alias): alias is string => !!alias))].filter((alias) =>
     ALIAS_NAME.test(alias)
   );
-  if (held.length > 0) aliasesByLookup.set(lookup, Object.freeze(held));
+  if (held.length > 0)
+    aliasesByLookup.set(lookup, {
+      aliases: Object.freeze(held),
+      ...(declares ? { declares } : {}),
+    });
   return lookup;
 }
 
 /**
  * The CSS font-family entries of the glyph fallback faces of `lookup`, each followed by a
  * comma, or an empty string. `after` is the run's own alias, which the list must not repeat.
+ * With the run's shaping `script`, the faces that declare it come first, in the shaper's order.
  */
-export function glyphFallbackStackOf(lookup: FontAliasLookup | undefined, after?: string): string {
-  const aliases = lookup && aliasesByLookup.get(lookup);
-  if (!aliases) return '';
-  return aliases
-    .filter((alias) => alias !== after)
-    .map((alias) => `"${alias}", `)
-    .join('');
+export function glyphFallbackStackOf(
+  lookup: FontAliasLookup | undefined,
+  after?: string,
+  script?: string
+): string {
+  const held = lookup && aliasesByLookup.get(lookup);
+  if (!held) return '';
+  const aliases = held.aliases.filter((alias) => alias !== after);
+  const declares = held.declares;
+  const declaring =
+    script && declares && !fallsBackPerCluster(script)
+      ? aliases.filter((alias) => safeDeclares(declares, alias, script))
+      : [];
+  const ordered =
+    declaring.length === 0 || declaring.length === aliases.length
+      ? aliases
+      : [...declaring, ...aliases.filter((alias) => !declaring.includes(alias))];
+  return ordered.map((alias) => `"${alias}", `).join('');
+}
+
+function safeDeclares(declares: AliasDeclaresScript, alias: string, script: string): boolean {
+  try {
+    return declares(alias, script);
+  } catch {
+    return false; // a face whose tables cannot be read keeps its place
+  }
 }
 
 /**
@@ -51,9 +95,10 @@ export function fontFamilyStack(
   lookup: FontAliasLookup | undefined,
   alias: string | null | undefined,
   family: string,
-  stack: string
+  stack: string,
+  script?: string
 ): string {
-  const glyphFallbacks = glyphFallbackStackOf(lookup, alias ?? undefined);
+  const glyphFallbacks = glyphFallbackStackOf(lookup, alias ?? undefined, script);
   // `localFonts: 'off'`: the declared name never reaches the browser, so an installed face of
   // that name can neither draw nor measure the run (`installed-font-policy.ts`).
   if (!usesInstalledFamilies(lookup)) {

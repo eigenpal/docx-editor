@@ -4,7 +4,7 @@ import {
   hasColorGlyphTables,
   orderFallbackFacesForCluster,
 } from './color-font-tables.ts';
-import { orderFacesForScript } from './font-script-support.ts';
+import { fallsBackPerCluster, orderFacesForScript } from './font-script-support.ts';
 import { shapeHyphenGlyphFallback } from './hyphen-glyph-fallback.ts';
 import { synthesizeSmallCaps } from './synthetic-small-caps.ts';
 // Optional glyph fallback over admitted faces. Measurement and glyph publication share this
@@ -209,7 +209,7 @@ export function withGlyphFallbacks(
     // The Brahmic and Southeast Asian scripts shape each orthographic syllable as one cluster,
     // so a moved cluster keeps its syllable whole. A full stop that the face lacks moves alone.
     if (
-      PER_CLUSTER_FALLBACK_SCRIPT.test(input.environment.script) ||
+      fallsBackPerCluster(input.environment.script) ||
       (/^(Arab|Syrc|Nkoo|Mong)$/.test(input.environment.script) &&
         movedClustersAreNonJoining(input.text, primary, emoji))
     ) {
@@ -257,10 +257,6 @@ export function withGlyphFallbacks(
     shaper: preservesShapingFace(shaping.shaper) ? markMissingGlyphFallbackShaper(shaper) : shaper,
   };
 }
-
-/** Scripts whose runs fall back per cluster: a moved cluster never severs a join. */
-const PER_CLUSTER_FALLBACK_SCRIPT =
-  /^(Latn|Cyrl|Grek|Hebr|Hani|Hira|Kana|Hang|Zyyy|Zinh|Deva|Beng|Guru|Gujr|Orya|Taml|Telu|Knda|Mlym|Sinh|Thai|Laoo|Tibt|Mymr|Khmr)$/;
 
 /** Letters of the joining scripts, the tatweel, and the join controls: what a join passes through. */
 const JOINING = /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Nko}\p{Script=Mongolian}ـ‌‍]/u;

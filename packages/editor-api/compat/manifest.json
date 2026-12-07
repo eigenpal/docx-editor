@@ -39,7 +39,8 @@
       "Critique",
       "CritiquePopupOptions",
       "CritiqueAnnotation"
-    ]
+    ],
+    "tablesOfContents": ["TableOfContents", "TableOfContentsCollection"]
   },
   "symbols": {
     "run": {
@@ -64,6 +65,7 @@
         "contentControls",
         "paragraphs",
         "sections",
+        "tablesOfContents",
         "revisions",
         "properties",
         "deleteBookmark",
@@ -186,6 +188,12 @@
       "members": ["name", "range", "select", "delete"]
     },
     "BookmarkCollection": {
+      "members": ["items"]
+    },
+    "TableOfContents": {
+      "members": ["range", "delete", "updatePageNumbers"]
+    },
+    "TableOfContentsCollection": {
       "members": ["items"]
     },
     "Section": {
@@ -629,6 +637,62 @@
     {
       "uid": "Word.Document#onParagraphDeleted",
       "reason": "The automation runtime has no event model: requests are batches a caller sends, and nothing in the object model raises events to it. Declaring an EventHandlers member that never fires would be a silent approximation, so the member is not implemented. A browser host can listen to the editor's own change events and read paragraphs again in a run."
+    },
+    {
+      "uid": "Word.TableOfContents#upperHeadingLevel",
+      "reason": "Implemented as a read of the TOC field instruction (ECMA-376 Part 1, \u00a717.16.5.68). Writes refuse with NotSupported, because this API does not rebuild rows, so the writable upstream shape is not selected. runtime-notes.json records the behavior."
+    },
+    {
+      "uid": "Word.TableOfContents#lowerHeadingLevel",
+      "reason": "Implemented as a read of the TOC field instruction (ECMA-376 Part 1, \u00a717.16.5.68). Writes refuse with NotSupported, because this API does not rebuild rows, so the writable upstream shape is not selected. runtime-notes.json records the behavior."
+    },
+    {
+      "uid": "Word.TableOfContents#arePageNumbersIncluded",
+      "reason": "Implemented as a read of the TOC field instruction (ECMA-376 Part 1, \u00a717.16.5.68). Writes refuse with NotSupported, because this API does not rebuild rows, so the writable upstream shape is not selected. runtime-notes.json records the behavior."
+    },
+    {
+      "uid": "Word.TableOfContents#areBuiltInHeadingStylesUsed",
+      "reason": "Implemented as a read of the TOC field instruction (ECMA-376 Part 1, \u00a717.16.5.68). Writes refuse with NotSupported, because this API does not rebuild rows, so the writable upstream shape is not selected. runtime-notes.json records the behavior."
+    },
+    {
+      "uid": "Word.TableOfContents#areFieldsUsed",
+      "reason": "Implemented as a read of the TOC field instruction (ECMA-376 Part 1, \u00a717.16.5.68). Writes refuse with NotSupported, because this API does not rebuild rows, so the writable upstream shape is not selected. runtime-notes.json records the behavior."
+    },
+    {
+      "uid": "Word.TableOfContents#areHyperlinksUsedOnWeb",
+      "reason": "Implemented as a read of the TOC field instruction (ECMA-376 Part 1, \u00a717.16.5.68). Writes refuse with NotSupported, because this API does not rebuild rows, so the writable upstream shape is not selected. runtime-notes.json records the behavior."
+    },
+    {
+      "uid": "Word.TableOfContents#arePageNumbersHiddenOnWeb",
+      "reason": "Implemented as a read of the TOC field instruction (ECMA-376 Part 1, \u00a717.16.5.68). Writes refuse with NotSupported, because this API does not rebuild rows, so the writable upstream shape is not selected. runtime-notes.json records the behavior."
+    },
+    {
+      "uid": "Word.TableOfContents#arePageNumbersRightAligned",
+      "reason": "Reads and writes refuse with NotSupported: the engine does not read the tab stops of table of contents rows."
+    },
+    {
+      "uid": "Word.TableOfContents#tabLeader",
+      "reason": "Reads and writes refuse with NotSupported: the engine does not read the tab leaders of table of contents rows."
+    },
+    {
+      "uid": "Word.TableOfContents#tableId",
+      "reason": "Reads and writes refuse with NotSupported. Read areFieldsUsed for the \\f switch."
+    },
+    {
+      "uid": "Word.TableOfContents#additionalHeadingStyles",
+      "reason": "Not published: this API has no HeadingStyleCollection, and it does not read the \\t switch."
+    },
+    {
+      "uid": "Word.TableOfContents#set",
+      "reason": "Refuses with NotSupported: every TableOfContents property write refuses, because this API does not rebuild rows."
+    },
+    {
+      "uid": "Word.TableOfContentsCollection#add",
+      "reason": "Refuses with NotSupported: this API does not build table of contents rows. Insert a TOC field with Range#insertField and refresh it in the editor."
+    },
+    {
+      "uid": "Word.TableOfContentsCollection#markTocEntry",
+      "reason": "Refuses with NotSupported: this API does not write TC fields."
     }
   ],
   "divergences": [

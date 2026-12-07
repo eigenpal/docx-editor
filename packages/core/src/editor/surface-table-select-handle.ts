@@ -1,7 +1,11 @@
-// The handle at a table's top-left corner that selects the whole table.
+// The grip outside a table's top-right corner: a press selects the whole table, and a drag
+// moves it. The row and column handles share its sheet. A table is a `w:tbl` (`CT_Tbl`,
+// ECMA-376 Part 1, 17.4.37).
 //
 // Its own sheet, not the table furniture's: that layer is cleared on every hover change, and
-// this handle has to outlive those while the caret is in the table.
+// this handle has to outlive those while the caret is in the table. A visually right-to-left
+// table (`w:bidiVisual`, 17.4.1) has the grip outside its top-left corner, which is where its
+// first row starts.
 
 import type { SemanticLayout, SemanticSelection } from '@docx-editor.dev/core/layout';
 import type { TableInteractionLabelKey } from '@docx-editor.dev/core/contracts/editor';
@@ -24,16 +28,18 @@ import {
 import type { ExecResult } from '../contracts/editor.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
+import { historyShortcutOf } from './history-shortcut.ts';
 import { hostTimers } from './host-realm.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { createTableDrag } from './surface-table-drag.ts';
 import { tableStepPlan } from './surface-table-keyboard-move.ts';
+import { createTableColumnHandle } from './surface-table-column-handle.ts';
 import { createTableRowHandle } from './surface-table-row-handle.ts';
-import { tableChromeIconPaths } from './table-chrome.ts';
+import { icon } from './surface-table-handle-menu.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import { sameStoryPart } from './surface-scope.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
-import type { TableInsertHit } from './surface-table-hover-plans.ts';
+import type { TableHandleCommand, TableInsertHit } from './surface-table-hover-plans.ts';
 import { applyForKey, type ReportTableKeyRefusal } from './surface-table-tab.ts';
 
 const HOVER_HIDE_MS = 120;
@@ -60,10 +66,12 @@ export interface SurfaceTableSelectHandleHost {
   applyTableCommandPlan(plan: TableCommandPlan): ExecResult;
   /** Where a refused key step of the handle reports its reason. */
   readonly reportKeyRefusal?: ReportTableKeyRefusal;
-  /** The plan of a row's "+", read only. */
-  hoverPlan(hit: TableInsertHit): TableCommandPlan | null;
+  /** The plan of a row or column handle command, read only. */
+  handlePlan(hit: TableInsertHit, command: TableHandleCommand): TableCommandPlan | null;
   /** An engine refusal reason in the reader's language. */
   explainRefusal(reason: string): string;
+  /** Undo or redo, for a history shortcut pressed while a handle has the focus. */
+  history(kind: 'undo' | 'redo'): void;
 }
 
 export interface SurfaceTableSelectHandle {
@@ -112,21 +120,6 @@ function outermostTableOnPage(
   return null;
 }
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function moveIcon(document: Document): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 -960 960 960');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
-  for (const data of tableChromeIconPaths('open_with')) {
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', data);
-    svg.append(path);
-  }
-  return svg;
-}
-
 export function createSurfaceTableSelectHandle(
   host: SurfaceTableSelectHandleHost
 ): SurfaceTableSelectHandle {
@@ -152,11 +145,12 @@ export function createSurfaceTableSelectHandle(
   });
   // The row controls share this sheet: they also have to outlive the furniture's hover repaints.
   const rowHandle = createTableRowHandle({ ...host, frames: timers });
+  const columnHandle = createTableColumnHandle({ ...host, frames: timers });
 
   const button = layer.ownerDocument.createElement('button');
   button.type = 'button';
   button.className = 'docx-table-select-handle';
-  button.append(moveIcon(layer.ownerDocument));
+  button.append(icon(layer.ownerDocument, 'drag_indicator'));
   button.style.position = 'absolute';
   button.style.pointerEvents = 'auto';
   const guard = (event: Event) => {
@@ -215,6 +209,7 @@ export function createSurfaceTableSelectHandle(
 
   function update(): void {
     rowHandle.update();
+    columnHandle.update();
     const { layout, selection, editingMode } = host.read();
     const caretParagraphId = selection.head.paragraphId;
     // A hover names a table on a page. After an edit moves that table (a drag to another
@@ -254,12 +249,20 @@ export function createSurfaceTableSelectHandle(
     shownFloating = table.floatingWrap !== undefined;
     button.dataset.tableId = table.tableId;
     button.dataset.draggable = String(!shownFloating && editingMode === 'edit');
+    // Enter and Space select, so the name says select; the tooltip also names the drag.
     button.setAttribute('aria-label', host.label('table.selectTable'));
-    button.title = host.label('table.selectTable');
+    button.title = `${host.label('table.dragTable')}. ${host.label('table.selectTable')}`;
     shownCorner = { x: origin.x + table.box.x + offsetX, y: origin.y + table.box.y };
-    const inset = HANDLE_SIZE_PX + HANDLE_GAP_PX;
-    button.style.left = `${(origin.x + table.box.x + offsetX) * scale - inset}px`;
-    button.style.top = `${(origin.y + table.box.y) * scale - inset}px`;
+    // Outside the corner where the first row ends, so it never covers the first column's
+    // handle: top-right, or top-left in a visually right-to-left table.
+    const rtl = table.rows.some((row) =>
+      row.cells.some((cell) => cell.logicalGridColumn !== undefined)
+    );
+    const left = (origin.x + table.box.x + offsetX) * scale;
+    const right = left + table.box.width * scale;
+    button.dataset.corner = rtl ? 'left' : 'right';
+    button.style.left = `${rtl ? left - HANDLE_SIZE_PX - HANDLE_GAP_PX : right + HANDLE_GAP_PX}px`;
+    button.style.top = `${(origin.y + table.box.y) * scale - HANDLE_SIZE_PX - HANDLE_GAP_PX}px`;
     if (button.parentNode !== layer) layer.append(button);
   }
 
@@ -302,6 +305,16 @@ export function createSurfaceTableSelectHandle(
   }
 
   const unlisten = host.listeners.onDocument('pointermove', onPointerMove);
+  // A handle or its menu has the focus after a keyboard move or a menu row, outside the pages
+  // that own the editor keymap. Undo and redo still have to reach the document from there.
+  const onLayerKeyDown = (event: KeyboardEvent) => {
+    const kind = historyShortcutOf(event);
+    if (!kind) return;
+    event.preventDefault();
+    event.stopPropagation();
+    host.history(kind);
+  };
+  layer.addEventListener('keydown', onLayerKeyDown);
 
   return {
     update,
@@ -309,7 +322,9 @@ export function createSurfaceTableSelectHandle(
       clearHideTimer();
       drag.destroy();
       rowHandle.destroy();
+      columnHandle.destroy();
       unlisten();
+      layer.removeEventListener('keydown', onLayerKeyDown);
       layer.remove();
     },
   };

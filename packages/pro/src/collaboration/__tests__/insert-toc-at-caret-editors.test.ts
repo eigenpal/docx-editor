@@ -300,3 +300,58 @@ test('a refresh drops the direct properties of cached rows on both peers', async
     run.cleanup();
   }
 }, 15000);
+
+test('a TOC a peer inserted makes Insert refuse a second one, and the Insert menu refreshes it', async () => {
+  const run = await scenario(
+    'insert-toc-then-refresh',
+    h1('Alpha') + p('Body') + p('After'),
+    { index: 1, offset: 0 },
+    () => {}
+  );
+  try {
+    await converge(run.left, run.right);
+    // The right peer sees the TOC the left peer inserted, so a second insert is refused.
+    expect(run.right.can({ type: 'insertToc' })).toEqual({
+      ok: false,
+      code: 'unsupported',
+      reason: 'the document already has a table of contents; refresh it instead',
+    });
+    // A heading the right peer adds reaches the TOC through a refresh from the right peer.
+    const after = run.right.surface!.session.paragraphIds().at(-1)!;
+    run.right.surface!.setSelection({
+      anchor: { paragraphId: after, offset: 5 },
+      head: { paragraphId: after, offset: 5 },
+    });
+    expect(run.right.exec({ type: 'splitParagraph' }).ok).toBe(true);
+    expect(run.right.exec({ type: 'insertText', text: 'Beta' }).ok).toBe(true);
+    expect(run.right.exec({ type: 'setParagraphStyle', styleId: 'Heading1' }).ok).toBe(true);
+    expect(run.right.exec({ type: 'refreshToc', mode: 'entire' }).ok).toBe(true);
+    const saved = await converge(run.left, run.right);
+    expect(rows(saved)).toEqual(['Alpha', 'Beta']);
+  } finally {
+    run.cleanup();
+  }
+});
+
+test('two peers inserting a TOC at once both keep theirs, and the peers converge', async () => {
+  const run = await scenario(
+    'insert-toc-concurrent',
+    h1('Alpha') + p('Body') + p('After'),
+    { index: 1, offset: 0 },
+    (right) => {
+      const after = right.surface!.session.paragraphIds().at(-1)!;
+      right.surface!.setSelection({
+        anchor: { paragraphId: after, offset: 0 },
+        head: { paragraphId: after, offset: 0 },
+      });
+      expect(right.exec({ type: 'insertToc' })).toMatchObject({ ok: true });
+    }
+  );
+  try {
+    // The refusal reads local state, so concurrent inserts are not lost: both land.
+    const saved = await converge(run.left, run.right);
+    expect(shape(saved).filter((block) => block === '[toc]')).toHaveLength(2);
+  } finally {
+    run.cleanup();
+  }
+});

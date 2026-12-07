@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Typing over a selection deleted the range first, so the new text joined the run on its left.",
+  "after": "An untracked replacement inserts first with right bias, then deletes the replaced range; existing op kinds only.",
+  "reason": "The edit uses the existing insertText bias and deleteText ops; the shared format and op vocabulary do not change, and peers converge.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-type-over-run-properties.test.ts",
+    "packages/core/src/editor/__tests__/type-over-run-properties.test.ts"
+  ],
+  "changeset": "type-over-run-properties",
+  "migration": null
+}

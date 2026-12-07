@@ -11,8 +11,8 @@ import {
   type SelectionMark,
   type TreeDocOp,
 } from '@docx-editor.dev/core/store';
-import { resolveTocSources } from '../store/package/toc-sources.ts';
-import { tocSimpleFieldId } from '../store/package/toc-detect.ts';
+import { resolveTocSources, tocListsCaptions } from '../store/package/toc-sources.ts';
+import { detectBodyTocs, tocSimpleFieldId } from '../store/package/toc-detect.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 
 export interface TocCommandDeps {
@@ -46,6 +46,22 @@ export interface TocRemovalRefusal {
   readonly code: 'notFound' | 'unsupported';
   readonly reason: string;
 }
+
+/**
+ * Why Insert › Table of contents refuses: the document already has a table of contents, and a
+ * second one built from the same headings repeats it.
+ */
+export const TOC_EXISTS_REFUSAL =
+  'the document already has a table of contents; refresh it instead';
+
+/**
+ * Why Refresh table of contents refuses a table of contents it found: its switches or sources
+ * are ones the editor cannot rebuild, or the field cannot be written now.
+ */
+export const TOC_NOT_REFRESHABLE = 'the editor cannot refresh this table of contents';
+
+/** Why Refresh table of contents refuses in a document with no table of contents. */
+export const NO_TOC_IN_DOCUMENT = 'the document has no table of contents';
 
 const NO_TOC = 'there is no table of contents to remove';
 const CANNOT_REMOVE = 'the table of contents cannot be removed';
@@ -172,5 +188,23 @@ export function createTocCommands(deps: TocCommandDeps) {
     return true;
   }
 
-  return { canRefreshToc, pointAtToc, removal: { removeTocRefusal, removeToc } };
+  /**
+   * Whether the body holds a table of contents built from the document outline or `TC`
+   * fields: a `TOC` field (ECMA-376 §17.16.5.68) without the `\a` or `\c` switch. A list
+   * of figures or tables does not count.
+   */
+  function hasTableOfContents(): boolean {
+    return detectBodyTocs(deps.session.part()).some((toc) => !tocListsCaptions(toc.instruction));
+  }
+
+  /** Whether a table of contents resolves for the id, the right-click, or the caret. */
+  const hasTocTarget = (tocId?: string): boolean => deps.target(tocId) !== null;
+
+  return {
+    canRefreshToc,
+    hasTableOfContents,
+    hasTocTarget,
+    pointAtToc,
+    removal: { removeTocRefusal, removeToc },
+  };
 }

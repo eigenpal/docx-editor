@@ -119,7 +119,6 @@ export interface LocalFonts {
    */
   composer(compose: Compose): { compose: Compose; refused(source: FontSource): boolean };
   access(): Promise<LocalFontAccess>;
-  request(): Promise<LocalFontAccess>;
   dispose(): void;
 }
 
@@ -219,7 +218,6 @@ export function createLocalFonts(
       };
     },
     access: files.access,
-    request: files.request,
     dispose: files.dispose,
   };
 }

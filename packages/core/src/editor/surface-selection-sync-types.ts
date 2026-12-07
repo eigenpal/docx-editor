@@ -108,6 +108,11 @@ export interface SurfaceSelectionSyncDeps {
     replacing?: { readonly start: number; readonly end: number },
     planned?: readonly TreeDocOp[]
   ): TreeDocOp[];
+  /**
+   * The ops of a composed replacement inside one paragraph, with the insertion first, so the
+   * text goes into the first replaced character's run (`surface-replacement-order.ts`).
+   */
+  orderReplacement?(paragraphId: string, ops: readonly TreeDocOp[]): readonly TreeDocOp[];
   selectionMark(): { paragraphId: string; start: number; end: number } | null;
   /** The surface's clock, so every phase timer reads the same one. */
   now(): number;

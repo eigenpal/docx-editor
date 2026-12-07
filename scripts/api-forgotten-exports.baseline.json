@@ -551,6 +551,7 @@
       "MenuWatermark",
       "Navigation_2",
       "OutlineProps",
+      "PageNumbersDialogRoot",
       "PageSetupDialogRoot",
       "ParagraphDialogRoot",
       "ParagraphStyle",
@@ -578,6 +579,7 @@
       "ToolbarReviewers",
       "ToolbarSeparator",
       "ToolbarSlot",
+      "ToolbarWriteLockStatus",
       "TrackedChangeSummary",
       "UseEditorStateOptions",
       "VerticalRulerProps",
@@ -661,6 +663,7 @@
       "ToolbarReviewers",
       "ToolbarSeparator",
       "ToolbarSlot",
+      "ToolbarWriteLockStatus",
       "UseEditorStateOptions"
     ]
   }

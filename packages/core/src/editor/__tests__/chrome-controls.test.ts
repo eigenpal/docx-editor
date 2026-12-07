@@ -166,8 +166,12 @@ const EXPECTED_SLOTS: readonly ChromeSlotId[] = [
   'insert.sectionBreakNextPage',
   'insert.sectionBreakContinuous',
   'insert.toc',
+  'insert.refreshToc',
   'insert.bookmark',
   'insert.goToBookmark',
+  'insert.header',
+  'insert.footer',
+  'insert.pageNumbers',
   'insert.watermark',
 ];
 
@@ -389,7 +393,7 @@ describe('legacy chrome descriptor', () => {
   });
 
   test('the count is stable, so a dropped control fails rather than passing quietly', () => {
-    expect(chromeControlCount()).toBe(104);
+    expect(chromeControlCount()).toBe(108);
   });
 
   test('the table group is contextual and carries border, fill, merge, and split slots', () => {

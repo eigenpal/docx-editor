@@ -103,6 +103,22 @@ describe('registerEmbeddedFontFaces', () => {
     expect(reads).toBe(1);
   });
 
+  test('tells which scripts the face under an alias can shape (#2635)', async () => {
+    const env = fakeEnvironment();
+    const asset = (name: string) =>
+      new Uint8Array(readFileSync(new URL(`../../../../fonts/assets/${name}`, import.meta.url)));
+    const arabic = { ...source('Noto Sans Arabic'), bytes: asset('NotoSansArabic-Regular.ttf') };
+    const math = { ...source('Noto Sans Math'), bytes: asset('NotoSansMath-Regular.ttf') };
+    const registration = await registerEmbeddedFontFaces([arabic, math], env.environment);
+    const arabicAlias = registration.alias('Noto Sans Arabic')!;
+    const mathAlias = registration.alias('Noto Sans Math')!;
+    expect(registration.declaresScript(arabicAlias, 'Arab')).toBe(true);
+    expect(registration.declaresScript(mathAlias, 'Arab')).toBe(false);
+    expect(registration.declaresScript('docx-embedded-unknown', 'Arab')).toBe(false);
+    registration.dispose();
+    expect(registration.declaresScript(arabicAlias, 'Arab')).toBe(false);
+  });
+
   test('a document-declared family NEVER reaches the FontFaceSet', async () => {
     const env = fakeEnvironment();
     const hostile = ['Segoe UI', 'Roboto', 'Material Symbols Outlined', 'Arial'];

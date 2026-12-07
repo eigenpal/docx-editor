@@ -1,7 +1,8 @@
 // A packaged face that fails to load is missing. No other weight or style of its family
 // stands in for it: bold (`w:b`, `CT_OnOff`, ECMA-376 Part 1, §17.3.2.1) selects the bold
 // face, and a run without it uses the regular face. So when the regular file fails and the
-// bold file loads, regular text falls back instead of measuring in the bold face.
+// bold file loads, regular text draws in the fallback face of its family's class instead of
+// the bold face.
 
 import './dom-setup.ts';
 import { expect, test } from 'bun:test';
@@ -13,6 +14,7 @@ import {
   defineFontResolver,
   type DocxEditorConfig,
 } from '@docx-editor.dev/core/editor';
+import { DEFAULT_RUN_STYLE } from '@docx-editor.dev/core/layout';
 import { googleFonts } from '../google-fonts.ts';
 import { packagedFonts } from '../index.ts';
 
@@ -69,7 +71,7 @@ const SETUPS: readonly (readonly [string, () => DocxEditorConfig['fonts']])[] = 
 ];
 
 for (const [setup, fonts] of SETUPS) {
-  test(`${setup}: a regular face that fails to load does not measure in the bold face`, async () => {
+  test(`${setup}: a regular face that fails to load measures in the class fallback face`, async () => {
     const errors: Parameters<NonNullable<DocxEditorConfig['onFontError']>>[0][] = [];
     const container = document.createElement('div');
     const editor = createDocxEditor({
@@ -86,9 +88,19 @@ for (const [setup, fonts] of SETUPS) {
         await new Promise((resolve) => setTimeout(resolve, 10));
       expect(settled()).toBe(true);
       const measurer = editor.surface?.textMeasurer?.();
-      const calibri = (bold: boolean) => ({ fontFamily: 'Calibri', bold, italic: false }) as never;
-      expect(measurer?.hasMeasurableFont?.(calibri(true))).toBe(true);
-      expect(measurer?.hasMeasurableFont?.(calibri(false))).toBe(false);
+      const style = (fontFamily: string, bold: boolean) => ({
+        ...DEFAULT_RUN_STYLE,
+        fontFamily,
+        bold,
+      });
+      const width = (family: string, bold: boolean) =>
+        measurer?.measure('Regular text', style(family, bold));
+      expect(measurer?.hasMeasurableFont?.(style('Calibri', true))).toBe(true);
+      // The packaged set supplies the fallback face of the sans-serif class, so regular text
+      // measures in it with font files, as the PDF export draws it. It never takes the bold face.
+      expect(measurer?.hasMeasurableFont?.(style('Calibri', false))).toBe(true);
+      expect(width('Calibri', false)).toBe(width('Liberation Sans', false));
+      expect(width('Calibri', false)).not.toBe(width('Calibri', true));
       // The failure reaches the host once, with the face under its packaged family name.
       expect(
         errors

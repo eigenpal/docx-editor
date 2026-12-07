@@ -27,6 +27,7 @@ import { NoteItemCollection } from './notes.ts';
 import { CommentCollection, RevisionCollection } from './review.ts';
 import { SectionCollection } from './sections.ts';
 import { StyleCollection } from './styles.ts';
+import { TableOfContentsCollection } from './tables-of-contents.ts';
 import { Range } from './range.ts';
 import { annotationById, type Annotation } from './annotations.ts';
 
@@ -77,6 +78,7 @@ export class Document extends ModelObject {
   #contentControls: ContentControlCollection | undefined;
   #footnotes: NoteItemCollection | undefined;
   #endnotes: NoteItemCollection | undefined;
+  #tablesOfContents: TableOfContentsCollection | undefined;
 
   /** @internal One per request context; the context memoizes it. */
   static open(context: RequestContext): Document {
@@ -273,6 +275,21 @@ export class Document extends ModelObject {
   get paragraphs(): ParagraphCollection {
     this.#paragraphs ??= this.body.paragraphsUnder('document.paragraphs');
     return this.#paragraphs;
+  }
+
+  /**
+   * The tables of contents of the main body: its TOC fields, in document order. A TOC field
+   * that lists captions (`\a` or `\c`) is a table of figures and is not in this collection.
+   */
+  get tablesOfContents(): TableOfContentsCollection {
+    const document = this.path.handle();
+    this.#tablesOfContents ??= TableOfContentsCollection.of(
+      this.context,
+      'document.tablesOfContents',
+      this.path,
+      () => ({ op: 'getTablesOfContents', document })
+    );
+    return this.#tablesOfContents;
   }
 
   /** The document's sections, in document order. */

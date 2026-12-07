@@ -1,8 +1,10 @@
 import { layoutProjectionOf } from '../layout/revision-projection.ts';
 import { caretAt } from '@docx-editor.dev/core/layout';
 import {
+  batchNeedsPagination,
   paginationSnapshotOf,
   paginationContextFor,
+  paragraphStartPageTexts,
   type AutomationPaginationSnapshot,
 } from '../automation/pagination.ts';
 import { documentReads } from '../automation/reads.ts';
@@ -273,7 +275,7 @@ function sessionPort(
     localChangeTracking: true,
     suggesting: () => editor.surface?.editingMode() === 'suggest',
     async prepare(request) {
-      if (!request.operations.some((operation) => operation.op === 'updateFieldResult')) return;
+      if (!batchNeedsPagination(request)) return;
       fieldPagination = undefined;
       fieldPaginationPackage = null;
       const surface = editor.surface;
@@ -291,6 +293,11 @@ function sessionPort(
       return reads
         ? paginationContextFor(fieldPagination, reads.part, paragraphId, fieldNodeId)
         : null;
+    },
+    paragraphPageNumbers(paragraphIds) {
+      const current = sync()?.currentPackage() ?? null;
+      if (!current || current !== fieldPaginationPackage) return null;
+      return paragraphStartPageTexts(fieldPagination, paragraphIds);
     },
     revision() {
       sync();

@@ -49,8 +49,8 @@ export interface TypeBufferDeps {
 export interface TypeBuffer {
   /** Appends typed text and arms the flush task. */
   enqueue(text: string): void;
-  /** Lands composed text, then the buffer. A no-op while a flush runs. */
-  flush(): void;
+  /** Lands composed text, then the buffer. A host move can land keys once the peer caret is mapped. */
+  flush(reason?: 'selectionMove'): void;
   /** Whether a flush is running: the commit it makes is the typing run's own. */
   flushing(): boolean;
   /** Whether typed text waits to land. */
@@ -76,11 +76,12 @@ export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
     );
   }
 
-  function flush(): void {
+  function flush(reason?: 'selectionMove'): void {
     // Reentrancy first, timer second: a reentrant call (host code inside the flush's own
     // onChange enqueuing more text) must not clear the fresh timer that new text just armed,
     // or it would sit unflushed until an unrelated flush point.
-    if (flushing || carrying || deps.landing.active()) return;
+    if (flushing || deps.landing.active()) return;
+    if (carrying && (reason !== 'selectionMove' || deps.remoteCarryPending())) return;
     deps.landing.wrap(deps.landComposed)();
     // The buffer lands at the selection, and a peer's commit carries the selection only when
     // its layout pass publishes. Landing before that pass put the text at the offset the caret
@@ -89,8 +90,8 @@ export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
     // must not run it, so the text stays buffered for its own task.
     if (buffer.length > 0 && deps.remoteCarryPending()) {
       if (deps.inPublishedRead()) return arm();
-      // Only reentrant flushes are refused here: a commit that a host makes from the pass's
-      // repaint is not typing. A pass that throws keeps the keys for the next flush point.
+      // A host may move the caret from the layout notification after the mapping finishes.
+      // A pass that throws keeps uncommitted keys for the next flush point.
       carrying = true;
       try {
         deps.flushLayout();

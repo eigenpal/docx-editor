@@ -163,8 +163,6 @@ export interface LocalFontFiles {
    * `resume()` (the first attach) for a bounded time.
    */
   access(): Promise<LocalFontAccess>;
-  /** Ask for the permission and read the waiting families. Call it from a user gesture. */
-  request(): Promise<LocalFontAccess>;
   /** Stop listening; the faces stay until `dispose`. */
   detach(): void;
   /**
@@ -217,7 +215,7 @@ export function createLocalFontFiles(options: {
   /**
    * Windows where a granted read failed with `SecurityError` again after the one retry on a
    * trusted event. A policy that the browser cannot report blocks the API there, so the editor
-   * stops calling it until the host calls `request()`.
+   * stops calling it in that window.
    */
   const refusedIn = new WeakSet<LocalFontWindow>();
   const retriedIn = new WeakSet<LocalFontWindow>();
@@ -392,20 +390,6 @@ export function createLocalFontFiles(options: {
     return reading;
   };
 
-  /**
-   * `request()`'s admit, under the same lock as `read()`: two admits at once each count the
-   * total alone and could hold twice `LOCAL_FONT_TOTAL_BYTES`.
-   */
-  const admitExclusive = async (list: readonly LocalFontData[]): Promise<void> => {
-    while (reading) await reading;
-    reading = admit(list).finally(() => {
-      reading = null;
-      // A family offered during this admit: `read()` returned this promise and owes a pass.
-      if (readAgain && !disposed) void read();
-    });
-    await reading;
-  };
-
   return {
     sources: () => faces,
     reading: () => reading,
@@ -445,35 +429,6 @@ export function createLocalFontFiles(options: {
         win = options.hostWindow();
       }
       return win ? (await permissionOf(win)).access : 'unsupported';
-    },
-    async request() {
-      if (!enabled()) return 'disabled';
-      const win = options.hostWindow();
-      if (!win) return 'unsupported';
-      // The host's own gesture: a window that refused the automatic read gets another try.
-      refusedIn.delete(win);
-      retriedIn.delete(win);
-      const before = await permissionOf(win);
-      if (before.access === 'unsupported' || before.access === 'blocked') {
-        if (before.access === 'blocked') warnBlocked();
-        return before.access;
-      }
-      watch(before.status);
-      let list: readonly LocalFontData[];
-      try {
-        // The call that can show the browser's prompt: only from the host's own gesture.
-        list = await win.queryLocalFonts!();
-      } catch (error) {
-        const name = (error as { name?: unknown } | null)?.name;
-        if (name === 'SecurityError' && policyBlocks(win)) return 'blocked';
-        // A dismissed prompt rejects with `NotAllowedError` and leaves the state at `prompt`:
-        // report the state that the permission API gives, not `denied`.
-        return (await permissionOf(win)).access;
-      }
-      const after = (await permissionOf(win)).access;
-      // A denied prompt resolves with an empty list in some builds.
-      if (after === 'granted' && enabled()) await admitExclusive(list);
-      return after;
     },
     detach() {
       retry?.(true);

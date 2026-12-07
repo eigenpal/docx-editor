@@ -169,7 +169,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      "Choose fonts and sizes from custom, packaged, Google Fonts, or your own server, with variable fonts at each declared weight. Growing or shrinking a selection steps each run from its own size. Accurate wrapping needs font files; an installed font draws unless `localFonts` is `'off'`, and export waits for late fonts.",
+      'Choose font families and sizes, including variable fonts at each declared weight. Growing or shrinking a selection adjusts each run from its own size. Exact wrapping requires font files, and export waits for fonts to load.',
     docsLink: '/docs/2.x/guides/fonts',
   },
   {
@@ -354,7 +354,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Set keep-with-next, keep-lines, widow control, and page-break-before options in the Paragraph dialog. A final table row can keep the first body paragraph on its page. Explicit page breaks and section boundaries end keep-with-next groups.',
+      'Set keep-with-next, keep-lines, widow control, and page-break-before options in the Paragraph dialog. With formatting marks shown, a square in the margin marks these paragraphs. Explicit page breaks and section boundaries end keep-with-next groups.',
   },
   {
     id: 'paragraphs.indentation',
@@ -946,12 +946,12 @@ export const wordFeatures: WordFeature[] = [
     id: 'layout.page-num-format',
     name: 'Page number format (pgNumType)',
     category: 'layout',
-    editing: 'none',
+    editing: 'partial',
     rendering: 'partial',
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Page fields use the saved section numbering start and format unless the field specifies another format. Total-page fields use decimal numbers unless the field specifies another format. The editor has no section numbering controls.',
+      'Page fields use the section numbering start and format. You can set the start and five common formats per section. Other formats and chapter numbering are kept but cannot be edited.',
   },
 
   // --- Review ---------------------------------------------------------------
@@ -1072,7 +1072,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert a table of contents at the caret, and refresh complex or simple TOC fields from headings and entry fields. Generated entries take the caret but stay read-only links, and refresh keeps your edits after the end mark. Unsupported source switches prevent refresh, and suggesting mode prevents removal.',
+      'Insert one table of contents, and refresh complex or simple TOC fields from the Insert menu or a right-click. Generated entries stay read-only links. Unsupported source switches prevent refresh, and suggesting mode prevents refresh and removal.',
   },
   {
     id: 'fields.cross-references',
@@ -1083,7 +1083,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'REF and NOTEREF resolve supported bookmark text, paragraph numbers, and note numbers in the body and notes. Unsupported switches and targets keep saved results. Header, footer, and text-box references also keep saved results.',
+      'REF and NOTEREF resolve supported bookmark text, paragraph numbers, and note numbers in the body and notes. Update field, Update all fields, and F9 update stale REF, NOTEREF, and body PAGEREF results as one undo step. Unsupported switches and header, footer, and text-box references keep saved results.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {
@@ -1296,7 +1296,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Yjs synchronizes supported document edits, participant cursors, and selections, with separate undo history for each participant. Offline edits merge after reconnection. Formatting can be lost when another participant moves the same text to another paragraph.',
+      'Yjs synchronizes supported document edits, participant cursors, and selections, with separate undo history for each participant. Concurrent typing preserves each participant’s character order, and offline edits merge after reconnection. Formatting can be lost when another participant moves the same text to another paragraph.',
   },
   {
     id: 'collab.find-replace',

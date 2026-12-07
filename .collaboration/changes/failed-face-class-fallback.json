@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A face that a font source declared but failed to load measured in the browser through the next family of the paint font stack.",
+  "after": "Such a face measures and paints in the fallback face of its family's class when a font source supplies that face, and through the paint font stack otherwise.",
+  "reason": "Only local font measurement and paint change. Shared nodes, text offsets, operations, awareness, and package serialization remain unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/failed-face-class-fallback.test.ts",
+    "packages/core/src/layout/__tests__/failed-origin-faces.test.ts",
+    "packages/docx-to-pdf/test/editor-font-parity.test.ts",
+    "packages/fonts/src/__tests__/failed-face-editor.test.ts",
+    "packages/pro/src/collaboration/__tests__/failed-font-face-editors.test.ts"
+  ],
+  "changeset": "failed-face-class-fallback",
+  "migration": null
+}

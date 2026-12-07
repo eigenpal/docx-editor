@@ -59,6 +59,12 @@ Remove the notice, restyle it, or replace it with your own component:
 
 With `chrome={false}`, compose `DocxEditor.WriteLockNotice` yourself. In Vue, use `DocxEditorWriteLockNotice` and its default slot.
 
+## Toolbar status
+
+`DocxEditor.Toolbar` disables its editing controls while `writeLock` is set. So that a disabled bar always says why, the bar also shows a short status at its end, for example **Cursor in table of contents**. The full reason is the status tooltip, and assistive technology reads it. The status stays visible when the selection is out of view, for example when the reader scrolls away from a table of contents. To edit, the reader clicks outside the locked content.
+
+The packaged `<DocxEditor>` shows the reason once. It hides the toolbar status while its notice shows, and shows the status when you set `writeLockNotice={false}`. In your own layout, a preset `DocxEditor.Toolbar` shows the status by default. Set `writeLockStatus={false}` (`:write-lock-status="false"` in Vue) when you render `DocxEditor.WriteLockNotice` or your own status instead. A toolbar with `preset={false}` shows only what you compose: place `DocxEditor.Toolbar.WriteLockStatus` in it (`DocxEditorToolbar.WriteLockStatus` in Vue). A placed part shows even when `writeLockStatus` is `false`.
+
 ## Refused actions
 
 Some refusals depend on the action, not on the selection. For example, a lock on a content control can keep the control but allow edits to its content, so Backspace over the whole control is refused. In a collaboration session, Undo is refused when another participant has edited the same content.

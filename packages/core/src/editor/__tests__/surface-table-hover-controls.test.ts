@@ -87,8 +87,10 @@ function revealColumn(mounted: Mounted, gridColumn: number) {
   const left = laid.columnEdges[gridColumn]!;
   const right = laid.columnEdges[gridColumn + 1]!;
   hover(mounted, laid.box.x + (left + right) / 2, laid.box.y - 6);
+  const pill = mounted.container.querySelector<HTMLElement>('.docx-table-column-controls')!;
   return {
-    insert: mounted.furniture.querySelector<HTMLButtonElement>('.docx-table-insert-column')!,
+    pill,
+    insert: pill.querySelector<HTMLButtonElement>('.docx-table-insert-column')!,
   };
 }
 
@@ -96,23 +98,34 @@ const texts = (surface: PaginatedSurface) =>
   surface.session.paragraphIds().map((id) => paragraphTextOf(surface.session.part(), id));
 
 describe('table hover controls', () => {
-  test('the row controls hold the grip and the "+" only', () => {
+  test('the row controls hold the grip, the options button, and the "+"', () => {
     const mounted = mount();
     const { bar, insert } = revealRow(mounted, 0);
     expect(bar.dataset.rowId).toBe(table(mounted.surface).rows[0]!.id);
     const buttons = [...bar.querySelectorAll('button')].map((button) => button.className);
-    expect(buttons).toEqual(['docx-table-row-handle', 'docx-table-insert-row']);
+    expect(buttons).toEqual([
+      'docx-table-row-handle',
+      'docx-table-row-options',
+      'docx-table-insert-row',
+    ]);
     expect(insert.getAttribute('aria-label')).toBe('Insert row below');
     expect(mounted.container.querySelector('.docx-table-delete-row')).toBeNull();
   });
 
-  test('the column control holds the "+" only', () => {
+  test('the column controls hold the grip, the options button, and the "+"', () => {
     const mounted = mount();
-    const { insert } = revealColumn(mounted, 1);
+    const { pill, insert } = revealColumn(mounted, 1);
+    expect(pill.dataset.hover).toBe('true');
+    const buttons = [...pill.querySelectorAll('button')].map((button) => button.className);
+    expect(buttons).toEqual([
+      'docx-table-column-handle',
+      'docx-table-column-options',
+      'docx-table-insert-column',
+    ]);
     expect(insert.getAttribute('aria-label')).toBe('Insert column right');
     expect(mounted.container.querySelector('.docx-table-delete-column')).toBeNull();
     expect(
-      [...mounted.furniture.querySelectorAll('button')].every(
+      [...pill.querySelectorAll('button')].every(
         (button) => !/delete/i.test(button.getAttribute('aria-label') ?? '')
       )
     ).toBe(true);
@@ -122,9 +135,17 @@ describe('table hover controls', () => {
     const mounted = mount();
     const before = texts(mounted.surface);
     const { bar } = revealRow(mounted, 0);
-    for (const button of bar.querySelectorAll<HTMLButtonElement>('button')) {
-      if (button.classList.contains('docx-table-insert-row')) continue;
+    const { pill } = revealColumn(mounted, 0);
+    for (const button of [
+      ...bar.querySelectorAll<HTMLButtonElement>('button'),
+      ...pill.querySelectorAll<HTMLButtonElement>('button'),
+    ]) {
+      if (button.matches('.docx-table-insert-row, .docx-table-insert-column')) continue;
       button.click();
+      // A click on an options button opens its menu; Escape closes it without a change.
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+      );
     }
     expect(texts(mounted.surface)).toEqual(before);
   });
@@ -135,7 +156,8 @@ describe('table hover controls', () => {
     insert.focus();
     hover(mounted, -40, 400);
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(mounted.furniture.querySelector('.docx-table-insert-column')).toBe(insert);
+    expect(mounted.container.querySelector('.docx-table-insert-column')).toBe(insert);
+    expect(insert.closest<HTMLElement>('.docx-table-column-controls')!.dataset.hover).toBe('true');
     // A button's Enter and Space dispatch `click`.
     insert.click();
     expect(texts(mounted.surface)).toEqual(['A1', '', 'B1', 'A2', '', 'B2', 'after']);
@@ -143,12 +165,37 @@ describe('table hover controls', () => {
     expect(texts(mounted.surface)).toEqual(['A1', 'B1', 'A2', 'B2', 'after']);
   });
 
-  test('the column "+" hides when the pointer leaves', async () => {
+  test('the column controls hide when the pointer leaves', async () => {
     const mounted = mount();
     revealColumn(mounted, 0);
     hover(mounted, -40, 400);
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(mounted.furniture.querySelector('.docx-table-insert-column')).toBeNull();
+    // Only a hovered column's controls are seen; the caret's column keeps a transparent pill.
+    const pill = mounted.container.querySelector<HTMLElement>('.docx-table-column-controls');
+    expect(pill === null || pill.dataset.hover === 'false').toBe(true);
+  });
+
+  test('a pill over the cells lets a press through; outside the table edge it takes the pointer', () => {
+    const mounted = mount();
+    const laid = table(mounted.surface);
+    const first = laid.rows[0]!;
+    // Inside the first row, under the inner half of the column pill and the row pill.
+    hover(mounted, laid.box.x + 8, first.box.y + 8);
+    const pill = mounted.container.querySelector<HTMLElement>('.docx-table-column-controls')!;
+    const bar = mounted.container.querySelector<HTMLElement>('.docx-table-row-controls')!;
+    expect(pill.dataset.hover).toBe('true');
+    expect(pill.dataset.armed).toBe('false');
+    expect(bar.dataset.hover).toBe('true');
+    expect(bar.dataset.armed).toBe('false');
+    // Above the top edge: the column pill takes the pointer.
+    hover(mounted, laid.box.x + 8, laid.box.y - 4);
+    expect(pill.dataset.armed).toBe('true');
+    // On the edge line itself, where the buttons are centered, it does too.
+    hover(mounted, laid.box.x + 8, laid.box.y + 1);
+    expect(pill.dataset.armed).toBe('true');
+    // Left of the table edge: the row pill takes the pointer.
+    hover(mounted, laid.box.x - 4, first.box.y + first.box.height / 2);
+    expect(bar.dataset.armed).toBe('true');
   });
 
   test('the row controls stop showing when the pointer leaves the row', async () => {

@@ -49,7 +49,7 @@ import { focusBy, focusEdge, panelItems } from './menu-keyboard';
 import { useImageInsertOptional } from '../images/ImageInsert';
 import { MenuTableGrid } from './menu-flyouts';
 import { MenuChartPicker } from './menu-chart';
-import { MenuWatermark } from './menu-watermark';
+import { INSERT_DIALOG_SLOTS, InsertDialogRow } from './menu-watermark';
 import { MenuBookmark, MenuGoToBookmarkRow } from './menu-bookmark';
 import { MenuLinkRow } from './menu-link-row';
 
@@ -470,7 +470,7 @@ function MenuParagraphDialogImpl({ className, hidden }: MenuActionProps) {
   const label = useMenuLabel();
   if (hidden) return null;
   const control = chromeControlForSlot('paragraph.dialog');
-  const text = label(control?.labelKey ?? 'lineSpacing.options');
+  const text = label('dialogs.paragraph.menuRow');
   const enabled = engineOk && !!context.onParagraphDialog;
   return (
     <MenuRow
@@ -790,7 +790,7 @@ export function MenuEntry({ entry, children }: { entry: ChromeMenuEntry; childre
   if (entry.slot === 'file.print') return <MenuPrint />;
   if (entry.slot === 'file.pageSetup') return <MenuPageSetup />;
   if (entry.slot === 'paragraph.dialog') return <MenuParagraphDialog />;
-  if (entry.slot === 'insert.watermark') return <MenuWatermark />;
+  if (INSERT_DIALOG_SLOTS.has(entry.slot)) return <InsertDialogRow slot={entry.slot} />;
   if (entry.slot === 'insert.bookmark') return <MenuBookmark />;
   if (entry.slot === 'insert.goToBookmark') return <MenuGoToBookmarkRow />;
   if (entry.slot === 'image.insert') return <MenuImageInsert />;

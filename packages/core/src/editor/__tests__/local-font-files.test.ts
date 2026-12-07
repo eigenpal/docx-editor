@@ -71,7 +71,6 @@ function fakeWindow(
     api?: boolean;
     policy?: boolean;
     activation?: boolean;
-    promptAnswer?: 'granted' | 'denied' | 'dismissed';
   } = {}
 ) {
   let state = options.state ?? 'granted';
@@ -96,12 +95,7 @@ function fakeWindow(
           queryLocalFonts: async () => {
             calls.push('queryLocalFonts');
             if (options.policy === false) throw error('SecurityError');
-            // A dismissed prompt rejects and leaves the state at 'prompt'.
-            if (state === 'prompt' && options.promptAnswer === 'dismissed') {
-              throw error('NotAllowedError');
-            }
-            if (state === 'prompt' && options.promptAnswer) state = options.promptAnswer;
-            else if (activationRequired) throw error('SecurityError');
+            if (activationRequired) throw error('SecurityError');
             if (state === 'denied') return [];
             if (state !== 'granted') throw error('SecurityError');
             return (options.faces ?? []).map((face) => ({
@@ -190,7 +184,6 @@ describe('local font files', () => {
     reader.consider(['Garamond']);
     await settle();
     expect(await reader.access()).toBe('unsupported');
-    expect(await reader.request()).toBe('unsupported');
     expect(reader.sources()).toEqual([]);
     expect(fake.calls).not.toContain('queryLocalFonts');
   });
@@ -203,7 +196,6 @@ describe('local font files', () => {
       reader.consider(['Garamond']);
       await settle();
       expect(await reader.access()).toBe('blocked');
-      expect(await reader.request()).toBe('blocked');
       expect(reader.sources()).toEqual([]);
       expect(fake.calls).not.toContain('queryLocalFonts');
       expect(warn).toHaveBeenCalledTimes(1);
@@ -293,33 +285,6 @@ describe('local font files', () => {
     expect(reader.sources()).toHaveLength(2);
   });
 
-  test('request() calls the API once, in the gesture, and reads waiting families', async () => {
-    const fake = fakeWindow({ state: 'prompt', faces: garamond, promptAnswer: 'granted' });
-    const { reader } = files(fake.win);
-    reader.consider(['Garamond']);
-    await settle();
-    expect(await reader.request()).toBe('granted');
-    await settle();
-    expect(reader.sources()).toHaveLength(2);
-  });
-
-  test('a denied prompt reads nothing', async () => {
-    const fake = fakeWindow({ state: 'prompt', faces: garamond, promptAnswer: 'denied' });
-    const { reader } = files(fake.win);
-    reader.consider(['Garamond']);
-    expect(await reader.request()).toBe('denied');
-    expect(reader.sources()).toEqual([]);
-  });
-
-  test("a dismissed prompt reports the permission state, 'prompt', not 'denied'", async () => {
-    const fake = fakeWindow({ state: 'prompt', faces: garamond, promptAnswer: 'dismissed' });
-    const { reader } = files(fake.win);
-    reader.consider(['Garamond']);
-    expect(await reader.request()).toBe('prompt');
-    expect(await reader.access()).toBe('prompt');
-    expect(reader.sources()).toEqual([]);
-  });
-
   test('a revoke while a file is read admits nothing from that read', async () => {
     let revoke = () => {};
     const faces = [
@@ -341,7 +306,6 @@ describe('local font files', () => {
     reader.consider(['Garamond']);
     await settle();
     expect(await reader.access()).toBe('disabled');
-    expect(await reader.request()).toBe('disabled');
     expect(fake.calls).toEqual([]);
   });
 
@@ -487,10 +451,6 @@ describe('local font files', () => {
       // The browser reported no policy, so the warning does not blame one.
       expect(String(warn.mock.calls[0]?.[0])).not.toContain('Permissions Policy');
       expect(String(warn.mock.calls[0]?.[0])).toContain('canvas measurement');
-      // The host's own gesture tries again.
-      fake.stopRequiringActivation();
-      expect(await reader.request()).toBe('granted');
-      expect(reader.sources().length).toBeGreaterThan(0);
     } finally {
       warn.mockRestore();
     }
@@ -681,41 +641,5 @@ describe('local font files', () => {
     } finally {
       warn.mockRestore();
     }
-  });
-
-  test('request() admits under the read lock, so two admits never hold files at once', async () => {
-    const size = 3 * 1024 * 1024;
-    const padded = new Uint8Array(size);
-    padded.set(REGULAR);
-    const order: string[] = [];
-    let offer = () => {};
-    const face = (family: string, onRead: () => void) => ({
-      family,
-      postscriptName: 'DejaVuSans',
-      bytes: padded,
-      onRead,
-    });
-    const faces = [
-      // A new family arrives while the request reads its first file; its read must wait.
-      face('Garamond', () => (order.push('Garamond'), offer())),
-      ...Array.from({ length: 7 }, () => face('Garamond', () => order.push('Garamond'))),
-      ...Array.from({ length: 8 }, () => face('Other Family', () => order.push('Other Family'))),
-    ];
-    const fake = fakeWindow({ state: 'prompt', faces, promptAnswer: 'granted' });
-    const { reader } = files(fake.win);
-    offer = () => {
-      offer = () => {};
-      reader.consider(['Other Family']);
-    };
-    reader.consider(['Garamond']);
-    await settle();
-    expect(await reader.request()).toBe('granted');
-    await settle();
-    const firstOther = order.indexOf('Other Family');
-    expect(firstOther).toBeGreaterThan(order.lastIndexOf('Garamond'));
-    expect(reader.sources().map((source) => source.request.family)).toEqual([
-      'Garamond',
-      'Other Family',
-    ]);
   });
 });

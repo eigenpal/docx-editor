@@ -37,6 +37,8 @@ npm install @docx-editor.dev/react @docx-editor.dev/core
 
 ## Quick start
 
+For consistent pagination, supply files for the families your documents use. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
+
 Import the stylesheet once and give the editor a container with a defined height:
 
 ```tsx
