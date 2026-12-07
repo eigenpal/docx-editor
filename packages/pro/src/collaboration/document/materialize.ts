@@ -42,6 +42,7 @@ import { adoptLooseMembers, orderPartMembers } from './materialize-orphans.ts';
 import { rescuedPartEntries, typeUntypedParts } from './materialize-rescued-parts.ts';
 import { PackageProjectionCache } from './materialize-package-cache.ts';
 import { MaterializeSplitProjection } from './materialize-split-projection.ts';
+import { shownRecord } from './section-merged-record.ts';
 import {
   hasSingletonRules,
   partitionWithMerges,
@@ -472,7 +473,11 @@ export class PackageMaterializer {
     if (spine) return spine;
     placed.add(logicalId);
     countRecordRead();
-    const record = this.registry.record(logicalId);
+    const record = shownRecord(
+      this.registry.record(logicalId),
+      this.mergeSources.get(logicalId),
+      (id) => this.registry.record(id)
+    );
     if (!record) {
       this.push('missing-node', logicalId);
       return null;
@@ -628,7 +633,8 @@ export class PackageMaterializer {
   /**
    * Rebuild a node whose own record did not change by its dirty children only. Null when the
    * full rebuild has to decide: see `spineChildren`. A node with singleton rules, merged
-   * copies, adopted children or an issue in its last build always takes the full rebuild.
+   * copies, adopted children or an issue in its last build always takes the full rebuild. The
+   * body is the exception: its rule reads only its own child list, which a change marks dirty.
    */
   private rebuildSpine(
     logicalId: LogicalId,
@@ -641,7 +647,7 @@ export class PackageMaterializer {
       previous.kind === 'textValue' ||
       this.rawDirty.has(logicalId) ||
       !this.cache.isComplete(logicalId) ||
-      hasSingletonRules(previous) ||
+      (hasSingletonRules(previous) && previous.kind !== 'body') ||
       this.builtMerges.has(logicalId) ||
       this.mergeSources.has(logicalId) ||
       this.splitProjection.losers.size > 0 ||

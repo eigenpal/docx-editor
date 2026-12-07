@@ -40,6 +40,17 @@ import {
 } from './schema.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { W15_NAMESPACE_URI } from './materialize-part-members.ts';
+import {
+  BODY,
+  BODY_SECTION_GROUP,
+  SECTION_PROPERTIES,
+  isSectionProperties,
+  isSectionReference,
+  mergesAttributes,
+  referenceTypeKey,
+  sectionGroupKey,
+  sectionSchemaOrder,
+} from './section-singletons.ts';
 
 /** What the rule needs to know about one child. Null for a child that does not exist. */
 export interface ChildShell {
@@ -225,6 +236,7 @@ export function singletonParentKind(
   if (kind !== 'generic') return kind;
   const drawing = drawingRuleKind(kind, namespaceUri, localName);
   if (drawing !== kind) return drawing;
+  if (isSectionProperties(kind, namespaceUri, localName)) return SECTION_PROPERTIES;
   if (localName === 'spPr' && SHAPE_PROPERTY_NAMESPACES.has(namespaceUri ?? ''))
     return 'shapeProperties';
   if (localName === 'ln' && namespaceUri === DRAWINGML_NAMESPACE_URI) return 'lineProperties';
@@ -323,7 +335,11 @@ const UNIQUE_PROPERTY_PARENTS = new Set([
 /** Parents that hold one child per key: a thread part, one entry per comment. */
 const KEYED_PARENTS = new Set(['commentThreads']);
 
+/** Parents whose rules `section-singletons.ts` holds: the body and a `w:sectPr`. */
+const SECTION_PARENTS = new Set([BODY, SECTION_PROPERTIES]);
+
 function groupKey(parentKind: string, child: ChildShell): string | null {
+  if (SECTION_PARENTS.has(parentKind)) return sectionGroupKey(parentKind, child);
   if (SINGLETON_KINDS.get(parentKind)?.includes(child.kind)) return `kind:${child.kind}`;
   if (KEYED_PARENTS.has(parentKind)) {
     return child.key !== undefined && isThreadEntry(child) ? `thread:${child.key}` : null;
@@ -353,7 +369,8 @@ export function hasSingletonRules(parent: SingletonParent): boolean {
       NOT_ALLOWED.has(parentKind) ||
       UNIQUE_DRAWINGML.has(parentKind) ||
       UNIQUE_PROPERTY_PARENTS.has(parentKind) ||
-      KEYED_PARENTS.has(parentKind))
+      KEYED_PARENTS.has(parentKind) ||
+      SECTION_PARENTS.has(parentKind))
   );
 }
 
@@ -490,17 +507,29 @@ export function singletonLayout<Id extends string>(
   const leadingKey = LEADING_KIND[kind] ? `kind:${LEADING_KIND[kind]}` : null;
   const leading = leadingKey ? groups.get(leadingKey)?.[0] : undefined;
   const moveLeading = leading !== undefined && firstShown !== leading;
-  // The paragraph mark's `w:rPr` goes after the last shown sibling it may not precede.
+  // The paragraph mark's `w:rPr` goes after the last shown sibling it may not precede, and the
+  // body's `w:sectPr` after the last block a participant placed after it.
   const trailing =
-    kind === 'paragraphProperties' ? groups.get('kind:runProperties')?.[0] : undefined;
+    kind === 'paragraphProperties'
+      ? groups.get('kind:runProperties')?.[0]
+      : kind === BODY
+        ? groups.get(BODY_SECTION_GROUP)?.[0]
+        : undefined;
   let trailAfter = -1;
   if (trailing !== undefined) {
+    const written = replicaOfLogicalId(children[trailing]!) !== null;
     for (let index = trailing + 1; index < children.length; index += 1) {
       const shell = shells[index];
-      if (shell && !hidden.has(index) && !mayFollowMarkProperties(shell)) trailAfter = index;
+      if (!shell || hidden.has(index)) continue;
+      if (kind === BODY) {
+        if (shell.kind === 'textValue' || groupKey(kind, shell) !== null) continue;
+        if (written || replicaOfLogicalId(children[index]!) !== null) trailAfter = index;
+      } else if (!mayFollowMarkProperties(shell)) trailAfter = index;
     }
   }
-  if (hidden.size === 0 && !moveLeading && trailAfter < 0) return null;
+  if (hidden.size === 0 && !moveLeading && trailAfter < 0) {
+    return kind === SECTION_PROPERTIES ? sectionLayout(children, shells) : null;
+  }
   // A hidden copy stays hidden at every place its id is listed: an undo or redo can list an
   // id again, and its second listing must not show the copy the rule hid.
   const hiddenIds = new Set<Id>();
@@ -514,7 +543,31 @@ export function singletonLayout<Id extends string>(
     order.push(index);
     if (index === trailAfter) order.push(trailing!);
   }
-  return { order, companions };
+  const sorted = kind === SECTION_PROPERTIES ? writtenSchemaOrder(order, children, shells) : null;
+  return { order: sorted ?? order, companions };
+}
+
+/** `order` in `CT_SectPr` order, when a participant wrote one of its children, or null. */
+function writtenSchemaOrder(
+  order: readonly number[],
+  children: readonly string[],
+  shells: readonly (ChildShell | null | undefined)[]
+): number[] | null {
+  if (!order.some((index) => replicaOfLogicalId(children[index]!) !== null)) return null;
+  return sectionSchemaOrder(order, shells);
+}
+
+/** The layout of a `w:sectPr` that no conflict changes, or null when it shows as listed. */
+function sectionLayout(
+  children: readonly string[],
+  shells: readonly (ChildShell | null | undefined)[]
+): SingletonLayout | null {
+  const order = writtenSchemaOrder(
+    children.map((_, index) => index),
+    children,
+    shells
+  );
+  return order ? { order, companions: new Map() } : null;
 }
 
 /** The indexes of `children` a replica shows, in order, or null when nothing changes. */
@@ -539,6 +592,17 @@ export function sharedChildShell(registry: DocumentRegistry, id: LogicalId): Chi
     localName: shell.localName,
     ...(childArrayOf(record)?.length === 0 ? { empty: true } : {}),
   };
+  if (isSectionReference(child)) {
+    const type = registry.schema.attributes.get(
+      attributeMapKey(id, namespaceIdOf(WML_NAMESPACE_URI), 'type')
+    );
+    return {
+      ...child,
+      key: referenceTypeKey(
+        typeof type === 'string' ? unpackAttributeValue(type).value : undefined
+      ),
+    };
+  }
   if (!isThreadEntry(child)) return child;
   const paraId = registry.schema.attributes.get(
     attributeMapKey(id, namespaceIdOf(W15_NAMESPACE_URI), 'paraId')
@@ -584,6 +648,23 @@ export const MERGED_KINDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Whether the copies of this container merge (`MERGED_KINDS`). A `w:sectPr` merges too: each
+ * concurrent copy of the body's own holds only what its author wrote. A `w:pgMar` merges its
+ * sides (`section-singletons.ts`).
+ */
+export function mergesCopies(shell: {
+  readonly kind: string;
+  readonly namespaceUri?: string;
+  readonly localName?: string;
+}): boolean {
+  return (
+    MERGED_KINDS.has(shell.kind) ||
+    isSectionProperties(shell.kind, shell.namespaceUri, shell.localName) ||
+    mergesAttributes({ namespaceUri: '', localName: '', ...shell })
+  );
+}
+
+/**
  * `partitionChildIds`, plus, for each shown property container that won a concurrent group,
  * the hidden copies whose children it also shows, after its own.
  */
@@ -617,7 +698,7 @@ function containerMerges<Id extends string>(
   let merges: Map<Id, readonly Id[]> | null = null;
   for (const [winner, losers] of layout.companions) {
     const shell = shellOf(childIds[winner]!);
-    if (!shell || !MERGED_KINDS.has(shell.kind)) continue;
+    if (!shell || !mergesCopies(shell)) continue;
     merges ??= new Map();
     merges.set(
       childIds[winner]!,

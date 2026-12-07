@@ -322,6 +322,8 @@ When participants add the first reply to a comment at the same time, format `doc
 
 When one participant deletes a comment while another resolves it or adds its first reply, format `docx-collaboration:1.6.6.1` leaves no thread entry for the deleted comment. A concurrent reply stays as a comment of its own, and its thread entry still names the deleted comment as its parent, also in the saved file. Format `docx-collaboration:1.5.5.1` participants keep that entry in the document and in every saved file.
 
+When participants change the page setup or add a header at the same time in a document whose body has no section properties (`w:sectPr`), format `docx-collaboration:1.6.6.1` keeps every change. Concurrent first margin edits keep each changed side. Format `docx-collaboration:1.5.5.1` participants show one participant's change only, and can save a section with a repeated element.
+
 The shared schema version increases to 6, because the format stores records under other names. Format `docx-collaboration:1.5.5.1` participants and format `docx-collaboration:1.6.6.1` participants refuse each other's rooms.
 
 Export each saved room with your current release. Check the paragraph order in the export before you reseed the room. Change the browser storage key, and upgrade clients, servers, export workers, and agents together.

@@ -1,0 +1,13 @@
+{
+  "impact": "migration-required",
+  "fields": ["repairVersion"],
+  "before": "When two participants each added the body's own w:sectPr at the same time, for example one set landscape orientation and the other a top margin or a new header in a body with no w:sectPr, every replica showed the first copy only, and a save kept only that copy's change. A paragraph added at the end could show after the w:sectPr. When two participants each added a w:pgMar, or another child that CT_SectPr allows once, to one w:sectPr, every replica showed both, and a save wrote a w:sectPr that the schema does not allow.",
+  "after": "Concurrent copies of the body's own w:sectPr merge into the first copy in shared child order, which shows the children that the other copies hold and it lacks, as the last child of the body. A w:sectPr shows one child of each CT_SectPr element and one header or footer reference per w:type, the first in shared order, with its children in CT_SectPr order. Concurrent copies of w:pgMar merge by side: a side that the shown copy holds at its implicit value shows the other copy's value, and a later write of a side goes to every copy. An undo of a copy keeps what other participants added to it. Copies that the source file already held stay as loaded.",
+  "reason": "The rules change which children and attribute values a replica shows for the same shared state, so they are repair semantics. A replica with repairVersion 5 shows one copy of the body w:sectPr, or two w:pgMar in one w:sectPr, and a replica with these rules shows the merged section, so the two read different section properties. The pending format on this branch already increases repairVersion to 6 (format docx-collaboration:1.6.6.1), so this change joins that increment, and the two versions refuse to share a room before any update applies. A local edit of a merged section lists the other copies' children in the copy that shows, and a side write to a merged w:pgMar writes the copies too, with ordinary child and attribute writes, so no stored field or identity changes, and sharedSchemaVersion does not change.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/body-section-merge-peers.test.ts",
+    "packages/pro/src/collaboration/__tests__/section-singletons.test.ts"
+  ],
+  "changeset": "concurrent-body-section-merge",
+  "migration": "upgrade-rooms-to-format-1661"
+}
