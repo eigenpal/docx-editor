@@ -1,0 +1,150 @@
+// The `updateFields` command keeps the selection. It writes REF results (ECMA-376 Part 1,
+// §17.16.5.51) and rebuilds a dirty TOC (§17.16.5.68) in the body, and it never writes the PAGE
+// fields (§17.16.5.44) of the header and footer parts (§11.3.9, §11.3.6; `CT_HdrFtr`,
+// §17.10.4, §17.10.3). The caret stays at the field in the body, the repaint shows it there,
+// and undo restores the selection the update started from, not the table of contents.
+
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
+import { afterEach, describe, expect, test } from 'bun:test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const WML = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
+
+const field = (instr: string, result: string, dirty = false) =>
+  `<w:r><w:fldChar w:fldCharType="begin"${dirty ? ' w:dirty="true"' : ''}/></w:r>` +
+  `<w:r><w:instrText xml:space="preserve"> ${instr} </w:instrText></w:r>` +
+  '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+  (result ? `<w:r><w:t>${result}</w:t></w:r>` : '') +
+  '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const p = (inner: string, style = '') =>
+  `<w:p>${style ? `<w:pPr><w:pStyle w:val="${style}"/></w:pPr>` : ''}${inner}</w:p>`;
+
+/** A dirty table of contents with no rows, as converters write it. */
+const TOC = p(field('TOC \\o "1-1" \\h \\z \\u', '', true));
+const FILLER = p(run('Filler text.')).repeat(4);
+/** The paragraph with the stale REF: "See " (4), the field atom, " end". */
+const REF_LINE = p(`${run('See ')}${field('REF QaPolicyName', 'OLD NAME', true)}${run(' end')}`);
+const FIELD_START = 4;
+
+/** Headers and footers with PAGE fields, a heading, the REF target, and the stale REF last. */
+function docx(withToc: boolean): Uint8Array {
+  const body =
+    (withToc ? TOC : '') +
+    p(run('Heading'), 'Heading1') +
+    p(
+      `<w:bookmarkStart w:id="1" w:name="QaPolicyName"/>${run('NEW NAME')}<w:bookmarkEnd w:id="1"/>`
+    ) +
+    FILLER +
+    REF_LINE;
+  return zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+        `<Override PartName="/word/document.xml" ContentType="${WML}.document.main+xml"/>` +
+        `<Override PartName="/word/styles.xml" ContentType="${WML}.styles+xml"/>` +
+        `<Override PartName="/word/header1.xml" ContentType="${WML}.header+xml"/>` +
+        `<Override PartName="/word/footer1.xml" ContentType="${WML}.footer+xml"/></Types>`
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
+    ),
+    'word/_rels/document.xml.rels': strToU8(
+      `<Relationships xmlns="${REL}">` +
+        `<Relationship Id="rIdS" Type="${R}/styles" Target="styles.xml"/>` +
+        `<Relationship Id="rIdH" Type="${R}/header" Target="header1.xml"/>` +
+        `<Relationship Id="rIdF" Type="${R}/footer" Target="footer1.xml"/></Relationships>`
+    ),
+    'word/styles.xml': strToU8(
+      `<w:styles xmlns:w="${W}">` +
+        '<w:style w:type="paragraph" w:styleId="Normal" w:default="1"><w:name w:val="Normal"/></w:style>' +
+        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>' +
+        '</w:styles>'
+    ),
+    'word/header1.xml': strToU8(
+      `<w:hdr xmlns:w="${W}">${p(run('Page ') + field('PAGE', '1'))}</w:hdr>`
+    ),
+    'word/footer1.xml': strToU8(`<w:ftr xmlns:w="${W}">${p(field('PAGE', '1'))}</w:ftr>`),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}<w:sectPr>` +
+        '<w:headerReference w:type="default" r:id="rIdH"/>' +
+        '<w:footerReference w:type="default" r:id="rIdF"/></w:sectPr></w:body></w:document>'
+    ),
+  });
+}
+
+const mounted: HTMLElement[] = [];
+function mount(bytes: Uint8Array): DocxEditorInstance {
+  const container = document.createElement('div');
+  document.body.appendChild(container);
+  mounted.push(container);
+  return createDocxEditor({ container, document: bytes });
+}
+afterEach(() => {
+  for (const container of mounted.splice(0)) container.remove();
+});
+
+async function xmlOf(editor: DocxEditorInstance): Promise<string> {
+  return strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+}
+
+/** A caret at the start of the stale REF field, in the last body paragraph. */
+function caretAtField(editor: DocxEditorInstance) {
+  const surface = editor.surface!;
+  const paragraphId = surface.session.paragraphIds().at(-1)!;
+  const at = { paragraphId, offset: FIELD_START };
+  surface.setSelection({ anchor: at, head: at });
+  return surface.state().selection;
+}
+
+/** The painted paragraph id that holds the native selection, or null. */
+function domSelectionParagraph(): string | null {
+  const anchor = document.getSelection()?.anchorNode ?? null;
+  const element = anchor?.nodeType === 3 ? anchor.parentElement : (anchor as Element | null);
+  return element?.closest('[data-paragraph-id]')?.getAttribute('data-paragraph-id') ?? null;
+}
+
+describe('updateFields keeps the selection', () => {
+  for (const withToc of [false, true]) {
+    const name = withToc ? 'with a table of contents' : 'without a table of contents';
+    test(`a document update keeps the caret at the field and undo restores it, ${name}`, async () => {
+      const editor = mount(docx(withToc));
+      const surface = editor.surface!;
+      const before = caretAtField(editor);
+
+      expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({ ok: true });
+      expect(await xmlOf(editor)).not.toContain('OLD NAME');
+      expect(surface.state().selection).toEqual(before);
+      expect(surface.storyScope()).toEqual({ kind: 'body' });
+      // The repaint writes the model selection into the pages: no stale native caret is left
+      // for a later `selectionchange` to read back into the header.
+      expect(domSelectionParagraph()).toBe(before.head.paragraphId);
+
+      expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
+      expect(await xmlOf(editor)).toContain('OLD NAME');
+      expect(surface.state().selection).toEqual(before);
+      expect(surface.storyScope()).toEqual({ kind: 'body' });
+      editor.destroy();
+    });
+  }
+
+  test('an update of the field at the caret keeps the caret and undo restores it', async () => {
+    const editor = mount(docx(true));
+    const surface = editor.surface!;
+    const before = caretAtField(editor);
+
+    expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+    expect(await xmlOf(editor)).not.toContain('OLD NAME');
+    expect(surface.state().selection).toEqual(before);
+
+    expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
+    expect(surface.state().selection).toEqual(before);
+    editor.destroy();
+  });
+});

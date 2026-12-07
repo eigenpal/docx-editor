@@ -4187,12 +4187,37 @@ export function mountPaginatedSurface(
     storyScope,
     range: () => ({ start: orderedRange().from, end: orderedRange().to }),
     writeRefusal: (ops) => writeRefusal(true, ops, false),
-    apply: (ops, scope) => applyJournaledOps(ops, selectionMark(), undefined, scope),
+    selectionMark,
+    apply: (ops, scope, before) => applyJournaledOps(ops, before, undefined, scope),
+    commit: commitFieldUpdate,
     refuse: (reason) => void (lastRejection = refuse(reason)),
-    history: commitHistoryGroup,
-    owner: () => surface,
-    tocs: { canRefresh: canRefreshToc, refresh: (tocId) => refreshToc(tocId, 'entire') },
+    tocs: {
+      canRefresh: canRefreshToc,
+      refresh: (tocId, before) => refreshToc(tocId, 'entire', before),
+    },
   });
+
+  /**
+   * A field update as one commit: no post-edit caret, so the selection stays where it was,
+   * and the commit marks the model as moved, so the repaint writes it into the pages. A run
+   * that lands nothing keeps the reason it gave, which the commit would otherwise clear.
+   */
+  function commitFieldUpdate(run: () => boolean): boolean {
+    let done = false;
+    let reason: string | null = null;
+    const refused = commit(() => {
+      lastRejection = null; // The commit clears it too; a refusal below is this run's own.
+      done = run();
+      if (!done) reason = lastRejection;
+      return done;
+    });
+    const why = done ? null : (reason ?? refused);
+    if (why !== null && lastRejection !== why) {
+      lastRejection = why;
+      options.onChange?.(currentState());
+    }
+    return done;
+  }
 
   // Clipboard glue over the payload builder and the paste router. Also above the surface
   // object: `insertPlainText` is handed to `createBeforeInputHandler` by reference.

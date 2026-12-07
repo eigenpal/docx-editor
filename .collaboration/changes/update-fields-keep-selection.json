@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A field update applied its operations outside a surface commit. The repaint could read a stale native caret back, and undo of a document update with a table of contents restored a caret at the table.",
+  "after": "A field update runs as one surface commit. The local selection stays where it was, and undo restores the selection from before the update.",
+  "reason": "Only the local selection and the local undo selection mark change. The update sends the same table of contents refresh and field result operations through the same gated path. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-field-update.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-field-update-toc.test.ts",
+    "packages/pro/src/collaboration/__tests__/toc-refresh-undo-peers.test.ts",
+    "packages/core/src/editor/__tests__/field-update-selection.test.ts"
+  ],
+  "changeset": "update-fields-keep-selection",
+  "migration": null
+}

@@ -68,12 +68,25 @@ export interface TocRefreshDeps {
 export function createTocRefresh(deps: TocRefreshDeps) {
   const { session } = deps;
 
-  function refreshToc(tocId?: string, mode: 'entire' | 'pageNumbers' = 'entire'): boolean {
-    const run = () => refreshNow(tocId, mode);
+  /**
+   * `undoMark` names where undo puts the caret back when the refresh is one part of a larger
+   * command, such as a document field update: that command's own selection, not the table.
+   * `null` keeps the selection as it is on undo.
+   */
+  function refreshToc(
+    tocId?: string,
+    mode: 'entire' | 'pageNumbers' = 'entire',
+    undoMark?: SelectionMark | null
+  ): boolean {
+    const run = () => refreshNow(tocId, mode, undoMark);
     return deps.history.value ? run() : deps.history.around(deps.owner(), run, (done) => done);
   }
 
-  function refreshNow(tocId: string | undefined, mode: 'entire' | 'pageNumbers'): boolean {
+  function refreshNow(
+    tocId: string | undefined,
+    mode: 'entire' | 'pageNumbers',
+    undoMark: SelectionMark | null | undefined
+  ): boolean {
     let toc = deps.target(tocId);
     if (!toc || !deps.canRefresh(toc.id)) return false;
     deps.completeOpen();
@@ -85,7 +98,7 @@ export function createTocRefresh(deps: TocRefreshDeps) {
     const whole = refreshesWhole(toc, mode);
     // A page-number pass keeps the rows, so a caret in them stays where it is.
     const pointed = whole && deps.pointed(toc);
-    const before = deps.undoMark(toc);
+    const before = undoMark === undefined ? deps.undoMark(toc) : (undoMark ?? undefined);
     if (whole) {
       const plan = planTocEntries(
         session.part(),
