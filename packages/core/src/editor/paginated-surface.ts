@@ -38,7 +38,7 @@ import { listSeparatorEnter } from './list-separator-enter.ts';
 import { browserInputPending } from './surface-input-pending.ts';
 export { setPaginatedSurfaceScale } from './surface-scale.ts';
 import { REPLICABLE_REVIEW_WRITES } from './surface-review-writes.ts';
-import { listParagraphStyleId } from './surface-list-style.ts';
+import { separatorStyleOf } from './surface-list-style.ts';
 import { ensureSeparatorStyle } from './list-separator-style.ts';
 import { armContentControlMenuDismiss } from './content-control-widget-dismiss.ts';
 import { contentControlMenuAnchor } from './content-control-widget-anchor.ts';
@@ -305,7 +305,8 @@ import {
   createClipboardHandlers,
   createKeyDownHandler,
 } from './surface-input.ts';
-import { createSurfaceClipboardOps } from './surface-clipboard-ops.ts';
+import { createSurfaceClipboardOps, type SurfaceClipboardDeps } from './surface-clipboard-ops.ts';
+import { createFragmentMove } from './surface-fragment-move.ts';
 import { followedCellSelectionIn } from './surface-cell-selection-follow.ts';
 import { createTableKeyRefusalFeedback } from './surface-table-key-refusal.ts';
 import { createRefusalFeedback } from './surface-refusal-feedback.ts';
@@ -4261,45 +4262,46 @@ export function mountPaginatedSurface(
 
   // Clipboard glue over the payload builder and the paste router. Also above the surface
   // object: `insertPlainText` is handed to `createBeforeInputHandler` by reference.
+  const clipboardDeps: SurfaceClipboardDeps = {
+    session,
+    textFormFieldId: () => textFormInteraction?.fieldId() ?? null,
+    typingSelectionPlan,
+    orderReplacement,
+    retainPromptBoundary,
+    insertOwner: () => insertOwnerOf(contentControlAtCaret()),
+    richPasteAllowed: () => !textboxEditing?.active(),
+    paragraphIds: editingParagraphIds,
+    layout: editingLayout,
+    cellSelection: () => cellSelection,
+    setCellSelection,
+    editingMode: () => editingMode,
+    storyScope,
+    paragraphOrder,
+    actorId: () => collaborationSession?.identity.actorId,
+    collaborationGate: (ops, scope) => collaborationSession?.gateOperations(ops, scope) ?? null,
+    now,
+    flushPendingInputAndLayout,
+    orderedRange,
+    selectionMark,
+    deleteSelectionPlan,
+    consumePendingFormatOps,
+    withoutPendingOnRejection,
+    caretMark,
+    suggestion: () => {
+      const writer = trackedAuthorOrNone();
+      return writer === undefined ? undefined : { author: writer, date: revisionDateNow() };
+    },
+    trackedOps,
+    trackedChangeLanded: () => runtimeOptions.onTrackedChange?.(),
+    revisionDisplayMode,
+    historyGroup: () => commitHistoryGroup.value,
+    commit,
+    selectionOverPrompts,
+    setSelection,
+    ...drawingClipboardDeps(() => ({ surface, textbox: textboxEditing })),
+  };
   const { insertPlainText, copyFlavoursNow, pasteRichNow, armForcePlainPaste } =
-    createSurfaceClipboardOps({
-      session,
-      textFormFieldId: () => textFormInteraction?.fieldId() ?? null,
-      typingSelectionPlan,
-      orderReplacement,
-      retainPromptBoundary,
-      insertOwner: () => insertOwnerOf(contentControlAtCaret()),
-      richPasteAllowed: () => !textboxEditing?.active(),
-      paragraphIds: editingParagraphIds,
-      layout: editingLayout,
-      cellSelection: () => cellSelection,
-      setCellSelection,
-      editingMode: () => editingMode,
-      storyScope,
-      paragraphOrder,
-      actorId: () => collaborationSession?.identity.actorId,
-      collaborationGate: (ops, scope) => collaborationSession?.gateOperations(ops, scope) ?? null,
-      now,
-      flushPendingInputAndLayout,
-      orderedRange,
-      selectionMark,
-      deleteSelectionPlan,
-      consumePendingFormatOps,
-      withoutPendingOnRejection,
-      caretMark,
-      suggestion: () => {
-        const writer = trackedAuthorOrNone();
-        return writer === undefined ? undefined : { author: writer, date: revisionDateNow() };
-      },
-      trackedOps,
-      trackedChangeLanded: () => runtimeOptions.onTrackedChange?.(),
-      revisionDisplayMode,
-      historyGroup: () => commitHistoryGroup.value,
-      commit,
-      selectionOverPrompts,
-      setSelection,
-      ...drawingClipboardDeps(() => ({ surface, textbox: textboxEditing })),
-    });
+    createSurfaceClipboardOps(clipboardDeps);
 
   function applyRevisionAuthorVisibility(moved: boolean): void {
     if (!moved) return;
@@ -4309,6 +4311,34 @@ export function mountPaginatedSurface(
     scheduler.invalidateAll(session.packageRevision(), 'tracked-change-filter');
     scheduler.flush();
     options.onChange?.(currentState());
+  }
+
+  /** The removal of a ranged selection, by Delete or, with `cut`, by a cut. */
+  function rangeRemoval(cut: boolean): { ops: readonly TreeDocOp[]; collapseTo: SemanticPosition } {
+    // Cut of all of a control's content takes the control: its content joins into one
+    // paragraph, and the control around it goes (`cut-control-removal.ts`).
+    const removals =
+      cut && trackedAuthorOrNone() === undefined
+        ? cutControlRemovalOps(session, orderedRange(), (id) => textOf(id).length)
+        : [];
+    // A `contentLocked` control inside the range goes whole only in a deleting plan
+    // (`ST_Lock`, ECMA-376 Part 1 §17.18.49); a joining plan keeps its lock refusal. Then the
+    // cut deletes as Delete does: the locked control goes, and the control around it stays.
+    const deleting = deleteSelectionPlan(undefined, true);
+    const lockedGoesWhole = deleting.ops.some((op) => {
+      if (op.op !== 'removeContentControl') return false;
+      const control = findControl(op.controlId);
+      return control !== null && treeLockRefusal(control, 'edit') !== null;
+    });
+    if (removals.length === 0 || lockedGoesWhole) return deleting;
+    const plan = deleteSelectionPlan(undefined, false);
+    return { ops: [...plan.ops, ...removals], collapseTo: plan.collapseTo };
+  }
+  /** A text drag's cut of the selection as ops, or null when another lane or a refusal owns it. */
+  function moveCut(): readonly TreeDocOp[] | null {
+    const { ops } = rangeRemoval(true);
+    const atomic = atomicControlDeletion('backward', (at) => hiddenMarks.shown(at));
+    return atomic || textFormInteraction?.fieldId() || writeRefusal(true, ops) ? null : ops;
   }
 
   let destroyed = false;
@@ -4613,17 +4643,9 @@ export function mountPaginatedSurface(
       const separatorRevision = separatorAuthor
         ? { author: separatorAuthor, date: revisionDateNow() }
         : undefined;
-      const separatorStyles = session.documentStyles();
-      const existingSeparatorStyle = listParagraphStyleId(separatorStyles);
-      let separatorStyleId = existingSeparatorStyle ?? 'ListParagraph';
-      const usedStyleIds = new Set(separatorStyles.map((style) => style.styleId));
-      for (
-        let suffix = 1;
-        !existingSeparatorStyle && usedStyleIds.has(separatorStyleId);
-        suffix++
-      ) {
-        separatorStyleId = `ListParagraph${suffix}`;
-      }
+      const { existing: existingSeparatorStyle, styleId: separatorStyleId } = separatorStyleOf(
+        session.documentStyles()
+      );
       const separator =
         editingMode !== 'view' &&
         plan.ops.every((op) => op.op === 'deleteText' && op.paragraphId === position.paragraphId) &&
@@ -5391,6 +5413,7 @@ export function mountPaginatedSurface(
     },
 
     copyFlavours: () => copyFlavoursNow(),
+    ...createFragmentMove({ ...clipboardDeps, moveCut, copyFlavoursNow }),
     pasteRich: (text: string, html: string | null) => pasteRichNow(text, html),
     ...refusalLog.reads,
     armForcePlainPaste,
@@ -5405,27 +5428,10 @@ export function mountPaginatedSurface(
       // A range that covers a content-locked control removes it, for every deleting lane.
       const ranged = !selectionsEqual(selection, collapsedAt(selection.head));
       if (ranged && deleteAtomicControl('backward')) return true;
-      // Cut of all of a control's content takes the control: its content joins into one
-      // paragraph, and the control around it goes (`cut-control-removal.ts`).
-      const removals =
-        options?.cut && ranged && trackedAuthorOrNone() === undefined
-          ? cutControlRemovalOps(session, orderedRange(), (id) => textOf(id).length)
-          : [];
-      // A `contentLocked` control inside the range goes whole only in a deleting plan
-      // (`ST_Lock`, ECMA-376 Part 1 §17.18.49); a joining plan keeps its lock refusal. Then the
-      // cut deletes as Delete does: the locked control goes, and the control around it stays.
-      const deleting = deleteSelectionPlan(undefined, true);
-      const lockedGoesWhole = deleting.ops.some((op) => {
-        if (op.op !== 'removeContentControl') return false;
-        const control = findControl(op.controlId);
-        return control !== null && treeLockRefusal(control, 'edit') !== null;
-      });
-      const plan =
-        removals.length > 0 && !lockedGoesWhole ? deleteSelectionPlan(undefined, false) : deleting;
+      const plan = rangeRemoval(!!options?.cut && ranged);
       if (plan.ops.length === 0) return false;
-      const ops = plan === deleting ? plan.ops : [...plan.ops, ...removals];
       commit(
-        () => applyOps(ops, selectionMark(), caretMark(plan.collapseTo)),
+        () => applyOps(plan.ops, selectionMark(), caretMark(plan.collapseTo)),
         () => collapsedAt(plan.collapseTo)
       );
       return true;

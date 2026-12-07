@@ -1,28 +1,36 @@
 // Move or copy the selected text to another point of the same story, as one undo step.
 //
-// A drag of selected text ends here. The move is the cut and paste lanes the clipboard already
-// uses, in one history group, so it keeps what those lanes keep: run and paragraph properties
-// through the embedded fragment, tables a selection covers whole, and the refusals of each
-// lane. A protected range (`w:permStart`, CT_PermStart, ECMA-376 Part 1 §17.13.7.2), a locked
+// A drag of selected text ends here. A drop is ONE write when it can be: the removal of the
+// selection and the landing of its copy go to the store as one transaction
+// (`surface-fragment-move.ts`), with the copy as a fragment package in memory. So the document
+// lays out once, and one undo step holds the drop. The removal is the cut lane's plan,
+// and the landing is the paste lane's fragment insert, so the drop keeps what those lanes keep:
+// run and paragraph properties, and tables a selection covers whole.
+//
+// A drop that the single write does not take goes through the cut and paste lanes, in one history
+// group: a move in a collaboration session, a cut that another lane owns (a locked or prompted
+// control), a drop at the end of the last paragraph of a container, which splits it first, a
+// landing inside field codes, and a write that the store refuses. Each lane then refuses in its own
+// words. A protected range (`w:permStart`, CT_PermStart, ECMA-376 Part 1 §17.13.7.2), a locked
 // content control (`w:lock`, CT_Lock, §17.5.2.23), document protection (`w:documentProtection`,
-// CT_DocProtect, §17.15.1.29), or a generated table of contents refuses in the lane that meets
-// it. In suggesting mode the lanes write a tracked deletion (`w:del`, CT_RunTrackChange,
-// §17.13.5.14) at the source and a tracked insertion (`w:ins`, CT_RunTrackChange, §17.13.5.18)
-// at the drop point. The engine does not write move revisions (`w:moveFrom`, §17.13.5.22, and
-// `w:moveTo`, §17.13.5.25) for a drag.
+// CT_DocProtect, §17.15.1.29), or a generated table of contents refuses in the lane that meets it.
+// In suggesting mode both paths write a tracked deletion (`w:del`, CT_RunTrackChange, §17.13.5.14)
+// at the source and a tracked insertion (`w:ins`, CT_RunTrackChange, §17.13.5.18) at the drop
+// point. The engine does not write move revisions (`w:moveFrom`, §17.13.5.22, and `w:moveTo`,
+// §17.13.5.25) for a drag.
 //
 // The move runs only in the main document text, where the paste lane lands the embedded
 // fragment. Other stories paste plain text, which would drop run properties and fields, so a
 // move there refuses. A copy that cannot carry its whole fragment, such as one over the size
 // budget, refuses too: the source is never removed for a reduced copy.
 //
-// The removal is written first, from the selection the reader made, so undo puts that
-// selection back. A drop point after the selection is then carried across the removal, and the
-// carried point must still have the same text after it. Before any write, the drop point meets
-// the checks that lock typing at a caret: protection, a table of contents, and locked or bound
-// content controls. When the paste still refuses, the removal is undone. The undo leaves a
-// redo step, because the history has no way to drop one; only a refusal that these checks do
-// not foresee takes this path.
+// The removal comes first, from the selection the reader made, so undo puts that selection
+// back. A drop point after the selection is then carried across the removal, and the carried
+// point must still have the same text after it. Before any write, the drop point meets the
+// checks that lock typing at a caret: protection, a table of contents, and locked or bound
+// content controls. When the paste of the lanes still refuses, the removal is undone. The undo
+// leaves a redo step, because the history has no way to drop one; only a refusal that these
+// checks do not foresee takes this path. The single write leaves nothing to undo.
 //
 // A move in one container adds and removes no paragraph. A selection of whole paragraphs (`w:p`, CT_P,
 // §17.3.1.22) moves them with their paragraph marks: the removal also takes the mark that
@@ -35,6 +43,8 @@ import {
   type SemanticPosition,
   type SemanticSelection,
 } from '../layout/semantic-interaction.ts';
+import type { OoxmlPart, TreeDocOp } from '@docx-editor.dev/core/store';
+import { allParagraphs } from '../binding/tree-binding.ts';
 import { parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { paragraphTextOf } from '../store/store/paragraph-model-text.ts';
 import type { PaginatedSurface, ScaleMutableSurface } from './paginated-surface-contract.ts';
@@ -82,23 +92,57 @@ const at = (position: SemanticPosition): SemanticSelection => ({
   head: position,
 });
 
+/** The part that holds a paragraph, by its id. */
+type PartOf = (id: string) => OoxmlPart;
+
+/** The parts that the surface's stories hold now. */
+const partsOf =
+  (surface: PaginatedSurface): PartOf =>
+  (id) =>
+    partOfNodeId(surface.session, id) ?? surface.session.part();
+
 /** A paragraph's text as the ops address it, or null when the story no longer holds it. */
-function textOf(surface: PaginatedSurface, id: string): string | null {
-  return paragraphTextOf(partOfNodeId(surface.session, id) ?? surface.session.part(), id);
+function textOf(surface: PaginatedSurface | PartOf, id: string): string | null {
+  const partOf = typeof surface === 'function' ? surface : partsOf(surface);
+  return paragraphTextOf(partOf(id), id);
 }
 
 /** The paragraph after (`1`) or before (`-1`) `id` in the same container, or null. */
-function sibling(surface: PaginatedSurface, order: readonly string[], id: string, step: 1 | -1) {
+function sibling(
+  surface: PaginatedSurface | PartOf,
+  order: readonly string[],
+  id: string,
+  step: 1 | -1
+) {
   const next = order[order.indexOf(id) + step];
   if (next === undefined) return null;
-  const part = partOfNodeId(surface.session, id) ?? surface.session.part();
+  const part = (typeof surface === 'function' ? surface : partsOf(surface))(id);
   const parent = parentNodeOf(part, id);
   return parent && parentNodeOf(part, next) === parent ? next : null;
 }
 
+/** The checks a move makes before it writes, and what they found. */
+interface MoveStart {
+  readonly order: readonly string[];
+  /** Story order of two points: negative when `a` comes first. */
+  compare(a: SemanticPosition, b: SemanticPosition): number;
+  /** Whether a selection holds the drop point, its edges included. */
+  inside(selection: SemanticSelection): boolean;
+  /** Whether both ends of a selection are in the story. */
+  known(selection: SemanticSelection): boolean;
+}
+
+/** The selection in document order. */
+function orderedIn(start: MoveStart, selection: SemanticSelection) {
+  return start.compare(selection.anchor, selection.head) <= 0
+    ? { from: selection.anchor, to: selection.head }
+    : { from: selection.head, to: selection.anchor };
+}
+
 /**
- * Move the selection to `target`, or copy it there with `copy`. One history group holds the
- * writes, so one undo takes the move back. The moved text is selected after the move.
+ * Move the selection to `target`, or copy it there with `copy`. One write lands the move when
+ * it can, and one history group holds the writes of the cut and paste lanes otherwise, so one
+ * undo takes the move back. The moved text is selected after the move.
  */
 export function moveSelectedText(
   host: TextMoveHost,
@@ -116,21 +160,116 @@ export function moveSelectedText(
   order.forEach((id, index) => rank.set(id, index));
   const compare = (a: SemanticPosition, b: SemanticPosition) =>
     (rank.get(a.paragraphId) ?? -1) - (rank.get(b.paragraphId) ?? -1) || a.offset - b.offset;
-  const ordered = (selection: SemanticSelection) =>
-    compare(selection.anchor, selection.head) <= 0
-      ? { from: selection.anchor, to: selection.head }
-      : { from: selection.head, to: selection.anchor };
-  const inside = (selection: SemanticSelection) => {
-    const range = ordered(selection);
-    return compare(range.from, target) <= 0 && compare(target, range.to) <= 0;
+  const start: MoveStart = {
+    order,
+    compare,
+    inside: (selection) => {
+      const range = orderedIn(start, selection);
+      return compare(range.from, target) <= 0 && compare(target, range.to) <= 0;
+    },
+    known: (selection) =>
+      rank.has(selection.anchor.paragraphId) && rank.has(selection.head.paragraphId),
   };
-  const known = (selection: SemanticSelection) =>
-    rank.has(selection.anchor.paragraphId) && rank.has(selection.head.paragraphId);
-  if (!known(surface.state().selection)) return refuse(surface, TEXT_DRAG_STALE_REASON);
+  if (!start.known(surface.state().selection)) return refuse(surface, TEXT_DRAG_STALE_REASON);
   if (!rank.has(target.paragraphId)) return refuse(surface, TEXT_DRAG_OTHER_STORY_REASON);
   // A drop on the selection, its edges included, leaves the text where it is.
-  if (inside(surface.state().selection)) return { ok: true, outcome: 'inside' };
+  if (start.inside(surface.state().selection)) return { ok: true, outcome: 'inside' };
+  return moveInOneWrite(host, start, target, copy) ?? moveThroughLanes(host, start, target, copy);
+}
 
+/**
+ * The drop as one write (`surface-fragment-move.ts`), or null when the cut and paste lanes
+ * must make it. Null writes nothing and leaves the selection as the drag found it.
+ */
+function moveInOneWrite(
+  host: TextMoveHost,
+  start: MoveStart,
+  target: SemanticPosition,
+  copy: boolean
+): TextMoveResult | null {
+  const surface = host.surface as Partial<ScaleMutableSurface> & PaginatedSurface;
+  if (!surface.copyFragment || !surface.moveFragment || !surface.takesDrop?.(!copy)) return null;
+  const dragged = surface.state().selection;
+  const before = surface.refusalCount();
+  const flavours = surface.copyFragment();
+  if (flavours.reason) {
+    return { ok: false, reason: surface.refusalSince(before) ?? flavours.reason };
+  }
+  if (flavours.oversized) return refuse(surface, TEXT_DRAG_TOO_LARGE_REASON);
+  // The copy grows a selection over the whole prompt it holds part of; the move takes that.
+  const selection = surface.state().selection;
+  const restore = (): null => {
+    surface.setSelection(dragged, { preventScroll: true });
+    return null;
+  };
+  const fragment = flavours.fragment;
+  if (!fragment || !start.known(selection)) return restore();
+  if (start.inside(selection)) return { ok: true, outcome: 'inside' };
+  const { from, to } = orderedIn(start, selection);
+  if (start.compare(from, to) === 0) return restore();
+  const plan = planMove(surface, start.order, from, to, target, copy, fragment.lastMarkCovered);
+  if (plan === 'inside') return { ok: true, outcome: 'inside' };
+  // A split adds a paragraph that the landing would have to name before it exists.
+  if (plan.split) return restore();
+  const lock = lockAt(surface, plan.drop);
+  if (lock) {
+    surface.setSelection({ anchor: from, head: to }, { preventScroll: true });
+    return refuse(surface, lock);
+  }
+  const after = start.compare(plan.drop, plan.start) > 0 && !copy;
+  const following = (textOf(surface, plan.drop.paragraphId) ?? '').slice(plan.drop.offset);
+  const endText = textOf(surface, plan.end.paragraphId);
+  const joins = surface.editingMode() !== 'suggest';
+  let landed = plan.drop;
+  if (!copy) surface.setSelection({ anchor: plan.start, head: plan.end }, { preventScroll: true });
+  const result = surface.moveFragment({
+    fragment: { bytes: fragment.bytes, lastMarkCovered: fragment.lastMarkCovered && !plan.openEnd },
+    remove: !copy,
+    landing: (story) => {
+      if (copy) return { ops: [], ...plan.drop };
+      const partOf: PartOf = () => story;
+      const order = allParagraphs(story).map((paragraph) => paragraph.id);
+      const mark = leftoverMarkIn(partOf, order, plan);
+      const ops: TreeDocOp[] = mark
+        ? [
+            {
+              op: 'joinParagraphs',
+              firstId: mark.anchor.paragraphId,
+              secondId: mark.head.paragraphId,
+            },
+          ]
+        : [];
+      // The text of a paragraph once the join applies: in editing mode the second paragraph
+      // joins the first, and in suggesting mode the join is only proposed.
+      const joined = (id: string): string | null => {
+        const text = textOf(partOf, id);
+        if (!mark || !joins) return text;
+        if (id === mark.head.paragraphId) return null;
+        if (id !== mark.anchor.paragraphId) return text;
+        return (text ?? '') + (textOf(partOf, mark.head.paragraphId) ?? '');
+      };
+      if (after) {
+        const carried = carryDrop(plan, endText, joined(plan.drop.paragraphId));
+        if (joined(carried.paragraphId)?.slice(carried.offset) !== following) return null;
+        landed = carried;
+      }
+      return { ops, ...landed };
+    },
+    selectionAfter: (end) => ({ anchor: landed, head: end }),
+  });
+  if (result === 'fallback') return restore();
+  return { ok: true, outcome: copy ? 'copied' : 'moved' };
+}
+
+/** The drop through the cut and paste lanes, in one history group. */
+function moveThroughLanes(
+  host: TextMoveHost,
+  move: MoveStart,
+  target: SemanticPosition,
+  copy: boolean
+): TextMoveResult {
+  const { surface } = host;
+  const { compare, inside, known } = move;
   const before = surface.refusalCount();
   const flavours = host.copy();
   if (flavours.reason) {
@@ -147,9 +286,9 @@ export function moveSelectedText(
   const selection = surface.state().selection;
   if (!known(selection)) return refuse(surface, TEXT_DRAG_STALE_REASON);
   if (inside(selection)) return { ok: true, outcome: 'inside' };
-  const { from, to } = ordered(selection);
+  const { from, to } = orderedIn(move, selection);
   if (compare(from, to) === 0) return refuse(surface, TEXT_DRAG_STALE_REASON);
-  const plan = planMove(surface, order, from, to, target, copy, fragment.lastMarkCovered);
+  const plan = planMove(surface, move.order, from, to, target, copy, fragment.lastMarkCovered);
   if (plan === 'inside') return { ok: true, outcome: 'inside' };
   const { start, end, split } = plan;
   let drop = plan.drop;
@@ -336,6 +475,15 @@ export function leftoverMark(
   order: readonly string[],
   plan: Pick<MovePlan, 'start' | 'end' | 'previous' | 'next'>
 ): SemanticSelection | null {
+  return leftoverMarkIn(partsOf(surface), order, plan);
+}
+
+/** {@link leftoverMark}, read from the parts that `partOf` names. */
+function leftoverMarkIn(
+  surface: PartOf,
+  order: readonly string[],
+  plan: Pick<MovePlan, 'start' | 'end' | 'previous' | 'next'>
+): SemanticSelection | null {
   const { start, end, previous, next } = plan;
   let leftover: string | null = null;
   if (previous) {
@@ -397,7 +545,7 @@ function notAfter(order: readonly string[], a: SemanticPosition, b: SemanticPosi
   return ai < bi || (ai === bi && a.offset <= b.offset);
 }
 
-function lengthOf(surface: PaginatedSurface, id: string): number {
+function lengthOf(surface: PaginatedSurface | PartOf, id: string): number {
   return textOf(surface, id)?.length ?? 0;
 }
 

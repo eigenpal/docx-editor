@@ -32,6 +32,7 @@ import type { RevisionAttributionInput } from './tree-op-validate.ts';
 import { trackedFragment } from './clipboard-fragment-tracked.ts';
 import { expandedForCells } from './fragment-cell-source.ts';
 import type { HistoryGroup } from './history-group.ts';
+import { transactionStoryPart } from './tree-store.ts';
 
 /** Decoded fragment payloads above this cap are refused before any package work. */
 export const MAX_FRAGMENT_DECODED_BYTES = 16 * 1024 * 1024;
@@ -82,6 +83,25 @@ export interface FragmentPasteInput {
    * that is not one table refuses with `fragment-not-a-table`, so the caller can paste as text.
    */
   readonly tableRows?: { readonly tableId: string; readonly rowId: string };
+  /**
+   * Where the fragment goes, read from the story after `priorOps` apply, in the same
+   * transaction: more ops to apply first, and the landing point in place of `paragraphId` and
+   * `offset`. A text drag uses it to remove its source and land the fragment as one write,
+   * because the drop point after the removal is known only from the edited story. Null
+   * refuses the paste (`fragment-landing:stale`) and leaves the document as it was.
+   * @internal
+   */
+  readonly landing?: (story: OoxmlPart) => FragmentLanding | null;
+}
+
+/** The ops and the landing point that {@link FragmentPasteInput.landing} reads. @internal */
+export interface FragmentLanding {
+  /** Ops to apply after `priorOps` and before the fragment, such as a paragraph join. */
+  readonly ops: readonly TreeDocOp[];
+  /** The paragraph that the fragment goes into. */
+  readonly paragraphId: string;
+  /** The UTF-16 offset in that paragraph, after every op applies. */
+  readonly offset: number;
 }
 
 /** One selected cell that a rich paste fills. @internal */
@@ -259,6 +279,11 @@ export function applyFragmentPaste(
   let blockCount = 0;
   let refusalDetail = '';
   let tailDistance: number | null = null;
+  // The landing point: the input's, or the one `input.landing` read inside the transaction.
+  let at: { readonly paragraphId: string; readonly offset: number } = {
+    paragraphId: input.paragraphId,
+    offset: input.offset,
+  };
 
   const outcome: FragmentPasteResult = runObservedStoreTransaction(
     store,
@@ -267,6 +292,23 @@ export function applyFragmentPaste(
         (ctx) => {
           for (const op of input.priorOps ?? []) {
             if (!ctx.apply(op)) return;
+          }
+          if (input.landing) {
+            const landing = input.landing(transactionStoryPart(storyStore));
+            if (!landing) {
+              refusalDetail = 'fragment-landing:stale';
+              ctx.apply({
+                op: 'insertText',
+                paragraphId: '\0fragment-abort',
+                offset: 0,
+                text: 'x',
+              });
+              return;
+            }
+            for (const op of landing.ops) {
+              if (!ctx.apply(op)) return;
+            }
+            at = { paragraphId: landing.paragraphId, offset: landing.offset };
           }
           // The merge MUST run against the transaction's WORKING package — the one the
           // selection-clearing ops above just edited. Merging from `store.currentPackage()`
@@ -334,8 +376,8 @@ export function applyFragmentPaste(
           if (
             !ctx.apply({
               op: 'insertFragment',
-              paragraphId: input.paragraphId,
-              offset: input.offset,
+              paragraphId: at.paragraphId,
+              offset: at.offset,
               blocks: landed.blocks,
               lastMarkCovered: input.lastMarkCovered,
             })
@@ -348,7 +390,7 @@ export function applyFragmentPaste(
           if (input.revision && landed.blocks[0]?.kind !== 'paragraph') {
             ctx.apply({
               op: 'setParagraphMarkRevision',
-              paragraphId: input.paragraphId,
+              paragraphId: at.paragraphId,
               kind: 'ins',
               revision: input.revision,
             });
@@ -379,8 +421,7 @@ export function applyFragmentPaste(
       // unit below publishes a synthetic change without one, so it travels on the result.
       const caret = result.change.caret;
       const end = caret ? { paragraphId: caret.paragraphId, offset: caret.start } : undefined;
-      if (end)
-        tailDistance = paragraphDistance(storyStore.part, input.paragraphId, end.paragraphId);
+      if (end) tailDistance = paragraphDistance(storyStore.part, at.paragraphId, end.paragraphId);
       const change = store.promoteGroupedStoryTransaction(
         beforePackage,
         storyStore,
@@ -398,7 +439,7 @@ export function applyFragmentPaste(
   const published = store.resolveStory(scope);
   const end = publishedPasteEnd(
     transactionEnd,
-    input.paragraphId,
+    at.paragraphId,
     tailDistance,
     published.ok ? published.store.part : null
   );

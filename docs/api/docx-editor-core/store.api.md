@@ -2023,6 +2023,13 @@ export type FragmentMergeResult = {
     readonly reason: FragmentMergeRejection;
 };
 
+// @internal
+export interface FragmentLanding {
+    readonly offset: number;
+    readonly ops: readonly TreeDocOp[];
+    readonly paragraphId: string;
+}
+
 // @public
 export interface FragmentPasteEnd {
     readonly offset: number;
@@ -2037,6 +2044,8 @@ export interface FragmentPasteInput {
     readonly fragmentBytes: Uint8Array;
     // @internal
     readonly historyGroup?: HistoryGroup;
+    // @internal
+    readonly landing?: (story: OoxmlPart) => FragmentLanding | null;
     // (undocumented)
     readonly lastMarkCovered: boolean;
     // (undocumented)

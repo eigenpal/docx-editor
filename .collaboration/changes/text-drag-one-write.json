@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A text drag that moved or copied selected text made up to four writes: the cut, a paragraph join, a split, and the paste. Each write was its own journal.",
+  "after": "Outside a collaboration session, a drop is one write: the removal and the fragment paste are one transaction. In a collaboration session, a move keeps the cut and paste writes, and a copy is one paste as before.",
+  "reason": "Moves in a session publish the same journals as before. A copy publishes one fragment paste, as a paste does. Shared data, operation fields, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-text-drag-move.test.ts",
+    "packages/core/src/editor/__tests__/surface-text-move.test.ts",
+    "packages/core/src/store/__tests__/fragment-paste-landing.test.ts"
+  ],
+  "changeset": "text-drag-one-write",
+  "migration": null
+}
