@@ -36,7 +36,10 @@ import {
   EMOJI_GLYPH_FALLBACK_FAMILIES,
   hasMetricCompatibleSubstitute,
 } from '../layout/font-fallback-rules.ts';
-import { withGlyphFallbackAliases } from '../layout/glyph-fallback-aliases.ts';
+import {
+  withGlyphFallbackAliases,
+  type AliasDeclaresScript,
+} from '../layout/glyph-fallback-aliases.ts';
 import { withGlyphFallbacks } from '../layout/glyph-fallback-shaper.ts';
 import type { LayoutShapingOptions } from '../layout/shaped-measurer.ts';
 import { splitDeferredAnswer } from '../layout/font-deferred.ts';
@@ -512,8 +515,20 @@ export function createEditorFallbackFonts(request: (held: boolean) => void) {
     /** `lookup` with the aliases of the held glyph fallback faces, for the CSS font stack. */
     paintAlias: <T extends (family: string) => string | undefined>(
       lookup: T,
-      alias: (family: string) => string | undefined
-    ): T => withGlyphFallbackAliases(lookup, demand.families().map(alias)),
+      faces:
+        | {
+            alias(family: string): string | undefined;
+            /** Whether the face under an alias can shape a script, for the stack order. */
+            declaresScript: AliasDeclaresScript;
+          }
+        | null
+        | undefined
+    ): T =>
+      withGlyphFallbackAliases(
+        lookup,
+        demand.families().map((family) => faces?.alias(family)),
+        faces ? (alias, script) => faces.declaresScript(alias, script) : undefined
+      ),
     /**
      * Apply the family rules to one answer of the host. `key` names the document load and font
      * configuration, `host` is what the fallback faces are read from, and `installed` tells

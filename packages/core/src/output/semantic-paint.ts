@@ -1,4 +1,4 @@
-import { fontFamilyStack } from '../layout/glyph-fallback-aliases.ts';
+import { paintedFontFamily } from './semantic-paint-font-family.ts';
 import {
   applySyntheticBoldSpacing,
   fieldAnchorStart,
@@ -70,7 +70,6 @@ import {
   glyphSizeFactorOf,
   TAB_LEADER_GLYPH,
 } from '@docx-editor.dev/core/layout';
-import { fallbackStackForFamily } from '../layout/canvas-measurer.ts';
 import { isolatePageFromHost } from './page-host-isolation.ts';
 import { adoptPaintedTextSheet } from './painted-text-sheet.ts';
 import { styleForFontSlot } from '../layout/script-itemization.ts';
@@ -549,19 +548,17 @@ function appendAnchoredDrawingsForRecords(
 }
 
 const HEX = /^[0-9A-Fa-f]{6}$/;
-// Unicode-aware: `\w` is ASCII-only, so every CJK family name — 游ゴシック, 맑은 고딕 — failed
-// validation and the run silently fell back to the inherited face, losing the typeface of an
-// entire document. Comma and semicolon are part of one family name: the sink always writes
-// the name as a double-quoted CSS string through the `fontFamily` style property, so neither
-// can split the family list or end the declaration. Quote, backslash and control characters
-// stay excluded, which is what keeps that quoted string unbreakable.
-const FONT_NAME = /^[\p{L}\p{N}\p{M} \-.+_,;]{1,64}$/u;
 
 /**
  * Face / box styles only — decorations are applied separately so underline and strike can
  * live on independent nested layers without sharing style/colour/thickness.
  */
-function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: PaintContext): void {
+function applyRunFaceStyle(
+  element: HTMLElement,
+  style: ResolvedRunStyle,
+  ctx: PaintContext,
+  text = ''
+): void {
   const css = element.style;
   const scale = ctx.scale;
   applyTextOutline(css, style, scale);
@@ -572,28 +569,8 @@ function applyRunFaceStyle(element: HTMLElement, style: ResolvedRunStyle, ctx: P
   css.fontSize = `${style.fontSizePt * sizeFactor * scale}px`;
   css.fontWeight = style.bold ? 'bold' : 'normal'; // Explicit, never inherited from the host:
   css.fontStyle = style.italic ? 'italic' : 'normal'; // Part 1, 17.3.2.1 and Part 1, 17.3.2.16.
-  // Re-validated here even though the resolver already checked: this is the sink, and a
-  // sink that trusts its caller is one refactor away from being the hole. A run with no
-  // resolved family paints in the surface's default face — the face it was MEASURED in —
-  // never in whatever font the page happens to inherit.
-  const family =
-    style.fontFamily && FONT_NAME.test(style.fontFamily)
-      ? style.fontFamily
-      : ctx.defaultFontFamily && FONT_NAME.test(ctx.defaultFontFamily)
-        ? ctx.defaultFontFamily
-        : null;
-  if (family) {
-    // An alias names bytes the host registered for THIS document under a family a file
-    // cannot collide with. It leads, with the declared family behind it: document text
-    // gets the embedded glyphs while the page-global CSS font namespace keeps its own
-    // meaning for the declared name. `FONT_NAME` gates the declared family; the alias is
-    // engine-minted, never file-derived.
-    const alias = ctx.fontAlias?.(family);
-    // The measurer's fallback stack trails the family so an unresolvable name falls
-    // back to the SAME face measurement fell back to — not to the inherited font.
-    const stack = fallbackStackForFamily(family, undefined, ctx.serifHangulFace);
-    css.fontFamily = fontFamilyStack(ctx.fontAlias, alias, family, stack);
-  }
+  const fontFamily = paintedFontFamily(style, text, ctx);
+  if (fontFamily) css.fontFamily = fontFamily;
   // No family: the engine sheet states the measurer's fallback face (painted-text-sheet.ts).
   if (style.color && HEX.test(style.color)) css.color = `#${style.color}`;
   const highlight = style.highlight ? HIGHLIGHT_COLOR_HEX.get(style.highlight) : undefined;
@@ -762,7 +739,7 @@ function paintSpan(
     element.setAttribute('aria-hidden', 'true');
     element.contentEditable = 'false';
   }
-  applyRunFaceStyle(element, faceStyle, ctx);
+  applyRunFaceStyle(element, faceStyle, ctx, span.text);
   applySyntheticBoldSpacing(element, span, ctx.scale);
   if (!kernsText(faceStyle, span.text)) element.style.fontKerning = 'none';
   applyFieldShading(element, span, ctx);
@@ -1394,7 +1371,7 @@ function paintListMarker(
   glyph.style.height = `${glyphBand * scale}px`;
   glyph.style.paddingTop = `${leading * scale}px`;
   glyph.style.lineHeight = `${(glyphBand - leading) * scale}px`;
-  applyRunFaceStyle(glyph, marker.style, ctx);
+  applyRunFaceStyle(glyph, marker.style, ctx, marker.text);
   // A right-to-left marker: `1.` shows as `.1`. Left-to-right pieces only split scripts.
   if (marker.pieces?.[0]?.style.shaping?.baseLevel === 1) glyph.dir = 'rtl';
   const host = mountRunText(document, glyph, '', marker.style, scale);
@@ -1472,7 +1449,7 @@ function paintTabLeader(
   const glyphs = document.createElement('span');
   glyphs.style.display = 'inline-block';
   glyphs.style.verticalAlign = 'baseline';
-  applyRunFaceStyle(glyphs, span.style, ctx);
+  applyRunFaceStyle(glyphs, span.style, ctx, span.text);
   glyphs.style.boxSizing = 'border-box';
   glyphs.style.height = `${band * scale}px`;
   glyphs.style.paddingTop = `${leading * scale}px`;

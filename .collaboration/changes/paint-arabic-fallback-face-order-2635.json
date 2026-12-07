@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The paint font stack listed the glyph fallback faces in a fixed order.",
+  "after": "The paint font stack puts the faces that shape the run script first. Shared state and operations do not change.",
+  "reason": "The change affects only the CSS font stack of painted runs.",
+  "tests": [
+    "packages/core/src/output/__tests__/glyph-fallback-font-stack-paint.test.ts",
+    "packages/core/src/layout/__tests__/face-bytes-declare-script.test.ts"
+  ],
+  "changeset": "arabic-fallback-paint-order",
+  "migration": null
+}
