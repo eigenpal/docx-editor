@@ -80,6 +80,14 @@ export class CompareState {
   readonly newNotes: { kind: NoteKind; revised: string }[] = [];
   /** Note references only in the original: its note content is deleted. */
   readonly deletedNotes: { kind: NoteKind; base: string }[] = [];
+  /**
+   * Comment reference runs (`w:commentReference`, ECMA-376 Part 1 17.13.4.5) that left a table
+   * or row only one document has, as XML. The next paragraph that the container writes takes
+   * them: an accept and a reject both keep it.
+   */
+  carriedReferences = '';
+  /** How many containers are open: a story's own container is the first. */
+  containerDepth = 0;
 }
 
 /** Placeholder for the id of a note added from the revised document. */

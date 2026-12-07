@@ -438,16 +438,24 @@ export function furnitureSources(
 const furnitureKeyEncoder = new TextEncoder();
 const furnitureKeys = new WeakMap<OoxmlPackage, Map<OoxmlPart, string>>();
 
+/** The markup compatibility attribute that names ignorable namespaces, in any prefix. */
+const IGNORABLE = /\s[\w.-]+:Ignorable="[^"]*"/g;
+
 /**
- * All of a header or footer part: its XML without revision save ids (`w:rsid*`), and each of
- * its relationships with the bytes of its target, so that a formatting, image, or field
- * difference shows.
+ * All of a header or footer part, as its content: a formatting, image, or field difference
+ * shows. Identities that say nothing about content are left out, so that equal headers that
+ * two documents write differently compare as equal: namespace declarations and the ignorable
+ * namespaces (`mc:Ignorable`, ECMA-376 Part 3), paragraph identities, revision save ids
+ * (`w:rsid*`), and relationship ids. Each relationship-valued attribute takes the key of its
+ * target instead: the bytes of an internal part and of the parts it reaches, or the external
+ * target.
  */
 function furnitureKey(pkg: OoxmlPackage, part: OoxmlPart): string {
   let keys = furnitureKeys.get(pkg);
   if (!keys) furnitureKeys.set(pkg, (keys = new Map()));
   let key = keys.get(part);
   if (key !== undefined) return key;
+  // A relationship that no attribute names still counts, without its id.
   const rels = relationshipsOf(pkg, part.name).map((rel) => {
     const resolved = resolveRelationship(rel);
     let target = rel.rawTarget;
@@ -455,12 +463,14 @@ function furnitureKey(pkg: OoxmlPackage, part: OoxmlPart): string {
       const bytes = pkg.partBytes.get(resolved.target.partName);
       target = bytes ? sha256Bytes(bytes) : 'missing';
     }
-    return `${rel.id}|${rel.type}|${rel.targetMode}|${target}`;
+    return `${rel.type}|${rel.targetMode}|${target}`;
   });
   for (const external of pkg.externalTargets)
     if (external.ownerPart === part.name)
-      rels.push(`${external.id}|${external.type}|External|${external.rawTarget}`);
-  const xml = serializeOoxmlPart(part).replace(/\sw:rsid\w*="[^"]*"/g, '');
+      rels.push(`${external.type}|External|${external.rawTarget}`);
+  // A scope of its own: the serialized part keeps no namespace declarations.
+  const side = new SideContext('base', pkg, part.name, new NamespaceScope());
+  const xml = side.keyOf(side.raw(part.root)).replace(IGNORABLE, '');
   key = sha256Bytes(furnitureKeyEncoder.encode(`${xml}\n${rels.sort().join('\n')}`));
   keys.set(part, key);
   return key;

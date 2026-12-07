@@ -209,14 +209,32 @@ function expectPairedViews(
   for (const xml of views) {
     expect(markerIds(xml, 'bookmarkEnd')).toEqual(markerIds(xml, 'bookmarkStart'));
     expect(markerIds(xml, 'commentRangeEnd')).toEqual(markerIds(xml, 'commentRangeStart'));
+    // Each comment range keeps its reference: the comment stays anchored.
+    expect(markerIds(xml, 'commentReference')).toEqual(markerIds(xml, 'commentRangeStart'));
     if (kept.bookmark) expect(markerIds(xml, 'bookmarkStart')).toEqual([kept.bookmark]);
     if (kept.comment) expect(markerIds(xml, 'commentRangeStart')).toEqual([kept.comment]);
   }
 }
 
+/** Whether the range with `id` covers `text` in `xml`. */
+const covers = (xml: string, kind: 'comment' | 'bookmark', id: string, text: string) => {
+  const [start, end] =
+    kind === 'comment'
+      ? ['commentRangeStart', 'commentRangeEnd']
+      : ['bookmarkStart', 'bookmarkEnd'];
+  const from = xml.search(new RegExp(`<w:${start}\\b[^>]*\\bw:id="${id}"`));
+  const to = xml.search(new RegExp(`<w:${end}\\b[^>]*\\bw:id="${id}"`));
+  const at = xml.indexOf(`>${text}</w:t>`);
+  return from >= 0 && from < at && at < to;
+};
+
 const grid = '<w:tblPr/><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid>';
 const tableRow = (text: string, inCell = '', betweenCells = '') =>
   `<w:tr>${betweenCells}<w:tc><w:p>${inCell}<w:r><w:t>${text}</w:t></w:r></w:p></w:tc></w:tr>`;
+/** A row whose text the comment `id` ends after, with the comment's reference. */
+const rowEndingComment = (text: string, id: number) =>
+  `<w:tr><w:tc><w:p><w:r><w:t>${text}</w:t></w:r><w:commentRangeEnd w:id="${id}"/>` +
+  `<w:r><w:commentReference w:id="${id}"/></w:r></w:p></w:tc></w:tr>`;
 
 test('a bookmark that ends in a row the revised table removes stays paired', () => {
   const views = decidedViews(
@@ -242,6 +260,57 @@ test('a comment that starts between the cells of a row the revised table removes
     { body: `<w:tbl>${grid}${tableRow('A')}</w:tbl>${p('After')}` }
   );
   expectPairedViews(views, { comment: '2' });
+});
+
+test('a comment that ends in a row the revised table removes keeps the row on reject', () => {
+  const views = decidedViews(
+    {
+      body:
+        `<w:p><w:commentRangeStart w:id="3"/><w:r><w:t>Pre</w:t></w:r></w:p>` +
+        `<w:tbl>${grid}${tableRow('A')}${rowEndingComment('B', 3)}</w:tbl>${p('After')}`,
+      comments: [{ id: 3, author: 'Reviewer', text: 'A remark.' }],
+    },
+    { body: `${p('Pre')}<w:tbl>${grid}${tableRow('A')}</w:tbl>${p('After')}` }
+  );
+  expectPairedViews(views, { comment: '3' });
+  // The reject view is the original: the comment covers the removed row again.
+  expect(covers(views[2]!, 'comment', '3', 'B')).toBe(true);
+  expect(covers(views[2]!, 'comment', '3', 'A')).toBe(true);
+});
+
+test('a comment that ends in a table the revised document removes keeps the table on reject', () => {
+  const views = decidedViews(
+    {
+      body:
+        `<w:p><w:commentRangeStart w:id="6"/><w:r><w:t>Pre</w:t></w:r></w:p>` +
+        `<w:tbl>${grid}${rowEndingComment('A', 6)}</w:tbl>${p('After')}`,
+      comments: [{ id: 6, author: 'Reviewer', text: 'A remark.' }],
+    },
+    { body: `${p('Pre')}${p('After')}` }
+  );
+  expectPairedViews(views, { comment: '6' });
+  expect(covers(views[2]!, 'comment', '6', 'A')).toBe(true);
+});
+
+test('a comment that the revised document starts in an inserted row stays paired on reject', () => {
+  const views = decidedViews(
+    { body: `<w:tbl>${grid}${tableRow('A')}</w:tbl>${p('After')}` },
+    {
+      body:
+        `<w:tbl>${grid}${tableRow('A')}${tableRow('New', '<w:commentRangeStart w:id="0"/>')}</w:tbl>` +
+        `<w:p><w:r><w:t>After</w:t></w:r><w:commentRangeEnd w:id="0"/>` +
+        `<w:r><w:commentReference w:id="0"/></w:r></w:p>`,
+      comments: [{ id: 0, author: 'Reviewer', text: 'A remark.' }],
+    }
+  );
+  // The revised comment keeps one start, one end, and one reference in every view.
+  for (const xml of views) {
+    expect(markerIds(xml, 'commentRangeStart')).toHaveLength(1);
+    expect(markerIds(xml, 'commentRangeEnd')).toEqual(markerIds(xml, 'commentRangeStart'));
+    expect(markerIds(xml, 'commentReference')).toEqual(markerIds(xml, 'commentRangeStart'));
+  }
+  const id = markerIds(views[1]!, 'commentRangeStart')[0]!;
+  expect(covers(views[1]!, 'comment', id, 'New')).toBe(true);
 });
 
 test('a bookmark that ends in a table the revised document removes stays paired', () => {

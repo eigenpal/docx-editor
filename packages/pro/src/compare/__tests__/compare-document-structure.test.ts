@@ -252,6 +252,63 @@ test('an unpaired earlier section whose header changes only its image is refused
   expect(result).toMatchObject({ code: 'unsupportedContent', reason: 'headerFooter' });
 });
 
+// Equal headers that the two documents write differently: each pair must compare as equal.
+const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
+const sameHeader = (base: Part, revised: Part, baseExtra = {}, revisedExtra = {}) => {
+  const result = compareDocuments(
+    unpairedSections(base, baseExtra),
+    threeSections(revised, revisedExtra),
+    { authorName: 'Test', date: DATE }
+  );
+  if (!result.ok) throw new Error(result.message);
+};
+
+test('an unpaired earlier section accepts a header that only declares more namespaces', () => {
+  sameHeader(headerXml(p('Title')), {
+    ...headerXml(p('Title')),
+    xml: `<w:hdr xmlns:w="${W}" xmlns:w14="${W14}" xmlns:mc="${MC}" mc:Ignorable="w14">${p('Title')}</w:hdr>`,
+  });
+});
+
+test('an unpaired earlier section accepts a header with other paragraph identities', () => {
+  const identified = (paraId: string, textId: string): Part => ({
+    ...headerXml(''),
+    xml: `<w:hdr xmlns:w="${W}" xmlns:w14="${W14}"><w:p w14:paraId="${paraId}" w14:textId="${textId}"><w:r><w:t>Title</w:t></w:r></w:p></w:hdr>`,
+  });
+  sameHeader(identified('11111111', '22222222'), identified('33333333', '44444444'));
+});
+
+test('an unpaired earlier section accepts a header whose hyperlink has another id', () => {
+  const linked = (id: string) => ({
+    part: headerXml(
+      `<w:p><w:hyperlink r:id="${id}"><w:r><w:t>Site</w:t></w:r></w:hyperlink></w:p>`
+    ),
+    rels: {
+      'word/_rels/header1.xml.rels': strToU8(
+        `<Relationships xmlns="${PKG}"><Relationship Id="${id}" Type="${R}/hyperlink" Target="https://example.com/" TargetMode="External"/></Relationships>`
+      ),
+    },
+  });
+  const base = linked('rId1');
+  const revised = linked('rId9');
+  sameHeader(base.part, revised.part, base.rels, revised.rels);
+});
+
+test('an unpaired earlier section accepts a header whose equal image has another id', () => {
+  const pictured = (id: string) => ({
+    part: headerXml(`<w:p>${inlineImage(id, 1)}</w:p>`),
+    rels: {
+      'word/_rels/header1.xml.rels': strToU8(
+        `<Relationships xmlns="${PKG}"><Relationship Id="${id}" Type="${R}/image" Target="media/image1.png"/></Relationships>`
+      ),
+      'word/media/image1.png': solidPng(4, 4, [255, 0, 0]),
+    },
+  });
+  const base = pictured('rIdImg');
+  const revised = pictured('rId7');
+  sameHeader(base.part, revised.part, base.rels, revised.rels);
+});
+
 test('an unpaired earlier section with the same header adds no unused header part', () => {
   const { files, revisionCount } = compare(
     unpairedSections(headerXml(p('Title'))),

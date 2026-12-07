@@ -99,7 +99,7 @@ function countKeys(
   return counts;
 }
 
-type Moves = (node: Element) => boolean;
+export type Moves = (node: Element) => boolean;
 const ALL: Moves = () => true;
 
 /**
@@ -321,25 +321,55 @@ export function keepDeletedMarkers(part: OoxmlPart): OoxmlPart {
 
 const markerCounts = new WeakMap<Element, Map<string, number>>();
 
+/** A start marker: it opens a range that an end marker with the same `w:id` closes. */
+function isStartMarker(node: Element): boolean {
+  if (node.kind === 'bookmarkStart' || node.kind === 'commentRangeStart') return true;
+  return node.kind === 'generic' && node.localName === 'permStart';
+}
+
+/** The items that leave a node the compare writes as deleted or inserted whole. */
+export interface EscapingItems {
+  /** The node without the items. */
+  readonly node: Element;
+  /** Start markers, in document order: they go before the node. */
+  readonly starts: readonly Element[];
+  /** End markers, in document order: they go after the node. */
+  readonly ends: readonly Element[];
+  /**
+   * Copies of comment reference runs (`w:r` with `w:commentReference`), in document order:
+   * they go into a paragraph that both an accept and a reject keep.
+   */
+  readonly references: readonly Element[];
+}
+
 /**
- * The range markers in `node` whose partner is outside it within `root`, in document order,
- * and `node` without them. The compare writes a table or row that the revised document does
- * not have as deleted, so an accept removes it with every marker it holds. A marker whose
- * partner stays must then sit outside it.
+ * The range markers in `node` whose partner is outside it within `root`, and the comment
+ * references whose comment range is not all in `node`, with `node` without them. The compare
+ * writes a table or row that only one document has as deleted or inserted, so a decision
+ * removes it with every marker and reference it holds. Ones whose partner stays must then sit
+ * outside it. A start goes before the node and an end after it, so that a reject or an accept
+ * that keeps the node keeps the range around it. `moves` limits which items can move.
  */
-export function escapingMarkers(
-  node: Element,
-  root: Element
-): { readonly node: Element; readonly markers: readonly Element[] } {
+export function escapingMarkers(node: Element, root: Element, moves: Moves = ALL): EscapingItems {
   let counts = markerCounts.get(root);
   if (!counts) markerCounts.set(root, (counts = countKeys(root, new Map(), true)));
   const inNode = countKeys(node, new Map(), true);
-  if (inNode.size === 0) return { node, markers: [] };
-  const markers: OoxmlNode[] = [];
-  const rest = stripped(node, markers, (item) => {
-    if (!isPairedMarker(item)) return false;
-    const key = pairKey(item)!;
+  const items: OoxmlNode[] = [];
+  const rest = stripped(node, items, (item) => {
+    if (!moves(item)) return false;
+    const key = pairKey(item);
+    if (key === undefined) return false;
+    // A reference moves when its comment's range is not all in the node; one with no range
+    // markers goes with the node.
     return inNode.get(key) !== counts.get(key);
   });
-  return { node: rest, markers: markers as Element[] };
+  const starts: Element[] = [];
+  const ends: Element[] = [];
+  const references: Element[] = [];
+  for (const item of items as Element[]) {
+    if (item.kind === 'run') references.push(item);
+    else if (isStartMarker(item)) starts.push(item);
+    else ends.push(item);
+  }
+  return { node: rest, starts, ends, references };
 }
