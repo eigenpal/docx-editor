@@ -1,10 +1,3 @@
-import {
-  createDialogParts,
-  useDialogDocument,
-  DialogFrame,
-  type DialogCustomizationProps,
-  type UseDialogReturn,
-} from './dialog-parts';
 // The Set numbering value dialog as a context-fed part (`DocxEditor.NumberingValueDialog`).
 //
 // The dialog sets the number of the numbered list item at the caret. "Start new list" runs
@@ -13,6 +6,13 @@ import {
 // (`w:numId`, §17.9.18), and a value above its next number skips the numbers between. Every
 // change asks the engine whether the command would run, so the dialog shows its reason.
 
+import {
+  createDialogParts,
+  useDialogDocument,
+  DialogFrame,
+  type DialogCustomizationProps,
+  type UseDialogReturn,
+} from './dialog-parts';
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import type { ReactElement } from 'react';
 import {
