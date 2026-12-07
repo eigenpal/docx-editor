@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A column drag in an autofit table started from the stored w:gridCol widths, wrote the dragged pair, and set w:tblLayout to fixed.",
+  "after": "The drag starts from the laid-out widths. It writes them to every w:gridCol and w:tcW, keeps w:tblLayout, and keeps a dxa w:tblW in step. Shared document state and synchronization are unchanged.",
+  "reason": "The resize operations write the same kinds of table nodes and attributes as before, which released participants already read and merge. Only the local operation gains an optional input and writes more column widths, so shared data keeps its meaning.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-autofit-resize.test.ts",
+    "packages/core/src/store/__tests__/table-resize-layout-widths.test.ts",
+    "packages/core/src/editor/__tests__/surface-table-autofit-resize.test.ts"
+  ],
+  "changeset": "autofit-column-resize",
+  "migration": null
+}

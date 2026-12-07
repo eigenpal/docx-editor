@@ -5877,6 +5877,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
     readonly rows: number;
     readonly tableId: string;
 } | {
+    readonly layoutWidthsTwips?: readonly number[];
     readonly leftGridColumnId: string;
     readonly leftWidthTwips: number;
     readonly op: 'setTableColumnWidths';
@@ -5886,6 +5887,7 @@ export type TreeDocOp = SetFieldCodeOp | SetParagraphBordersOp | {
 } | {
     readonly columnWidthTwips: number;
     readonly gridColumnId: string;
+    readonly layoutWidthsTwips?: readonly number[];
     readonly op: 'setTableRightEdgeWidth';
     readonly tableId: string;
     readonly tableWidthTwips: number;

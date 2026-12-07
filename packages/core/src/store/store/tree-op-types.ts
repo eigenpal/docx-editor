@@ -772,7 +772,7 @@ export type TreeDocOp =
   | {
       /**
        * Resize one internal divider between two adjacent canonical grid columns.
-       * Preserves the pair total and sets fixed table layout.
+       * Preserves the pair total. Without `layoutWidthsTwips`, sets fixed table layout.
        */
       readonly op: 'setTableColumnWidths';
       readonly tableId: string;
@@ -780,16 +780,25 @@ export type TreeDocOp =
       readonly rightGridColumnId: string;
       readonly leftWidthTwips: number;
       readonly rightWidthTwips: number;
+      /**
+       * Laid-out width of each grid column before the resize, in grid order. When present, the
+       * resize starts from these widths, writes them to every `w:gridCol` (17.4.16) and `w:tcW`
+       * (17.4.71), and keeps `w:tblLayout` (17.4.52). An autofit table stays autofit.
+       */
+      readonly layoutWidthsTwips?: readonly number[];
     }
   | {
       /**
        * Resize the outer-right edge: last grid column, matching cells, and `w:tblW` total.
+       * Without `layoutWidthsTwips`, sets fixed table layout.
        */
       readonly op: 'setTableRightEdgeWidth';
       readonly tableId: string;
       readonly gridColumnId: string;
       readonly columnWidthTwips: number;
       readonly tableWidthTwips: number;
+      /** Laid-out column widths before the resize, as for `setTableColumnWidths`. */
+      readonly layoutWidthsTwips?: readonly number[];
     }
   | {
       /** Atomic semantic table authoring. Newly created nodes never need caller-supplied IDs. */

@@ -55,6 +55,7 @@
     "columnMoveSuggesting": "Desactive el modo de sugerencias para mover una columna. Mover una columna no se puede sugerir.",
     "rowMoveSuggesting": "Desactive el modo de sugerencias para mover estas filas. Las filas con marcadores, comentarios, notas, campos, imágenes, controles de contenido, tablas anidadas o cambios con seguimiento no se pueden mover como sugerencia.",
     "rowDropInMerge": "No se puede soltar una fila dentro de celdas combinadas",
+    "columnDropInMerge": "No se puede soltar una columna dentro de celdas combinadas",
     "rowsSplitMerge": "Estas filas comparten celdas combinadas con filas fuera de la selección. Seleccione todas las filas combinadas para moverlas",
     "selectTableRowUnsupported": "No está disponible seleccionar una fila completa de la tabla",
     "selectTableColumnUnsupported": "No está disponible seleccionar una columna completa de la tabla",
@@ -217,7 +218,17 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "Imprimir comentarios",
     "printCommentsNote": "Fuera de {mode}, los comentarios se imprimen como notas en el texto comentado.",
-    "printMarkup": "Marcas de revisión"
+    "printMarkup": "Marcas de revisión",
+    "writeLock": {
+      "contentLocked": "Contenido bloqueado",
+      "dataBound": "Contenido vinculado a datos",
+      "preview": "Vista previa abierta",
+      "protected": "Protegido",
+      "readOnly": "Solo lectura",
+      "refresh": "Actualizando",
+      "tableOfContents": "Cursor en la tabla de contenido",
+      "viewing": "Sin ediciones al ver"
+    }
   },
   "toc": {
     "refresh": "Actualizar tabla de contenido",
@@ -823,6 +834,10 @@
     "moveColumnLeft": "Mover columna a la izquierda",
     "moveColumnRight": "Mover columna a la derecha",
     "dragRow": "Arrastre para mover la fila",
+    "dragColumn": "Arrastra para mover la columna",
+    "dragTable": "Arrastra para mover la tabla",
+    "rowOptions": "Opciones de fila",
+    "columnOptions": "Opciones de columna",
     "deleteTable": "Eliminar tabla",
     "selectTable": "Seleccionar toda la tabla",
     "select": "Seleccionar",

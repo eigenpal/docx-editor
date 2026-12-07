@@ -1042,5 +1042,77 @@
   "Word.Range#fields": {
     "status": "partial",
     "notes": "Lists, in document order, the fields that start and end in one paragraph and hold no other field. A field that holds another field, or whose field codes or result span paragraphs, is not listed, and neither are the fields inside it. The exception is a TOC, TOA, INDEX, or BIBLIOGRAPHY field whose result spans paragraphs: it is not listed, but the fields in its result are. So each TOC row's PAGEREF field is listed, also in the row that shares its paragraph with the TOC start. Office.js lists nested and spanning fields too, and also reports each w:hyperlink element as a HYPERLINK field."
+  },
+  "Word.Document#tablesOfContents": {
+    "status": "partial",
+    "notes": "Lists the TOC fields of the main body in document order. A TOC field with \\a or \\c lists captions; it is a table of figures and is not listed. TOC fields in headers, footers, notes, and text boxes are not listed."
+  },
+  "Word.TableOfContentsCollection#items": {
+    "status": "partial",
+    "notes": "Holds the tables of contents as of the sync that loaded them. Load item properties with items/ paths."
+  },
+  "Word.TableOfContentsCollection#add": {
+    "status": "unsupported",
+    "notes": "Always refuses with NotSupported: this API does not build table of contents rows. Insert a TOC field with Range#insertField, then refresh it in the editor."
+  },
+  "Word.TableOfContentsCollection#markTocEntry": {
+    "status": "unsupported",
+    "notes": "Always refuses with NotSupported: this API does not write TC fields."
+  },
+  "Word.TableOfContents#range": {
+    "status": "partial",
+    "notes": "Covers whole paragraphs, from the paragraph of the field begin to the paragraph of the field end. A title paragraph before the field is not in the range."
+  },
+  "Word.TableOfContents#delete": {
+    "status": "partial",
+    "notes": "Removes the field, its rows, and its table of contents content control. The headings stay. Refuses under TrackMineOnly with NotSupported, and in a locked or data-bound content control with InvalidArgument. Undo in the editor restores the table."
+  },
+  "Word.TableOfContents#updatePageNumbers": {
+    "status": "partial",
+    "notes": "Rewrites the page number of each row from the pagination the host lays out for the sync, in one pass. Other page updates can share the sync; any other edit refuses with ConflictingChanges. The rows stay, so a table with no rows stays empty, and a row whose heading the engine cannot find keeps its number. A server runtime needs the pagination option; without it the call refuses with NotSupported. Instructions with switches the engine cannot read, such as \\p or \\t, and \\n with a level range refuse with NotSupported. TrackMineOnly refuses with NotSupported. With \\n and no level range, nothing changes. Each update reads the layout from before the sync, so when new numbers move headings to other pages, call it again in a new sync."
+  },
+  "Word.TableOfContents#upperHeadingLevel": {
+    "status": "partial",
+    "notes": "Reads the TOC field instruction (ECMA-376 Part 1, §17.16.5.68) without executing it. Writes refuse with NotSupported, because this API does not rebuild rows. The value is the start of \\o \"n-m\", or 1 without a range."
+  },
+  "Word.TableOfContents#lowerHeadingLevel": {
+    "status": "partial",
+    "notes": "Reads the TOC field instruction (ECMA-376 Part 1, §17.16.5.68) without executing it. Writes refuse with NotSupported, because this API does not rebuild rows. The value is the end of \\o \"n-m\", or 9 without a range."
+  },
+  "Word.TableOfContents#arePageNumbersIncluded": {
+    "status": "partial",
+    "notes": "Reads the TOC field instruction (ECMA-376 Part 1, §17.16.5.68) without executing it. Writes refuse with NotSupported, because this API does not rebuild rows. False when the instruction has \\n, with or without a level range."
+  },
+  "Word.TableOfContents#areBuiltInHeadingStylesUsed": {
+    "status": "partial",
+    "notes": "Reads the TOC field instruction (ECMA-376 Part 1, §17.16.5.68) without executing it. Writes refuse with NotSupported, because this API does not rebuild rows. True when the instruction has \\o."
+  },
+  "Word.TableOfContents#areFieldsUsed": {
+    "status": "partial",
+    "notes": "Reads the TOC field instruction (ECMA-376 Part 1, §17.16.5.68) without executing it. Writes refuse with NotSupported, because this API does not rebuild rows. True when the instruction has \\f."
+  },
+  "Word.TableOfContents#areHyperlinksUsedOnWeb": {
+    "status": "partial",
+    "notes": "Reads the TOC field instruction (ECMA-376 Part 1, §17.16.5.68) without executing it. Writes refuse with NotSupported, because this API does not rebuild rows. True when the instruction has \\h."
+  },
+  "Word.TableOfContents#arePageNumbersHiddenOnWeb": {
+    "status": "partial",
+    "notes": "Reads the TOC field instruction (ECMA-376 Part 1, §17.16.5.68) without executing it. Writes refuse with NotSupported, because this API does not rebuild rows. True when the instruction has \\z."
+  },
+  "Word.TableOfContents#arePageNumbersRightAligned": {
+    "status": "unsupported",
+    "notes": "Reads and writes refuse with NotSupported: the engine does not read the tab stops of rows."
+  },
+  "Word.TableOfContents#tabLeader": {
+    "status": "unsupported",
+    "notes": "Reads and writes refuse with NotSupported: the engine does not read the tab leaders of rows."
+  },
+  "Word.TableOfContents#tableId": {
+    "status": "unsupported",
+    "notes": "Reads and writes refuse with NotSupported. Read areFieldsUsed for the \\f switch."
+  },
+  "Word.TableOfContents#set": {
+    "status": "unsupported",
+    "notes": "Always refuses with NotSupported, because every property write refuses."
   }
 }

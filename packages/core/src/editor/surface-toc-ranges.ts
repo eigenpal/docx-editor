@@ -193,6 +193,9 @@ export function opTouchesTocRange(
   /** TOCs that an earlier op of the batch removed (`removeToc`): nothing of them is left. */
   removedTocIds: ReadonlySet<string> = NO_REMOVED_TOCS
 ): boolean {
+  // The table's own page-number pass rewrites only the numbers it generated, in the rows of
+  // the table it names. It is not an edit of generated text, so the guard does not stop it.
+  if (op.op === 'rewriteTocPageNumbers') return false;
   const all = tocParagraphRanges(part);
   const ranges =
     removedTocIds.size === 0 ? all : all.filter((range) => !removedTocIds.has(range.toc.id));

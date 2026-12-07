@@ -10,12 +10,8 @@ import { applyTableProperties } from './tree-op-table-authoring.ts';
 import { applyMoveTable } from './tree-op-move-table.ts';
 import { applyMoveTableColumns, applyMoveTableRows } from './tree-op-move-table-rows.ts';
 import { applyMoveTableRowsOut } from './tree-op-move-table-rows-out.ts';
-import {
-  applyTableRowOp,
-  applyTableColumnOp,
-  applyTableResizeOp,
-  applyTableCellPropertyOp,
-} from './tree-op-tables.ts';
+import { applyTableRowOp, applyTableColumnOp, applyTableCellPropertyOp } from './tree-op-tables.ts';
+import { applyTableResizeOp } from './tree-op-table-resize.ts';
 import { applyMergeTableCells } from './tree-op-table-merge.ts';
 import { applyShiftTableCells } from './tree-op-table-shift.ts';
 import { applySplitTableCell } from './tree-op-table-split.ts';

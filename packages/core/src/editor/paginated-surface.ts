@@ -600,7 +600,10 @@ export function mountPaginatedSurface(
             : {}),
         ...textboxEditing?.caretInput(currentLayout),
         // Viewing selects text but has nowhere to type: the native highlight, never a caret.
-        suppress: editingMode === 'view',
+        // Selected cells (`w:tc`, 17.4.65) are their own highlight: an insertion point in
+        // one of them would claim a text position that the selection does not have.
+        suppress: editingMode === 'view' || cellSelection !== null,
+        hideNativeCaret: cellSelection !== null,
       };
     }
   );
@@ -2974,7 +2977,8 @@ export function mountPaginatedSurface(
     container.style.height = `${materializedExtent.height * scale}px`;
     const { width, height } = materializedExtent;
     sizeOverlaySheets(sheets, `${width * scale}px`, `${height * scale}px`);
-    readingAnchor.restore(currentLayout, scale); // a peer's change keeps the reader's line
+    // A peer's change keeps the reader's line, and it does not scroll to this reader's caret.
+    const peerChangeOnly = readingAnchor.restore(currentLayout, scale);
     tableInteraction.update();
     // Sizing included: the style writes above invalidate layout, and the selection sync
     // right after is what forces the browser to resolve it. Splitting the timer here would
@@ -2990,7 +2994,12 @@ export function mountPaginatedSurface(
     // re-resolves its target here rather than trusting what existed at mount.
     viewportBinding?.watchScrollerSize();
     selectionSync.mirrorToDom();
-    followCaretIntoView(caretFollowPending);
+    // After a peer's change the caret page is recorded, but the view does not move: layout moved
+    // the caret, not the reader. Only this reader's own edits and caret moves bring it into view.
+    followCaretIntoView(
+      caretFollowPending,
+      !caretFollowPending && peerChangeOnly ? 'none' : 'caret'
+    );
     // SPENT either way. Kept alive through a suppressed pass it would only wait for the next
     // repaint — the reader's own wheel scroll — and yank the view to a caret they had just
     // scrolled away from, and nothing on the press path consumes it in between.
@@ -5521,6 +5530,12 @@ export function mountPaginatedSurface(
           adoptCaret
             ? () => {
                 const caret = committedCaret.take();
+                const preferred =
+                  plan.selection.kind === 'adoptCommittedCaret'
+                    ? plan.selection.caretParagraphId
+                    : undefined;
+                if (preferred && paragraphOrder().includes(preferred))
+                  return collapsedAt({ paragraphId: preferred, offset: 0 });
                 return caret ? collapsedAt(caret) : null;
               }
             : undefined,
@@ -5610,6 +5625,7 @@ export function mountPaginatedSurface(
     },
     refreshTableInteractionLabels() {
       tableInteraction.refreshLabels();
+      tableSelectHandle?.update();
     },
     moveTo: hosting.moveTo,
     park: hosting.park,
@@ -6094,8 +6110,9 @@ export function mountPaginatedSurface(
     read: () => ({ layout: currentLayout, selection, editingMode, author }),
     setCellSelection: (cells) => setCellSelection(cells),
     applyTableCommandPlan: (plan) => tableInteraction.applyChromePlan(plan),
-    hoverPlan: (hit) => tableInteraction.hoverPlan(hit),
+    handlePlan: (hit, command) => tableInteraction.handlePlan(hit, command, author),
     explainRefusal: (reason) => tableInteraction.explainRefusal(reason),
+    history: (kind) => (kind === 'undo' ? surface.undo() : surface.redo()),
   });
 
   render();

@@ -63,7 +63,17 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "Yorumları yazdır",
     "printCommentsNote": "{mode} dışında yorumlar, yorumlanan metnin üzerinde not olarak yazdırılır.",
-    "printMarkup": "İşaretleme"
+    "printMarkup": "İşaretleme",
+    "writeLock": {
+      "contentLocked": "Kilitli içerik",
+      "dataBound": "Veriye bağlı içerik",
+      "preview": "Önizleme açık",
+      "protected": "Korumalı",
+      "readOnly": "Salt okunur",
+      "refresh": "Yenileniyor",
+      "tableOfContents": "İmleç içindekiler tablosunda",
+      "viewing": "Görüntülerken düzenleme yok"
+    }
   },
   "formattingBar": {
     "groups": {
@@ -533,6 +543,10 @@
     "moveColumnLeft": "Sütunu sola taşı",
     "moveColumnRight": "Sütunu sağa taşı",
     "dragRow": "Satırı taşımak için sürükleyin",
+    "dragColumn": "Sütunu taşımak için sürükleyin",
+    "dragTable": "Tabloyu taşımak için sürükleyin",
+    "rowOptions": "Satır seçenekleri",
+    "columnOptions": "Sütun seçenekleri",
     "deleteTable": "Tabloyu sil",
     "mergeCells": "Hücreleri birleştir",
     "splitCell": "Hücreyi böl",
@@ -1106,6 +1120,7 @@
     "columnMoveSuggesting": "Bir sütunu taşımak için öneri modunu kapatın. Sütun taşıma önerilemez.",
     "rowMoveSuggesting": "Bu satırları taşımak için öneri modunu kapatın. Yer işareti, yorum, not, alan, resim, içerik denetimi, iç içe tablo veya izlenen değişiklik içeren satırlar öneri olarak taşınamaz.",
     "rowDropInMerge": "Bir satır birleştirilmiş hücrelerin içine bırakılamaz",
+    "columnDropInMerge": "Bir sütun birleştirilmiş hücrelerin içine bırakılamaz",
     "rowsSplitMerge": "Bu satırlar, seçimin dışındaki satırlarla birleştirilmiş hücreleri paylaşıyor. Taşımak için birleştirilmiş tüm satırları seçin",
     "selectTableRowUnsupported": "Tablo satırının tamamını seçme kullanılamıyor",
     "selectTableColumnUnsupported": "Tablo sütununun tamamını seçme kullanılamıyor",

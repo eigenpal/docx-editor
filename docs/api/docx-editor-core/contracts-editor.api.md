@@ -1162,12 +1162,14 @@ export type EditorCommand = {
 export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHeaderFooterCommands, EditorNoteCommands, EditorFormatPainterCommands, EditorTableMoveCommands, EditorSectionCommands, EditorBookmarkCommands, EditorChartCommands, EditorEmbeddedObjectCommands {
     clearFormatting: Record<never, never>;
     commitTableColumnDividerResize: {
+        layoutWidthsTwips?: readonly number[];
         leftWidthTwips: number;
         rightWidthTwips: number;
         target: TableColumnDividerResizeTarget;
     };
     commitTableRightEdgeResize: {
         columnWidthTwips: number;
+        layoutWidthsTwips?: readonly number[];
         tableWidthTwips: number;
         target: TableRightEdgeResizeTarget;
     };
@@ -3445,7 +3447,7 @@ export interface TableContext {
 }
 
 // @public
-export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow';
+export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow' | 'table.dragColumn' | 'table.dragTable' | 'table.rowOptions' | 'table.columnOptions' | 'table.insertRowAbove' | 'table.insertColumnLeft' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'table.selectRow' | 'table.selectColumn';
 
 // @public
 export interface TableRightEdgeResizeTarget {

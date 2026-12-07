@@ -116,8 +116,12 @@ export function restoreReadingAnchor(
 export interface ReadingAnchorKeeper {
   /** A change committed: a peer's change takes the anchor; this reader's own edit drops it. */
   note(remote: boolean): void;
-  /** The surface has its new size: put the anchored line back in place. */
-  restore(layout: SemanticLayout, scale: number): void;
+  /**
+   * The surface has its new size: put the anchored line back in place. Returns whether every
+   * change since the last paint was a peer's. Such a paint must not scroll to this reader's
+   * caret: the reader did not move it, and may have scrolled away from it on purpose.
+   */
+  restore(layout: SemanticLayout, scale: number): boolean;
 }
 
 export function createReadingAnchorKeeper(
@@ -126,8 +130,13 @@ export function createReadingAnchorKeeper(
   scale: () => number
 ): ReadingAnchorKeeper {
   let anchor: ReadingAnchor | null = null;
+  // The changes since the last paint: a peer's, and this reader's own.
+  let peerChanged = false;
+  let ownChanged = false;
   return {
     note(remote) {
+      if (remote) peerChanged = true;
+      else ownChanged = true;
       // The first change since the last paint decides: the reader still sees that layout. An
       // anchor from before the reader's own scroll is stale, so a new one replaces it.
       if (!remote) anchor = null;
@@ -136,8 +145,12 @@ export function createReadingAnchorKeeper(
     },
     restore(layout, currentScale) {
       const taken = anchor;
+      const peerOnly = peerChanged && !ownChanged;
       anchor = null;
+      peerChanged = false;
+      ownChanged = false;
       if (taken) restoreReadingAnchor(container, layout, currentScale, taken);
+      return peerOnly;
     },
   };
 }

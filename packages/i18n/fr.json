@@ -63,7 +63,17 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "Imprimer les commentaires",
     "printCommentsNote": "Hors du mode {mode}, les commentaires s’impriment comme notes sur le texte commenté.",
-    "printMarkup": "Marques de révision"
+    "printMarkup": "Marques de révision",
+    "writeLock": {
+      "contentLocked": "Contenu verrouillé",
+      "dataBound": "Contenu lié aux données",
+      "preview": "Aperçu ouvert",
+      "protected": "Protégé",
+      "readOnly": "Lecture seule",
+      "refresh": "Mise à jour",
+      "tableOfContents": "Curseur dans la table des matières",
+      "viewing": "Aucune modification en lecture"
+    }
   },
   "formattingBar": {
     "groups": {
@@ -533,6 +543,10 @@
     "moveColumnLeft": "Déplacer la colonne vers la gauche",
     "moveColumnRight": "Déplacer la colonne vers la droite",
     "dragRow": "Faites glisser pour déplacer la ligne",
+    "dragColumn": "Faites glisser pour déplacer la colonne",
+    "dragTable": "Faites glisser pour déplacer le tableau",
+    "rowOptions": "Options de ligne",
+    "columnOptions": "Options de colonne",
     "deleteTable": "Supprimer le tableau",
     "mergeCells": "Fusionner les cellules",
     "splitCell": "Fractionner la cellule",
@@ -1106,6 +1120,7 @@
     "columnMoveSuggesting": "Désactivez le mode suggestion pour déplacer une colonne. Le déplacement d’une colonne ne peut pas être suggéré.",
     "rowMoveSuggesting": "Désactivez le mode suggestion pour déplacer ces lignes. Les lignes contenant des signets, des commentaires, des notes, des champs, des images, des contrôles de contenu, des tableaux imbriqués ou des modifications suivies ne peuvent pas être déplacées en tant que suggestion.",
     "rowDropInMerge": "Une ligne ne peut pas être déposée à l’intérieur de cellules fusionnées",
+    "columnDropInMerge": "Une colonne ne peut pas être déposée à l’intérieur de cellules fusionnées",
     "rowsSplitMerge": "Ces lignes partagent des cellules fusionnées avec des lignes hors de la sélection. Sélectionnez toutes les lignes fusionnées pour les déplacer",
     "selectTableRowUnsupported": "La sélection d'une ligne entière du tableau est indisponible",
     "selectTableColumnUnsupported": "La sélection d'une colonne entière du tableau est indisponible",

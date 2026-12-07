@@ -31,7 +31,9 @@ import {
   MIN_TABLE_BORDER_SIZE_EIGHTHS,
   MIN_TABLE_COLUMN_WIDTH_TWIPS,
 } from '../store/store/table-constraints.ts';
-import { tableAnchorAt } from '../layout/semantic-cell-selection.ts';
+import { rowCellAtGridColumn, tableAnchorAt } from '../layout/semantic-cell-selection.ts';
+import { findNode } from '../store/index.ts';
+import { paragraphIdsWithin } from '../store/store/tree-op-blocks.ts';
 import type { CellSelection } from '../layout/semantic-cell-selection.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import type { SemanticSelection } from '../layout/semantic-interaction.ts';
@@ -97,7 +99,11 @@ export interface TableCommandPlannerInput {
 
 export type TableCommandSelectionPolicy =
   | { readonly kind: 'preserveSelection' }
-  | { readonly kind: 'adoptCommittedCaret' }
+  | {
+      readonly kind: 'adoptCommittedCaret';
+      /** A paragraph that survives the edit, preferred to the caret the ops publish. */
+      readonly caretParagraphId?: string;
+    }
   | { readonly kind: 'selectCells'; readonly cells: CellSelection };
 
 export type TableCommandPlan =
@@ -161,6 +167,32 @@ function rowOccurrenceTargetOf(command: EditorCommand): TableRowOccurrenceTarget
 function columnOccurrenceTargetOf(command: EditorCommand): TableColumnOccurrenceTarget | null {
   if (!('target' in command) || command.target === undefined) return null;
   return validateColumnOccurrenceTarget(command.target) ? command.target : null;
+}
+
+/**
+ * Where the caret goes after Delete rows (`w:tr`, 17.4.78): the row that takes the deleted
+ * rows' place, in the grid column of the anchor cell, so the reader can keep deleting or
+ * typing there. Undefined when the deleted rows end the table; the row above then takes it.
+ */
+function caretAfterDeletedRows(
+  part: OoxmlPart,
+  layout: SemanticLayout,
+  anchor: ResolvedAnchor,
+  rowIds: readonly string[]
+): string | undefined {
+  const topo = readEditableTableTopology(part.root, anchor.tableId);
+  if (!topo.ok) return undefined;
+  const { rows } = topo.topology;
+  const deleted = new Set(rowIds);
+  let last = -1;
+  rows.forEach((entry, index) => {
+    if (deleted.has(entry.row.id)) last = index;
+  });
+  const next = rows[last + 1];
+  if (last === -1 || !next) return undefined;
+  const cell = rowCellAtGridColumn(layout, anchor.tableId, next.row.id, anchor.gridColumnIndex);
+  const node = cell ? findNode(part, cell.id) : undefined;
+  return node && node.kind !== 'textValue' ? paragraphIdsWithin(node)[0] : undefined;
 }
 
 /**
@@ -379,7 +411,8 @@ function planResizeDivider(
   input: TableCommandPlannerInput,
   target: TableColumnDividerResizeTarget,
   leftWidthTwips: number,
-  rightWidthTwips: number
+  rightWidthTwips: number,
+  layoutWidthsTwips: readonly number[] | undefined
 ): TableCommandPlan {
   const stale = revalidateExplicitStoreTarget(input, target.tableId, target.sourceRevision);
   if (stale) return stale;
@@ -416,6 +449,7 @@ function planResizeDivider(
     rightGridColumnId: leftIndex < rightIndex ? target.rightGridColumnId : target.leftGridColumnId,
     leftWidthTwips: leftIndex < rightIndex ? leftWidthTwips : rightWidthTwips,
     rightWidthTwips: leftIndex < rightIndex ? rightWidthTwips : leftWidthTwips,
+    ...(layoutWidthsTwips ? { layoutWidthsTwips } : {}),
   };
   return planValidated(input.part, [op], { kind: 'preserveSelection' });
 }
@@ -424,7 +458,8 @@ function planResizeRightEdge(
   input: TableCommandPlannerInput,
   target: TableRightEdgeResizeTarget,
   columnWidthTwips: number,
-  tableWidthTwips: number
+  tableWidthTwips: number,
+  layoutWidthsTwips: readonly number[] | undefined
 ): TableCommandPlan {
   const stale = revalidateExplicitStoreTarget(input, target.tableId, target.sourceRevision);
   if (stale) return stale;
@@ -452,6 +487,7 @@ function planResizeRightEdge(
     gridColumnId: target.gridColumnId,
     columnWidthTwips,
     tableWidthTwips,
+    ...(layoutWidthsTwips ? { layoutWidthsTwips } : {}),
   };
   return planValidated(input.part, [op], { kind: 'preserveSelection' });
 }
@@ -584,7 +620,13 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
             rowId,
             ...(rowId === anchor.rowId ? { referenceCellId: anchor.cellId } : {}),
           }));
-      return planValidated(part, ops, { kind: 'adoptCommittedCaret' });
+      const caretParagraphId = selectedRows.wholeTable
+        ? undefined
+        : caretAfterDeletedRows(part, input.layout, anchor, selectedRows.rowIds);
+      return planValidated(part, ops, {
+        kind: 'adoptCommittedCaret',
+        ...(caretParagraphId ? { caretParagraphId } : {}),
+      });
     }
     case 'insertColumn': {
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
@@ -739,14 +781,16 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
         input,
         command.target,
         command.leftWidthTwips,
-        command.rightWidthTwips
+        command.rightWidthTwips,
+        command.layoutWidthsTwips
       );
     case 'commitTableRightEdgeResize':
       return planResizeRightEdge(
         input,
         command.target,
         command.columnWidthTwips,
-        command.tableWidthTwips
+        command.tableWidthTwips,
+        command.layoutWidthsTwips
       );
     default:
       return refusal('unsupported', `command '${command.type}' is not a table command`);
