@@ -65,6 +65,11 @@ function docx(withToc: boolean | 'rows', withTable = false, headings = true): Ui
     FILLER +
     (withTable ? TABLE : '') +
     REF_LINE;
+  return pack(body);
+}
+
+/** A package with `body`, a style part, and a header and a footer with PAGE fields. */
+function pack(body: string): Uint8Array {
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
@@ -359,6 +364,7 @@ describe('updateFields with a refused part', () => {
     const before = caretAtField(editor);
     const reason = 'the field write is refused here';
     refuseApply(editor, (ops) => ops.some((op) => op.op === 'refreshFieldResults'), reason);
+    expect(editor.snapshot().fieldUpdate?.requested).toBe(true);
 
     expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({
       ok: true,
@@ -369,6 +375,8 @@ describe('updateFields with a refused part', () => {
     expect(xml).toContain('w:anchor="_Toc');
     expect(surface.state().lastRejection).toBe(reason);
     expect(surface.state().selection).toEqual(before);
+    // The update answered the request, so the notice goes.
+    expect(editor.snapshot().fieldUpdate?.requested).toBe(false);
 
     // One undo step takes the rebuild back.
     expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
@@ -394,4 +402,49 @@ describe('updateFields with a refused part', () => {
     expect(surface.state().selection).toEqual(before);
     editor.destroy();
   });
+});
+
+describe('a TOC that rebuilds to no rows, at the edges of the body', () => {
+  const control = (inner: string) =>
+    '<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/>' +
+    `<w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+  const layouts = [
+    // At the end of the body: the end of the paragraph before the table.
+    { name: 'at the end of the body', body: p(run('Intro text')) + TOC_ROWS, text: 'Intro text' },
+    // The whole body: the end of the table's own closing paragraph.
+    { name: 'as the whole body', body: TOC_ROWS, text: null },
+    // In a content control: the next paragraph after the control.
+    {
+      name: 'in a content control',
+      body: control(TOC_ROWS) + p(run('After text')),
+      text: 'After text',
+    },
+  ];
+  for (const layout of layouts) {
+    for (const command of ['updateFields', 'refreshToc'] as const) {
+      test(`${command}, ${layout.name}: the caret leaves the removed rows`, () => {
+        const editor = mount(pack(layout.body));
+        const surface = editor.surface!;
+        const row = paragraphWithText(editor, 'Second row\t9');
+        const at = { paragraphId: row, offset: 2 };
+        surface.setSelection({ anchor: at, head: at });
+
+        const exec =
+          command === 'updateFields'
+            ? editor.exec({ type: 'updateFields', scope: 'document' })
+            : editor.exec({ type: 'refreshToc' });
+        expect(exec).toMatchObject({ ok: true });
+        const { anchor, head } = surface.state().selection;
+        expect(head).toEqual(anchor);
+        expect(surface.session.paragraphIds()).toContain(head.paragraphId);
+        expect(surface.session.paragraphIds()).not.toContain(row);
+        if (layout.text !== null) {
+          expect(textOf(editor, head.paragraphId)).toBe(layout.text);
+          expect(head.offset).toBe(layout.name === 'at the end of the body' ? 10 : 0);
+        }
+        expect(editor.exec({ type: 'insertText', text: 'X' })).toMatchObject({ ok: true });
+        editor.destroy();
+      });
+    }
+  }
 });

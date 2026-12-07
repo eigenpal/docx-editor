@@ -4077,7 +4077,11 @@ export function mountPaginatedSurface(
     undoMark: (toc) => menuUndoMark(session.part(), selection, toc) ?? pointAtToc(toc),
     apply: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
     refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
-    select: (at) => setSelection(collapsedAt(at)),
+    // Inside a field update the commit installs the caret, with one paint that follows it.
+    select: (at) => {
+      if (fieldUpdateCaret !== undefined) fieldUpdateCaret = at;
+      else setSelection(collapsedAt(at));
+    },
     actorId: () => collaborationSession?.identity.actorId,
     history: commitHistoryGroup,
     owner: () => surface,
@@ -4214,25 +4218,32 @@ export function mountPaginatedSurface(
     let done = false;
     let ran = false;
     const revision = session.packageRevision();
-    const start = selection;
     const armed = armedAtCaret();
     const commitOptions: { -readonly [K in keyof SurfaceCommitOptions]: SurfaceCommitOptions[K] } =
       { keepCellSelection: true, runOwnsRejection: true };
     if (armed) commitOptions.rearmPending = armed;
-    const refused = commit(
-      () => {
-        ran = true;
-        lastRejection = null;
-        done = run();
-        // A rebuilt table of contents took the caret: the armed format belonged to the old one.
-        if (!selectionsEqual(selection, start)) delete commitOptions.rearmPending;
-        const changed = session.packageRevision() !== revision;
-        done ||= changed;
-        return changed;
-      },
-      undefined,
-      commitOptions
-    );
+    fieldUpdateCaret = null;
+    let refused: string | null;
+    try {
+      refused = commit(
+        () => {
+          ran = true;
+          lastRejection = null;
+          done = run();
+          // A rebuilt table of contents took the caret: the armed format belonged to the old one.
+          if (fieldUpdateCaret) delete commitOptions.rearmPending;
+          const changed = session.packageRevision() !== revision;
+          done ||= changed;
+          return changed;
+        },
+        // No caret of its own: only a caret that a rebuilt table of contents moved, followed
+        // into view by the commit's one paint.
+        () => (fieldUpdateCaret ? collapsedAt(fieldUpdateCaret) : null),
+        commitOptions
+      );
+    } finally {
+      fieldUpdateCaret = undefined;
+    }
     // A commit guard refused before the run: report that reason, not an older one.
     if (!ran && refused !== null) {
       lastRejection = refused;
@@ -4240,6 +4251,8 @@ export function mountPaginatedSurface(
     }
     return done;
   }
+  /** Where a TOC rebuild inside a field update put the caret; undefined outside an update. */
+  let fieldUpdateCaret: SemanticPosition | null | undefined;
 
   // Clipboard glue over the payload builder and the paste router. Also above the surface
   // object: `insertPlainText` is handed to `createBeforeInputHandler` by reference.

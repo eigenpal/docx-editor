@@ -146,7 +146,7 @@ export function createTocRefresh(deps: TocRefreshDeps) {
     if (pointed) {
       const at =
         firstTocRowCaret(session.part(), toc) ??
-        (inRows ? caretBesideToc(session.paragraphIds(), toc) : undefined);
+        (inRows ? caretBesideToc(session.part(), session.paragraphIds(), toc) : undefined);
       if (at) deps.select(at);
     }
 

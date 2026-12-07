@@ -395,7 +395,7 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
     const tocIds = scope === 'document' && deps.tocs ? documentTocs().refreshable : [];
     // Undo returns the selection the user had, for every write of the update.
     const before = deps.selectionMark();
-    return deps.commit(() => {
+    const done = deps.commit(() => {
       if (tocIds.length === 0) return writeFieldResults(scope, false, before);
       // One undo step: each table of contents refresh joins this group, and so do the fields.
       // A refresh that a write guard refuses is skipped, as a field the update cannot compute
@@ -405,10 +405,11 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
       // Every refresh refused and no field to write: the refusal of the refresh stands.
       if (refreshed === 0 && !documentFieldsOf().supported) return false;
       const fields = writeFieldResults(scope, refreshed > 0, before);
-      const done = refreshed > 0 || fields;
-      if (done) handled = true;
-      return done;
+      return refreshed > 0 || fields;
     });
+    // An update that changed the package answers the request, also when a part was refused.
+    if (done && scope === 'document') handled = true;
+    return done;
   }
 
   /**

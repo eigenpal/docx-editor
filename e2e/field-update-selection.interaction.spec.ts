@@ -105,7 +105,12 @@ test('Update all fields from the context menu keeps the caret at the field, and 
   await page.evaluate((data) => {
     window.__DOCX_EDITOR_E2E__!.getEditor()!.load(new Uint8Array(data));
   }, Array.from(bytes));
-  await page.waitForFunction(() => window.__DOCX_EDITOR_E2E__?.ready() === true);
+  // `load` returns before the new document is in the store: wait until the session holds the
+  // fixture, with its stale REF as the last body paragraph.
+  await page.waitForFunction(() => {
+    const surface = (window.__DOCX_EDITOR_E2E__?.getEditor() as DocxEditorInstance | null)?.surface;
+    return !!surface && surface.session.bodyText().includes('Filler text.');
+  });
 
   // Put the caret at the start of the stale result on the last page, with the focus in the
   // pages, so the native selection sits in the painted nodes of the field.
