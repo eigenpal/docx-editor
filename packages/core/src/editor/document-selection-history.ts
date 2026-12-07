@@ -21,6 +21,11 @@ interface SavedSelection {
    */
   readonly cells: CellSelection | null;
   readonly outsidePromptId: string | undefined;
+  /**
+   * The selection stands for the edited content, not for the author's caret: a table edit
+   * made with the caret elsewhere. A shared undo then restores it, not the room's caret.
+   */
+  readonly standsForEdit: boolean;
 }
 interface Entry {
   readonly before: SavedSelection;
@@ -40,7 +45,8 @@ export class DocumentSelectionHistory {
     private readonly revision: () => number,
     private readonly drawing: () => string | null = () => null,
     private readonly outsidePrompt: () => string | undefined = () => undefined,
-    private readonly cells: () => CellSelection | null = () => null
+    private readonly cells: () => CellSelection | null = () => null,
+    private readonly standsForEdit: () => boolean = () => false
   ) {
     this.position = owner ? undoHistoryPosition(owner) : undefined;
   }
@@ -63,6 +69,7 @@ export class DocumentSelectionHistory {
       drawing: this.drawing(),
       cells: this.cells(),
       outsidePromptId: this.outsidePrompt(),
+      standsForEdit: this.standsForEdit(),
     };
   }
 
@@ -117,6 +124,7 @@ export class DocumentSelectionHistory {
       drawing: saved?.drawing ?? null,
       cells: saved?.cells ?? null,
       outsidePromptId: saved?.outsidePromptId,
+      standsForEdit: saved?.standsForEdit ?? false,
     };
   }
 
