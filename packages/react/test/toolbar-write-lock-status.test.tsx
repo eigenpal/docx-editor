@@ -94,8 +94,7 @@ describe('DocxEditor.Toolbar write-lock status', () => {
     expect(status.querySelector('[aria-hidden="true"]:not(svg)')?.textContent).toBe(
       'Cursor in table of contents'
     );
-    const reason =
-      'The table of contents is generated. Refresh it, or move the cursor out of it to edit.';
+    const reason = "The table of contents can't be edited.";
     expect(status.getAttribute('title')).toBe(reason);
     expect(status.querySelector('.docx-editor-sr-only')?.textContent).toBe(reason);
     // It sits in the bar, which a host renders wherever it likes.

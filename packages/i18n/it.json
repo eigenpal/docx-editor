@@ -1689,7 +1689,7 @@
     "protected": "Questo documento è protetto. Sono consentite solo alcune modifiche.",
     "readOnly": "Questo documento è di sola lettura.",
     "refresh": "La modifica è sospesa durante l’aggiornamento del documento.",
-    "tableOfContents": "Il sommario viene generato. Aggiornalo, oppure sposta il cursore fuori dal sommario per modificare.",
+    "tableOfContents": "Il sommario non può essere modificato.",
     "viewing": "Stai visualizzando questo documento. Passa a Modifica o Suggerimenti per apportare modifiche."
   },
   "fieldUpdate": {

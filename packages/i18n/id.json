@@ -1689,7 +1689,7 @@
     "protected": "Dokumen ini dilindungi. Hanya beberapa perubahan yang diizinkan.",
     "readOnly": "Dokumen ini hanya-baca.",
     "refresh": "Pengeditan dijeda selama dokumen diperbarui.",
-    "tableOfContents": "Daftar isi dibuat otomatis. Perbarui, atau pindahkan kursor keluar darinya untuk mengedit.",
+    "tableOfContents": "Daftar isi tidak dapat diedit.",
     "viewing": "Anda sedang melihat dokumen ini. Beralih ke Pengeditan atau Saran untuk membuat perubahan."
   },
   "fieldUpdate": {
