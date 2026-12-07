@@ -863,6 +863,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         // one comparison, never a spurious re-render.
         bump();
         protection.sync();
+        // A fit read the published layout, which may have lagged a page-setup change.
+        zoomLane.refitIfPublishedPageResized();
         liveFonts.schedule();
         considerLocalFonts();
         // Only a publish that moved no revision: an edit's publish reaches the rail through

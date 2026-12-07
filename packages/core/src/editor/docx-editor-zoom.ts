@@ -53,6 +53,8 @@ export interface ZoomLane {
   refit(): void;
   /** Recompute only if the page's own width moved. Cheap enough for the commit path. */
   refitIfPageResized(): void;
+  /** Recompute only if a publish moved the first page's laid-out width. Called per publish. */
+  refitIfPublishedPageResized(): void;
 }
 
 export interface ZoomLaneConfig {
@@ -155,6 +157,7 @@ export function createZoomLane(config: ZoomLaneConfig, host: ZoomLaneHost): Zoom
     detach: () => controller.detach(),
     refit: () => controller.refit(),
     refitIfPageResized: () => controller.refitIfPageResized(),
+    refitIfPublishedPageResized: () => controller.refitIfPublishedPageResized(),
 
     setZoom(next: number): ExecResult {
       // Refused rather than clamped: a caller that asked for

@@ -150,7 +150,7 @@ const blockHasListNum = new WeakMap<OoxmlElement, boolean>();
  * Whether the block holds an instruction text or a simple field anywhere. A LISTNUM field
  * needs one or the other (`w:instrText` 17.16.23, `w:fldSimple` 17.16.19), so a block
  * without either needs no paragraph scan. Most blocks of a long document have no field, and
- * this walk reads node kinds only.
+ * this walk only tests each node's kind and name, with no field state.
  */
 function mayHoldField(block: OoxmlElement): boolean {
   const stack: OoxmlNode[] = [block];

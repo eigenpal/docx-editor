@@ -15,7 +15,7 @@ afterEach(() => {
   for (const scroller of scrollers.splice(0)) scroller.remove();
 });
 
-function controllerReading(reads: boolean[]) {
+function controllerReading(reads: boolean[], published?: { width: number | null }) {
   const scroller = document.createElement('div');
   scroller.className = 'docx-editor__scroll-container';
   const container = document.createElement('div');
@@ -30,7 +30,8 @@ function controllerReading(reads: boolean[]) {
     mode: () => AUTO_ZOOM_MODE,
     pageWidthPx: (current) => {
       reads.push(current);
-      return (twips / 20) * (96 / 72);
+      const points = !current && published?.width != null ? published.width : twips / 20;
+      return points * (96 / 72);
     },
     pageWidthTwips: () => twips,
     zoom: () => zoom,
@@ -40,6 +41,7 @@ function controllerReading(reads: boolean[]) {
   });
   return {
     controller,
+    zoom: () => zoom,
     resizePage(next: number) {
       twips = next;
     },
@@ -65,5 +67,29 @@ test('a page that changed size reads the current layout', () => {
   resizePage(15_840);
   controller.refitIfPageResized();
   expect(reads).toEqual([true]);
+  controller.detach();
+});
+
+test('a publish that catches up with a page change refits from the published layout', async () => {
+  // The published layout still shows a letter page while the model is already landscape.
+  const published: { width: number | null } = { width: 612 };
+  const reads: boolean[] = [];
+  const { controller, resizePage, zoom } = controllerReading(reads, published);
+  resizePage(15_840);
+  controller.attach();
+  const lagging = zoom();
+  reads.length = 0;
+  controller.refitIfPublishedPageResized();
+  expect(reads).toEqual([false]);
+  expect(zoom()).toBe(lagging);
+  // The pass publishes the landscape page: the fit follows, still without forcing a pass.
+  published.width = 792;
+  reads.length = 0;
+  controller.refitIfPublishedPageResized();
+  // The refit waits for a frame, out of the publish that asked for it.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(reads.length).toBeGreaterThan(1);
+  expect(reads.every((current) => !current)).toBe(true);
+  expect(zoom()).toBeLessThan(lagging);
   controller.detach();
 });
