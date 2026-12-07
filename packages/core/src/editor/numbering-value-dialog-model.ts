@@ -105,7 +105,9 @@ export interface NumberingValueOutcome {
 /**
  * What OK does for the typed draft of a "Set numbering value" dialog. `can` is the editor's
  * `can`. On an unchanged draft ({@link isUnchangedNumberingValueDraft}), OK only closes the
- * dialog: it writes no `w:num` and adds no undo step. A new list at the number where the list already starts
+ * dialog: it writes no `w:num` and adds no undo step. On a fixed field
+ * ({@link numberingValueFixed}), OK continues at the live next number and ignores the
+ * draft's value. A new list at the number where the list already starts
  * changes nothing either.
  * @public
  */
@@ -205,8 +207,7 @@ export function numberingValueFixed(
  * `startAt` up to {@link NUMBERING_VALUE_MAX}; past it, a continue runs without a value.
  * @public
  */
-export const numberingValueFixedReason: string =
-  'past 9999, the list continues only at the next number of the earlier list';
+export const numberingValueFixedReason: string = `past ${MAX_RESTART_AT}, the list continues only at the next number of the earlier list`;
 
 /**
  * A key that changes when the read changes, so a dialog can drop a refusal that no longer

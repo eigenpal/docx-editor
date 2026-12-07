@@ -4570,6 +4570,7 @@ export function useNumberingValueDialog(): UseNumberingValueDialogReturn;
 
 // @public
 export interface UseNumberingValueDialogReturn extends UseDialogReturn<NumberingValueDialogFields> {
+    readonly fixed: boolean;
     readonly numbering: ListNumberingValue | null;
     readonly preview: string | null;
     readonly unchanged: boolean;

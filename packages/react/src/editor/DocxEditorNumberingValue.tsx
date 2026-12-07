@@ -66,6 +66,12 @@ export interface UseNumberingValueDialogReturn extends UseDialogReturn<Numbering
    * `setValue` call ends the opening draft.
    */
   readonly unchanged: boolean;
+  /**
+   * Whether the value field is fixed: the earlier list counts past 9999, so a continue takes
+   * only its next number, which `values.value` shows. A custom part shows its field read-only
+   * then, with `numberingValueFixedReason` (see `numberingValueFixed`).
+   */
+  readonly fixed: boolean;
 }
 
 function NumberingValueDialogRoot(props: DocxEditorNumberingValueDialogProps): ReactElement | null {
@@ -192,6 +198,7 @@ function OpenNumberingValueDialog({
     numbering,
     preview,
     unchanged: keeps,
+    fixed,
   };
   const modeOption = (option: NumberingValueMode, labelKey: TranslationKey, disabled: boolean) => (
     <label className="docx-dialog__checkbox-row">

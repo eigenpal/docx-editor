@@ -67,6 +67,12 @@ export interface UseNumberingValueDialogReturn extends UseDialogReturn<Numbering
    * `setValue` call ends the opening draft.
    */
   readonly unchanged: ComputedRef<boolean>;
+  /**
+   * Whether the value field is fixed: the earlier list counts past 9999, so a continue takes
+   * only its next number, which `values.value` shows. A custom part shows its field read-only
+   * then, with `numberingValueFixedReason` (see `numberingValueFixed`).
+   */
+  readonly fixed: ComputedRef<boolean>;
 }
 
 /** Props for `DocxEditor.NumberingValueDialog`. @public */
@@ -232,6 +238,7 @@ const OpenNumberingValueDialog = defineComponent({
       numbering,
       preview,
       unchanged: keeps,
+      fixed,
     };
     const renderParts = composition.provideContext(context);
 
