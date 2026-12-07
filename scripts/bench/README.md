@@ -115,6 +115,14 @@ WHOLE_DOCUMENT_FORMAT_BENCH_MAX_TASK_MS=1500 bun run bench:format:browser
 
 Each step reports its longest main-thread task (how long the page did not respond) and the time until the pages after the screen finish laying out. The default fixture tracks changes, so Bold there is a tracked format change over every run. The structural gates hold on any machine: Bold reaches every text run outside a table of contents, on a document of 50 pages or more Bold leaves the pages after the screen to the background instead of laying out every page inside the keystroke, and Undo restores the document exactly. The timing gate is opt-in.
 
+Run it on `synthetic-long-proposal-controls.docx` for a document like a template-generated proposal: the same 243 pages with 781 content controls, one around each section, one around the table of contents, and plain text controls in the body and table notes. Documents with content controls have costs that the other fixtures cannot show. A toolbar check once read every control again for each selected paragraph, and one keypress on this fixture took more than five minutes.
+
+```bash
+WHOLE_DOCUMENT_FORMAT_BENCH_FIXTURE=synthetic-long-proposal-controls.docx bun run bench:format:browser
+```
+
+`whole-document-format-gates.test.ts` runs inside `bun run test`. It builds the same document with six sections and counts content control property reads for Select All, toolbar state, Bold, and Undo. Toolbar state may read each control a few times, and Bold a few times for each paragraph. The count does not depend on the machine. Both fixtures come from `scripts/create-synthetic-long-proposal-fixture.mjs`; `--check` verifies both.
+
 ### Browser editing benchmark
 
 `bench:edit` deliberately stops after the store and layout pipeline. The browser benchmark drives trusted Chromium input through the real React adapter, review module, toolbar, paginated DOM, selection synchronization, and review rail:
