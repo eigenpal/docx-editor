@@ -439,11 +439,11 @@ export const wordFeatures: WordFeature[] = [
     name: 'Automatic hyphenation',
     category: 'paragraphs',
     editing: 'none',
-    rendering: 'none',
+    rendering: 'partial',
     roundTrip: 'preserved',
     tier: 'community',
     notes:
-      'The editor preserves document hyphenation settings but does not hyphenate automatically. In compatibility mode 15, autofit table columns size for hyphenated words, but those words break without a hyphen. An optional hyphen permits a line break and appears at that line end.',
+      'German, Danish, Norwegian, Swedish, and Icelandic text hyphenates at line ends, following the document hyphenation settings. Text in other languages keeps its words whole. An optional hyphen permits a line break and appears at that line end.',
   },
 
   // --- Lists & numbering -------------------------------------------------

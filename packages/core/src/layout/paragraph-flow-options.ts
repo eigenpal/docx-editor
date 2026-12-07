@@ -12,6 +12,7 @@ import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-proje
 import type { ThemeFonts } from './run-style.ts';
 import type { LayoutBox } from './semantic-records.ts';
 import type { SpaceShrinkRule } from './space-shrink-rule.ts';
+import type { ParagraphHyphenation } from './hyphenation/automatic-hyphen-break.ts';
 
 /** Paragraph geometry affects line starts and heights, so callers must include it in cache keys. */
 export interface ParagraphFlowOptions {
@@ -21,6 +22,8 @@ export interface ParagraphFlowOptions {
    * (`resolveSpaceShrinkRule`). Absent, lines keep natural spaces.
    */
   readonly spaceShrink?: SpaceShrinkRule;
+  /** Automatic hyphenation of words at line ends (`paragraphHyphenation`). Absent, none. */
+  readonly hyphenation?: ParagraphHyphenation;
   /** A left tab stop past the margin is honoured, and its text may run past the margin. */
   readonly leftTabsPastMargin?: boolean;
   /**

@@ -6215,6 +6215,7 @@ export function mountPaginatedSurface(
   };
   const remeasure = (): void => {
     if (destroyed) return;
+    surface.flushPendingInput();
     // A measurement update can carry a new font alias, or follow faces that finished loading
     // and measure differently from the fallback the cached widths came from. The default
     // measurer starts over with the current alias and empty caches.
@@ -6256,9 +6257,9 @@ export function mountPaginatedSurface(
   hostListeners.onFonts('loadingdone', () => {
     if (destroyed || !refreshMeasuredFaces(measurer)) return;
     hostFaceEpoch += 1;
-    surface.flushPendingInput();
     remeasure();
   });
+  hostListeners.onHyphenationPatterns(remeasure); // Layout asked for them: lay out again.
   registerRefreshComposition(surface, () => selectionSync.isComposing());
   ({ finishPaused: finishOpeningPass, stop: stopOpening } = startOpeningSlices(
     surface,

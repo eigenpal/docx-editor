@@ -22,6 +22,8 @@ import { resolveCjkTypography } from './cjk-typography.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { holdsOnlyColumnBreak } from './body-flow-helpers.ts';
 import { resolveSpaceShrinkRule } from './space-shrink-rule.ts';
+import { paragraphHyphenation } from './hyphenation/automatic-hyphen-break.ts';
+import { hyphenationPatternsRevision } from './hyphenation/hyphenation-languages.ts';
 
 /**
  * External values can change while the source paragraph retains its identity.
@@ -92,6 +94,15 @@ export function prepareParagraphBreakInputs(
         : []),
       ...(dependencies.refToken
         ? [{ localName: 'refFields', attributes: { token: dependencies.refToken } }]
+        : []),
+      // A break made before hyphenation patterns loaded keeps words that may now hyphenate.
+      ...(hyphenationPatternsRevision() > 0
+        ? [
+            {
+              localName: 'hyphenation',
+              attributes: { token: String(hyphenationPatternsRevision()) },
+            },
+          ]
         : []),
     ],
   };
@@ -280,6 +291,7 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
         formatting.props,
         styleCascade?.typography
       ),
+      hyphenation: paragraphHyphenation(styleCascade, formatting.props),
       leftTabsPastMargin: hasCompatibilityRule(request.compatibilityMode, 'leftTabStopsPastMargin'),
       alignedTabsPastIndent: hasCompatibilityRule(
         request.compatibilityMode,

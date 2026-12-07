@@ -21,6 +21,7 @@ import {
   createDocumentFurnitureSource,
   type CreateDocumentFurnitureSourceOptions,
 } from '../layout/document-furniture-source.ts';
+import { hyphenationPatternsLoading } from '../layout/hyphenation/hyphenation-languages.ts';
 import { createDocumentLinkProjectors } from '../layout/document-link-projector.ts';
 import { createDocumentStyleDependencies } from '../layout/document-style-deps.ts';
 import { copyValidFieldDate } from '../layout/field-date.ts';
@@ -651,6 +652,14 @@ export function openDocumentForExport(
         // Saved DATE and TIME results unless the caller asked for a moment.
         fieldDate,
       } satisfies LayoutDocumentViewOptions & Record<keyof LayoutDocumentViewOptions, unknown>);
+      // The pass started to load hyphenation patterns for a language it needs. Their revision
+      // keys the cached breaks, so the next pass hyphenates those paragraphs.
+      const patterns = hyphenationPatternsLoading();
+      if (patterns) {
+        await patterns;
+        assertActive();
+        continue;
+      }
       if (!layoutHasPendingImages(layout)) {
         const restartedBeforePublish = restartOnRevisionDrift();
         if (restartedBeforePublish) return restartedBeforePublish;

@@ -7,6 +7,7 @@
 // scrolled pages stayed blank. Every long-lived listener of that kind registers here instead,
 // and `rebind` moves all of them together when the pages move.
 
+import { onHyphenationPatternsLoaded } from '../layout/hyphenation/hyphenation-languages.ts';
 import { hostDocumentOf, hostWindowOf } from './host-realm.ts';
 
 type ListenerTarget = 'document' | 'window' | 'fonts';
@@ -39,6 +40,12 @@ export interface SurfaceHostListeners {
    * reports the faces the page finished loading. A host without one never calls `listener`.
    */
   onFonts(type: 'loadingdone', listener: () => void): () => void;
+  /**
+   * Call `listener` when the hyphenation patterns of a language finish loading. Layout starts
+   * the load the first time a paragraph needs the language. The window does not matter, so
+   * `rebind` and `suspend` keep it; `clear` removes it.
+   */
+  onHyphenationPatterns(listener: () => void): () => void;
 }
 
 /** The owner's side: move every registration, or drop them while parked. */
@@ -56,6 +63,7 @@ export interface SurfaceHostListenerRegistry extends SurfaceHostListeners {
 /** A registry bound to whatever document `node()` belongs to when it (re)binds. */
 export function createSurfaceHostListeners(node: () => Node): SurfaceHostListenerRegistry {
   const registrations = new Set<Registration>();
+  const unsubscribes = new Set<() => void>();
   let suspended = false;
 
   function targetOf(target: ListenerTarget): EventTarget | null {
@@ -105,6 +113,14 @@ export function createSurfaceHostListeners(node: () => Node): SurfaceHostListene
     onFonts(type, listener) {
       return register('fonts', type, listener, undefined);
     },
+    onHyphenationPatterns(listener) {
+      const unsubscribe = onHyphenationPatternsLoaded(listener);
+      unsubscribes.add(unsubscribe);
+      return () => {
+        unsubscribe();
+        unsubscribes.delete(unsubscribe);
+      };
+    },
     rebind() {
       suspended = false;
       for (const registration of registrations) bind(registration);
@@ -116,6 +132,8 @@ export function createSurfaceHostListeners(node: () => Node): SurfaceHostListene
     clear() {
       for (const registration of registrations) unbind(registration);
       registrations.clear();
+      for (const unsubscribe of unsubscribes) unsubscribe();
+      unsubscribes.clear();
     },
     stale() {
       if (suspended) return false;

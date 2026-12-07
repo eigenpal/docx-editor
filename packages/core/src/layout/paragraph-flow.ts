@@ -134,6 +134,7 @@ import { fitTextGroups, fittedLineOpenDecision, keepsLineEndSpaces } from './fit
 import { hangsWhole, isolateFixedWidthSpaces, whiteSpaceTextOf } from './fixed-width-spaces.ts';
 import type { WordCarryContext } from './word-carry.ts';
 import { carryWordAtOptionalHyphens } from './optional-hyphen-break.ts';
+import { lineEndHyphenator } from './hyphenation/automatic-hyphen-break.ts';
 import { measuredWidth, styleCutAtHyphen } from './optional-hyphen-joining.ts';
 import { collectLineChangeSites } from './paragraph-change-sites.ts';
 import { rebreakForEarlierOwnBands } from './top-and-bottom-earlier-lines.ts';
@@ -317,6 +318,7 @@ export function breakParagraph(
     largestTieLeft: flow?.largestWrapTieLeft === true,
   });
   const lines: PendingLine[] = [];
+  const hyphenate = lineEndHyphenator(flow?.hyphenation, lines, pieces, paragraphId, measurer);
   let previousLineCut = false; // The last line closed inside a word the oversized cut split.
   // How far the text after the line's tabs may run (`TabFlowPolicy.segmentRight`); 0 without one.
   let segmentRight = 0;
@@ -1148,8 +1150,12 @@ export function breakParagraph(
     const canChopWord = canChopPiece(piece) && !hangsWhole(piece); // Such a run hangs.
     const textBreaks = layoutOwned ? null : cjkBreaks;
     let consumed = 0;
-    for (const boundary of cjkBreaks?.boundaries(piece) ??
-      wordBoundaries(piece.text, !layoutOwned)) {
+    // The rest of a hyphenated word is placed at the same boundary again.
+    const boundaries = [
+      ...(cjkBreaks?.boundaries(piece) ?? wordBoundaries(piece.text, !layoutOwned)),
+    ];
+    for (let boundaryIndex = 0; boundaryIndex < boundaries.length; boundaryIndex += 1) {
+      const boundary = boundaries[boundaryIndex]!;
       const candidate = piece.text.slice(consumed, boundary);
       if (candidate.length === 0) continue;
       const metrics = measurer.lineMetrics(
@@ -1445,6 +1451,17 @@ export function breakParagraph(
             segmentRight === 0 &&
             canChopAfterTabs() &&
             wordFollowsOnlyTabs(line, wordStartSpan)));
+      const hyphenated =
+        opensWord && overflows && !borrowsSpace && !chopsInPlace && !layoutOwned && !segmentRight
+          ? hyphenate(line, pieceIndex, consumed, boundary, lineOrigin(), lineAvailable())
+          : 0;
+      if (hyphenated > 0) {
+        closeLine();
+        lastEmitted = candidate.slice(0, hyphenated);
+        consumed += hyphenated;
+        boundaryIndex -= 1;
+        continue;
+      }
       if (
         (!opensWord && penLeftWord()) ||
         (overflows && !borrowsSpace && holdsContent() && !chopsInPlace)
@@ -1643,22 +1660,23 @@ export function breakParagraph(
   // A shared punctuation bearing holds only on one line: retry with natural advances.
   const retry = lineLocalBearingRetry(lines, advances);
   const shifted = advanceFlow.advanceRebreakFlow(flow, lines, rawPieces);
-  if (retry || shifted)
-    return breakParagraph(
+  const breakAgain = (nextFlow: typeof flow, nextAdvances: LineLocalAdvances, cached: boolean) =>
+    breakParagraph(
       paragraph,
       paragraphId,
       indentLeft,
       available,
       measurer,
-      cache,
-      cacheKey,
+      cached ? cache : undefined,
+      cached ? cacheKey : null,
       inheritedRunProperties,
       tabStops,
       pageContext,
       cascadeRuns,
-      shifted ?? flow,
-      retry ?? advances
+      nextFlow,
+      nextAdvances
     );
+  if (retry || shifted) return breakAgain(shifted ?? flow, retry ?? advances, true);
   // Only a band that wraps text moves lines: a story that ignores its anchors' wrap has none.
   const settled =
     flow?.ownBandsFromFirstLine === undefined &&
@@ -1670,21 +1688,7 @@ export function breakParagraph(
           starts: ownAnchors.paragraphFramedTopAndBottom,
           flow,
           rebreak: (rebreakFlow) =>
-            breakParagraph(
-              paragraph,
-              paragraphId,
-              indentLeft,
-              available,
-              measurer,
-              undefined,
-              null,
-              inheritedRunProperties,
-              tabStops,
-              pageContext,
-              cascadeRuns,
-              advanceFlow.withFreshAdvancePasses(rebreakFlow),
-              advances
-            ),
+            breakAgain(advanceFlow.withFreshAdvancePasses(rebreakFlow), advances, false),
         })
       : null;
   if (!settled) claimTrailingChangeSites(lines);

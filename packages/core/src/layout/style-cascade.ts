@@ -75,7 +75,7 @@ import {
   legacyTableDefaultProperties,
   tableStyleStatesTypography,
 } from './table-style-compatibility.ts';
-import { autoHyphenationFromSettings } from './auto-hyphenation.ts';
+import { autoHyphenationFromSettings, type AutoHyphenationSettings } from './auto-hyphenation.ts';
 import {
   findParagraphProperties,
   findRunProperties,
@@ -100,9 +100,10 @@ export const MAX_STYLE_DEFINITIONS = 4096;
  * The whole styles part, indexed and ready to resolve against.
  *
  * `cacheToken` is load-bearing: it folds into layout cache producers so breaks measured under one
- * styles part are never reused under another.
+ * styles part are never reused under another. The table also holds the document hyphenation
+ * settings (`autoHyphenationFromSettings`).
  */
-export interface StyleCascadeTable {
+export interface StyleCascadeTable extends AutoHyphenationSettings {
   /** Fill section columns without balancing: `w:noColumnBalance` is on in a legacy mode. */
   readonly noColumnBalance?: true;
   /** Keep floating tables that fit a full page together under the compatibility flag. */
@@ -143,10 +144,6 @@ export interface StyleCascadeTable {
   readonly pageBreakMarkOnNextPage?: true;
   /** Explicit compatibility opt-in to the unmodified ISO table style hierarchy. */
   readonly strictTableStyleHierarchy?: boolean;
-  /** `w:autoHyphenation`: mode 15 autofit minimums let words break between letters. @internal */
-  readonly autoHyphenation?: true;
-  /** `w:doNotHyphenateCaps`: words in capitals keep whole under `autoHyphenation`. @internal */
-  readonly doNotHyphenateCaps?: true;
   readonly typography?: CjkTypographySettings;
   /**
    * Bounded fingerprint folded into layout cache producers so a different styles part cannot

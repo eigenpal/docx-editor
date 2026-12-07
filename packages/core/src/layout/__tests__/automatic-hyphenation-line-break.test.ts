@@ -1,0 +1,227 @@
+// Automatic hyphenation at line ends: `w:autoHyphenation` (ECMA-376 Part 1, §17.15.1.10),
+// `w:hyphenationZone` (§17.15.1.53), `w:consecutiveHyphenLimit` (§17.15.1.22),
+// `w:doNotHyphenateCaps` (§17.15.1.37), `w:suppressAutoHyphens` (§17.3.1.34), and the run
+// language `w:lang` (§17.3.2.20). At 11pt the fixed measurer gives 6pt to each character.
+import { beforeAll, expect, test } from 'bun:test';
+import { readOoxmlPart } from '@docx-editor.dev/core/store';
+import { autoHyphenationFromSettings } from '../auto-hyphenation.ts';
+import { loadHyphenationLanguages } from '../hyphenation/hyphenation-languages.ts';
+import { caretAt } from '../semantic-interaction.ts';
+import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
+import type { LineRecord } from '../semantic-records.ts';
+import { buildStyleCascadeTable } from '../style-cascade.ts';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const measurer = createFixedMeasurer(6, 14);
+
+beforeAll(() => loadHyphenationLanguages(['de-DE', 'da-DK', 'nb-NO']));
+
+function part(xml: string, name: string) {
+  const read = readOoxmlPart(xml, { name, contentType: 'application/xml' });
+  if (!read.ok) throw new Error(read.reason);
+  return read.part;
+}
+
+interface Options {
+  readonly settings?: string;
+  readonly lang?: string;
+  readonly pPr?: string;
+  readonly rPr?: string;
+  /** The measure of the text column, in characters. */
+  readonly chars?: number;
+}
+
+function layoutOf(text: string, options: Options = {}) {
+  const chars = options.chars ?? 16;
+  const width = chars * 120;
+  const lang = options.lang ?? 'de-DE';
+  const rPr = `<w:rPr><w:sz w:val="22"/><w:lang w:val="${lang}"/>${options.rPr ?? ''}</w:rPr>`;
+  const document = part(
+    `<w:document xmlns:w="${W}"><w:body>` +
+      `<w:p>${options.pPr ? `<w:pPr>${options.pPr}</w:pPr>` : ''}` +
+      `<w:r>${rPr}<w:t xml:space="preserve">${text}</w:t></w:r></w:p>` +
+      `<w:sectPr><w:pgSz w:w="${width + 800}" w:h="9000"/>` +
+      '<w:pgMar w:left="400" w:right="400" w:top="200" w:bottom="200"/></w:sectPr>' +
+      '</w:body></w:document>',
+    '/word/document.xml'
+  );
+  const settings = part(
+    `<w:settings xmlns:w="${W}">${options.settings ?? '<w:autoHyphenation/>'}</w:settings>`,
+    '/word/settings.xml'
+  );
+  return layoutSemanticDocument(document, 1, {
+    measurer,
+    styleCascade: buildStyleCascadeTable(null, undefined, settings.root),
+  });
+}
+
+function linesOf(text: string, options?: Options): readonly LineRecord[] {
+  const paragraph = layoutOf(text, options).pages[0]!.fragments.find(
+    (fragment) => fragment.kind === 'paragraph'
+  )!;
+  if (paragraph.kind !== 'paragraph') throw new Error('Missing paragraph');
+  return paragraph.lines;
+}
+
+function shown(lines: readonly LineRecord[]): string[] {
+  return lines.map((line) =>
+    line.spans
+      .map((span) => span.text)
+      .join('')
+      .trimEnd()
+  );
+}
+
+test('a German word that does not fit breaks at a hyphenation point and shows a hyphen', () => {
+  // 16 characters: "Die " takes 4, so "Silbentren-" (11) fits and "Silbentrennung" (14) does not.
+  const lines = linesOf('Die Silbentrennung hilft');
+  expect(shown(lines)).toEqual(['Die Silbentren-', 'nung hilft']);
+  const hyphen = lines[0]!.spans.at(-1)!;
+  expect(hyphen.optionalHyphenBreak).toBe(true);
+  expect(hyphen.projected).toBe(true);
+  // The hyphen holds no model text: the next line starts where the first part ends.
+  expect(hyphen.range.start).toBe(hyphen.range.end);
+  expect(hyphen.range.end).toBe(14);
+  expect(lines[0]!.range.end).toBe(14);
+  expect(lines[1]!.range.start).toBe(14);
+  expect(hyphen.box.width).toBeCloseTo(6, 3);
+});
+
+test('every model character stays on exactly one line', () => {
+  const text = 'Donaudampfschifffahrtsgesellschaftskapitän';
+  const lines = linesOf(text, { chars: 12 });
+  const model = lines
+    .flatMap((line) => line.spans.filter((span) => !span.projected).map((span) => span.text))
+    .join('');
+  expect(model).toBe(text);
+  for (const line of lines.slice(0, -1)) expect(line.spans.at(-1)!.optionalHyphenBreak).toBe(true);
+  for (const line of shown(lines)) expect(line.length).toBeLessThanOrEqual(12);
+});
+
+test('Danish and Norwegian words hyphenate with their own patterns', () => {
+  expect(shown(linesOf('Et forsikringsselskab', { lang: 'da-DK', chars: 16 }))).toEqual([
+    'Et forsikrings-',
+    'selskab',
+  ]);
+  expect(shown(linesOf('Et forsikringsselskap', { lang: 'nb-NO', chars: 16 }))).toEqual([
+    'Et forsikrings-',
+    'selskap',
+  ]);
+  expect(shown(linesOf('Et forsikringsselskap', { lang: 'nn-NO', chars: 16 }))).toEqual([
+    'Et forsikrings-',
+    'selskap',
+  ]);
+});
+
+test('words stay whole without automatic hyphenation or patterns for the language', () => {
+  const whole = ['Die', 'Silbentrennung', 'hilft'];
+  expect(shown(linesOf('Die Silbentrennung hilft', { settings: '' }))).toEqual(whole);
+  expect(
+    shown(linesOf('Die Silbentrennung hilft', { settings: '<w:autoHyphenation w:val="0"/>' }))
+  ).toEqual(whole);
+  expect(shown(linesOf('Die Silbentrennung hilft', { lang: 'fr-FR' }))).toEqual(whole);
+});
+
+test('a paragraph with suppressAutoHyphens keeps its words whole', () => {
+  expect(shown(linesOf('Die Silbentrennung hilft', { pPr: '<w:suppressAutoHyphens/>' }))).toEqual([
+    'Die',
+    'Silbentrennung',
+    'hilft',
+  ]);
+  expect(
+    shown(linesOf('Die Silbentrennung hilft', { pPr: '<w:suppressAutoHyphens w:val="0"/>' }))[0]
+  ).toBe('Die Silbentren-');
+});
+
+test('a word is not hyphenated when the room left is less than the hyphenation zone', () => {
+  // The room after "Die " is 12 characters, 72pt or 1440 twips.
+  const settings = (zone: number) => `<w:autoHyphenation/><w:hyphenationZone w:val="${zone}"/>`;
+  expect(shown(linesOf('Die Silbentrennung hilft', { settings: settings(1440) }))[0]).toBe(
+    'Die Silbentren-'
+  );
+  expect(shown(linesOf('Die Silbentrennung hilft', { settings: settings(1460) }))[0]).toBe('Die');
+});
+
+test('consecutiveHyphenLimit stops a hyphen on the line after the limit', () => {
+  const text = 'Rechtschreibung Rechtschreibung Rechtschreibung Rechtschreibung';
+  // In 18 characters, each line ends with "Recht-" after the rest of the word before it.
+  const free = shown(linesOf(`xxxxxxx ${text}`, { chars: 18 }));
+  expect(free.filter((line) => line.endsWith('-')).length).toBeGreaterThan(1);
+  const limited = shown(
+    linesOf(`xxxxxxx ${text}`, {
+      chars: 18,
+      settings: '<w:autoHyphenation/><w:consecutiveHyphenLimit w:val="1"/>',
+    })
+  );
+  for (let index = 1; index < limited.length; index += 1)
+    expect(limited[index - 1]!.endsWith('-') && limited[index]!.endsWith('-')).toBe(false);
+});
+
+test('doNotHyphenateCaps keeps words in capitals whole', () => {
+  const settings = '<w:autoHyphenation/><w:doNotHyphenateCaps/>';
+  expect(shown(linesOf('Die SILBENTRENNUNG hilft', { settings }))).toEqual([
+    'Die',
+    'SILBENTRENNUNG',
+    'hilft',
+  ]);
+  expect(shown(linesOf('Die Silbentrennung hilft', { settings, rPr: '<w:caps/>' }))).toEqual([
+    'Die',
+    'Silbentrennung',
+    'hilft',
+  ]);
+  expect(shown(linesOf('Die SILBENTRENNUNG hilft'))[0]).toBe('Die SILBENTREN-');
+});
+
+test('a justified line ends with its hyphen at the right edge', () => {
+  const lines = linesOf('Die Silbentrennung hilft', { pPr: '<w:jc w:val="both"/>' });
+  const hyphen = lines[0]!.spans.at(-1)!;
+  // Span boxes count from the text column, which is 16 characters wide.
+  expect(hyphen.box.x + hyphen.box.width).toBeCloseTo(16 * 6, 1);
+  // Without justification the line ends after the hyphen, short of the edge.
+  const ragged = linesOf('Die Silbentrennung hilft')[0]!.spans.at(-1)!;
+  expect(ragged.box.x + ragged.box.width).toBeCloseTo(15 * 6, 1);
+});
+
+test('a word that continues into another run, or holds an optional hyphen, is not hyphenated here', () => {
+  // "Silben" and "trennung" in two runs: the word stays whole.
+  const split = linesOf(
+    'Die Silben</w:t></w:r><w:r><w:rPr><w:sz w:val="22"/><w:b/></w:rPr><w:t>trennung hilft'
+  );
+  expect(shown(split)).toEqual(['Die', 'Silbentrennung', 'hilft']);
+  // An optional hyphen is the only break in its word.
+  const soft = linesOf(
+    'Die Sil</w:t></w:r><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:softHyphen/></w:r>' +
+      '<w:r><w:rPr><w:sz w:val="22"/><w:lang w:val="de-DE"/></w:rPr><w:t>bentrennung hilft'
+  );
+  expect(shown(soft)[0]!.replaceAll('\u00ad', '')).toBe('Die Sil');
+});
+
+test('the caret at the break offset sits on the next line', () => {
+  const layout = layoutOf('Die Silbentrennung hilft');
+  const paragraph = layout.pages[0]!.fragments.find((fragment) => fragment.kind === 'paragraph')!;
+  if (paragraph.kind !== 'paragraph') throw new Error('Missing paragraph');
+  const paragraphId = paragraph.paragraphId;
+  const before = caretAt(layout, { paragraphId, offset: 13 }, measurer)!;
+  const atBreak = caretAt(layout, { paragraphId, offset: 14 }, measurer)!;
+  expect(atBreak.y).toBeGreaterThan(before.y);
+});
+
+test('settings read the zone in points and the limit above 0', () => {
+  const read = (children: string) =>
+    autoHyphenationFromSettings(
+      part(`<w:settings xmlns:w="${W}">${children}</w:settings>`, '/word/settings.xml').root
+    );
+  expect(read('<w:hyphenationZone w:val="720"/>')).toEqual({});
+  expect(
+    read(
+      '<w:autoHyphenation/><w:hyphenationZone w:val="720"/><w:consecutiveHyphenLimit w:val="2"/>'
+    )
+  ).toEqual({ autoHyphenation: true, hyphenationZonePt: 36, consecutiveHyphenLimit: 2 });
+  expect(
+    read('<w:autoHyphenation/><w:hyphenationZone w:val="x"/><w:consecutiveHyphenLimit w:val="0"/>')
+  ).toEqual({ autoHyphenation: true });
+  expect(read('<w:autoHyphenation/><w:hyphenationZone w:val="999999999"/>')).toEqual({
+    autoHyphenation: true,
+    hyphenationZonePt: 1584,
+  });
+});

@@ -1,0 +1,216 @@
+// Automatic hyphenation at the end of a line.
+//
+// With `w:autoHyphenation` on (ECMA-376 Part 1, §17.15.1.10, `CT_OnOff`), a word that does not
+// fit at the end of a line may break at a hyphenation point of its language (`w:lang`,
+// §17.3.2.20, `CT_Language`). The line then ends with a hyphen. A word is not hyphenated when:
+//
+// - its paragraph has `w:suppressAutoHyphens` (§17.3.1.34);
+// - no patterns are bundled or loaded for its language (`hyphenation-languages.ts`);
+// - the room left on the line is less than `w:hyphenationZone` (§17.15.1.53, 18 pt by default);
+// - the lines before already end with `w:consecutiveHyphenLimit` hyphens (§17.15.1.22);
+// - it has no lowercase letter, or its run shows capitals, and `w:doNotHyphenateCaps` is on
+//   (§17.15.1.37).
+//
+// The hyphen is a layout-owned span with an empty model range at the break. It carries
+// `optionalHyphenBreak`, so paint and export draw it as the hyphen of an optional hyphen
+// break, and the text, the offsets, copy, and search do not change.
+
+import type { OoxmlProperty } from '@docx-editor.dev/core/store';
+import {
+  paragraphSuppressesAutoHyphens,
+  type AutoHyphenationSettings,
+} from '../auto-hyphenation.ts';
+import { automaticTextSpan } from '../cjk-automatic-spacing.ts';
+import type { FieldAwarePiece } from '../field-pieces.ts';
+import { whiteSpaceTextOf } from '../fixed-width-spaces.ts';
+import { OVERFLOW_TOLERANCE_PT } from '../paragraph-alignment-tolerance.ts';
+import { VISIBLE_OPTIONAL_HYPHEN } from '../optional-hyphen-break.ts';
+import { growLineMetricsForText, lineBandText, type PendingLine } from '../pending-line.ts';
+import { runTextLanguage } from '../run-proofing.ts';
+import { displayText } from '../run-style.ts';
+import { styleForFontSlot } from '../script-itemization.ts';
+import type { StyleSpanRecord, TextMeasurer } from '../semantic-records.ts';
+import { hyphenatorForLanguage } from './hyphenation-languages.ts';
+
+/** Whether `span` is the hyphen that an automatic hyphenation break draws at a line end. */
+export function isAutomaticHyphenSpan(span: StyleSpanRecord): boolean {
+  return span.optionalHyphenBreak === true && span.range.start === span.range.end;
+}
+
+/** The hyphenation rules of one paragraph, or undefined when it keeps its words whole. */
+export interface ParagraphHyphenation {
+  /** The least room, in points, that a line must have left before a word hyphenates. */
+  readonly zonePt: number;
+  /** The most lines in a row that may end with a hyphen; 0 for no limit. */
+  readonly consecutiveLimit: number;
+  /** Words in capitals stay whole (`w:doNotHyphenateCaps`). */
+  readonly keepCapitals: boolean;
+}
+
+/** `w:hyphenationZone` when the document sets none: 360 twips (§17.15.1.53). */
+const DEFAULT_ZONE_PT = 18;
+const LETTER = /\p{L}/u;
+const LOWERCASE = /\p{Ll}/u;
+/** A letter, a mark, a digit, or an optional hyphen continues a word into the next run. */
+const CONTINUES_WORD = /^[\p{L}\p{M}\p{N}­]/u;
+/** Text after the letters of a word that keeps the word whole: more letters or digits. */
+const WORD_TEXT = /[\p{L}\p{M}\p{N}]/u;
+
+/** The hyphenation rules for a paragraph with the cascaded paragraph properties `props`. */
+export function paragraphHyphenation(
+  settings: AutoHyphenationSettings | undefined,
+  props: readonly OoxmlProperty[]
+): ParagraphHyphenation | undefined {
+  if (settings?.autoHyphenation !== true || paragraphSuppressesAutoHyphens(props)) return undefined;
+  return {
+    zonePt: settings.hyphenationZonePt ?? DEFAULT_ZONE_PT,
+    consecutiveLimit: settings.consecutiveHyphenLimit ?? 0,
+    keepCapitals: settings.doNotHyphenateCaps === true,
+  };
+}
+
+/** What the line loop knows about the word that does not fit at the end of `line`. */
+interface LineEndHyphenation {
+  readonly hyphenation: ParagraphHyphenation | undefined;
+  readonly line: PendingLine;
+  /** The lines of the paragraph that are already closed. */
+  readonly lines: readonly PendingLine[];
+  readonly pieces: readonly FieldAwarePiece[];
+  readonly pieceIndex: number;
+  /** The word is `pieces[pieceIndex].text` from `consumed` to `boundary`, with its spaces. */
+  readonly consumed: number;
+  readonly boundary: number;
+  readonly paragraphId: string;
+  readonly measurer: TextMeasurer;
+  /** Where the line starts, and the room left on it before the word. */
+  readonly lineOrigin: number;
+  readonly room: number;
+}
+
+/**
+ * Hyphenate the word that does not fit at the end of `line`: place its first part and a hyphen
+ * on the line, and return the length of that part. The caller closes the line and places the
+ * rest. 0 when the word stays whole. `available` is the room of the whole line.
+ */
+export type LineEndHyphenator = (
+  line: PendingLine,
+  pieceIndex: number,
+  consumed: number,
+  boundary: number,
+  lineOrigin: number,
+  available: number
+) => number;
+
+/** The `LineEndHyphenator` of one paragraph. */
+export function lineEndHyphenator(
+  hyphenation: ParagraphHyphenation | undefined,
+  lines: readonly PendingLine[],
+  pieces: readonly FieldAwarePiece[],
+  paragraphId: string,
+  measurer: TextMeasurer
+): LineEndHyphenator {
+  if (!hyphenation) return () => 0;
+  return (line, pieceIndex, consumed, boundary, lineOrigin, available) =>
+    hyphenateAtLineEnd({
+      ...{ hyphenation, line, lines, pieces, pieceIndex, consumed, boundary },
+      ...{ paragraphId, measurer, lineOrigin, room: available - line.width },
+    });
+}
+
+/** How many lines just before this one end with a hyphen. */
+function hyphenatedLinesBefore(lines: readonly PendingLine[]): number {
+  let count = 0;
+  while (count < lines.length && lines[lines.length - 1 - count]!.spans.at(-1)?.optionalHyphenBreak)
+    count += 1;
+  return count;
+}
+
+/**
+ * The letters of the word that opens `candidate`, as `[start, end)`. Punctuation before the
+ * letters, such as an opening quote, stays with the first part. Null when no letters open the
+ * word, or when letters or digits follow the first run of letters.
+ */
+function wordLetters(candidate: string): readonly [number, number] | null {
+  let start = 0;
+  while (start < candidate.length && !LETTER.test(candidate[start]!)) start += 1;
+  let end = start;
+  while (end < candidate.length && WORD_TEXT.test(candidate[end]!)) end += 1;
+  if (start === end || WORD_TEXT.test(candidate.slice(end))) return null;
+  // Letters in another normal form than the patterns could break at the wrong place.
+  const word = candidate.slice(start, end);
+  return word.normalize('NFC') === word && !/\p{N}/u.test(word) ? [start, end] : null;
+}
+
+function hyphenateAtLineEnd(request: LineEndHyphenation): number {
+  const { hyphenation, line, pieces, pieceIndex, consumed, boundary, measurer } = request;
+  if (!hyphenation || request.room < hyphenation.zonePt) return 0;
+  if (
+    hyphenation.consecutiveLimit > 0 &&
+    hyphenatedLinesBefore(request.lines) >= hyphenation.consecutiveLimit
+  )
+    return 0;
+  const piece = pieces[pieceIndex]!;
+  if (piece.style.shaping?.direction === 'rtl') return 0;
+  // A word that continues in the next run keeps whole.
+  if (boundary === piece.text.length && CONTINUES_WORD.test(pieces[pieceIndex + 1]?.text ?? ''))
+    return 0;
+  const candidate = piece.text.slice(consumed, boundary);
+  const letters = wordLetters(candidate);
+  if (!letters) return 0;
+  const word = candidate.slice(letters[0], letters[1]);
+  if (
+    hyphenation.keepCapitals &&
+    (!LOWERCASE.test(word) || piece.style.caps || piece.style.smallCaps)
+  )
+    return 0;
+  const hyphenator = hyphenatorForLanguage(runTextLanguage(piece.props));
+  const points = hyphenator?.points(word) ?? [];
+  if (points.length === 0) return 0;
+  const face = styleForFontSlot(piece.style, piece.fontSlot);
+  const measure = (text: string) => measurer.measure(displayText(text, face), face);
+  const hyphenWidth = measure(VISIBLE_OPTIONAL_HYPHEN);
+  for (let index = points.length - 1; index >= 0; index -= 1) {
+    const length = letters[0] + points[index]!;
+    const width = measure(candidate.slice(0, length));
+    if (width + hyphenWidth > request.room + OVERFLOW_TOLERANCE_PT) continue;
+    appendHyphenatedPart(request, length, width, hyphenWidth);
+    return length;
+  }
+  return 0;
+}
+
+/** Put the first `length` units of the word on the line, then the hyphen after them. */
+function appendHyphenatedPart(
+  request: LineEndHyphenation,
+  length: number,
+  width: number,
+  hyphenWidth: number
+): void {
+  const { line, measurer, paragraphId } = request;
+  const piece = request.pieces[request.pieceIndex]!;
+  const face = styleForFontSlot(piece.style, piece.fontSlot);
+  const text = piece.text.slice(request.consumed, request.consumed + length);
+  const start = piece.start + request.consumed;
+  const metrics = measurer.lineMetrics(face, lineBandText(piece, displayText(text, face)));
+  const range = { paragraphId, start, end: start + length };
+  const x = request.lineOrigin + line.width;
+  line.spans.push(
+    automaticTextSpan(piece, range, text, piece.style, x, width, metrics.height, 0, false)
+  );
+  const hyphenRange = { paragraphId, start: range.end, end: range.end };
+  const hyphen = automaticTextSpan(
+    piece,
+    hyphenRange,
+    VISIBLE_OPTIONAL_HYPHEN,
+    piece.style,
+    x + width,
+    hyphenWidth,
+    metrics.height,
+    0,
+    true
+  );
+  line.spans.push({ ...hyphen, optionalHyphenBreak: true });
+  line.width += width + hyphenWidth;
+  growLineMetricsForText(line, metrics, whiteSpaceTextOf(piece, text), face);
+  line.end = range.end;
+}
