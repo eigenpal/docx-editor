@@ -22,7 +22,7 @@ import type {
 /** The start value of a restarted list when the caller gives none. */
 const DEFAULT_RESTART_AT = 1;
 
-/** The largest start value a restart accepts: the bound of `w:start` in the layout index. */
+/** The largest start value a restart accepts: the editor's limit for `w:start` (§17.9.25). */
 export const MAX_RESTART_AT = MAX_LIST_START;
 
 export const LIST_RESTART_REFUSAL = 'the paragraph is not a numbered list item';

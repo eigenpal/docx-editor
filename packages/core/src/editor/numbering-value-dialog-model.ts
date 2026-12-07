@@ -32,7 +32,7 @@ export interface NumberingValueDraft {
   readonly unchanged?: boolean;
 }
 
-/** The largest value the dialog takes: the bound of `w:start` (§17.9.25). @public */
+/** The largest value the dialog takes: the editor's limit for `w:start` (§17.9.25). @public */
 export const NUMBERING_VALUE_MAX = MAX_RESTART_AT;
 
 /**

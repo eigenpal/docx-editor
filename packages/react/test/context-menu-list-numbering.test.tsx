@@ -7,6 +7,7 @@ import './dom-setup.ts';
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import { afterEach, expect, test } from 'bun:test';
+import { useState, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
@@ -14,6 +15,10 @@ import { DocxEditorRoot } from '../src/editor/DocxEditorRoot.tsx';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport.tsx';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent.tsx';
 import { ContextMenu } from '../src/editor/contextmenu/index.ts';
+import {
+  DocxEditorNumberingValueDialog,
+  useNumberingValueDialog,
+} from '../src/editor/DocxEditorNumberingValue.tsx';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -41,7 +46,7 @@ const t = (key: string): string => key;
 
 afterEach(() => cleanup());
 
-function mount() {
+function mount(extra?: ReactNode) {
   let instance: DocxEditorInstance | null = null;
   const view = render(
     <DocxEditorRoot
@@ -51,6 +56,7 @@ function mount() {
       <DocxEditorViewport>
         <DocxEditorContent />
         <ContextMenu t={t} />
+        {extra}
       </DocxEditorViewport>
     </DocxEditorRoot>
   );
@@ -372,11 +378,65 @@ test('a continue past 9999 shows a read-only field with its reason', () => {
     '[data-docx-field="value"] + [data-docx-part="hint"]'
   )!;
   expect(valueInput().getAttribute('aria-describedby')).toContain(hint.id);
-  expect(hint.textContent).not.toBe('');
+  expect(hint.textContent).toBe(
+    'Past 9999, the list continues only at the next number of the earlier list'
+  );
   act(() => {
     fireEvent.click(apply());
   });
   expect(markers(editor())).toEqual(['9999.', '10000.', '10001.', null]);
+});
+
+function DraftProbe() {
+  const dialog = useNumberingValueDialog();
+  return (
+    <>
+      <output data-probe="fixed">{String(dialog.fixed)}</output>
+      <output data-probe="unchanged">{String(dialog.unchanged)}</output>
+      <button data-probe="continue" onClick={() => dialog.setValue('mode', 'continue')}>
+        continue
+      </button>
+    </>
+  );
+}
+
+let showProbeDialog: (open: boolean) => void = () => {};
+
+function LateDialog() {
+  const [open, setOpen] = useState(false);
+  showProbeDialog = setOpen;
+  return open ? (
+    <DocxEditorNumberingValueDialog open onClose={() => setOpen(false)}>
+      <DocxEditorNumberingValueDialog.Field name="mode">
+        <DraftProbe />
+      </DocxEditorNumberingValueDialog.Field>
+    </DocxEditorNumberingValueDialog>
+  ) : null;
+}
+
+test('a custom part reads fixed: false on restart, true on a continue past 9999', () => {
+  const { editor } = mount(<LateDialog />);
+  select(editor(), 0, 2);
+  act(() => {
+    expect(editor().exec({ type: 'toggleList', kind: 'ordered' }).ok).toBe(true);
+  });
+  select(editor(), 0);
+  act(() => {
+    expect(editor().exec({ type: 'restartListNumbering', startAt: 9999 }).ok).toBe(true);
+  });
+  select(editor(), 2);
+  act(() => {
+    expect(editor().exec({ type: 'restartListNumbering', startAt: 1 }).ok).toBe(true);
+  });
+  act(() => showProbeDialog(true));
+  const read = (name: string) => document.querySelector(`[data-probe="${name}"]`)!.textContent;
+  expect(read('fixed')).toBe('false');
+  expect(read('unchanged')).toBe('true');
+  act(() => {
+    fireEvent.click(document.querySelector('[data-probe="continue"]')!);
+  });
+  expect(read('fixed')).toBe('true');
+  expect(read('unchanged')).toBe('false');
 });
 
 test('a failed OK without a reason still says that it failed', () => {
