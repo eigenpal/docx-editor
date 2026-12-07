@@ -34,9 +34,11 @@ import {
 import { resolveRunStyle } from '../../../../core/src/layout/run-style.ts';
 import { isRunKerningEnabled } from '../../../../core/src/layout/run-kerning.ts';
 import {
+  cascadedParagraphBorders,
   paragraphLineSpacing,
   paragraphSpacing,
 } from '../../../../core/src/layout/paragraph-style.ts';
+import { cascadedTabStops } from '../../../../core/src/layout/paragraph-tabs.ts';
 import { compareDocuments } from '../index.ts';
 import { selfCheck } from '../self-check.ts';
 import { reviewModule } from '../../index.ts';
@@ -414,11 +416,13 @@ test('a default style that differs only in what is not formatting writes no reco
   expect(look(stylesRoot(result.bytes))).toEqual(look(stylesRoot(docx(base))));
 });
 
-test('a toggle that a character style also states stays in the original defaults', () => {
+test('a toggle that a character style in use also states stays in the original defaults', () => {
   const strong = style('character', 'Strong', '<w:rPr><w:b/></w:rPr>');
   const base = defaults('<w:sz w:val="22"/>', null) + normal() + strong;
   const revised = defaults('<w:sz w:val="24"/><w:b/>', null) + edited() + strong;
-  const result = compare(base, revised);
+  const body =
+    SAME + '<w:p><w:r><w:rPr><w:rStyle w:val="Strong"/></w:rPr><w:t>Strong.</w:t></w:r></w:p>';
+  const result = compare(base, revised, { body: [body, body] });
   // In a paragraph style the toggle would combine with the character style (§17.7.3), and
   // a run in that style would lose its bold face.
   expect(normalOf(result.bytes)).not.toContain('<w:b/>');
@@ -436,6 +440,55 @@ test('a toggle that a character style also states stays in the original defaults
   expect(strongBold(accepted)).toBe(strongBold(stylesRoot(docx(revised))));
   expect(strongBold(rejected)).toBe(strongBold(stylesRoot(docx(base))));
   expect(look(accepted).size).toBe(12);
+});
+
+test('a toggle that only an unused character style states moves into the default style', () => {
+  const em = style('character', 'Em', '<w:rPr><w:b/></w:rPr>');
+  const base = defaults('<w:sz w:val="22"/>', null) + normal() + em;
+  const revised = defaults('<w:sz w:val="24"/><w:b/>', null) + edited() + em;
+  const result = compare(base, revised);
+  const { accepted, rejected } = acceptedAndRejected(result.bytes);
+  expect(look(accepted)).toMatchObject({ bold: true, size: 12 });
+  expect(look(rejected)).toMatchObject({ bold: false, size: 11 });
+  expectBothLooks(result.bytes, base, revised);
+});
+
+test('tab stops and paragraph borders take the revised values after accept', () => {
+  const base =
+    defaults(
+      '<w:sz w:val="22"/>',
+      '<w:tabs><w:tab w:val="left" w:pos="720"/></w:tabs><w:pBdr><w:top w:val="single" w:sz="4"/></w:pBdr>'
+    ) + normal();
+  const revised =
+    defaults(
+      '<w:sz w:val="24"/>',
+      '<w:tabs><w:tab w:val="left" w:pos="1440"/></w:tabs><w:pBdr><w:top w:val="double" w:sz="8"/></w:pBdr>'
+    ) + edited();
+  const result = compare(base, revised);
+  // A tab stop with `w:val="clear"` removes an inherited stop (§17.3.1.37).
+  expect(normalOf(result.bytes)).toContain('<w:tab w:pos="720" w:val="clear"/>');
+  const tabsAndBorders = (root: OoxmlElement | null) => {
+    const nodes = cascadeParagraphFormatting(
+      buildStyleCascadeTable(root, THEME),
+      undefined
+    ).paragraphPropertyNodes;
+    return {
+      tabs: cascadedTabStops(nodes).stops.map((stop) => stop.positionPt),
+      top: cascadedParagraphBorders(nodes).top?.val,
+    };
+  };
+  const { accepted, rejected } = acceptedAndRejected(result.bytes);
+  expect(tabsAndBorders(accepted)).toEqual({ tabs: [72], top: 'double' });
+  expect(tabsAndBorders(rejected)).toEqual({ tabs: [36], top: 'single' });
+  expect(tabsAndBorders(accepted)).toEqual(tabsAndBorders(stylesRoot(docx(revised))));
+  expect(tabsAndBorders(rejected)).toEqual(tabsAndBorders(stylesRoot(docx(base))));
+  // The revised default style's own stops and borders win, key by key.
+  const own =
+    '<w:pPr><w:tabs><w:tab w:val="left" w:pos="2160"/></w:tabs><w:pBdr><w:bottom w:val="single" w:sz="4"/></w:pBdr></w:pPr>';
+  const withOwn = compare(base, revised.replace(edited(), normal(own)));
+  const decidedOwn = acceptedAndRejected(withOwn.bytes);
+  expect(tabsAndBorders(decidedOwn.accepted)).toEqual({ tabs: [72, 108], top: 'double' });
+  expect(tabsAndBorders(decidedOwn.rejected)).toEqual({ tabs: [36], top: 'single' });
 });
 
 test('right-to-left properties that only the original defaults state are off after accept', () => {
@@ -468,8 +521,8 @@ test('shading that only the original defaults state is cleared after accept', ()
   // Widow control is on when nothing states it (§17.3.1.44).
   expect(isOn(accepted, 'pPr', 'widowControl')).toBe(true);
   expect(isOn(rejected, 'pPr', 'widowControl')).toBe(false);
-  // Borders have no value that names "none" here, so the default style does not take them.
-  expect(normalOf(result.bytes)).not.toContain('pBdr');
+  // A border with `w:val="nil"` removes the inherited border (§17.18.2).
+  expect(normalOf(result.bytes)).toContain('<w:top w:val="nil"/>');
   expectBothLooks(result.bytes, base, revised);
 });
 

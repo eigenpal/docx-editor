@@ -29,9 +29,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * Limits. A toggle property (§17.7.3) in a paragraph style combines with the same toggle in a
  * table style or a character style, but in the defaults it does not. So a toggle that is on in
  * the revised defaults and that such a style also states is not moved, and paragraphs without
- * that style keep the original value after accept. A property with no neutral value (custom
- * tab stops, paragraph borders, and language slots; see `default-look-resets.ts`) that the
- * original's defaults state keeps the original value after accept.
+ * that style keep the original value after accept. A language slot of `w:lang` has no value
+ * that names "none", so a slot that only the original's defaults state stays after accept.
  */
 import { readOoxmlPart, type OoxmlPackage } from '@docx-editor.dev/core/store';
 import {
@@ -51,8 +50,8 @@ import {
 } from './document-defaults.ts';
 import { pushAll } from './arrays.ts';
 import {
+  KEYED_CHILDREN,
   LATIN_FONT_ATTRIBUTES,
-  NO_NEUTRAL,
   ORDER,
   RESETS,
   SLOT_RESETS,
@@ -72,7 +71,8 @@ const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 /** One property to write: whole XML, or attributes the style's element may merge with. */
 type Fold =
   | { readonly kind: 'whole'; readonly xml: string }
-  | { readonly kind: 'attributes'; readonly attributes: ReadonlyMap<string, string> };
+  | { readonly kind: 'attributes'; readonly attributes: ReadonlyMap<string, string> }
+  | { readonly kind: 'children'; readonly children: ReadonlyMap<string, string> };
 
 /** WordprocessingML attributes of `node` by local name, or null when it has any other one. */
 function wAttributes(node: ElementNode): Map<string, string> | null {
@@ -119,6 +119,54 @@ function slotFold(
   return attributes.size === 0 ? undefined : { kind: 'attributes', attributes };
 }
 
+/** The children of a keyed property by key, or null when one has no key or other attributes. */
+function keyedChildren(
+  node: ElementNode,
+  rule: (typeof KEYED_CHILDREN)[string]
+): Map<string, { readonly node: ElementNode; readonly states: boolean }> | null {
+  if (node.attributes.length > 0) return null;
+  const out = new Map<string, { node: ElementNode; states: boolean }>();
+  for (const child of elementChildren(node)) {
+    const attributes = child.namespaceUri === W_NS ? wAttributes(child) : null;
+    const key = attributes ? rule.key(child.localName, attributes) : undefined;
+    if (!attributes || key === undefined) return null;
+    out.set(key, { node: child, states: rule.states(attributes) });
+  }
+  return out;
+}
+
+/** Keyed children as one property element, in the order the rule gives. */
+function keyedXml(
+  name: string,
+  children: ReadonlyMap<string, string>,
+  rule: (typeof KEYED_CHILDREN)[string]
+): string {
+  const sorted = [...children].sort(([a], [b]) => rule.rank(a) - rule.rank(b));
+  return `<w:${name}>${sorted.map(([, xml]) => xml).join('')}</w:${name}>`;
+}
+
+/**
+ * The revised children of a property whose children inherit one by one, plus the child that
+ * removes each one only the original states. Undefined when a child has no key.
+ */
+function childFold(
+  rule: (typeof KEYED_CHILDREN)[string],
+  before: ElementNode | undefined,
+  after: ElementNode | undefined
+): Fold | undefined {
+  const theirs = after ? keyedChildren(after, rule) : new Map();
+  const ours = before ? keyedChildren(before, rule) : new Map();
+  if (!theirs || !ours) return undefined;
+  const children = new Map<string, string>();
+  for (const [key, child] of theirs) children.set(key, wholeXml(child.node));
+  for (const [key, child] of ours) {
+    if (children.has(key) || !child.states) continue;
+    const neutral = rule.neutral(key);
+    children.set(key, wElement(neutral.name, new Map(Object.entries(neutral.attributes))));
+  }
+  return children.size === 0 ? undefined : { kind: 'children', children };
+}
+
 /**
  * What the default paragraph style needs so that the original's defaults under it give the
  * revised defaults: each revised property that differs, and a reset for each one only the
@@ -137,10 +185,15 @@ function foldsOf(
     const before = ours.get(name);
     const after = theirs.get(name);
     if (before && after && keyOf(before) === keyOf(after)) continue;
-    if (before && NO_NEUTRAL[half].has(name)) continue;
     const slots = SLOTS[half][name];
-    const fold = slots ? slotFold(name, slots, before, after) : undefined;
+    const rule = half === 'pPr' ? KEYED_CHILDREN[name] : undefined;
+    const fold = slots
+      ? slotFold(name, slots, before, after)
+      : rule
+        ? childFold(rule, before, after)
+        : undefined;
     if (fold) out.set(name, fold);
+    else if (rule && before) continue;
     else if (after) out.set(name, { kind: 'whole', xml: wholeXml(after) });
     else if (RESETS[half][name] !== undefined)
       out.set(name, {
@@ -187,6 +240,21 @@ function mergedContent(
     // The record is written again; a repeated property is left out.
     if (own.get(child.localName) !== child) continue;
     const fold = folds.get(child.localName);
+    if (fold?.kind === 'children') {
+      const rule = KEYED_CHILDREN[child.localName]!;
+      const own = keyedChildren(child, rule);
+      const added = own ? [...fold.children].filter(([key]) => !own.has(key)) : [];
+      if (!own || added.length === 0) {
+        entries.push({ name: child.localName, xml: ownXml(child) });
+        continue;
+      }
+      // The style's own children win, key by key.
+      const merged = new Map(added);
+      for (const [key, value] of own) merged.set(key, ownXml(value.node));
+      entries.push({ name: child.localName, xml: keyedXml(child.localName, merged, rule) });
+      changed = true;
+      continue;
+    }
     const attributes = fold?.kind === 'attributes' ? wAttributes(child) : null;
     if (!fold || fold.kind === 'whole' || !attributes) {
       entries.push({ name: child.localName, xml: ownXml(child) });
@@ -214,7 +282,13 @@ function mergedContent(
   }
   for (const [name, fold] of folds) {
     if (own.has(name)) continue;
-    entries.push({ name, xml: fold.kind === 'whole' ? fold.xml : wElement(name, fold.attributes) });
+    const xml =
+      fold.kind === 'whole'
+        ? fold.xml
+        : fold.kind === 'children'
+          ? keyedXml(name, fold.children, KEYED_CHILDREN[name]!)
+          : wElement(name, fold.attributes);
+    entries.push({ name, xml });
     changed = true;
   }
   entries.sort((a, b) => rank(half, a.name) - rank(half, b.name));
@@ -239,17 +313,18 @@ function styleById(root: ElementNode, id: string): ElementNode | undefined {
   return found;
 }
 
-/**
- * The properties that a table style in use states, by half: in its own `w:pPr` and `w:rPr`
- * and in its conditional formatting (`w:tblStylePr`, §17.7.6.6), up its `w:basedOn` chain. A
- * table without `w:tblStyle` (§17.4.62) takes the default table style.
- */
-export function tableStyleProperties(
-  packages: readonly OoxmlPackage[],
-  roots: readonly (ElementNode | null)[]
-): Record<Half, Set<string>> {
-  const ids = new Set<string>();
-  let unstyled = false;
+/** The style ids that the stories of some packages name. */
+interface StylesInUse {
+  /** Table styles that `w:tblStyle` (§17.4.62) names. */
+  readonly table: Set<string>;
+  /** Whether a table names no style, and so takes the default table style. */
+  unstyled: boolean;
+  /** Character styles that `w:rStyle` (§17.3.2.29) names. */
+  readonly character: Set<string>;
+}
+
+function stylesInUse(packages: readonly OoxmlPackage[]): StylesInUse {
+  const out: StylesInUse = { table: new Set(), unstyled: false, character: new Set() };
   for (const pkg of packages)
     for (const part of pkg.parts.values()) {
       const root = part.root as ElementNode;
@@ -261,39 +336,65 @@ export function tableStyleProperties(
           const tblPr = childNamed(node, 'tblPr');
           const named = tblPr && childNamed(tblPr, 'tblStyle');
           const id = named && attributeValue(named, 'val');
-          if (id === undefined) unstyled = true;
-          else ids.add(id);
+          if (id === undefined) out.unstyled = true;
+          else out.table.add(id);
+        } else if (node.namespaceUri === W_NS && node.localName === 'rStyle') {
+          const id = attributeValue(node, 'val');
+          if (id !== undefined) out.character.add(id);
         }
         pushAll(stack, elementChildren(node));
       }
     }
+  return out;
+}
+
+/**
+ * The elements that hold the formatting of the styles in use of one type, up each
+ * `w:basedOn` chain (§17.7.4.3): each style, and for a table style its conditional formatting
+ * (`w:tblStylePr`, §17.7.6.6).
+ */
+function sourcesInUse(
+  root: ElementNode,
+  used: StylesInUse,
+  type: 'table' | 'character'
+): ElementNode[] {
+  const start = [...used[type]];
+  const fallback = type === 'table' && used.unstyled ? lastDefaultStyle(root, 'table') : undefined;
+  const fallbackId = fallback && attributeValue(fallback, 'styleId');
+  if (fallbackId !== undefined) start.push(fallbackId);
+  const out: ElementNode[] = [];
+  for (const id of start) {
+    let style = styleById(root, id);
+    const seen = new Set<string>();
+    while (style && seen.size < MAX_CHAIN && attributeValue(style, 'type') === type) {
+      const own = attributeValue(style, 'styleId') ?? '';
+      if (seen.has(own)) break;
+      seen.add(own);
+      out.push(style, ...elementChildren(style).filter((c) => c.localName === 'tblStylePr'));
+      const parent = childNamed(style, 'basedOn');
+      const parentId = parent && attributeValue(parent, 'val');
+      style = parentId === undefined ? undefined : styleById(root, parentId);
+    }
+  }
+  return out;
+}
+
+/**
+ * The properties that a table style in use states, by half: in its own `w:pPr` and `w:rPr`
+ * and in its conditional formatting (`w:tblStylePr`, §17.7.6.6), up its `w:basedOn` chain. A
+ * table without `w:tblStyle` (§17.4.62) takes the default table style.
+ */
+export function tableStyleProperties(
+  packages: readonly OoxmlPackage[],
+  roots: readonly (ElementNode | null)[]
+): Record<Half, Set<string>> {
+  const used = stylesInUse(packages);
   const out: Record<Half, Set<string>> = { pPr: new Set(), rPr: new Set() };
   for (const root of roots) {
     if (!root) continue;
-    const start = [...ids];
-    const fallback = unstyled ? lastDefaultStyle(root, 'table') : undefined;
-    const fallbackId = fallback && attributeValue(fallback, 'styleId');
-    if (fallbackId !== undefined) start.push(fallbackId);
-    for (const id of start) {
-      let style = styleById(root, id);
-      const seen = new Set<string>();
-      while (style && seen.size < MAX_CHAIN && attributeValue(style, 'type') === 'table') {
-        const own = attributeValue(style, 'styleId') ?? '';
-        if (seen.has(own)) break;
-        seen.add(own);
-        const sources = [
-          style,
-          ...elementChildren(style).filter((c) => c.localName === 'tblStylePr'),
-        ];
-        for (const source of sources)
-          for (const half of HALVES)
-            for (const name of propertiesOf(childNamed(source, half), half).keys())
-              out[half].add(name);
-        const parent = childNamed(style, 'basedOn');
-        const parentId = parent && attributeValue(parent, 'val');
-        style = parentId === undefined ? undefined : styleById(root, parentId);
-      }
-    }
+    for (const source of sourcesInUse(root, used, 'table'))
+      for (const half of HALVES)
+        for (const name of propertiesOf(childNamed(source, half), half).keys()) out[half].add(name);
   }
   return out;
 }
@@ -303,10 +404,12 @@ export function tableStyleProperties(
  * - each property that a parent style of the revised default paragraph style states, up its
  *   `w:basedOn` chain (§17.7.4.3), because the default style's own value would win over it;
  * - each toggle property (§17.7.3) that is on in the revised defaults and that a character
- *   style or a table style states. A toggle in the defaults is on whatever the styles above
- *   say, but in a paragraph style it combines with the same toggle in those styles.
+ *   style or a table style in use in the revised document states. A toggle in the defaults is
+ *   on whatever the styles above say, but in a paragraph style it combines with the same
+ *   toggle in those styles.
  */
 function revisedOnlyKept(
+  revisedPackage: OoxmlPackage,
   revisedStyles: ElementNode | null,
   theirs: Readonly<Record<Half, ReadonlyMap<string, ElementNode>>>
 ): Record<Half, Set<string>> {
@@ -332,14 +435,14 @@ function revisedOnlyKept(
     return theirs.rPr.has(name) && !['0', 'false', 'off'].includes(value ?? '');
   });
   if (on.length === 0) return out;
-  for (const style of elementChildren(revisedStyles)) {
-    const type = style.localName === 'style' ? attributeValue(style, 'type') : undefined;
-    if (type !== 'character' && type !== 'table') continue;
-    const sources = [style, ...elementChildren(style).filter((c) => c.localName === 'tblStylePr')];
-    for (const source of sources) {
-      const stated = propertiesOf(childNamed(source, 'rPr'), 'rPr');
-      for (const name of on) if (stated.has(name)) out.rPr.add(name);
-    }
+  const used = stylesInUse([revisedPackage]);
+  const sources = [
+    ...sourcesInUse(revisedStyles, used, 'character'),
+    ...sourcesInUse(revisedStyles, used, 'table'),
+  ];
+  for (const source of sources) {
+    const stated = propertiesOf(childNamed(source, 'rPr'), 'rPr');
+    for (const name of on) if (stated.has(name)) out.rPr.add(name);
   }
   return out;
 }
@@ -373,6 +476,8 @@ export interface DefaultLookInput {
   readonly baseStyles: ElementNode | null;
   /** The revised document's `w:styles` root, or null when it has no styles part. */
   readonly revisedStyles: ElementNode | null;
+  /** The revised document, whose stories name the styles in use. */
+  readonly revisedPackage: OoxmlPackage;
   /** The original's default paragraph style, which the output keeps by id. */
   readonly originalStyle: ElementNode;
   /** The output's default paragraph style, serialized. */
@@ -400,7 +505,7 @@ export function revisedDefaultLook(input: DefaultLookInput): string | null {
   const keptOf = (half: Half) => {
     if (!kept) {
       const tables = input.kept();
-      const revisedOnly = revisedOnlyKept(revisedStyles, theirs);
+      const revisedOnly = revisedOnlyKept(input.revisedPackage, revisedStyles, theirs);
       kept = {
         pPr: new Set([...tables.pPr, ...revisedOnly.pPr]),
         rPr: new Set([...tables.rPr, ...revisedOnly.rPr]),

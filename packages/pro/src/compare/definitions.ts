@@ -175,6 +175,7 @@ function mergeStyles(
     const look = revisedDefaultLook({
       baseStyles,
       revisedStyles,
+      revisedPackage: revised,
       originalStyle: defaultStyle,
       outputStyle: replaced.get(defaultStyle) ?? fragment(defaultStyle),
       scope: rootScope,

@@ -8,10 +8,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * The default paragraph style writes one of these values for each property that only the
  * original's document defaults state, so accept removes that property from the look.
  *
- * Properties with no neutral value are not in these tables: custom tab stops (`w:tabs`,
- * `CT_Tabs`, §17.3.1.38) add to the stops below them, and paragraph borders (`w:pBdr`,
- * `CT_PBdr`, §17.3.1.24) and the language slots of `w:lang` (`CT_Language`, §17.3.2.20) have
- * no value that names "none". A difference in them is not moved into the default style.
+ * Custom tab stops (`w:tabs`, `CT_Tabs`, §17.3.1.38) and paragraph borders (`w:pBdr`,
+ * `CT_PBdr`, §17.3.1.24) inherit child by child; see `KEYED_CHILDREN`. The language slots of
+ * `w:lang` (`CT_Language`, §17.3.2.20) have no value that names "none". A slot that only the
+ * original's defaults state is not moved into the default style.
  */
 import type { Half } from './document-defaults.ts';
 
@@ -256,13 +256,49 @@ export const RESETS: Readonly<Record<Half, Readonly<Record<string, Attributes>>>
   },
 };
 
+/** One property whose children inherit one by one, each by its key. */
+export interface KeyedChildren {
+  /** The key of a child with these attributes, or undefined when it has none. */
+  readonly key: (localName: string, attributes: ReadonlyMap<string, string>) => string | undefined;
+  /** Whether a child with these attributes adds to the look, rather than removes from it. */
+  readonly states: (attributes: ReadonlyMap<string, string>) => boolean;
+  /** The child that removes an inherited child with this key. */
+  readonly neutral: (key: string) => { readonly name: string; readonly attributes: Attributes };
+  /** The output position of a child with this key. */
+  readonly rank: (key: string) => number;
+}
+
+/** `CT_PBdr` children in schema order, with the logical names as their physical sides. */
+const BORDER_SIDES = ['top', 'left', 'bottom', 'right', 'between', 'bar'];
+const BORDER_ALIASES: Readonly<Record<string, string>> = { start: 'left', end: 'right' };
+
 /**
- * Properties with no neutral value. When the original's defaults state one and the revised
- * defaults state another value, the default style does not take the difference.
+ * Properties whose children inherit one by one. A custom tab stop (`w:tab`, `CT_TabStop`,
+ * §17.3.1.37) is keyed by its position, and `w:val="clear"` (`ST_TabJc`, §17.18.84) removes an
+ * inherited stop. A paragraph border is keyed by its side, and `w:val="nil"` (`ST_Border`,
+ * §17.18.2) removes an inherited border.
  */
-export const NO_NEUTRAL: Readonly<Record<Half, ReadonlySet<string>>> = {
-  pPr: new Set(['tabs', 'pBdr']),
-  rPr: new Set(),
+export const KEYED_CHILDREN: Readonly<Record<string, KeyedChildren>> = {
+  tabs: {
+    key: (localName, attributes) => {
+      const pos = attributes.get('pos');
+      return localName === 'tab' && pos !== undefined && /^-?\d{1,9}$/.test(pos)
+        ? String(Number(pos))
+        : undefined;
+    },
+    states: (attributes) => attributes.get('val') !== 'clear',
+    neutral: (key) => ({ name: 'tab', attributes: { val: 'clear', pos: key } }),
+    rank: Number,
+  },
+  pBdr: {
+    key: (localName) => {
+      const side = BORDER_ALIASES[localName] ?? localName;
+      return BORDER_SIDES.includes(side) ? side : undefined;
+    },
+    states: (attributes) => !['nil', 'none'].includes(attributes.get('val') ?? ''),
+    neutral: (key) => ({ name: key, attributes: { val: 'nil' } }),
+    rank: (key) => BORDER_SIDES.indexOf(key),
+  },
 };
 
 /**
