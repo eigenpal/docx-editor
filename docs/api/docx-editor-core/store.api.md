@@ -2010,6 +2010,13 @@ export type FragmentExtractResult = {
     readonly reason: FragmentExtractRejection;
 };
 
+// @internal
+export interface FragmentLanding {
+    readonly offset: number;
+    readonly ops: readonly TreeDocOp[];
+    readonly paragraphId: string;
+}
+
 // @public (undocumented)
 export type FragmentMergeRejection = 'no-fragment-document' | 'no-target-part' | 'merge-refused' | 'unsupported-content';
 
@@ -2022,13 +2029,6 @@ export type FragmentMergeResult = {
     readonly ok: false;
     readonly reason: FragmentMergeRejection;
 };
-
-// @internal
-export interface FragmentLanding {
-    readonly offset: number;
-    readonly ops: readonly TreeDocOp[];
-    readonly paragraphId: string;
-}
 
 // @public
 export interface FragmentPasteEnd {
