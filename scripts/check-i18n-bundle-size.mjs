@@ -11,7 +11,7 @@
 // Run after `bun run --filter '@docx-editor.dev/i18n' build`.
 // Wired into CI in `.github/workflows/ci.yml`.
 
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readLocaleCodes } from '../packages/i18n/locale-files.mjs';
@@ -20,11 +20,18 @@ const __dirname = fileURLToPath(new URL('.', import.meta.url));
 const i18nDir = join(__dirname, '..', 'packages', 'i18n');
 const i18nDist = join(i18nDir, 'dist');
 
-// The largest per-locale bundle is hi.js at ~114 KB: Devanagari takes three
-// bytes per character in UTF-8. 128 KB leaves room for locale growth while
-// still catching tree-shake regressions, which pull the whole locale map and
-// helpers (~220 KB) into every per-locale bundle, far past this limit.
-const MAX_BYTES = 128 * 1024;
+// Each per-locale bundle is its own strings plus a small, fixed wrapper (about
+// 9 KB). The limit follows the locale's compact JSON size, so a locale can grow
+// (Devanagari takes three bytes per character in UTF-8) without a fixed cap
+// failing. A tree-shake regression pulls the whole locale map and helpers
+// (over 1 MB) into every per-locale bundle, far past this allowance.
+const WRAPPER_ALLOWANCE = 32 * 1024;
+
+/** The locale's strings as the bundler writes them: compact JSON. */
+const compactJsonBytes = (code) =>
+  Buffer.byteLength(
+    JSON.stringify(JSON.parse(readFileSync(join(i18nDir, `${code}.json`), 'utf8')))
+  );
 
 const codes = readLocaleCodes(i18nDir);
 if (codes.length === 0) {
@@ -36,6 +43,7 @@ const errors = [];
 const rows = [];
 
 for (const code of codes) {
+  const limit = compactJsonBytes(code) + WRAPPER_ALLOWANCE;
   for (const ext of ['mjs', 'js']) {
     const file = `${code}.${ext}`;
     const path = join(i18nDist, file);
@@ -46,10 +54,10 @@ for (const code of codes) {
       continue;
     }
     const size = statSync(path).size;
-    rows.push({ file, size, ok: size <= MAX_BYTES });
-    if (size > MAX_BYTES) {
+    rows.push({ file, size, limit, ok: size <= limit });
+    if (size > limit) {
       errors.push(
-        `✗ ${file} = ${(size / 1024).toFixed(1)} KB (limit ${MAX_BYTES / 1024} KB)`
+        `✗ ${file} = ${(size / 1024).toFixed(1)} KB (limit ${(limit / 1024).toFixed(1)} KB: its strings plus ${WRAPPER_ALLOWANCE / 1024} KB)`
       );
     }
   }
@@ -57,7 +65,9 @@ for (const code of codes) {
 
 for (const r of rows) {
   const mark = r.ok ? '✓' : '✗';
-  console.log(`${mark} ${r.file.padEnd(14)} ${(r.size / 1024).toFixed(1)} KB`);
+  console.log(
+    `${mark} ${r.file.padEnd(14)} ${(r.size / 1024).toFixed(1)} KB (limit ${(r.limit / 1024).toFixed(1)} KB)`
+  );
 }
 
 if (errors.length > 0) {
@@ -72,5 +82,5 @@ if (errors.length > 0) {
 }
 
 console.log(
-  `\nAll ${rows.length} per-locale bundles under ${MAX_BYTES / 1024} KB.`
+  `\nAll ${rows.length} per-locale bundles hold only their own strings (allowance ${WRAPPER_ALLOWANCE / 1024} KB).`
 );
