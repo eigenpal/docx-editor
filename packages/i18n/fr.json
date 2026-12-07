@@ -1688,7 +1688,7 @@
     "protected": "Ce document est protégé. Seules certaines modifications sont autorisées.",
     "readOnly": "Ce document est en lecture seule.",
     "refresh": "La modification est suspendue pendant l’actualisation du document.",
-    "tableOfContents": "La table des matières est générée. Actualisez-la, ou déplacez le curseur hors de celle-ci pour modifier.",
+    "tableOfContents": "La table des matières ne peut pas être modifiée.",
     "viewing": "Vous consultez ce document. Passez en mode Édition ou Suggestion pour apporter des modifications."
   },
   "fieldUpdate": {

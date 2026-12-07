@@ -1688,7 +1688,7 @@
     "protected": "Dieses Dokument ist geschützt. Nur bestimmte Änderungen sind erlaubt.",
     "readOnly": "Dieses Dokument ist schreibgeschützt.",
     "refresh": "Die Bearbeitung ist angehalten, während das Dokument aktualisiert wird.",
-    "tableOfContents": "Das Inhaltsverzeichnis wird generiert. Aktualisieren Sie es, oder bewegen Sie den Cursor aus ihm heraus, um zu bearbeiten.",
+    "tableOfContents": "Das Inhaltsverzeichnis kann nicht bearbeitet werden.",
     "viewing": "Sie sehen dieses Dokument an. Wechseln Sie zu „Bearbeiten“ oder „Vorschlagen“, um Änderungen vorzunehmen."
   },
   "fieldUpdate": {

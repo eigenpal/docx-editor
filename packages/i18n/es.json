@@ -1688,7 +1688,7 @@
     "protected": "Este documento está protegido. Solo se permiten algunos cambios.",
     "readOnly": "Este documento es de solo lectura.",
     "refresh": "La edición está en pausa mientras se actualiza el documento.",
-    "tableOfContents": "La tabla de contenido se genera automáticamente. Actualízala o mueve el cursor fuera de ella para editar.",
+    "tableOfContents": "La tabla de contenido no se puede editar.",
     "viewing": "Estás viendo este documento. Cambia a Edición o Sugerencias para hacer cambios."
   },
   "fieldUpdate": {

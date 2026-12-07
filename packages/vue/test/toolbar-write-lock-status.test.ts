@@ -63,8 +63,7 @@ describe('DocxEditor.Toolbar write-lock status', () => {
     expect(status.querySelector('span[aria-hidden="true"]')?.textContent).toBe(
       'Cursor in table of contents'
     );
-    const reason =
-      'The table of contents is generated. Refresh it, or move the cursor out of it to edit.';
+    const reason = "The table of contents can't be edited.";
     expect(status.getAttribute('title')).toBe(reason);
     expect(status.querySelector('.docx-editor-sr-only')?.textContent).toBe(reason);
     caretIn(view.editor(), 3);
@@ -118,9 +117,13 @@ describe('DocxEditor.Toolbar write-lock status', () => {
     expect(placed.container.querySelector(`[data-toolbar-fixed] ${STATUS}`)).toBeNull();
     const own = mountEditorTree(
       () =>
-        h(DocxEditorToolbar, { preset: false }, {
-          default: () => [h(DocxEditorToolbar.WriteLockStatus)],
-        }),
+        h(
+          DocxEditorToolbar,
+          { preset: false },
+          {
+            default: () => [h(DocxEditorToolbar.WriteLockStatus)],
+          }
+        ),
       DOC
     );
     await settle();

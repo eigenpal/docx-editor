@@ -1688,7 +1688,7 @@
     "protected": "Este documento está protegido. Apenas algumas alterações são permitidas.",
     "readOnly": "Este documento é somente leitura.",
     "refresh": "A edição está pausada enquanto o documento é atualizado.",
-    "tableOfContents": "O sumário é gerado automaticamente. Atualize-o ou mova o cursor para fora dele para editar.",
+    "tableOfContents": "O sumário não pode ser editado.",
     "viewing": "Você está visualizando este documento. Mude para Edição ou Sugestão para fazer alterações."
   },
   "fieldUpdate": {
