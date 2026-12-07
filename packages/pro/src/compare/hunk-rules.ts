@@ -299,8 +299,8 @@ const closesParagraph = (tokens: readonly Token[], index: number) =>
   index === tokens.length - 1 || tokens[index + 1]!.kind !== 'text';
 
 /**
- * A shorter run of equal words still shows related text when it holds at least this share of
- * the words of the shorter of its two paragraphs.
+ * A shorter run of equal words still shows that its two paragraphs are related when it holds
+ * at least this share of the words of the shorter of the two.
  */
 const MIN_RUN_SHARE = 0.4;
 
@@ -318,20 +318,30 @@ function paragraphWordCounts(tokens: readonly Token[]): number[] {
   return counts;
 }
 
+/** The anchored equal words of a hunk, and the short runs that only their own paragraphs keep. */
+interface SharedWords {
+  /** Words in runs of at least `MIN_KEPT_RUN` equal words, or at a paragraph start or end. */
+  readonly anchored: number;
+  /** Indexes into the ops of the short runs that hold `MIN_RUN_SHARE` of their paragraph. */
+  readonly pairRuns: ReadonlySet<number>;
+}
+
 /**
  * Equal words that show related text: those in a run of at least `MIN_KEPT_RUN` equal words,
- * those in a shorter run that holds `MIN_RUN_SHARE` of the shorter paragraph's words, and those
- * at the start or the end of a paragraph on both sides. Common short words that match alone or
- * in pairs in the middle of two long paragraphs ("the", "in the") are noise and do not count.
+ * and those at the start or the end of a paragraph on both sides. Common short words that match
+ * alone or in pairs in the middle of two long paragraphs ("the", "in the") are noise and do not
+ * count. A shorter run that holds `MIN_RUN_SHARE` of the shorter paragraph's words shows that
+ * its two paragraphs are related, but not the rest of the hunk, so it does not count either.
  */
 function anchoredSharedWords(
   ops: readonly DiffOp[],
   a: readonly Token[],
   b: readonly Token[]
-): number {
+): SharedWords {
   const wordsA = paragraphWordCounts(a);
   const wordsB = paragraphWordCounts(b);
-  let shared = 0;
+  const pairRuns = new Set<number>();
+  let anchored = 0;
   let i = 0;
   while (i < ops.length) {
     if (ops[i]!.op !== 'eq' || a[(ops[i] as EqOp).a]!.kind !== 'text') {
@@ -347,15 +357,15 @@ function anchoredSharedWords(
     }
     const first = ops[i] as EqOp;
     const last = ops[j - 1] as EqOp;
-    const anchored =
+    const atEdge =
       (opensParagraph(a, first.a) && opensParagraph(b, first.b)) ||
       (closesParagraph(a, last.a) && closesParagraph(b, last.b));
     const share = words / Math.max(1, Math.min(wordsA[first.a]!, wordsB[first.b]!));
-    if (words >= MIN_KEPT_RUN || (words >= 2 && share >= MIN_RUN_SHARE) || anchored)
-      shared += words;
+    if (words >= MIN_KEPT_RUN || atEdge) anchored += words;
+    else if (words >= 2 && share >= MIN_RUN_SHARE) for (let k = i; k < j; k++) pairRuns.add(k);
     i = j;
   }
-  return shared;
+  return { anchored, pairRuns };
 }
 
 /**
@@ -373,7 +383,8 @@ const anchoredEmptyLine = (base: Token, revised: Token) =>
 /**
  * Several paragraphs that share only scattered words are different text: the words they share
  * are not kept, and the hunk is replaced paragraph by paragraph. Tables and the final mark of
- * the container still pair.
+ * the container still pair. A short run that holds much of its own paragraph ("met Bob" in
+ * "Alice met Bob today.") stays, and only its paragraph changes word by word.
  */
 export function dropSparseMatches(
   ops: readonly DiffOp[],
@@ -387,8 +398,8 @@ export function dropSparseMatches(
     if (op.op !== 'ins' && isWord(a[op.a]!)) words++;
     if (op.op !== 'del' && isWord(b[op.b]!)) words++;
   }
-  if (words === 0 || (2 * anchoredSharedWords(ops, a, b)) / words >= MIN_SHARED_WORDS)
-    return [...ops];
+  const shared = anchoredSharedWords(ops, a, b);
+  if (words === 0 || (2 * shared.anchored) / words >= MIN_SHARED_WORDS) return [...ops];
   // Scattered matches go; a run of several equal words in a row stays.
   const out: DiffOp[] = [];
   let i = 0;
@@ -404,9 +415,10 @@ export function dropSparseMatches(
       if (isWord(a[(ops[j] as EqOp).a]!)) runWords++;
       j++;
     }
-    for (const op of ops.slice(i, j) as EqOp[]) {
+    for (let k = i; k < j; k++) {
+      const op = ops[k] as EqOp;
       const token = a[op.a]!;
-      const scattered = runWords < MIN_KEPT_RUN;
+      const scattered = runWords < MIN_KEPT_RUN && !shared.pairRuns.has(k);
       if (
         scattered &&
         (token.kind === 'text' ||

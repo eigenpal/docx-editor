@@ -233,6 +233,54 @@ test('short paragraphs that keep their middle words keep them unchanged', () => 
   expect(result).toContain('+Zoe');
 });
 
+test('a short heading that keeps a common phrase does not keep scattered words in the text after it', () => {
+  const heading = (text: string) =>
+    `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+  const result = redline(
+    [
+      heading('Scope of the work'),
+      p('The supplier shall deliver the goods within ten days of the order date.'),
+      p('Kept closing line'),
+    ].join(''),
+    [
+      heading('Terms of the deal'),
+      p('Our team will visit the site on Monday and then write a short report.'),
+      p('Kept closing line'),
+    ].join('')
+  );
+  // The headings share half of their words, so they keep "of the". The body paragraphs share
+  // only scattered words, so the new one is inserted whole and the old one deleted whole.
+  expect(result.filter((item) => item.startsWith('='))).toEqual([
+    ...['=of', '=the'],
+    ...['=Kept', '=closing', '=line', '=¶'],
+  ]);
+  const body = (item: string) => /supplier|goods|Monday|report/.test(item);
+  expect(shape(result.filter((item) => body(item) || item.startsWith('=')))).toBe('=+-=');
+});
+
+test('a short sentence that keeps a common phrase does not keep scattered words in the next one', () => {
+  const wrap = (texts: string[]) =>
+    [p('Kept opening line'), ...texts.map(p), p('Kept closing line')].join('');
+  const result = redline(
+    wrap([
+      'Meet in the lobby.',
+      'Staff should submit expense reports by the end of the month and keep receipts.',
+    ]),
+    wrap([
+      'Wait in the car.',
+      'Interest accrues at the rate of four percent per annum on all late sums.',
+    ])
+  );
+  // The short sentences keep "in the". The long ones keep no scattered word: the new one is
+  // inserted whole and the old one deleted whole.
+  expect(result.filter((item) => item.startsWith('='))).toEqual([
+    ...['=Kept', '=opening', '=line', '=¶', '=in', '=the'],
+    ...['=Kept', '=closing', '=line', '=¶'],
+  ]);
+  const longer = (item: string) => /Interest|accrues|annum|Staff|expense|receipts/.test(item);
+  expect(shape(result.filter((item) => longer(item) || item.startsWith('=')))).toBe('=+-=');
+});
+
 const blankWith = (inner: string) => `<w:p>${inner}</w:p>`;
 
 test('a bookmark on an unchanged blank line stays on that line', () => {
@@ -269,7 +317,7 @@ const bookmarked = (id: number, name: string) =>
 
 /**
  * The main story after all changes are accepted or rejected, one entry per paragraph: the
- * names of its bookmarks in brackets, then its text.
+ * names of its bookmarks in brackets, the ids of its comment ranges in braces, then its text.
  */
 function decided(base: string, revised: string, op: 'acceptAllRevisions' | 'rejectAllRevisions') {
   const result = compareDocuments(docx(base), docx(revised), {
@@ -284,8 +332,9 @@ function decided(base: string, revised: string, op: 'acceptAllRevisions' | 'reje
   const xml = serializeOoxmlPart(applied.part);
   return (xml.match(/<w:p[ >][\s\S]*?<\/w:p>|<w:p\/>/g) ?? []).map((paragraph) => {
     const names = [...paragraph.matchAll(/<w:bookmarkStart\b[^>]*w:name="([^"]*)"/g)];
+    const ranges = [...paragraph.matchAll(/<w:commentRangeStart\b[^>]*w:id="([^"]*)"/g)];
     const text = [...paragraph.matchAll(/<w:t\b[^>]*>([^<]*)/g)].map((m) => m[1]).join('');
-    return names.map((m) => `[${m[1]}]`).join('') + text;
+    return names.map((m) => `[${m[1]}]`).join('') + ranges.map((m) => `{${m[1]}}`).join('') + text;
   });
 }
 
@@ -310,6 +359,25 @@ test('an inserted paragraph after a bookmarked blank line leaves the bookmark on
     'Kept line',
     'Old words here',
     '[bm]',
+    'More old words',
+    'End line',
+  ]);
+});
+
+test('an inserted paragraph after a blank line with a comment range leaves the range on that line', () => {
+  const range = blankWith('<w:commentRangeStart w:id="5"/><w:commentRangeEnd w:id="5"/>');
+  const base = [p('Kept line'), p('Old words here'), range, p('More old words'), p('End line')];
+  const revised = [p('Kept line'), range, p('Fresh new text'), p('End line')];
+  expect(decided(base.join(''), revised.join(''), 'acceptAllRevisions')).toEqual([
+    'Kept line',
+    '{5}',
+    'Fresh new text',
+    'End line',
+  ]);
+  expect(decided(base.join(''), revised.join(''), 'rejectAllRevisions')).toEqual([
+    'Kept line',
+    'Old words here',
+    '{5}',
     'More old words',
     'End line',
   ]);
