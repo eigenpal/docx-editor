@@ -538,7 +538,8 @@ export function execEditorCommand(
     case 'updateFields': {
       const scope = command.scope ?? 'selection';
       if (!mounted.updateFields(scope)) {
-        // A refused update writes nothing, so the gate gives the same code again.
+        // A failed update changed nothing (an update that wrote a part succeeds and keeps the
+        // reason of the refused part in `lastRejection`), so the gate gives the same code again.
         const refusal = mounted.fieldUpdateRefusal(scope);
         return {
           ok: false,

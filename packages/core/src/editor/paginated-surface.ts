@@ -4203,30 +4203,35 @@ export function mountPaginatedSurface(
   /**
    * A field update as one commit. It sets no post-edit caret, so the selection stays where it
    * was. The commit marks the model as moved, so the repaint writes that selection into the
-   * pages. A cell selection and an armed caret format stay. The run owns `lastRejection`, so
-   * the commit publishes its reason once: an update that succeeds keeps no reason from a
-   * refresh it skipped. An edit is reported, and the history group kept, when anything was
-   * written, also by a run that failed after a first write.
+   * pages. A cell selection stays, and so does an armed caret format while the caret stays.
+   *
+   * One rule for a part that is refused: the update succeeds when it changed the package,
+   * and `lastRejection` keeps the reason of the refused part. It fails only when it changed
+   * nothing. The run owns `lastRejection`, so the commit publishes the reason once. An edit
+   * is reported, and the history group kept, when the package changed.
    */
   function commitFieldUpdate(run: () => boolean): boolean {
     let done = false;
     let ran = false;
     const revision = session.packageRevision();
+    const start = selection;
     const armed = armedAtCaret();
+    const commitOptions: { -readonly [K in keyof SurfaceCommitOptions]: SurfaceCommitOptions[K] } =
+      { keepCellSelection: true, runOwnsRejection: true };
+    if (armed) commitOptions.rearmPending = armed;
     const refused = commit(
       () => {
         ran = true;
         lastRejection = null;
         done = run();
-        if (done) lastRejection = null;
-        return session.packageRevision() !== revision;
+        // A rebuilt table of contents took the caret: the armed format belonged to the old one.
+        if (!selectionsEqual(selection, start)) delete commitOptions.rearmPending;
+        const changed = session.packageRevision() !== revision;
+        done ||= changed;
+        return changed;
       },
       undefined,
-      {
-        keepCellSelection: true,
-        runOwnsRejection: true,
-        ...(armed ? { rearmPending: armed } : {}),
-      }
+      commitOptions
     );
     // A commit guard refused before the run: report that reason, not an older one.
     if (!ran && refused !== null) {

@@ -79,6 +79,22 @@ export function firstTocRowCaret(part: OoxmlPart, toc: DetectedToc): SemanticPos
   return undefined;
 }
 
+/**
+ * A caret next to a TOC that has no row to take it: the start of the next body paragraph after
+ * the table, or the start of the paragraph before it at the end of the body.
+ */
+export function caretBesideToc(
+  paragraphIds: readonly string[],
+  toc: DetectedToc
+): SemanticPosition | undefined {
+  const end = paragraphIds.indexOf(toc.endParagraphId);
+  const after = end < 0 ? undefined : paragraphIds[end + 1];
+  if (after !== undefined) return { paragraphId: after, offset: 0 };
+  const begin = paragraphIds.indexOf(toc.beginParagraphId);
+  const before = begin <= 0 ? undefined : paragraphIds[begin - 1];
+  return before === undefined ? undefined : { paragraphId: before, offset: 0 };
+}
+
 /** Motions toward the start of the story. */
 const BACKWARD_MOTIONS: ReadonlySet<NavigationCommand> = new Set([
   'left',

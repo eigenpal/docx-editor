@@ -23,7 +23,7 @@ import {
 import { paragraphStartPages } from '../layout/paragraph-start-page.ts';
 import { resolveTocSources } from '../store/package/toc-sources.ts';
 import type { CommitHistoryGroup } from './history-group-scope.ts';
-import { firstTocRowCaret } from './surface-toc-caret.ts';
+import { caretBesideToc, firstTocRowCaret } from './surface-toc-caret.ts';
 import { refreshedToc, refreshesWhole } from './surface-toc-commands.ts';
 
 /** Every paragraph one TOC owns. Re-read per pass: a replace mints new result ids. */
@@ -46,7 +46,7 @@ export function pageNumbersFor(
 }
 
 export interface TocRefreshDeps {
-  readonly session: Pick<TreeDocxSessionView, 'part' | 'documentOutline'>;
+  readonly session: Pick<TreeDocxSessionView, 'part' | 'documentOutline' | 'paragraphIds'>;
   readonly layout: () => SemanticLayout;
   /** Finish a progressive open: page numbers read the whole pagination. */
   readonly completeOpen: () => void;
@@ -106,7 +106,8 @@ export function createTocRefresh(deps: TocRefreshDeps) {
     const whole = refreshesWhole(toc, mode);
     // A page-number pass keeps the rows, so a caret in them stays where it is.
     const partOfCommand = undoMark !== undefined;
-    const pointed = whole && (partOfCommand ? deps.caretInRows(toc) : deps.pointed(toc));
+    const inRows = whole && deps.caretInRows(toc);
+    const pointed = whole && (partOfCommand ? inRows : deps.pointed(toc));
     const before = partOfCommand ? undoMark : deps.undoMark(toc);
     if (whole) {
       const plan = planTocEntries(
@@ -140,9 +141,12 @@ export function createTocRefresh(deps: TocRefreshDeps) {
       if (!toc) return true;
     }
     // New rows, from the table's menu or under the caret: the caret goes to the first row, in
-    // view, and undo returns it.
+    // view, and undo returns it. A table with no rows takes no caret, so a caret that was in the
+    // old rows goes next to the table: never into a paragraph that the rebuild removed.
     if (pointed) {
-      const at = firstTocRowCaret(session.part(), toc);
+      const at =
+        firstTocRowCaret(session.part(), toc) ??
+        (inRows ? caretBesideToc(session.paragraphIds(), toc) : undefined);
       if (at) deps.select(at);
     }
 

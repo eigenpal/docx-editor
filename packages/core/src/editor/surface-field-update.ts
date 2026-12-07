@@ -84,7 +84,11 @@ function invalidScope(scope: unknown): FieldUpdateRefusal | null {
 
 /** The field update operations of the paginated surface. */
 export interface SurfaceFieldUpdateOps {
-  /** Update the fields of `scope` as one undo step. False, with a refusal, when it cannot. */
+  /**
+   * Update the fields of `scope` as one undo step. True when it changed the package, also when
+   * a part was refused (`lastRejection` then gives the reason). False, with a refusal, when it
+   * changed nothing.
+   */
   updateFields(scope: FieldUpdateScope): boolean;
   /** Why `updateFields(scope)` would refuse, or null. Reads no layout. */
   fieldUpdateRefusal(scope: FieldUpdateScope): FieldUpdateRefusal | null;

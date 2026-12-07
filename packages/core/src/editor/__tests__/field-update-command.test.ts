@@ -247,6 +247,40 @@ describe('updateFields', () => {
     editor.destroy();
   });
 
+  test('the body write lands and the note write is refused: success, with the reason', async () => {
+    const editor = mount(
+      docxWithNote(
+        p(bookmarked('Target', 'New title')) +
+          p(`${run('Body')}<w:r><w:footnoteReference w:id="1"/></w:r>`) +
+          p(`${run('See ')}${field('REF Target', 'Old title')}`),
+        p(`${run('Note ')}${field('REF Target', 'Old title')}`)
+      )
+    );
+    caretIn(editor, 0, 0);
+    const surface = editor.surface!;
+    const reason = 'the note write is refused here';
+    const original = surface.session.applyTreeOps.bind(surface.session);
+    surface.session.applyTreeOps = (ops, before, after, scope, options) =>
+      scope?.kind === 'notesPart'
+        ? { committed: false, rejected: true, opCount: 0, reason }
+        : original(ops, before, after, scope, options);
+    const files = async () => unzipSync(new Uint8Array(await editor.save()));
+
+    expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    const saved = await files();
+    expect(strFromU8(saved['word/document.xml']!)).not.toContain('Old title');
+    expect(strFromU8(saved['word/footnotes.xml']!)).toContain('Old title');
+    expect(surface.state().lastRejection).toBe(reason);
+
+    // The part that landed is one undo step.
+    expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
+    expect(strFromU8((await files())['word/document.xml']!)).toContain('Old title');
+    editor.destroy();
+  });
+
   test('refuses a REF whose bookmark ends in a later paragraph', async () => {
     const editor = mount(
       docx(

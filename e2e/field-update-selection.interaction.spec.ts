@@ -98,29 +98,34 @@ async function settle(page: Page): Promise<void> {
 test('Update all fields from the context menu keeps the caret at the field, and undo too', async ({
   page,
 }) => {
-  await page.goto('http://localhost:5273/?e2e=1', { waitUntil: 'domcontentloaded' });
+  // The React demo port; `EDITOR_SMOKE_REACT_PORT` moves it (see editor-smoke.config.ts).
+  const port = test.info().config.metadata.reactPort ?? 5273;
+  await page.goto(`http://localhost:${port}/?e2e=1`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__DOCX_EDITOR_E2E__?.ready() === true);
   await page.evaluate((data) => {
     window.__DOCX_EDITOR_E2E__!.getEditor()!.load(new Uint8Array(data));
   }, Array.from(bytes));
   await page.waitForFunction(() => window.__DOCX_EDITOR_E2E__?.ready() === true);
 
-  // Bring the last page into view through the caret, then click inside the stale result.
-  await page.evaluate(() => {
-    const surface = (window.__DOCX_EDITOR_E2E__!.getEditor() as DocxEditorInstance).surface!;
+  // Put the caret at the start of the stale result on the last page, with the focus in the
+  // pages, so the native selection sits in the painted nodes of the field.
+  await page.evaluate((offset) => {
+    const editor = window.__DOCX_EDITOR_E2E__!.getEditor() as DocxEditorInstance;
+    const surface = editor.surface!;
     const paragraphId = surface.session.paragraphIds().at(-1)!;
-    surface.setSelection({ anchor: { paragraphId, offset: 0 }, head: { paragraphId, offset: 0 } });
-  });
+    surface.setSelection({ anchor: { paragraphId, offset }, head: { paragraphId, offset } });
+    editor.focus();
+  }, FIELD_START);
   const result = page
     .locator('.docx-page [data-paragraph-id][data-start="4"]')
     .filter({ hasText: 'OLD' })
     .last();
   await result.scrollIntoViewIfNeeded();
-  const box = (await result.boundingBox())!;
-  const x = box.x + box.width / 2;
-  const y = box.y + box.height / 2;
-  await page.mouse.click(x, y);
   await settle(page);
+  const box = (await result.boundingBox())!;
+  // The left quarter of the result: a press there names the field start.
+  const x = box.x + box.width / 4;
+  const y = box.y + box.height / 2;
   const before = await modelState(page);
   expect(before.anchor.offset).toBe(FIELD_START);
   expect(before.scope).toBe('body');

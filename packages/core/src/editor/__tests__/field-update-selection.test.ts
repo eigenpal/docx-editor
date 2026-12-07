@@ -55,10 +55,10 @@ const TABLE =
   `<w:tr>${cell('Cell A')}${cell('Cell B')}</w:tr></w:tbl>`;
 
 /** Headers and footers with PAGE fields, a heading, the REF target, and the stale REF last. */
-function docx(withToc: boolean | 'rows', withTable = false): Uint8Array {
+function docx(withToc: boolean | 'rows', withTable = false, headings = true): Uint8Array {
   const body =
     (withToc === 'rows' ? TOC_ROWS : withToc ? TOC : '') +
-    p(run('Heading'), 'Heading1') +
+    p(run('Heading'), headings ? 'Heading1' : '') +
     p(
       `<w:bookmarkStart w:id="1" w:name="QaPolicyName"/>${run('NEW NAME')}<w:bookmarkEnd w:id="1"/>`
     ) +
@@ -307,3 +307,91 @@ function paragraphWithText(editor: DocxEditorInstance, text: string): string {
   if (!id) throw new Error(`no paragraph ${text}`);
   return id;
 }
+
+describe('updateFields next to a table of contents with no rows', () => {
+  for (const command of ['updateFields', 'refreshToc'] as const) {
+    test(`${command}: a caret in rows that rebuild to none goes next to the table`, () => {
+      // No paragraph has a heading style, so the rebuilt table has no row to take the caret.
+      const editor = mount(docx('rows', false, false));
+      const surface = editor.surface!;
+      const row = paragraphWithText(editor, 'Second row\t9');
+      const at = { paragraphId: row, offset: 2 };
+      surface.setSelection({ anchor: at, head: at });
+      const before = surface.state().selection;
+
+      const exec =
+        command === 'updateFields'
+          ? editor.exec({ type: 'updateFields', scope: 'document' })
+          : editor.exec({ type: 'refreshToc' });
+      expect(exec).toMatchObject({ ok: true });
+      const { anchor, head } = surface.state().selection;
+      expect(surface.session.paragraphIds()).toContain(anchor.paragraphId);
+      expect(surface.session.paragraphIds()).toContain(head.paragraphId);
+      expect(textOf(editor, head.paragraphId)).toBe('Heading');
+      expect(editor.exec({ type: 'insertText', text: 'X' })).toMatchObject({ ok: true });
+      expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
+
+      expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
+      expect(surface.state().selection).toEqual(before);
+      editor.destroy();
+    });
+  }
+});
+
+/** Make the session refuse the transactions that `refuses` names, with `reason`. */
+function refuseApply(
+  editor: DocxEditorInstance,
+  refuses: (ops: readonly { readonly op: string }[]) => boolean,
+  reason: string
+): void {
+  const session = editor.surface!.session;
+  const original = session.applyTreeOps.bind(session);
+  session.applyTreeOps = (ops, ...rest) =>
+    refuses(ops)
+      ? { committed: false, rejected: true, opCount: 0, reason }
+      : original(ops, ...rest);
+}
+
+describe('updateFields with a refused part', () => {
+  test('the TOC rebuild lands and the field write is refused: success, with the reason', async () => {
+    const editor = mount(docx(true));
+    const surface = editor.surface!;
+    const before = caretAtField(editor);
+    const reason = 'the field write is refused here';
+    refuseApply(editor, (ops) => ops.some((op) => op.op === 'refreshFieldResults'), reason);
+
+    expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    const xml = await xmlOf(editor);
+    expect(xml).toContain('OLD NAME');
+    expect(xml).toContain('w:anchor="_Toc');
+    expect(surface.state().lastRejection).toBe(reason);
+    expect(surface.state().selection).toEqual(before);
+
+    // One undo step takes the rebuild back.
+    expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
+    expect(await xmlOf(editor)).not.toContain('w:anchor="_Toc');
+    expect(surface.state().selection).toEqual(before);
+    editor.destroy();
+  });
+
+  test('every write refused: failure, with the reason, and nothing changed', async () => {
+    const editor = mount(docx(false));
+    const surface = editor.surface!;
+    const before = caretAtField(editor);
+    const reason = 'every write is refused here';
+    refuseApply(editor, () => true, reason);
+    const xml = await xmlOf(editor);
+
+    expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({
+      ok: false,
+      reason,
+    });
+    expect(surface.state().lastRejection).toBe(reason);
+    expect(await xmlOf(editor)).toBe(xml);
+    expect(surface.state().selection).toEqual(before);
+    editor.destroy();
+  });
+});

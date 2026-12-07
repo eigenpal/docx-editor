@@ -7,11 +7,13 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // ECMA-376 Part 1, 17.11.14). Deleting the reference deletes the note, so Alice's open note
 // closes to the body. Her text in that note lands nowhere, and both editors converge.
 import { afterEach, expect, test } from 'bun:test';
+import { strFromU8, unzipSync } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { reviewModule } from '../../review/review-module.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument, W, R, REL, type Peer } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
+import { REMOVED_NOTE } from '../../../../core/src/editor/surface-note-ops.ts';
 
 const harness = createPeerHarness('open-note-reference-removal', { offlineEditing: true });
 const editors: DocxEditorInstance[] = [];
@@ -25,15 +27,23 @@ afterEach(() => {
   harness.cleanup();
 });
 
+/** A bookmark and a stale REF to it (ECMA-376 Part 1, §17.16.5.51), after the citations. */
+const STALE_REF =
+  '<w:p><w:bookmarkStart w:id="9" w:name="Target"/><w:r><w:t>New title</w:t></w:r>' +
+  '<w:bookmarkEnd w:id="9"/></w:p><w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+  '<w:r><w:instrText xml:space="preserve"> REF Target </w:instrText></w:r>' +
+  '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Old title</w:t></w:r>' +
+  '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+
 /** "Alpha" cites footnote 1 and "Beta" cites footnote 2, at offset 4. */
-function fixture(): Uint8Array {
+function fixture(extra = ''): Uint8Array {
   const cite = (id: number, text: string) =>
     `<w:p><w:r><w:t>${text}</w:t></w:r><w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>` +
     `<w:footnoteReference w:id="${id}"/></w:r></w:p>`;
   const note = (id: number, text: string) =>
     `<w:footnote w:id="${id}"><w:p><w:r><w:footnoteRef/></w:r>` +
     `<w:r><w:t xml:space="preserve"> ${text}</w:t></w:r></w:p></w:footnote>`;
-  return zipDocument(cite(1, 'Alpha') + cite(2, 'Beta') + '<w:sectPr/>', {
+  return zipDocument(cite(1, 'Alpha') + cite(2, 'Beta') + extra + '<w:sectPr/>', {
     overrides:
       '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>',
     documentRels: `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/footnotes" Target="footnotes.xml"/></Relationships>`,
@@ -64,8 +74,8 @@ function mount(peer: Peer, author: string): Mounted {
   return { editor, container };
 }
 
-async function start() {
-  const peers = await harness.pair(fixture());
+async function start(extra = '') {
+  const peers = await harness.pair(fixture(extra));
   const alice = mount(peers.alice, 'Alice');
   const bob = mount(peers.bob, 'Bob');
   errors = [];
@@ -202,3 +212,24 @@ test('a composition in the note when the deletion arrives commits nowhere', asyn
   pages.dispatchEvent(compositionEvent('compositionend', '가'));
   await expectClosedAndConverged([peers.alice, peers.bob], alice, bob, '가');
 });
+
+test('a field update in the same task as the remote deletion is refused once and writes nothing', async () => {
+  const { peers, alice, bob } = await start(STALE_REF);
+  const surface = alice.editor.surface!;
+  const revision = surface.session.packageRevision();
+  deleteReference(bob);
+  // The deletion reached Alice in this task: the commit guard refuses the update before it runs.
+  const result = alice.editor.exec({ type: 'updateFields', scope: 'document' });
+  expect(result).toMatchObject({ ok: false, reason: REMOVED_NOTE });
+  expect(surface.state().lastRejection).toBe(REMOVED_NOTE);
+  // The deletion is the only change: the update wrote nothing.
+  expect(await documentXml(alice.editor)).toContain('Old title');
+  expect(surface.session.packageRevision()).toBeGreaterThan(revision);
+  await expectClosedAndConverged([peers.alice, peers.bob], alice, bob, 'Q');
+  expect(await documentXml(alice.editor)).toContain('Old title');
+  expect(await documentXml(bob.editor)).toContain('Old title');
+});
+
+async function documentXml(editor: DocxEditorInstance): Promise<string> {
+  return strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+}
