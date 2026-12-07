@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Undo and redo on the surface each ran their own copy of the read-only check, the typing flush, and the history step.",
+  "after": "Undo and redo share one helper with the same steps in the same order.",
+  "reason": "A refactor with no behavior change. Operations, shared state, and saved packages stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/caret-format-history.test.ts",
+    "packages/core/src/editor/__tests__/surface-view-mode.test.ts",
+    "packages/core/src/editor/__tests__/format-painter.test.ts"
+  ],
+  "changeset": "paginated-surface-history-step",
+  "migration": null
+}

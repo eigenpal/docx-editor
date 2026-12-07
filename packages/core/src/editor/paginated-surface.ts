@@ -415,26 +415,7 @@ import { cutControlRemovalOps } from './cut-control-removal.ts';
 import { overlaySheet, sizeOverlaySheets } from './surface-overlay-sheet.ts';
 import type { SurfaceOverlayFrame, SurfaceOverlayPainter } from './surface-overlay-sheet.ts';
 
-export type {
-  ContentControlOps,
-  ContentControlSurfaceState,
-  DrawingSelectionIntent,
-  OpenPaginatedResult,
-  PaginatedSurface,
-  PaginatedSurfaceOptions,
-  PaginatedSurfacePerf,
-  PaginatedSurfaceState,
-  ParagraphFlags,
-  SurfaceParagraphFormat,
-  ParagraphPropertyEdit,
-  ParagraphTabStop,
-  RemoteCaretLabelAnchor,
-  RemoteCaretLabelHost,
-  SectionBreakInsertType,
-  SurfaceSectionBreakOps,
-  ReviewWriteIntent,
-  SurfaceFormatting,
-} from './paginated-surface-contract.ts';
+export type * from './paginated-surface-contract.ts';
 import { revisionDateNow } from '../automation/revision-date.ts';
 import { createSurfaceRefusalLog } from './surface-refusal-log.ts';
 
@@ -740,6 +721,21 @@ export function mountPaginatedSurface(
     () => promptBoundary(),
     () => cellSelection
   );
+  function stepHistory(direction: 'undo' | 'redo'): void {
+    formatPainter.dropWaitingPaint();
+    if (editingMode === 'view' || refreshWriteBlocked(container)) {
+      lastRejection = refuse(VIEWING_REFUSAL);
+      options.onChange?.(currentState());
+      return;
+    }
+    // Batched typing becomes its own undo step BEFORE the rewind, so undo
+    // first removes what was just typed rather than skipping past it.
+    flushTypeBuffer();
+    typingHistory.end();
+    collaborationSession?.flushPendingJournals();
+    caretFormatHistory.step(direction, restoreCaretFormat, () => moveDocumentHistory(direction));
+  }
+
   function moveDocumentHistory(direction: 'undo' | 'redo'): void {
     let mark: ReturnType<TreeDocxSession['undo']> = null;
     const member = drawingIntent.kind === 'pointer' ? drawingIntent : null;
@@ -5477,35 +5473,11 @@ export function mountPaginatedSurface(
     setCellSelection,
     layoutSession: () => layoutSession,
 
-    undo: () => {
-      formatPainter.dropWaitingPaint();
-      // Undo is a WRITE. It reached the session directly, so a document the toolbar called
-      // read-only silently rewound under the reader's hands — the one lane that walked past
-      // `applyOps`, `applyPmDoc` and `commitReviewOps` alike.
-      if (editingMode === 'view' || refreshWriteBlocked(container)) {
-        lastRejection = refuse(VIEWING_REFUSAL);
-        options.onChange?.(currentState());
-        return;
-      }
-      // Batched typing becomes its own undo step BEFORE the rewind, so undo
-      // first removes what was just typed rather than skipping past it.
-      flushTypeBuffer();
-      typingHistory.end();
-      collaborationSession?.flushPendingJournals();
-      caretFormatHistory.step('undo', restoreCaretFormat, () => moveDocumentHistory('undo'));
-    },
-    redo: () => {
-      formatPainter.dropWaitingPaint();
-      if (editingMode === 'view' || refreshWriteBlocked(container)) {
-        lastRejection = refuse(VIEWING_REFUSAL);
-        options.onChange?.(currentState());
-        return;
-      }
-      flushTypeBuffer();
-      typingHistory.end();
-      collaborationSession?.flushPendingJournals();
-      caretFormatHistory.step('redo', restoreCaretFormat, () => moveDocumentHistory('redo'));
-    },
+    // Undo and redo are WRITES. They reached the session directly, so a document the toolbar
+    // called read-only silently rewound under the reader's hands — the one lane that walked
+    // past `applyOps`, `applyPmDoc` and `commitReviewOps` alike.
+    undo: () => stepHistory('undo'),
+    redo: () => stepHistory('redo'),
     sectionAtPage,
     activeScope: () => {
       const frame = textboxEditing?.active();
