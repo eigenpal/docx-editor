@@ -130,7 +130,13 @@ import { mergedRowSizing, unsizedRowFloorPt } from './table-unsized-row-floor.ts
 import { DEFAULT_RUN_STYLE } from './run-style.ts';
 import { type StyleCascadeTable, type TableCellStyleFormatting } from './style-cascade.ts';
 import { cellBorderContinuation, cellGroupKeys } from './cell-border-groups.ts';
-import { paragraphFillBox } from './paragraph-fragment-borders.ts';
+import {
+  groupOpeningEdge,
+  groupOpeningExtentPt,
+  groupOpeningGapPt,
+  paragraphBarStroke,
+  paragraphFillBox,
+} from './paragraph-fragment-borders.ts';
 import {
   type SemanticTableCell,
   type SemanticTableRow,
@@ -481,9 +487,9 @@ function placeCellParagraph(
       },
       options?.borderNeighbours
     );
-  const topEdge = continuesAbove ? undefined : borders.top;
-  // What closes the paragraph: the bottom rule, or the `between` rule when the block runs on.
-  const closingEdge = continuesBelow ? borders.between : bottomBorder;
+  const topEdge = groupOpeningEdge(continuesAbove, borders);
+  // What closes the paragraph: the bottom rule, or nothing when the group runs on below.
+  const closingEdge = continuesBelow ? undefined : bottomBorder;
   const { tabStops, properties: breakProperties } = cellParagraphBreakInputs(
     paragraph,
     layoutInputs,
@@ -546,7 +552,8 @@ function placeCellParagraph(
   // is flow height below the last — so the cell's content band has to reserve it or a boxed
   // paragraph's frame paints over the cell's own top border. Reserved on the FIRST fragment
   // only: a paragraph continued onto the next page opens once, the way it closes once.
-  const topExtent = startsParagraph && !collapseHeight ? paragraphBorderExtentPt(topEdge) : 0;
+  const topExtent =
+    startsParagraph && !collapseHeight ? groupOpeningExtentPt(continuesAbove, borders) : 0;
   const anchorScope = cellAnchorScope(options?.inTableCell, deps, paragraphId);
   const story = storyParagraphAnchorFlow(deps, anchorScope, paragraph, appliedBefore + topExtent);
   const rawZones = (anchorScope.anchorsWrapText && deps.pageExclusionZones?.()) || [];
@@ -830,9 +837,12 @@ function placeCellParagraph(
   const boxWidth = Math.max(boxRight - boxLeft, 0);
   if (topExtent > 0 && topEdge) {
     const topStroke = paragraphBorderStrokeWidthPt(topEdge);
-    const ruleY = linesTop - topEdge.spacePt - topStroke;
+    // A `w:between` rule opens the fragment, above the space before (§17.3.1.5).
+    const ruleY = continuesAbove
+      ? top + groupOpeningGapPt(true, borders)
+      : linesTop - topEdge.spacePt - topStroke;
     strokes.push({
-      side: 'top',
+      side: continuesAbove ? 'between' : 'top',
       edge: topEdge,
       box: { x: boxLeft, y: ruleY, width: boxWidth, height: topStroke },
     });
@@ -851,11 +861,8 @@ function placeCellParagraph(
       width: boxWidth,
       height: closeStroke,
     };
-    // `bottomBorder` stays the BOTTOM rule alone: a `between` rule closing a grouped
-    // paragraph is a different edge, and a consumer reading it as the box's bottom would
-    // draw the block's frame at every interior boundary.
-    if (!continuesBelow) bottomBorderRecord = { edge: closingEdge, box };
-    strokes.push({ side: continuesBelow ? 'between' : 'bottom', edge: closingEdge, box });
+    bottomBorderRecord = { edge: closingEdge, box };
+    strokes.push({ side: 'bottom', edge: closingEdge, box });
     contentBottom = ruleY + closeStroke;
   }
   const appliedAfter = complete && includeAfter && !collapseHeight ? spacing.after : 0;
@@ -895,19 +902,7 @@ function placeCellParagraph(
   // `w:bar` is the change-bar rule beside the paragraph, not part of the frame — it runs the
   // text only and adds no flow height, so a barred cell paragraph is exactly as tall as a
   // bare one.
-  if (borders.bar) {
-    const barStroke = paragraphBorderStrokeWidthPt(borders.bar);
-    strokes.push({
-      side: 'bar',
-      edge: borders.bar,
-      box: {
-        x: fragmentX - borders.bar.spacePt - barStroke,
-        y: linesTop,
-        width: barStroke,
-        height: Math.max(linesBottom - linesTop, 0),
-      },
-    });
-  }
+  if (borders.bar) strokes.push(paragraphBarStroke(borders.bar, fragmentX, linesTop, linesBottom));
   const bottom = contentBottom + appliedAfter;
   // Shading (§17.3.1.31) fills from rule to rule and through the spacing shared with a
   // neighbour that paints the same fill — the body flow's rule (`paragraphFillBox`).

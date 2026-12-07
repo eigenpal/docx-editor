@@ -88,7 +88,12 @@ import {
   paragraphFillGroupKey,
 } from './cell-border-groups.ts';
 import { paragraphBoxOutdent } from './paragraph-indent.ts';
-import { paragraphFragmentBorders } from './paragraph-fragment-borders.ts';
+import {
+  groupOpeningEdge,
+  groupOpeningExtentPt,
+  groupOpeningGapPt,
+  paragraphFragmentBorders,
+} from './paragraph-fragment-borders.ts';
 import { holdsOnlyPageBreak } from './pending-line.ts';
 import { interimSectionAligner, publishLayoutPass } from './layout-pass-publish.ts';
 import { createLeadingBreakGroups } from './leading-break-border-group.ts';
@@ -1521,8 +1526,7 @@ function* layoutBlocksPass(
         keepsBeforeAtPageStart(entryIndex, entry)
       );
       paragraphStartY +=
-        paragraphSpaceBefore +
-        paragraphBorderExtentPt(continuesBorder ? undefined : entry.borders.top);
+        paragraphSpaceBefore + groupOpeningExtentPt(continuesBorder, entry.borders);
     }
     const localPageZones = paragraphDrawingWrap.breakZones(
       entry,
@@ -2108,10 +2112,10 @@ function* layoutBlocksPass(
     const continuesBelow = leadingBreakGroups.joins(entry, nextEntry);
     const fillContinuesAbove = fillGroupJoins(previousEntry, entry, continuesAbove);
     const fillContinuesBelow = fillGroupJoins(entry, nextEntry, continuesBelow);
-    const topEdge = continuesAbove ? undefined : borders.top;
-    // What closes the paragraph: the bottom rule, or the `between` rule when the block runs on.
-    const closingEdge = continuesBelow ? borders.between : borders.bottom;
-    const topExtent = paragraphBorderExtentPt(topEdge);
+    // Opens: the top rule, or `w:between` inside a group. Closes: the bottom rule, or nothing.
+    const topEdge = groupOpeningEdge(continuesAbove, borders);
+    const closingEdge = continuesBelow ? undefined : borders.bottom;
+    const topExtent = groupOpeningExtentPt(continuesAbove, borders);
     const borderExtent = paragraphBorderExtentPt(closingEdge);
 
     // A fresh section already starts on a new sheet. Only break when this sheet
@@ -2295,7 +2299,9 @@ function* layoutBlocksPass(
     // The top rule and its gap are flow height above the first line, exactly as the bottom
     // rule is flow height below the last — pagination has to see both or a boxed paragraph
     // overhangs the bottom margin by the height of its own frame.
-    if (topExtent > 0 && !breakLinesOnly) cursorY += topExtent;
+    // The space above a `w:between` rule drops at the top of a page, as a space before does.
+    const pageTopGap = atTopOfPage ? groupOpeningGapPt(continuesAbove, borders) : 0;
+    if (topExtent > 0 && !breakLinesOnly) cursorY += topExtent - pageTopGap;
     firstParagraphOfSection = false;
     keepTailAt = keepChains.tailBreak(index, lines.length, cursorY, contentHeight());
 
@@ -2310,7 +2316,7 @@ function* layoutBlocksPass(
     let fragmentBefore = appliedBefore;
     // Reserved above the FIRST fragment only: a paragraph continued onto the next page opens
     // once, the same way it closes once.
-    let fragmentTopExtent = breakLinesOnly ? 0 : topExtent;
+    let fragmentTopExtent = breakLinesOnly ? 0 : topExtent - pageTopGap;
     let endedWithPageBreak = false;
     /** The fragment is a leading page break's empty line, kept out of flow on a full page. */
     let keptBreakLine = false;
@@ -2385,7 +2391,7 @@ function* layoutBlocksPass(
         continuesBelow,
         fillContinuesAbove,
         fillContinuesBelow,
-        ...(frame ? {} : { fillBottomLimit: contentHeight() }),
+        ...(frame ? {} : { flowBottomLimit: contentHeight() }),
         inFrame: Boolean(frame),
         isLast,
         fragmentIndex,

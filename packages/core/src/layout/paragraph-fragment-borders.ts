@@ -1,6 +1,6 @@
 // The border rules one placed paragraph fragment draws, and the box they close.
 
-import { paragraphBorderStrokeWidthPt } from './paragraph-style.ts';
+import { paragraphBorderExtentPt, paragraphBorderStrokeWidthPt } from './paragraph-style.ts';
 import type { ParagraphBorderEdge, ParagraphBorders } from './paragraph-style.ts';
 import type {
   LayoutBox,
@@ -10,9 +10,9 @@ import type {
 
 export interface ParagraphFragmentBorderInput {
   readonly borders: ParagraphBorders;
-  /** The top rule, or undefined when the paragraph continues a border group above. */
+  /** The top rule, or the `w:between` rule when the paragraph continues a group. */
   readonly topEdge: ParagraphBorderEdge | undefined;
-  /** The bottom rule, or the `between` rule when the group continues below. */
+  /** The bottom rule; undefined when the group continues below (`groupOpeningEdge`). */
   readonly closingEdge: ParagraphBorderEdge | undefined;
   readonly continuesAbove: boolean;
   readonly continuesBelow: boolean;
@@ -24,11 +24,10 @@ export interface ParagraphFragmentBorderInput {
   /** As `fillContinuesAbove`, for the space after and the paragraph below. */
   readonly fillContinuesBelow?: boolean;
   /**
-   * The lowest y the fill may reach through the space after: the bottom of the page's flow
-   * area. The space after need not fit on the page, so a group that runs on to the next page
-   * stops its fill here instead of in the margin.
+   * The bottom of the page's flow area. The space after need not fit on the page, so a fill
+   * or a side rule that runs through it stops here instead of in the margin.
    */
-  readonly fillBottomLimit?: number;
+  readonly flowBottomLimit?: number;
   readonly inFrame: boolean;
   readonly isLast: boolean;
   readonly fragmentIndex: number;
@@ -107,6 +106,60 @@ export function paragraphFillBox(input: {
   };
 }
 
+/**
+ * The rule that opens a paragraph: its top rule, or the `w:between` rule (§17.3.1.5) when it
+ * continues a border group.
+ *
+ * The between rule is "located at the bottom of each paragraph with an identical following
+ * paragraph, taking into account any space after": below the space after of the paragraph
+ * above, with its `w:space` above it (`groupOpeningGapPt`) and the same space again below
+ * it. The paragraph below owns the rule and both spaces, so when the group breaks across
+ * pages the rule opens the next page with that paragraph, and the space above it drops there
+ * as a space before does.
+ */
+export function groupOpeningEdge(
+  continuesAbove: boolean,
+  borders: ParagraphBorders
+): ParagraphBorderEdge | undefined {
+  return continuesAbove ? borders.between : borders.top;
+}
+
+/** The `w:space` above a `w:between` opening rule; 0 for a top rule or no rule. */
+export function groupOpeningGapPt(continuesAbove: boolean, borders: ParagraphBorders): number {
+  return continuesAbove && borders.between ? borders.between.spacePt : 0;
+}
+
+/** The flow height above the first line for the opening rule, its spaces included. */
+export function groupOpeningExtentPt(continuesAbove: boolean, borders: ParagraphBorders): number {
+  return (
+    paragraphBorderExtentPt(groupOpeningEdge(continuesAbove, borders)) +
+    groupOpeningGapPt(continuesAbove, borders)
+  );
+}
+
+/**
+ * The `w:bar` rule beside a paragraph's lines, `w:space` left of the text. It runs the text
+ * only and adds no flow height.
+ */
+export function paragraphBarStroke(
+  bar: ParagraphBorderEdge,
+  textLeft: number,
+  linesTop: number,
+  linesBottom: number
+): ParagraphBorderStrokeRecord {
+  const stroke = paragraphBorderStrokeWidthPt(bar);
+  return {
+    side: 'bar',
+    edge: bar,
+    box: {
+      x: textLeft - bar.spacePt - stroke,
+      y: linesTop,
+      width: stroke,
+      height: Math.max(linesBottom - linesTop, 0),
+    },
+  };
+}
+
 /** A solid band of a shadowed edge's colour and width; it carries no shadow itself. */
 function shadowBand(edge: ParagraphBorderEdge): ParagraphBorderEdge {
   const { shadow: _shadow, ...rest } = edge;
@@ -148,12 +201,17 @@ export function paragraphFragmentBorders(
   let topStrokeWidth = 0;
   if (input.drawn && input.topExtent > 0 && topEdge) {
     const topStroke = paragraphBorderStrokeWidthPt(topEdge);
-    const ruleY = linesTop - topEdge.spacePt - topStroke;
+    // A `w:between` rule opens the fragment, above the space before (§17.3.1.5).
+    // Above it, whatever of `topExtent` the rule and its space leave: the `w:space` above a
+    // `w:between` rule, which the caller drops at the top of a page (`groupOpeningGapPt`).
+    const ruleY = continuesAbove
+      ? top + Math.max(input.topExtent - paragraphBorderExtentPt(topEdge), 0)
+      : linesTop - topEdge.spacePt - topStroke;
     topDrawn = true;
     contentTopRule = ruleY;
     topStrokeWidth = topStroke;
     strokes.push({
-      side: 'top',
+      side: continuesAbove ? 'between' : 'top',
       edge: topEdge,
       box: { x: boxLeft, y: ruleY, width: boxWidth, height: topStroke },
     });
@@ -170,18 +228,17 @@ export function paragraphFragmentBorders(
     const closeStroke = paragraphBorderStrokeWidthPt(drawnClosing);
     const ruleY = linesBottom + afterInsideBorder + drawnClosing.spacePt;
     const box = { x: boxLeft, y: ruleY, width: boxWidth, height: closeStroke };
-    strokes.push({ side: continuesBelow ? 'between' : 'bottom', edge: drawnClosing, box });
-    // `bottomBorder` stays the BOTTOM rule alone: a `between` rule closing a grouped
-    // paragraph is a different edge, and a consumer reading it as the box's bottom would
-    // draw the block's frame at every interior boundary.
-    if (!continuesBelow) bottomBorder = { edge: drawnClosing, box };
+    // A paragraph that continues a group below closes with no rule: the `w:between` rule
+    // opens the paragraph after it (`groupOpeningEdge`).
+    strokes.push({ side: 'bottom', edge: drawnClosing, box });
+    bottomBorder = { edge: drawnClosing, box };
     contentBottom = ruleY + closeStroke;
     // The shadow is a band of the rule's width below it, from inside the left rule to the end
     // of the right shadow band.
     if (drawnClosing.shadow) {
       const right = boxRight + (borders.right?.shadow ? rightStroke : 0);
       strokes.push({
-        side: continuesBelow ? 'between' : 'bottom',
+        side: 'bottom',
         edge: shadowBand(drawnClosing),
         box: {
           x: boxLeft + leftStroke,
@@ -198,7 +255,11 @@ export function paragraphFragmentBorders(
   // Side rules run the height of the bordered block, and inside a group they run THROUGH
   // the inter-paragraph gap so the box reads as one outline rather than a ladder.
   const sideTop = continuesAbove && input.fragmentIndex === 0 ? top : contentTop;
-  const sideBottom = continuesBelow && isLast ? top + height : contentBottom;
+  // They stop at the bottom of the page's flow area, as the fill does.
+  const sideBottom =
+    continuesBelow && isLast
+      ? Math.max(contentBottom, Math.min(top + height, input.flowBottomLimit ?? Infinity))
+      : contentBottom;
   const sideHeight = Math.max(sideBottom - sideTop, 0);
   const sideBox = (x: number, width: number): LayoutBox => ({
     x,
@@ -230,17 +291,7 @@ export function paragraphFragmentBorders(
   // `w:bar` is the change-bar rule beside the paragraph. It belongs to the paragraph, not
   // to the block, so it neither opens nor closes with the group.
   if (borders.bar) {
-    const barStroke = paragraphBorderStrokeWidthPt(borders.bar);
-    strokes.push({
-      side: 'bar',
-      edge: borders.bar,
-      box: {
-        x: regionX + indentLeft - borders.bar.spacePt - barStroke,
-        y: linesTop,
-        width: barStroke,
-        height: Math.max(linesBottom - linesTop, 0),
-      },
-    });
+    strokes.push(paragraphBarStroke(borders.bar, regionX + indentLeft, linesTop, linesBottom));
   }
   const fillAbove = input.fillContinuesAbove ?? continuesAbove;
   const fillBelow = input.fillContinuesBelow ?? continuesBelow;
@@ -253,7 +304,7 @@ export function paragraphFragmentBorders(
     top: fillAbove && input.fragmentIndex === 0 ? top : contentTop,
     bottom:
       fillBelow && isLast
-        ? Math.max(contentBottom, Math.min(top + height, input.fillBottomLimit ?? Infinity))
+        ? Math.max(contentBottom, Math.min(top + height, input.flowBottomLimit ?? Infinity))
         : contentBottom,
   });
   return {
