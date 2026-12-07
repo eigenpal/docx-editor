@@ -97,6 +97,7 @@ export function compareContainer(
       else hunk.revised.push(revised[op.b]!);
     }
   }
+  joinAcrossEmptyPairs(steps);
   foldTrailingPair(steps);
   const lastBase = base[base.length - 1];
   const lastRevised = revised[revised.length - 1];
@@ -168,6 +169,54 @@ function contentEnd(units: readonly Unit[]): number {
     end--;
   }
   return end;
+}
+
+/** Letters or digits: a paragraph without them holds no words. */
+const HAS_WORD = /[\p{L}\p{N}]/u;
+
+/** A matched paragraph without words or objects: an empty line or a lone punctuation mark. */
+const emptyPair = (step: Step) =>
+  step.kind === 'pair' &&
+  step.base.kind === 'paragraph' &&
+  step.revised.kind === 'paragraph' &&
+  !HAS_WORD.test(step.base.key.slice(2)) &&
+  !step.base.key.includes('\u0001');
+
+/**
+ * Hunks separated only by matched paragraphs without words are one hunk. Empty paragraphs
+ * match each other wherever they are, so they would cut a rewritten passage into small hunks
+ * and interleave its old and new paragraphs. In the joined hunk, the word diff still matches
+ * those paragraphs when the text around them is related. One pass, linear in the steps.
+ * The new text is then one run of inserted content (`w:ins`, CT_RunTrackChange, ECMA-376
+ * Part 1, 17.13.5.18) and inserted paragraph marks (`w:ins` in the mark's `w:rPr`,
+ * CT_TrackChange, Part 1, 17.13.5.20), and the old text one run of deleted content (`w:del`,
+ * Part 1, 17.13.5.14) and deleted paragraph marks (Part 1, 17.13.5.15).
+ */
+function joinAcrossEmptyPairs(steps: Step[]): void {
+  const out: Step[] = [];
+  let i = 0;
+  while (i < steps.length) {
+    const step = steps[i]!;
+    const last = out[out.length - 1];
+    let j = i;
+    while (j < steps.length && emptyPair(steps[j]!)) j++;
+    if (last?.kind === 'hunk' && j > i && steps[j]?.kind === 'hunk') {
+      // The empty pairs and the next hunk join the open hunk.
+      for (const pair of steps.slice(i, j) as Extract<Step, { kind: 'pair' }>[]) {
+        last.base.push(pair.base);
+        last.revised.push(pair.revised);
+      }
+      const next = steps[j] as Extract<Step, { kind: 'hunk' }>;
+      pushAll(last.base, next.base);
+      pushAll(last.revised, next.revised);
+      i = j + 1;
+      continue;
+    }
+    out.push(step);
+    i++;
+  }
+  steps.length = 0;
+  pushAll(steps, out);
 }
 
 function foldTrailingPair(steps: Step[]): void {
@@ -528,10 +577,13 @@ function pairBlocks(ops: readonly DiffOp[], a: readonly Token[], b: readonly Tok
 }
 
 /**
- * In a run of changes with deleted content after a deleted block, the deletions up to that
- * block go before the insertions.
- * Inserted text opens a paragraph that a block cannot enter, so a deleted block after it would
- * land behind the deleted text that follows the block in the original.
+ * In a run of changes with a deleted block, inserted paragraphs that end in their own mark go
+ * first, then the deletions up to the last deleted block, then the rest.
+ * Inserted text without its mark opens a paragraph that a block cannot enter, so a deleted
+ * block after it would land behind the deleted text that follows the block in the original.
+ * That open text waits until after the block; whole inserted paragraphs do not need to. A
+ * deleted table keeps its rows as deleted rows (`w:del` in `w:trPr`, CT_TrackChange, ECMA-376
+ * Part 1, 17.13.5.12).
  */
 function deletedBlocksFirst(
   ops: readonly HunkOp[],
@@ -555,14 +607,22 @@ function deletedBlocksFirst(
     dels.forEach((item, k) => {
       if (item.op === 'del' && a[item.a]!.kind === 'block') cut = k;
     });
-    // Insertions can stay first only when they close their own paragraph: inserted text that
-    // runs on into the next paragraph would hold the deleted block back behind that paragraph.
     const lastIns = [...run].reverse().find((item) => item.op === 'ins');
     const closed = lastIns !== undefined && b[lastIns.b]!.kind === 'mark';
-    if (cut < 0 || !lastIns || (cut === dels.length - 1 && closed)) pushAll(out, run);
+    if (cut < 0 || !lastIns || closed) pushAll(out, run);
     else {
       const inss = run.filter((item) => item.op === 'ins');
-      pushAll(out, dels.slice(0, cut + 1), inss, dels.slice(cut + 1));
+      let closedUpTo = 0;
+      inss.forEach((item, k) => {
+        if (b[item.b]!.kind === 'mark') closedUpTo = k + 1;
+      });
+      pushAll(
+        out,
+        inss.slice(0, closedUpTo),
+        dels.slice(0, cut + 1),
+        inss.slice(closedUpTo),
+        dels.slice(cut + 1)
+      );
     }
     i = j;
   }
