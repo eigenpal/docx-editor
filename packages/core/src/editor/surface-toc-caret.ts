@@ -1,6 +1,7 @@
 // Where the caret may stand in and around a generated table of contents (TOC field; ECMA-376
 // Part 1, 17.16.5.68). Rows take the caret but refuse writes; the paint-only placeholder of an
 // empty TOC takes no caret at all.
+import { en } from '@docx-editor.dev/i18n';
 import {
   emptyTocPlaceholderParagraphIds,
   type SemanticPosition,
@@ -159,17 +160,23 @@ export function tocOfTabControl(part: OoxmlPart, controlId: string): DetectedToc
 
 /**
  * Gives the Refresh button of the caret's TOC label tab the state the context menu row has:
- * disabled, with the reason as its tooltip, when the refresh command is refused.
+ * disabled, with the reason as its tooltip, when the refresh command is refused. Otherwise the
+ * tooltip is the command's whole name, as a button in a narrow margin shows only its short
+ * word, or the start of it.
  */
-export function markTocTabRefresh(chrome: HTMLElement, refusal: string | null): void {
+export function markTocTabRefresh(
+  chrome: HTMLElement,
+  refusal: string | null,
+  translate?: (key: string) => string
+): void {
   const button = chrome.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh');
-  if (!button || (button.dataset.disabledReason ?? null) === refusal) return;
+  if (!button) return;
+  const translated = translate?.('toc.refresh');
+  const title =
+    refusal ?? (translated && translated !== 'toc.refresh' ? translated : en.toc.refresh);
+  if (button.title !== title) button.title = title;
+  if ((button.dataset.disabledReason ?? null) === refusal) return;
   button.disabled = refusal !== null;
-  if (refusal === null) {
-    delete button.dataset.disabledReason;
-    button.removeAttribute('title');
-  } else {
-    button.dataset.disabledReason = refusal;
-    button.title = refusal;
-  }
+  if (refusal === null) delete button.dataset.disabledReason;
+  else button.dataset.disabledReason = refusal;
 }

@@ -61,7 +61,12 @@ export function tocTabUnderPointer(
     `${TOC_CHROME}[data-toc-empty][data-hover]`
   )) {
     if (shown.getAttribute('data-docx-content-control') !== hoveredControlId) continue;
-    const tab = shown.querySelector('.docx-toc-tab')?.getBoundingClientRect();
+    // The tab beside the page, when it shows there (`surface-toc-gutter-tab`), else the
+    // painted one above the region.
+    const beside = [
+      ...(pagesLayer.parentElement?.querySelectorAll<HTMLElement>('.docx-toc-gutter-tab') ?? []),
+    ].find((copy) => copy.dataset.docxContentControl === hoveredControlId);
+    const tab = (beside ?? shown.querySelector('.docx-toc-tab'))?.getBoundingClientRect();
     const region = shown.querySelector('.docx-content-control-boundary')?.getBoundingClientRect();
     if (!tab || tab.width === 0 || !region) continue;
     if (

@@ -435,6 +435,7 @@ import { contentLockedOrBound, removalLocked, treeLockRefusal } from './content-
 import { forwardJoinAt } from './surface-table-join.ts';
 import { cutControlRemovalOps } from './cut-control-removal.ts';
 import { overlaySheet, sizeOverlaySheets } from './surface-overlay-sheet.ts';
+import { createTocGutterTabs } from './surface-toc-gutter-tab.ts';
 import type { SurfaceOverlayFrame, SurfaceOverlayPainter } from './surface-overlay-sheet.ts';
 
 export type * from './paginated-surface-contract.ts';
@@ -565,6 +566,7 @@ export function mountPaginatedSurface(
   let tableSelectHandle: SurfaceTableSelectHandle | null = null;
 
   container.style.position = 'relative';
+  let tocGutter: ReturnType<typeof createTocGutterTabs>;
   // Stacking order over the pages, bottom first.
   const sheets = [
     tableFurnitureLayer,
@@ -575,6 +577,15 @@ export function mountPaginatedSurface(
     remoteSelectionLayer,
     overlayLayer,
     dropLayer,
+    // The TOC label tab beside the page, when the table starts below other content.
+    (tocGutter = createTocGutterTabs({
+      pagesLayer,
+      container,
+      listeners: hostListeners,
+      scroller: () => surfaceScroller(container),
+      onWidget: (controlId, kind) => openContentControlWidget(controlId, kind),
+      onLeave: () => setHoveredTocControlId(null),
+    })).layer,
   ];
   container.replaceChildren(pagesLayer, ...sheets);
 
@@ -2150,13 +2161,14 @@ export function mountPaginatedSurface(
       toggle(chrome, 'data-toc-empty', empty);
       toggle(chrome, 'data-active', id === caretTocId);
       if (id !== null && (id === caretTocId || (empty && id === hoveredTocControlId)))
-        markTocTabRefresh(chrome, refusalOf(id));
+        markTocTabRefresh(chrome, refusalOf(id), translate);
       toggle(chrome, 'data-hover', id === hoveredTocControlId);
       // Show-all keeps every boundary visible on its own account; only the hover- and
       // caret-owned visibility goes back off here.
       const visible = id === hoveredTocControlId || id === caretTocId;
       if (visible || !showAllContentControls) toggle(chrome, 'data-boundary-visible', visible);
     }
+    tocGutter.update();
   }
 
   function setHoveredTocControlId(next: string | null): void {
@@ -2197,8 +2209,9 @@ export function mountPaginatedSurface(
     return hit?.closest<HTMLElement>('[data-paragraph-id]')?.dataset.paragraphId;
   }
 
-  function onTocPointerLeave(): void {
-    setHoveredTocControlId(null);
+  function onTocPointerLeave(event: PointerEvent): void {
+    // The pointer on its way to the tab beside the page keeps the hover.
+    if (!tocGutter.contains(event.relatedTarget)) setHoveredTocControlId(null);
   }
 
   function contentControlChromeOptions(): PaintOptions['contentControlChrome'] {
@@ -5626,6 +5639,7 @@ export function mountPaginatedSurface(
         drop?.destroy();
         tableInteraction.destroy();
         tableSelectHandle?.destroy();
+        tocGutter.destroy();
         navigation.destroy();
         equationInteraction.destroy();
         selectionSync.destroy();
