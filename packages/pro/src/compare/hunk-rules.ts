@@ -10,6 +10,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { orderHunks, type DiffOp } from './sequence-diff.ts';
 import { END_KEY, type Token } from './tokens.ts';
 import { pushAll } from './arrays.ts';
+import { holdsAnchors, wordlessParagraph } from './units.ts';
 
 /**
  * A deletion that could sit one token earlier with the same result moves there, as far as it
@@ -275,12 +276,74 @@ class MarkRun {
   }
 }
 
-/** Below this share of equal words, a hunk of several paragraphs is unrelated text. */
-export const MIN_SHARED_WORDS = 0.15;
+/**
+ * Below this share of anchored equal words, a hunk of several paragraphs is unrelated text. The
+ * share counts the words of both sides.
+ */
+export const MIN_SHARED_WORDS = 0.08;
 /** In unrelated text, equal runs of at least this many words still match. */
 export const MIN_KEPT_RUN = 3;
 
 const HAS_WORD = /[\p{L}\p{N}]/u;
+
+type EqOp = Extract<DiffOp, { op: 'eq' }>;
+
+const isWord = (token: Token) => token.kind === 'text' && HAS_WORD.test(token.key);
+
+/** The token before `index` ends a paragraph or a block, or nothing comes before it. */
+const opensParagraph = (tokens: readonly Token[], index: number) =>
+  index === 0 || tokens[index - 1]!.kind !== 'text';
+
+/** The token after `index` is a paragraph mark or a block, or nothing comes after it. */
+const closesParagraph = (tokens: readonly Token[], index: number) =>
+  index === tokens.length - 1 || tokens[index + 1]!.kind !== 'text';
+
+/**
+ * Equal words that show related text: those in a run of two or more equal words, and those at
+ * the start or the end of a paragraph on both sides. A short common word that matches alone in
+ * the middle of two paragraphs ("the", "of") is noise and does not count.
+ */
+function anchoredSharedWords(
+  ops: readonly DiffOp[],
+  a: readonly Token[],
+  b: readonly Token[]
+): number {
+  let shared = 0;
+  let i = 0;
+  while (i < ops.length) {
+    if (ops[i]!.op !== 'eq' || a[(ops[i] as EqOp).a]!.kind !== 'text') {
+      i++;
+      continue;
+    }
+    // One stretch of equal text tokens inside one paragraph.
+    let j = i;
+    let words = 0;
+    while (j < ops.length && ops[j]!.op === 'eq' && a[(ops[j] as EqOp).a]!.kind === 'text') {
+      if (isWord(a[(ops[j] as EqOp).a]!)) words++;
+      j++;
+    }
+    const first = ops[i] as EqOp;
+    const last = ops[j - 1] as EqOp;
+    const anchored =
+      (opensParagraph(a, first.a) && opensParagraph(b, first.b)) ||
+      (closesParagraph(a, last.a) && closesParagraph(b, last.b));
+    if (words >= 2 || anchored) shared += words;
+    i = j;
+  }
+  return shared;
+}
+
+/**
+ * The matched marks of an empty line that holds a bookmark, a comment range, or a section
+ * break. The line stays where it is, with its markers, instead of being deleted and inserted
+ * again.
+ */
+const anchoredEmptyLine = (base: Token, revised: Token) =>
+  base.kind === 'mark' &&
+  revised.kind === 'mark' &&
+  wordlessParagraph(base.unit) &&
+  wordlessParagraph(revised.unit) &&
+  (holdsAnchors(base.unit) || holdsAnchors(revised.unit));
 
 /**
  * Several paragraphs that share only scattered words are different text: the words they share
@@ -290,19 +353,17 @@ const HAS_WORD = /[\p{L}\p{N}]/u;
 export function dropSparseMatches(
   ops: readonly DiffOp[],
   a: readonly Token[],
+  b: readonly Token[],
   several: boolean
 ): DiffOp[] {
   if (!several) return [...ops];
   let words = 0;
-  let shared = 0;
   for (const op of ops) {
-    const token = op.op === 'ins' ? null : a[op.a]!;
-    if (op.op === 'ins') continue;
-    if (token!.kind !== 'text' || !HAS_WORD.test(token!.key)) continue;
-    words++;
-    if (op.op === 'eq') shared++;
+    if (op.op !== 'ins' && isWord(a[op.a]!)) words++;
+    if (op.op !== 'del' && isWord(b[op.b]!)) words++;
   }
-  if (words === 0 || shared / words >= MIN_SHARED_WORDS) return [...ops];
+  if (words === 0 || (2 * anchoredSharedWords(ops, a, b)) / words >= MIN_SHARED_WORDS)
+    return [...ops];
   // Scattered matches go; a run of several equal words in a row stays.
   const out: DiffOp[] = [];
   let i = 0;
@@ -315,14 +376,17 @@ export function dropSparseMatches(
     let j = i;
     let runWords = 0;
     while (j < ops.length && ops[j]!.op === 'eq') {
-      const token = a[(ops[j] as Extract<DiffOp, { op: 'eq' }>).a]!;
-      if (token.kind === 'text' && HAS_WORD.test(token.key)) runWords++;
+      if (isWord(a[(ops[j] as EqOp).a]!)) runWords++;
       j++;
     }
-    for (const op of ops.slice(i, j) as Extract<DiffOp, { op: 'eq' }>[]) {
+    for (const op of ops.slice(i, j) as EqOp[]) {
       const token = a[op.a]!;
       const scattered = runWords < MIN_KEPT_RUN;
-      if (scattered && (token.kind === 'text' || (token.kind === 'mark' && token.key !== END_KEY)))
+      if (
+        scattered &&
+        (token.kind === 'text' ||
+          (token.kind === 'mark' && token.key !== END_KEY && !anchoredEmptyLine(token, b[op.b]!)))
+      )
         out.push({ op: 'del', a: op.a }, { op: 'ins', b: op.b });
       else out.push(op);
     }

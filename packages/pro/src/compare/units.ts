@@ -111,6 +111,23 @@ export interface BlockUnit {
 
 export type Unit = ParagraphUnit | BlockUnit;
 
+const HAS_WORD = /[\p{L}\p{N}]/u;
+
+/** A paragraph without words or objects: an empty line or a lone punctuation mark. */
+export const wordlessParagraph = (unit: Unit): unit is ParagraphUnit =>
+  unit.kind === 'paragraph' && !HAS_WORD.test(unit.key.slice(2)) && !unit.key.includes('\u0001');
+
+/**
+ * A paragraph whose position carries content of its own: a range marker such as a bookmark
+ * (`w:bookmarkStart`, CT_Bookmark, ECMA-376 Part 1, 17.13.6.2) or a comment range
+ * (`w:commentRangeStart`, CT_MarkupRange, Part 1, 17.13.4.4), or a section break (`w:sectPr`
+ * in `w:pPr`, CT_SectPr, Part 1, 17.6.18).
+ */
+export const holdsAnchors = (unit: ParagraphUnit) =>
+  unit.sectPr !== null ||
+  unit.trailingMarkers.length > 0 ||
+  unit.atoms.some((atom) => atom.markers.length > 0);
+
 export const OBJECT_TEXT = '￼';
 
 /**

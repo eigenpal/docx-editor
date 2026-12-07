@@ -140,3 +140,139 @@ test('paragraphs that share a few words keep them unchanged', () => {
   for (const word of ['Report', 'summary', 'Notice', 'deadline'])
     expect(result).toContain(`=${word}`);
 });
+
+/** The output main document part. */
+function compared(base: string, revised: string): string {
+  const result = compareDocuments(docx(base), docx(revised), {
+    authorName: 'Test',
+    date: new Date('2026-01-10T12:00:00Z'),
+  });
+  if (!result.ok) throw new Error(result.message);
+  return strFromU8(unzipSync(result.bytes)['word/document.xml']!);
+}
+
+/** The output paragraphs that contain `needle`, each with its mark state: `+`, `-`, or `=`. */
+function paragraphsWith(xml: string, needle: string): string[] {
+  return (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? [])
+    .filter((paragraph) => paragraph.includes(needle))
+    .map((paragraph) => {
+      const properties = /<w:pPr>[\s\S]*?<\/w:pPr>/.exec(paragraph)?.[0] ?? '';
+      const mark = /<w:rPr>[\s\S]*?<w:(ins|del)\b/.exec(properties)?.[1];
+      return mark === 'ins' ? '+' : mark === 'del' ? '-' : '=';
+    });
+}
+
+test('unrelated paragraphs that share only common short words are replaced as a whole', () => {
+  const base = [
+    p('Kept opening line'),
+    p('Contract terms of the supplier are final and binding upon the parties'),
+    p('Payment is due within thirty days of the invoice date'),
+    p('Kept closing line'),
+  ].join('');
+  const revised = [
+    p('Kept opening line'),
+    p('Our team will visit the site on Monday and review the plans'),
+    p('Bring a copy of the drawings to the meeting'),
+    p('Kept closing line'),
+  ].join('');
+  const result = redline(base, revised);
+  expect(shape(result)).toBe('=+-=');
+});
+
+const blankWith = (inner: string) => `<w:p>${inner}</w:p>`;
+
+test('a bookmark on an unchanged blank line stays on that line', () => {
+  const bookmark = '<w:bookmarkStart w:id="7" w:name="bm"/><w:bookmarkEnd w:id="7"/>';
+  const xml = compared(
+    [p('Alpha one'), blankWith(bookmark), p('Bravo two')].join(''),
+    [p('Charlie three'), blankWith(bookmark), p('Delta four')].join('')
+  );
+  expect(paragraphsWith(xml, 'w:name="bm"')).toEqual(['=']);
+});
+
+test('a comment range on an unchanged blank line stays on that line', () => {
+  const range = '<w:commentRangeStart w:id="3"/><w:commentRangeEnd w:id="3"/>';
+  const xml = compared(
+    [p('Alpha one'), blankWith(range), p('Bravo two')].join(''),
+    [p('Charlie three'), blankWith(range), p('Delta four')].join('')
+  );
+  expect(paragraphsWith(xml, '<w:commentRangeStart')).toEqual(['=']);
+});
+
+test('an unchanged section break between rewritten paragraphs stays unchanged', () => {
+  const sectionBreak = '<w:p><w:pPr><w:sectPr/></w:pPr></w:p>';
+  const xml = compared(
+    [p('Alpha one'), sectionBreak, p('Bravo two')].join(''),
+    [p('Charlie three'), sectionBreak, p('Delta four')].join('')
+  );
+  expect(paragraphsWith(xml, '<w:sectPr')).toEqual(['=']);
+});
+
+test('a deletion and an insertion on either side of a kept blank line stay apart', () => {
+  const heading = (text: string) =>
+    `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+  const base = [p('Kept opening line'), heading('Old gone words'), p(''), p('Kept closing line')];
+  const revised = [
+    p('Kept opening line'),
+    p(''),
+    heading('New fresh words'),
+    p('Kept closing line'),
+  ];
+  const result = redline(base.join(''), revised.join(''));
+  expect(result).toEqual([
+    '=Kept',
+    '=opening',
+    '=line',
+    '=¶',
+    '-Old',
+    '-gone',
+    '-words',
+    '-¶',
+    '=¶',
+    '+New',
+    '+fresh',
+    '+words',
+    '+¶',
+    '=Kept',
+    '=closing',
+    '=line',
+    '=¶',
+  ]);
+  expect(compared(base.join(''), revised.join(''))).not.toContain('<w:pPrChange');
+});
+
+test('open inserted text waits until after a deleted table', () => {
+  const base = [p('Kept opening line'), table('Old cell words'), p('Tail words here')].join('');
+  const revised = [p('Kept opening line'), p('Whole new para'), p('Partial Tail words here')].join(
+    ''
+  );
+  const result = redline(base, revised);
+  // The whole new paragraph goes first, the table follows, and the open insertion joins the
+  // kept tail after the table.
+  expect(result.indexOf('+Whole')).toBeLessThan(result.indexOf('-Old'));
+  expect(result.indexOf('-Old')).toBeLessThan(result.indexOf('+Partial'));
+  expect(result.slice(result.indexOf('+Partial'))).toEqual([
+    '+Partial',
+    '=Tail',
+    '=words',
+    '=here',
+    '=¶',
+  ]);
+});
+
+test('a deleted table at the end of a table cell and of the document', () => {
+  const cell = (inner: string) =>
+    `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr/>${inner}</w:tc></w:tr></w:tbl>`;
+  const nested = cell(`${p('Kept cell line')}${table('Inner old words')}${p('')}`);
+  const base = [p('Kept opening line'), nested, p('Old closing words'), table('Last old words')];
+  const revised = [
+    p('Kept opening line'),
+    cell(`${p('Kept cell line')}${p('Inner new words')}`),
+    p('New closing words'),
+  ];
+  const result = redline(base.join(''), revised.join('') + p(''));
+  expect(result).toContain('-Inner');
+  expect(result).toContain('+Inner');
+  expect(result).toContain('-Last');
+  expect(result.indexOf('+New')).toBeLessThan(result.indexOf('-Last'));
+});

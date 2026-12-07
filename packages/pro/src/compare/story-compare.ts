@@ -41,6 +41,7 @@ import { compareSdt, compareTable } from './table-compare.ts';
 import {
   isCommentRangeMarker,
   revisedCommentMarker,
+  wordlessParagraph,
   type BlockUnit,
   type ParagraphUnit,
   type Unit,
@@ -171,22 +172,24 @@ function contentEnd(units: readonly Unit[]): number {
   return end;
 }
 
-/** Letters or digits: a paragraph without them holds no words. */
-const HAS_WORD = /[\p{L}\p{N}]/u;
-
-/** A matched paragraph without words or objects: an empty line or a lone punctuation mark. */
+/** A matched pair of paragraphs without words or objects: empty lines or lone punctuation. */
 const emptyPair = (step: Step) =>
-  step.kind === 'pair' &&
-  step.base.kind === 'paragraph' &&
-  step.revised.kind === 'paragraph' &&
-  !HAS_WORD.test(step.base.key.slice(2)) &&
-  !step.base.key.includes('\u0001');
+  step.kind === 'pair' && wordlessParagraph(step.base) && wordlessParagraph(step.revised);
+
+/** One hunk only deletes and the other only inserts. */
+const oppositeSides = (x: Hunk, y: Hunk) =>
+  (x.revised.length === 0 && y.base.length === 0) ||
+  (x.base.length === 0 && y.revised.length === 0);
 
 /**
  * Hunks separated only by matched paragraphs without words are one hunk. Empty paragraphs
  * match each other wherever they are, so they would cut a rewritten passage into small hunks
- * and interleave its old and new paragraphs. In the joined hunk, the word diff still matches
- * those paragraphs when the text around them is related. One pass, linear in the steps.
+ * and interleave its old and new paragraphs. A plain deletion and a plain insertion on either
+ * side of an empty line stay apart: joining them would pair words and paragraph properties
+ * that the two documents do not share. In the joined hunk, the word diff still matches the
+ * empty paragraphs when the text around them is related, and an empty paragraph that holds a
+ * bookmark, a comment range, or a section break keeps its match (see `dropSparseMatches`).
+ * One pass, linear in the steps.
  * The new text is then one run of inserted content (`w:ins`, CT_RunTrackChange, ECMA-376
  * Part 1, 17.13.5.18) and inserted paragraph marks (`w:ins` in the mark's `w:rPr`,
  * CT_TrackChange, Part 1, 17.13.5.20), and the old text one run of deleted content (`w:del`,
@@ -200,13 +203,13 @@ function joinAcrossEmptyPairs(steps: Step[]): void {
     const last = out[out.length - 1];
     let j = i;
     while (j < steps.length && emptyPair(steps[j]!)) j++;
-    if (last?.kind === 'hunk' && j > i && steps[j]?.kind === 'hunk') {
+    const next = steps[j];
+    if (last?.kind === 'hunk' && j > i && next?.kind === 'hunk' && !oppositeSides(last, next)) {
       // The empty pairs and the next hunk join the open hunk.
       for (const pair of steps.slice(i, j) as Extract<Step, { kind: 'pair' }>[]) {
         last.base.push(pair.base);
         last.revised.push(pair.revised);
       }
-      const next = steps[j] as Extract<Step, { kind: 'hunk' }>;
       pushAll(last.base, next.base);
       pushAll(last.revised, next.revised);
       i = j + 1;
@@ -354,6 +357,7 @@ function emitTokens(
             b
           ),
           a,
+          b,
           base.length > 1 || revised.length > 1
         ),
         a,
