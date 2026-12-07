@@ -1,5 +1,5 @@
 // The column controls: a pill centered on the hovered column's top border, with the column's
-// grip, its options button, and its "+". A column is a `w:gridCol` (`CT_TblGridCol`, ECMA-376
+// grip, which also opens the column menu, and its "+". A column is a `w:gridCol` (`CT_TblGridCol`, ECMA-376
 // Part 1, 17.4.16); a cell that spans columns has `w:gridSpan` (17.4.17), and a visually
 // right-to-left table has `w:bidiVisual` (17.4.1). A drag drops the column at the nearest open
 // grid boundary as one `moveTableColumns` edit, so one undo restores the order.
@@ -94,7 +94,6 @@ function mount(body: string = TABLE, surfaceOptions: PaginatedSurfaceOptions = {
   };
   const pill = () => container.querySelector<HTMLElement>('.docx-table-column-controls');
   const grip = () => pill()!.querySelector<HTMLButtonElement>('.docx-table-column-handle')!;
-  const options = () => pill()!.querySelector<HTMLButtonElement>('.docx-table-column-options')!;
   const menu = () => container.querySelector<HTMLElement>('.docx-table-handle-menu');
   const indicator = () => container.querySelector<HTMLElement>('.docx-table-column-drop-indicator');
   /** The first row's cell texts, in grid order. */
@@ -115,7 +114,6 @@ function mount(body: string = TABLE, surfaceOptions: PaginatedSurfaceOptions = {
     hoverColumn,
     pill,
     grip,
-    options,
     menu,
     indicator,
     order,
@@ -153,8 +151,15 @@ describe('the column controls', () => {
       (mounted.edgeX('A1', 2) + mounted.edgeX('A1', 3)) / 2
     );
     expect(parseFloat(pill.style.top)).toBeCloseTo(occ.pageContentBox.y + occ.table.box.y);
-    expect(mounted.grip().getAttribute('aria-label')).toBe('Drag to move the column');
-    expect(mounted.options().getAttribute('aria-haspopup')).toBe('menu');
+    expect(mounted.grip().getAttribute('aria-label')).toBe(
+      'Drag to move the column. Click for column options.'
+    );
+    expect(mounted.grip().getAttribute('aria-haspopup')).toBe('menu');
+    // One grip and one "+": no separate options button.
+    expect([...pill.children].map((child) => child.className)).toEqual([
+      'docx-table-column-handle',
+      'docx-table-insert-column',
+    ]);
     mounted.surface.setEditingMode('view');
     expect(mounted.pill()).toBeNull();
   });
@@ -228,12 +233,16 @@ describe('the column grip', () => {
     expect(mounted.surface.session.packageRevision()).toBe(revision);
   });
 
-  test('a press selects the whole column and keeps the document unchanged', () => {
+  test('a press selects the whole column, opens its menu, and keeps the document unchanged', () => {
     const mounted = mount();
     mounted.caretIn('C3');
     const revision = mounted.surface.session.packageRevision();
     pointer(mounted.grip(), 'pointerdown', 300);
     pointer(mounted.grip(), 'pointerup', 301);
+    // The browser sends `click` after a press without a drag.
+    mounted.grip().click();
+    expect(mounted.menu()).not.toBeNull();
+    expect(mounted.grip().getAttribute('aria-expanded')).toBe('true');
     const cells = mounted.surface.state().cellSelection;
     expect(cells?.cellIds).toHaveLength(3);
     expect(cells?.rows).toEqual({ from: 0, to: 2 });
@@ -292,10 +301,13 @@ describe('the column grip', () => {
     const revision = mounted.surface.session.packageRevision();
     const grip = mounted.grip();
     grip.dispatchEvent(new PointerEvent('pointerenter', { pointerId: 1, pointerType: 'mouse' }));
-    expect(grip.getAttribute('aria-disabled')).toBe('true');
+    // The grip also opens the menu, so it stays available and says why a move is refused.
+    expect(grip.hasAttribute('aria-disabled')).toBe(false);
     const reason = grip.getAttribute('aria-description');
     expect(reason).toBeTruthy();
-    expect(grip.title).toBe(`Drag to move the column: ${reason}`);
+    expect(grip.dataset.tooltip).toBe(
+      `Drag to move the column. Click for column options. ${reason}`
+    );
     key(grip, { key: 'ArrowRight' });
     pointer(grip, 'pointerdown', mounted.edgeX('A1', 0) + 10);
     pointer(grip, 'pointermove', mounted.edgeX('A1', 3) - 2);
@@ -337,6 +349,7 @@ describe('the column controls, after review', () => {
     );
     pointer(mounted.grip(), 'pointerdown', 300);
     pointer(mounted.grip(), 'pointerup', 301);
+    mounted.grip().click();
     const cells = mounted.surface.state().cellSelection!;
     // Row 2's cell A, painted rightmost; the span in row 1 widens the rectangle to B, never
     // to C on the painted left.
@@ -388,8 +401,7 @@ describe('the column controls, after review', () => {
     mounted.caretIn('A2');
     const revision = mounted.surface.layout().revision;
     mounted.surface.setTableInteractionLabel((key) => `x:${key}`);
-    expect(mounted.grip().getAttribute('aria-label')).toBe('x:table.dragColumn');
-    expect(mounted.options().getAttribute('aria-label')).toBe('x:table.columnOptions');
+    expect(mounted.grip().getAttribute('aria-label')).toBe('x:table.columnGrip');
     expect(mounted.surface.layout().revision).toBe(revision);
   });
 
@@ -400,8 +412,12 @@ describe('the column controls, after review', () => {
     const mounted = mount(narrow);
     mounted.caretIn('N1');
     const tableLeft = mounted.edgeX('N1', 0);
-    // The column's own center is 7.5pt in; the row pill reaches 13px in, plus a 2px gap.
-    expect(parseFloat(mounted.pill()!.style.left)).toBeGreaterThanOrEqual(tableLeft + 15);
+    // The column pill stays inside the table's side edge, 2px in, and the row pill hangs
+    // fully outside it, 4px out: they never meet, also on the first row.
+    expect(parseFloat(mounted.pill()!.style.left)).toBeGreaterThanOrEqual(tableLeft + 2);
+    const row = mounted.container.querySelector<HTMLElement>('.docx-table-row-controls')!;
+    expect(row.dataset.side).toBe('left');
+    expect(parseFloat(row.style.left)).toBeCloseTo(tableLeft - 4);
   });
 
   test('losing the pointer capture ends a press, so hover works again', () => {
@@ -421,22 +437,23 @@ describe('the column controls, after review', () => {
   test('opening one handle menu closes the other', () => {
     const mounted = mount();
     mounted.caretIn('A2');
-    mounted.options().click();
+    mounted.grip().click();
     expect(mounted.container.querySelectorAll('.docx-table-handle-menu')).toHaveLength(1);
-    const rowOptions =
-      mounted.container.querySelector<HTMLButtonElement>('.docx-table-row-options')!;
-    rowOptions.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
-    rowOptions.click();
+    const rowGrip = mounted.container.querySelector<HTMLButtonElement>('.docx-table-row-handle')!;
+    rowGrip.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+    rowGrip.click();
     const menus = mounted.container.querySelectorAll('.docx-table-handle-menu');
     expect(menus).toHaveLength(1);
-    expect(mounted.options().getAttribute('aria-expanded')).toBe('false');
+    expect(mounted.grip().getAttribute('aria-expanded')).toBe('false');
   });
 
   test('a pointer choice returns the focus to the page', () => {
     const mounted = mount();
     mounted.caretIn('B2');
-    mounted.options().click();
-    const row = mounted.menu()!.querySelector<HTMLButtonElement>('[data-action="insertLeft"]')!;
+    mounted.grip().click();
+    const row = mounted
+      .menu()!
+      .querySelector<HTMLButtonElement>('[data-action="table.insertColumnLeft"]')!;
     row.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 }));
     expect(mounted.order()).toEqual(['A2', '', 'B2', 'C2']);
     expect(document.activeElement).toBe(mounted.pages);
@@ -445,7 +462,7 @@ describe('the column controls, after review', () => {
   test('destroying the surface with an open menu leaves no pill behind', async () => {
     const mounted = mount();
     mounted.caretIn('B2');
-    mounted.options().click();
+    mounted.grip().click();
     mounted.surface.destroy();
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(mounted.container.querySelector('.docx-table-column-controls')).toBeNull();
@@ -455,7 +472,7 @@ describe('the column controls, after review', () => {
 
 describe('the column options menu', () => {
   const open = (mounted: ReturnType<typeof mount>) => {
-    mounted.options().click();
+    mounted.grip().click();
     const menu = mounted.menu()!;
     expect(menu.getAttribute('role')).toBe('menu');
     return menu;
@@ -470,18 +487,18 @@ describe('the column options menu', () => {
     mounted.caretIn('B2');
     const menu = open(mounted);
     expect(items(menu)).toEqual([
-      'insertLeft',
-      'insertRight',
-      'moveLeft',
-      'moveRight',
-      'select',
-      'delete',
+      'table.insertColumnLeft',
+      'table.insertColumnRight',
+      'table.moveColumnLeft',
+      'table.moveColumnRight',
+      'table.selectColumn',
+      'table.deleteColumn',
     ]);
-    expect(mounted.options().getAttribute('aria-expanded')).toBe('true');
+    expect(mounted.grip().getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(menu.querySelector('[role="menuitem"]'));
-    expect(menu.querySelector('[data-action="delete"]')!.getAttribute('data-destructive')).toBe(
-      'true'
-    );
+    expect(
+      menu.querySelector('[data-action="table.deleteColumn"]')!.getAttribute('data-destructive')
+    ).toBe('true');
   });
 
   test('Up, Down, Home, and End move the focus; Escape closes and returns it', () => {
@@ -499,8 +516,8 @@ describe('the column options menu', () => {
     expect(document.activeElement).toBe(rows.at(-1));
     key(menu, { key: 'Escape' });
     expect(mounted.menu()).toBeNull();
-    expect(document.activeElement).toBe(mounted.options());
-    expect(mounted.options().getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(mounted.grip());
+    expect(mounted.grip().getAttribute('aria-expanded')).toBe('false');
   });
 
   test('a press outside closes the menu without a change', () => {
@@ -516,15 +533,17 @@ describe('the column options menu', () => {
   test('move and delete run as single undoable edits', () => {
     const mounted = mount();
     mounted.caretIn('B2');
-    open(mounted).querySelector<HTMLButtonElement>('[data-action="moveRight"]')!.click();
+    open(mounted)
+      .querySelector<HTMLButtonElement>('[data-action="table.moveColumnRight"]')!
+      .click();
     expect(mounted.order()).toEqual(['A2', 'C2', 'B2']);
     mounted.surface.undo();
     expect(mounted.order()).toEqual(['A2', 'B2', 'C2']);
     mounted.caretIn('B2');
-    open(mounted).querySelector<HTMLButtonElement>('[data-action="delete"]')!.click();
+    open(mounted).querySelector<HTMLButtonElement>('[data-action="table.deleteColumn"]')!.click();
     expect(mounted.order()).toEqual(['A2', 'C2']);
     // The deleted column's pill is gone, so the focus returns to the pages.
-    expect(document.activeElement).not.toBe(mounted.options());
+    expect(document.activeElement).not.toBe(mounted.grip());
     expect(mounted.pill()?.contains(document.activeElement) ?? false).toBe(false);
     mounted.surface.undo();
     expect(mounted.order()).toEqual(['A2', 'B2', 'C2']);
@@ -533,9 +552,13 @@ describe('the column options menu', () => {
   test('marks a move it would refuse as unavailable, with the reason', () => {
     const mounted = mount();
     mounted.caretIn('A2');
-    const left = open(mounted).querySelector<HTMLButtonElement>('[data-action="moveLeft"]')!;
+    const left = open(mounted).querySelector<HTMLButtonElement>(
+      '[data-action="table.moveColumnLeft"]'
+    )!;
     expect(left.getAttribute('aria-disabled')).toBe('true');
-    const right = mounted.menu()!.querySelector<HTMLButtonElement>('[data-action="moveRight"]')!;
+    const right = mounted
+      .menu()!
+      .querySelector<HTMLButtonElement>('[data-action="table.moveColumnRight"]')!;
     expect(right.hasAttribute('aria-disabled')).toBe(false);
   });
 });

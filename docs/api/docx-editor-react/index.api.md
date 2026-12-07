@@ -241,6 +241,8 @@ import { SurfaceFormatting } from '@docx-editor.dev/core/editor';
 import { SurfaceHyperlink } from '@docx-editor.dev/core/editor';
 import { TableChromeSlotId } from '@docx-editor.dev/core/editor';
 import { TableInteractionLabelKey } from '@docx-editor.dev/core/contracts/editor';
+import { TableMenuKind } from '@docx-editor.dev/core/editor';
+import { TableMenuSession } from '@docx-editor.dev/core/editor';
 import { TextFormFieldDialogSession } from '@docx-editor.dev/core/editor';
 import { TextMatch } from '@docx-editor.dev/core/contracts/editor';
 import { TextMeasurer } from '@docx-editor.dev/core/editor';
@@ -1615,6 +1617,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<DocxEdito
     readonly ShapePane: typeof DocxEditorShapePane;
     readonly SidePanel: typeof DocxEditorSidePanel;
     readonly SplitCellDialog: typeof DocxEditorSplitCellDialog;
+    readonly TableMenu: DocxEditorTableMenuNamespace;
     readonly TextFormFieldDialog: typeof DocxEditorTextFormFieldDialog;
     // (undocumented)
     readonly Toolbar: typeof DocxEditorToolbar;
@@ -1957,6 +1960,7 @@ export interface DocxEditorPopups {
     // (undocumented)
     revisionMarkup?: DocxEditorPopup<DocxEditorRevisionMarkupDialogProps>;
     splitCell?: DocxEditorPopup<DocxEditorSplitCellDialogProps>;
+    tableMenu?: DocxEditorPopup<DocxEditorTableMenuProps>;
     // (undocumented)
     textFormField?: DocxEditorPopup<DocxEditorTextFormFieldDialogProps>;
     watermark?: DocxEditorPopup<DocxEditorWatermarkDialogProps>;
@@ -2277,6 +2281,69 @@ export const DocxEditorSplitCellDialog: typeof SplitCellDialogRoot & {
 export interface DocxEditorSplitCellDialogProps extends DialogCustomizationProps {
     onClose: () => void;
     open: boolean;
+}
+
+// @public
+export function DocxEditorTableMenu(input: DocxEditorTableMenuProps): react.JSX.Element | null;
+
+// @public
+export interface DocxEditorTableMenuNamespace {
+    // (undocumented)
+    (props: DocxEditorTableMenuProps): ReactElement | null;
+    // (undocumented)
+    readonly DeleteTable: typeof ContextMenuDeleteTable;
+    // (undocumented)
+    readonly DeleteTableColumn: typeof ContextMenuDeleteTableColumn;
+    // (undocumented)
+    readonly DeleteTableRow: typeof ContextMenuDeleteTableRow;
+    // (undocumented)
+    readonly Group: typeof MenuGroup;
+    // (undocumented)
+    readonly InsertColumnLeft: typeof ContextMenuInsertColumnLeft;
+    // (undocumented)
+    readonly InsertColumnRight: typeof ContextMenuInsertColumnRight;
+    // (undocumented)
+    readonly InsertRowAbove: typeof ContextMenuInsertRowAbove;
+    // (undocumented)
+    readonly InsertRowBelow: typeof ContextMenuInsertRowBelow;
+    readonly Item: typeof ContextMenuItem;
+    // (undocumented)
+    readonly MergeCells: typeof ContextMenuMergeCells;
+    // (undocumented)
+    readonly MoveColumnLeft: typeof ContextMenuMoveColumnLeft;
+    // (undocumented)
+    readonly MoveColumnRight: typeof ContextMenuMoveColumnRight;
+    // (undocumented)
+    readonly MoveRowDown: typeof ContextMenuMoveRowDown;
+    // (undocumented)
+    readonly MoveRowUp: typeof ContextMenuMoveRowUp;
+    // (undocumented)
+    readonly RepeatHeaderRow: typeof ContextMenuRepeatHeaderRow;
+    readonly Row: typeof MenuRow;
+    // (undocumented)
+    readonly SelectColumn: typeof ContextMenuSelectColumn;
+    // (undocumented)
+    readonly SelectRow: typeof ContextMenuSelectRow;
+    // (undocumented)
+    readonly SelectTable: typeof ContextMenuSelectTable;
+    // (undocumented)
+    readonly Separator: typeof MenuSeparator;
+    readonly Slot: typeof MenuItem;
+    // (undocumented)
+    readonly SplitCell: typeof ContextMenuSplitCell;
+    // (undocumented)
+    readonly Submenu: typeof MenuSubmenu;
+}
+
+// @public
+export interface DocxEditorTableMenuProps {
+    // (undocumented)
+    children?: DocxEditorChildren;
+    className?: string;
+    kinds?: readonly TableMenuKind[];
+    onOpenChange?: (open: boolean) => void;
+    preset?: boolean;
+    t?: ToolbarTranslate;
 }
 
 // @public
@@ -4603,6 +4670,24 @@ export interface UseSplitCellDialogReturn extends UseDialogReturn<SplitCellDialo
 
 // @public
 export function useTableBorderTargetLabel(): string;
+
+// @public
+export function useTableMenu(options?: UseTableMenuOptions): UseTableMenuResult;
+
+// @public
+export interface UseTableMenuOptions {
+    readonly enabled?: boolean;
+    readonly kinds?: readonly TableMenuKind[];
+}
+
+// @public
+export interface UseTableMenuResult {
+    readonly close: (restoreFocus?: boolean) => void;
+    readonly session: TableMenuSession | null;
+}
+
+// @public
+export function useTableMenuSession(): TableMenuSession | null;
 
 // @public
 export function useTextFormFieldDialog(): UseTextFormFieldDialogReturn;

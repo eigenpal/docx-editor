@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// A column moved with the column grip and its options menu over a collaboration session: the
+// A column moved with the column grip and its menu over a collaboration session: the
 // move converges with the other peer's typing in the moved column, one undo puts it back for
 // both, a peer that deletes the column while the grip has the focus sends the focus back to the
 // pages, and the order survives save and reopen.
@@ -140,9 +140,10 @@ test('a menu delete while the other peer types in that column converges on the d
   const { pair, alice, bob, flush, converge } = await peers();
   pair.pause();
   caretIn(alice.editor, 'B2');
-  alice.container.querySelector<HTMLButtonElement>('.docx-table-column-options')!.click();
+  // A press on the grip opens the column menu.
+  grip(alice.container).click();
   alice.container
-    .querySelector<HTMLButtonElement>('.docx-table-handle-menu [data-action="delete"]')!
+    .querySelector<HTMLButtonElement>('.docx-table-handle-menu [data-action="table.deleteColumn"]')!
     .click();
   caretIn(bob.editor, 'B1', 1);
   bob.editor.surface!.type('x');

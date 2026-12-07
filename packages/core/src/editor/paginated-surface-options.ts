@@ -245,6 +245,8 @@ export interface PaginatedSurfaceOptions {
    * run when the host changes them.
    */
   readonly bookmarkMarks?: BookmarkMarkOptionsSource;
+  /** The host's table menu renderers: a grip asks them before it paints a menu of its own. */
+  readonly tableMenus?: import('./table-menu-chrome.ts').TableMenuRequests;
   /** Return true when host chrome handles this session. */
   readonly onRequestTextFormField?: (
     session: import('./text-form-field-session.ts').TextFormFieldDialogSession

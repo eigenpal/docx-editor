@@ -1,5 +1,5 @@
-// The row grip: a drag drops the row at the nearest open boundary, a press selects the row,
-// and Up or Down on the focused grip moves the row one step.
+// The row grip: a drag drops the row at the nearest open boundary, a press selects the row and
+// opens the row menu, and Up or Down on the focused grip moves the row one step.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -9,7 +9,12 @@ import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surfa
 import { docx, paragraph as p } from './paginated-surface-fixtures.ts';
 import { paragraphTextFromLayout } from '../../layout/semantic-interaction.ts';
 import { tableInteractionIndex } from '../../layout/semantic-table-interaction.ts';
-import { nearestRowDropSlot, type RowDropSlot } from '../surface-table-row-handle.ts';
+import {
+  nearestRowDropSlot,
+  rowPillInnerX,
+  ROW_PILL_GAP_PX,
+  type RowDropSlot,
+} from '../surface-table-row-handle.ts';
 import { MOVE_ROWS_SPLIT_MERGE } from '../table-move-plan.ts';
 import { isRowMoveChord } from '../surface-table-tab.ts';
 
@@ -95,7 +100,7 @@ describe('the row grip', () => {
     const { surface, caretIn, grip } = mount();
     caretIn('C1');
     expect(grip()).not.toBeNull();
-    expect(grip()!.getAttribute('aria-label')).toBe('Drag to move the row');
+    expect(grip()!.getAttribute('aria-label')).toBe('Drag to move the row. Click for row options.');
     const rowId = grip()!.dataset.rowId;
     caretIn('A2');
     expect(grip()!.dataset.rowId).not.toBe(rowId);
@@ -138,14 +143,46 @@ describe('the row grip', () => {
     expect(surface.session.packageRevision()).toBe(revision);
   });
 
-  test('a press selects the whole row', () => {
+  test('a press selects the whole row and opens the row menu; a second press closes it', () => {
     const { surface, caretIn, grip } = mount();
     caretIn('C2');
     pointer(grip()!, 'pointerdown', 300);
     pointer(grip()!, 'pointerup', 301);
+    // The browser sends `click` after a press without a drag.
+    grip()!.click();
+    expect(document.querySelector('.docx-table-handle-menu')).not.toBeNull();
+    expect(grip()!.getAttribute('aria-expanded')).toBe('true');
     const cells = surface.state().cellSelection;
     expect(cells?.cellIds).toHaveLength(2);
     expect(cells?.rows).toEqual({ from: 2, to: 2 });
+    grip()!.click();
+    expect(document.querySelector('.docx-table-handle-menu')).toBeNull();
+    expect(grip()!.getAttribute('aria-expanded')).toBe('false');
+  });
+
+  test('a drag does not open the menu', () => {
+    const { caretIn, grip, surface } = mount();
+    caretIn('D1');
+    pointer(grip()!, 'pointerdown', 300);
+    pointer(grip()!, 'pointermove', 320);
+    pointer(grip()!, 'pointermove', rowTop(surface, 'B2') + 1);
+    pointer(grip()!, 'pointerup', rowTop(surface, 'B2') + 1);
+    grip()!.click();
+    expect(document.querySelector('.docx-table-handle-menu')).toBeNull();
+  });
+
+  test('Enter opens the menu on the focused grip, and Escape returns the focus to it', () => {
+    const { caretIn, grip } = mount();
+    caretIn('B1');
+    grip()!.focus();
+    grip()!.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+    );
+    const menu = document.querySelector<HTMLElement>('.docx-table-handle-menu')!;
+    expect(menu).not.toBeNull();
+    expect(document.activeElement).toBe(menu.querySelector('[role="menuitem"]'));
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(document.activeElement).toBe(grip());
   });
 
   test('Up and Down on the focused grip move the row and keep focus on it', () => {
@@ -276,5 +313,17 @@ describe('nearestRowDropSlot', () => {
     expect(nearestRowDropSlot(slots, 50, 27, () => 0)?.boundary).toBe(1);
     expect(nearestRowDropSlot(slots, 50, 35, () => 0)?.boundary).toBe(2);
     expect(nearestRowDropSlot([], 0, 0, () => 0)).toBeNull();
+  });
+});
+
+describe('the row pill beside a narrow page margin', () => {
+  test('it sits outside the table edge, and moves inward only to stay inside the layer', () => {
+    // A wide margin: the pill's inner side is the gap outside the left edge.
+    expect(rowPillInnerX(96, 500, false, 47, 800)).toBe(96 - ROW_PILL_GAP_PX);
+    // A margin narrower than the pill: its outer side stays on the layer's left edge.
+    expect(rowPillInnerX(44, 400, false, 47, 408)).toBe(47);
+    // A right-to-left table: outside the right edge, and inside the layer's right edge.
+    expect(rowPillInnerX(100, 600, true, 47, 800)).toBe(600 + ROW_PILL_GAP_PX);
+    expect(rowPillInnerX(20, 380, true, 47, 408)).toBe(408 - 47);
   });
 });

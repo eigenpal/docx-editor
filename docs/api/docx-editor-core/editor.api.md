@@ -2453,6 +2453,7 @@ export interface DocxEditorInstance extends Editor {
     setRevisionMarkup(options: RevisionMarkupOptions): void;
     setRevisionMarkupChrome(handlers: RevisionMarkupChromeHandlers | null, options?: PopupChromeRegistrationOptions): Unsubscribe;
     setRevisionStyles(styles: RevisionStyles): void;
+    setTableMenuChrome(handlers: TableMenuChromeHandlers, options?: PopupChromeRegistrationOptions): Unsubscribe;
     setTextFormFieldChrome(handlers: TextFormFieldChromeHandlers, options?: PopupChromeRegistrationOptions): Unsubscribe;
     setTranslate(translate: ((key: string, params?: Record<string, string | number>) => string) | undefined): void;
     setUnsupportedElementRules(rules: readonly UnsupportedElementRule[]): void;
@@ -4340,6 +4341,7 @@ export interface PaginatedSurfaceOptions {
     readonly showBookmarks?: boolean;
     readonly showParagraphMarks?: boolean;
     readonly tableInteractionLabel?: (key: TableInteractionLabelKey) => string;
+    readonly tableMenus?: TableMenuRequests;
     readonly tocLabels?: {
         readonly title: string;
     };
@@ -6221,7 +6223,42 @@ export function tableCommandState(command: EditorCommand, surface: PaginatedSurf
 export function tableCommandToolbarState(surface: PaginatedSurface | null, command: EditorCommand): Pick<ToolbarCommandState, 'enabled' | 'disabledReason'>;
 
 // @public
-export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow' | 'table.dragColumn' | 'table.dragTable' | 'table.rowOptions' | 'table.columnOptions' | 'table.insertRowAbove' | 'table.insertColumnLeft' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'table.selectRow' | 'table.selectColumn';
+export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow' | 'table.dragColumn' | 'table.dragTable' | 'table.rowOptions' | 'table.columnOptions' | 'table.rowGrip' | 'table.columnGrip' | 'table.tableOptions' | 'table.insertRowAbove' | 'table.insertColumnLeft' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'table.selectRow' | 'table.selectColumn';
+
+// @public
+export interface TableMenuAnchor {
+    readonly bottom: number;
+    readonly left: number;
+    readonly right: number;
+    readonly top: number;
+}
+
+// @public
+export interface TableMenuChromeHandlers {
+    readonly kinds?: readonly TableMenuKind[];
+    readonly onRequest?: (session: TableMenuSession) => void;
+}
+
+// @public
+export type TableMenuKind = 'row' | 'column' | 'table';
+
+// @public
+export interface TableMenuRequests {
+    cancelOpen(): void;
+    request(session: TableMenuSession): boolean;
+    takes(kind: TableMenuKind): boolean;
+}
+
+// @public
+export interface TableMenuSession {
+    readonly anchor: TableMenuAnchor;
+    cancel(): void;
+    close(restoreFocus?: boolean): void;
+    readonly kind: TableMenuKind;
+    readonly signal: AbortSignal;
+    readonly tableId: string;
+    readonly trigger: 'pointer' | 'keyboard';
+}
 
 // @public
 export function takePaneRequest(editor: Editor): PaneRequest | null;

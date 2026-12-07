@@ -1,5 +1,5 @@
-// The row controls: one bar flush against the table's edge, as tall as the hovered row, with
-// the row's grip and its "+". A row is a `w:tr` (ECMA-376 Part 1, 17.4.78). The bar has no
+// The row controls: one horizontal pill outside the table's edge, centered on the hovered row,
+// with the row's grip, which also opens the row menu, and its "+". A row is a `w:tr` (ECMA-376 Part 1, 17.4.78). The bar has no
 // delete button: delete stays in the context menu (#2601).
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -132,26 +132,23 @@ describe('the row controls', () => {
     );
     const { container } = mounted;
     expect(container.querySelectorAll('.docx-table-row-controls')).toHaveLength(1);
-    for (const selector of [
-      '.docx-table-row-handle',
-      '.docx-table-row-options',
-      '.docx-table-insert-row',
-    ]) {
+    for (const selector of ['.docx-table-row-handle', '.docx-table-insert-row']) {
       const found = container.querySelectorAll(selector);
       expect(found).toHaveLength(1);
       expect(found[0]!.parentElement).toBe(mounted.bar());
     }
     expect(mounted.bar()!.dataset.rowId).toBe(b.row.id);
     expect(container.querySelector('.docx-table-delete-row')).toBeNull();
-    // Grip, options, "+", top to bottom in one vertical pill.
+    expect(container.querySelector('.docx-table-row-options')).toBeNull();
+    // Grip and "+", left to right in one horizontal pill.
     expect([...mounted.bar()!.children].map((child) => child.className)).toEqual([
       'docx-table-row-handle',
-      'docx-table-row-options',
       'docx-table-insert-row',
     ]);
+    expect(mounted.grip().getAttribute('aria-haspopup')).toBe('menu');
   });
 
-  test('are centered on the left edge at the row middle, at every zoom', () => {
+  test('hang outside the left edge, a gap away, at the row middle, at every zoom', () => {
     for (const scale of [1, 2]) {
       const mounted = mount(TABLE, { scale });
       mounted.hoverRow('B1');
@@ -159,23 +156,24 @@ describe('the row controls', () => {
       const bar = mounted.bar()!;
       expect(bar.dataset.side).toBe('left');
       expect(bar.dataset.hover).toBe('true');
+      // The gap is in CSS pixels, the same at every zoom.
       expect(parseFloat(bar.style.left)).toBeCloseTo(
-        (occ.pageContentBox.x + occ.table.box.x) * scale
+        (occ.pageContentBox.x + occ.table.box.x) * scale - 4
       );
-      // The pill is centered on this point by its own `translate(-50%, -50%)`.
+      // The stylesheet hangs the pill from this point by its right side, centered on the row.
       const rowMiddle = (occ.pageContentBox.y + occ.row.box.y + occ.row.box.height / 2) * scale;
       expect(parseFloat(bar.style.top)).toBeCloseTo(rowMiddle);
     }
   });
 
-  test('sit against the right edge of a visually right-to-left table', () => {
+  test('hang outside the right edge of a visually right-to-left table', () => {
     const mounted = mount(RTL_TABLE);
     mounted.hoverRow('B1');
     const occ = mounted.rowOf('B1');
     const bar = mounted.bar()!;
     expect(bar.dataset.side).toBe('right');
     expect(parseFloat(bar.style.left)).toBeCloseTo(
-      occ.pageContentBox.x + occ.table.box.x + occ.table.box.width
+      occ.pageContentBox.x + occ.table.box.x + occ.table.box.width + 4
     );
   });
 
@@ -309,7 +307,7 @@ describe('the row controls', () => {
 
   test('the buttons take their localized names, and the tooltip names them', () => {
     const labels: Record<string, string> = {
-      'table.dragRow': 'grip-label',
+      'table.rowGrip': 'grip-label',
       'table.insertRowBelow': 'insert-label',
     };
     const mounted = mount(TABLE, { tableInteractionLabel: (key) => labels[key] ?? key });
@@ -356,7 +354,7 @@ describe('a row button the engine refuses', () => {
 
 describe('the row options menu', () => {
   const open = (mounted: ReturnType<typeof mount>) => {
-    mounted.bar()!.querySelector<HTMLButtonElement>('.docx-table-row-options')!.click();
+    mounted.grip().click();
     return mounted.container.querySelector<HTMLElement>('.docx-table-handle-menu')!;
   };
   const firstCells = (mounted: ReturnType<typeof mount>) =>
@@ -371,24 +369,34 @@ describe('the row options menu', () => {
       [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
         (item) => item.dataset.action
       )
-    ).toEqual(['insertAbove', 'insertBelow', 'moveUp', 'moveDown', 'select', 'delete']);
-    expect(menu.querySelector<HTMLElement>('[data-action="delete"]')!.dataset.destructive).toBe(
-      'true'
-    );
+    ).toEqual([
+      'table.insertRowAbove',
+      'table.insertRowBelow',
+      'table.moveRowUp',
+      'table.moveRowDown',
+      'table.selectRow',
+      'table.deleteRow',
+    ]);
+    expect(
+      menu.querySelector<HTMLElement>('[data-action="table.deleteRow"]')!.dataset.destructive
+    ).toBe('true');
+    // Opening the menu selects the row, so the selection shows what the menu acts on.
+    expect(mounted.surface.state().cellSelection?.rows).toEqual({ from: 1, to: 1 });
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     expect(mounted.container.querySelector('.docx-table-handle-menu')).toBeNull();
-    expect(document.activeElement).toBe(mounted.bar()!.querySelector('.docx-table-row-options'));
+    expect(document.activeElement).toBe(mounted.grip());
+    expect(mounted.grip().getAttribute('aria-expanded')).toBe('false');
   });
 
   test('move and delete run as single undoable edits', () => {
     const mounted = mount(TABLE);
     mounted.hoverRow('B1');
-    open(mounted).querySelector<HTMLButtonElement>('[data-action="moveDown"]')!.click();
+    open(mounted).querySelector<HTMLButtonElement>('[data-action="table.moveRowDown"]')!.click();
     expect(firstCells(mounted)).toEqual(['A1', 'C1', 'B1']);
     mounted.surface.undo();
     expect(firstCells(mounted)).toEqual(['A1', 'B1', 'C1']);
     mounted.hoverRow('B1');
-    open(mounted).querySelector<HTMLButtonElement>('[data-action="delete"]')!.click();
+    open(mounted).querySelector<HTMLButtonElement>('[data-action="table.deleteRow"]')!.click();
     expect(firstCells(mounted)).toEqual(['A1', 'C1']);
     mounted.surface.undo();
     expect(firstCells(mounted)).toEqual(['A1', 'B1', 'C1']);
@@ -397,7 +405,7 @@ describe('the row options menu', () => {
   test('select selects the whole row', () => {
     const mounted = mount(TABLE);
     mounted.hoverRow('C1');
-    open(mounted).querySelector<HTMLButtonElement>('[data-action="select"]')!.click();
+    open(mounted).querySelector<HTMLButtonElement>('[data-action="table.selectRow"]')!.click();
     expect(mounted.surface.state().cellSelection?.rows).toEqual({ from: 2, to: 2 });
   });
 });

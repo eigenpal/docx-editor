@@ -55,7 +55,11 @@ import { DocxEditorHeaderFooterChrome } from '../editor/DocxEditorHeaderFooter';
 import { DocxEditorHyperLink } from '../editor/DocxEditorHyperLink';
 import { DocxEditorEquation } from '../editor/DocxEditorEquation';
 import { DocxEditorNotesChrome } from '../editor/DocxEditorNotes';
-import { ContextMenu as DocxEditorContextMenuCompound } from '../editor/contextmenu';
+import {
+  ContextMenu as DocxEditorContextMenuCompound,
+  TableMenu as DocxEditorTableMenuCompound,
+  type DocxEditorTableMenuNamespace,
+} from '../editor/contextmenu';
 import { DocxEditorContentControl } from '../editor/DocxEditorContentControl';
 import { LocaleProvider, useChromeDir, useTranslation } from '../i18n';
 import type { TranslationKey } from '../i18n';
@@ -707,6 +711,12 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
    */
   readonly ContextMenu: typeof DocxEditorContextMenuCompound;
   /**
+   * The menu that a table row, column, or table grip opens, with its rows as statics
+   * (`.InsertRowAbove`, `.DeleteTableColumn`, `.Item`, …). Mounted by default through
+   * `popups.tableMenu`.
+   */
+  readonly TableMenu: DocxEditorTableMenuNamespace;
+  /**
    * The content-control inspector — alias, tag, type, lock, placeholder, bound — and
    * remove-keeping-content. Mounted by default inside the viewport; opens from the
    * `contentControl.inspector` chrome slot.
@@ -781,6 +791,7 @@ export const DocxEditor: DocxEditorNamespace = Object.assign(DocxEditorImpl, {
   Equation: DocxEditorEquation,
   HyperLink: DocxEditorHyperLink,
   ContextMenu: DocxEditorContextMenuCompound,
+  TableMenu: DocxEditorTableMenuCompound,
   ContentControlWidget: DocxEditorContentControlWidget,
   InvalidTextFormFieldDialog: DocxEditorInvalidTextFormFieldDialog,
   ImageAltTextPopup: DocxEditorImageAltTextPopup,

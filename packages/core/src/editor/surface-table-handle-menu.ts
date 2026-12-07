@@ -1,7 +1,7 @@
-// The options menu of a table row or column handle: a small menu that opens from the handle's
-// options button. It lists insert, move, select, and delete for the row (`w:tr`, `CT_Row`,
-// ECMA-376 Part 1, 17.4.78) or the column (`w:gridCol`, `CT_TblGridCol`, 17.4.16). Delete is
-// an explicit row here, never a one-press button on the handle.
+// The engine's own menu of a table row or column grip, for a host that registered no table
+// menu renderer (`setTableMenuChrome`). It lists insert, move, select, and delete for the row
+// (`w:tr`, `CT_Row`, ECMA-376 Part 1, 17.4.78) or the column (`w:gridCol`, `CT_TblGridCol`,
+// 17.4.16). Delete is an explicit row here, never a one-press button on the grip.
 //
 // The menu follows the menu pattern: the opening button has `aria-haspopup="menu"` and
 // `aria-expanded`; Up, Down, Home, and End move the focus; Enter and Space run the focused
@@ -18,8 +18,8 @@ const SVG_NS = 'http://www.w3.org/2000/svg';
 /** CSS pixels between the button and the menu. */
 const MENU_GAP_PX = 4;
 
-/** One row of a handle menu. */
-export interface TableHandleMenuItem {
+/** One row of the engine's own grip menu. Its id is the id of the same row in the adapters. */
+export interface HandleMenuRow {
   readonly id: string;
   readonly label: string;
   readonly icon: keyof typeof GENERATED_ICON_PATHS;
@@ -34,7 +34,7 @@ export interface TableHandleMenuItem {
 
 export interface TableHandleMenu {
   /** Open the menu under `button` with `items`, and focus its first available row. */
-  open(button: HTMLButtonElement, label: string, items: readonly TableHandleMenuItem[]): void;
+  open(button: HTMLButtonElement, label: string, items: readonly HandleMenuRow[]): void;
   close(restoreFocus: boolean): void;
   isOpen(): boolean;
   /** Whether `node` is the menu or inside it. */
@@ -82,6 +82,11 @@ export function createTableHandleMenu(deps: {
   }
 
   menu.addEventListener('keydown', (event) => {
+    // A held Enter or Space that opened the menu repeats here: it must not run a row.
+    if (event.repeat && (event.key === 'Enter' || event.key === ' ')) {
+      event.preventDefault();
+      return;
+    }
     const all = rows();
     // Read at use time: the editor can move to another window after the menu was made.
     const at = all.indexOf(menu.ownerDocument.activeElement as HTMLButtonElement);
@@ -128,7 +133,7 @@ export function createTableHandleMenu(deps: {
     deps.onClose();
   }
 
-  function row(item: TableHandleMenuItem): HTMLButtonElement {
+  function row(item: HandleMenuRow): HTMLButtonElement {
     const doc = menu.ownerDocument;
     const button = doc.createElement('button');
     button.type = 'button';

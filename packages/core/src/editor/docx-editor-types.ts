@@ -17,6 +17,7 @@ import type {
   DeleteCellsChromeHandlers,
 } from './popup-sessions.ts';
 import type { TextFormFieldChromeHandlers } from './text-form-field-session.ts';
+import type { TableMenuChromeHandlers } from './table-menu-chrome.ts';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
 import type { OoxmlPackageLimits } from '../store/package/ooxml-package.ts';
 import type { LockedControlNavigation } from './paginated-surface-options.ts';
@@ -501,6 +502,17 @@ export interface DocxEditorInstance extends Editor {
   /** Register invalid protected-field acknowledgement chrome. */
   setInvalidTextFormFieldChrome(
     handlers: InvalidTextFormFieldChromeHandlers,
+    options?: PopupChromeRegistrationOptions
+  ): Unsubscribe;
+  /**
+   * Register the menu that the grip of a table row, column, or table opens. Before each
+   * request the engine selects that row, column, or table, so menu rows act on the selection.
+   * Returns an unsubscribe. A manual registration takes priority over a `fallback` one, and
+   * the most recent one of each wins. With no registration for a kind, the engine paints its
+   * own menu for rows and columns, and a table grip press only selects the table.
+   */
+  setTableMenuChrome(
+    handlers: TableMenuChromeHandlers,
     options?: PopupChromeRegistrationOptions
   ): Unsubscribe;
   /** Wire the host equation popover to painted equation clicks. */

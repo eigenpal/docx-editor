@@ -381,6 +381,17 @@ export {
   type DocxEditorContextMenuNamespace,
   type DocxEditorContextMenuProps,
 } from './editor/contextmenu';
+// The menu a table grip opens (also reachable as `DocxEditor.TableMenu`). Its rows are the
+// right-click menu's table rows.
+export {
+  DocxEditorTableMenu,
+  useTableMenu,
+  useTableMenuSession,
+  type DocxEditorTableMenuNamespace,
+  type DocxEditorTableMenuProps,
+  type UseTableMenuOptions,
+  type UseTableMenuResult,
+} from './editor/contextmenu';
 export {
   useHyperlinkPopup,
   useHyperlinkPopupInstance,

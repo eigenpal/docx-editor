@@ -61,3 +61,14 @@ export {
 export { ContextMenuStart } from './start';
 export { ContextMenuRemoveSectionBreak, ContextMenuSectionBreakType } from './section-break-rows';
 export { ContextMenuUpdateAllFields, ContextMenuUpdateField } from './field-update-rows';
+export {
+  DocxEditorTableMenu,
+  TableMenuFallbackContext,
+  TableMenu,
+  useTableMenu,
+  useTableMenuSession,
+  type DocxEditorTableMenuNamespace,
+  type DocxEditorTableMenuProps,
+  type UseTableMenuOptions,
+  type UseTableMenuResult,
+} from './table-menu';

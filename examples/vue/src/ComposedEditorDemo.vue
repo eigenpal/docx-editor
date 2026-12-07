@@ -63,6 +63,8 @@
                 <DocxEditorContextMenu>
                   <CustomNodeContextMenu :on-edit-node="editCitation" />
                 </DocxEditorContextMenu>
+                <!-- The menu that a row, column, or table grip opens, from the same parts. -->
+                <DocxEditorTableMenu />
                 <DocxEditorHyperLink />
                 <DocxEditorEquation />
                 <DocxEditorReview :card="{ className: 'demo-review-card' }" />
@@ -120,6 +122,7 @@ import {
   DocxEditorHeaderFooterChrome,
   DocxEditorNotesChrome,
   DocxEditorContextMenu,
+  DocxEditorTableMenu,
   DocxEditorHyperLink,
   DocxEditorEquation,
   DocxEditorPageNumber,

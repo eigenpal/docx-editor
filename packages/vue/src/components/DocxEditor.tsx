@@ -88,7 +88,12 @@ import {
   DocxEditorNotesContextMenu,
   DocxEditorNotePreview,
 } from '../editor/DocxEditorNotes';
-import { DocxEditorContextMenu, ContextMenu } from '../editor/contextmenu';
+import {
+  DocxEditorContextMenu,
+  ContextMenu,
+  TableMenu,
+  type DocxEditorTableMenuNamespace,
+} from '../editor/contextmenu';
 import { DocxEditorContentControl } from '../editor/DocxEditorContentControl';
 import {
   DocxEditorAuthorStyle,
@@ -320,6 +325,11 @@ export interface DocxEditorNamespace {
   readonly Equation: typeof DocxEditorEquation;
   readonly HyperLink: typeof DocxEditorHyperLink;
   readonly ContextMenu: typeof ContextMenu;
+  /**
+   * The menu that a table row, column, or table grip opens, with its rows as statics.
+   * Mounted by default through `popups.tableMenu`.
+   */
+  readonly TableMenu: DocxEditorTableMenuNamespace;
   readonly ContentControl: typeof DocxEditorContentControl;
   readonly RevisionMarkup: typeof DocxEditorRevisionMarkup;
   readonly RevisionMarkupDialog: typeof DocxEditorRevisionMarkupDialog;
@@ -882,6 +892,7 @@ export const DocxEditor = Object.assign(DocxEditorImpl, {
   Equation: DocxEditorEquation,
   HyperLink: DocxEditorHyperLink,
   ContextMenu: DocxEditorContextMenu,
+  TableMenu,
   ContentControl: DocxEditorContentControl,
   RevisionMarkup: DocxEditorRevisionMarkup,
   RevisionMarkupDialog: DocxEditorRevisionMarkupDialog,
