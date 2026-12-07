@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "insertTableRow refused when the source row held any locked content control, and insertTableColumn refused when any cell in the table held an sdtLocked or sdtContentLocked control.",
+  "after": "insertTableRow and insertTableColumn no longer refuse because of locked content controls inside existing cells, because both insert new sibling rows or cells without editing or removing any existing content control. Enclosing controls around the table or row still refuse through the op's reach, and deleteTableRow and deleteTableColumn keep their existing lock checks.",
+  "reason": "Only validation changes. Operation shapes, shared nodes, and serialization stay the same, and a replica applies the same operations it receives.",
+  "tests": [
+    "packages/core/src/editor/__tests__/table-structure-locks.test.ts",
+    "packages/core/src/store/__tests__/content-control-fail-closed.test.ts"
+  ],
+  "changeset": "table-insert-descendant-sdt-lock",
+  "migration": null
+}

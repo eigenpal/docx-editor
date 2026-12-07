@@ -4,13 +4,16 @@
 // them answer it. A control in another row or column does not, and a table that holds a locked
 // control can still grow and shrink around it:
 //
-// - A row insert copies its source row, and a row delete removes the row. A control locked with
-//   any `w:lock` value in that row refuses either one.
-// - A column insert adds a cell to every row. A control that cannot be removed (`sdtLocked`,
-//   `sdtContentLocked`) anywhere in the table refuses it.
+// - A row or column insert creates new sibling rows or cells (copying only safe `trPr`, `tcPr`,
+//   and paragraph/run formatting) and never edits or removes any content control inside the
+//   table's existing cells. Only locks on a control enclosing the table or row refuse it, through
+//   the op's reach.
+// - A row delete removes the row. A control locked with any `w:lock` value in that row refuses
+//   it.
 // - A column delete removes the cells of that grid column that span it alone. A control that
-//   cannot be removed in one of those cells refuses it. A `contentLocked` control goes with its
-//   cell, because that lock allows the removal of the whole control.
+//   cannot be removed (`sdtLocked`, `sdtContentLocked`) in one of those cells refuses it. A
+//   `contentLocked` control goes with its cell, because that lock allows the removal of the
+//   whole control.
 // - A row or column delete that would destroy a control bound to a custom XML part refuses as
 //   `bound`, as any edit that drops a bound control the caller did not name.
 //
@@ -101,13 +104,13 @@ export function tableStructureLockRefusal(
   part: OoxmlPart,
   op: TableStructureOp
 ): TreeOpRejection | null {
+  if (op.op === 'insertTableRow' || op.op === 'insertTableColumn') return null;
   const table = findNode(part, op.tableId);
   if (!table || table.kind !== 'table') return null;
-  if (op.op === 'insertTableRow' || op.op === 'deleteTableRow') {
+  if (op.op === 'deleteTableRow') {
     const row = findNode(part, op.rowId);
     return row && holdsLockedControl(row) ? 'locked' : null;
   }
-  if (op.op === 'insertTableColumn') return holdsIrremovableControl(table) ? 'locked' : null;
   const index = gridColumnIndex(table, op.gridColumnId);
   if (index === -1) return null;
   return cellsOnlyInColumn(table, index).some(holdsIrremovableControl) ? 'locked' : null;
