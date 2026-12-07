@@ -159,6 +159,7 @@ import { ObjectSlotReadValueMap } from '@docx-editor.dev/core/editor';
 import { ObjectSlotValueMap } from '@docx-editor.dev/core/editor';
 import { ObjectToggleSlotId } from '@docx-editor.dev/core/editor';
 import { OoxmlPackageLimits } from '@docx-editor.dev/core/editor';
+import { PageNumbersDialogDraft } from '@docx-editor.dev/core/editor';
 import { PageSetup } from '@docx-editor.dev/core/contracts/editor';
 import { PaginatedSurfaceState } from '@docx-editor.dev/core/editor';
 import { PANE_SECTIONS } from '@docx-editor.dev/core/editor';
@@ -6334,6 +6335,7 @@ export interface DocxEditorMenuNamespace {
     readonly Menu: typeof Menu;
     // (undocumented)
     readonly Open: typeof MenuOpen;
+    readonly PageNumbers: typeof MenuPageNumbers;
     // (undocumented)
     readonly PageSetup: typeof MenuPageSetup;
     // (undocumented)
@@ -6462,6 +6464,7 @@ export interface DocxEditorNamespace {
     readonly OpenFailure: typeof DocxEditorOpenFailure;
     // (undocumented)
     readonly PageNumber: typeof DocxEditorPageNumber;
+    readonly PageNumbersDialog: typeof DocxEditorPageNumbersDialog;
     // (undocumented)
     readonly PageSetupDialog: typeof DocxEditorPageSetupDialog;
     readonly PaneSections: typeof DocxEditorPaneSections;
@@ -6904,6 +6907,111 @@ export interface DocxEditorPageNumberProps {
 }
 
 // @public
+export const DocxEditorPageNumbersDialog: {
+    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+        readonly children: PropType<DocxEditorChildren>;
+        readonly className: {
+            readonly default: undefined;
+            readonly type: StringConstructor;
+        };
+        readonly onClose: {
+            readonly required: true;
+            readonly type: PropType<() => void>;
+        };
+        readonly open: {
+            readonly required: true;
+            readonly type: BooleanConstructor;
+        };
+        readonly preset: {
+            readonly default: true;
+            readonly type: BooleanConstructor;
+        };
+        readonly style: PropType<CSSProperties>;
+    }>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+        [key: string]: any;
+    }> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+        readonly className: string;
+        readonly preset: boolean;
+    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+        B: {};
+        C: {};
+        D: {};
+        Defaults: {};
+        M: {};
+        P: {};
+    }, Readonly<vue.ExtractPropTypes<{
+        readonly children: PropType<DocxEditorChildren>;
+        readonly className: {
+            readonly default: undefined;
+            readonly type: StringConstructor;
+        };
+        readonly onClose: {
+            readonly required: true;
+            readonly type: PropType<() => void>;
+        };
+        readonly open: {
+            readonly required: true;
+            readonly type: BooleanConstructor;
+        };
+        readonly preset: {
+            readonly default: true;
+            readonly type: BooleanConstructor;
+        };
+        readonly style: PropType<CSSProperties>;
+    }>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+        [key: string]: any;
+    }> | null, {}, {}, {}, {
+        readonly className: string;
+        readonly preset: boolean;
+    }>;
+    __isFragment?: never;
+    __isTeleport?: never;
+    __isSuspense?: never;
+} & vue.ComponentOptionsBase<Readonly<vue.ExtractPropTypes<{
+    readonly children: PropType<DocxEditorChildren>;
+    readonly className: {
+        readonly default: undefined;
+        readonly type: StringConstructor;
+    };
+    readonly onClose: {
+        readonly required: true;
+        readonly type: PropType<() => void>;
+    };
+    readonly open: {
+        readonly required: true;
+        readonly type: BooleanConstructor;
+    };
+    readonly preset: {
+        readonly default: true;
+        readonly type: BooleanConstructor;
+    };
+    readonly style: PropType<CSSProperties>;
+}>> & Readonly<{}>, () => vue.VNode<vue.RendererNode, vue.RendererElement, {
+    [key: string]: any;
+}> | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+    readonly className: string;
+    readonly preset: boolean;
+}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+    Apply: vue.DefineComponent<DialogPartProps>;
+    Body: vue.DefineComponent<DialogPartProps>;
+    Cancel: vue.DefineComponent<DialogPartProps>;
+    Error: vue.DefineComponent<DialogPartProps>;
+    Field: vue.DefineComponent<DialogPartProps & {
+        name: "format" | "numbering" | "scope";
+    }>;
+    Footer: vue.DefineComponent<DialogPartProps>;
+    Header: vue.DefineComponent<DialogPartProps>;
+    Reset: vue.DefineComponent<DialogPartProps>;
+    Title: vue.DefineComponent<DialogPartProps>;
+};
+
+// @public
+export interface DocxEditorPageNumbersDialogProps extends DialogCustomizationProps {
+    onClose: () => void;
+    open: boolean;
+}
+
+// @public
 export const DocxEditorPageSetupDialog: {
     new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
         children: PropType<DocxEditorChildren>;
@@ -7162,6 +7270,7 @@ export interface DocxEditorPopups {
     noteProperties?: DocxEditorPopup<DocxEditorNotePropertiesDialogProps>;
     // (undocumented)
     notesContextMenu?: DocxEditorPopup<DocxEditorNotesContextMenuProps>;
+    pageNumbers?: DocxEditorPopup<DocxEditorPageNumbersDialogProps>;
     // (undocumented)
     pageSetup?: DocxEditorPopup<DocxEditorPageSetupDialogProps>;
     // (undocumented)
@@ -9542,6 +9651,59 @@ export interface MenuItemProps extends MenuItemBaseProps {
 }
 
 // @public
+export const MenuPageNumbers: {
+    new (...args: any[]): vue.CreateComponentPublicInstanceWithMixins<Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, vue.PublicProps, {
+        className: string;
+        hidden: boolean;
+    }, true, {}, {}, vue.GlobalComponents, vue.GlobalDirectives, string, {}, any, vue.ComponentProvideOptions, {
+        B: {};
+        C: {};
+        D: {};
+        Defaults: {};
+        M: {};
+        P: {};
+    }, Readonly<vue.ExtractPropTypes<{
+        className: {
+            default: undefined;
+            type: StringConstructor;
+        };
+        hidden: {
+            default: undefined;
+            type: BooleanConstructor;
+        };
+    }>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, {
+        className: string;
+        hidden: boolean;
+    }>;
+    __isFragment?: never;
+    __isTeleport?: never;
+    __isSuspense?: never;
+} & vue.ComponentOptionsBase<Readonly<vue.ExtractPropTypes<{
+    className: {
+        default: undefined;
+        type: StringConstructor;
+    };
+    hidden: {
+        default: undefined;
+        type: BooleanConstructor;
+    };
+}>> & Readonly<{}>, () => vue_jsx_runtime.JSX.Element | null, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {}, string, {
+    className: string;
+    hidden: boolean;
+}, {}, string, {}, vue.GlobalComponents, vue.GlobalDirectives, string, vue.ComponentProvideOptions> & vue.VNodeProps & vue.AllowedComponentProps & vue.ComponentCustomProps & {
+    docxSlot: 'insert.pageNumbers';
+};
+
+// @public
 export interface MenuPartComponent {
     // (undocumented)
     (props: Omit<MenuProps, 'id'>): VNode;
@@ -10043,6 +10205,9 @@ export interface PageIndicatorProps {
     // (undocumented)
     visible: boolean;
 }
+
+// @public
+export type PageNumbersDialogFields = PageNumbersDialogDraft;
 
 // @public
 export const PageNumberTranslationContext: InjectionKey<((key: string) => string) | null>;
@@ -11668,6 +11833,13 @@ export interface UseOpenFailureReturn {
     }): void;
     readonly failure: ComputedRef<DocumentOpenFailure | null>;
     readonly message: ComputedRef<string | null>;
+}
+
+// @public
+export function usePageNumbersDialog(): UsePageNumbersDialogReturn;
+
+// @public
+export interface UsePageNumbersDialogReturn extends UseDialogReturn<PageNumbersDialogFields> {
 }
 
 // @public (undocumented)

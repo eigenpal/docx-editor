@@ -151,6 +151,7 @@ import { ObjectSlotReadValueMap } from '@docx-editor.dev/core/editor';
 import { ObjectSlotValueMap } from '@docx-editor.dev/core/editor';
 import { ObjectToggleSlotId } from '@docx-editor.dev/core/editor';
 import { OoxmlPackageLimits } from '@docx-editor.dev/core/editor';
+import { PageNumbersDialogDraft } from '@docx-editor.dev/core/editor';
 import { PageSetup } from '@docx-editor.dev/core/contracts/editor';
 import { PaginatedSurfaceState } from '@docx-editor.dev/core/editor';
 import { PANE_SECTIONS } from '@docx-editor.dev/core/editor';
@@ -1477,6 +1478,7 @@ export interface DocxEditorMenuNamespace {
     readonly Menu: typeof Menu;
     // (undocumented)
     readonly Open: typeof MenuOpen;
+    readonly PageNumbers: typeof MenuPageNumbers;
     // (undocumented)
     readonly PageSetup: typeof MenuPageSetup;
     // (undocumented)
@@ -1571,6 +1573,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<DocxEdito
     readonly NotesContextMenu: typeof DocxEditorNotesContextMenu;
     readonly OpenFailure: typeof DocxEditorOpenFailure;
     readonly PageNumber: typeof DocxEditorPageNumber;
+    readonly PageNumbersDialog: typeof DocxEditorPageNumbersDialog;
     readonly PageSetupDialog: typeof DocxEditorPageSetupDialog;
     readonly PaneSections: typeof DocxEditorPaneSections;
     // (undocumented)
@@ -1779,6 +1782,40 @@ export interface DocxEditorPageNumberProps {
 }
 
 // @public
+export const DocxEditorPageNumbersDialog: typeof PageNumbersDialogRoot & {
+    Apply: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Body: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Cancel: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Error: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Field: (props: DialogPartProps & {
+        name: "format" | "numbering" | "scope";
+    }) => react.ReactNode;
+    Footer: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Header: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Title: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+};
+
+// @public
+export interface DocxEditorPageNumbersDialogProps extends DialogCustomizationProps {
+    onClose: () => void;
+    open: boolean;
+}
+
+// @public
 export const DocxEditorPageSetupDialog: typeof PageSetupDialogRoot & {
     Apply: (props: DialogPartProps & {
         name?: "marginBottom" | "marginLeft" | "marginRight" | "marginTop" | "orientation" | "pageSize" | "scope" | undefined;
@@ -1890,6 +1927,7 @@ export interface DocxEditorPopups {
     noteProperties?: DocxEditorPopup<DocxEditorNotePropertiesDialogProps>;
     // (undocumented)
     notesContextMenu?: DocxEditorPopup<DocxEditorNotesContextMenuProps>;
+    pageNumbers?: DocxEditorPopup<DocxEditorPageNumbersDialogProps>;
     // (undocumented)
     pageSetup?: DocxEditorPopup<DocxEditorPageSetupDialogProps>;
     // (undocumented)
@@ -2938,6 +2976,11 @@ export interface MenuItemProps extends MenuItemBaseProps {
 }
 
 // @public
+export const MenuPageNumbers: ((props: MenuActionProps) => react.JSX.Element) & {
+    docxSlot: 'insert.pageNumbers';
+};
+
+// @public
 export interface MenuPartComponent {
     // (undocumented)
     (props: Omit<MenuProps, 'id'>): ReactNode;
@@ -3212,6 +3255,9 @@ export interface PageIndicatorProps {
     // (undocumented)
     visible: boolean;
 }
+
+// @public
+export type PageNumbersDialogFields = PageNumbersDialogDraft;
 
 // @public
 export const PageNumberTranslationContext: react.Context<((key: string) => string) | null>;
@@ -4401,6 +4447,13 @@ export interface UseOpenFailureReturn {
     }): void;
     readonly failure: DocumentOpenFailure | null;
     readonly message: string | null;
+}
+
+// @public
+export function usePageNumbersDialog(): UsePageNumbersDialogReturn;
+
+// @public
+export interface UsePageNumbersDialogReturn extends UseDialogReturn<PageNumbersDialogFields> {
 }
 
 // @public

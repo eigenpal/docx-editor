@@ -171,9 +171,9 @@
     "tocExists": "この文書には既に目次があります。代わりに目次を更新してください。",
     "noTocInDocument": "この文書には目次がありません。",
     "tocNotRefreshable": "エディターはこの目次を更新できません。",
-    "pageNumberFormat": null,
-    "pageNumberStart": null,
-    "sectionUnaddressable": null
+    "pageNumberFormat": "このページ番号の書式はサポートされていません",
+    "pageNumberStart": "最初のページ番号は 0 から 9999 までの整数にしてください",
+    "sectionUnaddressable": "このセクションには、エディターが変更に使用できる段落がありません"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -243,9 +243,9 @@
       "viewing": "表示中は編集不可"
     },
     "refreshToc": "目次の更新",
-    "insertFooter": null,
-    "insertHeader": null,
-    "pageNumbers": null
+    "insertFooter": "フッター",
+    "insertHeader": "ヘッダー",
+    "pageNumbers": "ページ番号…"
   },
   "toc": {
     "refresh": "目次の更新",
@@ -636,21 +636,21 @@
       "title": "セルの削除"
     },
     "pageNumbers": {
-      "continue": null,
-      "format": null,
-      "formatDecimal": null,
-      "formatLowerLetter": null,
-      "formatLowerRoman": null,
-      "formatUpperLetter": null,
-      "formatUpperRoman": null,
-      "numbering": null,
-      "range": null,
-      "scope": null,
-      "scopeDocument": null,
-      "scopeSection": null,
-      "startAt": null,
-      "title": null,
-      "formatOther": null
+      "continue": "前のセクションから継続",
+      "format": "番号書式",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "連続番号",
+      "range": "0 から {max} までの整数を入力してください",
+      "scope": "設定対象",
+      "scopeDocument": "文書全体",
+      "scopeSection": "このセクション",
+      "startAt": "開始番号",
+      "title": "ページ番号",
+      "formatOther": "その他 (現在の書式を維持)"
     }
   },
   "units": {

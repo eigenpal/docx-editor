@@ -76,9 +76,9 @@
       "viewing": "אין עריכה בזמן צפייה"
     },
     "refreshToc": "רענן תוכן עניינים",
-    "insertFooter": null,
-    "insertHeader": null,
-    "pageNumbers": null
+    "insertFooter": "כותרת תחתונה",
+    "insertHeader": "כותרת עליונה",
+    "pageNumbers": "מספרי עמודים…"
   },
   "formattingBar": {
     "groups": {
@@ -462,21 +462,21 @@
       "title": "מחק תאים"
     },
     "pageNumbers": {
-      "continue": null,
-      "format": null,
-      "formatDecimal": null,
-      "formatLowerLetter": null,
-      "formatLowerRoman": null,
-      "formatUpperLetter": null,
-      "formatUpperRoman": null,
-      "numbering": null,
-      "range": null,
-      "scope": null,
-      "scopeDocument": null,
-      "scopeSection": null,
-      "startAt": null,
-      "title": null,
-      "formatOther": null
+      "continue": "המשך מהמקטע הקודם",
+      "format": "תבנית מספר",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "מספור עמודים",
+      "range": "הזן מספר שלם מ-0 עד {max}",
+      "scope": "החל על",
+      "scopeDocument": "כל המסמך",
+      "scopeSection": "מקטע זה",
+      "startAt": "התחל ב-",
+      "title": "מספרי עמודים",
+      "formatOther": "אחר (שמור את התבנית הנוכחית)"
     }
   },
   "units": {
@@ -1278,9 +1278,9 @@
     "tocExists": "במסמך זה כבר יש תוכן עניינים. רענן אותו במקום זאת.",
     "noTocInDocument": "במסמך זה אין תוכן עניינים.",
     "tocNotRefreshable": "העורך אינו יכול לרענן את תוכן העניינים הזה.",
-    "pageNumberFormat": null,
-    "pageNumberStart": null,
-    "sectionUnaddressable": null
+    "pageNumberFormat": "תבנית מספר עמוד זו אינה נתמכת",
+    "pageNumberStart": "מספר העמוד הראשון חייב להיות מספר שלם מ-0 עד 9999",
+    "sectionUnaddressable": "במקטע זה אין פסקה שהעורך יכול להשתמש בה כדי לשנות אותו"
   },
   "equationPopup": {
     "apply": "החלה",

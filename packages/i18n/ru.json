@@ -75,9 +75,9 @@
       "viewing": "Без правок при просмотре"
     },
     "refreshToc": "Обновить оглавление",
-    "insertFooter": null,
-    "insertHeader": null,
-    "pageNumbers": null
+    "insertFooter": "Нижний колонтитул",
+    "insertHeader": "Верхний колонтитул",
+    "pageNumbers": "Номера страниц…"
   },
   "toc": {
     "refresh": "Обновить оглавление",
@@ -468,21 +468,21 @@
       "title": "Удалить ячейки"
     },
     "pageNumbers": {
-      "continue": null,
-      "format": null,
-      "formatDecimal": null,
-      "formatLowerLetter": null,
-      "formatLowerRoman": null,
-      "formatUpperLetter": null,
-      "formatUpperRoman": null,
-      "numbering": null,
-      "range": null,
-      "scope": null,
-      "scopeDocument": null,
-      "scopeSection": null,
-      "startAt": null,
-      "title": null,
-      "formatOther": null
+      "continue": "Продолжить с предыдущего раздела",
+      "format": "Формат номера",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Нумерация страниц",
+      "range": "Введите целое число от 0 до {max}",
+      "scope": "Применить",
+      "scopeDocument": "Ко всему документу",
+      "scopeSection": "К текущему разделу",
+      "startAt": "Начать с",
+      "title": "Номера страниц",
+      "formatOther": "Другой (сохранить текущий формат)"
     }
   },
   "units": {
@@ -1083,9 +1083,9 @@
     "tocExists": "В этом документе уже есть оглавление. Обновите его.",
     "noTocInDocument": "В этом документе нет оглавления.",
     "tocNotRefreshable": "Редактор не может обновить это оглавление.",
-    "pageNumberFormat": null,
-    "pageNumberStart": null,
-    "sectionUnaddressable": null
+    "pageNumberFormat": "Этот формат номера страницы не поддерживается",
+    "pageNumberStart": "Первый номер страницы должен быть целым числом от 0 до 9999",
+    "sectionUnaddressable": "В этом разделе нет абзаца, через который редактор может его изменить"
   },
   "editingMode": {
     "editing": "Редактирование",

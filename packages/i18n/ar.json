@@ -171,9 +171,9 @@
     "tocExists": "يحتوي هذا المستند على جدول محتويات بالفعل. حدّثه بدلًا من ذلك.",
     "noTocInDocument": "لا يحتوي هذا المستند على جدول محتويات.",
     "tocNotRefreshable": "لا يمكن للمحرر تحديث جدول المحتويات هذا.",
-    "pageNumberFormat": null,
-    "pageNumberStart": null,
-    "sectionUnaddressable": null
+    "pageNumberFormat": "تنسيق رقم الصفحة هذا غير مدعوم",
+    "pageNumberStart": "يجب أن يكون رقم الصفحة الأول عددًا صحيحًا من 0 إلى 9999",
+    "sectionUnaddressable": "لا يحتوي هذا المقطع على فقرة يمكن للمحرر استخدامها لتغييره"
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",
@@ -243,9 +243,9 @@
       "viewing": "لا تعديلات أثناء العرض"
     },
     "refreshToc": "تحديث جدول المحتويات",
-    "insertFooter": null,
-    "insertHeader": null,
-    "pageNumbers": null
+    "insertFooter": "تذييل الصفحة",
+    "insertHeader": "رأس الصفحة",
+    "pageNumbers": "أرقام الصفحات…"
   },
   "toc": {
     "refresh": "تحديث جدول المحتويات",
@@ -636,21 +636,21 @@
       "title": "حذف الخلايا"
     },
     "pageNumbers": {
-      "continue": null,
-      "format": null,
-      "formatDecimal": null,
-      "formatLowerLetter": null,
-      "formatLowerRoman": null,
-      "formatUpperLetter": null,
-      "formatUpperRoman": null,
-      "numbering": null,
-      "range": null,
-      "scope": null,
-      "scopeDocument": null,
-      "scopeSection": null,
-      "startAt": null,
-      "title": null,
-      "formatOther": null
+      "continue": "المتابعة من المقطع السابق",
+      "format": "تنسيق الرقم",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "ترقيم الصفحات",
+      "range": "أدخل عددًا صحيحًا من 0 إلى {max}",
+      "scope": "تطبيق على",
+      "scopeDocument": "المستند بأكمله",
+      "scopeSection": "هذا المقطع",
+      "startAt": "البدء من",
+      "title": "أرقام الصفحات",
+      "formatOther": "آخر (الإبقاء على التنسيق الحالي)"
     }
   },
   "units": {

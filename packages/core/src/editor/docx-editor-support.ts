@@ -9,8 +9,7 @@ import { watermarkRefusal } from './docx-editor-watermark.ts';
 import { pageNumberingSupport } from './page-numbering-command.ts';
 import type { EditorCommand, EditorError } from '@docx-editor.dev/core/contracts/editor';
 import type { SemanticSelection as SurfaceSelection } from '@docx-editor.dev/core/layout';
-// Direct, not through the layout barrel: this is an internal bound the write shares with
-// the reader, not something the layout package publishes.
+// Direct, not through the layout barrel: an internal bound the write shares with the reader.
 import { MAX_PARAGRAPH_INDENT_TWIPS } from '../layout/paragraph-flow.ts';
 import {
   MAX_INSERT_TABLE_CELLS,

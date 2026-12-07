@@ -75,9 +75,9 @@
       "viewing": "查看时不可编辑"
     },
     "refreshToc": "更新目录",
-    "insertFooter": null,
-    "insertHeader": null,
-    "pageNumbers": null
+    "insertFooter": "页脚",
+    "insertHeader": "页眉",
+    "pageNumbers": "页码…"
   },
   "formattingBar": {
     "groups": {
@@ -461,21 +461,21 @@
       "title": "删除单元格"
     },
     "pageNumbers": {
-      "continue": null,
-      "format": null,
-      "formatDecimal": null,
-      "formatLowerLetter": null,
-      "formatLowerRoman": null,
-      "formatUpperLetter": null,
-      "formatUpperRoman": null,
-      "numbering": null,
-      "range": null,
-      "scope": null,
-      "scopeDocument": null,
-      "scopeSection": null,
-      "startAt": null,
-      "title": null,
-      "formatOther": null
+      "continue": "续前节",
+      "format": "编号格式",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "页码编号",
+      "range": "请输入 0 到 {max} 之间的整数",
+      "scope": "应用于",
+      "scopeDocument": "整篇文档",
+      "scopeSection": "本节",
+      "startAt": "起始页码",
+      "title": "页码",
+      "formatOther": "其他(保留当前格式)"
     }
   },
   "units": {
@@ -1277,9 +1277,9 @@
     "tocExists": "此文档已有目录。请改为更新目录。",
     "noTocInDocument": "此文档没有目录。",
     "tocNotRefreshable": "编辑器无法更新此目录。",
-    "pageNumberFormat": null,
-    "pageNumberStart": null,
-    "sectionUnaddressable": null
+    "pageNumberFormat": "不支持此页码格式",
+    "pageNumberStart": "起始页码必须是 0 到 9999 之间的整数",
+    "sectionUnaddressable": "此节中没有编辑器可用于更改它的段落"
   },
   "equationPopup": {
     "apply": "应用",

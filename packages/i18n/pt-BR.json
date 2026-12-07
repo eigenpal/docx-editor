@@ -75,9 +75,9 @@
       "viewing": "Sem edições ao visualizar"
     },
     "refreshToc": "Atualizar sumário",
-    "insertFooter": null,
-    "insertHeader": null,
-    "pageNumbers": null
+    "insertFooter": "Rodapé",
+    "insertHeader": "Cabeçalho",
+    "pageNumbers": "Números de página…"
   },
   "formattingBar": {
     "groups": {
@@ -461,21 +461,21 @@
       "title": "Excluir células"
     },
     "pageNumbers": {
-      "continue": null,
-      "format": null,
-      "formatDecimal": null,
-      "formatLowerLetter": null,
-      "formatLowerRoman": null,
-      "formatUpperLetter": null,
-      "formatUpperRoman": null,
-      "numbering": null,
-      "range": null,
-      "scope": null,
-      "scopeDocument": null,
-      "scopeSection": null,
-      "startAt": null,
-      "title": null,
-      "formatOther": null
+      "continue": "Continuar da seção anterior",
+      "format": "Formato do número",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Numeração de páginas",
+      "range": "Digite um número inteiro de 0 a {max}",
+      "scope": "Aplicar a",
+      "scopeDocument": "Documento inteiro",
+      "scopeSection": "Esta seção",
+      "startAt": "Iniciar em",
+      "title": "Números de página",
+      "formatOther": "Outro (manter o formato atual)"
     }
   },
   "units": {
@@ -1277,9 +1277,9 @@
     "tocExists": "Este documento já tem um sumário. Atualize-o em vez disso.",
     "noTocInDocument": "Este documento não tem sumário.",
     "tocNotRefreshable": "O editor não pode atualizar este sumário.",
-    "pageNumberFormat": null,
-    "pageNumberStart": null,
-    "sectionUnaddressable": null
+    "pageNumberFormat": "Este formato de número de página não é compatível",
+    "pageNumberStart": "O primeiro número de página deve ser um número inteiro de 0 a 9999",
+    "sectionUnaddressable": "Esta seção não tem nenhum parágrafo que o editor possa usar para alterá-la"
   },
   "equationPopup": {
     "apply": "Aplicar",

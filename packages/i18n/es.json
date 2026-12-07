@@ -171,9 +171,9 @@
     "tocExists": "Este documento ya tiene una tabla de contenido. Actualícela en su lugar.",
     "noTocInDocument": "Este documento no tiene tabla de contenido.",
     "tocNotRefreshable": "El editor no puede actualizar esta tabla de contenido.",
-    "pageNumberFormat": null,
-    "pageNumberStart": null,
-    "sectionUnaddressable": null
+    "pageNumberFormat": "Este formato de número de página no es compatible",
+    "pageNumberStart": "El primer número de página debe ser un número entero de 0 a 9999",
+    "sectionUnaddressable": "Esta sección no tiene ningún párrafo que el editor pueda usar para cambiarla"
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -243,9 +243,9 @@
       "viewing": "Sin ediciones al ver"
     },
     "refreshToc": "Actualizar tabla de contenido",
-    "insertFooter": null,
-    "insertHeader": null,
-    "pageNumbers": null
+    "insertFooter": "Pie de página",
+    "insertHeader": "Encabezado",
+    "pageNumbers": "Números de página…"
   },
   "toc": {
     "refresh": "Actualizar tabla de contenido",
@@ -636,21 +636,21 @@
       "title": "Eliminar celdas"
     },
     "pageNumbers": {
-      "continue": null,
-      "format": null,
-      "formatDecimal": null,
-      "formatLowerLetter": null,
-      "formatLowerRoman": null,
-      "formatUpperLetter": null,
-      "formatUpperRoman": null,
-      "numbering": null,
-      "range": null,
-      "scope": null,
-      "scopeDocument": null,
-      "scopeSection": null,
-      "startAt": null,
-      "title": null,
-      "formatOther": null
+      "continue": "Continuar desde la sección anterior",
+      "format": "Formato de número",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Numeración de páginas",
+      "range": "Escriba un número entero de 0 a {max}",
+      "scope": "Aplicar a",
+      "scopeDocument": "Todo el documento",
+      "scopeSection": "Esta sección",
+      "startAt": "Iniciar en",
+      "title": "Números de página",
+      "formatOther": "Otro (mantener el formato actual)"
     }
   },
   "units": {
