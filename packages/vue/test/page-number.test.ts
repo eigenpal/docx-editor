@@ -46,7 +46,7 @@ async function mount(inside: boolean) {
 }
 
 describe('DocxEditorPageNumber first read', () => {
-  test('mounts without a layout read, and shows the snapshot page until a scroll', async () => {
+  test('mounts without a layout read, and a scroll reads the page in view', async () => {
     // `getCurrentPage` finishes a pending layout pass, so mounting the chip must not call it:
     // on a long document that pass would run inside the mount task.
     const calls: number[] = [];

@@ -15,14 +15,18 @@ afterEach(() => {
   for (const scroller of scrollers.splice(0)) scroller.remove();
 });
 
-function controllerReading(reads: boolean[], published?: { width: number | null }) {
+function controllerReading(
+  reads: boolean[],
+  published?: { width: number | null },
+  box: { width: number } = { width: 700 }
+) {
   const scroller = document.createElement('div');
   scroller.className = 'docx-editor__scroll-container';
   const container = document.createElement('div');
   scroller.appendChild(container);
   document.body.appendChild(scroller);
   scrollers.push(scroller);
-  Object.defineProperty(scroller, 'clientWidth', { get: () => 700, configurable: true });
+  Object.defineProperty(scroller, 'clientWidth', { get: () => box.width, configurable: true });
   let twips = 12_240;
   let zoom = 1;
   const controller = createZoomController({
@@ -91,5 +95,21 @@ test('a publish that catches up with a page change refits from the published lay
   expect(reads.length).toBeGreaterThan(1);
   expect(reads.every((current) => !current)).toBe(true);
   expect(zoom()).toBeLessThan(lagging);
+  controller.detach();
+});
+
+test('a box that cannot be measured is asked once per published width', async () => {
+  const published: { width: number | null } = { width: 612 };
+  const box = { width: 700 };
+  const reads: boolean[] = [];
+  const { controller } = controllerReading(reads, published, box);
+  controller.attach();
+  box.width = 0;
+  published.width = 792;
+  reads.length = 0;
+  for (let publish = 0; publish < 5; publish += 1) controller.refitIfPublishedPageResized();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  // Five compares, and no refit could measure the box, so nothing else read the page.
+  expect(reads).toEqual([false, false, false, false, false]);
   controller.detach();
 });

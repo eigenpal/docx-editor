@@ -116,7 +116,7 @@ describe('DocxEditor.PageNumber', () => {
     expect(view.queryByRole('status')).toBeNull();
   });
 
-  test('mounts without a layout read, and shows the snapshot page until a scroll', async () => {
+  test('mounts without a layout read, and a scroll reads the page in view', async () => {
     // `getCurrentPage` finishes a pending layout pass, so mounting the chip must not call it:
     // on a long document that pass would run inside the mount task. A scroll still reads it.
     const calls: number[] = [];
