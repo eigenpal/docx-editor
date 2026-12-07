@@ -1,8 +1,9 @@
 // Whether a cell selection holds whole table rows, and where a table pasted over them goes.
 //
 // A pasted table lands as rows above the first selected row only when the selection holds
-// every cell of its rows (`tr`, ECMA-376 Part 1 §17.4.78; `tc`, §17.4.65): the selection that
-// Select row and Select table make. A smaller rectangle keeps the cell paste lanes.
+// every cell of its rows (`tr`, ECMA-376 Part 1 §17.4.78; `tc`, §17.4.65) and was selected as
+// rows (`CellSelection.selectedAsRows`): the selection that Select row and Select table make.
+// Other rectangles keep the cell paste lanes.
 //
 // Copied whole rows pasted at a caret in a cell go above the caret's row (`caretRowsTarget`).
 // A cut of whole rows removes them, as Delete row does (`surface-cut-rows.ts`).
@@ -10,6 +11,7 @@
 import type { CellSelection } from '@docx-editor.dev/core/layout';
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { findNode } from '../store/package/ooxml-edit.ts';
+import type { FragmentRows } from './clipboard-fragment-codec.ts';
 
 /** The table and row that a table pasted over the selection goes above, and the caret. */
 export interface SelectedRowsTarget {
@@ -69,6 +71,15 @@ export function selectedRowsTarget(
   const caretParagraphId = first && firstParagraph(first);
   if (!first || !caretParagraphId) return null;
   return { tableId: table.id, rowId: first.id, caretParagraphId };
+}
+
+/**
+ * What a copy of `cells` holds: whole rows with their row ends when the cells were selected as
+ * rows, every cell of whole rows when they were dragged across, and cells otherwise.
+ */
+export function rowsOfCellCopy(part: OoxmlPart, cells: CellSelection): FragmentRows {
+  if (selectedRowsTarget(part, cells) === null) return 'cells';
+  return cells.selectedAsRows === true ? 'rows' : 'row-cells';
 }
 
 /** Why copied rows cannot go into the table at the caret: its rows sit in a content control. */

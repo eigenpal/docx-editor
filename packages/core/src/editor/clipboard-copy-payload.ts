@@ -15,7 +15,7 @@ import {
   type PreparedFragment,
 } from '../store/store/clipboard-fragment-extract.ts';
 import { interopHtmlFromFragmentPackage } from './clipboard-html-write.ts';
-import { wrapInteropHtml } from './clipboard-fragment-codec.ts';
+import { wrapInteropHtml, type FragmentRows } from './clipboard-fragment-codec.ts';
 
 /** Fragment zips above this stay off the clipboard attribute (base64 grows them 4/3). */
 export const MAX_COPY_FRAGMENT_BYTES = 12 * 1024 * 1024;
@@ -35,11 +35,10 @@ export interface CopyFlavourInput {
   readonly coverage: FragmentCoverage | null;
   readonly pkg: OoxmlPackage | null;
   /**
-   * For a cell rectangle: true when it holds whole table rows, false when it does not. The
-   * HTML wrapper marks the fragment either way (`clipboard-fragment-codec.ts`): whole rows
-   * insert above a caret's row, and other cells overwrite selected rows. Absent for a range.
+   * For a cell rectangle: what it holds ({@link FragmentRows}). The HTML wrapper marks the
+   * fragment with it, and a paste reads it back. Absent for a range.
    */
-  readonly wholeRows?: boolean;
+  readonly rows?: FragmentRows;
   /** Test hook: overrides {@link MAX_COPY_FRAGMENT_BYTES}. */
   readonly maxFragmentBytes?: number;
   /**
@@ -194,7 +193,7 @@ function htmlOf(
       ? {
           bytes: fragmentBytes,
           lastMarkCovered: full.lastMarkCovered,
-          ...(input.wholeRows !== undefined ? { wholeRows: input.wholeRows } : {}),
+          ...(input.rows !== undefined ? { rows: input.rows } : {}),
         }
       : null
   );

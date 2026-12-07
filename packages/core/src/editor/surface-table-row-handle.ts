@@ -450,7 +450,8 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
       gridSpan: cell.gridSpan,
     });
     const selection = cellSelectionBetween(host.read().layout, address(first), address(last));
-    if (selection) host.setCellSelection(selection);
+    // Selected as a row, with its row end: a paste of copied rows goes above it.
+    if (selection) host.setCellSelection({ ...selection, selectedAsRows: true });
     if (focusPage) host.pagesLayer.focus({ preventScroll: true });
   }
 

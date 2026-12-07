@@ -9,7 +9,7 @@ import { fragmentContainsClipboardObject } from './clipboard-object-selection.ts
 // lanes as one tracked insertion; without an author it falls to the plain lane, which refuses.
 // A drop from another application routes through here when it carries `text/html`.
 
-import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
+import { fragmentFromHtml, type FragmentRows } from './clipboard-fragment-codec.ts';
 import { projectExternalHtml } from './clipboard-html-read.ts';
 
 export interface PasteRouteTarget {
@@ -17,14 +17,14 @@ export interface PasteRouteTarget {
   readonly richLaneOpen: boolean;
   /**
    * False permits fallback; unsupported-content refuses the complete paste; refused stops the
-   * routing after the target published its reason. `wholeRows` is true for a copy of whole
-   * table rows, false for a copy of cells that are not whole rows, and absent otherwise.
-   * `ownCopy` is true for the fragment this editor embedded, false for projected HTML.
+   * routing after the target published its reason. `rows` says what a copy from a cell
+   * selection holds ({@link FragmentRows}), and is absent for any other copy. `ownCopy` is
+   * true for the fragment this editor embedded, false for projected HTML.
    */
   pasteFragment(
     bytes: Uint8Array,
     lastMarkCovered: boolean,
-    wholeRows?: boolean,
+    rows?: FragmentRows,
     ownCopy?: boolean
   ): boolean | 'unsupported-content' | 'refused';
   insertPlainText(text: string): void;
@@ -53,10 +53,10 @@ export function routePaste(target: PasteRouteTarget, input: PasteRouteInput): Pa
   if (html === null || html.length === 0) return plain();
 
   const embedded = fragmentFromHtml(html);
-  const rows = embedded?.wholeRows ? true : embedded?.partialCells ? false : undefined;
-  // The projection of the same HTML keeps a partial cell copy's marker, so it overwrites
-  // selected rows too. Only the fragment carries whole rows into a table at a caret.
-  const projectedRows = rows === false ? false : undefined;
+  const rows = embedded?.rows ?? undefined;
+  // The projection of the same HTML pastes as cells when the copy held no row ends, so it
+  // replaces selected cells too. Only the fragment carries whole rows into a table at a caret.
+  const projectedRows = rows === 'cells' || rows === 'row-cells' ? 'cells' : undefined;
   if (!target.richLaneOpen) {
     if (embedded && fragmentContainsClipboardObject(embedded.bytes)) return 'unsupported-content';
     return plain();

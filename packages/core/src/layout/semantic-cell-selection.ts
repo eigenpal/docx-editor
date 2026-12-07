@@ -41,6 +41,16 @@ export interface CellSelection {
   /** Inclusive grid columns. */
   readonly columns: { readonly from: number; readonly to: number };
   /**
+   * True when the rectangle was selected as whole rows (`w:tr`, `CT_Row`, ECMA-376 Part 1
+   * §17.4.78), with their row ends: from the row grip, the row menu, or the select-row or
+   * select-table command. A drag or Shift+arrow across cells leaves it out, also when the
+   * cells fill whole rows. A copy of a row selection carries whole rows, and whole rows
+   * pasted over a row selection go above it. Any other paste over cells replaces the
+   * contents of the cells (`w:tc`, `CT_Tc`, §17.4.65). The flag is local to this editor and
+   * never reaches the document or collaborators.
+   */
+  readonly selectedAsRows?: boolean;
+  /**
    * The equivalent text range.
    *
    * Every existing reader of a selection — deletion, the clipboard, the DOM mirror, viewport
@@ -362,8 +372,12 @@ export function remapCellSelection(
     gridColumn,
     gridSpan: 1,
   });
-  const next = cellSelectionBetween(layout, corner(first, columnFrom), corner(last, columnTo));
-  if (!next) return null;
+  const rectangle = cellSelectionBetween(layout, corner(first, columnFrom), corner(last, columnTo));
+  if (!rectangle) return null;
+  // A row selection stays one while it still spans the table's width.
+  const asRows =
+    selection.selectedAsRows === true && cellSelectionSpan(layout, rectangle).wholeRows;
+  const next = asRows ? { ...rectangle, selectedAsRows: true } : rectangle;
   const same =
     next.cellIds.length === selection.cellIds.length &&
     next.cellIds.every((id, index) => id === selection.cellIds[index]) &&
@@ -371,6 +385,7 @@ export function remapCellSelection(
     next.rows.to === selection.rows.to &&
     next.columns.from === selection.columns.from &&
     next.columns.to === selection.columns.to &&
+    next.selectedAsRows === selection.selectedAsRows &&
     sameSelection(next.text, selection.text);
   return same ? selection : next;
 }
@@ -398,12 +413,14 @@ export function wholeTableCellSelection(
     lastRow = Math.max(lastRow, entry.rowIndex);
   }
   if (cellIds.length === 0) return null;
+  // The whole table is selected with its row ends, as whole rows are.
   return {
     kind: 'cells',
     tableId,
     cellIds,
     rows: { from: 0, to: lastRow },
     columns: { from: 0, to: columnCountOf(table) - 1 },
+    selectedAsRows: true,
     text: textRangeOf(layout, tableId, cellIds),
   };
 }
@@ -466,7 +483,13 @@ export function tableBandCellSelection(
     gridColumn,
     gridSpan: 1,
   });
-  return cellSelectionBetween(layout, corner(rows.from, columns.from), corner(rows.to, columns.to));
+  const cells = cellSelectionBetween(
+    layout,
+    corner(rows.from, columns.from),
+    corner(rows.to, columns.to)
+  );
+  // A row band is selected with its row ends (`CellSelection.selectedAsRows`).
+  return cells && band === 'row' ? { ...cells, selectedAsRows: true } : cells;
 }
 
 /** Whether a rectangle holds every cell of its table. */

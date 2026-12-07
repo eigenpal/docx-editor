@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Cells copied by a drag across whole rows carried the whole-rows clipboard marker, and any whole-row cell selection took pasted tables as new rows above it.",
+  "after": "A cell selection records locally whether it was selected as rows. A copy marks cells dragged across whole rows as row cells. Only rows copied as rows or a copied table, pasted over rows selected as rows, insert rows. Other pastes replace the selected cells.",
+  "reason": "The selection origin is local editor state. It is not in the collaboration selection payload, the document, or any operation. The paste emits the same tree operations as other cell pastes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-paste-cells-over-rows.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-paste-table-rows.test.ts",
+    "packages/core/src/editor/__tests__/paste-cell-copy-between-tables.test.ts"
+  ],
+  "changeset": "paste-cells-over-row-selection",
+  "migration": null
+}
