@@ -137,6 +137,11 @@ export interface SurfaceClipboardDeps {
   selectionMark(): HistoryMark | null;
   /** Range-edit lane: what removing the selection takes, and where a replacement lands. */
   deleteSelectionPlan(): RangeDeletionPlan;
+  /**
+   * The ops of a replacement in one paragraph, with the insertion first where that puts the
+   * text in the first replaced character's run (`surface-replacement-order.ts`).
+   */
+  orderReplacement?(paragraphId: string, ops: readonly TreeDocOp[]): readonly TreeDocOp[];
   /** The armed caret format, as ops over the pre-split offsets, consumed by this insert. */
   consumePendingFormatOps(
     paragraphId: string,
@@ -327,6 +332,12 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       ...(inside === undefined ? {} : { inside }),
       ...(plan.outsidePromptId ? { bias: 'left' as const } : {}),
     };
+    // Pasted text that replaces a range goes into the first replaced character's run.
+    const replacement =
+      plan.ops.length > 0 && joined.length > 0
+        ? (deps.orderReplacement?.(target.paragraphId, [...plan.ops, insertion]) ?? null)
+        : null;
+    if (replacement) ops.splice(0, ops.length, ...replacement);
     // Plain text pasted at a caret takes the armed typing format, like typed text — a plain
     // paste is formatted as if it had been typed. Written over the PRE-SPLIT offsets, so
     // the op runs before `splitParagraphMany` cuts the paragraph up.
@@ -336,9 +347,11 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       target.offset,
       joined.length,
       undefined,
-      plan.ops.length > 0 && joined.length > 0 ? [...plan.ops, insertion] : undefined
+      replacement ??
+        (plan.ops.length > 0 && joined.length > 0 ? [...plan.ops, insertion] : undefined)
     );
-    if (joined.length > 0) ops.push(insertion, ...pendingOps);
+    if (replacement) ops.push(...pendingOps);
+    else if (joined.length > 0) ops.push(insertion, ...pendingOps);
     const boundaries: number[] = [];
     let consumed = 0;
     for (let index = 0; index < lines.length - 1; index += 1) {
