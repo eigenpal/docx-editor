@@ -289,7 +289,12 @@ const OpenNumberingValueDialog = defineComponent({
                 inputmode="numeric"
                 class="docx-dialog__input"
                 min={mode.value === 'continue' ? (numbering.value?.continueValue ?? 0) : 0}
-                max={NUMBERING_VALUE_MAX}
+                max={Math.max(NUMBERING_VALUE_MAX, numbering.value?.continueValue ?? 0)}
+                // A list that counts past the largest value continues at its next number only.
+                readonly={
+                  mode.value === 'continue' &&
+                  (numbering.value?.continueValue ?? 0) > NUMBERING_VALUE_MAX
+                }
                 step={1}
                 value={value.value}
                 disabled={!numbering.value}

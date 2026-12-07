@@ -9,8 +9,10 @@
 import type { CanResult, EditorCommand, ListNumberingValue } from '../contracts/editor.ts';
 import { formatNumFmt } from '@docx-editor.dev/core/layout';
 import {
+  LIST_CONTINUE_VALUE_REFUSAL,
   LIST_RESTART_NO_OP_REFUSAL,
   LIST_RESTART_REFUSAL,
+  LIST_RESTART_VALUE_REFUSAL,
   MAX_RESTART_AT,
 } from './surface-list-restart.ts';
 
@@ -124,9 +126,20 @@ export function numberingValueOutcome(
     return { command: null, enabled: true, range: null, refusal: null };
   }
   const continues = draft.mode === 'continue';
-  // A list that already counts past the largest value continues as it is.
+  // A list that already counts past the largest value continues as it is, at its next
+  // number: no other value can be set there, so any other value is refused, not ignored.
   if (continues && read.continueValue !== null && read.continueValue > NUMBERING_VALUE_MAX) {
-    return judged({ type: 'continueListNumbering' }, can);
+    const typed = draft.value.trim();
+    if (/^\d{1,9}$/.test(typed) && Number(typed) === read.continueValue) {
+      return judged({ type: 'continueListNumbering' }, can);
+    }
+    const below = /^\d{1,9}$/.test(typed) && Number(typed) < read.continueValue;
+    return {
+      command: null,
+      enabled: false,
+      range: null,
+      refusal: below ? LIST_CONTINUE_VALUE_REFUSAL : LIST_RESTART_VALUE_REFUSAL,
+    };
   }
   const min = continues ? (read.continueValue ?? 0) : 0;
   const typed = draft.value.trim();
@@ -171,9 +184,11 @@ export function numberingValuePreview(
   const typed = value.trim();
   if (!/^\d{1,9}$/.test(typed)) return null;
   // A value above the largest one is no value OK takes, except the item's own number, which
-  // it keeps: no preview for a marker the item will not draw.
+  // a new list keeps, and the next number of a list that counts past it, which a continue
+  // takes: no preview for a marker the item will not draw.
   const number = Number(typed);
-  if (number > NUMBERING_VALUE_MAX && (mode !== 'restart' || number !== read.value)) return null;
+  const kept = mode === 'restart' ? read.value : read.continueValue;
+  if (number > NUMBERING_VALUE_MAX && number !== kept) return null;
   // A format the editor cannot draw gives no preview rather than a wrong one.
   const format = mode === 'continue' ? read.continueFormat : read;
   if (!format) return null;

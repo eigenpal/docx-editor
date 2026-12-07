@@ -127,8 +127,7 @@ function OpenNumberingValueDialog({
   const reason = outcome.range
     ? t('dialogs.numberingValue.range', outcome.range)
     : localizeDisabledReason(outcome.refusal, t);
-  // An empty refusal, from a write that gave no reason, does not hide the live reason.
-  const message = refusal || reason;
+  const message = refusal ?? reason;
   const continueReason = numbering?.continueRefusal
     ? localizeDisabledReason(numbering.continueRefusal, t)
     : null;
@@ -262,7 +261,11 @@ function OpenNumberingValueDialog({
                   inputMode="numeric"
                   className="docx-dialog__input"
                   min={mode === 'continue' ? (numbering?.continueValue ?? 0) : 0}
-                  max={NUMBERING_VALUE_MAX}
+                  max={Math.max(NUMBERING_VALUE_MAX, numbering?.continueValue ?? 0)}
+                  // A list that counts past the largest value continues at its next number only.
+                  readOnly={
+                    mode === 'continue' && (numbering?.continueValue ?? 0) > NUMBERING_VALUE_MAX
+                  }
                   step={1}
                   value={value}
                   disabled={!numbering}

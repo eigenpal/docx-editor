@@ -812,3 +812,24 @@ describe('the dialog model on an unchanged draft', () => {
     expect(outcome.refusal).toBe('a later item of the list is locked');
   });
 });
+
+describe('a continue after a list that counts past the largest value', () => {
+  test('takes only the next number, with its preview, and refuses any other value', () => {
+    const editor = mount(docx(item('a', '1') + item('gap') + item('c', '2')));
+    caretIn(editor, 2);
+    const read = { ...editor.query({ type: 'listNumberingValue' })!, continueValue: 10005 };
+    const can = () => ({ ok: true }) as const;
+    const draft = numberingValueDraftForMode(read, 'continue');
+    expect(draft.value).toBe('10005');
+    expect(numberingValueOutcome(read, draft, can).command).toEqual({
+      type: 'continueListNumbering',
+    });
+    expect(numberingValuePreview(read, '10005', 'continue')).toBe('10005.');
+    for (const value of ['5', '', '10006']) {
+      const outcome = numberingValueOutcome(read, { mode: 'continue', value }, can);
+      expect(outcome.enabled).toBe(false);
+      expect(outcome.command).toBeNull();
+      expect(outcome.refusal).not.toBeNull();
+    }
+  });
+});
