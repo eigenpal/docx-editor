@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The core store package kept the omitted document default halves and the application properties for them internal.",
+  "after": "The core store package also exports omittedDocDefaults and the application property lists, so the compare reads the defaults that each document shows.",
+  "reason": "Only new exports of existing read-only functions and constants. Compare is unavailable while a collaboration session is attached. No shared field, operation, node identity, snapshot, or awareness payload changes.",
+  "tests": [
+    "packages/pro/src/compare/__tests__/compare-document-defaults.test.ts"
+  ],
+  "changeset": "compare-default-style-look",
+  "migration": null
+}

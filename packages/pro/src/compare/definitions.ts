@@ -15,12 +15,18 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import type { OoxmlPackage, OoxmlPart } from '@docx-editor.dev/core/store';
 import type { StoryOutput } from './stories.ts';
 import { freeIds, referencedIds } from './free-ids.ts';
-import { revisedDefaultLook, defaultParagraphStyle } from './default-style-look.ts';
+import {
+  declarationsOf,
+  defaultParagraphStyle,
+  outputDocumentDefaults,
+  withoutDeclarationsIn,
+} from './document-defaults.ts';
 import {
   attributeOf,
   childNamed,
   elementChildren,
   elementXml,
+  escapeAttribute,
   type ElementNode,
 } from './xml-fragments.ts';
 import { freePartName, relatedPart, wordprocessingType } from './related-parts.ts';
@@ -86,8 +92,7 @@ const asCopy = (xml: string) =>
     .replace(/<(?:[\w.-]+:)?(?:nsid|styleLink|numStyleLink)\b[^>]*\/>/g, '')
     .replace(/\s[\w.-]+:durableId="[^"]*"/g, '');
 
-function newPart(pkg: OoxmlPackage, xml: string, source: OoxmlPart, kind: string): StoryOutput {
-  void source;
+function newPart(pkg: OoxmlPackage, xml: string, kind: string): StoryOutput {
   return {
     partName: freePartName(pkg, `/word/${kind}.xml`),
     contentType: wordprocessingType(kind),
@@ -120,7 +125,6 @@ function mergeStyles(
   record: (() => string) | null
 ): StoryOutput | null {
   const from = partOfType(revised, 'styles');
-  if (!from) return null;
   const into = partOfType(base, 'styles');
   // A style the original names but does not define keeps its meaning too: a revised style must
   // not take it over, or original paragraphs would change look with no revision.
@@ -132,12 +136,14 @@ function mergeStyles(
     known.add(id);
     if (id !== undefined && !defined.has(id)) defined.set(id, style);
   }
+  const rootStart = into ? /^<[^>]*?\/?>/.exec(fragment(into.root as ElementNode))![0] : '';
+  const rootScope = into ? declarationsOf(rootStart) : new Map([['w', W_NS]]);
   let added = '';
   // Styles both documents define take the revised definition, as the reference compare does:
   // revised content shows as the revised document shows it, and rejecting changes keeps the
   // definitions. The original's style element keeps its type, id, and default flag.
   const replaced = new Map<ElementNode, string>();
-  for (const style of elementChildren(from.root)) {
+  for (const style of from ? elementChildren(from.root) : []) {
     if (style.localName !== 'style') continue;
     const id = attributeOf(style, 'styleId');
     const original = id === undefined ? undefined : defined.get(id);
@@ -152,31 +158,73 @@ function mergeStyles(
     const shell = /^<[^>]*>/.exec(fragment(style))![0];
     const xml = fragment(style).replace(shell, shell.replace(/\s[\w.-]*:?default="[^"]*"/, ''));
     // A style that names a list names it by the revised id, which the output may have moved.
-    added += withMappedNumbering(xml, lists);
+    added += withoutDeclarationsIn(withMappedNumbering(xml, lists), rootScope);
   }
-  // The original's document defaults stay, under the revised default paragraph style: that
-  // style takes the revised default look, as a tracked style change.
   const defaultStyle = into && defaultParagraphStyle(into.root as ElementNode);
-  if (into && defaultStyle) {
-    const look = revisedDefaultLook({
-      baseStyles: into.root as ElementNode,
-      revisedStyles: from.root as ElementNode,
-      outputStyle: replaced.get(defaultStyle) ?? fragment(defaultStyle),
-      record,
-    });
-    if (look !== null) replaced.set(defaultStyle, look);
+  const revisedDefault = from && defaultParagraphStyle(from.root as ElementNode);
+  if (defaultStyle && revisedDefault && !replaced.has(defaultStyle)) {
+    const xml = renamedDefault(defaultStyle, revisedDefault, from!, lists);
+    if (xml !== null) replaced.set(defaultStyle, xml);
   }
-  if (!added && replaced.size === 0) return null;
-  // Without an original styles part the added styles go in a new one, with no document
-  // defaults: the original keeps the look it had.
+  // The revised document defaults, as a tracked change that keeps the original's.
+  const defaults = outputDocumentDefaults({
+    baseStyles: into ? (into.root as ElementNode) : null,
+    revisedStyles: from ? (from.root as ElementNode) : null,
+    scope: rootScope,
+    record,
+  });
+  if (!added && replaced.size === 0 && defaults === null) return null;
+  // Without an original styles part, the added styles go in a new one. Its document defaults
+  // state what the original showed without them, under a record when the revised differ.
   if (!into)
-    return newPart(base, `<w:styles xmlns:w="${W_NS}">${added}</w:styles>`, from, 'styles');
+    return newPart(
+      base,
+      `<w:styles xmlns:w="${W_NS}">${defaults ?? ''}${added}</w:styles>`,
+      'styles'
+    );
+  const original = elementChildren(into.root).find(
+    (child) => child.namespaceUri === W_NS && child.localName === 'docDefaults'
+  );
+  if (defaults !== null && original) replaced.set(original, defaults);
+  const first = defaults !== null && !original ? defaults : '';
   return {
     partName: into.name,
     contentType: into.contentType,
-    xml: replaced.size === 0 ? insertBefore(into, [], added) : rebuiltStyles(into, replaced, added),
+    xml:
+      replaced.size === 0 && !first
+        ? insertBefore(into, [], added)
+        : rebuiltStyles(into, replaced, added, first),
     isNew: false,
   };
+}
+
+/**
+ * The revised default paragraph style in the original's default style element, when the two
+ * have different style ids (§17.7.4.17): paragraphs without a style then show the revised
+ * formatting, as they do when the ids agree. The original's name stays. Null when the revised
+ * document also defines the original's id, or when the formatting is the same.
+ */
+function renamedDefault(
+  original: ElementNode,
+  revised: ElementNode,
+  from: OoxmlPart,
+  lists: ReadonlyMap<string, string>
+): string | null {
+  const id = attributeOf(original, 'styleId');
+  if (id === undefined || id === attributeOf(revised, 'styleId')) return null;
+  const taken = elementChildren(from.root).some(
+    (style) => style.localName === 'style' && attributeOf(style, 'styleId') === id
+  );
+  if (taken) return null;
+  const xml = revisedDefinition(original, revised, lists);
+  if (xml === null) return null;
+  const name = childNamed(original, 'name');
+  const value = name && attributeOf(name, 'val');
+  if (value === undefined) return xml;
+  return xml.replace(
+    /(<(?:[\w.-]+:)?name\b[^>]*?\s[\w.-]+:val=")[^"]*"/,
+    (_, head: string) => `${head}${escapeAttribute(value)}"`
+  );
 }
 
 /**
@@ -247,14 +295,17 @@ function innerOfFragment(xml: string): string {
 function rebuiltStyles(
   into: OoxmlPart,
   replaced: ReadonlyMap<ElementNode, string>,
-  added: string
+  added: string,
+  first = ''
 ): string {
   const root = into.root as ElementNode;
   const whole = fragment(root);
   const shell = /^<[^>]*?\/?>/.exec(whole)![0].replace(/\/>$/, '>');
   const name = /^<([^\s/>]+)/.exec(whole)![1];
-  let inner = '';
-  for (const child of elementChildren(root)) inner += replaced.get(child) ?? fragment(child);
+  const scope = declarationsOf(shell);
+  let inner = first;
+  for (const child of elementChildren(root))
+    inner += withoutDeclarationsIn(replaced.get(child) ?? fragment(child), scope);
   return `${shell}${inner}${added}</${name}>`;
 }
 
@@ -452,7 +503,7 @@ function mergeNumbering(
   if (!abstracts && !nums) return { map, output: null };
   if (!into) {
     const xml = `<w:numbering xmlns:w="${W_NS}">${abstracts}${nums}</w:numbering>`;
-    return { map, output: newPart(base, xml, from, 'numbering') };
+    return { map, output: newPart(base, xml, 'numbering') };
   }
   let xml = insertBefore(into, ['num', 'numIdMacAtCleanup'], abstracts);
   xml = insertBeforeIn(xml, ['numIdMacAtCleanup'], nums);

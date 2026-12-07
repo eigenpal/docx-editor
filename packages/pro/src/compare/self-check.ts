@@ -30,6 +30,7 @@ import {
 import { pushAll } from './arrays.ts';
 import { comparedStoryParts } from './stories.ts';
 import { relatedPart } from './related-parts.ts';
+import { documentDefaultsDiffer } from './document-defaults.ts';
 import { attributeOf, elementChildren, isElement, type ElementNode } from './xml-fragments.ts';
 
 /** The compared story parts of `pkg`, the main story first. */
@@ -316,6 +317,8 @@ export function hasRevision(node: OoxmlPart['root'] | ElementNode): boolean {
 const GUARDS = new Set(['locked', 'bound']);
 /** A decision refused for another reason, or one that left a revision behind. */
 const UNDECIDED = 'undecided';
+/** Decided document defaults that differ from the ones the document shows. */
+const DEFAULTS = 'defaults';
 
 function resolved(
   pkg: OoxmlPackage,
@@ -445,11 +448,19 @@ export function selfCheck(
   const guards = new Set<string>();
   const accepted = resolved(output, 'acceptAllRevisions', guards);
   const rejected = resolved(output, 'rejectAllRevisions', guards);
-  // A tracked style change (§17.13.5.29, §17.13.5.31 in a `w:style`) must resolve both ways too.
+  // A tracked change of the styles part, such as the document defaults (§17.7.5.1) with a
+  // `w:rPrChange` (§17.13.5.31) or `w:pPrChange` (§17.13.5.29), must resolve both ways too, to
+  // the defaults that each document shows.
   const styles = relatedPart(output, 'styles');
   if (styles && hasRevision(styles.root))
-    for (const op of ['acceptAllRevisions', 'rejectAllRevisions'] as const)
-      decide(styles, op, guards);
+    for (const [op, source] of [
+      ['acceptAllRevisions', revised],
+      ['rejectAllRevisions', original],
+    ] as const) {
+      const decided = decide(styles, op, guards).root as ElementNode;
+      const expected = relatedPart(source, 'styles')?.root as ElementNode | undefined;
+      if (documentDefaultsDiffer(decided, expected ?? null)) guards.add(DEFAULTS);
+    }
   const check = (level: Level) => {
     const a = fingerprint(accepted, level);
     const r = fingerprint(rejected, level);

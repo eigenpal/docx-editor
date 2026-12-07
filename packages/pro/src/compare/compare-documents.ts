@@ -341,7 +341,7 @@ function compareOnce(
     next
   );
   // Before any revised content is serialized: it registers the revised list id map. A change
-  // to the default paragraph style is a tracked formatting change, so detection decides it.
+  // of the document defaults is a tracked formatting change, so detection decides it.
   const definitions = mergeDefinitions(
     basePkg,
     revisedPkg,
@@ -458,8 +458,8 @@ function compareOnce(
 const REVIEW_ROOTS = new Set(['document', 'hdr', 'ftr', 'footnotes', 'endnotes']);
 
 /**
- * Tracked changes as a reviewer sees them: one per decision, as `document.revisions` and the
- * editor's review queue list them, summed over every story and the styles part.
+ * Tracked changes as a reviewer sees them: one per decision, as the editor's review queue lists
+ * them, summed over every story and the styles part, which holds the document defaults.
  */
 function reviewItemCount(pkg: OoxmlPackage): number {
   let count = 0;

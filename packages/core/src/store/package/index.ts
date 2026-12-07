@@ -323,6 +323,12 @@ export {
 } from './toc-build.ts';
 export { resolveTocRowHeadings } from './toc-rows.ts';
 export {
+  APPLICATION_PARAGRAPH_PROPERTIES,
+  APPLICATION_RUN_PROPERTIES,
+  omittedDocDefaults,
+  type OmittedDocDefaults,
+} from './application-doc-defaults.ts';
+export {
   deriveOoxmlIndexes,
   indexStyles,
   numberingRootOf,

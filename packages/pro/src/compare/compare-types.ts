@@ -45,10 +45,10 @@ export type CompareDocumentsResult =
        */
       readonly bytes: Uint8Array;
       /**
-       * Tracked change items recorded in the body, headers, footers, and notes. A replaced word
-       * counts as two items, a deletion and an insertion; the review pane can show them as one
-       * replacement. Formatting revisions (run, paragraph, section, table, row, and cell
-       * property changes) count too, so a result that holds any revision has a count above
+       * Tracked change items recorded in the body, headers, footers, notes, and styles. A
+       * replaced word counts as two items, a deletion and an insertion; the review pane can show
+       * them as one replacement. Formatting revisions (run, paragraph, section, table, row, and
+       * cell property changes) count too, so a result that holds any revision has a count above
        * zero.
        */
       readonly revisionCount: number;
