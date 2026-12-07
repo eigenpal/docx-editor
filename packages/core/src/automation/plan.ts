@@ -61,6 +61,7 @@ import {
 import { planBreakOperation, planLineBreak } from './plan-breaks.ts';
 import { planParagraphBreaks } from './plan-paragraph-breaks.ts';
 import { insertTextOps, lineBreakRefusal, PARAGRAPH_MARK_IN_TEXT } from './line-break-text.ts';
+import { leadingReplacement } from './plan-leading-replacement.ts';
 import { edgeTableOf, paragraphTextRefusal, storyKeeper } from './plan-story-edge.ts';
 import { planListAuthoring } from './plan-list-authoring.ts';
 import { planSetListLevel } from './plan-list-level.ts';
@@ -606,6 +607,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
     if (checkbox) return claim(plan, first) ?? checkbox;
 
     let rule: EdgeParagraphRule = 'join';
+    let inserted = false;
     const struckEnd = ids.length === 1 ? range.end.offset : (reads.rawText(first) ?? '').length;
     const landing = host.replacementLanding?.(first, range.start.offset, struckEnd);
     if (
@@ -635,11 +637,24 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       // §17.3.1.22): the edge paragraphs keep their properties (`plan-range-delete-edges.ts`).
       // A range that holds whole fields whose field codes hold paragraph marks removes them;
       // one that holds part of such a field is refused (`field-code-range-delete.ts`).
+      const headLength = (reads.rawText(first) ?? '').length;
+      // The text takes the first replaced character's run properties: it goes in first, and the
+      // deletion is planned against the part that holds it (`plan-leading-replacement.ts`).
+      const leading =
+        landing == null
+          ? leadingReplacement(reads.part, first, range.start.offset, headLength, text)
+          : null;
+      const shift = leading ? text.length : 0;
       const fieldCode = fieldCodeDeleteRefusal(reads.part, ids);
       const fieldOps =
         fieldCode &&
         (landing == null
-          ? wholeFieldRangeDeleteOps(reads.part, ids, range.start.offset, range.end.offset)
+          ? wholeFieldRangeDeleteOps(
+              leading?.part ?? reads.part,
+              ids,
+              range.start.offset + shift,
+              range.end.offset
+            )
           : null);
       if (fieldCode && !fieldOps) return fieldCode;
       for (const paragraphId of ids) {
@@ -647,11 +662,14 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         if (conflict) return conflict;
       }
       const last = range.end.paragraphId;
-      const headLength = (reads.rawText(first) ?? '').length;
       rule =
         text === '' && landing == null && !fieldOps
           ? rangeDeletionEdgeRule(reads.part, ids, range.start.offset, headLength)
           : 'join';
+      if (leading) {
+        ops.push(leading.op);
+        inserted = true;
+      }
       if (fieldOps) ops.push(...fieldOps);
       else {
         // Each end is a piece of a deletion that crosses a paragraph mark. Untracked, a control
@@ -660,14 +678,14 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         // control whole when the deletion reaches past both of its boundaries.
         const pieceOps = (piece: DeletionPiece): TreeDocOp[] =>
           (landing == null
-            ? coveredControlDeleteOps(reads.part, piece, { prompts: 'remove' })
+            ? coveredControlDeleteOps(leading?.part ?? reads.part, piece, { prompts: 'remove' })
             : null) ?? [{ op: 'deleteText', ...piece }];
         if (rule !== 'drop-covered' && range.start.offset < headLength)
           ops.push(
             ...pieceOps({
               paragraphId: first,
-              start: range.start.offset,
-              end: headLength,
+              start: range.start.offset + shift,
+              end: headLength + shift,
               continuesAfter: true,
             })
           );
@@ -693,7 +711,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
     // Tracked deletions retain text. Their host-provided landing has no plain
     // length delta, so these edits claim their paragraph and cannot compose.
     const at = landing ?? range.start.offset;
-    ops.push(...insertTextOps(first, at, text));
+    if (!inserted) ops.push(...insertTextOps(first, at, text));
 
     const start: ResolvedPoint =
       rule === 'drop-covered'

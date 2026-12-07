@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "An untracked automation replacement across paragraph marks deleted the replaced text first and then inserted the new text, so the text could lose the run properties of the first replaced character.",
+  "after": "The replacement inserts the new text first, joining the run of the first replaced character, and then deletes the replaced text and joins the paragraphs.",
+  "reason": "The plan emits the same insertText, deleteText, deleteBlock, and joinParagraphs operations in a different order. Shared nodes, operation encoding, and package serialization do not change.",
+  "tests": [
+    "packages/editor-api/src/runtime/__tests__/runtime-replace-run-format.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-replace-run-format-automation.test.ts"
+  ],
+  "changeset": "replace-run-format-across-paragraphs",
+  "migration": null
+}
