@@ -12461,6 +12461,7 @@ export function useNumberingValueDialog(): UseNumberingValueDialogReturn;
 export interface UseNumberingValueDialogReturn extends UseDialogReturn<NumberingValueDialogFields> {
     readonly numbering: ComputedRef<ListNumberingValue | null>;
     readonly preview: ComputedRef<string | null>;
+    readonly unchanged: ComputedRef<boolean>;
 }
 
 // @public

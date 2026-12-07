@@ -3592,6 +3592,9 @@ export function isTableChromeSlot(slot: ChromeSlotId): slot is TableChromeSlotId
 // @public
 export function isTextNode(value: unknown): value is Text;
 
+// @public
+export function isUnchangedNumberingValueDraft(read: ListNumberingValue, draft: NumberingValueDraft): boolean;
+
 // @internal
 export function keepScrollAtInlineEnd(scroller: HTMLElement): () => void;
 

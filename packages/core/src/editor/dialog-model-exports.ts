@@ -37,6 +37,7 @@ export type { PageNumberFormat } from '../store/store/tree-op-section-page-numbe
 export {
   NUMBERING_VALUE_MAX,
   initialNumberingValueDraft,
+  isUnchangedNumberingValueDraft,
   numberingValueDraftForMode,
   numberingValuePreview,
   numberingValueRefusal,

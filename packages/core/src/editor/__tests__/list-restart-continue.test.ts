@@ -11,6 +11,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import {
   initialNumberingValueDraft,
+  isUnchangedNumberingValueDraft,
   numberingValueDraftForMode,
   numberingValueOutcome,
   numberingValuePreview,
@@ -764,11 +765,9 @@ describe('the dialog model on an unchanged draft', () => {
       type: 'restartListNumbering',
       startAt: 4,
     });
-    // The same number typed by the user is a change: it starts a new list there.
-    expect(numberingValueOutcome(read, { mode: 'restart', value: '2' }, can).command).toEqual({
-      type: 'restartListNumbering',
-      startAt: 2,
-    });
+    // The item's own number typed again keeps the item as it is too.
+    expect(numberingValueOutcome(read, { mode: 'restart', value: ' 2' }, can).command).toBeNull();
+    expect(isUnchangedNumberingValueDraft(read, { mode: 'continue', value: '2' })).toBe(false);
   });
 
   test('OK only closes whatever the live number is, above 9999 or after a renumber', () => {
@@ -784,6 +783,13 @@ describe('the dialog model on an unchanged draft', () => {
       expect(numberingValueOutcome(live, initialNumberingValueDraft(live), can).enabled).toBe(true);
     }
     expect(initialNumberingValueDraft({ ...read, value: 12000 }).value).toBe('9999');
+    // Typed by the user, 9999 is a change for an item numbered 12000.
+    const above = { ...read, value: 12000 };
+    expect(numberingValueOutcome(above, { mode: 'restart', value: '9999' }, can).command).toEqual({
+      type: 'restartListNumbering',
+      startAt: 9999,
+    });
+    expect(numberingValuePreview(above, '12000')).toBe('12000.');
   });
 
   test('an item that cannot change keeps its reason on the unchanged draft', () => {

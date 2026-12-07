@@ -50,6 +50,20 @@ export function initialNumberingValueDraft(read: ListNumberingValue): NumberingV
 }
 
 /**
+ * Whether OK on `draft` keeps the item as it is: the draft the dialog opened with, or a new
+ * list at the item's own number typed again. Such a draft only closes the dialog. A value the
+ * item cannot take back, such as 9999 for an item numbered 10002, is a change.
+ * @public
+ */
+export function isUnchangedNumberingValueDraft(
+  read: ListNumberingValue,
+  draft: NumberingValueDraft
+): boolean {
+  if (draft.unchanged) return true;
+  return draft.mode === 'restart' && draft.value.trim() === String(read.value);
+}
+
+/**
  * The draft after the user picks `mode`. Each mode starts at its natural number: the item's
  * own number for a new list, and the next number of the earlier list for a continue.
  * @public
@@ -89,8 +103,8 @@ export interface NumberingValueOutcome {
 
 /**
  * What OK does for the typed draft of a "Set numbering value" dialog. `can` is the editor's
- * `can`. On the `unchanged` draft the dialog opens with, OK only closes the dialog: it writes
- * no `w:num` and adds no undo step. A new list at the number where the list already starts
+ * `can`. On an unchanged draft ({@link isUnchangedNumberingValueDraft}), OK only closes the
+ * dialog: it writes no `w:num` and adds no undo step. A new list at the number where the list already starts
  * changes nothing either.
  * @public
  */
@@ -105,7 +119,7 @@ export function numberingValueOutcome(
   // The draft the dialog opened with, untouched: OK closes without a change, whatever the
   // live number is. The command would still split the list, for a caller that asks for it.
   // An item that cannot change keeps its reason on show.
-  if (draft.unchanged && read.refusal === null) {
+  if (isUnchangedNumberingValueDraft(read, draft) && read.refusal === null) {
     return { command: null, enabled: true, range: null, refusal: null };
   }
   const continues = draft.mode === 'continue';
@@ -154,7 +168,8 @@ export function numberingValuePreview(
   mode: NumberingValueMode = 'restart'
 ): string | null {
   const typed = value.trim();
-  if (!/^\d{1,4}$/.test(typed)) return null;
+  // Five digits draw the number of an item above the largest value, which keeps its number.
+  if (!/^\d{1,5}$/.test(typed)) return null;
   // A format the editor cannot draw gives no preview rather than a wrong one.
   const format = mode === 'continue' ? read.continueFormat : read;
   if (!format) return null;

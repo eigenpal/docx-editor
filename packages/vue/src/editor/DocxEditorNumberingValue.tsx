@@ -8,6 +8,7 @@ import type { DocxEditorChildren } from '../docx-editor-children';
 import {
   isComposingKeyEvent,
   initialNumberingValueDraft,
+  isUnchangedNumberingValueDraft,
   isHTMLElementNode,
   numberingValueDraftForMode,
   numberingValuePreview,
@@ -57,6 +58,12 @@ export interface UseNumberingValueDialogReturn extends UseDialogReturn<Numbering
    * editor cannot draw the marker (see `numberingValuePreview`).
    */
   readonly preview: ComputedRef<string | null>;
+  /**
+   * Whether OK keeps the item as it is and only closes: the draft the dialog opened with, or
+   * the item's own number typed again (see `isUnchangedNumberingValueDraft`). Every
+   * `setValue` call ends the opening draft.
+   */
+  readonly unchanged: ComputedRef<boolean>;
 }
 
 /** Props for `DocxEditor.NumberingValueDialog`. @public */
@@ -146,9 +153,29 @@ const OpenNumberingValueDialog = defineComponent({
         ? localizeDisabledReason(numbering.value.continueRefusal, t)
         : null
     );
-    const preview = computed(() =>
-      numbering.value ? numberingValuePreview(numbering.value, value.value, mode.value) : null
+    const keeps = computed(() =>
+      numbering.value
+        ? isUnchangedNumberingValueDraft(numbering.value, {
+            mode: mode.value,
+            value: value.value,
+            unchanged: unchanged.value,
+          })
+        : unchanged.value
     );
+    // An unchanged draft keeps the item's own number, also one above the largest value.
+    const preview = computed(() =>
+      numbering.value
+        ? numberingValuePreview(
+            numbering.value,
+            unchanged.value ? String(numbering.value.value) : value.value,
+            mode.value
+          )
+        : null
+    );
+    // An editor change can enable OK again, so a refusal from an earlier OK no longer stands.
+    watch(live, () => {
+      refusal.value = null;
+    });
 
     const handleApply = () => {
       const current = editor.value;
@@ -186,6 +213,7 @@ const OpenNumberingValueDialog = defineComponent({
       cancel: () => props.onClose(),
       numbering,
       preview,
+      unchanged: keeps,
     };
     const renderParts = composition.provideContext(context);
 

@@ -265,6 +265,13 @@ test('OK on the unchanged draft only closes, and writes no list', () => {
   const { editor } = openDialogOnSecondItem();
   const before = numCount(editor());
   expect(valueInput().value).toBe('2');
+  // The item's own number typed back keeps the item as it is too.
+  act(() => {
+    fireEvent.change(valueInput(), { target: { value: '5' } });
+  });
+  act(() => {
+    fireEvent.change(valueInput(), { target: { value: '2' } });
+  });
   expect(apply().disabled).toBe(false);
   act(() => {
     fireEvent.click(apply());

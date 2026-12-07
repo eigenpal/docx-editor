@@ -18,6 +18,7 @@ import type { ReactElement } from 'react';
 import {
   isComposingKeyEvent,
   initialNumberingValueDraft,
+  isUnchangedNumberingValueDraft,
   isHTMLElementNode,
   numberingValueDraftForMode,
   numberingValuePreview,
@@ -56,6 +57,12 @@ export interface UseNumberingValueDialogReturn extends UseDialogReturn<Numbering
    * editor cannot draw the marker (see `numberingValuePreview`).
    */
   readonly preview: string | null;
+  /**
+   * Whether OK keeps the item as it is and only closes: the draft the dialog opened with, or
+   * the item's own number typed again (see `isUnchangedNumberingValueDraft`). Every
+   * `setValue` call ends the opening draft.
+   */
+  readonly unchanged: boolean;
 }
 
 function NumberingValueDialogRoot(props: DocxEditorNumberingValueDialogProps): ReactElement | null {
@@ -123,7 +130,17 @@ function OpenNumberingValueDialog({
   const continueReason = numbering?.continueRefusal
     ? localizeDisabledReason(numbering.continueRefusal, t)
     : null;
-  const preview = numbering ? numberingValuePreview(numbering, value, mode) : null;
+  const keeps = numbering
+    ? isUnchangedNumberingValueDraft(numbering, { mode, value, unchanged })
+    : unchanged;
+  // An unchanged draft keeps the item's own number, also one above the largest value.
+  const preview = numbering
+    ? numberingValuePreview(numbering, unchanged ? String(numbering.value) : value, mode)
+    : null;
+  // An editor change can enable OK again, so a refusal from an earlier OK no longer stands.
+  useEffect(() => {
+    setRefusal(null);
+  }, [live]);
 
   const handleApply = useCallback(() => {
     if (!outcome.enabled || !editor) return;
@@ -158,6 +175,7 @@ function OpenNumberingValueDialog({
     cancel: onClose,
     numbering,
     preview,
+    unchanged: keeps,
   };
   const modeOption = (option: NumberingValueMode, labelKey: TranslationKey, disabled: boolean) => (
     <label className="docx-dialog__checkbox-row">

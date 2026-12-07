@@ -4572,6 +4572,7 @@ export function useNumberingValueDialog(): UseNumberingValueDialogReturn;
 export interface UseNumberingValueDialogReturn extends UseDialogReturn<NumberingValueDialogFields> {
     readonly numbering: ListNumberingValue | null;
     readonly preview: string | null;
+    readonly unchanged: boolean;
 }
 
 // @public

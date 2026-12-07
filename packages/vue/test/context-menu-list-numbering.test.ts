@@ -236,6 +236,9 @@ test('OK on the unchanged draft only closes, and writes no list', async () => {
   const { editor } = await openDialogOnSecondItem();
   const before = numCount(editor());
   expect(valueInput().value).toBe('2');
+  // The item's own number typed back keeps the item as it is too.
+  await typeValue('5');
+  await typeValue('2');
   expect(apply().disabled).toBe(false);
   apply().click();
   await flush();
