@@ -14,6 +14,7 @@ import { WML_NAMESPACE_URI } from './ooxml-shared.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
 import { resolveRelationship } from './relationships.ts';
+import type { RelationshipRecord } from './relationships.ts';
 
 /** `w:pos` — where a section's footnotes are laid out. */
 export type FootnotePosition = 'pageBottom' | 'beneathText' | 'sectEnd' | 'docEnd';
@@ -187,15 +188,32 @@ export function authoredEndnotePropertiesFromSectPr(
 
 /** Locate settings.xml via the main document relationship when present. */
 export function settingsPartOf(pkg: OoxmlPackage): OoxmlPart | null {
-  const relationships = pkg.relationships.get(pkg.mainDocumentPart) ?? [];
+  const relationships = pkg.relationships.get(pkg.mainDocumentPart);
+  const named = relationships ? settingsTargetOf(relationships) : undefined;
+  if (named !== undefined) return pkg.parts.get(named) ?? null;
+  // Common default path when rel exists under a different walk — never invent a part.
+  return pkg.parts.get('/word/settings.xml') ?? null;
+}
+
+/**
+ * The settings part name each relationship list names, or `undefined` for none. Lists are
+ * immutable, so the answer holds for the list: a transaction asks once per op, and resolving
+ * the relationship each time was a measurable part of a whole-document format.
+ */
+const settingsTargets = new WeakMap<readonly RelationshipRecord[], string | undefined>();
+
+function settingsTargetOf(relationships: readonly RelationshipRecord[]): string | undefined {
+  if (settingsTargets.has(relationships)) return settingsTargets.get(relationships);
+  let named: string | undefined;
   for (const record of relationships) {
     if (record.type !== SETTINGS_REL) continue;
     const resolved = resolveRelationship(record);
     if (resolved.mode !== 'Internal' || !resolved.target.ok) continue;
-    return pkg.parts.get(resolved.target.partName) ?? null;
+    named = resolved.target.partName;
+    break;
   }
-  // Common default path when rel exists under a different walk — never invent a part.
-  return pkg.parts.get('/word/settings.xml') ?? null;
+  settingsTargets.set(relationships, named);
+  return named;
 }
 
 /** Authored document-level footnotePr from settings. */

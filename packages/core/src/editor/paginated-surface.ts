@@ -1143,13 +1143,13 @@ export function mountPaginatedSurface(
   let finishOpeningPass = (): void => undefined;
   let stopOpening = (): void => undefined;
   // The pages after the screen finish after the commit; see `surface-deferred-layout.ts`.
-  const stablePositions = createStablePositions();
+  const stablePositions = createStablePositions(session);
   const deferredLayout = createDeferredLayout({
     now,
     view: () => hostWindowOf(pagesLayer),
     pageAfterView: () => {
       // A format-only change moves no offset, so the selection's ends may stay on previous pages.
-      const visible = visiblePages(!stablePositions.stableAt(session.packageRevision()));
+      const visible = visiblePages(!stablePositions.stableAt());
       return visible && visible.size > 0 ? Math.max(...visible) + 1 : undefined;
     },
     current: () => currentLayout,
