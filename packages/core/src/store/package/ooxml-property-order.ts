@@ -1,6 +1,7 @@
 // Schema child orders of the property containers. The read repairs, the property writes and
 // the serializer all emit children in these orders, and the read cannot import the write modules.
 
+import { bodyWithOneFinalSection } from './ooxml-body-section-repair.ts';
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from './ooxml-tree.ts';
 
 /**
@@ -291,7 +292,9 @@ const CELL_MARKUP = new Set(['cellIns', 'cellDel', 'cellMerge']);
  *   wherever it sits, holds its children in schema order, a `w:tcPr` or `w:tblPrEx` the
  *   last of a repeated one;
  * - a row or a cell holds one of each of its property containers, a later one replacing
- *   a property an earlier one states.
+ *   a property an earlier one states;
+ * - a body holds one final `w:sectPr`, its first, as its last child
+ *   (`ooxml-body-section-repair.ts`).
  *
  * The reader and the serializer both repair through this one function, so a file opens the
  * way a save writes it, and a file saved then reopened keeps its fingerprint. A tree that
@@ -305,6 +308,7 @@ export function repairedPropertyChildren(
   children: readonly OoxmlNode[]
 ): readonly OoxmlNode[] {
   if (namespaceUri !== WML_NAMESPACE_URI) return children;
+  if (localName === 'body') return bodyWithOneFinalSection(children);
   if (Object.hasOwn(SINGLE_CONTAINERS_OF, localName)) {
     return mergedPropertyContainers(localName, children);
   }
