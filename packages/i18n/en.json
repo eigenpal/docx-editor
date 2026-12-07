@@ -749,7 +749,19 @@
       "counter": "Result {current} of {total}",
       "counterTruncated": "Result {current} of {total}+",
       "total": "{total, plural, one {# result} other {# results}}",
-      "totalTruncated": "{total, plural, other {#+ results}}"
+      "totalTruncated": "{total, plural, other {#+ results}}",
+      "replace": {
+        "toggle": "Replace",
+        "toggleTitle": "Replace ({shortcut})",
+        "placeholder": "Replace with",
+        "inputAriaLabel": "Replace with",
+        "replace": "Replace",
+        "replaceAll": "Replace all",
+        "replaced": "{count, plural, =0 {No matches were replaced.} one {Replaced # match.} other {Replaced # matches.}}",
+        "skipped": "{count, plural, one {# match cannot be changed.} other {# matches cannot be changed.}}",
+        "refused": "This match cannot be replaced.",
+        "refusedAll": "The matches cannot be replaced."
+      }
     },
     "goTo": {
       "tabTitle": "Go to a bookmark ({shortcut})",

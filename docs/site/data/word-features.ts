@@ -169,7 +169,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      "Choose fonts and sizes from custom, packaged, Google Fonts, or your own server, with variable fonts at each declared weight. Growing or shrinking a selection steps each run from its own size. Accurate wrapping needs font files; an installed font draws unless `localFonts` is `'off'`, and export waits for late fonts.",
+      'Choose font families and sizes, including variable fonts at each declared weight. Growing or shrinking a selection adjusts each run from its own size. Exact wrapping requires font files, and export waits for fonts to load.',
     docsLink: '/docs/2.x/guides/fonts',
   },
   {
@@ -1306,9 +1306,9 @@ export const wordFeatures: WordFeature[] = [
     rendering: 'full',
     roundTrip: 'full',
     tier: 'community',
-    docsLink: '/docs/2.x/guides/navigation#highlight-text-ranges',
+    docsLink: '/docs/2.x/guides/navigation#open-find-with-ctrlf',
     notes:
-      'Search body text, tables, headers, footers, notes, and saved field results. Find also searches text boxes outside notes; selecting a match selects the drawing. Search highlights stay local and do not appear in saved files.',
+      'Find searches the body, tables, headers, footers, notes, text boxes, and saved field results. Replace writes plain text, tracked in suggesting mode, and skips text boxes, field results, deleted text, and locked content. Search highlights stay local and do not appear in saved files.',
   },
   {
     id: 'collab.anchor-navigation',

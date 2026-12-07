@@ -79,9 +79,10 @@ export interface DocxEditorNavigationProps extends UseNavigationPaneOptions {
    */
   searchHighlight?: DocumentSearchHighlight;
   /**
-   * Whether Ctrl+F (Cmd+F on macOS) opens the pane on the Find tab. Defaults to `true`. The
-   * shortcut applies only while focus is in this editor, so the rest of the page keeps the
-   * browser's own search. Set `false` to leave the shortcut to the browser everywhere.
+   * Whether Ctrl+F (Cmd+F on macOS) opens the pane on the Find tab, and Ctrl+H
+   * (Cmd+Shift+H on macOS) opens it with the Replace field. Defaults to `true`. The
+   * shortcuts apply only while focus is in this editor, so the rest of the page keeps the
+   * browser's own search. Set `false` to leave both shortcuts to the browser everywhere.
    */
   findShortcut?: boolean;
   /**
@@ -139,8 +140,28 @@ export function DocxEditorNavigation(props: DocxEditorNavigationProps): ReactEle
 
   const focus = useNavigationFocus(pane, findShortcut, goToShortcut);
   const value = useMemo(
-    () => ({ pane, outline, search, t, intents: focus.intents, findShortcut, goToShortcut }),
-    [pane, outline, search, t, focus.intents, findShortcut, goToShortcut]
+    () => ({
+      pane,
+      outline,
+      search,
+      t,
+      intents: focus.intents,
+      findShortcut,
+      goToShortcut,
+      replaceOpen: focus.replaceOpen,
+      setReplaceOpen: focus.setReplaceOpen,
+    }),
+    [
+      pane,
+      outline,
+      search,
+      t,
+      focus.intents,
+      findShortcut,
+      goToShortcut,
+      focus.replaceOpen,
+      focus.setReplaceOpen,
+    ]
   );
 
   // The `openGoTo` command opens this pane's Go to tab.

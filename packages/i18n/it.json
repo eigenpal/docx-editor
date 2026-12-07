@@ -749,7 +749,19 @@
       "counter": "Risultato {current} di {total}",
       "counterTruncated": "Risultato {current} di {total}+",
       "total": "{total, plural, one {# risultato} other {# risultati}}",
-      "totalTruncated": "{total, plural, other {#+ risultati}}"
+      "totalTruncated": "{total, plural, other {#+ risultati}}",
+      "replace": {
+        "inputAriaLabel": "Sostituisci con",
+        "placeholder": "Sostituisci con",
+        "refused": "Questa corrispondenza non può essere sostituita.",
+        "refusedAll": "Le corrispondenze non possono essere sostituite.",
+        "replace": "Sostituisci",
+        "replaceAll": "Sostituisci tutto",
+        "replaced": "{count, plural, =0 {Nessuna corrispondenza sostituita.} one {# corrispondenza sostituita.} other {# corrispondenze sostituite.}}",
+        "skipped": "{count, plural, one {# corrispondenza non può essere modificata.} other {# corrispondenze non possono essere modificate.}}",
+        "toggle": "Sostituisci",
+        "toggleTitle": "Sostituisci ({shortcut})"
+      }
     },
     "goTo": {
       "tabTitle": "Vai a un segnalibro ({shortcut})",

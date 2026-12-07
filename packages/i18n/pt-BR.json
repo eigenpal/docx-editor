@@ -848,7 +848,19 @@
       "searching": "Pesquisando…",
       "wholeWord": "Somente palavras inteiras",
       "total": "{total, plural, one {# resultado} other {# resultados}}",
-      "totalTruncated": "{total, plural, other {#+ resultados}}"
+      "totalTruncated": "{total, plural, other {#+ resultados}}",
+      "replace": {
+        "inputAriaLabel": "Substituir por",
+        "placeholder": "Substituir por",
+        "refused": "Esta ocorrência não pode ser substituída.",
+        "refusedAll": "As ocorrências não podem ser substituídas.",
+        "replace": "Substituir",
+        "replaceAll": "Substituir tudo",
+        "replaced": "{count, plural, =0 {Nenhuma ocorrência substituída.} one {# ocorrência substituída.} other {# ocorrências substituídas.}}",
+        "skipped": "{count, plural, one {# ocorrência não pode ser alterada.} other {# ocorrências não podem ser alteradas.}}",
+        "toggle": "Substituir",
+        "toggleTitle": "Substituir ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "Nenhum título encontrado. Adicione títulos ao documento para vê-los aqui."

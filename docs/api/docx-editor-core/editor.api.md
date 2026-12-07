@@ -2297,6 +2297,8 @@ export interface DocumentSearch {
     next(options?: DocumentSearchNavigateOptions): boolean;
     // (undocumented)
     previous(options?: DocumentSearchNavigateOptions): boolean;
+    replace(text: string, options?: DocumentSearchNavigateOptions): ExecResult;
+    replaceAll(text: string): ExecResult;
     // (undocumented)
     setMatchCase(value: boolean): void;
     setQuery(query: string): void;
@@ -2393,7 +2395,6 @@ export interface DocxEditorInstance extends Editor {
     localFontAccess(): Promise<LocalFontAccess>;
     readonly mountGeneration: number;
     presenceColorFor(name: string): string;
-    requestLocalFontAccess(): Promise<LocalFontAccess>;
     setAllReviewAuthorsVisible(visible: boolean): void;
     setAuthor(author: string | undefined): void;
     setBookmarkChrome(handlers: BookmarkChromeHandlers): Unsubscribe;

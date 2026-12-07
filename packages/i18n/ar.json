@@ -749,7 +749,19 @@
       "counter": "النتيجة {current} من {total}",
       "counterTruncated": "النتيجة {current} من {total}+",
       "total": "{total, plural, zero {لا توجد نتائج} one {نتيجة واحدة} two {نتيجتان} few {# نتائج} many {# نتيجة} other {# نتيجة}}",
-      "totalTruncated": "{total, plural, few {#+ نتائج} other {#+ نتيجة}}"
+      "totalTruncated": "{total, plural, few {#+ نتائج} other {#+ نتيجة}}",
+      "replace": {
+        "inputAriaLabel": "استبدال بـ",
+        "placeholder": "استبدال بـ",
+        "refused": "لا يمكن استبدال هذا التطابق.",
+        "refusedAll": "لا يمكن استبدال التطابقات.",
+        "replace": "استبدال",
+        "replaceAll": "استبدال الكل",
+        "replaced": "{count, plural, =0 {لم يُستبدل أي تطابق.} one {تم استبدال تطابق واحد.} two {تم استبدال تطابقين.} few {تم استبدال # تطابقات.} many {تم استبدال # تطابقًا.} other {تم استبدال # تطابق.}}",
+        "skipped": "{count, plural, zero {لا توجد تطابقات لا يمكن تغييرها.} one {لا يمكن تغيير تطابق واحد.} two {لا يمكن تغيير تطابقين.} few {لا يمكن تغيير # تطابقات.} many {لا يمكن تغيير # تطابقًا.} other {لا يمكن تغيير # تطابق.}}",
+        "toggle": "استبدال",
+        "toggleTitle": "استبدال ({shortcut})"
+      }
     },
     "goTo": {
       "tabTitle": "الانتقال إلى إشارة مرجعية ({shortcut})",

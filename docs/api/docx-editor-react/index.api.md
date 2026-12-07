@@ -4133,6 +4133,8 @@ export interface UseDocumentSearchResult {
     // (undocumented)
     readonly previous: () => boolean;
     readonly query: string;
+    readonly replace: (text: string) => ExecResult;
+    readonly replaceAll: (text: string) => ExecResult;
     // (undocumented)
     readonly setMatchCase: (value: boolean) => void;
     readonly setQuery: (query: string) => void;

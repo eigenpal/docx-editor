@@ -749,7 +749,19 @@
       "counter": "{total} 件中 {current} 件目",
       "counterTruncated": "{total} 件以上のうち {current} 件目",
       "total": "{total, plural, other {# 件}}",
-      "totalTruncated": "{total, plural, other {# 件以上}}"
+      "totalTruncated": "{total, plural, other {# 件以上}}",
+      "replace": {
+        "inputAriaLabel": "置換後の文字列",
+        "placeholder": "置換後の文字列",
+        "refused": "この項目は置換できません。",
+        "refusedAll": "項目を置換できません。",
+        "replace": "置換",
+        "replaceAll": "すべて置換",
+        "replaced": "{count, plural, =0 {置換された項目はありません。} other {# 件を置換しました。}}",
+        "skipped": "{count, plural, other {# 件は変更できません。}}",
+        "toggle": "置換",
+        "toggleTitle": "置換 ({shortcut})"
+      }
     },
     "goTo": {
       "tabTitle": "ブックマークへジャンプ ({shortcut})",
