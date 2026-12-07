@@ -455,6 +455,33 @@ export function tocOwningParagraph(part: OoxmlPart, paragraphId: string): Detect
 }
 
 /**
+ * The TOC a command addresses: the one named by `tocId`; else the right-click target, since a
+ * menu row carries no id and, with two tables of contents, the caret is inside neither; else
+ * the one holding `paragraphId`; else the only one.
+ */
+export function targetTocIn(
+  part: OoxmlPart,
+  tocId: string | undefined,
+  contextTocId: string | null,
+  paragraphId: string
+): DetectedToc | null {
+  const tocs = detectBodyTocs(part);
+  if (tocId) return tocs.find((toc) => toc.id === tocId) ?? null;
+  const pointed = contextTocId ? tocs.find((toc) => toc.id === contextTocId) : undefined;
+  if (pointed) return pointed;
+  return (
+    tocs.find(
+      (toc) =>
+        toc.beginParagraphId === paragraphId ||
+        toc.endParagraphId === paragraphId ||
+        toc.resultParagraphIds.includes(paragraphId)
+    ) ??
+    tocOwningParagraph(part, paragraphId) ??
+    (tocs.length === 1 ? tocs[0]! : null)
+  );
+}
+
+/**
  * The TOC a pointer gesture on `target` in `paragraphId` addresses.
  *
  * A gesture on field text (a `[data-start]` run) addresses the TOC whose field result

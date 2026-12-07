@@ -134,6 +134,8 @@ export type * from './editor-format-painter.ts';
 export type * from './editor-table-move.ts';
 import type { EditorSectionCommands } from './editor-sections.ts';
 export type { EditorSectionCommands } from './editor-sections.ts';
+import type { EditorFieldCommands, EditorListNumberingCommands } from './editor-fields.ts';
+export type * from './editor-fields.ts';
 export type * from './editor-bookmarks.ts';
 export type * from './editor-image-state.ts';
 export type * from './diagnostics.ts';
@@ -964,6 +966,8 @@ export interface EditorCommands
     EditorFormatPainterCommands,
     EditorTableMoveCommands,
     EditorSectionCommands,
+    EditorListNumberingCommands,
+    EditorFieldCommands,
     EditorBookmarkCommands,
     Chart.EditorChartCommands,
     Embedded.EditorEmbeddedObjectCommands {
@@ -1115,19 +1119,6 @@ export interface EditorCommands
   setParagraphFormat: ParagraphFormatCommand;
 
   toggleList: { kind: 'bullet' | 'ordered' };
-  /**
-   * Restart the numbered list at the caret. The caret item and the later items of its list
-   * count again from `startAt`, a whole number from 0 to 9999 (default 1). The list gets a
-   * new `w:num` instance with a `w:startOverride` (ECMA-376 §17.9.26). A caret that is not in
-   * a numbered list item, or in a heading numbered through its style, is refused.
-   */
-  restartListNumbering: { startAt?: number };
-  /**
-   * Continue the numbered list before the caret's list. The caret must be in the first item
-   * of its list. That item and the later items of its list move to the earlier list's
-   * `w:numId` (ECMA-376 §17.9.18) and count on from its last number.
-   */
-  continueListNumbering: Record<never, never>;
 
   insertRow: { where: 'above' | 'below'; target?: TableRowOccurrenceTarget };
   insertColumn: { where: 'left' | 'right'; target?: TableColumnOccurrenceTarget };
@@ -1366,33 +1357,8 @@ export interface EditorCommands
    * document; a refusal writes nothing. See {@link Watermark} for the options and defaults.
    */
   setWatermark: { watermark: Watermark | null };
-  /**
-   * Insert a generated, hyperlink-enabled TOC for heading levels 1–3 at the selection. Refuses
-   * with `unsupported` and the reason "the document already has a table of contents; refresh
-   * it instead" while the body has a table of contents built from headings or entry fields;
-   * run `refreshToc` instead. A list of figures or tables does not block it.
-   */
-  insertToc: Record<never, never>;
   /** Open options for the selected or context-clicked legacy text form. */
   editTextFormField: Record<never, never>;
-  refreshToc: { tocId?: string; mode?: 'entire' | 'pageNumbers' };
-  /**
-   * Remove a table of contents: its field, or the table of contents control around it with
-   * its heading. Text before and after the field stays. Without `tocId`, removes the table of
-   * contents last right-clicked, the one at the selection, or the only one. One undo step.
-   * Refuses with `notFound` when there is none, and while suggesting.
-   */
-  removeToc: { tocId?: string };
-  /**
-   * Update the cached results of REF, NOTEREF, and PAGEREF fields from the values the engine
-   * computes, as one undo step. `scope` `'selection'` (the default) updates the fields the
-   * selection touches; `'document'` updates every one in the body and the notes. The field
-   * instruction is never executed. A REF with a number switch updates only to a value that
-   * reproduced its saved result on open. Refuses with `notFound` when there is no field, with
-   * `unsupported` while suggesting or when the engine cannot compute the field, and with
-   * `locked` for protected content. See {@link EditorSnapshot.fieldUpdate}.
-   */
-  updateFields: { scope?: 'selection' | 'document' };
 
   undo: Record<never, never>;
   redo: Record<never, never>;

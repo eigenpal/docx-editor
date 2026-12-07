@@ -65,10 +65,8 @@ export type { PaginatedSurfacePerf, SurfaceSectionBreakOps };
 
 import type { RemoteCaretLabelAnchor, RemoteCaretLabelHost } from './surface-remote-caret-label.ts';
 export type { RemoteCaretLabelAnchor, RemoteCaretLabelHost };
-
 import type { PaginatedSurfaceOptions } from './paginated-surface-options.ts';
 import type { SurfaceBookmarks } from './surface-bookmarks.ts';
-
 export type { PaginatedSurfaceOptions } from './paginated-surface-options.ts';
 
 import type {

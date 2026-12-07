@@ -27,6 +27,20 @@ import { inlineContainersOf } from '../store/store/tree-op-nodes.ts';
 import { inComplexField } from '../store/store/cross-paragraph-field.ts';
 import { bookmarkMarkerWithin } from '../store/store/tree-op-bookmark-edits.ts';
 import { promptsIn } from './surface-prompt-deletion.ts';
+import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
+import type { SemanticLayout } from '../layout/semantic-records.ts';
+
+/** Whether the layout paints the character at `offset` of the paragraph: the `painted` test. */
+export function paintsOffset(layout: SemanticLayout, paragraphId: string, offset: number): boolean {
+  return paragraphLinesFor(layout, paragraphId).some(({ line }) =>
+    line.spans.some(
+      (span) =>
+        span.range.paragraphId === paragraphId &&
+        span.range.start <= offset &&
+        offset < span.range.end
+    )
+  );
+}
 
 /**
  * The ops of a replacement, with the insertion first. The replacement is a deletion that
