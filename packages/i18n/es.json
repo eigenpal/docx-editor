@@ -266,7 +266,8 @@
     "refreshPageNumbers": "Actualizar números de página",
     "remove": "Quitar tabla de contenido",
     "tabLabel": "Tabla de contenido",
-    "tabRefresh": "Actualizar"
+    "tabRefresh": "Actualizar",
+    "emptyHint": "La tabla de contenido está vacía."
   },
   "formattingBar": {
     "label": "Controles de formato",

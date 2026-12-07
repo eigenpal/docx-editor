@@ -73,6 +73,11 @@ import {
   tocRefusesCaret,
 } from './surface-toc-caret.ts';
 import { tocBoundaryForLayout } from './surface-toc-boundary.ts';
+import {
+  emptyTocControlIds,
+  emptyTocOwningParagraph,
+  tocTabUnderPointer,
+} from './surface-toc-empty.ts';
 import { createSurfaceInsertBlocks } from './surface-insert-blocks.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
 import { createTocCommands } from './surface-toc-commands.ts';
@@ -2115,22 +2120,37 @@ export function mountPaginatedSurface(
     // The caret's TOC shows its boundary and label tab, only where a write at the caret is
     // refused: the edge before the field begin is outside, as the write-lock notice says.
     // Set here, not painted, for the same reason as hover.
+    // An empty TOC has no row, so a caret in the heading its gallery control holds counts.
+    const part = session.part();
     const head = collapsedAt(selection.head);
-    const caretToc = selectionTouchesTocRange(session.part(), head)
-      ? tocAtPosition(session.part(), selection.head)
-      : undefined;
+    const caretToc =
+      (selectionTouchesTocRange(part, head) ? tocAtPosition(part, selection.head) : undefined) ??
+      emptyTocOwningParagraph(part, selection.head.paragraphId);
     const caretTocId = caretToc ? tocControlIdOf(caretToc) : null;
+    const emptyIds = emptyTocControlIds(part);
     // Written only when a value changes: this runs on every overlay render, typing included.
     const toggle = (element: HTMLElement, name: string, on: boolean) => {
       if (element.hasAttribute(name) !== on) element.toggleAttribute(name, on);
     };
-    const refusal = caretToc ? (options.tocRefresh?.refusal(caretToc.id) ?? null) : null;
+    // A tab shows for the caret's TOC, and for a hovered empty one: each gets the refusal of
+    // the refresh command, read once per TOC.
+    const refusals = new Map<string, string | null>();
+    const refusalOf = (controlId: string): string | null => {
+      if (!refusals.has(controlId)) {
+        const toc = controlId === caretTocId ? caretToc : tocOfTabControl(part, controlId);
+        refusals.set(controlId, toc ? (options.tocRefresh?.refusal(toc.id) ?? null) : null);
+      }
+      return refusals.get(controlId)!;
+    };
     for (const chrome of pagesLayer.querySelectorAll<HTMLElement>(
       '.docx-content-control-chrome[data-docx-toc]'
     )) {
       const id = chrome.getAttribute('data-docx-content-control');
+      const empty = id !== null && emptyIds.has(id);
+      toggle(chrome, 'data-toc-empty', empty);
       toggle(chrome, 'data-active', id === caretTocId);
-      if (caretToc && id === caretTocId) markTocTabRefresh(chrome, refusal);
+      if (id !== null && (id === caretTocId || (empty && id === hoveredTocControlId)))
+        markTocTabRefresh(chrome, refusalOf(id));
       toggle(chrome, 'data-hover', id === hoveredTocControlId);
       // Show-all keeps every boundary visible on its own account; only the hover- and
       // caret-owned visibility goes back off here.
@@ -2150,6 +2170,9 @@ export function mountPaginatedSurface(
   }
 
   function onTocPointerMove(event: PointerEvent): void {
+    // The label tab sits above the region: the pointer on its way to Refresh keeps the hover.
+    const onTab = tocTabUnderPointer(pagesLayer, event, hoveredTocControlId);
+    if (onTab) return setHoveredTocControlId(onTab);
     const toc = tocForGesture(event);
     setHoveredTocControlId(toc ? tocControlIdOf(toc) : null);
     if (toc) markTocRowLink(event.target as Element | null);
@@ -2180,21 +2203,15 @@ export function mountPaginatedSurface(
 
   function contentControlChromeOptions(): PaintOptions['contentControlChrome'] {
     const active = contentControlAtCaret();
-    const emptyTocBeginIds = emptyTocPlaceholderParagraphIds(session.part());
     const tocs = detectBodyTocs(session.part());
     const tocBoundaries = tocs
-      .map((toc) => {
-        const entry = tocBoundaryForLayout(toc, currentLayout, session.part(), measurer);
-        return entry ? { ...entry, empty: emptyTocBeginIds.has(toc.beginParagraphId) } : null;
-      })
+      .map((toc) => tocBoundaryForLayout(toc, currentLayout, session.part(), measurer))
       .filter((entry) => entry !== null);
     const tocControlIds = new Set(tocBoundaries.map((entry) => entry.boundary.id));
-    // An empty TOC is identified by its own placeholder box, which is the ONE box the
-    // region gets: a second boundary rectangle and a label chip over an empty region read
-    // as a rendering fault rather than as chrome.
-    const suppressedIds = new Set(
-      tocBoundaries.filter((entry) => entry.empty).map((entry) => entry.boundary.id)
-    );
+    // An empty TOC keeps its chrome: the boundary is hidden at rest like any TOC boundary, and
+    // the label tab with Refresh shows on hover (`applyTocHoverChrome`), because the
+    // placeholder line takes no caret.
+    const suppressedIds = new Set<string>();
     for (const toc of tocs) {
       if (toc.contentControlId && tocControlIdOf(toc) !== toc.contentControlId)
         suppressedIds.add(toc.contentControlId);
@@ -2209,7 +2226,7 @@ export function mountPaginatedSurface(
         .map((control) => control.id)
     );
     const additionalBoundaries = tocBoundaries
-      .filter((entry) => entry.additional && !entry.empty)
+      .filter((entry) => entry.additional)
       .map((entry) => entry.boundary);
     // Read-only is a REASON to emit chrome, not a detail of it: with no chrome object the
     // painter still paints every widget, and an unchecked checkbox on a viewing-mode
@@ -4174,6 +4191,7 @@ export function mountPaginatedSurface(
     refuse: (reason) => void (lastRejection = refuse(reason)),
     history: commitHistoryGroup,
     owner: () => surface,
+    tocs: { canRefresh: canRefreshToc, refresh: (tocId) => refreshToc(tocId, 'entire') },
   });
 
   // Clipboard glue over the payload builder and the paste router. Also above the surface

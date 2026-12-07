@@ -872,7 +872,8 @@
     "refreshPageNumbers": "केवल पृष्ठ संख्याएँ अपडेट करें",
     "remove": "विषय-सूची हटाएँ",
     "tabLabel": "विषय-सूची",
-    "tabRefresh": "अपडेट करें"
+    "tabRefresh": "अपडेट करें",
+    "emptyHint": "विषय-सूची खाली है।"
   },
   "reviewers": {
     "label": "समीक्षक",

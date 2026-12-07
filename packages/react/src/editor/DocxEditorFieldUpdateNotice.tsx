@@ -1,7 +1,8 @@
 // The bar that shows when the open document asks for a field update: `w:updateFields` in the
-// settings (ECMA-376 Part 1, §17.15.1.90), or `w:dirty` on a REF-family field (§17.16.18,
-// §17.16.19). The editor never updates fields on open. The reader chooses Update fields, which
-// runs `updateFields` for the document as one undo step, or Dismiss.
+// settings (ECMA-376 Part 1, §17.15.1.90), or `w:dirty` on a REF-family or TOC field
+// (§17.16.18, §17.16.19, §17.16.5.68). The editor never updates fields on open. The reader
+// chooses Update fields, which runs `updateFields` for the document as one undo step, or
+// Dismiss.
 
 import { useCallback, useState } from 'react';
 import type { CSSProperties } from 'react';
@@ -31,8 +32,9 @@ export interface DocxEditorFieldUpdateNoticeProps {
  * Field update notice.
  *
  * Shown when the document asks for its fields to be updated when it opens. The editor does
- * not update them by itself. Update fields updates every REF, NOTEREF, and PAGEREF field as
- * one undo step, and fields that the editor cannot compute keep their saved results.
+ * not update them by itself. Update fields rebuilds every table of contents in the body and
+ * updates every REF, NOTEREF, and PAGEREF field, as one undo step. Fields that the editor
+ * cannot compute keep their saved results.
  *
  * @public
  */

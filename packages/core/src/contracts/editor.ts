@@ -1558,7 +1558,7 @@ export interface EditorSnapshot {
   /**
    * Field update state. `atSelection` is true when the selection touches a REF, NOTEREF, or
    * PAGEREF field. `requested` is true when the document asks for a field update on open
-   * (`w:updateFields` in the settings, or `w:dirty` on such a field) and no
+   * (`w:updateFields` in the settings, or `w:dirty` on such a field or a TOC field) and no
    * `updateFields` command with `scope: 'document'` has run. The editor never updates fields on
    * its own. Optional and additive like `sectionBreak`.
    */

@@ -933,18 +933,54 @@ a.docx-hyperlink:focus-visible {
 }
 
 /*
- * Empty TOC furniture — the ONE box an empty region gets; paint-only, never model text.
+ * Empty TOC furniture: the box on the one line that layout keeps for a TOC field with no
+ * cached result. Paint-only, never model text. It stays on at rest, so the region stays
+ * identifiable and right-clickable. No minimum height: the box is exactly the line layout
+ * reserved, so it cannot double up against the flow.
  *
- * The control-boundary rectangle is suppressed for these regions (see the surface's
- * `suppressedIds`), so this is the whole affordance: subtle enough to read as a slot,
- * always on so the region stays identifiable and right-clickable. No minimum height —
- * the box is exactly the line layout reserved, so it cannot double up against the flow.
+ * The hint is a `::before` string in the interface language (`--docx-toc-empty-hint` on
+ * the pages layer); with no string set, the box stays empty. Generated content is not document
+ * text: it is not selected, copied, saved, or measured, and it fits inside the reserved
+ * line, so it never moves the pagination. `--docx-toc-empty-size` comes from the painter.
  */
 .docx-toc-empty-placeholder {
   box-sizing: border-box;
-  border: 1px solid color-mix(in srgb, var(--doc-primary) 28%, var(--doc-page-bg-rendered));
+  /* Light-page values: the dark theme inverts the page content that holds this box. */
+  border: 1px solid color-mix(in srgb, var(--doc-primary) 28%, var(--doc-page-bg));
   border-radius: 3px;
-  background: color-mix(in srgb, var(--doc-primary) 6%, var(--doc-page-bg-rendered));
+  background: color-mix(in srgb, var(--doc-primary) 6%, var(--doc-page-bg));
+}
+
+.docx-toc-empty-placeholder::before {
+  content: var(--docx-toc-empty-hint, none);
+  position: absolute;
+  inset-inline: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  overflow: hidden;
+  /* A light-page colour, from the page text token that stays dark in both themes. */
+  color: color-mix(in srgb, var(--doc-page-text, #000000) 62%, transparent);
+  font:
+    italic var(--docx-toc-empty-size, 11px) / 1.2 ui-sans-serif,
+    system-ui,
+    sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The box and its hint are screen furniture: a page on paper shows the empty line only. */
+@media print {
+  .docx-toc-empty-placeholder {
+    border-color: transparent;
+    background: none;
+  }
+
+  .docx-toc-empty-placeholder::before {
+    content: none;
+  }
 }
 
 /* Bookmark marks: a bracket at a bookmark's start and end, an I-beam at a point bookmark.
@@ -1121,7 +1157,9 @@ a.docx-hyperlink:focus-visible {
 /* The table of contents label tab: the region's name and a Refresh button, in the label tab
    style, while the caret is in the table. The words come from the interface language through
    `--docx-toc-tab-*` on the pages layer; the English text is the fallback. */
-.docx-content-control-chrome[data-active] .docx-toc-tab {
+/* An empty table of contents has no row for the caret, so the tab also shows on hover. */
+.docx-content-control-chrome[data-active] .docx-toc-tab,
+.docx-content-control-chrome[data-toc-empty][data-hover] .docx-toc-tab {
   display: flex;
   align-items: center;
   gap: 6px;

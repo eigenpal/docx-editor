@@ -1,6 +1,7 @@
 // The Vue twin of the React field update notice: the bar that shows when the open document
 // asks for a field update (`w:updateFields`, ECMA-376 Part 1, §17.15.1.90, or `w:dirty`,
-// §17.16.18, §17.16.19). The editor never updates fields on open.
+// §17.16.18, §17.16.19, on a REF-family or TOC field, §17.16.5.68). The editor never updates
+// fields on open.
 
 import { defineComponent, h, mergeProps, ref, type CSSProperties, type PropType } from 'vue';
 import type { EditorCommand, EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
@@ -93,8 +94,9 @@ const FieldUpdateBar = defineComponent({
 
 /**
  * Field update notice. Shown when the document asks for its fields to be updated when it
- * opens. Update fields updates every REF, NOTEREF, and PAGEREF field as one undo step, and
- * fields that the editor cannot compute keep their saved results.
+ * opens. Update fields rebuilds every table of contents in the body and updates every REF,
+ * NOTEREF, and PAGEREF field, as one undo step. Fields that the editor cannot compute keep
+ * their saved results.
  *
  * @public
  */

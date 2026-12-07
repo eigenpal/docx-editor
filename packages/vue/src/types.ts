@@ -100,7 +100,7 @@ export interface DocxEditorProps {
   /**
    * The bar that offers to update fields when the document asks for it, on by default with
    * the packaged chrome. It shows only for a document that sets `w:updateFields` or marks a
-   * REF, NOTEREF, or PAGEREF field dirty. The editor never updates fields by itself. `false`
+   * REF, NOTEREF, PAGEREF, or TOC field dirty. The editor never updates fields by itself. `false`
    * removes it. An object is `DocxEditorFieldUpdateNoticeProps`, passed straight through.
    * Requires `chrome`; without it, compose `DocxEditorFieldUpdateNotice` yourself.
    */

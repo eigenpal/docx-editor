@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A table of contents with no cached result showed an empty box with no label tab. A dirty table of contents did not count as a field update request, and a document field update left tables of contents unchanged.",
+  "after": "An empty table of contents shows a paint-only hint and its label tab on hover. A dirty table of contents, or w:updateFields, counts as a request, and a document field update also rebuilds each body table of contents in the same undo step.",
+  "reason": "The hint, the label tab, and the request state are local chrome. The document update sends the existing table of contents refresh operations and field result operations through the same gated path. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-field-update-toc.test.ts",
+    "packages/core/src/editor/__tests__/toc-empty-region.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-field-update.test.ts"
+  ],
+  "changeset": "empty-toc-refresh",
+  "migration": null
+}

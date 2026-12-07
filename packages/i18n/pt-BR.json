@@ -872,7 +872,8 @@
     "refreshPageNumbers": "Atualizar apenas números de página",
     "remove": "Remover sumário",
     "tabLabel": "Sumário",
-    "tabRefresh": "Atualizar"
+    "tabRefresh": "Atualizar",
+    "emptyHint": "O sumário está vazio."
   },
   "reviewers": {
     "label": "Revisores",

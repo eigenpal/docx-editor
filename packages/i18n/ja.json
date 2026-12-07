@@ -266,7 +266,8 @@
     "refreshPageNumbers": "ページ番号の更新",
     "remove": "目次の削除",
     "tabLabel": "目次",
-    "tabRefresh": "更新"
+    "tabRefresh": "更新",
+    "emptyHint": "目次は空です。"
   },
   "formattingBar": {
     "label": "書式設定",

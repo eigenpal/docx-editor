@@ -872,7 +872,8 @@
     "refreshPageNumbers": "Yalnızca sayfa numaralarını güncelle",
     "remove": "İçindekiler tablosunu kaldır",
     "tabLabel": "İçindekiler",
-    "tabRefresh": "Güncelle"
+    "tabRefresh": "Güncelle",
+    "emptyHint": "İçindekiler tablosu boş."
   },
   "reviewers": {
     "label": "Gözden geçirenler",

@@ -198,8 +198,10 @@ describe('updateFields', () => {
   });
 
   test('leaves the PAGEREF rows of a table of contents to the table of contents refresh', async () => {
+    // `w:fldLock` keeps the table of contents itself out of the update, so the row shows what
+    // the field plan does with it: nothing.
     const tocRow =
-      '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+      '<w:p><w:r><w:fldChar w:fldCharType="begin" w:fldLock="true"/></w:r>' +
       '<w:r><w:instrText xml:space="preserve"> TOC \\o "1-1" \\h </w:instrText></w:r>' +
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
       `${run('Target ')}${field('PAGEREF Target \\h', '9')}</w:p>` +

@@ -266,7 +266,8 @@
     "refreshPageNumbers": "Refresh page numbers",
     "remove": "Remove table of contents",
     "tabLabel": "Table of contents",
-    "tabRefresh": "Refresh"
+    "tabRefresh": "Refresh",
+    "emptyHint": "Table of contents is empty."
   },
   "formattingBar": {
     "label": "Formatting controls",

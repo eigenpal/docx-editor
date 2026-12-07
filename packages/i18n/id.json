@@ -872,7 +872,8 @@
     "refreshPageNumbers": "Perbarui nomor halaman saja",
     "remove": "Hapus daftar isi",
     "tabLabel": "Daftar isi",
-    "tabRefresh": "Perbarui"
+    "tabRefresh": "Perbarui",
+    "emptyHint": "Daftar isi kosong."
   },
   "reviewers": {
     "label": "Peninjau",

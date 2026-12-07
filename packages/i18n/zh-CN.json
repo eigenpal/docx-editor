@@ -872,7 +872,8 @@
     "refreshPageNumbers": "仅更新页码",
     "remove": "删除目录",
     "tabLabel": "目录",
-    "tabRefresh": "更新"
+    "tabRefresh": "更新",
+    "emptyHint": "目录为空。"
   },
   "reviewers": {
     "label": "审阅者",

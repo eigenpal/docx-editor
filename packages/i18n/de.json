@@ -872,7 +872,8 @@
     "refreshPageNumbers": "Nur Seitenzahlen aktualisieren",
     "remove": "Inhaltsverzeichnis entfernen",
     "tabLabel": "Inhaltsverzeichnis",
-    "tabRefresh": "Aktualisieren"
+    "tabRefresh": "Aktualisieren",
+    "emptyHint": "Das Inhaltsverzeichnis ist leer."
   },
   "reviewers": {
     "label": "Prüfer",

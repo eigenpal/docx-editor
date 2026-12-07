@@ -501,16 +501,20 @@ describe('TOC refresh editor lane', () => {
     editor.destroy();
   });
 
-  test('an empty TOC paints exactly one box, with no second boundary and no label chip', () => {
+  test('an empty TOC paints one box at rest, and its TOC chrome stays hidden until hover', () => {
     const container = document.createElement('div');
     document.body.append(container);
     const editor = createDocxEditor({ container });
     editor.load(docx(EMPTY_TOC + HEADING));
 
-    expect(container.querySelectorAll('[data-docx-toc-empty]')).toHaveLength(1);
-    expect(container.querySelectorAll('[data-docx-toc]')).toHaveLength(0);
-    expect(container.querySelector('.docx-content-control-boundary')).toBeNull();
-    expect(container.querySelector('.docx-content-control-label')).toBeNull();
+    expect(container.querySelectorAll('.docx-toc-empty-placeholder')).toHaveLength(1);
+    // The label tab with Refresh is there for hover, and nothing else is visible at rest.
+    const empty = container.querySelectorAll<HTMLElement>('[data-docx-toc][data-toc-empty]');
+    expect(empty).toHaveLength(1);
+    expect(empty[0]!.hasAttribute('data-boundary-visible')).toBe(false);
+    expect(empty[0]!.hasAttribute('data-hover')).toBe(false);
+    expect(empty[0]!.querySelector('.docx-toc-tab__refresh')).not.toBeNull();
+    expect(container.querySelector('.docx-content-control-label:not(.docx-toc-tab)')).toBeNull();
 
     // Populating the region hands the chrome back: hover-only boundary, nothing at rest.
     expect(editor.exec({ type: 'refreshToc', mode: 'entire' }).ok).toBe(true);

@@ -266,7 +266,8 @@
     "refreshPageNumbers": "تحديث أرقام الصفحات",
     "remove": "إزالة جدول المحتويات",
     "tabLabel": "جدول المحتويات",
-    "tabRefresh": "تحديث"
+    "tabRefresh": "تحديث",
+    "emptyHint": "جدول المحتويات فارغ."
   },
   "formattingBar": {
     "label": "عناصر تحكم التنسيق",

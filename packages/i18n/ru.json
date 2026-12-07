@@ -84,7 +84,8 @@
     "refreshPageNumbers": "Обновить номера страниц",
     "remove": "Удалить оглавление",
     "tabLabel": "Оглавление",
-    "tabRefresh": "Обновить"
+    "tabRefresh": "Обновить",
+    "emptyHint": "Оглавление пусто."
   },
   "formattingBar": {
     "groups": {

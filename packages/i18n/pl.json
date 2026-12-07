@@ -872,7 +872,8 @@
     "refreshPageNumbers": "Aktualizuj tylko numery stron",
     "remove": "Usuń spis treści",
     "tabLabel": "Spis treści",
-    "tabRefresh": "Aktualizuj"
+    "tabRefresh": "Aktualizuj",
+    "emptyHint": "Spis treści jest pusty."
   },
   "reviewers": {
     "label": "Recenzenci",
