@@ -243,3 +243,54 @@ test('a face whose substitute failed to load paints in the face that it measures
     spy.mockRestore();
   }
 });
+
+test('a failed bold face measures and paints in the bold fallback face', async () => {
+  const { configurations, spy } = spyConfigurations();
+  const { editor, measurable } = await open('Brand Sans', {
+    sources: [
+      source(face('Brand Sans', 400, 'normal'), fallbackBytes),
+      source(face('Liberation Sans', 700, 'normal'), boldBytes),
+    ],
+    failures: [failure(face('Brand Sans', 700, 'normal'))],
+  } as never);
+  try {
+    expect(standInsOf(configurations.at(-1)!, 'Brand Sans')).toEqual([
+      '400 italic > Brand Sans 400 normal',
+      '700 italic > Liberation Sans 700 normal',
+      '700 normal > Liberation Sans 700 normal',
+    ]);
+    expect(measurable(true, false)).toBe(true);
+    expect(paintSlots(mixedAlias())).toEqual(['400 normal fallback', '700 normal bold']);
+  } finally {
+    editor.destroy();
+    spy.mockRestore();
+  }
+});
+
+test('without the fallback face of the failed slot, the failed face keeps the font stack', async () => {
+  // The host supplies the bold fallback face only. Regular text must not take it: the regular
+  // slot keeps its placeholder, and the browser measures regular text through the next family.
+  const { configurations, spy } = spyConfigurations();
+  const { editor, measurable } = await open('Calibri', {
+    sources: [
+      source(face('Carlito', 700, 'normal'), boldBytes),
+      source(face('Liberation Sans', 700, 'normal'), boldBytes),
+    ],
+    substitutions: [400, 700].map((weight) => ({
+      from: face('Calibri', weight, 'normal'),
+      to: face('Carlito', weight, 'normal'),
+    })),
+    failures: [failure(face('Carlito', 400, 'normal'))],
+  } as never);
+  try {
+    const standIns = standInsOf(configurations.at(-1)!, 'Calibri');
+    expect(standIns.filter((one) => one.includes('Liberation Sans'))).toEqual([]);
+    // The host's own answer for the failed face stays.
+    expect(standIns).toContain('400 normal > Carlito 400 normal');
+    expect(measurable(false, false)).toBe(false);
+    expect(measurable(true, false)).toBe(true);
+  } finally {
+    editor.destroy();
+    spy.mockRestore();
+  }
+});

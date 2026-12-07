@@ -131,6 +131,19 @@ const backed = (
 };
 
 /**
+ * Keep the substitutions whose exact target face has bytes. A failed slot without its fallback
+ * face keeps the host's own answer for it, which paint holds with a placeholder.
+ */
+const exactlyBacked = (
+  substitutions: readonly FontSourceSubstitution[],
+  sources: readonly FontSource[],
+  earlier: readonly FontRequest[] | undefined
+): FontSourceSubstitution[] => {
+  const faces = paintedFaces([...sources.map((source) => source.request), ...(earlier ?? [])]);
+  return substitutions.filter(({ to }) => faces(to.family, to.weight, to.style));
+};
+
+/**
  * The fallback faces by name, read on demand.
  *
  * Serves a fallback face that the request names (a glyph fallback, or a document that names
@@ -207,6 +220,8 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
     const slotFaces = new Map<string, FontRequest>();
     const nearest: FontSourceSubstitution[] = [];
     const generic: FontSourceSubstitution[] = [];
+    /** The fallback faces of failed slots: each needs its exact face, not only its family. */
+    const slots: FontSourceSubstitution[] = [];
     const wanted = new Set<string>();
     for (const family of families) {
       if (STATIC_FACES.some(([weight, style]) => has(family, weight, style))) {
@@ -222,7 +237,11 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
             });
             continue;
           }
-          // A failed face comes first: this face draws in the fallback face of that slot.
+          // A failed face comes first: this face draws in the fallback face of that slot, in the
+          // slot's style. Paint holds the fallback face in the slot only, so CSS font matching
+          // over the family's faces picks it for this face as well. A fallback face in this
+          // face's own style would also join the alias and take faces that stand in through
+          // the family's own faces (bold italic through the bold face, say).
           const target = genericStandInFamily(family);
           wanted.add(target);
           const lineMetrics = standInLineBox(canonicalFontFamily(family).family, target);
@@ -231,7 +250,7 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
           );
           if (asks(family, weight, style))
             slotFaces.set(faceKey(to.family, to.weight, to.style), to);
-          generic.push(
+          slots.push(
             markFailedSlotStandIn({
               from: face(family, weight, style),
               to,
@@ -264,7 +283,11 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
     const sources = wanted.size > 0 ? await read(wanted, signal, faces) : [];
     return {
       sources: [...sources],
-      substitutions: [...nearest, ...backed(generic, sources, resolvedFaces)],
+      substitutions: [
+        ...nearest,
+        ...backed(generic, sources, resolvedFaces),
+        ...exactlyBacked(slots, sources, resolvedFaces),
+      ],
     };
   });
 }
