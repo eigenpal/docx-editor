@@ -51,7 +51,7 @@ function holdsSectionProperties(node: OoxmlNode): boolean {
  * Whether `op` can remove a section break from `part`. Cheap gates first, so typing and
  * ordinary deletes never walk the body.
  */
-function mayRemoveSectionBreak(part: OoxmlPart, op: TreeDocOp): boolean {
+export function mayRemoveSectionBreak(part: OoxmlPart, op: TreeDocOp): boolean {
   if (op.op === 'joinParagraphs') {
     const first = findNode(part, op.firstId);
     return first?.kind === 'paragraph' && !!namedChild(paragraphPropertiesNodeOf(first), 'sectPr');
@@ -175,14 +175,18 @@ export function carryRemovedSectionReferences(
  * The op's result, with the header and footer references a removed section break would strand
  * moved to the following section. Rejects the op when that move fails, so no edit commits that
  * drops the headers and footers its pages showed.
+ *
+ * `mayRemoveBreak` is {@link mayRemoveSectionBreak} of `before`, read BEFORE the op ran: the op
+ * moves the part's lookup index to its result, so a lookup in `before` afterwards walks the
+ * whole part again, once per op of a long delete.
  */
 export function withRemovedSectionReferences(
   before: OoxmlPart,
-  op: TreeDocOp,
+  mayRemoveBreak: boolean,
   result: TreeOpResult,
   options?: EditOptions
 ): TreeOpResult {
-  if (!result.ok || !mayRemoveSectionBreak(before, op)) return result;
+  if (!result.ok || !mayRemoveBreak) return result;
   const carried = carryRemovedSectionReferences(before, result.part, options);
   if (carried === null) {
     return { ok: false, reason: 'tree-invariant', detail: 'section references not carried' };

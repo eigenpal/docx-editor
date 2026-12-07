@@ -197,7 +197,9 @@ function visitNode(
       }
     }
   }
-  if (parentId) registry.childArray(parentId).push([idOf(node)]);
+  if (parentId) {
+    registry.spliceChildren(parentId, registry.childArray(parentId).length, 0, [idOf(node)]);
+  }
   return null;
 }
 

@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A delete or typed replacement of many blocks read the previous tree after each removal, which rebuilt the local node index once per removed block, and the collaboration registry scanned every shared record for each tombstoned node with no listing.",
+  "after": "The removed node and the section-break check are read before each removal, so the local node index carries forward, and the registry unlinks a tombstoned node from the parents its listings name plus the parents it was listed under before Yjs delivered those writes' events.",
+  "reason": "Only local lookup indexes and the order of local reads change. Shared nodes, child arrays, operations, journals, and package serialization remain unchanged.",
+  "tests": [
+    "packages/core/src/store/__tests__/delete-batch-node-index.test.ts",
+    "packages/pro/src/collaboration/__tests__/registry-unlisted-tombstone.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-whole-format-editors.test.ts"
+  ],
+  "changeset": "collab-whole-document-delete",
+  "migration": null
+}
