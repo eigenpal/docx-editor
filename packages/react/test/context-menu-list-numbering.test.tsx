@@ -8,7 +8,7 @@ import './dom-setup.ts';
 
 import { afterEach, expect, test } from 'bun:test';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
-import { zipSync, strToU8 } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import { DocxEditorRoot } from '../src/editor/DocxEditorRoot.tsx';
 import { DocxEditorViewport } from '../src/editor/DocxEditorViewport.tsx';
@@ -255,4 +255,35 @@ test('Escape cancels, and the focus returns to the document', () => {
   expect(dialog()).toBeNull();
   expect(markers(editor())).toEqual(['1.', '2.', '3.', null]);
   expect(view.container.querySelector('.docx-pages')!.contains(document.activeElement)).toBe(true);
+});
+
+const numCount = (editor: DocxEditorInstance) =>
+  strFromU8(unzipSync(editor.surface!.session.save())['word/numbering.xml']!).match(/<w:num /g)
+    ?.length ?? 0;
+
+test('OK on the unchanged draft only closes, and writes no list', () => {
+  const { editor } = openDialogOnSecondItem();
+  const before = numCount(editor());
+  expect(valueInput().value).toBe('2');
+  expect(apply().disabled).toBe(false);
+  act(() => {
+    fireEvent.click(apply());
+  });
+  expect(dialog()).toBeNull();
+  expect(markers(editor())).toEqual(['1.', '2.', '3.', null]);
+  expect(numCount(editor())).toBe(before);
+  // The last undo step is still the list the test made.
+  act(() => {
+    editor().exec({ type: 'undo' });
+  });
+  expect(markers(editor())).toEqual([null, null, null, null]);
+});
+
+test('the reason of a disabled continue shows on hover or focus, and stays described', () => {
+  openDialogOnSecondItem();
+  const hint = dialog()!.querySelector<HTMLElement>('[data-docx-part="hint"]')!;
+  expect(modeInput('continue').disabled).toBe(true);
+  expect(modeInput('continue').getAttribute('aria-describedby')).toBe(hint.id);
+  expect(hint.classList.contains('docx-dialog__hint--on-focus')).toBe(true);
+  expect(hint.textContent).not.toBe('');
 });

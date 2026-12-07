@@ -30,8 +30,7 @@ export const NUMBERING_VALUE_MAX = MAX_RESTART_AT;
 
 /**
  * The draft a dialog opens with: a new list at the item's own number, or at
- * {@link NUMBERING_VALUE_MAX} above it. On the first item of a list, that changes nothing,
- * and OK closes the dialog.
+ * {@link NUMBERING_VALUE_MAX} above it. OK on that draft only closes the dialog.
  * @public
  */
 export function initialNumberingValueDraft(read: ListNumberingValue): NumberingValueDraft {
@@ -63,7 +62,10 @@ export type NumberingValueEditorCommand = Extract<
 
 /** What OK does for a typed draft, and why it cannot. @public */
 export interface NumberingValueOutcome {
-  /** The command OK runs, or null when OK only closes: the value is already the item's own. */
+  /**
+   * The command OK runs, or null when OK only closes: a new list at the item's own number, or
+   * at the number where the list already starts.
+   */
   readonly command: NumberingValueEditorCommand | null;
   /** Whether OK is enabled. */
   readonly enabled: boolean;
@@ -75,8 +77,9 @@ export interface NumberingValueOutcome {
 
 /**
  * What OK does for the typed draft of a "Set numbering value" dialog. `can` is the editor's
- * `can`. A new list at the number where the list already starts changes nothing, so OK only
- * closes the dialog.
+ * `can`. A new list at the item's own number is the draft the dialog opens with, so OK only
+ * closes the dialog: it writes no `w:num` and adds no undo step. A new list at the number
+ * where the list already starts changes nothing either.
  * @public
  */
 export function numberingValueOutcome(
@@ -98,6 +101,12 @@ export function numberingValueOutcome(
   if (value === null || value < min || value > NUMBERING_VALUE_MAX) {
     const range = { min, max: NUMBERING_VALUE_MAX };
     return { command: null, enabled: false, range, refusal: null };
+  }
+  // The unchanged draft keeps the item's number: OK closes without a change. The command
+  // still splits the list there, for a caller that asks for it. An item that cannot change
+  // keeps its reason on show.
+  if (!continues && value === read.value && read.refusal === null) {
+    return { command: null, enabled: true, range: null, refusal: null };
   }
   return judged(
     continues

@@ -12,6 +12,7 @@ import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import {
   initialNumberingValueDraft,
   numberingValueDraftForMode,
+  numberingValueOutcome,
   numberingValuePreview,
 } from '../numbering-value-dialog-model.ts';
 import {
@@ -740,5 +741,28 @@ describe('a restart on a sub-level', () => {
     const read = { ...editor.query({ type: 'listNumberingValue' })!, value: 12000 };
     expect(initialNumberingValueDraft(read).value).toBe('9999');
     expect(numberingValueDraftForMode(read, 'restart').value).toBe('9999');
+  });
+});
+
+describe('the dialog model on an unchanged draft', () => {
+  test('OK only closes on a later item, and a changed value runs the command', () => {
+    const editor = mount(docx(item('a', '1') + item('b', '1') + item('c', '1')));
+    caretIn(editor, 1);
+    const read = editor.query({ type: 'listNumberingValue' })!;
+    const can = (command: Parameters<typeof editor.can>[0]) => editor.can(command);
+    const draft = initialNumberingValueDraft(read);
+    expect(draft).toEqual({ mode: 'restart', value: '2' });
+    // The engine would split the list here, but the unchanged draft keeps the item as it is.
+    expect(editor.can({ type: 'restartListNumbering', startAt: 2 }).ok).toBe(true);
+    expect(numberingValueOutcome(read, draft, can)).toEqual({
+      command: null,
+      enabled: true,
+      range: null,
+      refusal: null,
+    });
+    expect(numberingValueOutcome(read, { mode: 'restart', value: '4' }, can).command).toEqual({
+      type: 'restartListNumbering',
+      startAt: 4,
+    });
   });
 });

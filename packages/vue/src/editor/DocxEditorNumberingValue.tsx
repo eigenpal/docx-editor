@@ -220,7 +220,13 @@ const OpenNumberingValueDialog = defineComponent({
                 numbering.value?.continueValue == null
               )}
               {continueReason.value ? (
-                <p id={continueHintId} data-docx-part="hint" class="docx-dialog__hint">
+                <p
+                  id={continueHintId}
+                  data-docx-part="hint"
+                  // Shown on hover or keyboard focus in the group; screen readers read it
+                  // through the option's aria-describedby at any time.
+                  class="docx-dialog__hint docx-dialog__hint--on-focus"
+                >
                   {continueReason.value}
                 </p>
               ) : null}

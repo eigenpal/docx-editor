@@ -12,6 +12,7 @@ import { DocxEditorViewport } from '../src/editor/DocxEditorViewport';
 import { DocxEditorContent } from '../src/editor/DocxEditorContent';
 import { DocxEditorContextMenu } from '../src/editor/contextmenu/index.ts';
 import { docx, flush } from './helpers/fixtures.ts';
+import { strFromU8, unzipSync } from 'fflate';
 
 const PARAGRAPHS = docx(
   ['One', 'Two', 'Three', 'Plain']
@@ -225,4 +226,33 @@ test('Escape cancels, and the focus returns to the document', async () => {
   expect(dialog()).toBeNull();
   expect(markers(editor())).toEqual(['1.', '2.', '3.', null]);
   expect(container.querySelector('.docx-pages')!.contains(document.activeElement)).toBe(true);
+});
+
+const numCount = (editor: DocxEditorInstance) =>
+  strFromU8(unzipSync(editor.surface!.session.save())['word/numbering.xml']!).match(/<w:num /g)
+    ?.length ?? 0;
+
+test('OK on the unchanged draft only closes, and writes no list', async () => {
+  const { editor } = await openDialogOnSecondItem();
+  const before = numCount(editor());
+  expect(valueInput().value).toBe('2');
+  expect(apply().disabled).toBe(false);
+  apply().click();
+  await flush();
+  expect(dialog()).toBeNull();
+  expect(markers(editor())).toEqual(['1.', '2.', '3.', null]);
+  expect(numCount(editor())).toBe(before);
+  // The last undo step is still the list the test made.
+  editor().exec({ type: 'undo' });
+  await flush();
+  expect(markers(editor())).toEqual([null, null, null, null]);
+});
+
+test('the reason of a disabled continue shows on hover or focus, and stays described', async () => {
+  await openDialogOnSecondItem();
+  const hint = dialog()!.querySelector<HTMLElement>('[data-docx-part="hint"]')!;
+  expect(modeInput('continue').disabled).toBe(true);
+  expect(modeInput('continue').getAttribute('aria-describedby')).toBe(hint.id);
+  expect(hint.classList.contains('docx-dialog__hint--on-focus')).toBe(true);
+  expect(hint.textContent).not.toBe('');
 });

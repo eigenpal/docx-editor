@@ -209,7 +209,13 @@ function OpenNumberingValueDialog({
                   numbering?.continueValue == null
                 )}
                 {continueReason ? (
-                  <p id={continueHintId} data-docx-part="hint" className="docx-dialog__hint">
+                  <p
+                    id={continueHintId}
+                    data-docx-part="hint"
+                    // Shown on hover or keyboard focus in the group; screen readers read it
+                    // through the option's aria-describedby at any time.
+                    className="docx-dialog__hint docx-dialog__hint--on-focus"
+                  >
                     {continueReason}
                   </p>
                 ) : null}

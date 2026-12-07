@@ -9828,6 +9828,21 @@ p.docx-review__refused {
   line-height: 1.4;
   color: var(--doc-text-muted);
 }
+/* A hint that shows only while the user points at or moves the focus through its group. It
+   keeps its space, and opacity keeps it in the accessibility tree for aria-describedby. */
+.docx-editor .docx-dialog__hint--on-focus {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.docx-editor .docx-dialog__fieldset:hover .docx-dialog__hint--on-focus,
+.docx-editor .docx-dialog__fieldset:has(:focus-visible) .docx-dialog__hint--on-focus {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .docx-editor .docx-dialog__hint--on-focus {
+    transition: none;
+  }
+}
 
 /* Inputs, selects and text areas */
 .docx-editor .docx-dialog__input,
