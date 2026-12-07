@@ -121,3 +121,82 @@ test('block-level comment range ends of both documents with the same id stay apa
   expect(ids(comments, 'comment')).toEqual(['0', '1']);
   expectPaired(document, comments);
 });
+
+// A row whose `w:trPr` holds `w:del` (17.13.5.12) goes whole when the original is accepted.
+const DELETED_ROW = `<w:trPr><w:del ${DEL}/></w:trPr>`;
+const rows = (...items: string[]) =>
+  `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid>${items.join('')}</w:tbl>`;
+const row = (cell: string, before = '', properties = '') =>
+  `<w:tr>${properties}${before}<w:tc><w:p>${cell}</w:p></w:tc></w:tr>`;
+
+test('a comment whose end and reference sit in a deleted row of the original keeps them', () => {
+  const { document, comments } = compared(
+    {
+      body:
+        `<w:p><w:commentRangeStart w:id="1"/>${run('Opening')}</w:p>` +
+        rows(
+          row(run('Kept row')),
+          row(`${run('Gone row')}<w:commentRangeEnd w:id="1"/>${reference(1)}`, '', DELETED_ROW)
+        ) +
+        `<w:p>${run('After')}</w:p>`,
+      comments: [{ id: 1, author: 'Reviewer', text: 'A remark.' }],
+    },
+    {
+      body: `<w:p>${run('Opening')}</w:p>${rows(row(run('Kept words')))}<w:p>${run('After')}</w:p>`,
+    }
+  );
+  expect(ids(document, 'commentRangeEnd')).toEqual(['1']);
+  expect(ids(document, 'commentReference')).toEqual(['1']);
+  expectPaired(document, comments);
+});
+
+test('a comment start between the cells of a deleted row of the original stays', () => {
+  const { document, comments } = compared(
+    {
+      body:
+        rows(
+          row(run('Kept row')),
+          row(run('Gone row'), '<w:commentRangeStart w:id="3"/>', DELETED_ROW)
+        ) + `<w:p>${run('After')}<w:commentRangeEnd w:id="3"/>${reference(3)}</w:p>`,
+      comments: [{ id: 3, author: 'Reviewer', text: 'A remark.' }],
+    },
+    { body: `${rows(row(run('Kept row')))}<w:p>${run('After words')}</w:p>` }
+  );
+  expect(ids(document, 'commentRangeStart')).toEqual(['3']);
+  expectPaired(document, comments);
+});
+
+test('a bookmark that a deleted row of the original holds whole goes with the row', () => {
+  const { document, comments } = compared(
+    {
+      body: rows(
+        row(run('Kept row')),
+        row(
+          `<w:bookmarkStart w:id="4" w:name="gone"/>${run('Gone row')}<w:bookmarkEnd w:id="4"/>`,
+          '',
+          DELETED_ROW
+        )
+      ),
+    },
+    { body: rows(row(run('Kept words'))) }
+  );
+  expect(ids(document, 'bookmarkStart')).toEqual([]);
+  expectPaired(document, comments);
+});
+
+test('the markers of a table whose rows are all deleted in the original move out of it', () => {
+  const { document, comments } = compared(
+    {
+      body:
+        `<w:p><w:commentRangeStart w:id="5"/>${run('Opening')}</w:p>` +
+        rows(
+          row(`${run('Gone row')}<w:commentRangeEnd w:id="5"/>${reference(5)}`, '', DELETED_ROW)
+        ) +
+        `<w:p>${run('After')}</w:p>`,
+      comments: [{ id: 5, author: 'Reviewer', text: 'A remark.' }],
+    },
+    { body: `<w:p>${run('Opening words')}</w:p><w:p>${run('After')}</w:p>` }
+  );
+  expect(ids(document, 'commentReference')).toEqual(['5']);
+  expectPaired(document, comments);
+});
