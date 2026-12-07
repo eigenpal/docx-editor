@@ -322,8 +322,6 @@ function compareOnce(
     };
   }
 
-  // Before any revised content is serialized: it registers the revised list id map.
-  const definitions = mergeDefinitions(basePkg, revisedPkg);
   const state = new CompareState();
   for (const [revisedId, outputId] of furnitureOutputIds(basePkg, revisedPkg))
     state.furnitureIds.set(revisedId, outputId);
@@ -341,6 +339,13 @@ function compareOnce(
     options.detectFormatChanges ?? true,
     base,
     next
+  );
+  // Before any revised content is serialized: it registers the revised list id map. A change
+  // to the default paragraph style is a tracked formatting change, so detection decides it.
+  const definitions = mergeDefinitions(
+    basePkg,
+    revisedPkg,
+    ctx.detectFormatChanges ? () => ctx.attrs() : null
   );
   const baseSect = childNamed(baseBody, 'sectPr');
   const revisedSect = childNamed(revisedBody, 'sectPr');
@@ -454,14 +459,16 @@ const REVIEW_ROOTS = new Set(['document', 'hdr', 'ftr', 'footnotes', 'endnotes']
 
 /**
  * Tracked changes as a reviewer sees them: one per decision, as `document.revisions` and the
- * editor's review queue list them, summed over every story.
+ * editor's review queue list them, summed over every story and the styles part.
  */
 function reviewItemCount(pkg: OoxmlPackage): number {
   let count = 0;
+  const styles = relatedPart(pkg, 'styles');
   for (const part of pkg.parts.values()) {
     const root = part.root as ElementNode;
     const story = REVIEW_ROOTS.has(root.localName) && root.namespaceUri === W_NS;
-    if (story || part.name === pkg.mainDocumentPart) count += revisionItemsOf(part).length;
+    if (story || part === styles || part.name === pkg.mainDocumentPart)
+      count += revisionItemsOf(part).length;
   }
   return count;
 }

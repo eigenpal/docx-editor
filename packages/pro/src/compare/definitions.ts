@@ -12,10 +12,17 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * never reads as an original list with the same number, and two revised lists that number
  * apart still do.
  */
-import { serializeOoxmlPart, type OoxmlPackage, type OoxmlPart } from '@docx-editor.dev/core/store';
+import type { OoxmlPackage, OoxmlPart } from '@docx-editor.dev/core/store';
 import type { StoryOutput } from './stories.ts';
 import { freeIds, referencedIds } from './free-ids.ts';
-import { attributeOf, childNamed, elementChildren, type ElementNode } from './xml-fragments.ts';
+import { revisedDefaultLook, defaultParagraphStyle } from './default-style-look.ts';
+import {
+  attributeOf,
+  childNamed,
+  elementChildren,
+  elementXml,
+  type ElementNode,
+} from './xml-fragments.ts';
 import { freePartName, relatedPart, wordprocessingType } from './related-parts.ts';
 
 const REL_BASE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -43,15 +50,7 @@ export function withMappedNumbering(xml: string, map: ReadonlyMap<string, string
 const partOfType = (pkg: OoxmlPackage, kind: 'styles' | 'numbering'): OoxmlPart | undefined =>
   relatedPart(pkg, kind);
 
-/** An element serialized on its own, with the declarations it needs. */
-function fragment(node: ElementNode): string {
-  return serializeOoxmlPart({
-    id: 'fragment',
-    name: '/fragment.xml',
-    contentType: 'application/xml',
-    root: node,
-  } as OoxmlPart).replace(/^<\?xml[^>]*\?>\s*/, '');
-}
+const fragment = elementXml;
 
 /**
  * `text` (a serialized part) with `xml` inserted before the first child named one of `before`,
@@ -117,7 +116,8 @@ const STYLE_REFERENCES = new Set([
 function mergeStyles(
   base: OoxmlPackage,
   revised: OoxmlPackage,
-  lists: ReadonlyMap<string, string>
+  lists: ReadonlyMap<string, string>,
+  record: (() => string) | null
 ): StoryOutput | null {
   const from = partOfType(revised, 'styles');
   if (!from) return null;
@@ -153,6 +153,18 @@ function mergeStyles(
     const xml = fragment(style).replace(shell, shell.replace(/\s[\w.-]*:?default="[^"]*"/, ''));
     // A style that names a list names it by the revised id, which the output may have moved.
     added += withMappedNumbering(xml, lists);
+  }
+  // The original's document defaults stay, under the revised default paragraph style: that
+  // style takes the revised default look, as a tracked style change.
+  const defaultStyle = into && defaultParagraphStyle(into.root as ElementNode);
+  if (into && defaultStyle) {
+    const look = revisedDefaultLook({
+      baseStyles: into.root as ElementNode,
+      revisedStyles: from.root as ElementNode,
+      outputStyle: replaced.get(defaultStyle) ?? fragment(defaultStyle),
+      record,
+    });
+    if (look !== null) replaced.set(defaultStyle, look);
   }
   if (!added && replaced.size === 0) return null;
   // Without an original styles part the added styles go in a new one, with no document
@@ -453,11 +465,16 @@ function mergeNumbering(
 /**
  * Plans the styles and lists the output adds, and registers the revised list id map that the
  * revised side's serialization applies. Call before any revised content is serialized.
+ * `record` gives the revision attributes of a tracked style change, or is null to write none.
  */
-export function mergeDefinitions(base: OoxmlPackage, revised: OoxmlPackage): StoryOutput[] {
+export function mergeDefinitions(
+  base: OoxmlPackage,
+  revised: OoxmlPackage,
+  record: (() => string) | null = null
+): StoryOutput[] {
   const numbering = mergeNumbering(base, revised);
   NUMBERING_MAPS.set(revised, numbering.map);
-  return [mergeStyles(base, revised, numbering.map), numbering.output].filter(
+  return [mergeStyles(base, revised, numbering.map, record), numbering.output].filter(
     (output): output is StoryOutput => output !== null
   );
 }

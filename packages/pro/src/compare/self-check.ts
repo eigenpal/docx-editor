@@ -29,6 +29,7 @@ import {
 } from '@docx-editor.dev/core/store';
 import { pushAll } from './arrays.ts';
 import { comparedStoryParts } from './stories.ts';
+import { relatedPart } from './related-parts.ts';
 import { attributeOf, elementChildren, isElement, type ElementNode } from './xml-fragments.ts';
 
 /** The compared story parts of `pkg`, the main story first. */
@@ -444,6 +445,11 @@ export function selfCheck(
   const guards = new Set<string>();
   const accepted = resolved(output, 'acceptAllRevisions', guards);
   const rejected = resolved(output, 'rejectAllRevisions', guards);
+  // A tracked style change (§17.13.5.29, §17.13.5.31 in a `w:style`) must resolve both ways too.
+  const styles = relatedPart(output, 'styles');
+  if (styles && hasRevision(styles.root))
+    for (const op of ['acceptAllRevisions', 'rejectAllRevisions'] as const)
+      decide(styles, op, guards);
   const check = (level: Level) => {
     const a = fingerprint(accepted, level);
     const r = fingerprint(rejected, level);

@@ -116,6 +116,7 @@ To always compare on the main thread, pass `compareWorker: false`. To replace th
 
 - Tracked changes already in either document count as accepted. The dialog shows a notice when the open document has them.
 - Accept all gives the revised text. Reject all gives the original text, but not its style definitions, content control properties, or comments. Use undo to restore the complete original.
+- The result keeps the original's document defaults. When the default paragraph styles differ, that style records the revised default look as a tracked formatting change. Accept all shows the revised look, and reject all shows the original look.
 - Comparison is unavailable while a collaboration session is attached.
 
 ## See also
