@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor entry point listed each dialog model export directly.",
+  "after": "The editor entry point forwards the same exports through one module.",
+  "reason": "Both adapters call the same functions. This edit changes no document operation or collaboration data.",
+  "tests": [
+    "packages/core/src/editor/__tests__/page-setup-dialog-model.test.ts",
+    "packages/react/test/page-setup-dialog.test.tsx",
+    "packages/vue/test/page-setup-dialog.test.ts"
+  ],
+  "changeset": "shared-editor-dialog-exports",
+  "migration": null
+}
