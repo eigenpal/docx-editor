@@ -8,7 +8,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
-import { Awareness, applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
+import {
+  Awareness,
+  applyAwarenessUpdate,
+  encodeAwarenessUpdate,
+  removeAwarenessStates,
+} from 'y-protocols/awareness';
 import { strToU8, zipSync } from 'fflate';
 import {
   TreePackageStore,
@@ -144,6 +149,57 @@ function range(
 }
 
 describe('full-document presence selection', () => {
+  // A provider can remove this replica's awareness state when it disconnects.
+  const providerDisconnects = (peer: Peer): void => {
+    removeAwarenessStates(peer.awareness, [peer.awareness.clientID], 'disconnect');
+    peer.room.session.setTransportStatus('disconnected', 'transport-disconnected');
+  };
+
+  test('a reconnect publishes the presence and the last caret again', async () => {
+    const alice = await createPeer('alice');
+    const bob = await joinPeer(alice, 'bob');
+    const [first, second] = alice.port.paragraphs();
+    const caret = (paragraphId: string, offset: number) =>
+      range({ paragraphId, offset }, { paragraphId, offset });
+    alice.room.session.setLocalSelection(caret(first!.paragraphId, 2));
+    syncAwareness(alice, bob);
+    expect(bob.room.session.remoteSelections()).toHaveLength(1);
+
+    providerDisconnects(alice);
+    syncAwareness(alice, bob);
+    expect(bob.room.session.participants().map((p) => p.actorId)).toEqual(['bob']);
+    // A caret move while disconnected does not create the presence again.
+    alice.room.session.setLocalSelection(caret(second!.paragraphId, 1));
+    expect(alice.awareness.getLocalState()).toBeNull();
+
+    alice.room.session.setTransportStatus('ready');
+    syncAwareness(alice, bob);
+    expect(
+      bob.room.session
+        .participants()
+        .map((p) => p.actorId)
+        .sort()
+    ).toEqual(['alice', 'bob']);
+    expect(bob.room.session.remoteSelections()).toMatchObject([
+      { actorId: 'alice', head: { paragraphId: second!.paragraphId, offset: 1 } },
+    ]);
+  });
+
+  test('a session that ends while disconnected does not publish the presence again', async () => {
+    const alice = await createPeer('alice');
+    const [first] = alice.port.paragraphs();
+    alice.room.session.setLocalSelection(
+      range(
+        { paragraphId: first!.paragraphId, offset: 1 },
+        { paragraphId: first!.paragraphId, offset: 1 }
+      )
+    );
+    providerDisconnects(alice);
+    alice.detach();
+    alice.room.destroy();
+    expect(alice.awareness.getLocalState()).toBeNull();
+  });
+
   test('an editor that unmounts takes its caret off every peer screen', async () => {
     const alice = await createPeer('alice');
     const bob = await joinPeer(alice, 'bob');

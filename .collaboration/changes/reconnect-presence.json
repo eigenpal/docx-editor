@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A provider reconnect left the participant out of presence, and edits made while disconnected counted as shared with a same-browser tab.",
+  "after": "A reconnect publishes presence again with the last selection. Edits made while disconnected count as unsynced until the reconnect.",
+  "reason": "The awareness payload shape and the shared document format do not change. Only the time when this replica publishes its own presence changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/webrtc-reconnect-presence.test.ts",
+    "packages/pro/src/collaboration/__tests__/webrtc-unsynced.test.ts"
+  ],
+  "changeset": "reconnect-presence",
+  "migration": null
+}
