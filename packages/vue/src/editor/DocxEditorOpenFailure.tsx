@@ -40,6 +40,8 @@ import { useEditorState } from './useEditorState';
 const MESSAGE_KEYS = {
   damaged: 'openFailure.reasons.damaged',
   'not-docx': 'openFailure.reasons.notDocx',
+  'legacy-format': 'openFailure.reasons.legacyFormat',
+  'password-protected': 'openFailure.reasons.passwordProtected',
   'too-large': 'openFailure.reasons.tooLarge',
   blocked: 'openFailure.reasons.blocked',
   unknown: 'openFailure.reasons.unknown',

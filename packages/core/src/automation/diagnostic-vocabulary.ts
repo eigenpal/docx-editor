@@ -9,6 +9,8 @@ import type { CollaborationFailureCode } from '../collaboration/index.ts';
 export type DocumentOpenDiagnosticCode =
   | 'open.unsupported-source'
   | 'open.zip-corrupt'
+  | 'open.legacy-binary-format'
+  | 'open.password-protected'
   | 'open.zip-invalid-entry-name'
   | 'open.zip-entry-limit'
   | 'open.zip-size-limit'

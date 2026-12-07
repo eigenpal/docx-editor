@@ -68,13 +68,21 @@ describe('PDF refusal messages', () => {
     expect(dtd.message).toContain('DTDs are not supported (dtd-forbidden): /word/document.xml');
   });
 
-  test('a compound file (CFB) is refused as an encrypted or legacy document', async () => {
-    const header = new Uint8Array(512);
-    header.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
-    const error = await openError(header);
-    expect(error.reason).toBe('inflate-error');
-    expect(error.detail).toBe('compound-file');
-    expect(error.message).toContain('encrypted or password-protected document');
+  test('a compound file (CFB) is refused as a legacy or password-protected document', async () => {
+    const compound = (stream: string): Uint8Array => {
+      const bytes = new Uint8Array(512 * 2);
+      bytes.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+      for (let i = 0; i < stream.length; i++) bytes[512 + i * 2] = stream.charCodeAt(i);
+      bytes[512 + 0x40] = (stream.length + 1) * 2;
+      bytes[512 + 0x42] = 2;
+      return bytes;
+    };
+    const legacy = await openError(compound('WordDocument'));
+    expect(legacy.reason).toBe('legacy-binary-format');
+    expect(legacy.message).toContain('legacy binary format, such as .doc');
+    const encrypted = await openError(compound('EncryptedPackage'));
+    expect(encrypted.reason).toBe('password-protected');
+    expect(encrypted.message).toContain('password-protected document');
   });
 
   test('a ZIP limit refusal names the limit and its value', async () => {

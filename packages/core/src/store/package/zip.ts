@@ -5,14 +5,16 @@
 // deterministic archive.
 
 import { unzipSync } from 'fflate';
-import { normalizePartName, partNameKey } from './opc-names.ts';
+import { hasCompoundFileSignature } from './compound-file.ts';
+import { normalizePartName, normalizeZipItemName, partNameKey } from './opc-names.ts';
 import { writeZipEntriesSteps } from './zip-write.ts';
 
 /**
  * Why a zip was refused at the trust boundary.
  *
  * `too-large` and `too-many-entries` are the zip-bomb guards; `bad-name` catches path traversal —
- * an entry with `..` or a leading `/` is rejected rather than normalized.
+ * an entry with `..` or a drive form is rejected rather than normalized. A `\` separator
+ * reads as `/` before those checks run.
  */
 export type ZipRejection = 'too-many-entries' | 'too-large' | 'bad-name' | 'inflate-error';
 
@@ -62,20 +64,12 @@ export type ZipReadResult =
 /**
  * The `detail` of an `inflate-error` refusal for a compound file (CFB): the bytes start with the
  * compound file signature, not a ZIP record. Encrypted and password-protected documents are
- * stored this way.
+ * stored this way. A package read names the kind instead: `password-protected` for an encrypted
+ * package, and `legacy-binary-format` for any other compound file.
  *
  * @public
  */
 export const COMPOUND_FILE_DETAIL = 'compound-file';
-
-const COMPOUND_FILE_SIGNATURE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
-
-function isCompoundFile(bytes: Uint8Array): boolean {
-  return (
-    bytes.length >= COMPOUND_FILE_SIGNATURE.length &&
-    COMPOUND_FILE_SIGNATURE.every((byte, i) => bytes[i] === byte)
-  );
-}
 
 class ZipViolation extends Error {
   constructor(
@@ -101,7 +95,7 @@ class ZipViolation extends Error {
 export function readZip(bytes: Uint8Array, limits: ZipLimits = DEFAULT_ZIP_LIMITS): ZipReadResult {
   // A package is a ZIP archive (ECMA-376 Part 2, 7.3). A compound file (CFB) is not: it is how an
   // encrypted or password-protected document is stored. Say so instead of a bare inflate error.
-  if (isCompoundFile(bytes))
+  if (hasCompoundFileSignature(bytes))
     return { ok: false, reason: 'inflate-error', detail: COMPOUND_FILE_DETAIL };
   const maxRatio = limits.maxRatio ?? 200;
   let entryCount = 0;
@@ -120,7 +114,7 @@ export function readZip(bytes: Uint8Array, limits: ZipLimits = DEFAULT_ZIP_LIMIT
           badDetail = `limit zip.maxEntries is ${limits.maxEntries}`;
           throw new ZipViolation('too-many-entries');
         }
-        const norm = normalizePartName(file.name);
+        const norm = normalizeZipItemName(file.name);
         if (!norm.ok) {
           badDetail = `${file.name}: ${norm.reason}`;
           throw new ZipViolation('bad-name');
@@ -164,7 +158,7 @@ export function readZip(bytes: Uint8Array, limits: ZipLimits = DEFAULT_ZIP_LIMIT
 
   const entries = new Map<string, Uint8Array>();
   for (const [name, data] of Object.entries(raw)) {
-    const norm = normalizePartName(name);
+    const norm = normalizeZipItemName(name);
     if (norm.ok) entries.set(norm.partName, data);
   }
   return { ok: true, entries };

@@ -1234,7 +1234,9 @@
       "notDocx": "Questo file non è un documento .docx. Scegli un file .docx, oppure salva questo file come .docx in un elaboratore di testi desktop e poi riprova.",
       "tooLarge": "Questo file è troppo grande o troppo complesso per essere aperto qui. Prova con una copia più piccola, ad esempio con meno pagine o immagini.",
       "blocked": "Questo file contiene contenuti che l’editor non apre, per motivi di sicurezza. Salvalo di nuovo come .docx in un elaboratore di testi desktop, poi riprova.",
-      "unknown": "Si è verificato un errore durante l’apertura di questo file. Riprova. Se il problema continua, prova un’altra copia del file."
+      "unknown": "Si è verificato un errore durante l’apertura di questo file. Riprova. Se il problema continua, prova un’altra copia del file.",
+      "legacyFormat": "Questo file usa il formato .doc legacy, che l’editor non supporta. Converti il file in .docx prima di aprirlo.",
+      "passwordProtected": "Questo documento è protetto da password. Rimuovi la password e salvalo di nuovo prima di aprirlo."
     },
     "code": "Codice errore: {code}"
   },

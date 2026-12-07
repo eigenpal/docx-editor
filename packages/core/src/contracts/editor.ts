@@ -208,6 +208,8 @@ export interface DocumentHandle {
  * one: with no document there is no editing surface, so every command refuses with "no
  * document is loaded" behind a loading screen waiting for bytes that are not coming.
  *
+ * Zero bytes, such as an empty file, open as a blank document too.
+ *
  * The two spellings serve different gestures. `'blank'` is a CONSTANT, so an adapter that
  * remounts on document identity holds one document — right for MOUNTING.
  * `blankDocumentBytes()` allocates, so it starts a fresh document every call — right for

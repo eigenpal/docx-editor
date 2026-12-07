@@ -849,7 +849,9 @@
       "notDocx": "File ini bukan dokumen .docx. Pilih file .docx, atau simpan file ini sebagai .docx di pengolah kata desktop, lalu coba lagi.",
       "tooLarge": "File ini terlalu besar atau terlalu rumit untuk dibuka di sini. Coba salinan yang lebih kecil, misalnya dengan lebih sedikit halaman atau gambar.",
       "blocked": "File ini berisi konten yang tidak dibuka editor demi keamanan. Simpan lagi sebagai .docx di pengolah kata desktop, lalu coba lagi.",
-      "unknown": "Terjadi kesalahan saat membuka file ini. Coba lagi. Jika masalah berlanjut, coba salinan lain dari file ini."
+      "unknown": "Terjadi kesalahan saat membuka file ini. Coba lagi. Jika masalah berlanjut, coba salinan lain dari file ini.",
+      "legacyFormat": "File ini menggunakan format .doc lama, yang tidak didukung editor. Konversikan file ke .docx sebelum Anda membukanya.",
+      "passwordProtected": "Dokumen ini dilindungi kata sandi. Hapus kata sandi dan simpan lagi sebelum Anda membukanya."
     },
     "code": "Kode kesalahan: {code}"
   },

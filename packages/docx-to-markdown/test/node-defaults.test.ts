@@ -29,8 +29,8 @@ describe('server-first defaults', () => {
     header.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
     const compound = await exportMarkdown(header).catch((caught) => caught);
     expect(compound).toBeInstanceOf(DocumentOpenError);
-    expect(compound).toMatchObject({ reason: 'inflate-error', detail: 'compound-file' });
-    expect(compound.message).toContain('encrypted or password-protected document');
+    expect(compound).toMatchObject({ reason: 'legacy-binary-format' });
+    expect(compound.message).toContain('compound file (CFB) in a legacy binary format');
     expect(new DocumentOpenError('aborted', 'stopped').message).toBe(
       'Unable to open DOCX for export: the caller aborted the conversion (aborted): stopped'
     );

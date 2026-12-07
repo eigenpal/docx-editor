@@ -35,6 +35,10 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
     "The editor was given something that is not DOCX bytes. Pass a Uint8Array or an ArrayBuffer of a .docx file, or 'blank'.",
   'open.zip-corrupt':
     'The file is not a valid ZIP archive, or a compressed entry is damaged. Ask for a fresh copy of the file.',
+  'open.legacy-binary-format':
+    'The file is a compound file, such as a legacy binary .doc, not a .docx package. The editor does not read this format. Convert the file to .docx first.',
+  'open.password-protected':
+    'The file is a password-protected .docx, stored as an encrypted compound file. The editor does not decrypt documents. Remove the password and save the file again.',
   'open.zip-invalid-entry-name':
     'The archive contains an entry with an unsafe path, such as ".." or a leading "/". The editor refuses it for safety.',
   'open.zip-entry-limit':

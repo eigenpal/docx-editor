@@ -33,6 +33,11 @@ const CAUSES: Readonly<Record<OoxmlPackageRejection | 'no-main-document-tree', s
   'too-many-relationships': 'the package has more relationships than the relationship limit allows',
   'too-many-xml-parts': 'the package has more XML parts than the part limit allows',
   'not-wordprocessingml': 'the main document part is not a WordprocessingML document',
+  // A compound file (CFB), not a ZIP package.
+  'legacy-binary-format':
+    'the file is a compound file (CFB) in a legacy binary format, such as .doc, not a ZIP package',
+  'password-protected':
+    'the file is a password-protected document, stored as an encrypted compound file (CFB), not a ZIP package',
   'no-main-document-tree': 'the main document part has no document body',
 };
 

@@ -44,15 +44,23 @@ describe('ZIP refusal details', () => {
   test('a compound file (CFB) is told apart from corrupt ZIP data', () => {
     const header = new Uint8Array(512);
     header.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
-    const read = readOoxmlPackage(header);
-    expect(read).toMatchObject({
+    expect(readZip(header)).toEqual({
       ok: false,
       reason: 'inflate-error',
       detail: COMPOUND_FILE_DETAIL,
     });
-    if (read.ok) return;
-    expect(describeDocumentRejection(read.reason, read.detail)).toContain(
+    expect(describeDocumentRejection('inflate-error', COMPOUND_FILE_DETAIL)).toContain(
       'encrypted or password-protected document'
+    );
+    // The package read names the kind of compound file.
+    const read = readOoxmlPackage(header);
+    expect(read).toEqual({ ok: false, reason: 'legacy-binary-format' });
+    if (read.ok) return;
+    expect(describeDocumentRejection(read.reason)).toBe(
+      'the file is a compound file (CFB) in a legacy binary format, such as .doc, not a ZIP package (legacy-binary-format)'
+    );
+    expect(describeDocumentRejection('password-protected')).toContain(
+      'password-protected document, stored as an encrypted compound file'
     );
     expect(readZip(new Uint8Array([1, 2, 3]))).toEqual({ ok: false, reason: 'inflate-error' });
   });
