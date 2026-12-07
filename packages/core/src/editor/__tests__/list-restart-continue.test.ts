@@ -646,6 +646,49 @@ describe('a restart on a sub-level', () => {
     expect(markers(editor)).toEqual(['1.', '1.1', '1.7', '2.', '2.1', '2.2']);
   });
 
+  test('ends at a hidden higher item, which still counts', () => {
+    const hidden =
+      '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="12"/></w:numPr>' +
+      '<w:rPr><w:vanish/></w:rPr></w:pPr><w:r><w:rPr><w:vanish/></w:rPr><w:t>h</w:t></w:r></w:p>';
+    const editor = mount(
+      docx(
+        item('a', '12') +
+          item('a1', '12', 1) +
+          item('a2', '12', 1) +
+          hidden +
+          item('b1', '12', 1) +
+          item('b2', '12', 1),
+        nested
+      )
+    );
+    expect(markers(editor)).toEqual(['1.', '1.1', '1.2', '2.1', '2.2']);
+    caretIn(editor, 2);
+    expect(editor.exec({ type: 'restartListNumbering', startAt: 7 }).ok).toBe(true);
+    expect(markers(editor)).toEqual(['1.', '1.1', '1.7', '2.1', '2.2']);
+  });
+
+  test('an advanced continue ends at a higher item of the moved list', () => {
+    // `w:num` 17 numbers in roman numerals; its items join the decimal list before it.
+    const roman =
+      `<w:abstractNum w:abstractNumId="10">${level(0, 'upperRoman', '%1.')}${level(1, 'lowerRoman', '%2.')}</w:abstractNum>` +
+      '<w:num w:numId="17"><w:abstractNumId w:val="10"/></w:num>';
+    const editor = mount(
+      docx(
+        item('a', '1') +
+          item('b', '1') +
+          item('gap') +
+          item('x', '17', 1) +
+          item('p', '17') +
+          item('y', '17', 1),
+        roman
+      )
+    );
+    expect(markers(editor)).toEqual(['1.', '2.', null, 'i.', 'II.', 'i.']);
+    caretIn(editor, 3);
+    expect(editor.exec({ type: 'continueListNumbering', startAt: 5 }).ok).toBe(true);
+    expect(markers(editor)).toEqual(['1.', '2.', null, 'e.', '3.', 'a.']);
+  });
+
   test('a locked item after the restarted range does not refuse the restart', () => {
     const locked = (text: string) =>
       '<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>' +

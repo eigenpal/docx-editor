@@ -173,7 +173,7 @@ The value is a whole number from 0 to 9999. The dialog previews the marker at th
 editor.exec({ type: 'continueListNumbering', startAt: 7 });
 ```
 
-`editor.query({ type: 'listNumberingValue' })` returns the number and format of the item at the caret, and the number that a continue gives it. `numberingValuePreview` returns null when it cannot draw the marker. For example, the level draws no number, or a header list counts on from another story.
+`editor.query({ type: 'listNumberingValue' })` returns the number and format of the item at the caret, and the number that a continue gives it. In a header, footer, or note story, a list can count on from an earlier story. When the editor cannot tell the next number of the earlier list there, the dialog disables **Continue from previous list**, but the **Continue numbering** row still works. `numberingValuePreview` returns null when it cannot draw the marker. For example, the level draws no number, or a header list counts on from another story.
 
 A value out of range or below the next number of the earlier list returns the code `invalidArgs` from `can` and `exec`. Other refusals return `unsupported`. The `reason` of a refusal, and the `refusal` and `continueRefusal` fields of the query, are sentences. Pass them to `localizeDisabledReason` from `@docx-editor.dev/i18n` to show them. To replace the dialog, pass `popups.numberingValue`. `DocxEditor.NumberingValueDialog` takes the controlled `open` and `onClose` props.
 

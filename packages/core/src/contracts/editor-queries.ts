@@ -98,9 +98,11 @@ export interface ListNumberingValue extends ListMarkerFormat {
   /** The number the item takes when it continues the earlier list, or null when it cannot. */
   readonly continueValue: number | null;
   /**
-   * Why the item cannot continue an earlier list, or null when {@link continueValue} is set.
-   * It is the sentence that `can({ type: 'continueListNumbering' })` returns as `reason`, with
-   * the code `unsupported`. Pass it to `localizeDisabledReason` to show it.
+   * Why the item cannot continue an earlier list at a value, or null when
+   * {@link continueValue} is set. It is the sentence that `can` returns as `reason` for
+   * `continueListNumbering` with a `startAt`, with the code `unsupported`. In a header,
+   * footer, or note story, the next number can be unknown: then a continue with a value is
+   * refused, but a plain continue still runs. Pass it to `localizeDisabledReason` to show it.
    */
   readonly continueRefusal: string | null;
   /**
