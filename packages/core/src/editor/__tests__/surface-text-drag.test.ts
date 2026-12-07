@@ -96,7 +96,7 @@ describe('dragging selected text', () => {
     press(m, inside, 5);
     move(drop, 5);
     document.dispatchEvent(pointer('pointerup', drop, 5, { altKey: true }));
-    expect(m.surface.session.bodyText()).toBe('alpha betaalpha');
+    expect(m.surface.session.bodyText()).toBe('alpha beta alpha');
   });
 
   test('a release without a drag places the caret at the press', () => {
