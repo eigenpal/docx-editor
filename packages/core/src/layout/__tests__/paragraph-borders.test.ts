@@ -327,9 +327,10 @@ describe('w:between groups consecutive paragraphs into one bordered block', () =
 
   test('the frame opens above the first member and closes below the last', () => {
     const [first, middle, last] = paragraphsOf(lay(grouped(BETWEEN)));
-    expect(sides(first!).sort()).toEqual(['between', 'left', 'right', 'top']);
+    // The `between` rule opens each paragraph that continues the group (§17.3.1.5).
+    expect(sides(first!).sort()).toEqual(['left', 'right', 'top']);
     expect(sides(middle!).sort()).toEqual(['between', 'left', 'right']);
-    expect(sides(last!).sort()).toEqual(['bottom', 'left', 'right']);
+    expect(sides(last!).sort()).toEqual(['between', 'bottom', 'left', 'right']);
   });
 
   test('a between rule is not published as the bottom border', () => {

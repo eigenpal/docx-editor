@@ -267,11 +267,12 @@ describe('consecutive cell paragraphs with identical borders are ONE bordered bl
     const fragments = cellParagraphs(
       lay(oneCellTable(paragraph('first', withBetween) + paragraph('second', withBetween)))
     );
-    expect(sides(fragments[0]!).sort()).toEqual(['between', 'top']);
-    expect(sides(fragments[1]!)).toEqual(['bottom']);
+    // The `between` rule opens the paragraph below it (§17.3.1.5).
+    expect(sides(fragments[0]!)).toEqual(['top']);
+    expect(sides(fragments[1]!).sort()).toEqual(['between', 'bottom']);
     // `bottomBorder` names the block's bottom rule alone; a `between` is a different edge.
     expect(fragments[0]!.bottomBorder).toBeUndefined();
-    expect(stroke(fragments[0]!, 'between').edge.color).toBe('00B050');
+    expect(stroke(fragments[1]!, 'between').edge.color).toBe('00B050');
   });
 
   test('paragraphs whose borders differ each keep their own frame', () => {
