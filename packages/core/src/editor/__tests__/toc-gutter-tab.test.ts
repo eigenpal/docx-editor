@@ -33,7 +33,9 @@ function docx(body: string): Uint8Array {
     ),
     'word/styles.xml': strToU8(
       `<w:styles xmlns:w="${W}"><w:style w:type="paragraph" w:styleId="Normal" w:default="1">` +
-        '<w:name w:val="Normal"/></w:style></w:styles>'
+        '<w:name w:val="Normal"/></w:style>' +
+        '<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>' +
+        '<w:pPr><w:outlineLvl w:val="0"/></w:pPr></w:style></w:styles>'
     ),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`
@@ -42,6 +44,8 @@ function docx(body: string): Uint8Array {
 }
 
 const p = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+const h1 = (text: string) =>
+  `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
 const TOC =
   '<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/>' +
   '<w:docPartUnique/></w:docPartObj></w:sdtPr><w:sdtContent>' +
@@ -236,16 +240,39 @@ test('with no room beside the page the tab stays above the region', () => {
 });
 
 test('a press on Refresh beside the page refreshes the table and keeps the caret', () => {
-  const { caretIn, beside, paragraph } = mount(BEFORE + TOC + p('Old entry heading') + p('After'));
+  const { caretIn, beside, paragraph, surface } = mount(
+    BEFORE + TOC + h1('New entry heading') + p('After')
+  );
   caretIn('Old entry');
   const button = beside()!.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh')!;
   const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 });
   button.dispatchEvent(down);
   expect(down.defaultPrevented).toBe(true);
+  expect(paragraph('Old entry')).toBeUndefined();
+  // The caret stays in the new rows, so the tab and its button stay beside the page.
+  const head = surface.state().selection.head.paragraphId;
+  expect(paragraph('New entry heading')).not.toBe(head);
+  expect(paragraph('After')).not.toBe(head);
+  expect(button.isConnected).toBe(true);
   const mouse = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
   button.dispatchEvent(mouse);
   expect(mouse.defaultPrevented).toBe(true);
-  expect(paragraph('Old entry')).toBeUndefined();
+});
+
+test('a refresh that leaves the table empty removes the tab, and the press keeps the caret', () => {
+  const { caretIn, beside, container } = mount(BEFORE + TOC + p('After'));
+  caretIn('Old entry');
+  const button = beside()!.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh')!;
+  const layer = container.querySelector<HTMLElement>('.docx-toc-gutter-layer')!;
+  button.dispatchEvent(
+    new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 })
+  );
+  // An empty table takes no caret, so the caret goes beside it and the tab goes away. The
+  // mouse press that follows reaches the layer, the nearest part still in the document.
+  expect(beside()).toBeNull();
+  const mouse = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
+  layer.dispatchEvent(mouse);
+  expect(mouse.defaultPrevented).toBe(true);
 });
 
 /** The field with nothing between its separator and its end: a table with no entries yet. */
