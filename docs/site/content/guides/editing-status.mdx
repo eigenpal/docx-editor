@@ -4,7 +4,7 @@ description: 'Show why the DOCX editor refuses edits at the selection or refused
 category: 'Guides'
 ---
 
-Several states make the editor refuse edits, either everywhere or at the selection. In each state, the toolbar disables its editing controls. The editor reports the state in one place, so the reader learns why without hovering over a control.
+Use `snapshot().writeLock` to explain why editing controls are disabled. Listen for `refusal` to explain a specific action that failed.
 
 ## Read the state
 
@@ -61,9 +61,15 @@ With `chrome={false}`, compose `DocxEditor.WriteLockNotice` yourself. In Vue, us
 
 ## Toolbar status
 
-`DocxEditor.Toolbar` disables its editing controls while `writeLock` is set. So that a disabled bar always says why, the bar also shows a short status at its end, for example **Cursor in table of contents**. The full reason is the status tooltip, and assistive technology reads it. The status stays visible when the selection is out of view, for example when the reader scrolls away from a table of contents. To edit, the reader clicks outside the locked content.
+The toolbar shows a short status such as **Cursor in table of contents** when a write lock disables editing. The tooltip and accessible text give the full reason.
 
-The packaged `<DocxEditor>` shows the reason once. It hides the toolbar status while its notice shows, and shows the status when you set `writeLockNotice={false}`. In your own layout, a preset `DocxEditor.Toolbar` shows the status by default. Set `writeLockStatus={false}` (`:write-lock-status="false"` in Vue) when you render `DocxEditor.WriteLockNotice` or your own status instead. A toolbar with `preset={false}` shows only what you compose: place `DocxEditor.Toolbar.WriteLockStatus` in it (`DocxEditorToolbar.WriteLockStatus` in Vue). A placed part shows even when `writeLockStatus` is `false`.
+Choose one place to show the reason in your layout:
+
+| Layout | Configuration |
+| --- | --- |
+| Packaged editor | Keep the default notice. To show the toolbar status instead, set `writeLockNotice={false}`. |
+| Custom layout with a preset toolbar | Keep the default toolbar status. If you provide a separate notice, set `writeLockStatus={false}` on the toolbar (`:write-lock-status="false"` in Vue). |
+| Toolbar with `preset={false}` | Add `DocxEditor.Toolbar.WriteLockStatus` in React or `DocxEditorToolbar.WriteLockStatus` in Vue. This explicit placement takes precedence over `writeLockStatus`. |
 
 ## Refused actions
 

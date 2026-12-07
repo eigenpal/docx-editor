@@ -52,15 +52,26 @@ For slot identifiers, see [Chrome slot reference](/docs/2.x/guides/chrome-slots)
 When the selection is in a table, the default menu adds four submenus and **Delete table**:
 
 - **Select** (`SelectSubmenu`): `SelectCell`, `SelectColumn`, `SelectRow`, and `SelectTable`.
-- **Rows** (`RowsSubmenu`): `InsertRowAbove`, `InsertRowBelow`, `MoveRowUp`, `MoveRowDown`, and `DeleteTableRow`.
+- **Rows** (`RowsSubmenu`): `InsertRowAbove`, `InsertRowBelow`, `MoveRowUp`, `MoveRowDown`, `RepeatHeaderRow`, and `DeleteTableRow`.
 - **Columns** (`ColumnsSubmenu`): `InsertColumnLeft`, `InsertColumnRight`, `MoveColumnLeft`, `MoveColumnRight`, and `DeleteTableColumn`.
 - **Cells** (`CellsSubmenu`): `MergeCells`, `SplitCell`, and `CellVerticalAlignment`.
 
 The row, column, and table grips open their own menus with the same parts. See [Table menus](/docs/2.x/customization/table-menus).
 
-The submenus keep the menu short enough for a small window. A host child for a row inside a submenu, for example `<DocxEditor.ContextMenu.DeleteTableRow hidden />`, hides or replaces that row inside its submenu. When every row of a submenu is hidden, the submenu is hidden too.
+To hide a row in its submenu, add the named part with `hidden`, such as `<DocxEditor.ContextMenu.DeleteTableRow hidden />`. Hiding every row also hides the submenu.
 
-The rows of the **Select** submenu: `SelectCell`, `SelectColumn`, `SelectRow`, and `SelectTable`. Each one runs the `selectTableRegion` command with the region `cell`, `column`, `row`, or `table`, and leaves a cell selection. A row or column selection holds every row or grid column that the selection touches. To hide the whole submenu, add `<DocxEditor.ContextMenu.SelectSubmenu hidden />`. To place one of its rows elsewhere, render the named part, for example `<DocxEditor.ContextMenu.SelectRow />`.
+The **Select** parts run `selectTableRegion` with `cell`, `column`, `row`, or `table`. Row and column selections include every row or grid column the selection touches. Add `<DocxEditor.ContextMenu.SelectSubmenu hidden />` to hide the submenu, or compose individual parts elsewhere.
+
+### Copy, cut, and paste table selections
+
+Choose the selection before running a clipboard command. For example, run `editor.exec({ type: 'selectTableRegion', region: 'row' })` before cutting a row.
+
+| Selection | Clipboard behavior |
+| --- | --- |
+| Partial row | Copy preserves the selected cells as a table. Cut clears those cells and keeps the row. |
+| Whole rows | Cut removes the rows. Paste a table above the first selected row. A different table style splits the destination table. |
+| Caret in a cell | Whole rows copied in the editor go above the caret row. A table from another application goes inside the cell. |
+| Multiple cells | Paste plain text into every cell. Tabs separate columns, and line breaks separate rows. |
 
 ## Add an application action
 
@@ -151,31 +162,32 @@ When you right-click a `REF`, `NOTEREF`, or `PAGEREF` field, the context menu ad
 
 ## Restart or continue numbering from the context menu
 
-When you right-click a numbered list item, the context menu adds three rows. `ContextMenu.RestartNumbering` (slot `list.restartNumbering`) restarts the list at 1 from that item. `ContextMenu.ContinueNumbering` (slot `list.continueNumbering`) joins the item's list to the numbered list before it. `ContextMenu.SetNumberingValue` (slot `list.setNumberingValue`) opens the Set numbering value dialog. Away from a numbered list, the menu omits the three rows.
+The context menu shows these parts on numbered items. Viewing mode disables the commands.
 
-The rows run the `restartListNumbering` and `continueListNumbering` commands. Each row is disabled with the engine's reason when it cannot act:
+| Context menu part | Slot | Action |
+| --- | --- | --- |
+| `RestartNumbering` | `list.restartNumbering` | Restart at 1 from this item. |
+| `ContinueNumbering` | `list.continueNumbering` | Join the first item of this list and subsequent items to the preceding numbered list. |
+| `SetNumberingValue` | `list.setNumberingValue` | Open the numbering dialog for this item. |
 
-- Restart is disabled on the first item of a list that already starts at 1, and on a heading numbered through its style.
-- Continue is disabled on an item that is not the first of its list, and when no numbered list comes before it. A list of headings numbered through their style is not a list to continue, so continue skips it.
-- Set numbering value is disabled on a heading numbered through its style, and when a later item of the list is locked.
-- In a document open for viewing, the editor refuses both commands.
+Restart and set-value commands exclude headings numbered by their style. Continue skips heading lists when finding the previous list. A lock on a later item can prevent a numbering change.
 
 ### Set the number of an item
 
-The Set numbering value dialog sets the number of the item in one of two ways:
-
-- **Start new list** runs `restartListNumbering` with `startAt`. The item and the later items of its list count from the value.
-- **Continue from previous list** runs `continueListNumbering` with `startAt`. It is available on the first item of a list, when a numbered list comes before it. The items join that list, and the next number of that list is a plain continue. A higher value skips the numbers between, and a lower value is refused. When the earlier list counts past 9999, the field is read-only at that list's next number, and a hint says why. When the option is disabled, its reason shows while you point at the options or move the keyboard focus through them, and always on a touch screen. Screen readers read it with the option.
-
-The value is a whole number from 0 to 9999. The dialog opens on **Start new list** at the item's own number, and OK only closes the dialog while the draft keeps the item's own number: the opening draft, or that number typed again as a new list. Until you change the draft, it follows the item's number when another edit renumbers the item. A custom part reads this as `unchanged` from `useNumberingValueDialog`, and every `setValue` call ends the opening draft. The dialog previews the marker at the value, and each command is one undo step. When the caret leaves the item, the dialog closes. On a sub-level, a new list or an advanced continue changes the items up to the next higher item that restarts that level (`w:lvlRestart`). Later items stay in their list. To set a value without the dialog, run the command:
+Use `restartListNumbering` to start a separate list at the current item. Use `continueListNumbering` on the first item to join the preceding list. Omit `startAt` to take the next number, or supply a higher number to skip ahead.
 
 ```ts
-editor.exec({ type: 'continueListNumbering', startAt: 7 });
+const result = editor.exec({ type: 'continueListNumbering', startAt: 7 });
+if (!result.ok) console.warn(result.reason);
 ```
 
-`editor.query({ type: 'listNumberingValue' })` returns the number and format of the item at the caret, and the number that a continue gives it. In a header, footer, or note story, a list can count on from an earlier story. When the editor cannot tell the next number of the earlier list there, the dialog disables **Continue from previous list**, but the **Continue numbering** row still works. `numberingValuePreview` returns null when it cannot draw the marker. For example, the level draws no number, or a header list counts on from another story.
+Supply a whole number from 0 to 9999. If the preceding list already exceeds 9999, omit `startAt`. An out-of-range value or a value below the next number returns `invalidArgs`. Each change takes one undo step. At a nested level, the change stops before the next higher item that restarts that level.
 
-A value out of range or below the next number of the earlier list returns the code `invalidArgs` from `can` and `exec`. Other refusals return `unsupported`. The `reason` of a refusal, and the `refusal` and `continueRefusal` fields of the query, are sentences. Pass them to `localizeDisabledReason` from `@docx-editor.dev/i18n` to show them. To replace the dialog, pass `popups.numberingValue`. `DocxEditor.NumberingValueDialog` takes the controlled `open` and `onClose` props.
+To replace the dialog, set `popups.numberingValue`. `DocxEditor.NumberingValueDialog` accepts `open` and `onClose`. For a custom control:
+
+- Read the item number, format, and next continuation value with `editor.query({ type: 'listNumberingValue' })`. Localize `refusal` and `continueRefusal` with `localizeDisabledReason` from `@docx-editor.dev/i18n`.
+- Check `unchanged` from `useNumberingValueDialog` before applying a change. The initial value follows document edits until the user calls `setValue`. The dialog closes when the caret leaves the item.
+- Handle a `null` result from `numberingValuePreview`. A header, footer, or note can continue numbering from another story. When the next number is unknown, the editor still accepts a continuation without `startAt`.
 
 ## Configure file actions
 

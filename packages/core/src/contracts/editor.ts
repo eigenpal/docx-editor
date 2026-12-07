@@ -198,23 +198,12 @@ export interface DocumentHandle {
 }
 
 /**
- * What `createDocxEditor`/`load` accept as a document: raw DOCX bytes, an existing
- * in-memory `DocumentHandle` (shared/handed off), or `'blank'`. The engine is byte-native
- * (`PackageModel` is canonical); there is intentionally no structured-tree input,
- * which would be lossy against the canonical package.
+ * Pass DOCX bytes to `createDocxEditor` or `load`. A zero-byte buffer opens a blank document.
+ * The type includes `DocumentHandle`, but loading a handle fails with `open.unsupported-source`.
  *
- * `'blank'` is the standard blank template, the same bytes `blankDocumentBytes()` returns from
- * `@docx-editor.dev/core/editor`. OMITTING the document is not a way to ask for an empty
- * one: with no document there is no editing surface, so every command refuses with "no
- * document is loaded" behind a loading screen waiting for bytes that are not coming.
- *
- * Zero bytes, such as an empty file, open as a blank document too.
- *
- * The two spellings serve different gestures. `'blank'` is a CONSTANT, so an adapter that
- * remounts on document identity holds one document — right for MOUNTING.
- * `blankDocumentBytes()` allocates, so it starts a fresh document every call — right for
- * File › New. Call the function into `load()` or host state, never inline in a prop,
- * where a new array per render rebuilds the editor per render.
+ * Use `'blank'` to mount an empty document. Omit the source while you wait for bytes.
+ * To start another blank document, call `load(blankDocumentBytes())` from your New action.
+ * Keep the document prop stable across renders.
  */
 export type DocumentSource = ArrayBuffer | Uint8Array | DocumentHandle | 'blank';
 
@@ -275,7 +264,7 @@ export interface Editor
     EditorReviewHits,
     EditorSelectionReads {
   /**
-   * Load a new document (DOCX bytes, `'blank'`, or a handle), replacing the current one.
+   * Replace the current document with DOCX bytes or `'blank'`.
    *
    * A large document mounts behind one painted frame, so a loading screen keyed on
    * `snapshot().isOpening` can show instead of a frozen page; a small one mounts before

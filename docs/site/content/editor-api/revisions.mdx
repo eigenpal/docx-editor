@@ -536,6 +536,7 @@ How changes group into decisions:
 | Content control, hyperlink, simple field, or `w:dir` edges | Split a change. Unchanged field characters also split it. |
 | Final paragraph mark of a block control | Separate, unless the control ends a cell. |
 | Tracked row inside a row-level content control | One revision. |
+| Tracked table row move | Two revisions, `MovedFrom` and `MovedTo`. Accept or reject either one to decide the entire move. |
 | Equation | Its tracked content can join the surrounding text change. A deleted paragraph that holds an equation is one decision. |
 
 Identity and collaboration limits:

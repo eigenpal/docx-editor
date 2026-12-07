@@ -87,7 +87,7 @@ packagedFonts({ loading: 'eager' });
 
 A font that you pick in the toolbar keeps the text in its previous font until the selected font loads.
 
-A large document (over about 512 KB of uncompressed content) resolves its fonts before its first layout, so it loads every face of its families and lays out once.
+When opening a large document, the editor requests fonts for the first pages before drawing them. It requests additional families as it lays out later pages. Your resolver can receive several requests during one open.
 
 Pass `defaultFonts` to avoid a second layout for the five default families. `useDocxSource` then waits for fonts before it returns the document.
 
@@ -100,20 +100,15 @@ const options = { fonts: defaultFonts };
 
 ## Read installed font files
 
-In `'read'` mode, the editor uses the [Local Font Access API](https://developer.mozilla.org/docs/Web/API/Window/queryLocalFonts) to read the files of the installed fonts that the document uses. It reads only while the permission state is `granted`, and it needs no click when the permission is already granted. Without the permission, installed fonts work as in `'detect'` mode.
+Set `localFonts: 'read'` to use installed font files when your origin already has permission. The editor uses the [Local Font Access API](https://developer.mozilla.org/docs/Web/API/Window/queryLocalFonts). Without permission, it uses the same browser measurement as `'detect'`. Supply font files when you need consistent line breaks across computers.
 
-The editor never asks for the permission, and it shows no button or prompt for installed fonts. Do not add a prompt only for installed fonts: without the permission, the browser measures them, as in `'detect'` mode. For the same line breaks on every computer, supply font sources. The permission can come from these sources, with no prompt from the editor:
+The editor never requests permission. It can use permission from a previous visit or from browser policy. If permission changes while the editor is open, it starts reading files or discards the files it read.
 
-- A grant that your origin already holds, for example from an earlier visit.
-- A browser policy that an administrator manages.
-
-When a grant arrives while the editor is open, the editor starts the read. When the permission is revoked, the editor forgets the faces that it read.
-
-To read the state without a prompt, call `localFontAccess()` on the editor instance. The state belongs to the window that the editor is attached to. You can call `localFontAccess()` before the editor attaches: it waits for the first attach. It resolves to one of these values:
+Call `await editor.localFontAccess()` to check the permission in the editor's window. Before attachment, the call waits up to five seconds for a window.
 
 | Value | Meaning |
 | --- | --- |
-| `'granted'` | The editor reads installed font files. |
+| `'granted'` | The origin has permission to read installed font files. |
 | `'prompt'` | The reader has not decided. Installed fonts render, measured by the browser. |
 | `'denied'` | The reader refused. Installed fonts render, measured by the browser. |
 | `'unsupported'` | The browser has no Local Font Access API, or the editor did not attach to an element within 5 seconds of the `localFontAccess()` call. |

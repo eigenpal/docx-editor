@@ -97,9 +97,7 @@ import {
 export interface DocxEditorRootProps {
   /** Customize automatically mounted popups. Set an entry to false for manual ownership. */
   popups?: DocxEditorPopups;
-  /** A document to load: DOCX bytes, `'blank'` for an empty one, or an existing handle.
-   * Identity change remounts; `'blank'` is a constant, so holding it across renders does
-   * not. Omitting this mounts NO document, which is not the same as an empty one. */
+  /** Pass DOCX bytes or `'blank'`. Omit this prop while waiting for bytes. */
   document?: DocumentSource;
   /**
    * Font bytes for layout-accurate (HarfBuzz-shaped) wrap and pagination. Omitted, layout

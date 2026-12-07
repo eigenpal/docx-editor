@@ -32,7 +32,7 @@ Render a fixed-command slot that has no named part with the generic toolbar butt
 | Column | Meaning |
 | --- | --- |
 | **Packaged surface** | Where the standard editor places the control. **Explicit composition** means you add the named part yourself. |
-| **Toolbar part** | The shared suffix. `Bold` means `DocxEditor.Toolbar.Bold` in React and `DocxEditorToolbar.Bold` in Vue. An em dash means no named part. |
+| **Toolbar part** | The shared suffix. `Bold` means `DocxEditor.Toolbar.Bold` in React and `DocxEditorToolbar.Bold` in Vue. |
 
 For `Action`, `Group`, `Slot`, and `Separator`, see [Customize the toolbar](/docs/2.x/guides/toolbar). `WriteLockStatus` binds no slot. It shows why the toolbar is disabled. See [Editing status](/docs/2.x/guides/editing-status#toolbar-status).
 
@@ -86,9 +86,9 @@ The direction slots set the base direction of each selected paragraph and show a
 | `list.outdent` | Default toolbar | `Outdent` | Decrease list indent |
 | `list.indent` | Default toolbar | `Indent` | Increase list indent |
 | `list.lineSpacing` | Default toolbar | `LineSpacing` | Set line spacing |
-| `format.painter` | Default toolbar | — | Copy and apply formatting |
+| `format.painter` | Default toolbar | None | Copy and apply formatting |
 | `format.clear` | Default toolbar | `ClearFormatting` | Clear direct formatting |
-| `paragraph.dialog` | Format menu | — | Open paragraph settings |
+| `paragraph.dialog` | Format menu, context menu | None | Open paragraph settings |
 
 ### Review and content controls
 
@@ -100,19 +100,19 @@ Comments and reviewer filtering require the Pro review module. Content-control s
 | --- | --- | --- | --- |
 | `review.comments` | Default toolbar | `Comments` | Show or hide the comments and changes pane |
 | `review.addComment` | Context menu | `AddComment` | Start a comment draft on the selection in the review rail |
-| `review.paragraphMarks` | Review menu | — | Show paragraph-break marks |
-| `review.bookmarks` | Review menu | — | Show bracket marks at bookmarks |
-| `review.protectDocument` | Review menu | — | Toggle document protection |
-| `review.compareDocuments` | Review menu | — | Open Compare documents |
-| `review.simpleMarkup` | Review menu | — | Show the proposed result with change bars |
-| `review.allMarkup` | Review menu | — | Show all revision markup |
-| `review.noMarkup` | Review menu | — | Show the proposed result |
-| `review.revisionMarkup` | Review menu | — | Open Track changes options |
-| `review.original` | Review menu | — | Show the original document |
-| `review.previousChange` | Review menu | — | Go to the previous change |
-| `review.nextChange` | Review menu | — | Go to the next change |
-| `review.acceptAllChanges` | Review menu | — | Accept all document changes |
-| `review.rejectAllChanges` | Review menu | — | Reject all document changes |
+| `review.paragraphMarks` | Review menu | None | Show paragraph breaks and paragraph pagination settings |
+| `review.bookmarks` | Review menu | None | Show bracket marks at bookmarks |
+| `review.protectDocument` | Review menu | None | Toggle document protection |
+| `review.compareDocuments` | Review menu | None | Open Compare documents |
+| `review.simpleMarkup` | Review menu | None | Show the proposed result with change bars |
+| `review.allMarkup` | Review menu | None | Show all revision markup |
+| `review.noMarkup` | Review menu | None | Show the proposed result |
+| `review.revisionMarkup` | Review menu | None | Open Track changes options |
+| `review.original` | Review menu | None | Show the original document |
+| `review.previousChange` | Review menu | None | Go to the previous change |
+| `review.nextChange` | Review menu | None | Go to the next change |
+| `review.acceptAllChanges` | Review menu | None | Accept all document changes |
+| `review.rejectAllChanges` | Review menu | None | Reject all document changes |
 | `review.authors` | Review menu | `Reviewers` | Filter markup by reviewer |
 | `review.editingMode` | Default toolbar | `EditingMode` | Select editing or review mode |
 | `contentControl.showAll` | Explicit composition | `ContentControlShowAll` | Show content-control boundaries |
@@ -124,19 +124,7 @@ Comments and reviewer filtering require the Pro review module. Content-control s
 
 The toolbar shows image controls when you select an image. It shows table border, fill, merge, and split controls when you place the caret or a cell selection in a table. The Insert menu also provides image and table insertion.
 
-The move slots dispatch `moveRow` and `moveColumn`. A move keeps vertically merged rows and spanning cells whole, and you undo it in one step. Rows that share a vertically merged cell move only together: select all of them, or the move is refused with a reason. Alt+Shift+Up and Alt+Shift+Down move the caret row. On macOS, use Control+Shift+Up and Control+Shift+Down, because Option+Shift+Up and Option+Shift+Down extend the selection. When you point at a row, a small horizontal pill appears outside the table's left edge, or outside the right edge of a right-to-left table. It holds a grip and an insert button that adds a row below. When you point at a column, a pill appears above that column's top border with a grip and an insert button that adds a column to the right. The pills have no one-press delete. Drag a grip to move its row or column. Press a grip without dragging, or press Enter or Space while it has focus, to select the row or column and open its menu. The menu inserts, moves, selects, or deletes the row or column. A column grip also opens its menu with Down. With a row grip focused, Up and Down move the row. With a column grip focused, Left and Right move the column. A column moves with the columns that a spanning cell joins to it, and in suggesting mode a column move is refused with a reason. The column pill sits above the table's top border, so it leaves the cell text clear. At the top of a page with a narrow margin, it moves down onto the first row and lets you click the text under it. With the whole table selected, the same keys move the table up or down past one paragraph or table. The table grip sits outside the table's top-right corner. Press it to select the table and open the table menu, or drag it to move the table. With the table grip focused, Up and Down move the table too. To change these menus, see [Table menus](/docs/2.x/customization/table-menus). The table enters a block-level content control and stops between its paragraphs, and it leaves the control at its edge. A locked control stops the table, and the editor says why. In suggesting mode, a row move is proposed as a tracked move: the rows show as moved where they arrive and as moved away where they were. The review lists the move as two changes, and accepting or rejecting either one decides the whole move. Moving the arrived rows again moves the proposal.
-
-Other tracked changes in the moved rows follow these rules:
-
-- Another author's pending insertions, including an inserted row, stay pending where the rows were. Rejecting the move accepts them. Rejecting another author's inserted row removes the rows that were left behind, and the arrived rows become your insertion.
-- Pending formatting changes stay pending in both places.
-- A tracked deletion is dropped, and its text moves as ordinary text.
-- When the rows hold your own pending insertion, the move is proposed as inserted rows where they arrive and deleted rows where they were.
-- Block content controls move with their rows. When a control locks its content, the arrived rows are not marked and the rows left behind are proposed for deletion. The review lists three changes, and accepting or rejecting any one decides the whole move. A control locked against deletion, with or without its content locked, keeps the move pending, because neither decision can remove a copy of it.
-
-A column move is refused, and so is a row move when the rows hold nested tables, inline content controls, a pending row deletion, paragraph formatting changes, or content such as bookmarks, comments, fields, or pictures.
-
-At the first or last row, a move takes the rows out of the table. They pass the next paragraph or content control and form a new table with the same table properties and grid. When a table with the same number of grid columns is on the other side, the rows join that table. Rows that pass the last paragraph of the document, a header, a footer, or a cell get an empty paragraph after them, because a table cannot end that content. The move is refused when nothing is above or below the table to pass.
+Use `moveRow` and `moveColumn` for custom table controls. Read the command's disabled reason before offering a move. For keyboard shortcuts, merged cells, and tracked moves, see [Move rows, columns, and tables](/docs/2.x/customization/table-menus#move-rows-columns-and-tables).
 
 | Slot | Packaged surface | Toolbar part | Purpose |
 | --- | --- | --- | --- |
@@ -144,8 +132,8 @@ At the first or last row, a move takes the rows out of the table. They pass the 
 | `image.properties` | Image context | `ImageProperties` | Open image properties |
 | `image.wrap` | Image context | `ImageWrap` | Choose text wrapping |
 | `image.altText` | Image context | `ImageAltText` | Edit alternative text |
-| `image.editChart` | Chart context | — | Open the Chart pane for the selected chart |
-| `image.formatShape` | Shape context | — | Open the Format shape pane for the selected shape |
+| `image.editChart` | Chart context | None | Open the Chart pane for the selected chart |
+| `image.formatShape` | Shape context | None | Open the Format shape pane for the selected shape |
 | `table.insert` | Insert menu | `TableInsert` | Insert a table of the size picked in a 6×6 grid |
 | `table.borderTarget` | Table context | `TableBorderTarget` | Choose which borders to affect |
 | `table.borderColor` | Table context | `TableBorderColor` | Choose and apply border color |
@@ -154,11 +142,11 @@ At the first or last row, a move takes the rows out of the table. They pass the 
 | `table.cellFill` | Table context | `TableCellFill` | Choose and apply cell fill |
 | `table.mergeCells` | Table context, context menu | `TableMergeCells` | Merge the selected cells into one |
 | `table.splitCell` | Table context, context menu | `TableSplitCell` | Open the Split cells dialog |
-| `table.moveRowUp` | Context menu | — | Move the selected rows up past the row or merged rows above, or out of the table at its first row |
-| `table.moveRowDown` | Context menu | — | Move the selected rows down past the row or merged rows below, or out of the table at its last row |
-| `table.headerRow` | Context menu | — | Repeat the selected rows as header rows on each page, or stop repeating them. The rows must start at the first row or directly after the header rows. Unavailable in suggesting mode |
-| `table.moveColumnLeft` | Context menu | — | Move the selected columns one step left |
-| `table.moveColumnRight` | Context menu | — | Move the selected columns one step right |
+| `table.moveRowUp` | Context menu | None | Move the selected rows up past the row or merged rows above, or out of the table at its first row |
+| `table.moveRowDown` | Context menu | None | Move the selected rows down past the row or merged rows below, or out of the table at its last row |
+| `table.headerRow` | Context menu | None | Repeat the selected rows as header rows on each page, or stop repeating them. The rows must start at the first row or directly after the header rows. Unavailable in suggesting mode |
+| `table.moveColumnLeft` | Context menu | None | Move the selected columns one step left |
+| `table.moveColumnRight` | Context menu | None | Move the selected columns one step right |
 
 ### Shapes and charts
 
@@ -188,31 +176,31 @@ The packaged menus provide file, break, note, and table-of-contents slots. Heade
 
 | Slot | Packaged surface | Toolbar part | Purpose |
 | --- | --- | --- | --- |
-| `file.open` | File menu | — | Load a document |
+| `file.open` | File menu | None | Load a document |
 | `file.save` | File menu | `Save` | Save a document |
-| `file.exportMarkdown` | File > Export | — | Download continuous Markdown through `menu.exporters.markdown` |
-| `file.exportPdf` | File > Export | — | Download PDF through `menu.exporters.pdf` |
-| `file.print` | File menu | — | Print a PDF from `menu.exporters.pdf` |
-| `file.pageSetup` | File menu | — | Open page setup |
-| `insert.textBox` | Insert menu | — | Insert an editable text box anchored to a body paragraph |
+| `file.exportMarkdown` | File > Export | None | Download continuous Markdown through `menu.exporters.markdown` |
+| `file.exportPdf` | File > Export | None | Download PDF through `menu.exporters.pdf` |
+| `file.print` | File menu | None | Print a PDF from `menu.exporters.pdf` |
+| `file.pageSetup` | File menu | None | Open page setup |
+| `insert.textBox` | Insert menu | None | Insert an editable text box anchored to a body paragraph |
 | `insert.chart` | Insert menu | `ChartInsert` | Insert a chart of the picked type |
-| `insert.footnote` | Insert menu | — | Insert a footnote |
-| `insert.endnote` | Insert menu | — | Insert an endnote |
-| `insert.pageNumber` | Header/footer options | — | Insert the current page number |
-| `insert.totalPages` | Header/footer options | — | Insert the document page count |
-| `insert.sectionPages` | Header/footer options | — | Insert the current section page count |
-| `insert.pageXofY` | Header/footer options | — | Insert a Page X of Y field pair |
-| `insert.pageBreak` | Insert menu | — | Insert a page break |
-| `insert.sectionBreakNextPage` | Insert menu | — | Start a section on the next page |
-| `insert.sectionBreakContinuous` | Insert menu | — | Start a section on the current page |
-| `insert.toc` | Insert menu | — | Insert a table of contents. Disabled while the body has one built from headings or entry fields |
-| `insert.refreshToc` | Insert menu | — | Refresh the table of contents at the selection, or the only one |
-| `insert.bookmark` | Insert menu | — | Open the Bookmark dialog |
-| `insert.goToBookmark` | Insert menu | — | Open the Bookmarks tab of the navigation pane |
-| `insert.header` | Insert menu | — | Open the header of the section for editing |
-| `insert.footer` | Insert menu | — | Open the footer of the section for editing |
-| `insert.pageNumbers` | Insert menu | — | Open the Page numbers dialog |
-| `insert.watermark` | Insert menu | — | Open the Watermark dialog |
+| `insert.footnote` | Insert menu | None | Insert a footnote |
+| `insert.endnote` | Insert menu | None | Insert an endnote |
+| `insert.pageNumber` | Header/footer options | None | Insert the current page number |
+| `insert.totalPages` | Header/footer options | None | Insert the document page count |
+| `insert.sectionPages` | Header/footer options | None | Insert the current section page count |
+| `insert.pageXofY` | Header/footer options | None | Insert a Page X of Y field pair |
+| `insert.pageBreak` | Insert menu | None | Insert a page break |
+| `insert.sectionBreakNextPage` | Insert menu | None | Start a section on the next page |
+| `insert.sectionBreakContinuous` | Insert menu | None | Start a section on the current page |
+| `insert.toc` | Insert menu | None | Insert a table of contents. Disabled while the body has one built from headings or entry fields |
+| `insert.refreshToc` | Insert menu | None | Refresh the table of contents at the selection, or the only one |
+| `insert.bookmark` | Insert menu | None | Open the Bookmark dialog |
+| `insert.goToBookmark` | Insert menu | None | Open the Bookmarks tab of the navigation pane |
+| `insert.header` | Insert menu | None | Open the header of the section for editing |
+| `insert.footer` | Insert menu | None | Open the footer of the section for editing |
+| `insert.pageNumbers` | Insert menu | None | Open the Page numbers dialog |
+| `insert.watermark` | Insert menu | None | Open the Watermark dialog |
 
 ## Check command requirements
 
