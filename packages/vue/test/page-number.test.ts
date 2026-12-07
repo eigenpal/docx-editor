@@ -46,9 +46,9 @@ async function mount(inside: boolean) {
 }
 
 describe('DocxEditorPageNumber first read', () => {
-  test('reads the first page in a task of its own, and not after an unmount', async () => {
-    // `getCurrentPage` finishes a pending layout pass, so the watcher that mounts the chip
-    // must not call it: on a long document that pass would run inside the mount task.
+  test('mounts without a layout read, and shows the snapshot page until a scroll', async () => {
+    // `getCurrentPage` finishes a pending layout pass, so mounting the chip must not call it:
+    // on a long document that pass would run inside the mount task.
     const calls: number[] = [];
     const countReads = (instance: Editor) => {
       const read = instance.getCurrentPage.bind(instance);
@@ -74,18 +74,12 @@ describe('DocxEditorPageNumber first read', () => {
     await nextTick();
     await nextTick();
     expect(mounted.container.querySelector('[role="status"]')?.textContent).toBe('1 of 3');
-    expect(calls).toHaveLength(0);
     await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toHaveLength(0);
+    mounted.container
+      .querySelector('[data-testid="docx-editor-scroll"]')!
+      .dispatchEvent(new Event('scroll'));
     expect(calls.length).toBeGreaterThan(0);
-
-    calls.length = 0;
-    const second = mountCounting();
-    await nextTick();
-    await nextTick();
-    second.app.unmount();
-    second.container.remove();
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(calls).toHaveLength(0);
   });
 });
 

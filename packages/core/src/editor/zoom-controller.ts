@@ -223,7 +223,10 @@ export function createZoomController(host: ZoomControllerHost): ZoomController {
       if (fittedPageWidthPx === null || !isFitMode(host.mode())) return;
       const published = host.pageWidthPx(false);
       if (published === null || published === fittedPageWidthPx) return;
-      // Out of the publish that called: a rescale repaints every page.
+      // Asked once per width: a box that cannot be measured yet must not schedule a frame on
+      // every later publish. The refit runs in a frame when the host has one, out of the
+      // publish that called, because a rescale repaints every page.
+      fittedPageWidthPx = published;
       schedule();
     },
 

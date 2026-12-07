@@ -81,12 +81,12 @@ export const DocxEditorPageNumber = defineComponent({
         visible.value = false;
         if (!editor || !vp || pageTotal <= 1) return;
         const win = hostWindowOf(vp);
-        // `getCurrentPage` finishes a pending layout pass. A new page count often arrives while
-        // a pass is pending, for example when a collaboration room installs its document, so
-        // the first read waits for a task of its own instead of running the pass inside this one.
-        const firstRead = win.setTimeout(() => {
-          current.value = editor.getCurrentPage('viewport');
-        }, 0);
+        // The chip stays hidden until a scroll, which reads the viewport page. Until then the
+        // label shows the snapshot's page, a published read. `getCurrentPage` would finish a
+        // pending layout pass here: a new page total often arrives while one is pending, for
+        // example when a collaboration room installs its document, and the pass would then
+        // run in this task.
+        current.value = editor.snapshot().page.current;
         let hideTimer: number | null = null;
         const onScroll = () => {
           current.value = editor.getCurrentPage('viewport');
@@ -99,7 +99,6 @@ export const DocxEditorPageNumber = defineComponent({
         vp.addEventListener('scroll', onScroll, { passive: true });
         onCleanup(() => {
           vp.removeEventListener('scroll', onScroll);
-          win.clearTimeout(firstRead);
           if (hideTimer) win.clearTimeout(hideTimer);
         });
       },

@@ -66,10 +66,11 @@ export function DocxEditorPageNumber({ className, style }: DocxEditorPageNumberP
     if (!editor || !viewport || total <= 1) return undefined;
     // The viewport's own window: a hidden opener throttles its timers.
     const win = hostWindowOf(viewport);
-    // `getCurrentPage` finishes a pending layout pass. A new page count often arrives while a
-    // pass is pending, for example when a collaboration room installs its document, so the
-    // first read waits for a task of its own instead of running the pass inside this one.
-    const firstRead = win.setTimeout(() => setCurrent(editor.getCurrentPage('viewport')), 0);
+    // The chip stays hidden until a scroll, which reads the viewport page. Until then the label
+    // shows the snapshot's page, a published read. `getCurrentPage` would finish a pending
+    // layout pass here: a new page total often arrives while one is pending, for example when
+    // a collaboration room installs its document, and the pass would then run in this task.
+    setCurrent(editor.snapshot().page.current);
     let hideTimer: number | null = null;
     const onScroll = () => {
       setCurrent(editor.getCurrentPage('viewport'));
@@ -80,7 +81,6 @@ export function DocxEditorPageNumber({ className, style }: DocxEditorPageNumberP
     viewport.addEventListener('scroll', onScroll, { passive: true });
     return () => {
       viewport.removeEventListener('scroll', onScroll);
-      win.clearTimeout(firstRead);
       if (hideTimer !== null) win.clearTimeout(hideTimer);
     };
   }, [editor, total, viewport]);

@@ -116,9 +116,9 @@ describe('DocxEditor.PageNumber', () => {
     expect(view.queryByRole('status')).toBeNull();
   });
 
-  test('reads the first page in a task of its own, and not after an unmount', async () => {
-    // `getCurrentPage` finishes a pending layout pass, so the render that mounts the chip
-    // must not call it: on a long document that pass would run inside the mount task.
+  test('mounts without a layout read, and shows the snapshot page until a scroll', async () => {
+    // `getCurrentPage` finishes a pending layout pass, so mounting the chip must not call it:
+    // on a long document that pass would run inside the mount task. A scroll still reads it.
     const calls: number[] = [];
     const countReads = (instance: Editor) => {
       const read = instance.getCurrentPage.bind(instance);
@@ -137,14 +137,10 @@ describe('DocxEditor.PageNumber', () => {
     );
     const view = render(tree);
     expect(view.getByRole('status').textContent).toBe('1 of 3');
-    expect(calls).toHaveLength(0);
-    await waitFor(() => expect(calls.length).toBeGreaterThan(0));
-
-    calls.length = 0;
-    const second = render(tree);
-    second.unmount();
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(calls).toHaveLength(0);
+    act(() => view.getByTestId('docx-editor-scroll').dispatchEvent(new Event('scroll')));
+    expect(calls.length).toBeGreaterThan(0);
   });
 
   test('reports the viewport page while scrolling, then fades after 600ms idle', async () => {
