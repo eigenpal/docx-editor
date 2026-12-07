@@ -2981,7 +2981,8 @@ export function mountPaginatedSurface(
     container.style.height = `${materializedExtent.height * scale}px`;
     const { width, height } = materializedExtent;
     sizeOverlaySheets(sheets, `${width * scale}px`, `${height * scale}px`);
-    readingAnchor.restore(currentLayout, scale); // a peer's change keeps the reader's line
+    // A peer's change keeps the reader's line, and it does not scroll to this reader's caret.
+    const peerChangeOnly = readingAnchor.restore(currentLayout, scale);
     tableInteraction.update();
     // Sizing included: the style writes above invalidate layout, and the selection sync
     // right after is what forces the browser to resolve it. Splitting the timer here would
@@ -2997,7 +2998,12 @@ export function mountPaginatedSurface(
     // re-resolves its target here rather than trusting what existed at mount.
     viewportBinding?.watchScrollerSize();
     selectionSync.mirrorToDom();
-    followCaretIntoView(caretFollowPending);
+    // After a peer's change the caret page is recorded, but the view does not move: layout moved
+    // the caret, not the reader. Only this reader's own edits and caret moves bring it into view.
+    followCaretIntoView(
+      caretFollowPending,
+      !caretFollowPending && peerChangeOnly ? 'none' : 'caret'
+    );
     // SPENT either way. Kept alive through a suppressed pass it would only wait for the next
     // repaint — the reader's own wheel scroll — and yank the view to a caret they had just
     // scrolled away from, and nothing on the press path consumes it in between.
