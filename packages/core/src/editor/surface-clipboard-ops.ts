@@ -221,7 +221,10 @@ export interface SurfaceClipboardOps {
    * Every clipboard flavour for the current selection — see clipboard-copy-payload.ts. With
    * `deferHtml`, a large selection answers its HTML later (`CopyFlavours.pendingHtml`).
    */
-  copyFlavoursNow(deferHtml?: () => Promise<void>): CopyFlavours;
+  copyFlavoursNow(
+    deferHtml?: () => Promise<void>,
+    options?: { readonly requireFullFragment?: boolean }
+  ): CopyFlavours;
   /** The paste router entry — fidelity order with continuous degrade to plain. */
   pasteRichNow(text: string, html: string | null): boolean;
   /** Arm Cmd+Shift+V: the next paste inside the deadline routes plain. */
@@ -426,7 +429,10 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   }
 
   /** Every clipboard flavour for the current selection — see clipboard-copy-payload.ts. */
-  function copyFlavoursNow(deferHtml?: () => Promise<void>): CopyFlavours {
+  function copyFlavoursNow(
+    deferHtml?: () => Promise<void>,
+    options?: { readonly requireFullFragment?: boolean }
+  ): CopyFlavours {
     // Copy and cut hold the whole prompt the selection holds part of.
     const grown = deps.selectionOverPrompts();
     if (grown) deps.setSelection(grown);
@@ -538,6 +544,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       coverage,
       pkg: session.currentPackage(),
       ...(deferHtml ? { deferHtml } : {}),
+      ...(options?.requireFullFragment ? { requireFullFragment: true } : {}),
     });
   }
 

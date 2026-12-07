@@ -220,6 +220,14 @@ const range = useEditorState((s) => s.selectionRange);
 
 With the core package, read `snapshot.selectionRange` in a `selectionChange` handler.
 
+## Move or copy selected text with the pointer
+
+Press on selected text in the main document text, and drag it to the new position. The drop caret shows where the text goes. Over locked content or outside the main document text, the pointer shows a not-allowed cursor and a message instead. Hold the pointer near the viewport edge to scroll while you drag. Release the pointer to move the text. To copy the text, hold Option on macOS, or Alt or Ctrl on other platforms, when you release the pointer. Press Escape to cancel the drag.
+
+A click inside the selection without a drag places the caret. A drop inside the selection changes nothing. Each move is one undo step. In suggesting mode, a move adds a tracked deletion at the source and a tracked insertion at the drop position.
+
+Moved text keeps its character and paragraph formatting. When the selection covers whole paragraphs, the paragraphs move with their paragraph marks. A table that the selection covers completely moves with the paragraphs.
+
 ## Search and replace text
 
 `findMatches()` returns matches without moving the selection. `selectMatch()` selects one and returns an `ExecResult`.
@@ -561,6 +569,11 @@ The shortcuts work only while focus is in the same editor: its pages, pane, or c
 - Highlights are not saved or shared, and they do not change selection or undo history. Give each one a text label.
 - A text highlight moves with its text when you edit earlier text. An edit inside a highlighted range hides it; undo shows it again. Loading, refreshing, or recovering the document removes all highlights.
 - Function sources recompute after edits (150 milliseconds idle, one second maximum) and loads. Fixed arrays return after refresh or recovery, not after an ordinary load.
+- Text drags work in the main document text, including tables. In headers, footers, notes, and text boxes, a press inside a selection starts a new selection, as before.
+- A press must land on the selected text, away from its edges. A press on a picture inside the selection moves only the picture.
+- A drag that ends in protected text, a locked content control, or a table of contents changes nothing, and the editor shows the reason. A selection too large to copy whole also refuses; cut and paste it instead.
+- A cell rectangle and a touch press do not start a text drag.
+- You cannot drag text from the editor to another application. Text that you drop from another application keeps its HTML formatting, as a paste does.
 - The entries of a table of contents are read-only. A click, a right-click, the arrow keys, and Shift selection move through them as through other text. Ctrl+click, or Cmd+click on macOS, goes to the heading of an entry. A refresh from the context menu or the label tab of the table leaves the caret in its first entry. Commands that would write into them are unavailable: `can()` and `exec()` return `invalidArgs` with the reason.
 
 ## See also
