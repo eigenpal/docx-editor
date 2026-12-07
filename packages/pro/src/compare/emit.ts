@@ -88,6 +88,11 @@ export class CompareState {
   carriedReferences = '';
   /** How many containers are open: a story's own container is the first. */
   containerDepth = 0;
+  /**
+   * Comment references that left a removed or added table at the end of a story, with no
+   * paragraph after the table that both an accept and a reject keep.
+   */
+  unplacedReferences = 0;
 }
 
 /** Placeholder for the id of a note added from the revised document. */

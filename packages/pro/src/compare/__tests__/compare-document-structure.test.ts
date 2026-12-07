@@ -252,6 +252,21 @@ test('an unpaired earlier section whose header changes only its image is refused
   expect(result).toMatchObject({ code: 'unsupportedContent', reason: 'headerFooter' });
 });
 
+test('an unpaired earlier section whose header binds a prefix to another namespace is refused', () => {
+  // The same markup is other content when its prefix names another namespace.
+  const bound = (uri: string): Part => ({
+    ...headerXml(''),
+    xml: `<w:hdr xmlns:w="${W}" xmlns:foo="${uri}"><w:p foo:x="1"><w:r><w:t>Title</w:t></w:r></w:p></w:hdr>`,
+  });
+  const result = compareDocuments(
+    unpairedSections(bound('urn:example:a')),
+    threeSections(bound('urn:example:b')),
+    { authorName: 'Test', date: DATE }
+  );
+  if (result.ok) throw new Error('The compare must refuse.');
+  expect(result).toMatchObject({ code: 'unsupportedContent', reason: 'headerFooter' });
+});
+
 // Equal headers that the two documents write differently: each pair must compare as equal.
 const W14 = 'http://schemas.microsoft.com/office/word/2010/wordml';
 const sameHeader = (base: Part, revised: Part, baseExtra = {}, revisedExtra = {}) => {

@@ -338,3 +338,147 @@ test('a bookmark that a removed row holds whole goes with the row', () => {
   expect(markerIds(views[1]!, 'bookmarkStart')).toEqual([]);
   expect(markerIds(views[2]!, 'bookmarkStart')).toEqual(['5']);
 });
+
+// A comment reference (`w:commentReference`, ECMA-376 Part 1 17.13.4.5) that leaves a removed
+// or added row or table goes after its range end (`w:commentRangeEnd`, 17.13.4.3).
+const commentStart = (id: number) => `<w:commentRangeStart w:id="${id}"/>`;
+const remark = (id: number) => ({ id, author: 'Reviewer', text: 'A remark.' });
+const rows = (...items: string[]) => `<w:tbl>${grid}${items.join('')}</w:tbl>`;
+const para = (text: string, before = '') => `<w:p>${before}<w:r><w:t>${text}</w:t></w:r></w:p>`;
+
+/** Each comment range keeps its end and reference, and each reference follows its end. */
+function expectAnchored(views: readonly string[], id: string) {
+  expectPairedViews(views, { comment: id });
+  for (const xml of views) {
+    const end = xml.search(new RegExp(`<w:commentRangeEnd\\b[^>]*\\bw:id="${id}"`));
+    const reference = xml.search(new RegExp(`<w:commentReference\\b[^>]*\\bw:id="${id}"`));
+    expect(reference).toBeGreaterThan(end);
+  }
+}
+
+test('a reference that leaves a removed row goes to the next kept row, after its range end', () => {
+  const views = decidedViews(
+    {
+      body:
+        para('Pre', commentStart(3)) +
+        rows(tableRow('A'), rowEndingComment('Gone', 3), tableRow('C')) +
+        p('After'),
+      comments: [remark(3)],
+    },
+    { body: `${p('Pre')}${rows(tableRow('A'), tableRow('C'))}${p('After')}` }
+  );
+  expectAnchored(views, '3');
+  expect(covers(views[1]!, 'comment', '3', 'A')).toBe(true);
+  expect(covers(views[1]!, 'comment', '3', 'C')).toBe(false);
+  expect(covers(views[2]!, 'comment', '3', 'Gone')).toBe(true);
+  expect(covers(views[2]!, 'comment', '3', 'C')).toBe(false);
+});
+
+test('a reference that leaves a row the revised document adds goes after its range end', () => {
+  const views = decidedViews(
+    { body: `${p('Pre')}${rows(tableRow('A'), tableRow('C'))}${p('After')}` },
+    {
+      body:
+        para('Pre', commentStart(0)) +
+        rows(tableRow('A'), rowEndingComment('New', 0), tableRow('C')) +
+        p('After'),
+      comments: [remark(0)],
+    }
+  );
+  const id = markerIds(views[1]!, 'commentRangeStart')[0]!;
+  expectAnchored(views, id);
+  expect(covers(views[1]!, 'comment', id, 'New')).toBe(true);
+  expect(covers(views[1]!, 'comment', id, 'C')).toBe(false);
+});
+
+test('a comment that ends in a removed row of a nested table stays anchored', () => {
+  const nested = (...inner: string[]) =>
+    rows(`<w:tr><w:tc>${p('X')}${rows(...inner)}${p('Y')}</w:tc></w:tr>`);
+  const views = decidedViews(
+    {
+      body:
+        para('Pre', commentStart(3)) +
+        nested(tableRow('In'), rowEndingComment('Gone', 3)) +
+        p('After'),
+      comments: [remark(3)],
+    },
+    { body: `${p('Pre')}${nested(tableRow('In'))}${p('After')}` }
+  );
+  expectPairedViews(views, { comment: '3' });
+  expect(covers(views[1]!, 'comment', '3', 'In')).toBe(true);
+  expect(covers(views[2]!, 'comment', '3', 'Gone')).toBe(true);
+  expect(covers(views[2]!, 'comment', '3', 'Y')).toBe(false);
+});
+
+test('a comment that ends in a nested table removed from a kept cell stays anchored', () => {
+  const cell = (inner: string) => rows(`<w:tr><w:tc>${p('X')}${inner}${p('Y')}</w:tc></w:tr>`);
+  const views = decidedViews(
+    {
+      body: `${para('Pre', commentStart(3))}${cell(rows(rowEndingComment('Gone', 3)))}${p('After')}`,
+      comments: [remark(3)],
+    },
+    { body: `${p('Pre')}${cell('')}${p('After')}` }
+  );
+  // The cell's next paragraph takes the reference.
+  expectAnchored(views, '3');
+  expect(covers(views[1]!, 'comment', '3', 'X')).toBe(true);
+  expect(covers(views[1]!, 'comment', '3', 'Y')).toBe(false);
+  expect(covers(views[2]!, 'comment', '3', 'Gone')).toBe(true);
+});
+
+test('a block content control that ends in a removed table hands the reference on', () => {
+  // `w:sdtContent` (17.5.2.32) can end in a table: the paragraph after the control takes it.
+  const control = (inner: string) =>
+    `<w:sdt><w:sdtPr><w:alias w:val="Box"/></w:sdtPr><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+  const views = decidedViews(
+    {
+      body: `${para('Pre', commentStart(3))}${control(p('In') + rows(rowEndingComment('Gone', 3)))}${p('After')}`,
+      comments: [remark(3)],
+    },
+    { body: `${p('Pre')}${control(p('In'))}${p('After')}` }
+  );
+  expectAnchored(views, '3');
+  expect(covers(views[1]!, 'comment', '3', 'In')).toBe(true);
+  expect(covers(views[1]!, 'comment', '3', 'After')).toBe(false);
+  expect(covers(views[2]!, 'comment', '3', 'Gone')).toBe(true);
+});
+
+test('a comment that ends in a removed table inside a text box stays anchored', () => {
+  const box = (inner: string) =>
+    `<w:p><w:r><w:t>Box</w:t></w:r><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml" style="width:100pt;height:50pt">` +
+    `<v:textbox><w:txbxContent>${inner}</w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:p>`;
+  const views = decidedViews(
+    {
+      body: `${p('Pre')}${box(para('In', commentStart(3)) + rows(rowEndingComment('Gone', 3)))}${p('After')}`,
+      comments: [remark(3)],
+    },
+    { body: `${p('Pre')}${box(p('In'))}${p('After')}` }
+  );
+  expectAnchored(views, '3');
+  expect(covers(views[1]!, 'comment', '3', 'In')).toBe(true);
+  expect(covers(views[2]!, 'comment', '3', 'Gone')).toBe(true);
+});
+
+test('a header that ends in a removed table holding a comment reference is refused', () => {
+  // A header (`CT_HdrFtr`, 17.10.4) can end in a table. A paragraph added after it for the
+  // reference would stay in both documents, so the compare refuses with that reason.
+  const result = compareDocuments(
+    buildDocx({
+      body: p('Body'),
+      headers: {
+        default: para('H', commentStart(3)) + rows(rowEndingComment('B', 3)),
+        first: undefined,
+        even: undefined,
+      },
+      comments: [remark(3)],
+    }),
+    buildDocx({
+      body: p('Body'),
+      headers: { default: p('H'), first: undefined, even: undefined },
+    }),
+    { authorName: 'Test', date: DATE }
+  );
+  if (result.ok) throw new Error('The compare must refuse.');
+  expect(result).toMatchObject({ code: 'unsupportedContent', reason: 'untrackedContent' });
+  expect(result.message).toContain('comment reference');
+});

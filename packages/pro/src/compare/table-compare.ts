@@ -413,8 +413,9 @@ export function compareTable(
 
 /**
  * `out` with the references of each deleted or inserted row in the last paragraph of the
- * nearest paired row: first the one before the row, then the one after it. With no paired row,
- * the container around the table places them.
+ * nearest paired row: first the one after the row, then the one before it. A range end in the
+ * row goes after the row, so a reference after the row stays after its range end. With no
+ * paired row, the container around the table places them.
  */
 function withCarried(
   out: string,
@@ -429,7 +430,7 @@ function withCarried(
   }
   const byEnd = new Map<number, string>();
   for (const { references, after } of carried) {
-    const end = keptEnds[after > 0 ? after - 1 : 0]!;
+    const end = keptEnds[after < keptEnds.length ? after : after - 1]!;
     byEnd.set(end, (byEnd.get(end) ?? '') + references);
   }
   // From the last position back, so that each insertion keeps the earlier positions.

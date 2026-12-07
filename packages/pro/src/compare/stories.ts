@@ -440,6 +440,8 @@ const furnitureKeys = new WeakMap<OoxmlPackage, Map<OoxmlPart, string>>();
 
 /** The markup compatibility attribute that names ignorable namespaces, in any prefix. */
 const IGNORABLE = /\s[\w.-]+:Ignorable="[^"]*"/g;
+/** The prefix of each qualified element or attribute name in serialized XML. */
+const NAME_PREFIX = /[<\s/]([\w.-]+):[\w.-]/g;
 
 /**
  * All of a header or footer part, as its content: a formatting, image, or field difference
@@ -448,7 +450,8 @@ const IGNORABLE = /\s[\w.-]+:Ignorable="[^"]*"/g;
  * namespaces (`mc:Ignorable`, ECMA-376 Part 3), paragraph identities, revision save ids
  * (`w:rsid*`), and relationship ids. Each relationship-valued attribute takes the key of its
  * target instead: the bytes of an internal part and of the parts it reaches, or the external
- * target.
+ * target. Each prefix in use takes its namespace name, so that one prefix bound to two
+ * namespaces does not compare as equal.
  */
 function furnitureKey(pkg: OoxmlPackage, part: OoxmlPart): string {
   let keys = furnitureKeys.get(pkg);
@@ -471,7 +474,15 @@ function furnitureKey(pkg: OoxmlPackage, part: OoxmlPart): string {
   // A scope of its own: the serialized part keeps no namespace declarations.
   const side = new SideContext('base', pkg, part.name, new NamespaceScope());
   const xml = side.keyOf(side.raw(part.root)).replace(IGNORABLE, '');
-  key = sha256Bytes(furnitureKeyEncoder.encode(`${xml}\n${rels.sort().join('\n')}`));
+  const namespaces = [...new Set(Array.from(xml.matchAll(NAME_PREFIX), (match) => match[1]!))]
+    .flatMap((prefix) => {
+      const uri = side.scope.uriOf(prefix);
+      return uri === undefined ? [] : [`${prefix}=${uri}`];
+    })
+    .sort();
+  key = sha256Bytes(
+    furnitureKeyEncoder.encode(`${xml}\n${namespaces.join('\n')}\n${rels.sort().join('\n')}`)
+  );
   keys.set(part, key);
   return key;
 }

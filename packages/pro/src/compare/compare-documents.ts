@@ -393,6 +393,15 @@ function compareOnce(
         'The documents differ in block content that has no tracked-change form, such as an embedded file chunk.',
     };
   }
+  if (ctx.state.unplacedReferences > 0) {
+    return {
+      ok: false,
+      code: 'unsupportedContent',
+      reason: 'untrackedContent',
+      message:
+        'A header, footer, or note ends in a table, and a row that only one document has holds a comment reference. No paragraph after the table can keep that reference in both documents.',
+    };
+  }
   if (ctx.state.unrecordedProperties > 0) {
     return {
       ok: false,

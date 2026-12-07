@@ -79,8 +79,12 @@ export function compareContainer(
 
 /**
  * `out` with the references that no paragraph took yet: in its last paragraph, or for the
- * container around it when `out` does not end in a paragraph. A story's own container that
- * cannot place them refuses the compare.
+ * container around it when `out` does not end in a paragraph.
+ *
+ * A story's own container can end in a table: a header or footer (`CT_HdrFtr`, ECMA-376 Part 1
+ * 17.10.4 and 17.10.3) is `EG_BlockLevelElts`, one or more. A new paragraph after that table
+ * for the references stays after an accept and after a reject, since a story's last paragraph
+ * mark cannot be removed, so neither document comes back. The compare refuses instead.
  */
 function withCarriedReferences(out: string, ctx: EmitContext, outer: string): string {
   const state = ctx.state;
@@ -89,7 +93,7 @@ function withCarriedReferences(out: string, ctx: EmitContext, outer: string): st
   if (left === '') return out;
   if (out.endsWith('</w:p>')) return `${out.slice(0, -'</w:p>'.length)}${left}</w:p>`;
   if (state.containerDepth > 1) state.carriedReferences += left;
-  else state.untracked++;
+  else state.unplacedReferences++;
   return out;
 }
 
