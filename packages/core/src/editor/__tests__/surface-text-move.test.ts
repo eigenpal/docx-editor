@@ -96,12 +96,12 @@ describe('moveSelectedText', () => {
     const surface = open(paragraph('alpha beta gamma'));
     select(surface, 0, 11, 0, 16);
     expect(moveSelectedText(host(surface), point(surface, 0, 0), false).ok).toBe(true);
-    expect(surface.session.bodyText()).toBe('gammaalpha beta ');
+    expect(surface.session.bodyText()).toBe('gamma alpha beta');
     expect(surface.selectedText()).toBe('gamma');
     surface.undo();
     expect(surface.session.bodyText()).toBe('alpha beta gamma');
     surface.redo();
-    expect(surface.session.bodyText()).toBe('gammaalpha beta ');
+    expect(surface.session.bodyText()).toBe('gamma alpha beta');
   });
 
   test('keeps run formatting across paragraphs', () => {
@@ -185,7 +185,7 @@ describe('moveSelectedText', () => {
       ok: true,
       outcome: 'copied',
     });
-    expect(surface.session.bodyText()).toBe('copy thiscopy');
+    expect(surface.session.bodyText()).toBe('copy this copy');
     surface.undo();
     expect(surface.session.bodyText()).toBe('copy this');
   });
@@ -528,6 +528,7 @@ describe('move planning', () => {
       drop: p(order[2]!, 0),
       split: false,
       openEnd: false,
+      spaced: false,
     });
   });
 
@@ -591,5 +592,140 @@ describe('move planning', () => {
       anchor: p(order[0]!, 3),
       head: p(order[1]!, 0),
     });
+  });
+});
+
+describe('word spacing of a drag', () => {
+  /** The text of a body with its tracked deletions accepted. */
+  const acceptedText = (xml: string) =>
+    [
+      ...xml
+        .replace(/<w:del\b.*?<\/w:del>/g, '')
+        .matchAll(/<w:t(?: [^>]*)?>([^<]*)<\/w:t>|<w:tab\/>/g),
+    ]
+      .map((match) => match[1] ?? '\t')
+      .join('');
+  const line = 'Drag line: Apple Mango Banana Kiwi Cherry.';
+  const word = (text: string, w: string) => [text.indexOf(w), text.indexOf(w) + w.length];
+
+  // [name, paragraph text, selected text, drop before this text (or 'end'), copy, result]
+  const cases: readonly (readonly [string, string, string, string, boolean, string])[] = [
+    [
+      'a word dropped before a later word',
+      line,
+      'Mango',
+      'Kiwi',
+      false,
+      'Drag line: Apple Banana Mango Kiwi Cherry.',
+    ],
+    [
+      'a word dropped at the paragraph end',
+      line,
+      'Mango',
+      'end',
+      false,
+      'Drag line: Apple Banana Kiwi Cherry. Mango',
+    ],
+    [
+      'a word dropped before punctuation',
+      line,
+      'Mango',
+      '.',
+      false,
+      'Drag line: Apple Banana Kiwi Cherry Mango.',
+    ],
+    [
+      'a last word dropped earlier',
+      line,
+      'Cherry',
+      'Banana',
+      false,
+      'Drag line: Apple Mango Cherry Banana Kiwi.',
+    ],
+    [
+      'a first word dropped later',
+      'Apple Mango Banana',
+      'Apple',
+      'Banana',
+      false,
+      'Mango Apple Banana',
+    ],
+    [
+      'two words dropped earlier',
+      line,
+      'Kiwi Cherry',
+      'Apple',
+      false,
+      'Drag line: Kiwi Cherry Apple Mango Banana.',
+    ],
+    [
+      'a copy before a later word',
+      line,
+      'Mango',
+      'Kiwi',
+      true,
+      'Drag line: Apple Mango Banana Mango Kiwi Cherry.',
+    ],
+    [
+      'a word with its own space',
+      line,
+      'Mango ',
+      'Kiwi',
+      false,
+      'Drag line: Apple Banana Mango Kiwi Cherry.',
+    ],
+    ['part of a word', line, 'ang', 'Kiwi', false, 'Drag line: Apple Mo Banana angKiwi Cherry.'],
+    [
+      'a word dropped inside a word',
+      line,
+      'Mango',
+      'wi',
+      false,
+      'Drag line: Apple Banana KiMangowi Cherry.',
+    ],
+    ['a word beside a tab', 'Apple\tMango Kiwi', 'Mango', 'end', false, 'Apple\tKiwi Mango'],
+  ];
+
+  for (const lanes of [false, true]) {
+    for (const suggest of [false, true]) {
+      for (const [name, text, selected, before, copy, result] of cases) {
+        test(`${name}${lanes ? ' through the lanes' : ''}${suggest ? ' in suggesting mode' : ''}`, () => {
+          const body = text.includes('\t')
+            ? `<w:p><w:r><w:t>${text.split('\t')[0]}</w:t></w:r><w:r><w:tab/></w:r>` +
+              `<w:r><w:t>${text.split('\t')[1]}</w:t></w:r></w:p>`
+            : paragraph(text);
+          const opened = open(body, suggest);
+          const surface = lanes ? throughLanes(opened) : opened;
+          const original = surface.session.bodyText();
+          const [from, to] = word(original, selected);
+          select(surface, 0, from!, 0, to!);
+          const at = before === 'end' ? original.length : original.indexOf(before);
+          const revision = surface.session.packageRevision();
+          expect(moveSelectedText(host(surface), point(surface, 0, at), copy).ok).toBe(true);
+          // In suggesting mode the removal and the spaces are tracked; accepting them gives the result.
+          expect(suggest ? acceptedText(bodyXml(surface)) : surface.session.bodyText()).toBe(
+            result
+          );
+          expect(surface.selectedText()).toBe(selected);
+          if (!lanes) expect(surface.session.packageRevision() - revision).toBe(1);
+          surface.undo();
+          expect(surface.session.bodyText()).toBe(original);
+        });
+      }
+    }
+  }
+
+  test('the spaces take the formatting beside them and the moved word keeps its bold', () => {
+    const surface = open(
+      '<w:p><w:r><w:t xml:space="preserve">Apple </w:t></w:r>' +
+        '<w:r><w:rPr><w:b/></w:rPr><w:t>Mango</w:t></w:r>' +
+        '<w:r><w:t xml:space="preserve"> Banana Kiwi</w:t></w:r></w:p>'
+    );
+    select(surface, 0, 6, 0, 11);
+    expect(moveSelectedText(host(surface), point(surface, 0, 19), false).ok).toBe(true);
+    expect(surface.session.bodyText()).toBe('Apple Banana Mango Kiwi');
+    expect(bodyXml(surface)).toMatch(
+      /<w:rPr><w:b\/><\/w:rPr><w:t>Mango<\/w:t><\/w:r><w:r><w:t xml:space="preserve"> Kiwi/
+    );
   });
 });
