@@ -4,48 +4,108 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 /**
- * Text a peer typed into paragraphs that this participant cut, carried into the paste.
+ * A paste of a cut's copy moves the cut text, so text a peer types into it follows.
  *
  * A cut removes whole paragraphs (`w:p`, CT_P, ECMA-376 Part 1 §17.3.1.22), or a table
- * (`w:tbl`, CT_Tbl, §17.4.37) with the paragraphs in its cells (`w:tc`, CT_Tc, §17.4.65).
- * A peer can type into one of those paragraphs before the cut reaches it. That text arrives
- * in a paragraph that no longer shows, and the paste writes new paragraphs from the
- * clipboard, which the cut filled before the text arrived. So the typing showed nowhere.
+ * (`w:tbl`, CT_Tbl, §17.4.37) with the paragraphs in its cells (`w:tc`, CT_Tc, §17.4.65). A
+ * peer can type into one of those paragraphs before the cut reaches it, or before the paste
+ * does. The paste writes new paragraphs from the clipboard copy, which holds none of that text.
  *
- * The participant remembers what each paragraph its last removal took out showed. When a
- * later write of the same participant inserts exactly that text again, the text that arrived
- * in the removed paragraph since then moves with it: it is deleted there and inserted as a
- * moved copy (`paragraph-text-moves.ts`) at the same place among the pasted characters. Every
- * replica then shows it once, in the pasted paragraph, and an undo of the paste puts it back
- * in the removed paragraph, where an undo of the cut shows it again.
+ * The editor links a cut to a paste of its copy explicitly (`clipboard-cut-link.ts` in core):
+ * the delete's journal names the cut id and the copied paragraphs in order, and the paste's
+ * journal names the same id and where each copied paragraph landed. Text decides nothing:
+ * the copied paragraph at place `i` is the landed paragraph at place `i`. A paste without the
+ * link, other text that equals the cut text, and a cut of another participant carry nothing.
  *
- * The memory is local and never replicated: only the participant that cut knows the paste
- * that follows. Text that arrives after the paste still lands in the removed paragraph.
+ * With the link, the paste is a move, as a drag is: the cut characters are deleted from the
+ * removed paragraph, and the pasted characters are inserted as moved copies of them
+ * (`paragraph-text-moves.ts`). Text a peer typed after a cut character then shows after its
+ * copy (`paragraph-text-follow.ts`), whether it arrives before the paste or after it, on
+ * every replica. An undo of the paste deletes the copies and puts the cut characters back.
+ *
+ * The memory of the cut is local and never replicated: only the participant that cut it
+ * knows the paste of its copy.
  */
 import type * as Y from 'yjs';
+import type { CanonicalCutLinks } from '@docx-editor.dev/core/collaboration/replication';
 import { parseClientClock, type LogicalId } from './identity.ts';
-import { textDeletionsOf, type TextDeletions } from './paragraph-text-deletions.ts';
 import type { MovePair, ParagraphWrite } from './paragraph-text-moves.ts';
 import { diffTokens, tokensOfText, type Token } from './paragraph-text-diff.ts';
 import type { TextIdentities } from './paragraph-text-identity.ts';
 import type { DocumentRegistry } from './registry.ts';
+import { deletedRunsOf, textDeletionsOf, type TextDeletions } from './paragraph-text-deletions.ts';
 
-/** What one paragraph showed when a removal took it out. */
-interface RemovedParagraph {
-  /** The identities of the characters it showed. */
-  readonly identities: ReadonlySet<string>;
-  /** Those characters in order, an object as U+FFFC; read on first use. */
-  cut?: string;
+/** A cut, in shared identities: its id and the copied paragraphs in order. */
+export interface SharedCutSource {
+  readonly cutId: string;
+  readonly paragraphIds: readonly LogicalId[];
 }
 
-/** The last removal of each replica's own edits. Local state, never in shared state. */
-const lastRemovalOf = new WeakMap<DocumentRegistry, Map<LogicalId, RemovedParagraph>>();
+/** A paste of a cut's copy, in shared identities: where each copied paragraph landed. */
+export interface SharedCutPaste {
+  readonly cutId: string;
+  readonly landed: readonly { readonly paragraphId: LogicalId; readonly offset: number }[];
+}
 
-/** The most paragraphs one removal is remembered for; a larger cut carries nothing. */
+/** What links a journal to a cut, or to a paste of one, in shared identities. */
+export interface CutLinks {
+  readonly cut?: SharedCutSource;
+  readonly paste?: SharedCutPaste;
+}
+
+/** A journal's links (`cutLinksOfJournal`), with the editor's ids resolved to shared ones. */
+export function sharedCutLinks(
+  links: CanonicalCutLinks,
+  resolve: (id: string) => LogicalId
+): CutLinks {
+  return {
+    ...(links.cut
+      ? { cut: { cutId: links.cut.cutId, paragraphIds: links.cut.paragraphIds.map(resolve) } }
+      : {}),
+    ...(links.paste
+      ? {
+          paste: {
+            cutId: links.paste.cutId,
+            landed: links.paste.landed.map(({ paragraphId, offset }) => ({
+              paragraphId: resolve(paragraphId),
+              offset,
+            })),
+          },
+        }
+      : {}),
+  };
+}
+
+/** What one copied paragraph that the cut removed showed. */
+interface RemovedParagraph {
+  readonly id: LogicalId;
+  /** The identities of the characters it showed, in order. */
+  readonly identities: readonly string[];
+  /** Those characters, an object as U+FFFC: the text its copy holds. */
+  readonly value: string;
+}
+
+/** The last cut of this replica's own edits. */
+interface RememberedCut {
+  readonly cutId: string;
+  /** How many paragraphs the copy holds. */
+  readonly count: number;
+  /** The removed paragraphs, by their place in the copy. */
+  readonly removed: Map<number, RemovedParagraph>;
+}
+
+/** Local state, never in shared state. */
+const lastCutOf = new WeakMap<DocumentRegistry, RememberedCut>();
+
+/** The most paragraphs one cut is remembered for; a larger cut carries nothing. */
 const MAX_REMEMBERED_PARAGRAPHS = 4096;
 
-/** The most characters one removal is remembered for; a larger cut carries nothing. */
+/** The most characters one cut is remembered for; a larger cut carries nothing. */
 const MAX_REMEMBERED_CHARACTERS = 1 << 18;
+
+const OBJECT = '￼';
+const valueOf = (token: Token): string =>
+  typeof token.insert === 'string' ? token.insert : OBJECT;
 
 /** A planned paragraph write, as `applyInlinePlan` builds it. */
 export type CarryWrite = ParagraphWrite<Token> & {
@@ -56,25 +116,55 @@ export type CarryWrite = ParagraphWrite<Token> & {
   readonly hidden: ReadonlySet<number>;
 };
 
-/**
- * Remember what the paragraphs a local edit removed showed. An edit that removes nothing
- * keeps the memory of the last one that did, so typing between a cut and its paste keeps it.
- */
-export function rememberRemovedText(
+/** The tokens of `paragraph` whose identities are in `wanted`, in the order its text holds. */
+function tokensWith(
   registry: DocumentRegistry,
+  paragraph: LogicalId,
+  wanted: (identity: string) => boolean
+): { readonly tokens: Token[]; readonly identities: string[] } {
+  const text = registry.inline.textOf(paragraph);
+  if (!text) return { tokens: [], identities: [] };
+  const ids = registry.inline.viewOf(paragraph).shown(text).identities.ids;
+  const tokens: Token[] = [];
+  const identities: string[] = [];
+  for (const token of tokensOfText(text, undefined, {
+    limits: registry.limits,
+    paragraphId: paragraph,
+  })) {
+    const identity = ids[token.position!];
+    if (!identity || !wanted(identity)) continue;
+    tokens.push(token);
+    identities.push(identity);
+  }
+  return { tokens, identities };
+}
+
+/**
+ * Remember the paragraphs of a cut that its delete removed, with what each showed. Called in
+ * the delete's transaction. Only a journal that names a cut replaces the memory, so typing or
+ * other edits between a cut and its paste keep it.
+ */
+export function rememberCut(
+  registry: DocumentRegistry,
+  cut: SharedCutSource | undefined,
   shownBy: ReadonlyMap<LogicalId, readonly string[]>
 ): void {
-  if (shownBy.size === 0) return;
-  lastRemovalOf.delete(registry);
-  if (shownBy.size > MAX_REMEMBERED_PARAGRAPHS) return;
+  if (!cut) return;
+  lastCutOf.delete(registry);
+  if (cut.paragraphIds.length > MAX_REMEMBERED_PARAGRAPHS) return;
   let characters = 0;
-  for (const identities of shownBy.values()) characters += identities.length;
+  const removed = new Map<number, RemovedParagraph>();
+  cut.paragraphIds.forEach((id, place) => {
+    const shown = shownBy.get(id);
+    if (!shown || shown.length === 0) return;
+    characters += shown.length;
+    if (characters > MAX_REMEMBERED_CHARACTERS) return;
+    const showed = new Set(shown);
+    const { tokens, identities } = tokensWith(registry, id, (identity) => showed.has(identity));
+    removed.set(place, { id, identities, value: tokens.map(valueOf).join('') });
+  });
   if (characters > MAX_REMEMBERED_CHARACTERS) return;
-  const removed = new Map<LogicalId, RemovedParagraph>();
-  for (const [paragraph, identities] of shownBy) {
-    if (identities.length > 0) removed.set(paragraph, { identities: new Set(identities) });
-  }
-  lastRemovalOf.set(registry, removed);
+  lastCutOf.set(registry, { cutId: cut.cutId, count: cut.paragraphIds.length, removed });
 }
 
 /** Whether a paragraph, or a node that holds it, is out of the document. */
@@ -92,40 +182,32 @@ function outOfDocument(registry: DocumentRegistry, paragraph: LogicalId): boolea
   return true;
 }
 
-/** The characters a removed paragraph showed, in the order its text holds them. */
-function cutTextOf(
-  registry: DocumentRegistry,
-  paragraph: LogicalId,
-  removed: RemovedParagraph
-): string {
-  if (removed.cut !== undefined) return removed.cut;
-  const text = registry.inline.textOf(paragraph);
-  let cut = '';
-  if (text) {
-    const ids = registry.inline.viewOf(paragraph).shown(text).identities.ids;
-    const context = { limits: registry.limits, paragraphId: paragraph };
-    for (const token of tokensOfText(text, undefined, context)) {
-      const identity = ids[token.position!];
-      if (identity && removed.identities.has(identity)) cut += valueOf(token);
-    }
+/**
+ * Where the copy of `value` starts in a landed write: at the landed offset, when the text there
+ * spells it and the paste inserted some of it (the diff can keep equal old characters), or
+ * else at the one place of inserted characters that spell it. Null when neither holds, so
+ * nothing is guessed.
+ */
+function startIn(write: CarryWrite, offset: number, value: string): number | null {
+  const inserted = new Set<number>();
+  for (const step of write.steps) if (step.op === 'ins') inserted.add(step.after);
+  const spells = (start: number): boolean =>
+    write.after
+      .slice(start, start + value.length)
+      .map(valueOf)
+      .join('') === value;
+  const span = (start: number) => Array.from({ length: value.length }, (_, at) => start + at);
+  if (spells(offset) && span(offset).some((at) => inserted.has(at))) return offset;
+  let found: number | null = null;
+  for (let start = 0; start + value.length <= write.after.length; start += 1) {
+    if (!span(start).every((at) => inserted.has(at)) || !spells(start)) continue;
+    if (found !== null) return null;
+    found = start;
   }
-  removed.cut = cut;
-  return cut;
+  return found;
 }
 
-const OBJECT = '￼';
-const valueOf = (token: Token): string =>
-  typeof token.insert === 'string' ? token.insert : OBJECT;
-
-/** A character a peer typed into a removed paragraph after the removal. */
-interface LateCharacter {
-  /** Its index in the removed paragraph's write. */
-  readonly index: number;
-  /** How many of the removed characters come before it. */
-  readonly at: number;
-}
-
-/** Whether a character still counts: no participant deleted it, and no copy of it shows. */
+/** Whether a peer's character still counts: no participant deleted it, and no copy shows. */
 function isLate(registry: DocumentRegistry, deletions: TextDeletions, identity: string): boolean {
   const parsed = parseClientClock(identity);
   if (!parsed || deletions.isDeleted(parsed.client, parsed.clock)) return false;
@@ -133,151 +215,127 @@ function isLate(registry: DocumentRegistry, deletions: TextDeletions, identity: 
 }
 
 /**
- * Add the moves of late text to a plan's writes: a write that deletes it from each removed
- * paragraph, and its insert among the pasted characters. Returns the pairs for `markMoves`,
- * which marks the inserts as copies of the deleted characters.
+ * Make a paste of the remembered cut's copy a move. Adds to `writes` one write per removed
+ * paragraph that deletes the cut characters still there and the text peers typed among them,
+ * puts that text among the pasted characters, and returns the pairs for `markMoves`, which
+ * marks each pasted character as a copy of its cut character. Text that a peer types later
+ * follows its copy (`paragraph-text-follow.ts`).
  */
-export function carryLateText(registry: DocumentRegistry, writes: CarryWrite[]): MovePair[] {
-  const removed = lastRemovalOf.get(registry);
-  if (!removed || removed.size === 0) return [];
-  // Only an edit that inserts characters can paste them.
-  const inserting = writes.filter((write) => write.steps.some((step) => step.op === 'ins'));
-  if (inserting.length === 0) return [];
-  const inserted = inserting.map((write) => write.after.map(valueOf).join(''));
+export function carryCutText(
+  registry: DocumentRegistry,
+  writes: CarryWrite[],
+  paste: SharedCutPaste | undefined
+): CarriedCut {
+  const cut = lastCutOf.get(registry);
+  const none: CarriedCut = { pairs: [], identities: [] };
+  if (!paste || !cut || paste.cutId !== cut.cutId) return none;
+  // Its text moves once; a second paste of the same copy is a copy.
+  lastCutOf.delete(registry);
+  // A copy that does not hold one paragraph for each copied one is not this cut's.
+  if (paste.landed.length !== cut.count) return none;
   const deletions = textDeletionsOf(registry.doc);
   const pairs: MovePair[] = [];
-  /** Positions of each target's `after` that a removed paragraph's text already took. */
-  const claimed = new Map<number, Set<number>>();
-  for (const [paragraph, entry] of removed) {
-    // A cheap test first: most edits after a cut insert other text.
-    const cutText = cutTextOf(registry, paragraph, entry);
-    if (cutText.length === 0 || !inserted.some((value) => value.includes(cutText))) continue;
-    if (writes.some((write) => write.id === paragraph)) continue;
-    const identities = entry.identities;
-    const text = registry.inline.textOf(paragraph);
-    if (!text || text.length === 0 || !outOfDocument(registry, paragraph)) continue;
-    const shown = registry.inline.viewOf(paragraph).shown(text);
-    const context = { limits: registry.limits, paragraphId: paragraph };
-    // The removed characters in order, and each later character with how many come before it.
-    // A removed paragraph shows nothing, so its view hides every position; a later character
-    // is one no participant deleted and no other paragraph shows a copy of.
-    let cut = '';
+  const identities: string[] = [];
+  for (const [place, removed] of cut.removed) {
+    const landed = paste.landed[place]!;
+    const target = writes.findIndex((write) => write.id === landed.paragraphId);
+    if (target < 0 || writes.some((write) => write.id === removed.id)) continue;
+    const text = registry.inline.textOf(removed.id);
+    if (!text || !outOfDocument(registry, removed.id)) continue;
+    const start = startIn(writes[target]!, landed.offset, removed.value);
+    if (start === null) continue;
+    const order = new Map(removed.identities.map((identity, at) => [identity, at]));
+    const shown = registry.inline.viewOf(removed.id).shown(text);
+    const context = { limits: registry.limits, paragraphId: removed.id };
+    // The cut characters still there (a peer can have deleted some), and the characters peers
+    // typed among them, each with the number of cut characters before it in the copy.
+    const kept = new Set<number>();
     const lateAt = new Map<number, number>();
+    let copied = 0;
     for (const token of tokensOfText(text, undefined, context)) {
       const identity = shown.identities.ids[token.position!];
       if (!identity) continue;
-      if (identities.has(identity)) cut += valueOf(token);
-      else if (typeof token.insert === 'string' && isLate(registry, deletions, identity)) {
-        lateAt.set(token.position!, cut.length);
+      const at = order.get(identity);
+      if (at !== undefined) {
+        kept.add(token.position!);
+        copied = at + 1;
+      } else if (typeof token.insert === 'string' && isLate(registry, deletions, identity)) {
+        kept.add(token.position!);
+        lateAt.set(token.position!, copied);
       }
     }
-    if (lateAt.size === 0 || cut.length === 0) continue;
+    if (kept.size === 0) continue;
     const hidden = new Set<number>();
     for (let position = 0; position < text.length; position += 1) {
-      if (!lateAt.has(position)) hidden.add(position);
+      if (!kept.has(position)) hidden.add(position);
     }
     const before = tokensOfText(text, hidden, context);
-    if (before.length !== lateAt.size) continue;
-    const late: LateCharacter[] = before.map((token, index) => ({
-      index,
-      at: lateAt.get(token.position!)!,
-    }));
-    const found = findPaste(writes, cut, claimed);
-    if (!found) continue;
-    // Its text moves once; a second paste of the same clipboard carries nothing.
-    removed.delete(paragraph);
-    const after: Token[] = [];
     const source = writes.length;
     writes.push({
-      id: paragraph,
-      record: registry.schema.nodes.get(paragraph) as Y.Map<unknown>,
+      id: removed.id,
+      record: registry.schema.nodes.get(removed.id) as Y.Map<unknown>,
       text,
       before,
-      after,
-      steps: diffTokens(before, after, true),
+      after: [],
+      steps: diffTokens(before, [], true),
       identities: shown.identities.ids,
       shownIdentities: shown.identities,
       hidden,
     });
-    const target = writes[found.write]!;
-    const landed = [...target.after];
-    const placed: number[] = [];
-    // From the last, so each insert leaves the places before it as they were.
-    for (let index = late.length - 1; index >= 0; index -= 1) {
-      const { index: from, at } = late[index]!;
-      const place = found.start + at;
-      const neighbour = landed[at > 0 ? place - 1 : place]!;
-      const token = before[from]!;
+    // The pasted characters with the peers' text put among them, in the removed order.
+    const into = writes[target]!;
+    const pasted = into.after.slice(start, start + removed.value.length);
+    const landedTokens: Token[] = [];
+    let next = 0;
+    before.forEach((token, index) => {
+      const late = lateAt.get(token.position!);
+      if (late === undefined) {
+        const at = order.get(shown.identities.ids[token.position!]!)!;
+        while (next <= at) landedTokens.push(pasted[next++]!);
+        pairs.push({ source, before: index, target, after: start + landedTokens.length - 1 });
+        identities.push(shown.identities.ids[token.position!]!);
+        return;
+      }
+      while (next < late) landedTokens.push(pasted[next++]!);
+      const neighbour = pasted[late > 0 ? late - 1 : 0]!;
       const { position: _position, ...like } = neighbour;
-      landed.splice(place, 0, {
+      landedTokens.push({
         ...like,
         key: token.key,
         strong: token.key + neighbour.strong.slice(neighbour.key.length),
         insert: token.insert,
       });
-      for (let other = 0; other < placed.length; other += 1) placed[other]! += 1;
-      placed.push(place);
-    }
-    placed.reverse();
-    // The claimed places after each landed character move with it, and it is claimed too.
-    const taken = claimed.get(found.write)!;
-    const shifted = new Set<number>(placed);
-    for (const place of taken) {
-      shifted.add(place + late.filter(({ at }) => found.start + at <= place).length);
-    }
-    claimed.set(found.write, shifted);
-    writes[found.write] = {
-      ...target,
-      after: landed,
-      steps: diffTokens(target.before, landed, true),
-    };
-    late.forEach(({ index }, at) =>
-      pairs.push({ source, before: index, target: found.write, after: placed[at]! })
-    );
-    // The landed characters are not in the editor's tree, so it takes the shared view.
+      pairs.push({ source, before: index, target, after: start + landedTokens.length - 1 });
+    });
+    while (next < pasted.length) landedTokens.push(pasted[next++]!);
+    if (lateAt.size === 0) continue;
+    const after = [
+      ...into.after.slice(0, start),
+      ...landedTokens,
+      ...into.after.slice(start + pasted.length),
+    ];
+    writes[target] = { ...into, after, steps: diffTokens(into.before, after, true) };
+    // The peers' text is not in the editor's tree, so the editor takes the shared view.
     registry.inline.noteDrift();
   }
-  return pairs;
+  return { pairs, identities };
 }
 
-/** How many times `cut` occurs in `value`, overlapping ones included. */
-function occurrences(value: string, cut: string): number {
-  let count = 0;
-  for (let at = value.indexOf(cut); at >= 0; at = value.indexOf(cut, at + 1)) count += 1;
-  return count;
+/** The moves of a paste of the cut's copy, and the cut characters they copy. */
+export interface CarriedCut {
+  readonly pairs: readonly MovePair[];
+  readonly identities: readonly string[];
 }
 
 /**
- * The first write that makes a new occurrence of `cut`: its text after the edit holds it
- * more often than before, and the occurrence holds an inserted character. The diff can keep
- * equal characters of the old text inside pasted text, so not every character is inserted.
- * Places another removed paragraph took are left out, and the places this one takes are
- * claimed. Returns the write's index and the first place.
+ * Release from this replica's deletion records the cut characters the paste copied, so the
+ * copies show (`TextDeletions.release`). Characters the moves did not copy stay deleted.
  */
-function findPaste(
-  writes: readonly CarryWrite[],
-  cut: string,
-  claimed: Map<number, Set<number>>
-): { readonly write: number; readonly start: number } | null {
-  for (let index = 0; index < writes.length; index += 1) {
-    const write = writes[index]!;
-    const value = write.after.map(valueOf).join('');
-    if (occurrences(value, cut) <= occurrences(write.before.map(valueOf).join(''), cut)) continue;
-    const inserted = new Set<number>();
-    for (const step of write.steps) if (step.op === 'ins') inserted.add(step.after);
-    const taken = claimed.get(index) ?? new Set<number>();
-    for (let start = value.indexOf(cut); start >= 0; start = value.indexOf(cut, start + 1)) {
-      let fresh = false;
-      let free = true;
-      for (let at = start; at < start + cut.length && free; at += 1) {
-        free = !taken.has(at);
-        fresh ||= inserted.has(at);
-      }
-      if (!free || !fresh) continue;
-      for (let at = start; at < start + cut.length; at += 1) taken.add(at);
-      claimed.set(index, taken);
-      return { write: index, start };
-    }
-  }
-  return null;
+export function releaseCarried(
+  registry: DocumentRegistry,
+  carried: CarriedCut,
+  copied: ReadonlySet<string>
+): void {
+  const moved = carried.identities.filter((identity) => copied.has(identity));
+  textDeletionsOf(registry.doc).release(deletedRunsOf(moved));
 }

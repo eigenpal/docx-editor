@@ -7,6 +7,7 @@ import {
   selectionContainsClipboardObject,
 } from './clipboard-object-selection.ts';
 import { fragmentFromHtml, type FragmentRows } from './clipboard-fragment-codec.ts';
+import { pasteOfCut } from './clipboard-cut-link.ts';
 import { chartCopyFlavours, pasteCopiedChart } from './surface-chart-clipboard.ts';
 import { chartClipboardToken } from './chart-clipboard.ts';
 import {
@@ -857,17 +858,20 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     const richStory = (deps.richPasteAllowed?.() ?? true) && deps.storyScope().kind === 'body';
     pasteKeptOnlyText = false;
     routedPlainText = text;
-    const lane = routePaste(
-      {
-        richLaneOpen:
-          richStory &&
-          (deps.editingMode() === 'edit' ||
-            (deps.editingMode() === 'suggest' && deps.suggestion?.() !== undefined)),
-        pasteFragment: (fragmentBytes, lastMarkCovered, rows, ownCopy) =>
-          pasteFragmentBytes(fragmentBytes, lastMarkCovered, rows, ownCopy),
-        insertPlainText,
-      },
-      { html, text, forcePlain }
+    // A paste of a cut's copy names the cut and where its paragraphs landed.
+    const lane = pasteOfCut(forcePlain ? null : html, () =>
+      routePaste(
+        {
+          richLaneOpen:
+            richStory &&
+            (deps.editingMode() === 'edit' ||
+              (deps.editingMode() === 'suggest' && deps.suggestion?.() !== undefined)),
+          pasteFragment: (fragmentBytes, lastMarkCovered, rows, ownCopy) =>
+            pasteFragmentBytes(fragmentBytes, lastMarkCovered, rows, ownCopy),
+          insertPlainText,
+        },
+        { html, text, forcePlain }
+      )
     );
     if (lane === 'unsupported-content') {
       // Read again only on refusal: a chart refuses with the sentence hosts translate.

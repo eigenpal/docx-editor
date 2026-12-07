@@ -51,7 +51,7 @@ import {
   goes,
   hiddenCopiesInPlan,
 } from './paragraph-text-hidden-copies.ts';
-import { carryLateText } from './paragraph-text-carry.ts';
+import { carryCutText, releaseCarried, type SharedCutPaste } from './paragraph-text-carry.ts';
 import {
   insertCopy,
   markMoves,
@@ -788,7 +788,9 @@ export function applyInlinePlan(
   /** The paragraphs this edit removes: a join moves their text, so they are written. */
   removedHere: ReadonlySet<LogicalId> = new Set(),
   /** Where the edit split paragraphs (`diffSplits`). */
-  cuts: readonly SplitCut[] = []
+  cuts: readonly SplitCut[] = [],
+  /** The cut whose copy this edit pastes, linked by the editor (`paragraph-text-carry.ts`). */
+  paste?: SharedCutPaste
 ): InlineWritten {
   const typed = plan.typed;
   const embedsAfter = new Set<string>();
@@ -855,8 +857,8 @@ export function applyInlinePlan(
   const holderOf = (token: Token, paragraph: number): string =>
     decodeAttributes(token.attributes, registry.limits, writes[paragraph]!.id).text?.id ?? '';
   const scopeOf = (paragraph: number): string => storyRootOf(registry, writes[paragraph]!.id);
-  // Text a peer typed into what this participant cut moves with the paste of it.
-  const carried = carryLateText(registry, writes);
+  // A paste of this participant's cut moves the cut text, so text a peer typed follows it.
+  const carried = carryCutText(registry, writes, paste);
   const split = diffSplits(registry, writes, cuts, (index, steps) => {
     writes[index] = { ...writes[index]!, steps };
   });
@@ -870,9 +872,10 @@ export function applyInlinePlan(
     },
     holderOf,
     scopeOf,
-    [...carried, ...split.pairs],
+    [...carried.pairs, ...split.pairs],
     split.deleted
   );
+  releaseCarried(registry, carried, copied);
   recordSplitPoints(writes);
   for (const write of writes) {
     const text = write.text ?? writeInlineText(write.record, []);

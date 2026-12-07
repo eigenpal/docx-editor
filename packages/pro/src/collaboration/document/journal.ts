@@ -8,7 +8,7 @@ import { forgetRelationshipsOfRemovedPart } from './removed-part-relationships.t
 import { routeInlineEffects, type InlinePlan } from './paragraph-text-writer.ts';
 import { recordRelocatedMarkers } from './relocated-markers.ts';
 import { textOfRemovedContainers } from './removed-container-text.ts';
-import { rememberRemovedText } from './paragraph-text-carry.ts';
+import { rememberCut, type CutLinks } from './paragraph-text-carry.ts';
 import { writeTypedInsert, type TypedInsert } from './paragraph-text-typing.ts';
 import {
   applyInlinePlan,
@@ -574,7 +574,9 @@ export function applyPrimitiveJournal(
   /** Typing the projection found it can write straight to its paragraph's text. */
   typed?: TypedInsert,
   /** Where the edit split paragraphs, as the store recorded it (`splitCutsOfJournal`). */
-  cuts: readonly SplitCut[] = []
+  cuts: readonly SplitCut[] = [],
+  /** The cut this edit makes, or the paste of a cut's copy it lands (`cutLinksOfJournal`). */
+  links: CutLinks = {}
 ): ApplyJournalResult {
   if (typed) {
     let written = false;
@@ -642,7 +644,7 @@ export function applyPrimitiveJournal(
     return { ok: false, code: error.code, detail: error.detail };
   }
   try {
-    applyPlannedJournal(registry, effects, planned, plan, tokens, cuts);
+    applyPlannedJournal(registry, effects, planned, plan, tokens, cuts, links);
   } finally {
     endSplitPointEdit();
   }
@@ -655,7 +657,8 @@ function applyPlannedJournal(
   planned: Exclude<ReturnType<typeof planJournal>, { ok: unknown }>,
   plan: InlinePlan | null | undefined,
   tokens: ReadonlyMap<LogicalId, Token[]>,
-  cuts: readonly SplitCut[]
+  cuts: readonly SplitCut[],
+  links: CutLinks
 ): void {
   registry.doc.transact(() => {
     // Inside the transaction, so the flag is set before Yjs can deliver the events that clear
@@ -709,7 +712,7 @@ function applyPlannedJournal(
     const nested = textOfRemovedContainers(registry, planned, formerChildren);
     const removedShown = new Map([...removed.shown, ...nested]);
     const written: InlineWritten = plan
-      ? applyInlinePlan(registry, plan, tokens, new Set(planned.removed), cuts)
+      ? applyInlinePlan(registry, plan, tokens, new Set(planned.removed), cuts, links.paste)
       : { copied: new Set<string>(), deleted: new Set<string>(), embedded: new Set<string>() };
     recordRelocatedMarkers(
       registry,
@@ -720,8 +723,8 @@ function applyPlannedJournal(
     );
     deleteHeldOriginals(registry, removed.held, written.copied);
     recordDeletions(registry, written, removedShown);
-    // A paste after this cut carries text a peer types into what it removed.
-    rememberRemovedText(registry, removedShown);
+    // A paste of this cut's copy moves what it removed (`paragraph-text-carry.ts`).
+    rememberCut(registry, links.cut, removedShown);
     deleteEmbedsOfRemoved(registry, removed.embeds, planned.removed, written);
   }, JOURNAL_ORIGIN);
 }

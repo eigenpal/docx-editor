@@ -67,6 +67,7 @@ import { lineSpacingAttributes, spacingSideAttributes } from './paragraph-format
 import { execShapeFormatCommand, isShapeFormatCommand } from './shape-format-commands.ts';
 import { NO_SECTION_BREAK_REFUSAL } from './section-break-edits.ts';
 import { selectionCutsRows } from './surface-cut-rows.ts';
+import { linkCut } from './clipboard-cut-link.ts';
 
 /**
  * Run one admitted command against the surface.
@@ -684,15 +685,18 @@ export function execEditorCommand(
         writeClipboardFlavours(flavours, view);
       } else if (selectionCutsRows(mounted)) {
         // Whole rows go as Delete row removes them; a refused cut is not a copy.
-        if (!mounted.deleteSelection({ cut: true })) {
+        const cut = linkCut(flavours);
+        if (!cut.run(() => mounted.deleteSelection({ cut: true }))) {
           cancelDeferredClipboardWrite(view);
           const reason = mounted.state().lastRejection ?? 'the rows were not cut';
           return { ok: false, code: 'unsupported', reason };
         }
-        writeClipboardFlavours(flavours, view);
+        writeClipboardFlavours(cut.flavours, view);
       } else {
-        writeClipboardFlavours(flavours, view);
-        mounted.deleteSelection({ cut: true });
+        // The copy and the delete name one cut, so a paste of the copy moves what it removed.
+        const cut = linkCut(flavours);
+        writeClipboardFlavours(cut.flavours, view);
+        cut.run(() => mounted.deleteSelection({ cut: true }));
       }
       break;
     }
