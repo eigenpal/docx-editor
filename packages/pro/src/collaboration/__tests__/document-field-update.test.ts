@@ -6,7 +6,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // The `updateFields` command writes computed REF results (ECMA-376 Part 1, §17.16.5.51) into
 // the field result runs (`w:fldChar`, §17.16.18). Two collaborating editors must converge on
 // that write through concurrent typing, undo, redo, a concurrent edit of the bookmark target,
-// reconnect, and save and reopen.
+// reconnect, and save and reopen. After an undo of a PAGEREF (§17.16.5.45) update, every editor
+// paints and saves the restored result, including an editor that joined after the update.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, expect, test } from 'bun:test';
@@ -68,7 +69,7 @@ async function peer(name: string, host?: { ydoc: Y.Doc }, bytes: Uint8Array = fi
     ydoc.destroy();
   };
   opened.push(destroy);
-  return { ydoc, editor, destroy };
+  return { ydoc, editor, container, destroy };
 }
 type Peer = Awaited<ReturnType<typeof peer>>;
 
@@ -148,4 +149,38 @@ test('an update and a concurrent deletion of the field converge', async () => {
   const after = await converged(a, b);
   expect(after).not.toContain('Old title');
   expect(after).toContain('Body words');
+});
+
+test('a peer that joins after a PAGEREF update paints and saves the restored result on undo', async () => {
+  const bytes = zipDocument(
+    para(`${run('Page ')}${refField('Target', '99').replace(' REF ', ' PAGEREF ')}`) +
+      `<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:bookmarkStart w:id="1" w:name="Target"/>${run('Target')}<w:bookmarkEnd w:id="1"/></w:p>`
+  );
+  const a = await peer('Alice', undefined, bytes);
+  const painted = (peer: Peer) => {
+    peer.editor.surface!.layout();
+    return /Page (\d+)/.exec(peer.container.querySelector('.docx-pages')!.textContent ?? '')![1];
+  };
+  expect(painted(a)).toBe('99');
+  caret(a, 0, 6);
+  expect(a.editor.exec({ type: 'updateFields' }).ok).toBe(true);
+  expect(painted(a)).toBe('2');
+
+  // Dave joins after the update: he never saw the old result fail calibration.
+  const d = await peer('Dave', a);
+  const expectBoth = async (value: string) => {
+    for (const peer of [a, d]) expect(painted(peer)).toBe(value);
+    expect(await converged(a, d)).toContain(
+      `<w:t>${value}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>`
+    );
+  };
+  await expectBoth('2');
+
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(a, d);
+  await expectBoth('99');
+
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  sync(a, d);
+  await expectBoth('2');
 });

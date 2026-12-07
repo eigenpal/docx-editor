@@ -184,6 +184,79 @@ describe('updateFields', () => {
     editor.destroy();
   });
 
+  // A field shows its stored text when that text changed since the latch was set, unless the
+  // new text is the number the field already shows.
+  test('undo paints the restored PAGEREF cache, and redo paints the updated page', async () => {
+    const editor = mount(
+      docx(
+        p(`${run('Page ')}${field('PAGEREF Target \\h', '99')}`) +
+          `<w:p><w:pPr><w:pageBreakBefore/></w:pPr>${bookmarked('Target', 'Target')}</w:p>`
+      )
+    );
+    const container = mounted[mounted.length - 1]!;
+    const painted = (): string => {
+      editor.surface!.layout();
+      return /Page (\d+)/.exec(container.querySelector('.docx-pages')!.textContent ?? '')![1]!;
+    };
+    const saved = async (value: string) =>
+      expect(await xmlOf(editor)).toContain(
+        `<w:t>${value}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>`
+      );
+    // The cache (99) differs from the computed page (2): calibration fails, the cache paints.
+    expect(painted()).toBe('99');
+    caretIn(editor, 0, 6);
+    expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+    expect(painted()).toBe('2');
+    await saved('2');
+    editor.exec({ type: 'undo' });
+    expect(painted()).toBe('99');
+    await saved('99');
+    editor.exec({ type: 'redo' });
+    expect(painted()).toBe('2');
+    await saved('2');
+    editor.exec({ type: 'undo' });
+    expect(painted()).toBe('99');
+    await saved('99');
+    editor.destroy();
+  });
+
+  test('two PAGEREF updates in a row keep the field live on the next page move', async () => {
+    const editor = mount(
+      docx(
+        p(`${run('Page ')}${field('PAGEREF Target \\h', '3')}`) +
+          p(run('Middle')) +
+          `<w:p><w:pPr><w:pageBreakBefore/></w:pPr>${bookmarked('Target', 'Target')}</w:p>`
+      )
+    );
+    const container = mounted[mounted.length - 1]!;
+    const painted = (): string => {
+      editor.surface!.layout();
+      return /Page (\d+)/.exec(container.querySelector('.docx-pages')!.textContent ?? '')![1]!;
+    };
+    const update = () => {
+      caretIn(editor, 0, 6);
+      expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+    };
+    const pageBreak = () => {
+      caretIn(editor, 1, 0);
+      editor.surface!.insertPageBreak();
+    };
+    expect(painted()).toBe('3');
+    update();
+    expect(painted()).toBe('2');
+    pageBreak();
+    expect(painted()).toBe('3');
+    update();
+    expect(painted()).toBe('3');
+    // The second update wrote the number the field showed, so the latch holds.
+    pageBreak();
+    expect(painted()).toBe('4');
+    expect(await xmlOf(editor)).toContain(
+      '<w:t>4</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>'
+    );
+    editor.destroy();
+  });
+
   test('refuses a field with w:fldLock and keeps its result', async () => {
     const locked = field('REF Target', 'Old title').replace(
       'w:fldCharType="begin"',

@@ -215,6 +215,57 @@ describe('the calibration latch is provisional within a revision, sticky across 
     expect(pageRefCalibrationVerdict(cell, '6', '6', 7)).toBe(true);
     expect(pageRefCalibrationVerdict(cell, '6', '9', 8)).toBe(true);
   });
+
+  // A field shows its stored text when that text changed since the latch was set, unless the
+  // new text is the number the field already shows.
+  test('an undo that restores the old cache paints it, and the redo latches again', () => {
+    const cell = {};
+    expect(pageRefCalibrationVerdict(cell, '99', '26', 1)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '26', '26', 2)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '99', '26', 3)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '26', '26', 4)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '26', '27', 5)).toBe(true);
+  });
+
+  test('two updates in a row keep the field live on the next page move', () => {
+    const cell = {};
+    const verdicts = [
+      pageRefCalibrationVerdict(cell, '3', '2', 1),
+      pageRefCalibrationVerdict(cell, '2', '2', 2), // update writes 2
+      pageRefCalibrationVerdict(cell, '2', '3', 3), // a page break moves the target
+      pageRefCalibrationVerdict(cell, '3', '3', 4), // update writes 3
+      pageRefCalibrationVerdict(cell, '3', '4', 5), // another page break
+    ];
+    expect(verdicts).toEqual([false, true, true, true, true]);
+  });
+
+  test('a cache changed to the shown number keeps the latch with or without a pass between', () => {
+    const laidOut = {};
+    expect(pageRefCalibrationVerdict(laidOut, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(laidOut, '1', '2', 2)).toBe(true);
+    expect(pageRefCalibrationVerdict(laidOut, '2', '2', 3)).toBe(true); // a save writes 2
+    expect(pageRefCalibrationVerdict(laidOut, '2', '1', 4)).toBe(true); // undo of the break
+    const skipped = {};
+    expect(pageRefCalibrationVerdict(skipped, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(skipped, '1', '2', 2)).toBe(true);
+    expect(pageRefCalibrationVerdict(skipped, '2', '1', 4)).toBe(true);
+  });
+
+  test('a cache changed to other text calibrates again', () => {
+    const cell = {};
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 2)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '22', '2', 3)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '22', '22', 4)).toBe(true);
+  });
+
+  test('a save-time verdict neither moves nor revokes the latch', () => {
+    const cell = {};
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 2)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '9', '2', Number.NaN)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '1', '3', 3)).toBe(true);
+  });
 });
 
 describe('a bookmark edit re-resolves the target in a warm session', () => {
