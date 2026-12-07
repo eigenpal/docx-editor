@@ -35,7 +35,7 @@ export type ComparePackagesResult =
     }
   | Extract<CompareDocumentsResult, { ok: false }>;
 import { CompareState, EmitContext, NOTE_PLACEHOLDER, sectPrXml, type NoteKind } from './emit.ts';
-import { fromPlaceholder } from './units.ts';
+import { fromPlaceholder, MARK } from './units.ts';
 import { assemblePackage } from './package-assemble.ts';
 import { mergeDefinitions } from './definitions.ts';
 import { mergeComments } from './comments.ts';
@@ -45,6 +45,7 @@ import {
   compareFurniture,
   compareNotes,
   furnitureOutputIds,
+  furnitureSources,
   storyXml,
   type StoryOutput,
 } from './stories.ts';
@@ -371,7 +372,11 @@ function compareOnce(
 
   const stories: StoryOutput[] = [
     { partName: baseDoc.name, contentType: baseDoc.contentType, xml: documentXml, isNew: false },
-    ...furniture.outputs,
+    // A new header or footer part that no section break names would be an orphan part, and
+    // its revisions would count without anyone seeing them.
+    ...furniture.outputs.filter(
+      (output) => !output.isNew || documentXml.includes(`${MARK}NEW:${output.partName}§`)
+    ),
     ...definitions,
   ];
   for (const kind of ['footnote', 'endnote'] as const) {
@@ -414,7 +419,12 @@ function compareOnce(
       message: assembled.message,
     };
   }
-  const check = selfCheck(assembled.pkg, basePkg, revisedPkg);
+  const check = selfCheck(
+    assembled.pkg,
+    basePkg,
+    revisedPkg,
+    furniture.unpaired ? furnitureSources(basePkg, revisedPkg) : undefined
+  );
   // A revision that cannot be decided fails the compare even when the text matches: a
   // formatting record in a locked control, say, leaves no way back to the original.
   const locked = /\b(?:locked|bound)\b/.test(check.guard ?? '');

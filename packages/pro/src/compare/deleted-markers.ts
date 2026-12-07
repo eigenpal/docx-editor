@@ -83,11 +83,19 @@ function pairKey(node: Element): string | undefined {
   return `${family}:${attributeOf(node, 'id', WML) ?? ''}`;
 }
 
-/** How many markers and comment references of each pairing key `node` holds. */
-function countKeys(node: Element, counts: Map<string, number>): Map<string, number> {
-  const key = pairKey(node);
+/**
+ * How many markers and comment references of each pairing key `node` holds. With
+ * `markersOnly`, comment references do not count.
+ */
+function countKeys(
+  node: Element,
+  counts: Map<string, number>,
+  markersOnly = false
+): Map<string, number> {
+  const key = markersOnly && !isPairedMarker(node) ? undefined : pairKey(node);
   if (key !== undefined) counts.set(key, (counts.get(key) ?? 0) + 1);
-  for (const child of node.children) if (child.kind !== 'textValue') countKeys(child, counts);
+  for (const child of node.children)
+    if (child.kind !== 'textValue') countKeys(child, counts, markersOnly);
   return counts;
 }
 
@@ -309,4 +317,29 @@ export function keepDeletedMarkers(part: OoxmlPart): OoxmlPart {
   const counts = countKeys(part.root as Element, new Map());
   const root = hoisted(part.root as Element, counts);
   return root === part.root ? part : { ...part, root: root as OoxmlPart['root'] };
+}
+
+const markerCounts = new WeakMap<Element, Map<string, number>>();
+
+/**
+ * The range markers in `node` whose partner is outside it within `root`, in document order,
+ * and `node` without them. The compare writes a table or row that the revised document does
+ * not have as deleted, so an accept removes it with every marker it holds. A marker whose
+ * partner stays must then sit outside it.
+ */
+export function escapingMarkers(
+  node: Element,
+  root: Element
+): { readonly node: Element; readonly markers: readonly Element[] } {
+  let counts = markerCounts.get(root);
+  if (!counts) markerCounts.set(root, (counts = countKeys(root, new Map(), true)));
+  const inNode = countKeys(node, new Map(), true);
+  if (inNode.size === 0) return { node, markers: [] };
+  const markers: OoxmlNode[] = [];
+  const rest = stripped(node, markers, (item) => {
+    if (!isPairedMarker(item)) return false;
+    const key = pairKey(item)!;
+    return inNode.get(key) !== counts.get(key);
+  });
+  return { node: rest, markers: markers as Element[] };
 }

@@ -20,6 +20,7 @@ import {
   type SideContext,
 } from './units.ts';
 import { childNamed, elementChildren, type ElementNode } from './xml-fragments.ts';
+import { escapingMarkers } from './deleted-markers.ts';
 
 const DROP_CHANGE = (name: string): ReadonlySet<string> => new Set([name]);
 
@@ -110,6 +111,8 @@ const cellsOf = (row: ElementNode) =>
 interface Extra {
   readonly at: number;
   readonly xml: string;
+  /** The position among its parent's children, which orders extras before the same item. */
+  readonly seq: number;
   /**
    * A range marker, which is zero-width and belongs to one document: it sits where as many of
    * that document's rows or cells precede it as in the input, whatever the other document has.
@@ -145,15 +148,20 @@ function extrasOf(
 ): Extra[] {
   const out: Extra[] = [];
   let at = 0;
-  for (const child of node ? elementChildren(node) : []) {
+  for (const [seq, child] of (node ? elementChildren(node) : []).entries()) {
     if (child.localName === item) at++;
     else if (child.namespaceUri === W_NS && RANGE_MARKERS.has(child.localName)) {
       // As in paragraphs: the original's markers stay, and of the revised document's markers
       // only its comment ranges, whose ids become placeholders that assembly numbers.
-      if (side.name === 'base') out.push({ at, xml: side.serialize(child), only: 'base' });
+      if (side.name === 'base') out.push({ at, seq, xml: side.serialize(child), only: 'base' });
       else if (isCommentRangeMarker(child))
-        out.push({ at, xml: revisedCommentMarker(side.serialize(child)), only: 'revised' });
-    } else if (!own.has(child.localName)) out.push({ at, xml: side.serialize(child) });
+        out.push({
+          at,
+          seq,
+          xml: revisedCommentMarker(side.serialize(child)),
+          only: 'revised',
+        });
+    } else if (!own.has(child.localName)) out.push({ at, seq, xml: side.serialize(child) });
   }
   return out;
 }
@@ -173,11 +181,13 @@ function carriedExtras(
   item: string,
   ctx: EmitContext
 ): Extra[] {
-  const markers = [
-    ...extrasOf(base, own, item, ctx.base),
-    ...extrasOf(revised, own, item, ctx.revised),
-  ].filter((extra) => extra.only);
-  return [...carriedContent(base, revised, own, item, ctx), ...markers];
+  const baseMarkers = extrasOf(base, own, item, ctx.base).filter((extra) => extra.only);
+  const revisedMarkers = extrasOf(revised, own, item, ctx.revised).filter((extra) => extra.only);
+  // The kept extras come from the original when it has the table or row: they keep its order.
+  const original = [...carriedContent(base, revised, own, item, ctx), ...baseMarkers].sort(
+    (a, b) => a.seq - b.seq
+  );
+  return [...original, ...revisedMarkers];
 }
 
 /**
@@ -211,11 +221,36 @@ function positioned(extras: readonly Extra[]): (at: number) => string {
   return (at) => byItem.get(at) ?? '';
 }
 
+/**
+ * `node` of the original without the range markers whose partner is outside it, and those
+ * markers as XML. The compare deletes `node` whole, and an accept removes it with its markers,
+ * so they go before it. Bookmarks (`w:bookmarkStart`, 17.13.6.2, and `w:bookmarkEnd`,
+ * 17.13.6.1), comment ranges (17.13.4.4 and 17.13.4.3), and permission ranges are allowed
+ * there (EG_RangeMarkupElements).
+ */
+function withoutEscapingMarkers(
+  node: ElementNode,
+  ctx: EmitContext
+): { readonly node: ElementNode; readonly before: string } {
+  const root = ctx.base.pkg.parts.get(ctx.base.partName)?.root;
+  if (!root) return { node, before: '' };
+  const kept = escapingMarkers(node, root as ElementNode);
+  return {
+    node: kept.node,
+    before: kept.markers.map((marker) => ctx.base.serialize(marker)).join(''),
+  };
+}
+
 export function compareTable(
   base: ElementNode | null,
   revised: ElementNode | null,
   ctx: EmitContext
 ): string {
+  // A table only the original has goes whole on accept.
+  if (base && !revised) {
+    const kept = withoutEscapingMarkers(base, ctx);
+    if (kept.before) return `${kept.before}${compareTable(kept.node, null, ctx)}`;
+  }
   const own = revised ?? base!;
   const grid = gridXml(base, revised, ctx);
   let out = `<w:tbl>${properties('tblPr', base, revised, ctx)}${grid}`;
@@ -236,13 +271,17 @@ export function compareTable(
   let baseCount = 0;
   let revisedCount = 0;
   let next = 0;
-  const placeMarkers = (markers: Extra[], count: number) => {
-    while (markers.length > 0 && markers[0]!.at <= count) out += markers.shift()!.xml;
+  // The original's markers keep their order with the other extras, which come from the
+  // original too: each goes before the first extra that follows it there.
+  const placeMarkers = (markers: Extra[], count: number, before = Infinity) => {
+    while (markers.length > 0 && markers[0]!.at <= count && markers[0]!.seq < before)
+      out += markers.shift()!.xml;
   };
   const place = () => {
-    placeMarkers(baseMarkers, baseCount);
     placeMarkers(revisedMarkers, revisedCount);
-    while (next < extras.length) {
+    for (;;) {
+      placeMarkers(baseMarkers, baseCount, extras[next]?.seq);
+      if (next >= extras.length) return;
       const at = extras[next]!.at;
       const baseAt = !base || baseCount === at;
       const revisedAt = !revised || revisedCount === at;
@@ -361,14 +400,16 @@ function rowPair(
  * A row only the original has. With table history (`tableBundle`), each cell records its own
  * formatting unchanged, because a reject restores table history only through cell records.
  */
-function deletedRow(row: ElementNode, ctx: EmitContext, tableBundle: boolean): string {
+function deletedRow(original: ElementNode, ctx: EmitContext, tableBundle: boolean): string {
+  // The row goes on accept; markers whose partner stays go before it, between the rows.
+  const { node: row, before } = withoutEscapingMarkers(original, ctx);
   const extrasAt = positioned(carriedExtras(row, null, ROW_OWN, 'tc', ctx));
   const cellProperties = (cell: ElementNode) => {
     if (!tableBundle || !ctx.detectFormatChanges) return properties('tcPr', cell, null, ctx);
     const inner = propertiesInner(childNamed(cell, 'tcPr'), ctx.base, DROPS.tcPr);
     return `<w:tcPr>${inner}<w:tcPrChange${ctx.attrs()}><w:tcPr>${inner}</w:tcPr></w:tcPrChange></w:tcPr>`;
   };
-  let out = `<w:tr>${rowStart(row, ctx.base)}${properties('trPr', row, null, ctx, `<w:del${ctx.attrs()}/>`)}`;
+  let out = `${before}<w:tr>${rowStart(row, ctx.base)}${properties('trPr', row, null, ctx, `<w:del${ctx.attrs()}/>`)}`;
   const cells = cellsOf(row);
   for (const [index, cell] of cells.entries()) {
     out += `${extrasAt(index)}<w:tc>${cellProperties(cell)}${compareContainer(unitsOf(cell, ctx.base), [], ctx)}</w:tc>`;

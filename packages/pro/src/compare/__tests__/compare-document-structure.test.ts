@@ -8,6 +8,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // and notes that nothing references. Each compare must succeed and pass its own check.
 import { expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { solidPng } from '../../../../../scripts/compare-corpus/docx-builder.ts';
+import { inlineImage } from '../../../../../scripts/compare-corpus/xml.ts';
 import { compareDocuments } from '../index.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -33,7 +35,12 @@ const header = (name: string, text: string): Part => ({
   xml: `<w:hdr xmlns:w="${W}">${p(text)}</w:hdr>`,
 });
 
-function docx(body: string, parts: readonly Part[] = [], declareR = true): Uint8Array {
+function docx(
+  body: string,
+  parts: readonly Part[] = [],
+  declareR = true,
+  extra: Record<string, Uint8Array> = {}
+): Uint8Array {
   const overrides = parts
     .map((part) => `<Override PartName="/word/${part.name}" ContentType="${part.type}"/>`)
     .join('');
@@ -47,6 +54,7 @@ function docx(body: string, parts: readonly Part[] = [], declareR = true): Uint8
       '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
         '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Default Extension="png" ContentType="image/png"/>' +
         `<Override PartName="/word/document.xml" ContentType="${CT}.document.main+xml"/>` +
         `${overrides}</Types>`
     ),
@@ -63,6 +71,7 @@ function docx(body: string, parts: readonly Part[] = [], declareR = true): Uint8
     );
   }
   for (const part of parts) files[`word/${part.name}`] = strToU8(part.xml);
+  Object.assign(files, extra);
   return zipSync(files, { mtime: new Date(2026, 0, 1) });
 }
 
@@ -188,6 +197,79 @@ test('a removed section break keeps its own header, and an added one shows the r
   const part = strFromU8(files[`word/${target}`]!);
   expect(part).toContain('New first header');
   expect(part).toContain('<w:ins');
+});
+
+// The original has two sections and the revised document three, so no section pairs by
+// position. The first section break stays in both, with the original's header part.
+const firstBreak = `<w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr></w:pPr><w:r><w:t>One</w:t></w:r></w:p>`;
+const middleBreak = `<w:p><w:pPr><w:sectPr><w:headerReference w:type="default" r:id="rId2"/></w:sectPr></w:pPr><w:r><w:t>Mid</w:t></w:r></w:p>`;
+const headerXml = (content: string): Part => ({
+  ...header('header1.xml', ''),
+  xml: `<w:hdr xmlns:w="${W}" xmlns:r="${R}" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">${content}</w:hdr>`,
+});
+function unpairedSections(first: Part, extra: Record<string, Uint8Array> = {}) {
+  const base = docx(
+    `${firstBreak}${p('Two')}<w:sectPr><w:headerReference w:type="default" r:id="rId2"/></w:sectPr>`,
+    [first, header('header2.xml', 'Last')],
+    true,
+    extra
+  );
+  return base;
+}
+function threeSections(first: Part, extra: Record<string, Uint8Array> = {}) {
+  return docx(
+    `${firstBreak}${middleBreak}${p('Two')}<w:sectPr><w:headerReference w:type="default" r:id="rId3"/></w:sectPr>`,
+    [first, header('header2.xml', 'Middle'), header('header3.xml', 'Last')],
+    true,
+    extra
+  );
+}
+
+test('an unpaired earlier section whose header changes only in formatting is refused', () => {
+  const result = compareDocuments(
+    unpairedSections(headerXml(p('Title'))),
+    threeSections(headerXml('<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Title</w:t></w:r></w:p>')),
+    { authorName: 'Test', date: DATE }
+  );
+  if (result.ok) throw new Error('The compare must refuse.');
+  expect(result).toMatchObject({ code: 'unsupportedContent', reason: 'headerFooter' });
+});
+
+test('an unpaired earlier section whose header changes only its image is refused', () => {
+  const imageRels = (bytes: Uint8Array) => ({
+    'word/_rels/header1.xml.rels': strToU8(
+      `<Relationships xmlns="${PKG}"><Relationship Id="rIdImg" Type="${R}/image" Target="media/image1.png"/></Relationships>`
+    ),
+    'word/media/image1.png': bytes,
+  });
+  const picture = headerXml(`<w:p>${inlineImage('rIdImg', 1)}</w:p>`);
+  const result = compareDocuments(
+    unpairedSections(picture, imageRels(solidPng(4, 4, [255, 0, 0]))),
+    threeSections(picture, imageRels(solidPng(4, 4, [0, 0, 255]))),
+    { authorName: 'Test', date: DATE }
+  );
+  if (result.ok) throw new Error('The compare must refuse.');
+  expect(result).toMatchObject({ code: 'unsupportedContent', reason: 'headerFooter' });
+});
+
+test('an unpaired earlier section with the same header adds no unused header part', () => {
+  const { files, revisionCount } = compare(
+    unpairedSections(headerXml(p('Title'))),
+    threeSections(headerXml(p('Title')))
+  );
+  const rels = strFromU8(files['word/_rels/document.xml.rels']!);
+  const document = strFromU8(files['word/document.xml']!);
+  // Every header relationship is one that a section break names.
+  for (const [, id] of rels.matchAll(/Id="([^"]+)"[^>]*\/header"/g))
+    expect(document).toContain(`:id="${id}"`);
+  const headers = Object.keys(files).filter((name) => /^word\/.*header.*\.xml$/.test(name));
+  expect(headers.sort()).toEqual([
+    'word/compare-header-default-s2.xml',
+    'word/header1.xml',
+    'word/header2.xml',
+  ]);
+  // The inserted break with its paragraph, and the inserted middle header.
+  expect(revisionCount).toBe(2);
 });
 
 test('block content controls that go are compared: their content is deleted, their shells stay', () => {

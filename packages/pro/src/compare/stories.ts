@@ -8,8 +8,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * endnotes. Each compares with the same container engine, in its own part.
  */
 import {
+  relationshipsOf,
   resolveHeaderFooterResolutionBySection,
+  resolveRelationship,
   serializeOoxmlPart,
+  sha256Bytes,
   type OoxmlPackage,
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
@@ -121,7 +124,8 @@ interface EarlierFurniture {
    * inserted. A section break the compare deletes keeps its own headers and footers, and one it
    * inserts shows the revised ones. A `w:sectPrChange` (ECMA-376 Part 1, 17.13.5.32) cannot
    * record references, because CT_SectPrBase has none. The self-check verifies what every
-   * section shows after accept and after reject.
+   * section shows after accept and after reject, and that each original part an earlier
+   * section keeps is the same in all as the revised part (`earlierFurnitureShown`).
    */
   readonly unpaired?: true;
 }
@@ -403,6 +407,102 @@ export function compareFurniture(
     });
   }
   return { outputs, extraRefs, unpaired: earlier.unpaired === true };
+}
+
+/**
+ * For sections that do not pair: the revised part whose content each output header or footer
+ * part shows after accept, by output part name, or null for a part whose content is all
+ * deleted. The original's parts that only earlier sections show are absent: they stay as they
+ * are.
+ */
+export function furnitureSources(
+  basePkg: OoxmlPackage,
+  revisedPkg: OoxmlPackage
+): ReadonlyMap<string, string | null> {
+  const out = new Map<string, string | null>();
+  const baseRefs = furnitureRefs(basePkg);
+  const revisedRefs = furnitureRefs(revisedPkg);
+  for (const key of new Set([...baseRefs.keys(), ...revisedRefs.keys()])) {
+    const base = baseRefs.get(key);
+    const revised = revisedRefs.get(key);
+    const name = base ? base.part.name : newFurniturePartName(basePkg, revised!);
+    out.set(name, revised?.part.name ?? null);
+  }
+  for (const { base, revised } of earlierFurniturePairs(basePkg, revisedPkg).pairs)
+    out.set(base.part.name, revised?.part.name ?? null);
+  for (const { partName, ref } of revisedFurnitureOutputs(basePkg, revisedPkg).created)
+    out.set(partName, ref.part.name);
+  return out;
+}
+
+const furnitureKeyEncoder = new TextEncoder();
+const furnitureKeys = new WeakMap<OoxmlPackage, Map<OoxmlPart, string>>();
+
+/**
+ * All of a header or footer part: its XML without revision save ids (`w:rsid*`), and each of
+ * its relationships with the bytes of its target, so that a formatting, image, or field
+ * difference shows.
+ */
+function furnitureKey(pkg: OoxmlPackage, part: OoxmlPart): string {
+  let keys = furnitureKeys.get(pkg);
+  if (!keys) furnitureKeys.set(pkg, (keys = new Map()));
+  let key = keys.get(part);
+  if (key !== undefined) return key;
+  const rels = relationshipsOf(pkg, part.name).map((rel) => {
+    const resolved = resolveRelationship(rel);
+    let target = rel.rawTarget;
+    if (resolved.mode === 'Internal' && resolved.target.ok) {
+      const bytes = pkg.partBytes.get(resolved.target.partName);
+      target = bytes ? sha256Bytes(bytes) : 'missing';
+    }
+    return `${rel.id}|${rel.type}|${rel.targetMode}|${target}`;
+  });
+  for (const external of pkg.externalTargets)
+    if (external.ownerPart === part.name)
+      rels.push(`${external.id}|${external.type}|External|${external.rawTarget}`);
+  const xml = serializeOoxmlPart(part).replace(/\sw:rsid\w*="[^"]*"/g, '');
+  key = sha256Bytes(furnitureKeyEncoder.encode(`${xml}\n${rels.sort().join('\n')}`));
+  keys.set(part, key);
+  return key;
+}
+
+/**
+ * Whether each earlier section of `accepted` (the output with its main story accepted) shows
+ * the same headers and footers as the revised document. A section that keeps an original part
+ * must show one equal in all to the revised part. Any other part must hold the revised part
+ * that the section shows. A difference here has no tracked form, so nothing may drop it.
+ */
+export function earlierFurnitureShown(
+  accepted: OoxmlPackage,
+  revisedPkg: OoxmlPackage,
+  sources: ReadonlyMap<string, string | null>
+): boolean {
+  const outputSections = resolveHeaderFooterResolutionBySection(accepted);
+  const revisedSections = resolveHeaderFooterResolutionBySection(revisedPkg);
+  if (outputSections.length !== revisedSections.length) return false;
+  for (let index = 0; index < outputSections.length - 1; index++) {
+    const shown = slotRefs(outputSections[index]!);
+    const wanted = slotRefs(revisedSections[index]!);
+    for (const key of new Set([...shown.keys(), ...wanted.keys()])) {
+      const part = shown.get(key)?.part;
+      const revised = wanted.get(key)?.part;
+      // A slot with no part shows the same as an empty part; the text check compares those.
+      if (!part || !revised) continue;
+      const source = sources.get(part.name);
+      if (source === undefined) {
+        if (furnitureKey(accepted, part) !== furnitureKey(revisedPkg, revised)) return false;
+        continue;
+      }
+      const sourcePart = source === null ? undefined : revisedPkg.parts.get(source);
+      if (!sourcePart) return false;
+      if (
+        sourcePart !== revised &&
+        furnitureKey(revisedPkg, sourcePart) !== furnitureKey(revisedPkg, revised)
+      )
+        return false;
+    }
+  }
+  return true;
 }
 
 const NOTE_SEPARATORS = new Set(['separator', 'continuationSeparator', 'continuationNotice']);

@@ -114,6 +114,20 @@ test('markup around rows and cells stays in a compared table', () => {
   expect(out).toContain('<w:sdt>');
 });
 
+test('range markers between rows keep their order with other markup there', () => {
+  const cell = (text: string) => `<w:tc>${p(text)}</w:tc>`;
+  const markup = (text: string) =>
+    docx(
+      `<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/>` +
+        `</w:tblGrid><w:bookmarkStart w:id="7" w:name="RowMark"/><w:tr>${cell(text)}</w:tr>` +
+        `<w:sdt><w:sdtPr><w:id w:val="5"/></w:sdtPr><w:sdtContent><w:tr>${cell('')}</w:tr>` +
+        `</w:sdtContent></w:sdt><w:bookmarkEnd w:id="7"/></w:tbl>${p('')}`
+    );
+  const base = markup('b');
+  const { rejected } = rejectedTable(base, markup('b2'));
+  expect(rejected).toBe(tableOf(mainXml(base)));
+});
+
 test('range markers between rows of either table stay paired; other markup is refused', () => {
   const table = (extra: string, end = '') =>
     docx(
@@ -159,4 +173,99 @@ test('a row exception only the original has is recorded; a reject restores it', 
   expect(out).toContain('<w:tblPrExChange');
   expect(rejected).toContain('<w:tr><w:tblPrEx><w:tblCellMar><w:top w:type="dxa" w:w="0"/>');
   expect(rejected).not.toContain('tblPrExChange');
+});
+
+/** The output's main story, and the same story with all revisions accepted and rejected. */
+function decidedViews(
+  base: Parameters<typeof buildDocx>[0],
+  revised: Parameters<typeof buildDocx>[0]
+) {
+  const result = compareDocuments(buildDocx(base), buildDocx(revised), {
+    authorName: 'Test',
+    date: DATE,
+  });
+  if (!result.ok) throw new Error(result.message);
+  const read = readOoxmlPackage(result.bytes);
+  if (!read.ok) throw new Error(read.reason);
+  const part = read.package.parts.get(read.package.mainDocumentPart)!;
+  const decided = (op: 'acceptAllRevisions' | 'rejectAllRevisions') => {
+    const next = applyTreeOp(part, { op });
+    if (!next.ok) throw new Error(next.reason);
+    return serializeOoxmlPart(next.part);
+  };
+  return [serializeOoxmlPart(part), decided('acceptAllRevisions'), decided('rejectAllRevisions')];
+}
+
+const markerIds = (xml: string, kind: string) =>
+  [...xml.matchAll(new RegExp(`<w:${kind}\\b[^>]*\\bw:id="([^"]+)"`, 'g'))]
+    .map((match) => match[1]!)
+    .sort();
+
+/** Each range start has its end in the output and in both decided views. */
+function expectPairedViews(
+  views: readonly string[],
+  kept: { bookmark?: string; comment?: string }
+) {
+  for (const xml of views) {
+    expect(markerIds(xml, 'bookmarkEnd')).toEqual(markerIds(xml, 'bookmarkStart'));
+    expect(markerIds(xml, 'commentRangeEnd')).toEqual(markerIds(xml, 'commentRangeStart'));
+    if (kept.bookmark) expect(markerIds(xml, 'bookmarkStart')).toEqual([kept.bookmark]);
+    if (kept.comment) expect(markerIds(xml, 'commentRangeStart')).toEqual([kept.comment]);
+  }
+}
+
+const grid = '<w:tblPr/><w:tblGrid><w:gridCol w:w="5000"/></w:tblGrid>';
+const tableRow = (text: string, inCell = '', betweenCells = '') =>
+  `<w:tr>${betweenCells}<w:tc><w:p>${inCell}<w:r><w:t>${text}</w:t></w:r></w:p></w:tc></w:tr>`;
+
+test('a bookmark that ends in a row the revised table removes stays paired', () => {
+  const views = decidedViews(
+    {
+      body:
+        `<w:tbl>${grid}${tableRow('A')}<w:bookmarkStart w:id="7" w:name="target"/>` +
+        `${tableRow('B', '<w:bookmarkEnd w:id="7"/>')}${tableRow('C')}</w:tbl>${p('After')}`,
+    },
+    { body: `<w:tbl>${grid}${tableRow('A')}${tableRow('C')}</w:tbl>${p('After')}` }
+  );
+  expectPairedViews(views, { bookmark: '7' });
+});
+
+test('a comment that starts between the cells of a row the revised table removes stays paired', () => {
+  const views = decidedViews(
+    {
+      body:
+        `<w:tbl>${grid}${tableRow('A')}${tableRow('B', '', '<w:commentRangeStart w:id="2"/>')}</w:tbl>` +
+        `<w:p><w:r><w:t>After</w:t></w:r><w:commentRangeEnd w:id="2"/>` +
+        `<w:r><w:commentReference w:id="2"/></w:r></w:p>`,
+      comments: [{ id: 2, author: 'Reviewer', text: 'A remark.' }],
+    },
+    { body: `<w:tbl>${grid}${tableRow('A')}</w:tbl>${p('After')}` }
+  );
+  expectPairedViews(views, { comment: '2' });
+});
+
+test('a bookmark that ends in a table the revised document removes stays paired', () => {
+  const views = decidedViews(
+    {
+      body:
+        `<w:p><w:bookmarkStart w:id="4" w:name="target"/><w:r><w:t>Before</w:t></w:r></w:p>` +
+        `<w:tbl>${grid}${tableRow('A', '<w:bookmarkEnd w:id="4"/>')}</w:tbl>${p('After')}`,
+    },
+    { body: `${p('Before')}${p('After')}` }
+  );
+  expectPairedViews(views, { bookmark: '4' });
+});
+
+test('a bookmark that a removed row holds whole goes with the row', () => {
+  const views = decidedViews(
+    {
+      body:
+        `<w:tbl>${grid}${tableRow('A')}` +
+        `${tableRow('B', '<w:bookmarkStart w:id="5" w:name="inner"/><w:bookmarkEnd w:id="5"/>')}</w:tbl>${p('After')}`,
+    },
+    { body: `<w:tbl>${grid}${tableRow('A')}</w:tbl>${p('After')}` }
+  );
+  expectPairedViews(views, {});
+  expect(markerIds(views[1]!, 'bookmarkStart')).toEqual([]);
+  expect(markerIds(views[2]!, 'bookmarkStart')).toEqual(['5']);
 });
