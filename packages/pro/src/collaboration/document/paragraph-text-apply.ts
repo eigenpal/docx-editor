@@ -51,6 +51,7 @@ import {
   goes,
   hiddenCopiesInPlan,
 } from './paragraph-text-hidden-copies.ts';
+import { carryLateText } from './paragraph-text-carry.ts';
 import {
   insertCopy,
   markMoves,
@@ -854,6 +855,8 @@ export function applyInlinePlan(
   const holderOf = (token: Token, paragraph: number): string =>
     decodeAttributes(token.attributes, registry.limits, writes[paragraph]!.id).text?.id ?? '';
   const scopeOf = (paragraph: number): string => storyRootOf(registry, writes[paragraph]!.id);
+  // Text a peer typed into what this participant cut moves with the paste of it.
+  const carried = carryLateText(registry, writes);
   const split = diffSplits(registry, writes, cuts, (index, steps) => {
     writes[index] = { ...writes[index]!, steps };
   });
@@ -867,7 +870,7 @@ export function applyInlinePlan(
     },
     holderOf,
     scopeOf,
-    split.pairs,
+    [...carried, ...split.pairs],
     split.deleted
   );
   recordSplitPoints(writes);

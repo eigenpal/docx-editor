@@ -8,6 +8,7 @@ import { forgetRelationshipsOfRemovedPart } from './removed-part-relationships.t
 import { routeInlineEffects, type InlinePlan } from './paragraph-text-writer.ts';
 import { recordRelocatedMarkers } from './relocated-markers.ts';
 import { textOfRemovedContainers } from './removed-container-text.ts';
+import { rememberRemovedText } from './paragraph-text-carry.ts';
 import { writeTypedInsert, type TypedInsert } from './paragraph-text-typing.ts';
 import {
   applyInlinePlan,
@@ -706,6 +707,7 @@ function applyPlannedJournal(
     tombstoneRemoved(registry, effects, planned, formerChildren);
     const removed = deleteCopiesOfRemoved(registry, planned.removed);
     const nested = textOfRemovedContainers(registry, planned, formerChildren);
+    const removedShown = new Map([...removed.shown, ...nested]);
     const written: InlineWritten = plan
       ? applyInlinePlan(registry, plan, tokens, new Set(planned.removed), cuts)
       : { copied: new Set<string>(), deleted: new Set<string>(), embedded: new Set<string>() };
@@ -717,7 +719,9 @@ function applyPlannedJournal(
       plan?.paragraphs.map(({ after }) => after) ?? []
     );
     deleteHeldOriginals(registry, removed.held, written.copied);
-    recordDeletions(registry, written, new Map([...removed.shown, ...nested]));
+    recordDeletions(registry, written, removedShown);
+    // A paste after this cut carries text a peer types into what it removed.
+    rememberRemovedText(registry, removedShown);
     deleteEmbedsOfRemoved(registry, removed.embeds, planned.removed, written);
   }, JOURNAL_ORIGIN);
 }
