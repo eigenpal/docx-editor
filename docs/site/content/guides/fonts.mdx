@@ -188,7 +188,13 @@ const off = editor.on('diagnostic', (event) => {
 });
 ```
 
-The list has each family that document text uses with no font file, one time each, in a stable order. It works in a browser and in an environment without a canvas, such as a server DOM. With a canvas, the list leaves out families installed on the reader's computer. The list never holds other installed fonts. Family names come from the document, so treat them as document content. Call `off()` before you destroy the editor.
+The list has each family that document text uses with no font file, one time each, in a stable order. Each later `font.missing` event comes with the full list again, so compare it with the families you logged before. The list works in a browser and in an environment without a canvas, such as a server DOM. Without a canvas, the editor also shows the font notice.
+
+- With a canvas, the list leaves out families installed on the reader's computer. It never holds other installed fonts.
+- The list leaves out a family name longer than 64 characters, or one with characters other than letters, digits, spaces, and `- . + _ , ;`. The diagnostic still reports such a family.
+- Family names come from the document, so treat them as document content.
+
+Call `off()` before you destroy the editor.
 
 ## Load fonts before or after the document opens
 

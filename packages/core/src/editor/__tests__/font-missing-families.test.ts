@@ -120,6 +120,27 @@ describe('families behind font.missing', () => {
     for (const name of ['Aptos', 'Georgia', 'Private Face']) expect(payload).not.toContain(name);
   });
 
+  test('a detached browser editor keeps the installed families out', async () => {
+    stubCanvas(['Georgia']);
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: docx(runIn('Aptos', 'one') + runIn('Georgia', 'two')),
+      localFonts: 'detect',
+    });
+    try {
+      await settle(editor);
+      expect(editor.snapshot().fontSubstitutions).toEqual(['Aptos']);
+      editor.detach();
+      editor.exec({ type: 'insertText', text: 'x' });
+      expect(editor.snapshot().fontSubstitutions ?? []).not.toContain('Georgia');
+      editor.attach(document.createElement('div'));
+      await settle(editor);
+      expect(editor.snapshot().fontSubstitutions).toEqual(['Aptos']);
+    } finally {
+      editor.destroy();
+    }
+  });
+
   test('the diagnostic carries only its code, never a family name', async () => {
     const { events } = await missingFamilies(runIn('Aptos', 'one'));
     expect(Object.keys(events[0]!).sort()).toEqual([

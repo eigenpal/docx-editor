@@ -94,7 +94,7 @@ export interface LocalFonts {
   installed(family: string): boolean;
   /**
    * Whether the font notice counts `family` as installed. With a canvas, as {@link installed}.
-   * Without one (headless), layout gives each family with no font file its fallback face, so
+   * A detached editor answers with the canvas of its last window. Without one (headless), layout gives each family with no font file its fallback face, so
    * no family counts and the notice names the families of the `font.missing` diagnostic. A
    * name that the probe never tests stays out, as with a canvas. Only document families are
    * asked about, so no list of the fonts on the computer comes out. The families come from
@@ -170,6 +170,8 @@ export function createLocalFonts(
   let probe: ((family: string) => boolean) | null = null;
   /** Whether `probe` measures with a canvas. Without one, it answers true for every family. */
   let canvasProbe = false;
+  /** The last probe that measured with a canvas. A detached editor still answers with it. */
+  let lastCanvasProbe: ((family: string) => boolean) | null = null;
   /** The last window the editor was in: a detached editor still answers for it. */
   let lastWindow: LocalFontWindow | null = null;
   const files = createLocalFontFiles({
@@ -189,7 +191,9 @@ export function createLocalFonts(
     const element = container();
     const context = element ? tryCreateBrowserCanvasContext(element.ownerDocument) : null;
     canvasProbe = context !== null;
-    return (probe = createLocalFontProbe(context));
+    probe = createLocalFontProbe(context);
+    if (canvasProbe) lastCanvasProbe = probe;
+    return probe;
   };
   const installed = (family: string): boolean => mode !== 'off' && probeNow()(family);
   return {
@@ -206,7 +210,10 @@ export function createLocalFonts(
     noticeInstalled: (family) => {
       if (mode === 'off') return false;
       const answer = probeNow();
-      return canvasProbe ? answer(family) : !probeableFontName(family);
+      if (canvasProbe) return answer(family);
+      // Detached from a window that had a canvas: that window's fonts still answer.
+      if (!container() && lastCanvasProbe) return lastCanvasProbe(family);
+      return !probeableFontName(family);
     },
     forget() {
       probe = null;
