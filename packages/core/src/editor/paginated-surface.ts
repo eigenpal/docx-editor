@@ -5906,12 +5906,12 @@ export function mountPaginatedSurface(
     history: (action) => surface[action](),
     apply: (op) => applyTextFormOperation(op, commit, applyOps),
   });
-  const tableKeyRefusal = createTableKeyRefusalFeedback(
-    container,
-    () => translate,
-    publishRefusal,
-    options.onInputRefusal
-  );
+  const tableRefusal = {
+    publish: (reason: string) => void publishRefusal(reason),
+    translate: () => translate,
+    notify: options.onInputRefusal,
+  };
+  const tableKeyRefusal = createTableKeyRefusalFeedback(container, tableRefusal);
   const dispatchKeyDown = createKeyDownHandler(surface, {
     ...options,
     onTableKeyRefusal: tableKeyRefusal.report,
@@ -6145,11 +6145,7 @@ export function mountPaginatedSurface(
       editingMode,
       themeColors: session.documentThemeColors(),
     }),
-    refusal: {
-      publish: (reason) => void publishRefusal(reason),
-      translate: () => translate,
-      notify: options.onInputRefusal,
-    },
+    refusal: tableRefusal,
   });
   tableSelectHandle = createSurfaceTableSelectHandle({
     ...tableChromeHost,

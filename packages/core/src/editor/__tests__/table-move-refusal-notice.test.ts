@@ -290,12 +290,11 @@ describe('the table refusal routes', () => {
   test('a key refusal goes to the owner notice and is not announced again', async () => {
     const container = host();
     const notified: string[] = [];
-    const feedback = createTableKeyRefusalFeedback(
-      container,
-      () => undefined,
-      () => {},
-      (reason) => void notified.push(reason)
-    );
+    const feedback = createTableKeyRefusalFeedback(container, {
+      publish: () => {},
+      translate: () => undefined,
+      notify: (reason) => void notified.push(reason),
+    });
     feedback.report({ reason: MOVE_ROWS_SPLIT_MERGE, published: true });
     expect(notified).toEqual([MOVE_ROWS_SPLIT_MERGE]);
     await wait(80);

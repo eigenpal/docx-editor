@@ -11,6 +11,7 @@
 
 import { createT, en, localizeDisabledReason, type TFunction } from '@docx-editor.dev/i18n';
 import { createEditorAnnouncer } from './editor-announcer.ts';
+import type { TableChromeRefusalHost } from './surface-table-chrome-refusal.ts';
 import type { PaginatedSurfaceOptions } from './paginated-surface-options.ts';
 
 const englishT = createT(en);
@@ -40,16 +41,14 @@ export function explainTableKeyRefusal(
  */
 export function createTableKeyRefusalFeedback(
   container: HTMLElement,
-  translate: () => PaginatedSurfaceOptions['translate'],
-  publish: (reason: string) => void,
-  notify?: (reason: string) => void
+  host: TableChromeRefusalHost
 ) {
   const announcer = createEditorAnnouncer(() => (container.isConnected ? container : null));
   return {
     report(refusal: TableKeyRefusal): void {
-      if (!refusal.published) publish(refusal.reason);
-      if (notify) notify(refusal.reason);
-      else announcer.announce(explainTableKeyRefusal(refusal.reason, translate()));
+      if (!refusal.published) host.publish(refusal.reason);
+      if (host.notify) host.notify(refusal.reason);
+      else announcer.announce(explainTableKeyRefusal(refusal.reason, host.translate()));
     },
     dispose: () => announcer.dispose(),
   };
