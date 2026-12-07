@@ -65,6 +65,25 @@ describe('ZIP item names with a backslash separator', () => {
     if (!read.ok) expect(read.reason).toBe('bad-name');
   });
 
+  test('a directory entry that ends with a backslash is skipped', () => {
+    const read = readZip(zipSync({ 'word\\': new Uint8Array(0), 'word\\a.xml': strToU8('1') }));
+    expect(read.ok).toBe(true);
+    if (read.ok) expect([...read.entries.keys()]).toEqual(['/word/a.xml']);
+  });
+
+  test('a double-encoded entry name cannot stand in for another part', () => {
+    expect(refusal(normalizeZipItemName('word/%2564ocument.xml'))).toBe('bad-encoding');
+    const zip = zipSync({
+      '[Content_Types].xml': strToU8(CONTENT_TYPES),
+      '_rels/.rels': strToU8(rootRels('word/document.xml')),
+      'word/document.xml': strToU8(DOCUMENT),
+      'word/%2564ocument.xml': strToU8(DOCUMENT.replace('Synthetic text', 'Other text')),
+    });
+    const read = readOoxmlPackage(zip);
+    expect(read.ok).toBe(false);
+    if (!read.ok) expect(read.reason).toBe('bad-name');
+  });
+
   test('two spellings of one part are refused as duplicates', () => {
     const zip = zipSync({ 'word/a.xml': strToU8('1'), 'word\\a.xml': strToU8('2') });
     const read = readZip(zip);
@@ -110,11 +129,17 @@ describe('percent-encoded relationship targets', () => {
     expect(refusal(resolveInternalTarget(owner, 'C:\\x'))).toBe('backslash');
     expect(refusal(resolveInternalTarget(owner, 'C:/x'))).toBe('drive-or-unc');
     expect(refusal(resolveInternalTarget(owner, 'C%3A/x'))).toBe('drive-or-unc');
-    expect(refusal(resolveInternalTarget(owner, 'file%3A/x'))).toBe('drive-or-unc');
     expect(refusal(resolveInternalTarget(owner, '//host/x'))).toBe('drive-or-unc');
     expect(refusal(resolveInternalTarget(owner, 'document%2E'))).toBe('segment-trailing-dot');
     expect(refusal(resolveInternalTarget(owner, '%00x'))).toBe('control-char');
     expect(refusal(resolveInternalTarget('/', '../x'))).toBe('traversal-escape');
+  });
+
+  test('an encoded colon outside a drive form decodes', () => {
+    expect(resolveInternalTarget('/word/document.xml', 'ab%3Ac.xml')).toEqual({
+      ok: true,
+      partName: '/word/ab:c.xml',
+    });
   });
 
   test('a malformed percent sequence is refused', () => {
@@ -175,6 +200,36 @@ describe('compound files', () => {
     expect(compoundFileKind(compoundFile(null))).toBe('legacy-binary');
     // The name must be a stream with the exact length, not text that merely contains it.
     expect(compoundFileKind(compoundFile('EncryptedPackageX'))).toBe('legacy-binary');
+  });
+
+  test('the directory chain the header names is read past the slot window', () => {
+    // Directory in sector 9000, past the 4 MiB slot window. FAT sector 70 of the header DIFAT
+    // holds the entry for sector 9000, and FAT sector 1 is that sector.
+    const directory = 9000;
+    const bytes = new Uint8Array((directory + 2) * 512);
+    bytes.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+    bytes[0x1e] = 9;
+    const view = new DataView(bytes.buffer);
+    view.setUint32(0x30, directory, true);
+    for (let i = 0; i < 109; i++) view.setUint32(0x4c + i * 4, 0xffffffff, true);
+    view.setUint32(0x4c + 70 * 4, 1, true);
+    view.setUint32((1 + 1) * 512 + (directory % 128) * 4, 0xfffffffe, true);
+    const entry = (directory + 1) * 512 + 128;
+    const name = 'EncryptedPackage';
+    for (let i = 0; i < name.length; i++) bytes[entry + i * 2] = name.charCodeAt(i);
+    bytes[entry + 0x40] = (name.length + 1) * 2;
+    bytes[entry + 0x42] = 2;
+    expect(compoundFileKind(bytes)).toBe('encrypted-package');
+  });
+
+  test('a directory chain that loops or points outside the file ends the walk', () => {
+    const bytes = compoundFile(null);
+    const view = new DataView(bytes.buffer);
+    view.setUint32(0x30, 0xfffffff0, true);
+    expect(compoundFileKind(bytes)).toBe('legacy-binary');
+    view.setUint32(0x30, 0, true);
+    view.setUint32(0x4c, 0, true); // the FAT is the directory sector: the chain may loop
+    expect(compoundFileKind(bytes)).toBe('legacy-binary');
   });
 
   test('a header with no directory is still a compound file', () => {

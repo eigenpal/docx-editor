@@ -108,7 +108,8 @@ export function readZip(bytes: Uint8Array, limits: ZipLimits = DEFAULT_ZIP_LIMIT
     raw = unzipSync(bytes, {
       // `size` = compressed, `originalSize` = uncompressed. This runs BEFORE inflation.
       filter: (file) => {
-        if (file.name.endsWith('/')) return false; // directory entry — never inflated
+        // A directory entry is never inflated. Some writers end it with `\`.
+        if (file.name.endsWith('/') || file.name.endsWith('\\')) return false;
         entryCount += 1;
         if (entryCount > limits.maxEntries) {
           badDetail = `limit zip.maxEntries is ${limits.maxEntries}`;

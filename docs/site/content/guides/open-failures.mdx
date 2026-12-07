@@ -90,7 +90,7 @@ In a composed editor, pass the same function as `actions` to `DocxEditor.OpenFai
 
 `openFailure` stays set until another document starts to open. Each refusal is a new object, so a repeated refusal of the same file shows the dialog again.
 
-A zero-byte file opens as a blank one-page document. Relationship targets with percent-encoded characters, such as `%2E`, decode before the safety checks run. Archive entry names that use `\` as the separator read as `/`.
+The editor opens a zero-byte document as a blank one-page document. `replaceDocument` and server hosts still refuse zero bytes. Relationship targets with percent-encoded characters, such as `%2E`, decode before the safety checks run. Archive entry names that use `\` as the separator read as `/`.
 
 The `reason` groups codes by what a person can do:
 

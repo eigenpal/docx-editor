@@ -2,5 +2,4 @@
 '@docx-editor.dev/core': minor
 ---
 
-A legacy `.doc` file or a password-protected `.docx` now reports its own open code and message instead of a damaged file, and packages with `\` entry names, percent-encoded relationship targets, or zero bytes now open. Fixes #2714
-Fixes #2715
+A package read now refuses a compound file with `legacy-binary-format` or `password-protected` instead of `inflate-error`, and the editor shows a message for a legacy `.doc` or a password-protected `.docx`. Packages with `\` entry names or percent-encoded relationship targets now open, and the editor opens a zero-byte document as a blank document. Fixes #2714 Fixes #2715

@@ -80,6 +80,10 @@ function decode(raw: string): { ok: true; value: string } | { ok: false; reason:
   // A decoded value must not smuggle a control char or backslash back in.
   if (CONTROL_RE.test(decoded)) return { ok: false, reason: 'control-char' };
   if (decoded.includes('\\')) return { ok: false, reason: 'backslash' };
+  // A percent-encoding that survives one decode was encoded twice, such as `%252E`. Decoding is
+  // done once, so the name would not be stable: a second decode of the same canonical name gives
+  // another part name, and two archive entries could then claim one part.
+  if (PERCENT_ENCODING_RE.test(decoded)) return { ok: false, reason: 'bad-encoding' };
   return { ok: true, value: decoded };
 }
 
@@ -206,10 +210,8 @@ export function resolveInternalTarget(ownerPartName: string, rawTarget: string):
     if (seg !== rawSeg) {
       // An encoded `.` or `..` segment is never a dot segment: it is refused, not resolved.
       if (seg === '.' || seg === '..') return { ok: false, reason: 'encoded-dot' };
-      // A percent-encoding that survives one decode was encoded twice, such as `%252E`.
-      if (PERCENT_ENCODING_RE.test(seg)) return { ok: false, reason: 'bad-encoding' };
-      // A decoded drive or scheme, such as `C%3A` or `file%3A`, is not a relative segment.
-      if (i === 0 && seg.includes(':')) return { ok: false, reason: 'drive-or-unc' };
+      // A decoded drive, such as `C%3A`, is not a relative segment.
+      if (i === 0 && DRIVE_RE.test(seg)) return { ok: false, reason: 'drive-or-unc' };
     }
     if (seg === '' || seg === '.') continue; // collapse empty and current-dir
     if (seg === '..') {
