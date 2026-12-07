@@ -42,6 +42,8 @@ export interface FailedOriginFaces {
   ): void;
   /** `substitutions` without the released ones that `answer` replaces. */
   replaced<T extends Substitution>(substitutions: T[], answer: readonly Substitution[]): T[];
+  /** The failed faces recorded so far. */
+  faces(): readonly FontFaceRequest[];
 }
 
 export function failedOriginFaceLedger(): FailedOriginFaces {
@@ -76,6 +78,7 @@ export function failedOriginFaceLedger(): FailedOriginFaces {
         ? substitutions
         : substitutions.filter((one) => !again.has(fontRequestKey(one.from)));
     },
+    faces: () => [...failed.values()],
   };
 }
 
