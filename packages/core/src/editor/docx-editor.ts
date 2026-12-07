@@ -600,15 +600,13 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           resolves,
           documentSubstitutedFamilies
         ).filter((family) => !fontHold.loading(family));
-  const installedFontFamilies = () =>
-    fontSetup.installedFamiliesOf(substitutedFamilies, localFonts.noticeInstalled);
+  const fontGaps = () => fontSetup.fontGapsOf(substitutedFamilies, localFonts.noticeInstalled);
   const checkFontSetup = fontSetup.createFontSetupWarning({
     read: () =>
       destroyed || stillOpening() || localFonts.reading()
         ? null
         : {
-            families: substitutedFamilies(() => false),
-            installed: installedFontFamilies(),
+            ...fontGaps(),
             choice: fontsChoice,
             packagedOnly: fontSetup.packagedFontsOnly(fontConfiguration()),
             canvas: !!container && !!tryCreateBrowserCanvasContext(container.ownerDocument),
@@ -1494,7 +1492,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       // A standing configuration refusal must not be hidden by an older surface refusal.
       lastRejection: facadeRejection ?? state?.lastRejection ?? null,
       fontSubstitutions: substitutedFamilies(localFonts.noticeInstalled),
-      installedFontFamilies: installedFontFamilies(),
+      installedFontFamilies: fontGaps().installed,
       // Reference-stable, or a frozen constant without a surface: the cache compares with `===`.
       formatPainter: state?.formatPainter ?? FORMAT_PAINTER_OFF,
       activeNote: activeNoteOf(),

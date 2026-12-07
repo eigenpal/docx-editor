@@ -54,12 +54,13 @@ const fonts = useFonts(packagedFonts(), googleFonts());
 
 ## Troubleshoot missing fonts
 
-The editor prints one console message for each family that document text uses without a font file. It prints again only when it finds another family without a file.
+The editor prints a console message when document text uses a family without a font file. Each message names each new family one time.
 
 | Message | Level | Cause |
 | --- | --- | --- |
-| `[docx-editor] The editor has no fonts option` | Error | You did not pass `fonts`. Add the [recommended setup](#recommended-setup). |
+| `[docx-editor] The editor has no fonts option` | Error | You did not pass `fonts`. The editor prints this when the document opens, also before text renders. Add the [recommended setup](#recommended-setup). |
 | `[docx-editor] No font file for:` | Warning | Your `fonts` option has no file for a family that the document uses. |
+| `[docx-editor] fonts: the editor ignores this list` | Error | You passed a list of font sources. Merge them with `useFonts()` instead. |
 
 To use no font files on purpose, pass an empty list: `fonts={[]}` in React, `:fonts="[]"` in Vue, or `fonts: []` in `createDocxEditor`. Layout is the same as without the option, and the console stays quiet. The diagnostics still report.
 
@@ -67,7 +68,7 @@ The message says how the editor measures each family:
 
 - **The fonts installed on this computer.** The browser draws and measures the installed face, so line and page breaks can differ from one reader to the next.
 - **A fallback font.** Nothing supplies the family, so line and page breaks differ from the original.
-- **Fallback metrics.** A headless editor, such as a server or an agent, has no canvas. Page numbers, line counts, and page fits are approximate.
+- **Fallback metrics.** An editor mounted in a DOM without a canvas, such as a jsdom or happy-dom test, measures text with fixed metrics. Page numbers, line counts, and page fits are approximate. There, the missing `fonts` message is a warning, not an error.
 
 A CSS font declaration or a font picker entry does not supply a file to the editor. With `packagedFonts()` alone, families outside its coverage can use a fallback face or browser measurement. Browser measurement depends on the fonts on each reader’s computer, so page breaks can differ.
 

@@ -15,8 +15,7 @@ import {
   createFontSetupWarning,
   fontSetupMessage,
   fontsChoiceOf,
-  installedFamiliesOf,
-  isNoFonts,
+  fontGapsOf,
   packagedFontsOnly,
   resetFontSetupWarningForTests,
   type FontSetupMessage,
@@ -172,23 +171,44 @@ describe('fonts option', () => {
     expect(fontsChoiceOf(undefined)).toBe('omitted');
     expect(fontsChoiceOf([])).toBe('none');
     expect(fontsChoiceOf({ sources: [] })).toBe('configured');
-    expect(isNoFonts([])).toBe(true);
-    expect(isNoFonts([1])).toBe(false);
     expect(configuredFontsOf([] as const)).toBeUndefined();
     const fragment = { sources: [] };
     expect(configuredFontsOf(fragment)).toBe(fragment);
+    expect(error).not.toHaveBeenCalled();
   });
 
-  test('installed families are the ones that only the computer supplies, in order', () => {
-    const all = ['Aptos', 'Georgia', 'Verdana'];
-    const families = (resolves: (family: string) => boolean) => all.filter((f) => !resolves(f));
-    expect(installedFamiliesOf(families, (family) => family !== 'Aptos')).toEqual([
-      'Georgia',
-      'Verdana',
-    ]);
-    const none = installedFamiliesOf(families, () => false);
-    expect(none).toEqual([]);
-    expect(installedFamiliesOf(families, () => false)).toBe(none);
+  test('a list with entries is refused with an error that names the fix', () => {
+    expect(fontsChoiceOf([{ sources: [] }])).toBe('invalid');
+    expect(configuredFontsOf([{ sources: [] }] as unknown as readonly [])).toBeUndefined();
+    expect(String(error.mock.calls[0]?.[0])).toContain(
+      '[docx-editor] fonts: the editor ignores this list. Pass [] to use no font files, or ' +
+        'merge font sources into one value: useFonts(packagedFonts(), googleFonts())'
+    );
+  });
+});
+
+describe('font gaps', () => {
+  const all = ['Aptos', 'Georgia', 'Arial', 'Bad"Name'];
+  // A list as `detectFontSubstitutions` gives it: Arial resolves through its metric twin.
+  const families = (resolves: (family: string) => boolean) =>
+    all.filter(
+      (family) => !resolves(family) && !(family === 'Arial' && resolves('Liberation Sans'))
+    );
+  const installed = (family: string) =>
+    family === 'Georgia' || family === 'Liberation Sans' || family === 'Bad"Name';
+
+  test('an installed family is installed; a twin-resolved family is in neither list', () => {
+    expect(fontGapsOf(families, installed)).toEqual({
+      families: ['Aptos', 'Georgia', 'Bad"Name'],
+      installed: ['Georgia'],
+    });
+  });
+
+  test('without installed fonts, every family is missing; no family gives one constant', () => {
+    expect(fontGapsOf(families, () => false)).toEqual({ families: all, installed: [] });
+    const none = fontGapsOf(() => [], installed);
+    expect(none).toEqual({ families: [], installed: [] });
+    expect(fontGapsOf(() => [], installed)).toBe(none);
   });
 });
 
@@ -264,15 +284,25 @@ describe('font setup check', () => {
     expect(printed).toEqual([]);
   });
 
-  test('prints once where no canvas measures text, so an agent knows layout is approximate', () => {
+  test('prints one warning where no canvas measures text: layout is approximate', () => {
     const { check, printed } = checker(() =>
       state({ families: ['Aptos'], choice: 'omitted', canvas: false })
     );
     check();
     check();
     expect(printed).toHaveLength(1);
-    expect(printed[0]?.level).toBe('error');
+    // A warning, so that a strict test run that fails on console errors keeps working.
+    expect(printed[0]?.level).toBe('warn');
     expect(printed[0]?.text).toContain('approximate');
+  });
+
+  test('a refused list printed its own error, so the check stays quiet', () => {
+    const { check, printed, reports } = checker(() =>
+      state({ families: ['Aptos'], choice: 'invalid' })
+    );
+    check();
+    expect(reports).toEqual(['missingFont']);
+    expect(printed).toEqual([]);
   });
 
   test('a second editor reports its diagnostic and does not print again', () => {
@@ -303,6 +333,24 @@ describe('font setup check', () => {
     families = ['Family 1999', 'Another family'];
     check();
     expect(reports).toHaveLength(1);
+  });
+
+  test('names a missing fonts option before any text renders, once per page', () => {
+    const first = checker(() => state({ families: [], choice: 'omitted' }));
+    first.check();
+    first.check();
+    checker(() => state({ families: [], choice: 'omitted' })).check();
+    expect(first.printed).toHaveLength(1);
+    expect(first.printed[0]?.level).toBe('error');
+    expect(first.printed[0]?.text).toStartWith('[docx-editor] The editor has no fonts option. ');
+    expect(first.reports).toEqual([]);
+    // A configured editor, or a host that listens for diagnostics, hears nothing.
+    resetFontSetupWarningForTests();
+    const configured = checker(() => state({ families: [] }));
+    configured.check();
+    const handled = checker(() => state({ families: [], choice: 'omitted' }), true);
+    handled.check();
+    expect([...configured.printed, ...handled.printed]).toEqual([]);
   });
 
   test('does nothing before fonts settle', () => {

@@ -19,14 +19,17 @@
 // The console level follows who can fix the cause:
 //
 // - No `fonts` option: an error. Every editor needs font files, and the developer adds them.
-//   `fonts: []` chooses no font files on purpose, and then the console stays quiet.
+//   `fonts: []` chooses no font files on purpose, and then the console stays quiet. Without a
+//   canvas (a test or server DOM), the same text prints as a warning, so that a strict test run
+//   that fails on console errors keeps working.
 // - A `fonts` option that does not cover a family: a warning. The document chose the family.
 // - A host that listens for diagnostics hears the same facts, and the console stays quiet.
 //   The `[fonts]` warnings of `@docx-editor.dev/fonts` follow the same rule.
 //
-// The message prints once per page (or process) for each family, however many editors there
-// are. Without a canvas (a server or an agent), text uses fallback metrics, and the message
-// says that page numbers and line counts are approximate.
+// A message prints when new families without a file appear, and names each family once per
+// page (or process), however many editors there are. Without a canvas (an editor mounted in a
+// test or server DOM), text uses fallback metrics, and the message says that page numbers and
+// line counts are approximate.
 
 import type { FontConfiguration } from '../contracts/editor-fonts.ts';
 import { probeableFontName } from './font-availability.ts';
@@ -47,31 +50,35 @@ const MAX_NAME_LENGTH = 64;
 const MAX_REMEMBERED_FAMILIES = 1024;
 
 /**
- * The `fonts` value that chooses no font files on purpose: `fonts: []`. The editor then
- * measures text as it does without the option, and prints no console message about fonts.
+ * `fonts` as the font pipeline reads it. A list is not a font configuration: the empty list
+ * chooses no font files on purpose (`fonts: []`), and any other list is refused.
  */
-export type NoFonts = readonly [];
-
-/** Whether `fonts` is the empty list that chooses no font files on purpose. */
-export function isNoFonts(fonts: unknown): fonts is NoFonts {
-  return Array.isArray(fonts) && fonts.length === 0;
-}
-
-/**
- * `fonts` without the {@link NoFonts} choice, as the font pipeline reads it. Another array is
- * not a font configuration, so it also reads as no fonts.
- */
-export function configuredFontsOf<T>(fonts: T | NoFonts | undefined): T | undefined {
+export function configuredFontsOf<T>(fonts: T | readonly [] | undefined): T | undefined {
   return Array.isArray(fonts) ? undefined : (fonts as T | undefined);
 }
 
-/** How the host set the `fonts` option. */
-export type FontsChoice = 'omitted' | 'none' | 'configured';
+/**
+ * How the host set the `fonts` option. `'none'` is `fonts: []`. `'invalid'` is any other list,
+ * such as `[packagedFonts(), googleFonts()]`, which the type refuses and a JavaScript or Vue
+ * template caller can still pass.
+ */
+export type FontsChoice = 'omitted' | 'none' | 'configured' | 'invalid';
 
-/** The choice that `fonts` makes. */
+/**
+ * The choice that `fonts` makes. A list with entries is refused with a console error at once,
+ * because the editor would otherwise ignore every font in it without a word.
+ */
 export function fontsChoiceOf(fonts: unknown): FontsChoice {
   if (fonts === undefined || fonts === null) return 'omitted';
-  return Array.isArray(fonts) ? 'none' : 'configured';
+  if (!Array.isArray(fonts)) return 'configured';
+  if (fonts.length === 0) return 'none';
+  console.error(
+    '[docx-editor] fonts: the editor ignores this list. Pass [] to use no font files, or ' +
+      'merge font sources into one value: useFonts(packagedFonts(), googleFonts()) in React ' +
+      'or Vue, or (request) => composeFontOrigins(sources, request) for createDocxEditor. ' +
+      FONT_SETUP_GUIDE_URL
+  );
+  return 'invalid';
 }
 
 /** The families a packaged font set serves, case-folded, Helvetica included. */
@@ -109,25 +116,41 @@ export const PACKAGED_FAMILY_COUNT = PACKAGED_SUBSTITUTE_FAMILIES.size;
 
 const NO_FAMILIES: readonly string[] = Object.freeze([]);
 
+/** The document families that text uses with no font file, in document order. */
+export interface FontGaps {
+  /** The families that the console message and the diagnostics describe. */
+  readonly families: readonly string[];
+  /** The families of `families` that the reader's computer supplies. */
+  readonly installed: readonly string[];
+}
+
+const NO_GAPS: FontGaps = Object.freeze({ families: NO_FAMILIES, installed: NO_FAMILIES });
+
 /**
- * The families with no font file that the reader's computer supplies, in document order:
- * `families(() => false)` lists every family with no file, and `families(installed)` the ones
- * that nothing supplies. The same frozen empty list when there are none.
+ * The families with no font file. `families(() => false)` lists each of them, and
+ * `families(installed)` the ones that nothing on the computer supplies. A family between the
+ * two lists is either installed itself, or installed only as its metric-compatible twin
+ * (Liberation Sans for Arial). A twin paginates as the family does, so that family is in
+ * neither list. The probe never tests a name it could misparse and counts it as resolved; such
+ * a name is not known to be installed, so it stays in `families` as missing.
  */
-export function installedFamiliesOf(
+export function fontGapsOf(
   families: (resolves: (family: string) => boolean) => readonly string[],
   installed: (family: string) => boolean
-): readonly string[] {
+): FontGaps {
   const all = families(() => false);
+  if (all.length === 0) return NO_GAPS;
   const missing = families(installed);
-  if (all.length === missing.length) return NO_FAMILIES;
+  if (all.length === missing.length) return { families: all, installed: NO_FAMILIES };
   const folded = new Set(missing.map((family) => family.toLowerCase()));
-  // The probe never tests a name it could misparse and counts it as resolved. Such a name is
-  // not known to be installed, so it stays out of this list and counts as missing.
-  const supplied = all.filter(
-    (family) => !folded.has(family.toLowerCase()) && probeableFontName(family)
-  );
-  return supplied.length === 0 ? NO_FAMILIES : supplied;
+  const supplied: string[] = [];
+  const kept = all.filter((family) => {
+    if (folded.has(family.toLowerCase()) || !probeableFontName(family)) return true;
+    if (!installed(family)) return false; // its metric twin is installed
+    supplied.push(family);
+    return true;
+  });
+  return { families: kept, installed: supplied.length === 0 ? NO_FAMILIES : supplied };
 }
 
 /** What the message describes. */
@@ -186,10 +209,23 @@ function effectOf(state: FontSetupState): string {
 
 /** The console message for one set of families. */
 export function fontSetupMessage(state: FontSetupState): FontSetupMessage {
+  if (state.families.length === 0) {
+    // A missing `fonts` option before any text renders, such as in a blank document.
+    return {
+      level: state.canvas ? 'error' : 'warn',
+      text:
+        '[docx-editor] The editor has no fonts option. Text without a font file uses browser ' +
+        'measurement or fallback metrics, so line and page breaks can differ from the original ' +
+        'and from one reader to the next. Pass fonts with packagedFonts() and googleFonts(), ' +
+        `or your own font files. To use no font files on purpose, pass fonts: []. ${FONT_SETUP_GUIDE_URL}`,
+    };
+  }
   const effect = effectOf(state);
   if (state.choice === 'omitted') {
     return {
-      level: 'error',
+      // Without a canvas, the editor runs in a test or a server DOM, where an error can fail
+      // a strict test run. A warning carries the same text there.
+      level: state.canvas ? 'error' : 'warn',
       text:
         `[docx-editor] The editor has no fonts option, and no font file for: ` +
         `${listOf(state.families)}. ${effect} Pass fonts with packagedFonts() and ` +
@@ -223,10 +259,13 @@ export interface FontSetupWarningOptions {
 
 /** The families that a console message named in this page or process, case-folded. */
 const printedFamilies = new Set<string>();
+/** Whether this page or process printed the error for a missing `fonts` option. */
+let printedOmitted = false;
 
 /** Forget the families that a console message named. For tests. */
 export function resetFontSetupWarningForTests(): void {
   printedFamilies.clear();
+  printedOmitted = false;
 }
 
 /**
@@ -257,7 +296,14 @@ export function createFontSetupWarning(options: FontSetupWarningOptions): () => 
   const print = options.print ?? printToConsole;
   return () => {
     const state = options.read();
-    if (!state || state.families.length === 0) return;
+    if (!state) return;
+    if (state.families.length === 0) {
+      // Name a missing `fonts` option at once, before text with a family renders.
+      if (state.choice !== 'omitted' || printedOmitted || options.handled()) return;
+      printedOmitted = true;
+      print(fontSetupMessage(state));
+      return;
+    }
     const folded = state.families.map((family) => family.toLowerCase());
     const supplied = new Set(state.installed.map((family) => family.toLowerCase()));
     const installed = folded.filter((family) => supplied.has(family));
@@ -267,7 +313,10 @@ export function createFontSetupWarning(options: FontSetupWarningOptions): () => 
     if (newMissing) options.report('missingFont');
     if (newInstalled) options.report('installedFont');
     if (!newMissing && !newInstalled) return;
-    if (state.choice === 'none' || options.handled()) return;
-    if (remember(printedFamilies, folded)) print(fontSetupMessage(state));
+    // `'invalid'` printed its own error when the host set the list.
+    if (state.choice === 'none' || state.choice === 'invalid' || options.handled()) return;
+    if (!remember(printedFamilies, folded)) return;
+    if (state.choice === 'omitted') printedOmitted = true;
+    print(fontSetupMessage(state));
   };
 }

@@ -81,6 +81,12 @@ async function resolveEagerOrigin(origin: DocxFontOrigin): Promise<DocxFontsInpu
     DocxFontsInput | undefined;
 }
 
+/**
+ * The fonts of an eager load that delivered no face: a configuration with no sources. The
+ * editor then reports the families without a file, not a missing `fonts` option.
+ */
+const NO_LOADED_FONTS: FontConfiguration = composeFontConfiguration({ sources: [] });
+
 /** @public */
 export function useDocxSource(
   source: MaybeRefOrGetter<DocxSource | null | undefined>,
@@ -144,10 +150,14 @@ export function useDocxSource(
                 resolved[0] as FontConfigurationFragment,
                 ...(resolved.slice(1) as readonly FontConfigurationFragment[])
               );
+            } else if (live) {
+              // Fonts were asked for and none arrived: the React twin carries the reasoning.
+              fonts.value = NO_LOADED_FONTS;
             }
           } catch (cause) {
             // Never fatal, never silent: the same reasoning as the React twin.
             console.warn('[fonts] font loading failed; the fixed measurer stays in effect', cause);
+            if (live) fonts.value = NO_LOADED_FONTS;
           } finally {
             if (live) fontsSettled.value = true;
           }
