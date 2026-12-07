@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Selected table cells showed a light tint and a caret in the anchor cell. After Delete rows, the caret went to the position that the delete operations published.",
+  "after": "Selected table cells show an accent edge over a lighter tint, and no caret shows while cells are selected. After Delete rows, the caret goes to the row that takes the deleted rows' place, in the grid column of the anchor cell.",
+  "reason": "The cell selection paint and the caret position are local to each participant. The delete operations, their fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-delete-rows-caret.test.ts",
+    "packages/core/src/editor/__tests__/cell-selection-caret.test.ts"
+  ],
+  "changeset": "cell-selection-caret",
+  "migration": null
+}

@@ -236,9 +236,11 @@
 
   /* Selected table cells. A native selection is a run of characters and cannot
     * express a rectangle of cells, so that one highlight is drawn rather than
-    * left to the browser. Kept close to the browser's own selection tint so the
-    * two read as the same gesture. */
-  --doc-cell-selection: rgba(26, 115, 232, 0.22);
+    * left to the browser. A light tint keeps the cell fill readable under it, and
+    * an edge in the accent color marks each selected cell, so a selected cell
+    * never looks like a cell with a light-blue fill. */
+  --doc-cell-selection: rgba(26, 115, 232, 0.12);
+  --doc-cell-selection-edge: var(--doc-primary);
 
   /* Shadows & overlays */
   --doc-shadow: rgba(0, 0, 0, 0.15);
@@ -453,6 +455,7 @@
   --doc-hf-dim-opacity: 0.4;
   --doc-focus-ring: rgba(78, 157, 255, 0.45);
   --doc-selection: rgba(78, 157, 255, 0.32);
+  --doc-cell-selection: rgba(78, 157, 255, 0.18);
 
   /* Document canvas in dark mode (a VIEW transform — the saved DOCX never
     * changes). It does not just swap two colors; it perceptually inverts the
@@ -4518,6 +4521,14 @@ a.docx-hyperlink:focus-visible {
 
 :is(.docx-paginated-surface, .docx-preview-surface) .docx-cell-selection-rect {
   background-color: var(--doc-cell-selection);
+  box-shadow: inset 0 0 0 1.5px var(--doc-cell-selection-edge);
+}
+
+/* A selection is a view aid, never part of the printed page. */
+@media print {
+  :is(.docx-paginated-surface, .docx-preview-surface) .docx-selection-overlay {
+    display: none;
+  }
 }
 
 /*
