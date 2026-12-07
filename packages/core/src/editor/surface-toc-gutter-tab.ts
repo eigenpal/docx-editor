@@ -7,9 +7,12 @@
 // furniture (`contain: content`), so this tab lives in a sheet of its own over the surface,
 // a sibling of the pages, as the other overlay sheets are. Paint marks the tab that goes
 // outside (`data-toc-outside`, the side, and `data-toc-line-middle`, the middle of the first
-// line in sheet pixels); this sheet draws a copy there while the painted tab shows. When the
-// window has no room beside the page, the painted tab above the region shows instead.
+// line in sheet pixels); this sheet draws a copy there while the painted tab shows.
+//
+// The painted tab above the region shows instead when the window has no room beside the page,
+// or when host chrome (a side panel, a ruler) covers the copy: the tab is never hidden twice.
 
+import { frameCoalescer } from './frame-coalescer.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { overlaySheet } from './surface-overlay-sheet.ts';
 
@@ -19,6 +22,8 @@ const TAB_HEIGHT = 16;
 const GAP = 8;
 /** The narrowest room beside the page that holds the tab, in screen pixels. */
 const MIN_ROOM = 64;
+/** How far in from each end of the copy the cover check looks, in screen pixels. */
+const PROBE_INSET = 3;
 
 /** The tab's words, which `applySurfaceStrings` sets on the pages layer. */
 const WORDS = ['--docx-toc-tab-name', '--docx-toc-tab-refresh'] as const;
@@ -28,10 +33,12 @@ const OUTSIDE_TAB = '.docx-content-control-chrome[data-docx-toc] .docx-toc-tab[d
 export interface TocGutterTabs {
   /** The sheet, for the surface to stack and size with the other overlay sheets. */
   readonly layer: HTMLElement;
-  /** Match the copies to the painted tabs: after paint, and after the chrome state changes. */
+  /** Match the copies to the painted tabs: after paint, a chrome change, or a viewport change. */
   update(): void;
   /** Whether `target` is in a copy: the pointer on its way to one keeps the hover. */
   contains(target: EventTarget | null): boolean;
+  /** The copy that shows for the control `controlId`, if one does. */
+  tabFor(controlId: string): HTMLElement | null;
   destroy(): void;
 }
 
@@ -40,8 +47,6 @@ export interface TocGutterTabDeps {
   readonly container: HTMLElement;
   readonly listeners: SurfaceHostListeners;
   scroller(): HTMLElement | null;
-  /** A press on a copy's Refresh button, as a press on the painted one. */
-  onWidget(controlId: string, kind: string): void;
   /** The pointer left a copy for somewhere other than the pages. */
   onLeave(): void;
 }
@@ -54,20 +59,19 @@ function shown(chrome: Element): boolean {
   );
 }
 
-/** Copy the painted tab: its parts, words, and the state of its Refresh button. */
+/** Copy the painted tab: its parts, and the state of its Refresh button. */
 function copyTab(document: Document, painted: HTMLElement, into: HTMLElement): void {
-  const tab = into.firstElementChild as HTMLElement | null;
-  const button = painted.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh');
+  let tab = into.firstElementChild as HTMLElement | null;
   if (!tab) {
-    const label = document.createElement('div');
-    label.className = 'docx-content-control-label docx-toc-tab';
-    label.setAttribute('aria-hidden', 'true');
+    tab = document.createElement('div');
+    tab.className = 'docx-content-control-label docx-toc-tab';
+    tab.setAttribute('aria-hidden', 'true');
     const name = document.createElement('span');
     name.className = 'docx-toc-tab__name';
-    label.append(name);
-    into.append(label);
-    return copyTab(document, painted, into);
+    tab.append(name);
+    into.append(tab);
   }
+  const button = painted.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh');
   let copy = tab.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh');
   if (!button) return copy?.remove();
   if (!copy) {
@@ -77,18 +81,35 @@ function copyTab(document: Document, painted: HTMLElement, into: HTMLElement): v
     copy.setAttribute('tabindex', '-1');
     tab.append(copy);
   }
-  copy.dataset.docxCcWidget = button.dataset.docxCcWidget ?? 'tocRefresh';
-  copy.dataset.docxCcId = button.dataset.docxCcId ?? '';
-  copy.disabled = button.disabled;
-  copy.title = button.title;
-  if (button.dataset.disabledReason) copy.dataset.disabledReason = button.dataset.disabledReason;
-  else delete copy.dataset.disabledReason;
+  if (copy.disabled !== button.disabled) copy.disabled = button.disabled;
+  if (copy.title !== button.title) copy.title = button.title;
+}
+
+function setDisplay(element: HTMLElement, value: '' | 'none'): void {
+  if (element.style.display !== value) element.style.display = value;
 }
 
 export function createTocGutterTabs(deps: TocGutterTabDeps): TocGutterTabs {
   const document = deps.pagesLayer.ownerDocument;
   const layer = overlaySheet(document, 'docx-toc-gutter-layer', false);
-  const copies = new Map<string, HTMLElement>();
+  /** Each copy, by control and page, with the painted tab it stands for. */
+  const copies = new Map<string, { readonly copy: HTMLElement; painted: HTMLElement }>();
+  /** Tabs that host chrome covered at the last update, and so show above their region. */
+  let coveredCount = 0;
+
+  /** Whether host chrome covers the copy: what the window shows at its ends is not the copy. */
+  function covered(copy: HTMLElement): boolean {
+    const probe = copy.ownerDocument;
+    if (typeof probe.elementFromPoint !== 'function') return false;
+    const box = (copy.firstElementChild as HTMLElement | null)?.getBoundingClientRect();
+    if (!box || box.width === 0) return false;
+    const y = box.top + box.height / 2;
+    return [box.left + PROBE_INSET, box.right - PROBE_INSET].some((x) => {
+      // No element at a point outside the window: the copy is off screen there, not covered.
+      const hit = probe.elementFromPoint(x, y);
+      return hit !== null && !copy.contains(hit);
+    });
+  }
 
   function update(): void {
     // The words of the interface language are properties on the pages, which this sibling
@@ -100,64 +121,90 @@ export function createTocGutterTabs(deps: TocGutterTabDeps): TocGutterTabs {
       else layer.style.removeProperty(property);
     }
     const scroller = deps.scroller();
+    const view = scroller?.getBoundingClientRect();
+    const origin = deps.container.getBoundingClientRect();
     const seen = new Set<string>();
+    coveredCount = 0;
     for (const painted of deps.pagesLayer.querySelectorAll<HTMLElement>(OUTSIDE_TAB)) {
       const chrome = painted.parentElement!;
       const page = painted.closest<HTMLElement>('.docx-page');
-      const key = `${chrome.getAttribute('data-docx-content-control')}@${page?.dataset.pageIndex}`;
-      painted.style.display = '';
-      if (!page || !scroller || !shown(chrome)) continue;
+      const controlId = chrome.getAttribute('data-docx-content-control') ?? '';
+      const key = `${controlId}@${page?.dataset.pageIndex}`;
+      if (!page || !scroller || !view || !shown(chrome)) {
+        setDisplay(painted, '');
+        continue;
+      }
       const side = painted.dataset.tocOutside === 'right' ? 'right' : 'left';
-      const view = scroller.getBoundingClientRect();
       const sheet = page.getBoundingClientRect();
-      const origin = deps.container.getBoundingClientRect();
       // The visible window beside the page: a scroll bar is not room.
       const room =
         side === 'left'
           ? sheet.left - view.left - 2 * GAP
           : view.left + scroller.clientWidth - sheet.right - 2 * GAP;
-      if (room < MIN_ROOM) continue;
-      seen.add(key);
-      let copy = copies.get(key);
-      if (!copy) {
-        copy = document.createElement('div');
-        copy.className = 'docx-toc-gutter-tab';
-        copy.dataset.docxContentControl = chrome.getAttribute('data-docx-content-control') ?? '';
-        copies.set(key, copy);
-        layer.append(copy);
+      if (room < MIN_ROOM) {
+        setDisplay(painted, '');
+        continue;
       }
+      let entry = copies.get(key);
+      if (!entry) {
+        const copy = document.createElement('div');
+        copy.className = 'docx-toc-gutter-tab';
+        copy.dataset.docxContentControl = controlId;
+        layer.append(copy);
+        entry = { copy, painted };
+        copies.set(key, entry);
+      }
+      entry.painted = painted;
+      const { copy } = entry;
       copyTab(document, painted, copy);
       copy.dataset.side = side;
       // The copy reaches the page edge, so the pointer goes from the page straight onto it.
       const middle = Number(painted.dataset.tocLineMiddle) || 0;
       copy.style.top = `${sheet.top - origin.top + middle - TAB_HEIGHT / 2}px`;
       copy.style.maxWidth = `${room + GAP}px`;
-      if (side === 'left') {
-        copy.style.left = '';
-        copy.style.right = `${origin.right - sheet.left}px`;
-      } else {
-        copy.style.right = '';
-        copy.style.left = `${sheet.right - origin.left}px`;
+      copy.style.left = side === 'left' ? '' : `${sheet.right - origin.left}px`;
+      copy.style.right = side === 'left' ? `${origin.right - sheet.left}px` : '';
+      if (covered(copy)) {
+        coveredCount++;
+        setDisplay(painted, '');
+        continue;
       }
-      painted.style.display = 'none';
+      seen.add(key);
+      setDisplay(painted, 'none');
     }
-    for (const [key, copy] of copies) {
+    for (const [key, { copy }] of copies) {
       if (seen.has(key)) continue;
       copy.remove();
       copies.delete(key);
     }
   }
 
-  // A press keeps the caret, as on the painted chrome; Refresh runs as the painted button.
+  /**
+   * A press keeps the caret, as on the painted chrome. A primary press on Refresh goes to the
+   * painted button, so it takes the one path a press on the painted chrome takes, with its
+   * gate. Any other press (a right-click, a middle click, a Control-click) does nothing.
+   */
   const onPointerDown = (event: PointerEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    const widget = (event.target as Element | null)?.closest?.<HTMLElement>(
-      '[data-docx-cc-widget]'
+    if (event.button !== 0 || event.ctrlKey || event.metaKey) return;
+    const target = event.target as Element | null;
+    if (!target?.closest?.('.docx-toc-tab__refresh')) return;
+    const copy = target.closest<HTMLElement>('.docx-toc-gutter-tab');
+    const entry = [...copies.values()].find((candidate) => candidate.copy === copy);
+    const button = entry?.painted.querySelector('.docx-toc-tab__refresh');
+    const view = document.defaultView;
+    if (!button || !view) return;
+    const Press = typeof view.PointerEvent === 'function' ? view.PointerEvent : view.MouseEvent;
+    button.dispatchEvent(
+      new Press('pointerdown', {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        clientX: event.clientX,
+        clientY: event.clientY,
+      })
     );
-    if (!widget || widget.hasAttribute('disabled') || widget.dataset.disabledReason) return;
-    const { docxCcId: controlId, docxCcWidget: kind } = widget.dataset;
-    if (controlId && kind) deps.onWidget(controlId, kind);
   };
   const onMouseDown = (event: MouseEvent) => event.preventDefault();
   const onPointerOut = (event: PointerEvent) => {
@@ -165,19 +212,27 @@ export function createTocGutterTabs(deps: TocGutterTabDeps): TocGutterTabs {
     if (next && (layer.contains(next) || deps.pagesLayer.contains(next))) return;
     deps.onLeave();
   };
+  // Host chrome opens and closes without a paint or a viewport change: a side panel slides
+  // over the window area beside the page. The pointer moves to open or close it, so a moved
+  // pointer checks again, once a frame, while a tab is beside the page or covered.
+  const recheck = frameCoalescer(deps.pagesLayer, () => {
+    if (copies.size > 0 || coveredCount > 0) update();
+  });
+  const removePointerMove = deps.listeners.onDocument('pointermove', recheck, { passive: true });
   layer.addEventListener('pointerdown', onPointerDown);
   layer.addEventListener('mousedown', onMouseDown);
   layer.addEventListener('pointerout', onPointerOut);
-  // The room beside the page changes with the window, not with a paint.
-  const removeResize = deps.listeners.onWindow('resize', update);
 
   return {
     layer,
     update,
     contains: (target) =>
       typeof (target as Node | null)?.nodeType === 'number' && layer.contains(target as Node),
+    tabFor: (controlId) =>
+      [...copies.values()].find((entry) => entry.copy.dataset.docxContentControl === controlId)
+        ?.copy ?? null,
     destroy() {
-      removeResize();
+      removePointerMove();
       layer.removeEventListener('pointerdown', onPointerDown);
       layer.removeEventListener('mousedown', onMouseDown);
       layer.removeEventListener('pointerout', onPointerOut);

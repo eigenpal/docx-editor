@@ -108,7 +108,7 @@ export function paintContentControlChrome(
 function paintTocTab(
   document: Document,
   page: PageRecord,
-  box: { readonly x: number; readonly y: number },
+  box: { readonly x: number; readonly y: number; readonly width: number },
   controlId: string,
   scale: number,
   readOnly: boolean

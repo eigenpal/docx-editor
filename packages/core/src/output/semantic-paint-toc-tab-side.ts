@@ -24,15 +24,24 @@ export interface TocTabOutside {
  */
 export function tocTabOutside(
   page: PageRecord,
-  region: { readonly y: number }
+  region: { readonly x: number; readonly y: number; readonly width: number }
 ): TocTabOutside | null {
+  // Content in the region's own column only, and only what takes room in the flow: a frame
+  // out of the flow, or an empty fragment, is not text the tab can cover.
+  const inColumn = (fragment: PageRecord['fragments'][number]) =>
+    fragment.box.height > EPSILON &&
+    !(fragment.kind === 'paragraph' && fragment.outOfFlow) &&
+    fragment.box.x < region.x + region.width - EPSILON &&
+    fragment.box.x + fragment.box.width > region.x + EPSILON;
   const contentBefore = page.fragments.some(
-    (fragment) => fragment.box.y + fragment.box.height <= region.y + EPSILON
+    (fragment) => inColumn(fragment) && fragment.box.y + fragment.box.height <= region.y + EPSILON
   );
   if (!contentBefore) return null;
   const first = page.fragments.find(
     (fragment): fragment is ParagraphFragmentRecord =>
-      fragment.kind === 'paragraph' && fragment.box.y + fragment.box.height > region.y + EPSILON
+      fragment.kind === 'paragraph' &&
+      inColumn(fragment) &&
+      fragment.box.y + fragment.box.height > region.y + EPSILON
   );
   const line = first?.lines.find((candidate) => candidate.box.y + candidate.box.height > region.y);
   const lineMiddle = line ? line.box.y + line.box.height / 2 : region.y;

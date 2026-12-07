@@ -583,7 +583,6 @@ export function mountPaginatedSurface(
       container,
       listeners: hostListeners,
       scroller: () => surfaceScroller(container),
-      onWidget: (controlId, kind) => openContentControlWidget(controlId, kind),
       onLeave: () => setHoveredTocControlId(null),
     })).layer,
   ];
@@ -2183,7 +2182,7 @@ export function mountPaginatedSurface(
 
   function onTocPointerMove(event: PointerEvent): void {
     // The label tab sits above the region: the pointer on its way to Refresh keeps the hover.
-    const onTab = tocTabUnderPointer(pagesLayer, event, hoveredTocControlId);
+    const onTab = tocTabUnderPointer(pagesLayer, event, hoveredTocControlId, tocGutter.tabFor);
     if (onTab) return setHoveredTocControlId(onTab);
     const toc = tocForGesture(event);
     setHoveredTocControlId(toc ? tocControlIdOf(toc) : null);
@@ -5130,6 +5129,7 @@ export function mountPaginatedSurface(
       if (translate === next) return;
       translate = next;
       applySurfaceStrings(pagesLayer, next);
+      applyTocHoverChrome(); // The Refresh tooltip, and the words of the tab beside the page.
       textFormInteraction?.update();
       const nextBreakStrings = breakMarkStringsFromTranslate(next);
       const labelsMoved =
@@ -5954,6 +5954,7 @@ export function mountPaginatedSurface(
     listeners: hostListeners,
     onSelectionChange,
     rematerialize: fieldScope.wrap(rematerialize),
+    onViewportChange: () => tocGutter.update(),
   });
 
   textboxEditing = createTextboxEditing({

@@ -18,6 +18,11 @@ export interface SurfaceViewportBindingDeps {
   onSelectionChange(): void;
   /** Repaint for a new viewport, coalesced to a frame here. */
   rematerialize(): void;
+  /**
+   * After that repaint, for chrome placed from the viewport's geometry, such as the table of
+   * contents tab beside the page: a scroll or a resize moves its room without a paint.
+   */
+  onViewportChange?(): void;
 }
 
 export interface SurfaceViewportBinding {
@@ -49,7 +54,10 @@ export function bindSurfaceViewport(deps: SurfaceViewportBindingDeps): SurfaceVi
   // captured with `closest` at mount time is routinely null — and a null one meant no listener
   // at all, so scrolling never built the pages it revealed. Also covers StrictMode /
   // provider-first attach before the Content node sits under the scroll container.
-  const scheduleRematerialize = frameCoalescer(pagesLayer, deps.rematerialize);
+  const scheduleRematerialize = frameCoalescer(pagesLayer, () => {
+    deps.rematerialize();
+    deps.onViewportChange?.();
+  });
   const unlistenScroll = listeners.onDocument(
     'scroll',
     (event) => {

@@ -10,6 +10,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { paragraphTextOf } from '@docx-editor.dev/core/store';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+import { createTocGutterTabs } from '../surface-toc-gutter-tab.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -75,6 +76,9 @@ function rect(left: number, top: number, width: number, height: number): DOMRect
 function geometry(left: number, width: number): void {
   HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
     if (this.classList.contains('docx-editor__scroll-container')) return rect(left, 0, width, 900);
+    // The tab beside the page, in the window area left of the page.
+    if (this.classList.contains('docx-toc-tab') && this.closest('.docx-toc-gutter-tab'))
+      return rect(PAGE_LEFT - 160, 0, 150, 16);
     const surface = this.hasAttribute('data-test-surface');
     if (surface || this.classList.contains('docx-page'))
       return rect(
@@ -123,6 +127,7 @@ function mount(body: string) {
   };
   const painted = () => container.querySelector<HTMLElement>('.docx-toc-tab')!;
   const beside = () => container.querySelector<HTMLElement>('.docx-toc-gutter-tab');
+  const besideAll = () => [...container.querySelectorAll<HTMLElement>('.docx-toc-gutter-tab')];
   const sheet = () => container.querySelector<HTMLElement>('.docx-page')!;
   /** The middle of the table's first line, in sheet pixels, from the layout. */
   const lineMiddle = () => {
@@ -135,7 +140,18 @@ function mount(body: string) {
     const line = fragment.kind === 'paragraph' ? fragment.lines[0]! : null;
     return (page.contentBox.y - page.box.y + line!.box.y + line!.box.height / 2) * scale;
   };
-  return { editor, surface, container, paragraph, caretIn, painted, beside, sheet, lineMiddle };
+  return {
+    editor,
+    surface,
+    container,
+    paragraph,
+    caretIn,
+    painted,
+    beside,
+    besideAll,
+    sheet,
+    lineMiddle,
+  };
 }
 
 const px = (value: string) => Number.parseFloat(value);
@@ -230,4 +246,170 @@ test('a press on Refresh beside the page refreshes the table and keeps the caret
   button.dispatchEvent(mouse);
   expect(mouse.defaultPrevented).toBe(true);
   expect(paragraph('Old entry')).toBeUndefined();
+});
+
+/** The field with nothing between its separator and its end: a table with no entries yet. */
+const EMPTY_TOC =
+  '<w:p><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r>' +
+  '<w:r><w:instrText xml:space="preserve">TOC \\o "1-1" \\h \\z \\u</w:instrText></w:r>' +
+  '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+
+const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+test('a right, middle, or Control press on Refresh beside the page does not refresh', () => {
+  const { caretIn, beside, paragraph } = mount(BEFORE + TOC + p('After'));
+  caretIn('Old entry');
+  const button = beside()!.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh')!;
+  for (const init of [{ button: 2 }, { button: 1 }, { button: 0, ctrlKey: true }]) {
+    const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, ...init });
+    button.dispatchEvent(down);
+    // The press keeps the caret, and the table keeps its entries.
+    expect(down.defaultPrevented).toBe(true);
+    expect(paragraph('Old entry')).toBeDefined();
+  }
+});
+
+test('host chrome over the place beside the page brings back the tab above the region', async () => {
+  const { caretIn, beside, painted } = mount(BEFORE + TOC + p('After'));
+  const panel = document.createElement('aside');
+  document.body.append(panel);
+  const realHit = document.elementFromPoint;
+  document.elementFromPoint = () => panel;
+  try {
+    caretIn('Old entry');
+    expect(beside()).toBeNull();
+    expect(painted().style.display).toBe('');
+  } finally {
+    document.elementFromPoint = realHit;
+  }
+  // The panel closes with no paint; the pointer that closed it moves, and the tab comes back.
+  document.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+  await nextFrame();
+  expect(beside()).not.toBeNull();
+  expect(painted().style.display).toBe('none');
+});
+
+test('a viewport that grows without a paint gets the tab beside the page', async () => {
+  const { caretIn, beside, painted } = mount(BEFORE + TOC + p('After'));
+  geometry(PAGE_LEFT - 10, 900);
+  caretIn('Old entry');
+  expect(beside()).toBeNull();
+  geometry(0, 1600);
+  window.dispatchEvent(new Event('resize'));
+  await nextFrame();
+  expect(beside()).not.toBeNull();
+  expect(painted().style.display).toBe('none');
+});
+
+test('on an empty table the pointer goes from the page onto the tab beside it', () => {
+  const { container, beside } = mount(BEFORE + EMPTY_TOC + p('After'));
+  const pages = container.querySelector<HTMLElement>('.docx-pages')!;
+  const placeholder = pages.querySelector<HTMLElement>('[data-docx-toc-empty]')!;
+  placeholder.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+  const tab = beside()!;
+  expect(tab).not.toBeNull();
+  // Leaving the pages for the tab keeps the hover, and the tab.
+  pages.dispatchEvent(new PointerEvent('pointerleave', { relatedTarget: tab }));
+  expect(beside()).toBe(tab);
+  // Leaving the tab for somewhere else ends it.
+  tab.dispatchEvent(
+    new PointerEvent('pointerout', { bubbles: true, relatedTarget: document.body })
+  );
+  expect(beside()).toBeNull();
+});
+
+test('two tables on one page each get their own tab beside the page', () => {
+  const { container, caretIn, besideAll } = mount(
+    BEFORE + TOC + p('Between the tables') + EMPTY_TOC + p('After')
+  );
+  caretIn('Old entry');
+  const placeholder = container.querySelector<HTMLElement>('[data-docx-toc-empty]')!;
+  placeholder.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+  const tabs = besideAll();
+  expect(tabs).toHaveLength(2);
+  expect(tabs[0]!.dataset.docxContentControl).not.toBe(tabs[1]!.dataset.docxContentControl);
+  expect(px(tabs[0]!.style.top)).not.toBeCloseTo(px(tabs[1]!.style.top), 0);
+});
+
+test('destroying the editor removes the sheet of tabs beside the page', () => {
+  const { editor, container, caretIn, beside } = mount(BEFORE + TOC + p('After'));
+  caretIn('Old entry');
+  expect(beside()).not.toBeNull();
+  mounted.splice(mounted.indexOf(editor), 1);
+  editor.destroy();
+  expect(container.querySelector('.docx-toc-gutter-layer')).toBeNull();
+});
+
+/** A page as paint leaves it: a sheet with the chrome of one table and its marked tab. */
+function paintedPage(pagesLayer: HTMLElement): HTMLElement {
+  const page = document.createElement('div');
+  page.className = 'docx-page';
+  page.dataset.pageIndex = '0';
+  Object.assign(page.style, { width: '816px', height: '1056px' });
+  const chrome = document.createElement('div');
+  chrome.className = 'docx-content-control-chrome';
+  chrome.setAttribute('data-docx-toc', '');
+  chrome.setAttribute('data-docx-content-control', 'toc-1');
+  chrome.setAttribute('data-active', '');
+  const tab = document.createElement('div');
+  tab.className = 'docx-toc-tab';
+  tab.dataset.tocOutside = 'left';
+  tab.dataset.tocLineMiddle = '200';
+  const refresh = document.createElement('button');
+  refresh.className = 'docx-toc-tab__refresh';
+  tab.append(refresh);
+  chrome.append(tab);
+  page.append(chrome);
+  pagesLayer.append(page);
+  return page;
+}
+
+function bareTabs() {
+  const scroller = document.createElement('div');
+  scroller.className = 'docx-editor__scroll-container';
+  const container = document.createElement('div');
+  container.setAttribute('data-test-surface', '');
+  Object.assign(container.style, { width: '816px', height: '1056px' });
+  const pagesLayer = document.createElement('div');
+  container.append(pagesLayer);
+  scroller.append(container);
+  document.body.append(scroller);
+  let left = 0;
+  const tabs = createTocGutterTabs({
+    pagesLayer,
+    container,
+    listeners: { onDocument: () => () => {}, onWindow: () => () => {}, onFonts: () => () => {} },
+    scroller: () => scroller,
+    onLeave: () => {
+      left++;
+    },
+  });
+  container.append(tabs.layer);
+  return { tabs, pagesLayer, container, left: () => left };
+}
+
+test('a page the viewport no longer holds takes its tab beside the page away', () => {
+  const { tabs, pagesLayer } = bareTabs();
+  const page = paintedPage(pagesLayer);
+  tabs.update();
+  expect(tabs.tabFor('toc-1')).not.toBeNull();
+  // Virtualization removes the page, and its painted tab with it.
+  page.remove();
+  tabs.update();
+  expect(tabs.tabFor('toc-1')).toBeNull();
+  expect(tabs.layer.childElementCount).toBe(0);
+});
+
+test('destroy removes the sheet and stops its listeners', () => {
+  const { tabs, pagesLayer, container, left } = bareTabs();
+  paintedPage(pagesLayer);
+  tabs.update();
+  const copy = tabs.tabFor('toc-1')!;
+  tabs.destroy();
+  expect(container.contains(tabs.layer)).toBe(false);
+  const down = new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 });
+  copy.dispatchEvent(down);
+  expect(down.defaultPrevented).toBe(false);
+  copy.dispatchEvent(new PointerEvent('pointerout', { bubbles: true }));
+  expect(left()).toBe(0);
 });

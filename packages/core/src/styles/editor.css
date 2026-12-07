@@ -1194,6 +1194,8 @@ a.docx-hyperlink:focus-visible {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
+  /* No page-colored ring: off the page there is no text to set the tab apart from. */
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--doc-primary) 35%, transparent);
 }
 
 .docx-toc-gutter-tab .docx-toc-tab__name {
