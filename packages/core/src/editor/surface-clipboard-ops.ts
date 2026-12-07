@@ -224,7 +224,7 @@ export interface SurfaceClipboardOps {
    */
   copyFlavoursNow(
     deferHtml?: () => Promise<void>,
-    options?: { readonly requireFullFragment?: boolean }
+    options?: { readonly requireFullFragment?: boolean; readonly fragmentOnly?: boolean }
   ): CopyFlavours;
   /** The paste router entry — fidelity order with continuous degrade to plain. */
   pasteRichNow(text: string, html: string | null): boolean;
@@ -432,7 +432,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   /** Every clipboard flavour for the current selection — see clipboard-copy-payload.ts. */
   function copyFlavoursNow(
     deferHtml?: () => Promise<void>,
-    options?: { readonly requireFullFragment?: boolean }
+    options?: { readonly requireFullFragment?: boolean; readonly fragmentOnly?: boolean }
   ): CopyFlavours {
     // Copy and cut hold the whole prompt the selection holds part of.
     const grown = deps.selectionOverPrompts();
@@ -546,6 +546,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       pkg: session.currentPackage(),
       ...(deferHtml ? { deferHtml } : {}),
       ...(options?.requireFullFragment ? { requireFullFragment: true } : {}),
+      ...(options?.fragmentOnly ? { fragmentOnly: true } : {}),
     });
   }
 

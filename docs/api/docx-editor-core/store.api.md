@@ -2010,6 +2010,13 @@ export type FragmentExtractResult = {
     readonly reason: FragmentExtractRejection;
 };
 
+// @internal
+export interface FragmentLanding {
+    readonly offset: number;
+    readonly ops: readonly TreeDocOp[];
+    readonly paragraphId: string;
+}
+
 // @public (undocumented)
 export type FragmentMergeRejection = 'no-fragment-document' | 'no-target-part' | 'merge-refused' | 'unsupported-content';
 
@@ -2037,6 +2044,8 @@ export interface FragmentPasteInput {
     readonly fragmentBytes: Uint8Array;
     // @internal
     readonly historyGroup?: HistoryGroup;
+    // @internal
+    readonly landing?: (story: OoxmlPart) => FragmentLanding | null;
     // (undocumented)
     readonly lastMarkCovered: boolean;
     // (undocumented)

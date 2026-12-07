@@ -6,6 +6,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
 import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import type { PaginatedSurface } from '../paginated-surface.ts';
+import type { ScaleMutableSurface } from '../paginated-surface-contract.ts';
 import {
   carryDrop,
   leftoverMark,
@@ -57,6 +58,12 @@ const host = (surface: PaginatedSurface) => ({
   paragraphOrder: () => surface.session.paragraphIdsIn(surface.storyScope()),
   copy: () => surface.copyFlavours(),
 });
+
+/** The surface without its single-write lane, so a drop takes the cut and paste lanes. */
+function throughLanes(surface: PaginatedSurface): PaginatedSurface {
+  (surface as Partial<ScaleMutableSurface>).moveFragment = undefined;
+  return surface;
+}
 
 function bodyXml(surface: PaginatedSurface): string {
   return serializeOoxmlPart(surface.session.part());
@@ -351,8 +358,8 @@ describe('moveSelectedText', () => {
     }
   });
 
-  test('a refused join keeps the moved text, and one undo restores the document', () => {
-    const surface = open(paragraph('one') + paragraph('two') + paragraph('three'));
+  test('a join that the lanes refuse keeps the moved text, and one undo restores it', () => {
+    const surface = throughLanes(open(paragraph('one') + paragraph('two') + paragraph('three')));
     select(surface, 0, 1, 1, 2);
     const deleteSelection = surface.deleteSelection.bind(surface);
     // The cut lands; the join of the leftover mark writes nothing, as a refused join does.
@@ -365,6 +372,116 @@ describe('moveSelectedText', () => {
     expect(surface.session.bodyText()).toBe('o\none\ntw\nthree');
     surface.undo();
     expect(surface.session.bodyText()).toBe('one\ntwo\nthree');
+  });
+});
+
+describe('a drop as one write', () => {
+  const ind = (text: string) =>
+    `<w:p><w:pPr><w:ind w:left="720"/></w:pPr><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const three = paragraph('one') + paragraph('two') + paragraph('three');
+  const table = paragraph('move me') + cellTable('left', 'right') + paragraph('end');
+  /** [name, body, selection, drop, copy]: the moves and copies that land as one write. */
+  const drops: readonly [string, string, readonly number[], readonly number[], boolean][] = [
+    ['a word later', paragraph('alpha beta gamma'), [0, 0, 0, 6], [0, 16], false],
+    ['a word earlier', paragraph('alpha beta gamma'), [0, 11, 0, 16], [0, 0], false],
+    [
+      'text into a later paragraph',
+      paragraph('alpha beta') + paragraph('gamma'),
+      [0, 0, 0, 6],
+      [1, 5],
+      false,
+    ],
+    ['parts of two paragraphs', three, [0, 1, 1, 2], [1, 3], false],
+    ['parts of two paragraphs, later', three, [0, 1, 1, 2], [2, 2], false],
+    ['parts of two paragraphs, earlier', three, [1, 1, 2, 2], [0, 1], false],
+    ['a whole paragraph down', three, [0, 0, 0, 3], [2, 0], false],
+    ['a whole paragraph to a paragraph end', three, [0, 0, 0, 3], [1, 3], false],
+    ['the last two whole paragraphs up', three, [1, 0, 2, 5], [0, 1], false],
+    [
+      'an indented paragraph part',
+      paragraph('one') + ind('two') + paragraph('three'),
+      [0, 1, 1, 2],
+      [2, 2],
+      false,
+    ],
+    ['text into a table cell', table, [0, 0, 0, 5], [2, 5], false],
+    ['text out of a table cell', table, [2, 0, 2, 3], [0, 0], false],
+    [
+      'a heading with its table',
+      paragraph('Heading') + cellTable('a', 'b') + paragraph('after') + paragraph('end'),
+      [0, 0, 3, 0],
+      [4, 3],
+      false,
+    ],
+    ['a copy', paragraph('copy this'), [0, 0, 0, 4], [0, 9], true],
+  ];
+
+  function dropOn(
+    surface: PaginatedSurface,
+    sel: readonly number[],
+    drop: readonly number[],
+    copy: boolean
+  ) {
+    select(surface, sel[0]!, sel[1]!, sel[2]!, sel[3]!);
+    return moveSelectedText(host(surface), point(surface, drop[0]!, drop[1]!), copy);
+  }
+
+  test('each drop commits one transaction and lays out once', () => {
+    for (const suggest of [false, true]) {
+      for (const [name, body, sel, drop, copy] of drops) {
+        const layouts: string[] = [];
+        const container = document.createElement('div');
+        const opened = mountPaginatedSurface(container, docx(body), {
+          scale: 1,
+          onTiming: (phase) => void (phase === 'layout' && layouts.push(phase)),
+          ...(suggest ? { author: 'Reviewer', editingMode: 'suggest' as const } : {}),
+        });
+        if (!opened.ok) throw new Error(opened.reason);
+        mounted.push(container);
+        const surface = opened.surface;
+        const before = bodyXml(surface);
+        const revision = surface.session.packageRevision();
+        layouts.length = 0;
+        expect([name, dropOn(surface, sel, drop, copy).ok]).toEqual([name, true]);
+        expect([name, surface.session.packageRevision() - revision]).toEqual([name, 1]);
+        expect([name, layouts.length]).toEqual([name, 1]);
+        surface.undo();
+        expect([name, bodyXml(surface)]).toEqual([name, before]);
+        expect([name, surface.state().canUndo]).toEqual([name, false]);
+      }
+    }
+  });
+
+  test('the one write gives the document and selection that the cut and paste lanes give', () => {
+    const noDates = (xml: string) => xml.replace(/ w:date="[^"]*"/g, '');
+    for (const suggest of [false, true]) {
+      for (const [name, body, sel, drop, copy] of drops) {
+        const results = [open(body, suggest), throughLanes(open(body, suggest))].map((surface) => {
+          const revision = surface.session.packageRevision();
+          const result = dropOn(surface, sel, drop, copy);
+          const after = { xml: noDates(bodyXml(surface)), text: surface.selectedText() };
+          return { result, after, writes: surface.session.packageRevision() - revision };
+        });
+        const [one, lanes] = results as [(typeof results)[0], (typeof results)[0]];
+        expect([name, suggest, one.result, one.after]).toEqual([
+          name,
+          suggest,
+          lanes.result,
+          lanes.after,
+        ]);
+        expect([name, one.writes]).toEqual([name, 1]);
+      }
+    }
+  });
+
+  test('whole paragraphs dropped at the end of the last paragraph split it through the lanes', () => {
+    const surface = open(paragraph('one') + paragraph('two'));
+    const revision = surface.session.packageRevision();
+    expect(dropOn(surface, [0, 0, 0, 3], [1, 3], false).ok).toBe(true);
+    expect(surface.session.bodyText()).toBe('two\none');
+    expect(surface.session.packageRevision() - revision).toBe(3);
+    surface.undo();
+    expect(surface.session.bodyText()).toBe('one\ntwo');
   });
 });
 

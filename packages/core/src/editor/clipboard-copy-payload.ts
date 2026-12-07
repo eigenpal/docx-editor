@@ -54,6 +54,18 @@ export interface CopyFlavourInput {
    * builds the HTML in later tasks. The object check still runs now, so a refusal is the same.
    */
   readonly deferHtml?: () => Promise<void>;
+  /**
+   * Answer the fragment itself in `fragment`, with no HTML flavor. A text drag lands the
+   * fragment in memory, so it skips the HTML rendering and the clipboard encoding.
+   */
+  readonly fragmentOnly?: boolean;
+}
+
+/** A copied fragment package in memory, as a paste lands it. */
+export interface CopiedFragment {
+  readonly bytes: Uint8Array;
+  /** Whether the copy holds the last paragraph mark of its range. */
+  readonly lastMarkCovered: boolean;
 }
 
 export interface CopyFlavours {
@@ -75,6 +87,8 @@ export interface CopyFlavours {
    * has none. `html` is then null.
    */
   readonly pendingHtml?: Promise<string | null>;
+  /** The whole fragment, for a copy made with `fragmentOnly`. `html` is then null. */
+  readonly fragment?: CopiedFragment;
 }
 
 export function escapeHtml(value: string): string {
@@ -133,6 +147,15 @@ export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
       html: null,
       ...(prepared.reason === 'unsupported-content' ? { reason: prepared.reason } : {}),
     };
+  if (input.fragmentOnly) {
+    const full = finishFragmentExtraction(prepared.fragment);
+    if (!full.ok) return { text: input.text, html: null };
+    if (full.bytes.byteLength > (input.maxFragmentBytes ?? MAX_COPY_FRAGMENT_BYTES)) {
+      return { text: input.text, html: null, oversized: true };
+    }
+    const fragment = { bytes: full.bytes, lastMarkCovered: full.lastMarkCovered };
+    return { text: input.text, html: null, fragment };
+  }
   const defer = input.deferHtml;
   if (defer && input.coverage.paragraphIds.length >= DEFERRED_COPY_PARAGRAPHS) {
     const fragment = prepared.fragment;

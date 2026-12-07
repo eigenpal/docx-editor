@@ -282,3 +282,74 @@ test('the last two paragraphs move up while the peer edits the paragraph before 
   expect(text(r.bob)).toBe(text(r.alice));
   expect(await reopenedText(await r.bob.save())).toBe('two\nthree\noneW');
 });
+
+/** How many shared-state updates `run` makes on `editor`'s replica. */
+function updatesOf(peer: { readonly ydoc: { on: Function; off: Function } }, run: () => void) {
+  let updates = 0;
+  const count = () => void (updates += 1);
+  peer.ydoc.on('update', count);
+  try {
+    run();
+  } finally {
+    peer.ydoc.off('update', count);
+  }
+  return updates;
+}
+
+test('a move inside one paragraph keeps a peer keystroke beside the moved text', async () => {
+  const r = await room('text-drag-one-paragraph');
+  r.pair.pause();
+  // In a room a move stays two writes, the cut and the paste, so the peer's "X" stays in "first".
+  const updates = updatesOf(r.pair.alice, () => {
+    expect(moveRange(r.alice, [0, 0, 0, 5], [0, 10]).ok).toBe(true);
+  });
+  expect(updates).toBe(2);
+  expect(text(r.alice)).toBe('firstbold \nsecond');
+  caret(r.bob, 0, 7);
+  surfaceOf(r.bob).type('X');
+  r.sync();
+  r.pair.resume();
+  r.sync();
+  expect(text(r.alice)).toBe('fiXrstbold \nsecond');
+  expect(text(r.bob)).toBe(text(r.alice));
+  expect(r.alice.exec({ type: 'undo' }).ok).toBe(true);
+  r.sync();
+  expect(text(r.alice)).toBe('bold fiXrst\nsecond');
+  expect(text(r.bob)).toBe(text(r.alice));
+  expect(r.alice.exec({ type: 'redo' }).ok).toBe(true);
+  r.sync();
+  expect(text(r.alice)).toBe('fiXrstbold \nsecond');
+  expect(text(r.bob)).toBe(text(r.alice));
+});
+
+test('a copy is one update and converges while the peer types at the drop point', async () => {
+  const r = await room('text-drag-copy');
+  r.pair.pause();
+  const surface = surfaceOf(r.alice);
+  select(r.alice, 0, 0, 5);
+  const updates = updatesOf(r.pair.alice, () => {
+    const copied = moveSelectedText(
+      {
+        surface,
+        paragraphOrder: () => surface.session.paragraphIds(),
+        copy: () => surface.copyFlavours(),
+      },
+      { paragraphId: id(r.alice, 1), offset: 6 },
+      true
+    );
+    expect(copied).toEqual({ ok: true, outcome: 'copied' });
+  });
+  expect(updates).toBe(1);
+  caret(r.bob, 1, 3);
+  surfaceOf(r.bob).type('Y');
+  r.sync();
+  r.pair.resume();
+  r.sync();
+  expect(text(r.alice)).toBe('bold first\nsecYondbold ');
+  expect(text(r.bob)).toBe(text(r.alice));
+  expect(r.alice.exec({ type: 'undo' }).ok).toBe(true);
+  r.sync();
+  expect(text(r.alice)).toBe('bold first\nsecYond');
+  expect(text(r.bob)).toBe(text(r.alice));
+  expect(await reopenedText(await r.bob.save())).toBe('bold first\nsecYond');
+});
