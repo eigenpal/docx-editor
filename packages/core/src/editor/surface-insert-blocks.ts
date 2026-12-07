@@ -3,7 +3,7 @@
 // Both commands put a new block where `insertBlockAnchor` says: before the caret's paragraph
 // at its start, after it at its end, and between its halves inside its text.
 
-import type { TreeApplyResult, TreeDocxSession } from '@docx-editor.dev/core/binding';
+import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SemanticPosition, SemanticSelection } from '@docx-editor.dev/core/layout';
 import {
   detectBodyTocs,
@@ -22,10 +22,10 @@ import { insertTocOp, splitsTocSource } from './surface-toc-insert.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 
 /** Where undo puts the caret back, as the surface's `selectionMark` gives it. */
-type Mark = Parameters<TreeDocxSession['applyTreeOps']>[1];
+type Mark = Parameters<TreeDocxSessionView['applyTreeOps']>[1];
 
 export interface SurfaceInsertBlockDeps {
-  readonly session: TreeDocxSession;
+  readonly session: TreeDocxSessionView;
   readonly selection: () => SemanticSelection;
   readonly editingMode: () => SurfaceEditingMode;
   /** Whether a text box has the caret. Insert › Table is off there. */
