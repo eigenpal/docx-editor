@@ -179,6 +179,46 @@ test('unrelated paragraphs that share only common short words are replaced as a 
   expect(shape(result)).toBe('=+-=');
 });
 
+test('unrelated paragraphs that share one common two-word phrase are replaced as a whole', () => {
+  const pairs: [string[], string[]][] = [
+    [
+      [
+        'Sales in the third quarter rose by twelve percent compared to the prior year.',
+        'The board approved the budget for the next fiscal year.',
+      ],
+      [
+        'Our new office in the city centre opens to the public in March.',
+        'Staff should submit expense reports by the end of the month.',
+      ],
+    ],
+    [
+      [
+        'The Employee shall devote full working time to the business of the Company.',
+        'Holidays are taken at times agreed with the manager.',
+      ],
+      [
+        'This policy applies to all visitors to the site.',
+        'Visitors must sign in at reception and wear a badge.',
+      ],
+    ],
+    [
+      [
+        'Interest accrues at the rate of four percent per annum.',
+        'Late payments incur a fee of fifty pounds.',
+      ],
+      [
+        'The warehouse is located at the end of the industrial estate.',
+        'Parking is available for staff and visitors.',
+      ],
+    ],
+  ];
+  for (const [old, fresh] of pairs) {
+    const wrap = (texts: string[]) =>
+      [p('Kept opening line'), ...texts.map(p), p('Kept closing line')].join('');
+    expect(shape(redline(wrap(old), wrap(fresh)))).toBe('=+-=');
+  }
+});
+
 const blankWith = (inner: string) => `<w:p>${inner}</w:p>`;
 
 test('a bookmark on an unchanged blank line stays on that line', () => {
@@ -188,6 +228,25 @@ test('a bookmark on an unchanged blank line stays on that line', () => {
     [p('Charlie three'), blankWith(bookmark), p('Delta four')].join('')
   );
   expect(paragraphsWith(xml, 'w:name="bm"')).toEqual(['=']);
+});
+
+test('a deletion around a bookmarked blank line leaves the bookmark on that line', () => {
+  const bookmark = '<w:bookmarkStart w:id="7" w:name="bm"/><w:bookmarkEnd w:id="7"/>';
+  const xml = compared(
+    [
+      p('Kept line'),
+      p('Old words here'),
+      blankWith(bookmark),
+      p('More old words'),
+      p('End line'),
+    ].join(''),
+    [p('Kept line'), blankWith(bookmark), p('End line')].join('')
+  );
+  // The blank line keeps its mark, so the bookmark does not join the next paragraph on accept.
+  expect(paragraphsWith(xml, 'w:name="bm"')).toEqual(['=']);
+  const line = (xml.match(/<w:p[ >][\s\S]*?<\/w:p>/g) ?? []).find((x) => x.includes('w:name="bm"'));
+  expect(line).not.toContain('<w:t');
+  expect(line).not.toContain('<w:delText');
 });
 
 test('a comment range on an unchanged blank line stays on that line', () => {

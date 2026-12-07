@@ -299,9 +299,9 @@ const closesParagraph = (tokens: readonly Token[], index: number) =>
   index === tokens.length - 1 || tokens[index + 1]!.kind !== 'text';
 
 /**
- * Equal words that show related text: those in a run of two or more equal words, and those at
- * the start or the end of a paragraph on both sides. A short common word that matches alone in
- * the middle of two paragraphs ("the", "of") is noise and does not count.
+ * Equal words that show related text: those in a run of at least `MIN_KEPT_RUN` equal words,
+ * and those at the start or the end of a paragraph on both sides. Common short words that match
+ * alone or in pairs in the middle of two paragraphs ("the", "in the") are noise and do not count.
  */
 function anchoredSharedWords(
   ops: readonly DiffOp[],
@@ -327,7 +327,7 @@ function anchoredSharedWords(
     const anchored =
       (opensParagraph(a, first.a) && opensParagraph(b, first.b)) ||
       (closesParagraph(a, last.a) && closesParagraph(b, last.b));
-    if (words >= 2 || anchored) shared += words;
+    if (words >= MIN_KEPT_RUN || anchored) shared += words;
     i = j;
   }
   return shared;
@@ -344,6 +344,62 @@ const anchoredEmptyLine = (base: Token, revised: Token) =>
   wordlessParagraph(base.unit) &&
   wordlessParagraph(revised.unit) &&
   (holdsAnchors(base.unit) || holdsAnchors(revised.unit));
+
+/**
+ * A matched mark of an empty line moves to the deleted mark of an empty line with a bookmark
+ * (`w:bookmarkStart`, CT_Bookmark, ECMA-376 Part 1, 17.13.6.2), a comment range
+ * (`w:commentRangeStart`, CT_MarkupRange, Part 1, 17.13.4.4), or a section break (`w:sectPr`,
+ * CT_SectPr, Part 1, 17.6.18), when only deletions lie between the two and both have the same
+ * key. The diff can match an empty line with any mark of equal key. This pass keeps the line
+ * that holds the markers, so they do not move to the next paragraph when the changes are
+ * accepted.
+ */
+export function keepMarkedEmptyLines(
+  ops: readonly DiffOp[],
+  a: readonly Token[],
+  b: readonly Token[]
+): DiffOp[] {
+  const out = [...ops];
+  for (let i = 0; i < out.length; i++) {
+    const op = out[i]!;
+    if (op.op !== 'eq') continue;
+    const base = a[op.a]!;
+    const revised = b[op.b]!;
+    if (base.kind !== 'mark' || anchoredEmptyLine(base, revised)) continue;
+    const target = (k: number) => {
+      const other = out[k]!;
+      return (
+        other.op === 'del' &&
+        a[other.a]!.key === base.key &&
+        anchoredEmptyLine(a[other.a]!, revised)
+      );
+    };
+    let k = i + 1;
+    while (k < out.length && out[k]!.op === 'del' && !target(k)) k++;
+    if (k < out.length && target(k)) {
+      // del a_i, the deletions between, eq a_k.
+      const moved = (out[k] as Extract<DiffOp, { op: 'del' }>).a;
+      out.splice(i, k - i + 1, { op: 'del', a: op.a }, ...out.slice(i + 1, k), {
+        op: 'eq',
+        a: moved,
+        b: op.b,
+      });
+      i = k;
+      continue;
+    }
+    k = i - 1;
+    while (k >= 0 && out[k]!.op === 'del' && !target(k)) k--;
+    if (k >= 0 && target(k)) {
+      // eq a_k, the deletions between, del a_i.
+      const moved = (out[k] as Extract<DiffOp, { op: 'del' }>).a;
+      out.splice(k, i - k + 1, { op: 'eq', a: moved, b: op.b }, ...out.slice(k + 1, i), {
+        op: 'del',
+        a: op.a,
+      });
+    }
+  }
+  return out;
+}
 
 /**
  * Several paragraphs that share only scattered words are different text: the words they share
