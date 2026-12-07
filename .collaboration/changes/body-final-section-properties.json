@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Two participants who each added the body's own w:sectPr at once, by removing the last section break or setting page setup in a body that had none, left both copies in every replica, and each save wrote a w:body with two w:sectPr. A paragraph that one participant added at the end of the body while another added the w:sectPr could also save after it. Both outputs break CT_Body.",
+  "after": "A file opens, and a save writes, a w:body with one w:sectPr, its first, as its last child. The first copy is the one that layout, header and footer references, and section page setup already read. Replicas keep the merged shared list unchanged, so only the saved file and a reopened tree are repaired.",
+  "reason": "No shared field, update meaning, or conflict winner changes: every replica, released or new, holds and shows the same shared state the same way, and the singleton rules are unchanged. Reading and writing XML change only how a package is read and saved, and a room seeds its shared state from one tree. A released participant still saves both copies, as it did before.",
+  "tests": [
+    "packages/core/src/store/__tests__/body-final-section-repair.test.ts",
+    "packages/pro/src/collaboration/__tests__/body-section-properties-peers.test.ts",
+    "packages/pro/src/collaboration/__tests__/section-break-inherited-furniture-peers.test.ts"
+  ],
+  "changeset": "body-final-section-properties",
+  "migration": null
+}
