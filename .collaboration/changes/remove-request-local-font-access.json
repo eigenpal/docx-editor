@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor instance had requestLocalFontAccess(), which asked the browser for the local-fonts permission and then read installed font files.",
+  "after": "The method is removed. The editor reads installed font files only when the permission is already granted, and localFontAccess() reports the state without a prompt.",
+  "reason": "The permission and the font files read from the computer are client state outside the store and outside awareness. Removing a way to ask for the permission changes no operation, shared state, or saved package.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/local-fonts-peers.test.ts",
+    "packages/core/src/editor/__tests__/local-fonts-mode.test.ts",
+    "packages/core/src/editor/__tests__/local-font-files.test.ts"
+  ],
+  "changeset": "local-fonts-mode",
+  "migration": null
+}

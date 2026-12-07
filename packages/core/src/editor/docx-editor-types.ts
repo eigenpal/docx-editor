@@ -402,22 +402,6 @@ export interface DocxEditorInstance extends Editor {
   setFonts(fonts: DocxEditorConfig['fonts']): Promise<void>;
 
   /**
-   * Ask the browser for the `local-fonts` permission, then read the files of the installed
-   * fonts that the document uses, so that HarfBuzz measures them. The browser shows its prompt
-   * only during a user gesture in the window that the editor is attached to. A gesture in
-   * another window, such as the opener of a pop-out window, shows no prompt. Needs
-   * `localFonts: 'read'`; otherwise it resolves to `'disabled'` and asks nothing.
-   *
-   * The editor never calls this method. Do not add a prompt, a button, or a dialog only for
-   * installed fonts: without the permission, the browser measures them. For the same line
-   * breaks on every computer, supply font sources instead.
-   *
-   * Resolves to the permission state that the browser reports after the request. A dismissed
-   * prompt resolves to `'prompt'`. It never rejects.
-   * @public
-   */
-  requestLocalFontAccess(): Promise<LocalFontAccess>;
-  /**
    * Change the `localFonts` mode of the open document. Edits, undo history, the selection, and
    * a collaboration session stay. Leaving `'read'` forgets the faces read from installed files.
    * Document and app fonts stay installed, so the pages lay out again once, when the fonts

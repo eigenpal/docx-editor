@@ -9,6 +9,12 @@ import {
   validateUnsupportedElementRules,
 } from './unsupported-element-state.ts';
 import { DocumentSelectionHistory } from './document-selection-history.ts';
+import {
+  bandsOnScreen,
+  bodyBlockBands,
+  createHistoryTableCaret,
+  selectionStart,
+} from './surface-history-reveal.ts';
 import { timedLayout, timedPress } from './surface-timing.ts';
 import {
   armedFormatAt,
@@ -71,11 +77,10 @@ import {
   tocRefusesCaret,
 } from './surface-toc-caret.ts';
 import { tocBoundaryForLayout } from './surface-toc-boundary.ts';
-import { insertBlockAnchor } from './insert-block-anchor.ts';
-import { insertTocOp, splitsTocSource } from './surface-toc-insert.ts';
+import { createSurfaceInsertBlocks } from './surface-insert-blocks.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
 import { createTocCommands } from './surface-toc-commands.ts';
-import { createTocRefresh, pageNumbersFor, tocRegionOf } from './surface-toc-refresh.ts';
+import { createTocRefresh, tocRegionOf } from './surface-toc-refresh.ts';
 import {
   commandProtectionRefusal,
   createControlWriteRefusal,
@@ -109,7 +114,6 @@ import { createReviewOrderIndex } from './surface-review-order.ts';
 import { litReviewKeys } from './review-replacement-pairs.ts';
 import { bodyBlockCountOf, bodyBlockLimitAfter, bodyBlocksOf } from '../layout/body-block-limit.ts';
 import { snapshotLayoutSession } from '../layout/layout-session-snapshot.ts';
-import { sectionTextAreaTwips } from '../layout/page-margin-settings.ts';
 import { furnitureLaterSteps } from './surface-furniture-later.ts';
 import {
   createContentControlWidgetSessions,
@@ -162,8 +166,6 @@ import {
   ORIGIN_IDS,
   paragraphTextOf,
   resolveTocRowHeadings,
-  validateTreeOp,
-  type DetectedToc,
   type OoxmlElement,
   type StoryScope,
   type TreeDocOp,
@@ -357,7 +359,6 @@ import { createCompositionPageBreak } from './surface-composition-page-break.ts'
 import { listDefinitionReads } from './list-level-geometry.ts';
 // Deep import, not the store barrel: re-exporting a bound from there pulls the whole store
 // namespace into the published editor-api surface for one number.
-import { MIN_TABLE_COLUMN_WIDTH_TWIPS } from '../store/store/table-constraints.ts';
 import { createFieldLinkRegistry } from './surface-field-links.ts';
 import { createHyperlinkOps } from './surface-hyperlinks.ts';
 import { createJournaledApply } from './surface-journaled-apply.ts';
@@ -712,14 +713,21 @@ export function mountPaginatedSurface(
   const caretFormatHistory = new CaretFormatHistory<CaretFormatSnapshot>(
     collaborationSession ?? session
   );
+  const historyTable = createHistoryTableCaret({
+    revision: () => session.packageRevision(),
+    selection: () => selection,
+    partOf: (id) => partOfNodeId(session, id) ?? undefined,
+    defaultPart: () => session.part(),
+  });
   const documentSelectionHistory = new DocumentSelectionHistory(
     collaborationSession ?? session,
-    () => selection,
+    () => historyTable.caret() ?? selection,
     () => partOfNodeId(session, selection.head.paragraphId) ?? session.part(),
     () => session.packageRevision(),
     () => resolveSelectedDrawingRecord(surface)?.drawingNodeId ?? null,
     () => promptBoundary(),
-    () => cellSelection
+    () => (historyTable.caret() ? null : cellSelection),
+    () => historyTable.caret() !== null
   );
   function stepHistory(direction: 'undo' | 'redo'): void {
     formatPainter.dropWaitingPaint();
@@ -748,9 +756,22 @@ export function mountPaginatedSurface(
     });
     if (!result.changed) return;
     reportEdit();
+    // The restore below writes the selection without moving the view; `revealHistoryStep`
+    // then decides whether the view moves.
+    caretView.without(() => restoreHistorySelection(result, mark, member, direction));
+    revealHistoryStep(result.standsForEdit);
+  }
+  function restoreHistorySelection(
+    result: ReturnType<DocumentSelectionHistory['step']>,
+    mark: ReturnType<TreeDocxSession['undo']>,
+    member: Extract<typeof drawingIntent, { kind: 'pointer' }> | null,
+    direction: 'undo' | 'redo'
+  ): void {
     // A shared undo restores the selection its step was made from, carried across the text
     // peers changed since.
-    const carried = historySelectionOf(direction, collaborationSession, collaborationPort);
+    const carried = result.standsForEdit
+      ? null
+      : historySelectionOf(direction, collaborationSession, collaborationPort);
     restoreSelection(carried ?? result.selection ?? mark);
     // A step made from selected cells selects the same cells again (`w:tc`, CT_Tc, ECMA-376
     // Part 1 §17.4.65), also one cell, whose text range alone reads back as text in the cell.
@@ -767,6 +788,36 @@ export function mountPaginatedSurface(
       if (member?.drawingNodeId === result.drawing && member.memberNodeId)
         surface.selectDrawingMember(member.memberNodeId);
     }
+  }
+  /**
+   * Keep the change of an undo or redo in view. A caret is followed, as after any edit. A
+   * range, a cell selection, or the caret a table edit recorded at its table's start stands
+   * for a block (a paragraph or a whole table): the view stays when any part of that block is
+   * on screen, and otherwise shows the start of the block, not the far end of the selection.
+   */
+  function revealHistoryStep(standsForEdit: boolean): void {
+    const collapsed = selectionsEqual(selection, collapsedAt(selection.head));
+    if (collapsed && !standsForEdit) {
+      followCaretIntoView(true);
+      return;
+    }
+    const start = selectionStart(paragraphOrder(), selection);
+    const scroller = surfaceScroller(container);
+    const bands = bodyBlockBands(editingLayout(), start.paragraphId);
+    if (!scroller || bands.length === 0 || scroller.clientHeight <= 0) {
+      followCaretIntoView(true);
+      return;
+    }
+    const onScreen = bandsOnScreen(bands, scroller, scale, container.offsetTop);
+    if (onScreen) return;
+    if (collapsed) {
+      followCaretIntoView(true);
+      return;
+    }
+    // A range was never followed without focus: automation must not move the reader's view.
+    const active = pagesLayer.ownerDocument.activeElement;
+    if (active !== pagesLayer && !(active && pagesLayer.contains(active))) return;
+    scrollToContentY(bands[0]!.top, bands[0]!.height, { block: 'start' });
   }
   function restoreCaretFormat(value: CaretFormatSnapshot): void {
     selectionSync.noteModelMoved();
@@ -4075,16 +4126,6 @@ export function mountPaginatedSurface(
     return opTouchesTocRange(session.part(), op);
   }
 
-  function tocParagraphIds(): ReadonlySet<string> {
-    return new Set(
-      detectBodyTocs(session.part()).flatMap((toc) => [
-        toc.beginParagraphId,
-        ...toc.resultParagraphIds,
-        toc.endParagraphId,
-      ])
-    );
-  }
-
   const { canRefreshToc, pointAtToc, removal } = createTocCommands({
     session,
     editingMode: () => editingMode,
@@ -4115,131 +4156,28 @@ export function mountPaginatedSurface(
     owner: () => surface,
   });
 
-  /**
-   * The op behind Insert › Table, or null when the size is not one this engine authors.
-   *
-   * Column width is the caret SECTION's content width divided evenly, not the document's:
-   * in a mixed-orientation document the table is about to live on the caret's page, and a
-   * grid sized for another section's width is a table that overhangs its own margin.
-   */
-  function insertTableOp(rows: number, cols: number) {
-    if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) return null;
-    const anchor = insertBlockAnchor(session, selection.head, hiddenMarks.lineFirst);
-    if (anchor === null) return null;
-    const section = structure.sectionPropertiesAt(selection.head.paragraphId);
-    const contentWidth = sectionTextAreaTwips(section, session.settingsRoot()).widthTwips;
-    // A section whose margins swallow the page still gets a usable table rather than a
-    // refusal: the floor is the same minimum a column resize may drag to.
-    const columnWidthTwips = Math.max(
-      MIN_TABLE_COLUMN_WIDTH_TWIPS,
-      Math.floor(contentWidth / cols)
-    );
-    return {
-      op: 'insertTable' as const,
-      ...anchor,
-      rows,
-      cols,
-      columnWidthTwips,
-    };
-  }
-
-  function canInsertTable(rows: number, cols: number): boolean {
-    if (textboxEditing?.active()) return false;
-    if (editingMode === 'view' || !session.editable) return false;
-    const op = insertTableOp(rows, cols);
-    // Validated against the part the CARET is in, the same part `applyOps` will write to.
-    // Against the body part, a caret in a header named a paragraph that part has never heard
-    // of, so the op was refused as `unknown-paragraph` before it was ever applied — and the
-    // refusal reached the toolbar as a message about where tables may go.
-    const part = session.partFor(storyScope()) ?? session.part();
-    return op !== null && validateTreeOp(part, op) === null;
-  }
-
-  function insertTable(rows: number, cols: number): boolean {
-    if (!canInsertTable(rows, cols)) return false;
-    const op = insertTableOp(rows, cols);
-    if (!op) return false;
-    // The op publishes the first cell's paragraph as its caret hint, and that hint is the
-    // whole point of the gesture — the user keeps typing in cell one. Adopting it needs the
-    // committed-caret subscription, the same way a table command plan does: without it the
-    // pre-edit selection mark is restored and the caret stays in the anchor paragraph
-    // BELOW the new table.
-    // A collaboration session renames the new cells after the commit; see the tracker.
-    const committedCaret = trackCommittedCaret(session);
-    let committed = false;
-    try {
-      commit(
-        () => {
-          const applied = applyOps([op], selectionMark());
-          if (!applied.committed) {
-            lastRejection = refuse(
-              applied.reason ?? 'the table could not be inserted here',
-              applied.reason ?? 'table-insert-refused'
-            );
-          }
-          committed = applied.committed;
-          return applied;
-        },
-        () => {
-          const caret = committedCaret.take();
-          return caret ? collapsedAt(caret) : null;
-        }
-      );
-    } finally {
-      committedCaret.dispose();
-    }
-    return committed;
-  }
-
-  const planInsertToc = () =>
-    insertTocOp({
-      session,
-      head: selection.head,
-      lineFirst: hiddenMarks.lineFirst,
-      suggesting: editingMode === 'suggest',
-      pageNumbers: (ids) => pageNumbersFor(surface.layout(), ids),
-      tocParagraphIds: tocParagraphIds(),
-      actorId: collaborationSession?.identity.actorId,
-      alias: tocLabels?.title ?? 'TOC',
-    });
-
-  function canInsertToc(): boolean {
-    if (editingMode === 'view' || !session.editable || selectionTouchesToc()) return false;
-    const op = planInsertToc();
-    return op !== null && !opTouchesToc(op) && validateTreeOp(session.part(), op) === null;
-  }
-
-  function insertToc(): boolean {
-    if (!canInsertToc()) return false;
-    const op = planInsertToc();
-    if (!op) return false;
-    const existing = new Set(detectBodyTocs(session.part()).map((toc) => toc.id));
-    // A split heading becomes two headings, so its entries are planned again in the same
-    // undo step. Otherwise only the page numbers converge, as their own step.
-    const replan = splitsTocSource(op);
-    let created: DetectedToc | undefined;
-    let replanned = true;
-    const inserted = commitHistoryGroup.around(
-      surface,
-      () => {
-        const result = applyJournaledOps([op], selectionMark(), undefined, BODY_STORY);
-        created = detectBodyTocs(session.part()).find((toc) => !existing.has(toc.id));
-        if (result.committed && replan && created) replanned = refreshToc(created.id, 'entire');
-        return result;
-      },
-      (result) => result.committed
-    );
-    if (!inserted.committed) {
-      lastRejection = refuse(
-        inserted.reason ?? 'the table of contents could not be inserted',
-        inserted.reason ?? 'table-of-contents-refused'
-      );
-      return false;
-    }
-    // A refused replan keeps its reason in `lastRejection`, and the command reports it.
-    if (!created || replan) return replanned;
-    return refreshToc(created.id, 'pageNumbers');
-  }
+  const { canInsertTable, insertTable, canInsertToc, insertToc } = createSurfaceInsertBlocks({
+    session,
+    selection: () => selection,
+    editingMode: () => editingMode,
+    textboxActive: () => Boolean(textboxEditing?.active()),
+    storyScope,
+    lineFirst: (position) => hiddenMarks.lineFirst(position),
+    sectionPropertiesAt: (paragraphId) => structure.sectionPropertiesAt(paragraphId),
+    layout: () => surface.layout(),
+    selectionTouchesToc: () => selectionTouchesToc(),
+    opTouchesToc,
+    actorId: () => collaborationSession?.identity.actorId,
+    tocAlias: () => tocLabels?.title ?? 'TOC',
+    selectionMark: () => selectionMark(),
+    applyOps: (ops, before) => applyOps(ops, before),
+    applyBodyOps: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
+    commit: (run, after) => commit(run, after),
+    historyGroup: (run, keep) => commitHistoryGroup.around(surface, run, keep),
+    refreshToc: (tocId, mode) => refreshToc(tocId, mode),
+    refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
+    collapsedAt: (position) => collapsedAt(position),
+  });
 
   /**
    * Rewrite stale REF field results in the body and note stories, so a save exports what
@@ -5571,6 +5509,10 @@ export function mountPaginatedSurface(
       // The caret the commit publishes, in the tree after a collaboration session renamed the
       // nodes the commit created (a new row's cells). The minted id names nothing after that.
       const committedCaret = trackCommittedCaret(session);
+      const tableOp = plan.ops.find((op) => 'tableId' in op);
+      const outerTableId = historyTable.swap(
+        tableOp && 'tableId' in tableOp ? tableOp.tableId : null
+      );
       try {
         const selectionBefore = selectionMark();
         const adoptCaret = plan.selection.kind === 'adoptCommittedCaret';
@@ -5586,6 +5528,7 @@ export function mountPaginatedSurface(
         );
       } finally {
         committedCaret.dispose();
+        historyTable.swap(outerTableId);
       }
       if (lastRejection) {
         return { ok: false, code: 'invalidArgs', reason: lastRejection };

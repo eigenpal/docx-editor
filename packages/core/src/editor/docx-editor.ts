@@ -1852,7 +1852,6 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
     stateVersion: () => stateVersion,
 
-    requestLocalFontAccess: () => localFonts.request(),
     localFontAccess: () => localFonts.access(),
     fontMeasurement: () => ({
       measurer: shapedMeasurer && !stillOpening() ? ('shaped' as const) : ('fixed' as const),

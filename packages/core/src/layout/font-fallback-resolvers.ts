@@ -16,6 +16,7 @@ import type { FontResolutionRequest } from './font-composition.ts';
 import type { FontRequest } from './font-resource.ts';
 import { defineFontResolver, type MarkedFontResolver } from './font-resolver.ts';
 import { failedOriginFaces } from './failed-origin-faces.ts';
+import { markFailedSlotStandIn } from './failed-slot-stand-ins.ts';
 import { nearestFaceOrder } from './served-font-families.ts';
 
 /**
@@ -130,6 +131,19 @@ const backed = (
 };
 
 /**
+ * Keep the substitutions whose exact target face has bytes. A failed slot without its fallback
+ * face keeps the host's own answer for it, which paint holds with a placeholder.
+ */
+const exactlyBacked = (
+  substitutions: readonly FontSourceSubstitution[],
+  sources: readonly FontSource[],
+  earlier: readonly FontRequest[] | undefined
+): FontSourceSubstitution[] => {
+  const faces = paintedFaces([...sources.map((source) => source.request), ...(earlier ?? [])]);
+  return substitutions.filter(({ to }) => faces(to.family, to.weight, to.style));
+};
+
+/**
  * The fallback faces by name, read on demand.
  *
  * Serves a fallback face that the request names (a glyph fallback, or a document that names
@@ -180,8 +194,10 @@ export function namedFallbackFontResolver(read: FallbackFaceReader): FallbackFon
  * some faces covered points each other face at its nearest covered face
  * (`nearestFaceOrder`), which the renderer emboldens or slants: every symbol face, most CJK
  * faces, and a family that ships in bold only. A face that an earlier origin declared but
- * failed to load is not such a gap (`failed-origin-faces.ts`). It, and each face that reaches
- * it first in that order, takes the fallback face of the family's class instead.
+ * failed to load is not such a gap (`failed-origin-faces.ts`). The fallback face of the
+ * family's class fills its slot, and each face that reaches that slot first in the order draws
+ * in that same face. This is CSS font matching over the family's faces with the fallback face
+ * in the failed slot, so the editor paints what this resolver measures.
  * Legacy symbol families never get a text stand-in; their private-use bullets belong to the
  * glyph fallback path.
  */
@@ -190,9 +206,22 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
     const { families, signal, resolvedFaces } = request;
     const has = paintedFaces(resolvedFaces);
     const failed = paintedFaces(failedOriginFaces(request));
+    /** Whether the text needs this face, by static weight. Every face when the request names none. */
+    const asks = (family: string, weight: number, style: FaceStyle): boolean =>
+      !request.faces ||
+      request.faces.some(
+        (one) =>
+          one.family.toLowerCase() === family.toLowerCase() &&
+          (one.weight >= 600 ? 700 : 400) === weight &&
+          (one.style === 'italic' ? 'italic' : 'normal') === style
+      );
     const targets = new Map<string, string>();
+    /** The fallback faces that fill failed slots, by `faceKey`: the reader loads only these. */
+    const slotFaces = new Map<string, FontRequest>();
     const nearest: FontSourceSubstitution[] = [];
     const generic: FontSourceSubstitution[] = [];
+    /** The fallback faces of failed slots: each needs its exact face, not only its family. */
+    const slots: FontSourceSubstitution[] = [];
     const wanted = new Set<string>();
     for (const family of families) {
       if (STATIC_FACES.some(([weight, style]) => has(family, weight, style))) {
@@ -208,14 +237,26 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
             });
             continue;
           }
-          // A failed face comes first: this face takes the class fallback, in its own style.
+          // A failed face comes first: this face draws in the fallback face of that slot, in the
+          // slot's style. Paint holds the fallback face in the slot only, so CSS font matching
+          // over the family's faces picks it for this face as well. A fallback face in this
+          // face's own style would also join the alias and take faces that stand in through
+          // the family's own faces (bold italic through the bold face, say).
           const target = genericStandInFamily(family);
           wanted.add(target);
-          targets.set(family.toLowerCase(), target);
           const lineMetrics = standInLineBox(canonicalFontFamily(family).family, target);
-          for (const one of substitutionsToFallback(family, target))
-            if (one.from.weight === weight && one.from.style === style)
-              generic.push({ ...one, ...(lineMetrics ? { lineMetrics } : {}) });
+          const [{ to }] = substitutionsToFallback(family, target).filter(
+            ({ from }) => from.weight === toWeight && from.style === toStyle
+          );
+          if (asks(family, weight, style))
+            slotFaces.set(faceKey(to.family, to.weight, to.style), to);
+          slots.push(
+            markFailedSlotStandIn({
+              from: face(family, weight, style),
+              to,
+              ...(lineMetrics ? { lineMetrics } : {}),
+            })
+          );
         }
         continue;
       }
@@ -238,11 +279,15 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
           ...(lineMetrics ? { lineMetrics } : {}),
         });
     }
-    const sources =
-      wanted.size > 0 ? await read(wanted, signal, targetFaces(request.faces, targets)) : [];
+    const faces = request.faces && [...targetFaces(request.faces, targets)!, ...slotFaces.values()];
+    const sources = wanted.size > 0 ? await read(wanted, signal, faces) : [];
     return {
       sources: [...sources],
-      substitutions: [...nearest, ...backed(generic, sources, resolvedFaces)],
+      substitutions: [
+        ...nearest,
+        ...backed(generic, sources, resolvedFaces),
+        ...exactlyBacked(slots, sources, resolvedFaces),
+      ],
     };
   });
 }
