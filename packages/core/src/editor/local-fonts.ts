@@ -18,7 +18,7 @@ import { fontShapingPolicy } from '../layout/font-shaping-policy.ts';
 import type { FontShapingOptions } from '../layout/font-shaping-policy.ts';
 import { withoutInstalledFamilies } from '../layout/installed-font-policy.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
-import { createLocalFontProbe } from './font-availability.ts';
+import { createLocalFontProbe, probeableFontName } from './font-availability.ts';
 import { hostWindowOf } from './host-realm.ts';
 import {
   createLocalFontFiles,
@@ -93,6 +93,15 @@ export interface LocalFonts {
    */
   installed(family: string): boolean;
   /**
+   * Whether the font notice counts `family` as installed. With a canvas, as {@link installed}.
+   * Without one (headless), layout gives each family with no font file its fallback face, so
+   * no family counts and the notice names the families of the `font.missing` diagnostic. A
+   * name that the probe never tests stays out, as with a canvas. Only document families are
+   * asked about, so no list of the fonts on the computer comes out. The families come from
+   * `w:rFonts` (`CT_Fonts`, Part 1, 17.3.2.26).
+   */
+  noticeInstalled(family: string): boolean;
+  /**
    * Drop the probe: it answers for the font set of one window. The permission watch moves to
    * the window of the container, when there is one.
    */
@@ -159,6 +168,8 @@ export function createLocalFonts(
 ): LocalFonts {
   let mode = initialMode;
   let probe: ((family: string) => boolean) | null = null;
+  /** Whether `probe` measures with a canvas. Without one, it answers true for every family. */
+  let canvasProbe = false;
   /** The last window the editor was in: a detached editor still answers for it. */
   let lastWindow: LocalFontWindow | null = null;
   const files = createLocalFontFiles({
@@ -173,14 +184,14 @@ export function createLocalFonts(
     maxFontBytes: fontShapingPolicy(options.fontShaping).maxFontBytes,
     changed: (dropped) => options.changed?.(dropped),
   });
-  const installed = (family: string): boolean => {
-    if (mode === 'off') return false;
+  const probeNow = (): ((family: string) => boolean) => {
+    if (probe) return probe;
     const element = container();
-    probe ??= createLocalFontProbe(
-      element ? tryCreateBrowserCanvasContext(element.ownerDocument) : null
-    );
-    return probe(family);
+    const context = element ? tryCreateBrowserCanvasContext(element.ownerDocument) : null;
+    canvasProbe = context !== null;
+    return (probe = createLocalFontProbe(context));
   };
+  const installed = (family: string): boolean => mode !== 'off' && probeNow()(family);
   return {
     get mode() {
       return mode;
@@ -192,6 +203,11 @@ export function createLocalFonts(
     },
     reset: files.reset,
     installed,
+    noticeInstalled: (family) => {
+      if (mode === 'off') return false;
+      const answer = probeNow();
+      return canvasProbe ? answer(family) : !probeableFontName(family);
+    },
     forget() {
       probe = null;
       files.detach();

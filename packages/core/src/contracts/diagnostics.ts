@@ -268,7 +268,10 @@ export interface ReviewSkippedDiagnostic extends DiagnosticBase {
 /**
  * A font failed to load, and the editor kept working with a substitute. The code
  * `font.browser-measured` is a notice instead: the face loaded and paints, and only its
- * measurement moved to the browser. @public
+ * measurement moved to the browser.
+ *
+ * The event never names a family. For `font.missing`, read the families from
+ * `editor.snapshot().fontSubstitutions` when the event arrives. @public
  */
 export interface FontFailedDiagnostic extends DiagnosticBase {
   readonly kind: 'font.failed';

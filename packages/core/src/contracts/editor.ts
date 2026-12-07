@@ -1640,6 +1640,11 @@ export interface EditorSnapshot {
    * when one of its glyphs is a private-use code point with no equivalent, because that
    * glyph shows as a missing-glyph box in every other face.
    *
+   * Without a canvas (a headless editor), no family counts as installed, so the list names
+   * each family that has no font file. Read it when a `font.failed` diagnostic with code
+   * `font.missing` arrives: the diagnostic never names a family. The list holds only family
+   * names from the document, never the fonts installed on the computer.
+   *
    * Optional and additive like `canUndo`: absent means the implementation has not derived
    * it; empty means every family resolved (or no document is loaded).
    */

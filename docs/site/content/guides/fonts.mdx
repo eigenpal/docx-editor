@@ -64,7 +64,7 @@ A CSS font declaration or a font picker entry does not supply a file to the edit
 | The family is a licensed brand font | Supply its regular, bold, and italic files as needed with `customFonts()`. |
 | Breaks differ with a packaged substitute | Supply the original files. A substitute can have different kerning. |
 
-To handle the warning in your app, register an `onDiagnostic` listener when you create the editor. Listen for events with kind `font.failed` and code `font.missing`. The listener suppresses the built-in console warning. See [Capture diagnostics](/docs/2.x/guides/diagnostics#capture-diagnostics).
+To handle the warning in your app, register an `onDiagnostic` listener when you create the editor. Listen for events with kind `font.failed` and code `font.missing`. The listener suppresses the built-in console warning. See [Capture diagnostics](/docs/2.x/guides/diagnostics#capture-diagnostics) and [Log missing font families](#log-missing-font-families).
 
 ## Serve fonts from your own server
 
@@ -175,6 +175,20 @@ const editor = createDocxEditor({
   fonts: (request) => composeFontOrigins(sources, request),
 });
 ```
+
+### Log missing font families
+
+The `font.missing` diagnostic tells you that document text uses a family with no font file. The diagnostic does not name the family, so that you can send it to telemetry as is. To get the family names, read `fontSubstitutions` from the editor snapshot when the diagnostic arrives:
+
+```ts
+const off = editor.on('diagnostic', (event) => {
+  if (event.kind !== 'font.failed' || event.code !== 'font.missing') return;
+  const families = editor.snapshot().fontSubstitutions ?? [];
+  logger.warn('No font file for document families', { families });
+});
+```
+
+The list has each family that document text uses with no font file, one time each, in a stable order. It works in a browser and in an environment without a canvas, such as a server DOM. With a canvas, the list leaves out families installed on the reader's computer. The list never holds other installed fonts. Family names come from the document, so treat them as document content. Call `off()` before you destroy the editor.
 
 ## Load fonts before or after the document opens
 

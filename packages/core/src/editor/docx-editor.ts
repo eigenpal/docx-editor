@@ -1494,7 +1494,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       editingMode,
       // A standing configuration refusal must not be hidden by an older surface refusal.
       lastRejection: facadeRejection ?? state?.lastRejection ?? null,
-      fontSubstitutions: substitutedFamilies(probeLocalFont),
+      fontSubstitutions: substitutedFamilies(localFonts.noticeInstalled),
       // Reference-stable, or a frozen constant without a surface: the cache compares with `===`.
       formatPainter: state?.formatPainter ?? FORMAT_PAINTER_OFF,
       activeNote: activeNoteOf(),

@@ -258,6 +258,8 @@ The editor substitutes a font for each of these codes, except `font.browser-meas
 
 The editor reports `font.missing` once for each editor and each family, also when you configure no font source. If you collect diagnostics and intend to use browser measurement, filter this code.
 
+A diagnostic never names a font family. To find which families have no font file, read `editor.snapshot().fontSubstitutions` when `font.missing` arrives. The list holds family names from the document, and never the fonts installed on the computer. See [Log missing font families](/docs/2.x/guides/fonts#log-missing-font-families).
+
 | Code | Cause | Action |
 | --- | --- | --- |
 | <a id="font-shaper-unavailable" />`font.shaper-unavailable` | The text shaper did not load; fallback metrics apply. | Serve the HarfBuzz WebAssembly file from your bundler. |
