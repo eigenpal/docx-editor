@@ -647,6 +647,169 @@ test('the self-check refuses a default style record that rejects to another styl
   expect(selfCheck(output, revisedPackage, original).guard).toContain('default-style');
 });
 
+/** The stories outside the body that name styles, as part name, root, and relationship. */
+const STORIES = {
+  header: ['header1', 'hdr', 'header'],
+  footnote: ['footnotes', 'footnotes', 'footnotes'],
+  comment: ['comments', 'comments', 'comments'],
+} as const;
+
+/** A package whose one story outside the body holds `paragraph`. */
+function docxWithStory(styles: string, story: keyof typeof STORIES, paragraph: string) {
+  const [part, root, type] = STORIES[story];
+  const content =
+    story === 'header'
+      ? paragraph
+      : story === 'footnote'
+        ? `<w:footnote w:id="1">${paragraph}</w:footnote>`
+        : `<w:comment w:id="0" w:author="A">${paragraph}</w:comment>`;
+  const files = unzipSync(docx(styles));
+  const text = (name: string) => strFromU8(files[name]!);
+  const put = (name: string, value: string) => (files[name] = strToU8(value));
+  put(
+    '[Content_Types].xml',
+    text('[Content_Types].xml').replace(
+      '</Types>',
+      `<Override PartName="/word/${part}.xml" ContentType="${CT}.${type}+xml"/></Types>`
+    )
+  );
+  put(
+    'word/_rels/document.xml.rels',
+    text('word/_rels/document.xml.rels').replace(
+      '</Relationships>',
+      `<Relationship Id="rId9" Type="${R}/${type}" Target="${part}.xml"/></Relationships>`
+    )
+  );
+  if (story === 'header')
+    put(
+      'word/document.xml',
+      text('word/document.xml')
+        .replace('<w:document ', `<w:document xmlns:r="${R}" `)
+        .replace(
+          '<w:sectPr/>',
+          '<w:sectPr><w:headerReference w:type="default" r:id="rId9"/></w:sectPr>'
+        )
+    );
+  put(`word/${part}.xml`, `<w:${root} xmlns:w="${W}">${content}</w:${root}>`);
+  return zipSync(files);
+}
+
+const STRONG_RUN = '<w:p><w:r><w:rPr><w:rStyle w:val="Strong"/></w:rPr><w:t>Run.</w:t></w:r></w:p>';
+const boldBase = (styles: string) => defaults('<w:sz w:val="22"/>', null) + normal() + styles;
+const boldRevised = (styles: string) =>
+  defaults('<w:sz w:val="24"/><w:b/>', null) + edited() + styles;
+const cellTable = (styleId?: string) =>
+  `<w:tbl><w:tblPr>${styleId ? `<w:tblStyle w:val="${styleId}"/>` : ''}</w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>`;
+
+/** Whether a run in character style `rStyle` of a body paragraph is bold. */
+function runBold(root: OoxmlElement | null, rStyle: string) {
+  const table = buildStyleCascadeTable(root, THEME);
+  const cascaded = cascadeParagraphFormatting(table, undefined);
+  const run = cascadeRunProperties(
+    cascaded.runProperties,
+    [{ localName: 'rStyle', attributes: { val: rStyle } }],
+    table
+  );
+  return resolveRunStyle(run, THEME).bold;
+}
+
+/**
+ * A toggle kept in the original defaults (§17.7.3): accept gives the revised look except the
+ * toggle, reject gives the original look, and a run in `rStyle` keeps its look both ways.
+ */
+function expectToggleKept(bytes: Uint8Array, base: string, revised: string, rStyle?: string) {
+  expect(normalOf(bytes)).not.toContain('<w:b/>');
+  const { accepted, rejected } = acceptedAndRejected(bytes);
+  expect(look(accepted)).toEqual({ ...look(stylesRoot(docx(revised))), bold: false });
+  expect(look(rejected)).toEqual(look(stylesRoot(docx(base))));
+  if (rStyle === undefined) return;
+  expect(runBold(accepted, rStyle)).toBe(runBold(stylesRoot(docx(revised)), rStyle));
+  expect(runBold(rejected, rStyle)).toBe(runBold(stylesRoot(docx(base)), rStyle));
+}
+
+for (const story of Object.keys(STORIES) as (keyof typeof STORIES)[])
+  test(`a toggle that a character style in a ${story} states stays in the original defaults`, () => {
+    const strong = style('character', 'Strong', '<w:rPr><w:b/></w:rPr>');
+    const [base, revised] = [boldBase(strong), boldRevised(strong)];
+    const result = compareDocuments(
+      docxWithStory(base, story, STRONG_RUN),
+      docxWithStory(revised, story, STRONG_RUN),
+      { authorName: 'Reviewer', date: DATE, detectFormatChanges: true }
+    );
+    if (!result.ok) throw new Error(result.message);
+    expectToggleKept(result.bytes, base, revised, 'Strong');
+  });
+
+test('a toggle that the parent of a character style in use states stays in the original defaults', () => {
+  // `w:rStyle` (§17.3.2.29) names a style whose `w:basedOn` parent (§17.7.4.3) states the toggle.
+  const styles =
+    style('character', 'Parent', '<w:rPr><w:b/></w:rPr>') +
+    style('character', 'Strong', '<w:basedOn w:val="Parent"/>');
+  const [base, revised] = [boldBase(styles), boldRevised(styles)];
+  const body = SAME + STRONG_RUN;
+  const result = compare(base, revised, { body: [body, body] });
+  expectToggleKept(result.bytes, base, revised, 'Strong');
+});
+
+test('a toggle that the default table style states stays out when a table names no style', () => {
+  // A table without `w:tblStyle` (§17.4.62) takes the default table style.
+  const styles = style('table', 'Plain', '<w:rPr><w:b/></w:rPr>', true);
+  const [base, revised] = [boldBase(styles), boldRevised(styles)];
+  const body = cellTable() + SAME;
+  const result = compare(base, revised, { body: [body, body] });
+  expectToggleKept(result.bytes, base, revised);
+});
+
+test('a toggle in the conditional formatting of a parent table style stays out', () => {
+  // `w:tblStylePr` (§17.7.6.6) of the parent style of the table style in use states the toggle.
+  const styles =
+    style(
+      'table',
+      'Parent',
+      '<w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr></w:tblStylePr>'
+    ) + style('table', 'Grid', '<w:basedOn w:val="Parent"/>');
+  const [base, revised] = [boldBase(styles), boldRevised(styles)];
+  const body = cellTable('Grid') + SAME;
+  const result = compare(base, revised, { body: [body, body] });
+  expectToggleKept(result.bytes, base, revised);
+});
+
+test('tab stops whose position has no whole number of twips stay in the original defaults', () => {
+  // `w:pos` of `w:tab` (§17.3.1.37) with a unit gives no key to clear the stop by.
+  const base = defaults(
+    '<w:sz w:val="22"/>',
+    '<w:tabs><w:tab w:val="left" w:pos="0.5in"/></w:tabs>'
+  );
+  const revised = defaults(
+    '<w:sz w:val="24"/>',
+    '<w:tabs><w:tab w:val="left" w:pos="1440"/></w:tabs>'
+  );
+  const result = compare(base + normal(), revised + edited());
+  expect(normalOf(result.bytes)).not.toContain('<w:tabs');
+  expect(normalOf(result.bytes)).toContain('<w:sz w:val="24"/>');
+  expectBothLooks(result.bytes, base + normal(), revised + edited());
+});
+
+test('a border side and its alias in the revised defaults move as the side the engine reads', () => {
+  // `w:pBdr` (§17.3.1.24): the engine reads `w:left` before its alias `w:start`.
+  const base = defaults('<w:sz w:val="22"/>', null) + normal();
+  const revised =
+    defaults(
+      '<w:sz w:val="24"/>',
+      '<w:pBdr><w:left w:val="single" w:sz="4"/><w:start w:val="double" w:sz="4"/></w:pBdr>'
+    ) + edited();
+  const result = compare(base, revised);
+  const left = (root: OoxmlElement | null) =>
+    cascadedParagraphBorders(
+      cascadeParagraphFormatting(buildStyleCascadeTable(root, THEME), undefined)
+        .paragraphPropertyNodes
+    ).left?.val;
+  const { accepted, rejected } = acceptedAndRejected(result.bytes);
+  expect(left(stylesRoot(docx(revised)))).toBe('single');
+  expect(left(accepted)).toBe('single');
+  expect(left(rejected)).toBe(left(stylesRoot(docx(base))));
+});
+
 let editor: DocxEditorInstance | undefined;
 let container: HTMLElement | undefined;
 afterEach(() => {

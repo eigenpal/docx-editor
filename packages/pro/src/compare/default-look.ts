@@ -130,6 +130,10 @@ function keyedChildren(
     const attributes = child.namespaceUri === W_NS ? wAttributes(child) : null;
     const key = attributes ? rule.key(child.localName, attributes) : undefined;
     if (!attributes || key === undefined) return null;
+    // The engine reads a border side by its own name first, then by its alias (`w:start`,
+    // `w:end`), and takes the first one it finds.
+    const held = node.localName === 'pBdr' ? out.get(key) : undefined;
+    if (held && (held.node.localName === key || child.localName !== key)) continue;
     out.set(key, { node: child, states: rule.states(attributes) });
   }
   return out;
@@ -301,8 +305,8 @@ const AFTER: Readonly<Record<Half, ReadonlySet<string>>> = {
   rPr: new Set(['tblPr', 'trPr', 'tcPr', 'tblStylePr']),
 };
 
-/** Roots of the stories whose tables name table styles. */
-const STORY_ROOTS = new Set(['document', 'hdr', 'ftr', 'footnotes', 'endnotes']);
+/** Roots of the stories whose tables and runs name styles. */
+const STORY_ROOTS = new Set(['document', 'hdr', 'ftr', 'footnotes', 'endnotes', 'comments']);
 /** The longest `w:basedOn` chain of table styles that is read. */
 const MAX_CHAIN = 32;
 
