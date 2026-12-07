@@ -49,7 +49,8 @@ import {
 } from './surface-field-code-input.ts';
 import {
   fullyProtectedTocParagraphs,
-  tocOwningParagraph,
+  tocAtCaret,
+  tocChromeOwningParagraph,
   targetTocIn,
   tocControlId,
   tocForElement,
@@ -2117,15 +2118,14 @@ export function mountPaginatedSurface(
    * layer and the first right-click on a TOC did nothing. So hover moves attributes only.
    */
   function applyTocHoverChrome(): void {
-    // The caret's TOC shows its boundary and label tab, only where a write at the caret is
-    // refused: the edge before the field begin is outside, as the write-lock notice says.
-    // Set here, not painted, for the same reason as hover.
-    // An empty TOC has no row, so a caret in the heading its gallery control holds counts.
+    // The caret's TOC shows its boundary and label tab: where a write at the caret is
+    // refused, and in a paragraph of the TOC's own `w:sdt` (`CT_SdtBlock`, ECMA-376
+    // §17.5.2.29) with `w:docPartObj` (`CT_SdtDocPart`, §17.5.2.13) that holds no field
+    // text, such as its heading, as hover does. An empty TOC has no row, so its heading
+    // counts too. Set here, not painted, as hover is.
     const part = session.part();
-    const head = collapsedAt(selection.head);
     const caretToc =
-      (selectionTouchesTocRange(part, head) ? tocAtPosition(part, selection.head) : undefined) ??
-      emptyTocOwningParagraph(part, selection.head.paragraphId);
+      tocAtCaret(part, selection.head) ?? emptyTocOwningParagraph(part, selection.head.paragraphId);
     const caretTocId = caretToc ? tocControlIdOf(caretToc) : null;
     const emptyIds = emptyTocControlIds(part);
     // Written only when a value changes: this runs on every overlay render, typing included.
@@ -2501,7 +2501,7 @@ export function mountPaginatedSurface(
     const toc =
       tocForGesture(event) ??
       tocAtSelectionEnd(session.part(), selection) ??
-      tocOwningParagraph(session.part(), selection.head.paragraphId);
+      tocChromeOwningParagraph(session.part(), selection.head.paragraphId);
     const reachable = toc && (canRefreshToc(toc.id) || !removal.removeTocRefusal(toc.id));
     setContextTocId(reachable ? toc.id : null);
   }
