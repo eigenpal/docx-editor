@@ -16,7 +16,6 @@ import {
 import { SplitTextSources, type SplitTextRange } from './split-text-sources.ts';
 import { captureInsertionBoundary } from './split-text-boundaries.ts';
 import {
-  MERGED_KINDS,
   isThreadEntry,
   orphanThreadEntry,
   sharedChildShell,
@@ -27,6 +26,7 @@ import {
   type ShownThreadEntries,
 } from './singleton-children.ts';
 import { isW15Attribute, threadEntryCopiesOf } from './thread-entry-copies.ts';
+import { projectedMerges } from './projected-merges.ts';
 import { journalLiveKeys, releaseOrphanEntries } from './thread-entry-liveness.ts';
 import { PACKAGE_NODES_KEY, NODE_TEXT_FIELD, makeTextRecord, type SharedRecord } from './schema.ts';
 import { splitWinnerOrder } from './split-dedup.ts';
@@ -750,63 +750,16 @@ export function projectJournalToShared(
       childLogicalIds: adopted,
     });
   };
-  // The children a winning property container shows from its hidden copies, in shared state.
-  const mergedCopiesOf = (containerId: LogicalId): LogicalId[] => {
-    if (!MERGED_KINDS.has(kindOf(containerId) ?? '')) return [];
-    const parentId = registry.parentOf(containerId);
-    const parent = parentId ? raw.node(parentId) : null;
-    if (!parentId || !parent || parent.isText) return [];
-    const copies = visibleLayout(parentId, parent.children).companions.get(
-      parent.children.indexOf(containerId)
-    );
-    // A copy that shows on another paragraph mark (`split-mark-moves.ts`) merges nowhere here.
-    const moves = splitMarkMoves(registry);
-    return (copies ?? [])
-      .map((index) => parent.children[index]!)
-      .filter((id) => !moves.movedOut(parentId, id));
-  };
-  const mergedChildrenOf = (containerId: LogicalId): LogicalId[] => {
-    const out: LogicalId[] = [];
-    for (const copyId of mergedCopiesOf(containerId)) {
-      const copy = raw.node(copyId);
-      if (copy && !copy.isText) out.push(...copy.children);
-    }
-    return out;
-  };
-  // A winning property container also shows the children of the copies a concurrent peer
-  // wrote (`partitionWithMerges`). Before a journal addresses its children, list those where
-  // they are shown, after its own, so the edit lands on the property its author saw.
-  const mergedWhereShown = new Set<LogicalId>();
-  const listMergedWhereShown = (containerId: LogicalId): void => {
-    if (mergedWhereShown.has(containerId)) return;
-    mergedWhereShown.add(containerId);
-    const container = raw.node(containerId);
-    if (!container || container.isText) return;
-    const moved: LogicalId[] = [];
-    for (const copyId of mergedCopiesOf(containerId)) {
-      const copy = raw.node(copyId);
-      if (!copy || copy.isText || copy.children.length === 0) continue;
-      const children = [...copy.children];
-      emit({
-        kind: 'spliceChildren',
-        parentLogicalId: copyId,
-        start: 0,
-        deleteCount: children.length,
-        childLogicalIds: [],
-      });
-      for (const id of children) {
-        if (!container.children.includes(id) && !moved.includes(id)) moved.push(id);
-      }
-    }
-    if (moved.length === 0) return;
-    emit({
-      kind: 'spliceChildren',
-      parentLogicalId: containerId,
-      start: raw.node(containerId)!.children.length,
-      deleteCount: 0,
-      childLogicalIds: moved,
-    });
-  };
+  const merges = projectedMerges({
+    kindOf,
+    registry,
+    raw,
+    shellOf,
+    companionsOf: (parentId, children) => visibleLayout(parentId, children).companions,
+    emit: (effect) => emit(effect),
+  });
+  const mergedChildrenOf = merges.childrenOf;
+  const listMergedWhereShown = merges.listWhereShown;
   const recording: SplitTextRecordingRegistry = {
     limits: registry.limits,
     projectedTextValue: (id) => (raw.node(id)?.isText ? text.value(id) : null),
@@ -986,6 +939,10 @@ export function projectJournalToShared(
         for (const copy of copies) emit({ ...effect, logicalId: copy });
       } else {
         emit(effect);
+        if (effect.kind === 'setAttribute') {
+          for (const copy of merges.mirrorsOf(effect.logicalId))
+            emit({ ...effect, logicalId: copy });
+        }
       }
       if (refusal) return refusal;
     }

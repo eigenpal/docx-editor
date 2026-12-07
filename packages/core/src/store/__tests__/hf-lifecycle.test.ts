@@ -14,6 +14,7 @@ import {
   type HeaderFooterLifecycleOp,
 } from '../package/hf-lifecycle.ts';
 import {
+  collectSectionPropertyNodes,
   resolveHeaderFooterPartsBySection,
   resolveHeaderFooterResolutionBySection,
 } from '../package/hf-references.ts';
@@ -462,6 +463,47 @@ describe('createHeaderFooter with titlePage / evenAndOddHeaders', () => {
 });
 
 describe('setSectionFurnitureOptions', () => {
+  test('a first header distance writes every required margin and preserves extension attributes', () => {
+    const store = openStore(
+      build({ references: '<w:pgMar xmlns:x="urn:other" x:footer="keep" w:left="1680" />' })
+    );
+    expect(
+      store.applyLifecycleOp({
+        op: 'setSectionFurnitureOptions',
+        sectionIndex: 0,
+        headerDistanceTwips: 500,
+      }).ok
+    ).toBe(true);
+    const pkg = store.currentPackage();
+    const part = pkg.parts.get(pkg.mainDocumentPart)!;
+    const section = collectSectionPropertyNodes(part.root)[0];
+    const margin = section?.children.find(
+      (node) => node.kind === 'generic' && node.localName === 'pgMar'
+    );
+    expect(margin?.kind).toBe('generic');
+    if (margin?.kind !== 'generic') throw new Error('Expected page margins');
+    expect(
+      Object.fromEntries(
+        margin.attributes
+          .filter((attr) => attr.namespaceUri === W)
+          .map((attr) => [attr.localName, attr.value])
+      )
+    ).toEqual({
+      top: '1440',
+      right: '1440',
+      bottom: '1440',
+      left: '1680',
+      header: '500',
+      footer: '720',
+      gutter: '0',
+    });
+    expect(
+      margin.attributes.find(
+        (attr) => attr.namespaceUri === 'urn:other' && attr.localName === 'footer'
+      )?.value
+    ).toBe('keep');
+  });
+
   test('writes titlePg and header/footer distances on the section', () => {
     const store = openStore(blankDoc());
     const result = store.applyLifecycleOp({

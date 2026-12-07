@@ -28,7 +28,14 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import * as Y from 'yjs';
 import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
-import { childArrayOf, isNodeMap, NODE_CHILDREN_FIELD, readNodeShell } from './schema.ts';
+import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
+import {
+  childArrayOf,
+  isNodeMap,
+  namespaceIdOf,
+  NODE_CHILDREN_FIELD,
+  readNodeShell,
+} from './schema.ts';
 import { MERGED_KINDS } from './singleton-children.ts';
 import { markPropertiesEnd, SplitMarkMoves } from './split-mark-moves.ts';
 import { splitSiblingOrder } from './split-sibling-order.ts';
@@ -39,6 +46,23 @@ type Insertions = Parameters<typeof Y.isDeleted>[0] | undefined;
 
 /** Property containers nest at most this deep in a mark (`w:pPr/w:rPr`). */
 const MAX_DEPTH = 4;
+
+const WML_NAMESPACE_ID = namespaceIdOf(WML_NAMESPACE_URI);
+
+/**
+ * Whether a record that `array` lists is a property container whose concurrent copies merge
+ * (`mergesCopies`), so another participant's properties can be listed in it. The body's own
+ * `w:sectPr` is one (§17.6.17): a section break's `w:sectPr` goes with its paragraph's undo.
+ */
+function isMergedContainer(record: Y.Map<unknown>, array: Y.Array<unknown>): boolean {
+  const shell = readNodeShell(record);
+  if (MERGED_KINDS.has(shell.kind)) return true;
+  if (shell.kind !== 'generic' || shell.namespaceId !== WML_NAMESPACE_ID) return false;
+  const holder = holderItem(array)?.parent;
+  return (
+    shell.localName === 'sectPr' && holder instanceof Y.Map && readNodeShell(holder).kind === 'body'
+  );
+}
 
 /** The live children `container` lists, each with whether `step` wrote its entry. */
 function* liveEntries(
@@ -95,7 +119,7 @@ export function undoKeepsProperties(
       const ids = item.content.getContent();
       const keeps = ids.every((id) => {
         const record = typeof id === 'string' ? nodes.get(id) : undefined;
-        if (!isNodeMap(record) || !MERGED_KINDS.has(readNodeShell(record).kind)) return false;
+        if (!isNodeMap(record) || !isMergedContainer(record, array)) return false;
         const children = childArrayOf(record);
         return children !== null && holdsOthers(nodes, children, step as Step);
       });

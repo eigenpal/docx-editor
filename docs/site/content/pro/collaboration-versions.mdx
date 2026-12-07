@@ -257,6 +257,9 @@ The upgrade column describes moving from the previous stable release. Matching f
 | 2.40.0  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
 | 2.41.0  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
 | 2.41.1  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
+| 2.42.0  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
+| 2.42.1  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
+| 2.43.0  | `docx-collaboration:1.5.5.1` | Same format; no room migration            |
 
 {/* collaboration-releases:end */}
 
@@ -270,7 +273,7 @@ To upgrade, export each room with the release your servers run, then follow [Upg
 | 2.32.0 or 2.33.0 | [Format 1.5.3.1 steps](#upgrade-rooms-to-format-1531), then [Format 1.5.4.1 steps](#upgrade-rooms-to-format-1541), [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551), and [Format 1.6.6.1 steps](#upgrade-rooms-to-format-1661) |
 | 2.34.0 to 2.37.0 | [Format 1.5.4.1 steps](#upgrade-rooms-to-format-1541), then [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551) and [Format 1.6.6.1 steps](#upgrade-rooms-to-format-1661) |
 | 2.38.0 | [Format 1.5.5.1 steps](#upgrade-rooms-to-format-1551), then [Format 1.6.6.1 steps](#upgrade-rooms-to-format-1661) |
-| 2.39.0 to 2.41.1 | [Format 1.6.6.1 steps](#upgrade-rooms-to-format-1661) |
+| 2.39.0 to 2.43.0 | [Format 1.6.6.1 steps](#upgrade-rooms-to-format-1661) |
 
 Refuse clients with a different format. A compatible client does not make an older room compatible.
 
@@ -321,6 +324,10 @@ Format `docx-collaboration:1.6.6.1` makes rooms 5% to 18% smaller, depending on 
 When participants add the first reply to a comment at the same time, format `docx-collaboration:1.6.6.1` keeps one thread entry for that comment. When one participant resolves the comment while another adds its first reply, the comment stays resolved. Format `docx-collaboration:1.5.5.1` participants show two entries and then refuse to resolve, reopen or delete any comment in the document.
 
 When one participant deletes a comment while another resolves it or adds its first reply, format `docx-collaboration:1.6.6.1` leaves no thread entry for the deleted comment. A concurrent reply stays as a comment of its own, and its thread entry still names the deleted comment as its parent, also in the saved file. Format `docx-collaboration:1.5.5.1` participants keep that entry in the document and in every saved file.
+
+If a section has no properties, two participants can add different properties and keep both changes. If a section has no margins, concurrent edits to different sides or header and footer distances also survive. If both participants create the same side with different values, the first copy in shared order wins. The same rule selects the visible header when both participants add the same header type. Earlier format 1.5.5.1 can lose a section change and save duplicate section properties.
+
+Undo can leave a section setting in place after concurrent edits. For example, you set landscape orientation while another participant sets a margin in a section without settings. If they then enable a different first-page header, your undo can leave the section in landscape. To restore portrait orientation, select it in Page Setup.
 
 The shared schema version increases to 6, because the format stores records under other names. Format `docx-collaboration:1.5.5.1` participants and format `docx-collaboration:1.6.6.1` participants refuse each other's rooms.
 
