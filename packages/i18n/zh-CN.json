@@ -1310,7 +1310,8 @@
     "listRestartValue": "起始值必须是 0 到 9999 之间的整数",
     "listOneItem": "选择一个列表项以更改其编号",
     "listItemLocked": "列表中后面的某一项已锁定",
-    "listContinueValue": "编号不能小于上一列表的下一个编号"
+    "listContinueValue": "编号不能小于上一列表的下一个编号",
+    "listContinueUnknown": "此处无法确定上一列表的下一个编号"
   },
   "equationPopup": {
     "apply": "应用",

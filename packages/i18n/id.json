@@ -1310,7 +1310,8 @@
     "listRestartValue": "Nilai awal harus berupa bilangan bulat dari 0 hingga 9999",
     "listOneItem": "Pilih satu item daftar untuk mengubah penomorannya",
     "listItemLocked": "Item berikutnya dalam daftar terkunci",
-    "listContinueValue": "Nomor tidak boleh lebih kecil dari nomor berikutnya pada daftar sebelumnya"
+    "listContinueValue": "Nomor tidak boleh lebih kecil dari nomor berikutnya pada daftar sebelumnya",
+    "listContinueUnknown": "Nomor berikutnya pada daftar sebelumnya tidak diketahui di sini"
   },
   "equationPopup": {
     "apply": "Terapkan",

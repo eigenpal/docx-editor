@@ -185,7 +185,8 @@
     "listRestartValue": "開始値は 0 から 9999 までの整数である必要があります",
     "listOneItem": "番号を変更するリスト項目を 1 つ選択してください",
     "listItemLocked": "リストの後の項目がロックされています",
-    "listContinueValue": "番号を前のリストの次の番号より小さくすることはできません"
+    "listContinueValue": "番号を前のリストの次の番号より小さくすることはできません",
+    "listContinueUnknown": "前のリストの次の番号はここではわかりません"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",

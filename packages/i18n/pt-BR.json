@@ -1310,7 +1310,8 @@
     "listRestartValue": "O valor inicial deve ser um número inteiro de 0 a 9999",
     "listOneItem": "Selecione um item de lista para alterar sua numeração",
     "listItemLocked": "Um item posterior da lista está bloqueado",
-    "listContinueValue": "O número não pode ser menor que o próximo número da lista anterior"
+    "listContinueValue": "O número não pode ser menor que o próximo número da lista anterior",
+    "listContinueUnknown": "O próximo número da lista anterior não é conhecido aqui"
   },
   "equationPopup": {
     "apply": "Aplicar",

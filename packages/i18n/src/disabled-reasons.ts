@@ -95,6 +95,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.listContinueFirstItem',
   'a continued list cannot number the item below the next number of the earlier list':
     'disabledReason.listContinueValue',
+  'the next number of the earlier list is not known here': 'disabledReason.listContinueUnknown',
   // Sentences earlier releases gave; hosts that override their keys keep working.
   // Earlier releases refused paragraph formatting inside a data-bound control with this one.
   'this content is bound to data and cannot change': 'disabledReason.boundParagraphFormat',

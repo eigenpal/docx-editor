@@ -1310,7 +1310,8 @@
     "listRestartValue": "Başlangıç değeri 0 ile 9999 arasında bir tam sayı olmalıdır",
     "listOneItem": "Numaralandırmasını değiştirmek için bir liste öğesi seçin",
     "listItemLocked": "Listenin sonraki bir öğesi kilitli",
-    "listContinueValue": "Numara, önceki listenin sonraki numarasından küçük olamaz"
+    "listContinueValue": "Numara, önceki listenin sonraki numarasından küçük olamaz",
+    "listContinueUnknown": "Önceki listenin sonraki numarası burada bilinmiyor"
   },
   "equationPopup": {
     "apply": "Uygula",

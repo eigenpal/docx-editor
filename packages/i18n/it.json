@@ -185,7 +185,8 @@
     "listRestartValue": "Il valore iniziale deve essere un numero intero da 0 a 9999",
     "listOneItem": "Seleziona un elemento dell'elenco per modificarne la numerazione",
     "listItemLocked": "Un elemento successivo dell'elenco è bloccato",
-    "listContinueValue": "Il numero non può essere inferiore al numero successivo dell'elenco precedente"
+    "listContinueValue": "Il numero non può essere inferiore al numero successivo dell'elenco precedente",
+    "listContinueUnknown": "Il numero successivo dell'elenco precedente non è noto qui"
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

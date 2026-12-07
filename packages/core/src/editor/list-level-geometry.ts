@@ -18,7 +18,11 @@ import { readNumPr } from '../layout/list-paragraph-prelude.ts';
 import { stockListAbstractId } from '../store/package/numbering-part.ts';
 import type { CountedListItem, ListRestartDeps } from './surface-list-restart.ts';
 import { listItemNumberSource, type ResolvedListItem } from '../layout/list-resolve.ts';
-import { createListCounterState, expandCountersOf } from '../layout/list-counters.ts';
+import {
+  createListCounterState,
+  expandCountersOf,
+  lvlRestartTriggerIlvl,
+} from '../layout/list-counters.ts';
 import { expandLvlText, type LevelNumberFormat } from '../layout/numbering-format.ts';
 import type { ListMarkerFormat } from '../contracts/editor-queries.ts';
 
@@ -170,18 +174,6 @@ export function listLevelKind(
   return resolved.numFmt === 'bullet' ? 'bullet' : 'ordered';
 }
 
-/**
- * The deepest higher level whose item restarts `level`, per `w:lvlRestart` (CT_DecimalNumber,
- * §17.9.10), or null when no level does. Without the element, the level above restarts it. The
- * value 0, or a value that names this level or a deeper one, means it never restarts.
- */
-function restartAfterLevel(level: number, lvlRestart: number | undefined): number | null {
-  if (lvlRestart === undefined) return level > 0 ? level - 1 : null;
-  if (lvlRestart === 0) return null;
-  const trigger = lvlRestart - 1;
-  return trigger < level ? trigger : null;
-}
-
 /** The format of a level that draws nothing, or no number of its own. */
 const NO_NUMBER: ListMarkerFormat = { numFmt: 'none', markerPrefix: '', markerSuffix: '' };
 
@@ -262,7 +254,8 @@ export function listRestartReads(
       return {
         definition: resolved.abstractNumId,
         start,
-        restartAfter: restartAfterLevel(level, resolved.level.lvlRestart),
+        // `w:lvlRestart` (CT_DecimalNumber, §17.9.10), read as layout reads it.
+        restartAfter: lvlRestartTriggerIlvl(level, resolved.level.lvlRestart),
       };
     },
     markerFormatAfter: (earlier, numId, level) => {

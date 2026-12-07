@@ -123,7 +123,10 @@ function legalEffectiveFormats(
  *
  * Returns null when the level never restarts (`lvlRestart` = 0 or trigger above target).
  */
-function lvlRestartTriggerIlvl(targetIlvl: number, lvlRestart: number | undefined): number | null {
+export function lvlRestartTriggerIlvl(
+  targetIlvl: number,
+  lvlRestart: number | undefined
+): number | null {
   if (lvlRestart === 0) return null;
   if (lvlRestart === undefined) return targetIlvl - 1;
   const triggerIlvl = lvlRestart - 1;

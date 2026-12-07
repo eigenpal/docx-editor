@@ -627,6 +627,54 @@ describe('a restart on a sub-level', () => {
     expect(markers(editor)).toEqual(['1.', '2.', '2.1', '2.2', '3.', '3.1', '3.2']);
   });
 
+  test('ends at a higher item of another instance over the same definition', () => {
+    // `w:num` 16 counts on the same definition as 12, so its item restarts level 1 too.
+    const editor = mount(
+      docx(
+        item('a', '12') +
+          item('a1', '12', 1) +
+          item('a2', '12', 1) +
+          item('b', '16') +
+          item('b1', '12', 1) +
+          item('b2', '12', 1),
+        nested + '<w:num w:numId="16"><w:abstractNumId w:val="7"/></w:num>'
+      )
+    );
+    expect(markers(editor)).toEqual(['1.', '1.1', '1.2', '2.', '2.1', '2.2']);
+    caretIn(editor, 2);
+    expect(editor.exec({ type: 'restartListNumbering', startAt: 7 }).ok).toBe(true);
+    expect(markers(editor)).toEqual(['1.', '1.1', '1.7', '2.', '2.1', '2.2']);
+  });
+
+  test('a locked item after the restarted range does not refuse the restart', () => {
+    const locked = (text: string) =>
+      '<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>' +
+      item(text, '12', 1) +
+      '</w:sdtContent></w:sdt>';
+    const editor = mount(
+      docx(
+        item('a', '12') +
+          item('a1', '12', 1) +
+          item('a2', '12', 1) +
+          item('b', '12') +
+          locked('b1'),
+        nested
+      )
+    );
+    expect(markers(editor)).toEqual(['1.', '1.1', '1.2', '2.', '2.1']);
+    caretIn(editor, 2);
+    expect(editor.query({ type: 'listNumberingValue' })?.refusal).toBeNull();
+    expect(editor.exec({ type: 'restartListNumbering', startAt: 7 }).ok).toBe(true);
+    expect(markers(editor)).toEqual(['1.', '1.1', '1.7', '2.', '2.1']);
+  });
+
+  test('the first item of a sub-list at its own number is a no-op', () => {
+    const editor = mount(docx(item('a', '12') + item('a1', '12', 1) + item('a2', '12', 1), nested));
+    caretIn(editor, 1);
+    expect(editor.can({ type: 'restartListNumbering', startAt: 1 }).ok).toBe(false);
+    expect(editor.can({ type: 'restartListNumbering', startAt: 4 }).ok).toBe(true);
+  });
+
   test('a dialog opens at the largest value for an item numbered above it', () => {
     const editor = mount(docx(item('a', '1') + item('b', '1')));
     caretIn(editor, 1);

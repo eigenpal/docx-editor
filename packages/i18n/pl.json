@@ -1310,7 +1310,8 @@
     "listRestartValue": "Wartość początkowa musi być liczbą całkowitą od 0 do 9999",
     "listOneItem": "Zaznacz jeden element listy, aby zmienić jego numerowanie",
     "listItemLocked": "Późniejszy element listy jest zablokowany",
-    "listContinueValue": "Numer nie może być mniejszy niż następny numer poprzedniej listy"
+    "listContinueValue": "Numer nie może być mniejszy niż następny numer poprzedniej listy",
+    "listContinueUnknown": "Następny numer poprzedniej listy nie jest tu znany"
   },
   "equationPopup": {
     "apply": "Zastosuj",

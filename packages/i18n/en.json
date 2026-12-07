@@ -185,7 +185,8 @@
     "listRestartValue": "The start value must be a whole number from 0 to 9999",
     "listContinueNone": "There's no earlier numbered list to continue",
     "listContinueFirstItem": "Only the first item of a list can continue an earlier list",
-    "listContinueValue": "The number can't be lower than the next number of the earlier list"
+    "listContinueValue": "The number can't be lower than the next number of the earlier list",
+    "listContinueUnknown": "The next number of the earlier list isn't known here"
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",
