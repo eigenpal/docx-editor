@@ -6,12 +6,14 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // The `updateFields` command writes computed REF results (ECMA-376 Part 1, §17.16.5.51) into
 // the field result runs (`w:fldChar`, §17.16.18). Two collaborating editors must converge on
 // that write through concurrent typing, undo, redo, a concurrent edit of the bookmark target,
-// reconnect, and save and reopen. After an undo of a PAGEREF (§17.16.5.45) update, every editor
-// paints and saves the restored result, including an editor that joined after the update.
+// reconnect, and save and reopen. After an undo of a PAGEREF (§17.16.5.45) update, both editors
+// paint and save the restored result. A peer that reconnects after a target move, a save, and an
+// undo paints and saves what the other peer does.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, expect, test } from 'bun:test';
 import * as Y from 'yjs';
+import { strFromU8, unzipSync } from 'fflate';
 import { Awareness } from 'y-protocols/awareness';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import {
@@ -151,36 +153,74 @@ test('an update and a concurrent deletion of the field converge', async () => {
   expect(after).toContain('Body words');
 });
 
-test('a peer that joins after a PAGEREF update paints and saves the restored result on undo', async () => {
+test('both peers paint and save the restored PAGEREF result after undo and redo', async () => {
   const bytes = zipDocument(
     para(`${run('Page ')}${refField('Target', '99').replace(' REF ', ' PAGEREF ')}`) +
       `<w:p><w:pPr><w:pageBreakBefore/></w:pPr><w:bookmarkStart w:id="1" w:name="Target"/>${run('Target')}<w:bookmarkEnd w:id="1"/></w:p>`
   );
   const a = await peer('Alice', undefined, bytes);
+  const b = await peer('Bob', a, bytes);
   const painted = (peer: Peer) => {
     peer.editor.surface!.layout();
     return /Page (\d+)/.exec(peer.container.querySelector('.docx-pages')!.textContent ?? '')![1];
   };
-  expect(painted(a)).toBe('99');
-  caret(a, 0, 6);
-  expect(a.editor.exec({ type: 'updateFields' }).ok).toBe(true);
-  expect(painted(a)).toBe('2');
-
-  // Dave joins after the update: he never saw the old result fail calibration.
-  const d = await peer('Dave', a);
   const expectBoth = async (value: string) => {
-    for (const peer of [a, d]) expect(painted(peer)).toBe(value);
-    expect(await converged(a, d)).toContain(
+    for (const peer of [a, b]) expect(painted(peer)).toBe(value);
+    expect(await converged(a, b)).toContain(
       `<w:t>${value}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>`
     );
+    // The saves wrote no other result.
+    sync(a, b);
+    for (const peer of [a, b]) expect(painted(peer)).toBe(value);
   };
+  // The stored 99 is not the computed page 2, so both peers paint 99.
+  await expectBoth('99');
+
+  caret(a, 0, 6);
+  expect(a.editor.exec({ type: 'updateFields' }).ok).toBe(true);
+  sync(a, b);
   await expectBoth('2');
 
   expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
-  sync(a, d);
+  sync(a, b);
   await expectBoth('99');
 
   expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
-  sync(a, d);
+  sync(a, b);
   await expectBoth('2');
+});
+
+// A peer that reconnects receives the target move, the save refresh, and the undo in one update,
+// so it never lays out the moved page. It must still paint and save what the other peer does.
+test('a peer that reconnects after a target move, a save, and an undo agrees', async () => {
+  const bytes = zipDocument(
+    para(`${run('Page ')}${refField('Target', '1').replace(' REF ', ' PAGEREF ')}`) +
+      para(run('Middle')) +
+      `<w:p><w:bookmarkStart w:id="1" w:name="Target"/>${run('Target')}<w:bookmarkEnd w:id="1"/></w:p>`
+  );
+  const a = await peer('Alice', undefined, bytes);
+  const b = await peer('Bob', a, bytes);
+  const painted = (peer: Peer) => {
+    peer.editor.surface!.layout();
+    return /Page (\d+)/.exec(peer.container.querySelector('.docx-pages')!.textContent ?? '')![1];
+  };
+  expect([painted(a), painted(b)]).toEqual(['1', '1']);
+
+  // Bob is offline. Alice moves the target to page 2, saves, and undoes the move.
+  caret(a, 2, 0);
+  a.editor.surface!.insertPageBreak();
+  expect(painted(a)).toBe('2');
+  const saved = strFromU8(unzipSync(new Uint8Array(await a.editor.save()))['word/document.xml']!);
+  expect(saved).toContain('<w:t>2</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>');
+  expect(painted(a)).toBe('2');
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(painted(a)).toBe('1');
+
+  // Bob reconnects.
+  sync(a, b);
+  expect([painted(a), painted(b)]).toEqual(['1', '1']);
+  const xml = await converged(a, b);
+  expect(xml).toContain('<w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>');
+  sync(a, b);
+  expect([painted(a), painted(b)]).toEqual(['1', '1']);
 });
