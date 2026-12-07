@@ -87,7 +87,7 @@ async function peer(name: string, host?: { ydoc: Y.Doc }, bytes: Uint8Array = fi
     ydoc.destroy();
   };
   opened.push(destroy);
-  return { ydoc, editor, destroy };
+  return { ydoc, editor, container, destroy };
 }
 type Peer = Awaited<ReturnType<typeof peer>>;
 
@@ -187,6 +187,17 @@ test('the updating participant keeps the selection, and undo restores it while t
   caretAt(a, 'Body words', 4);
   caretAt(b, 'Summary', 7);
   const before = a.editor.surface!.state().selection;
+  // Alice right-clicks the table of contents and closes the menu: the caret stays in the body,
+  // and the rebuild must not take it to the table.
+  const surface = a.editor.surface!;
+  const contents = surface.session
+    .paragraphIds()
+    .find((id) => paragraphTextOf(surface.session.part(), id) === 'Contents')!;
+  a.container
+    .querySelector(`[data-paragraph-id="${contents}"]`)!
+    .dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+  expect(a.editor.snapshot().tocContext).not.toBeNull();
+  expect(surface.state().selection).toEqual(before);
 
   expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
   expect(a.editor.surface!.state().selection).toEqual(before);

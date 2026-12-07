@@ -54,7 +54,7 @@ export interface TocRefreshDeps {
   readonly canRefresh: (tocId: string) => boolean;
   /** Whether the table's menu points at `toc`, or the caret is in its rows. */
   readonly pointed: (toc: DetectedToc) => boolean;
-  /** Whether the caret is in the rows of `toc`. */
+  /** Whether either end of the selection is in the rows of `toc`. */
   readonly caretInRows: (toc: DetectedToc) => boolean;
   /** Where undo puts the caret back: the caret in the rows, or the table itself. */
   readonly undoMark: (toc: DetectedToc) => SelectionMark | undefined;

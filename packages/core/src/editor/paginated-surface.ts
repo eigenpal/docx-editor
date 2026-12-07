@@ -67,6 +67,7 @@ import {
   liveMenuTocId,
   markTocRowLink,
   menuUndoMark,
+  selectionEndInToc,
   markTocTabRefresh,
   pastEmptyTocPlaceholder,
   tocAtSelectionEnd,
@@ -4072,7 +4073,7 @@ export function mountPaginatedSurface(
     pointed: (toc) =>
       liveMenuTocId(session.part(), selection, contextTocId, contextSelection) === toc.id ||
       menuUndoMark(session.part(), selection, toc) !== undefined,
-    caretInRows: (toc) => menuUndoMark(session.part(), selection, toc) !== undefined,
+    caretInRows: (toc) => selectionEndInToc(session.part(), selection, toc),
     undoMark: (toc) => menuUndoMark(session.part(), selection, toc) ?? pointAtToc(toc),
     apply: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
     refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
@@ -4176,6 +4177,7 @@ export function mountPaginatedSurface(
 
   const fieldUpdates = createFieldUpdates({
     session,
+    flushPendingInput: flushPendingInputAndLayout,
     layout: () => surface.layout(),
     completeOpen: () => completeProgressiveOpen(surface),
     refreshOptions: () => ({
@@ -4202,17 +4204,22 @@ export function mountPaginatedSurface(
    * A field update as one commit. It sets no post-edit caret, so the selection stays where it
    * was. The commit marks the model as moved, so the repaint writes that selection into the
    * pages. A cell selection and an armed caret format stay. The run owns `lastRejection`, so
-   * the commit publishes its reason once. An edit is reported only when the update wrote.
+   * the commit publishes its reason once: an update that succeeds keeps no reason from a
+   * refresh it skipped. An edit is reported, and the history group kept, when anything was
+   * written, also by a run that failed after a first write.
    */
   function commitFieldUpdate(run: () => boolean): boolean {
     let done = false;
+    let ran = false;
     const revision = session.packageRevision();
     const armed = armedAtCaret();
-    commit(
+    const refused = commit(
       () => {
+        ran = true;
         lastRejection = null;
         done = run();
-        return done && session.packageRevision() !== revision;
+        if (done) lastRejection = null;
+        return session.packageRevision() !== revision;
       },
       undefined,
       {
@@ -4221,6 +4228,11 @@ export function mountPaginatedSurface(
         ...(armed ? { rearmPending: armed } : {}),
       }
     );
+    // A commit guard refused before the run: report that reason, not an older one.
+    if (!ran && refused !== null) {
+      lastRejection = refused;
+      options.onChange?.(currentState());
+    }
     return done;
   }
 

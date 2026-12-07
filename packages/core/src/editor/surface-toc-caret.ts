@@ -45,6 +45,20 @@ export function tocAtSelectionEnd(
 }
 
 /**
+ * Whether either end of `selection` is in the rows of `toc`. A rebuild replaces those rows,
+ * so an end there would be left in a removed paragraph.
+ */
+export function selectionEndInToc(
+  part: OoxmlPart,
+  selection: SemanticSelection,
+  toc: DetectedToc
+): boolean {
+  return [selection.anchor, selection.head].some(
+    (end) => tocAtSelectionEnd(part, collapsedAt(end))?.id === toc.id
+  );
+}
+
+/**
  * The first caret position inside a TOC's rows. The edge before a field that begins in its
  * first row is outside it, so the caret goes one step in, where a write is refused.
  */

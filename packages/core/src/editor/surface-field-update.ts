@@ -94,6 +94,8 @@ export interface SurfaceFieldUpdateOps {
 
 export interface FieldUpdateDeps {
   readonly session: TreeDocxSessionView;
+  /** Land typing that waits in the buffer, so the update reads the selection after it. */
+  readonly flushPendingInput: () => void;
   readonly layout: () => SemanticLayout;
   readonly completeOpen: () => void;
   readonly refreshOptions: () => Omit<RefFieldRefreshOptions, 'pageRefPageNumberOf'>;
@@ -379,6 +381,7 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
   }
 
   function updateFields(scope: FieldUpdateScope): boolean {
+    deps.flushPendingInput();
     const refusal = fieldUpdateRefusal(scope);
     if (refusal) {
       deps.refuse(refusal.reason);

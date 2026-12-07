@@ -31,6 +31,18 @@ const p = (inner: string, style = '') =>
 
 /** A dirty table of contents with no rows, as converters write it. */
 const TOC = p(field('TOC \\o "1-1" \\h \\z \\u', '', true));
+/** A dirty table of contents with two stale rows that the update replaces. */
+const TOC_ROWS =
+  p(
+    '<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r>' +
+      '<w:r><w:instrText xml:space="preserve"> TOC \\o "1-1" \\h </w:instrText></w:r>' +
+      '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+      run('Old row') +
+      '<w:r><w:tab/></w:r>' +
+      run('9')
+  ) +
+  p(run('Second row') + '<w:r><w:tab/></w:r>' + run('9')) +
+  p('<w:r><w:fldChar w:fldCharType="end"/></w:r>');
 const FILLER = p(run('Filler text.')).repeat(4);
 /** The paragraph with the stale REF: "See " (4), the field atom, " end". */
 const REF_LINE = p(`${run('See ')}${field('REF QaPolicyName', 'OLD NAME', true)}${run(' end')}`);
@@ -43,9 +55,9 @@ const TABLE =
   `<w:tr>${cell('Cell A')}${cell('Cell B')}</w:tr></w:tbl>`;
 
 /** Headers and footers with PAGE fields, a heading, the REF target, and the stale REF last. */
-function docx(withToc: boolean, withTable = false): Uint8Array {
+function docx(withToc: boolean | 'rows', withTable = false): Uint8Array {
   const body =
-    (withToc ? TOC : '') +
+    (withToc === 'rows' ? TOC_ROWS : withToc ? TOC : '') +
     p(run('Heading'), 'Heading1') +
     p(
       `<w:bookmarkStart w:id="1" w:name="QaPolicyName"/>${run('NEW NAME')}<w:bookmarkEnd w:id="1"/>`
@@ -246,4 +258,52 @@ describe('updateFields keeps the selection', () => {
     expect(surface.state().selection.head).toEqual(at);
     editor.destroy();
   });
+
+  test('a caret in the replaced rows moves to the first new row, and undo returns it', () => {
+    const editor = mount(docx('rows'));
+    const surface = editor.surface!;
+    const row = paragraphWithText(editor, 'Second row\t9');
+    const at = { paragraphId: row, offset: 2 };
+    surface.setSelection({ anchor: at, head: at });
+    const before = surface.state().selection;
+
+    expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({ ok: true });
+    const { anchor, head } = surface.state().selection;
+    expect(head).toEqual(anchor);
+    expect(textOf(editor, head.paragraphId)).toStartWith('Heading');
+    expect(surface.session.paragraphIds()).toContain(head.paragraphId);
+
+    expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
+    expect(surface.state().selection).toEqual(before);
+    editor.destroy();
+  });
+
+  test('a range with its anchor in the replaced rows leaves no end in a removed paragraph', () => {
+    const editor = mount(docx('rows'));
+    const surface = editor.surface!;
+    const row = paragraphWithText(editor, 'Second row\t9');
+    const field = surface.session.paragraphIds().at(-1)!;
+    surface.setSelection({
+      anchor: { paragraphId: row, offset: 2 },
+      head: { paragraphId: field, offset: FIELD_START },
+    });
+
+    expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({ ok: true });
+    const { anchor, head } = surface.state().selection;
+    const ids = surface.session.paragraphIds();
+    expect(ids).toContain(anchor.paragraphId);
+    expect(ids).toContain(head.paragraphId);
+    expect(textOf(editor, head.paragraphId)).toStartWith('Heading');
+    editor.destroy();
+  });
 });
+
+function textOf(editor: DocxEditorInstance, paragraphId: string): string {
+  return paragraphTextOf(editor.surface!.session.part(), paragraphId);
+}
+
+function paragraphWithText(editor: DocxEditorInstance, text: string): string {
+  const id = editor.surface!.session.paragraphIds().find((each) => textOf(editor, each) === text);
+  if (!id) throw new Error(`no paragraph ${text}`);
+  return id;
+}
