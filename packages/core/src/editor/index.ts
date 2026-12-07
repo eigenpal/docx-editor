@@ -557,6 +557,13 @@ export {
   type SplitCellCounts,
   type SplitCellLimits,
 } from './split-cell-dialog-model.ts';
+/** The fields a Page Setup dialog sends. Internal: shared by the React and Vue dialogs. */
+export {
+  pageSetupDialogChanges,
+  pageSetupDialogDraft,
+  type PageSetupDialogChanges,
+  type PageSetupDialogDraft,
+} from './page-setup-dialog-model.ts';
 export { TEXT_FORM_FORMATS } from '../store/store/text-form-field-options.ts';
 
 export * from './popup-session-exports.ts';
@@ -769,7 +776,7 @@ export {
   type WatermarkSize,
 } from './watermark-geometry.ts';
 
-/** The Bookmark dialog's list order and name rules, shared by the React and Vue dialogs. */
+/** The Bookmark dialog's list order and name rules, shared by the React and Vue dialogs (internal to the adapters). */
 export {
   bookmarkDialogInitialName,
   bookmarkDialogNameState,

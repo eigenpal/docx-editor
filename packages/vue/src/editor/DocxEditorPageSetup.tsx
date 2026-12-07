@@ -4,7 +4,10 @@ import {
   formatMeasurement,
   isHTMLElementNode,
   MEASUREMENT_UNIT_LABELS,
+  pageSetupDialogChanges,
+  pageSetupDialogDraft,
   twipsToMeasurement,
+  type PageSetupDialogDraft,
 } from '@docx-editor.dev/core/editor';
 import {
   Fragment,
@@ -115,6 +118,9 @@ const PageSetupDialogImpl = defineComponent({
     const scope = ref<'document' | 'section'>('document');
     const refused = ref(false);
     const seeded = ref<'no' | 'loading' | 'yes'>('no');
+    // The values the form opened with. Apply sends only the fields that differ from them, so
+    // "Whole document" does not copy this section's other values to sections that differ.
+    const initial: { value: PageSetupDialogDraft | null } = { value: null };
     // True when the dialog closes after OK: the frame then focuses the document, so typing
     // and undo work at once. Cancel and Escape focus the control that opened the dialog.
     // Read by the frame as it unmounts, so it is a plain object, not reactive state.
@@ -136,13 +142,15 @@ const PageSetupDialogImpl = defineComponent({
           return;
         }
         if (seeded.value === 'yes' || (seeded.value === 'loading' && ps === null)) return;
-        pageWidth.value = ps?.pageWidthTwips ?? DEFAULT_WIDTH;
-        pageHeight.value = ps?.pageHeightTwips ?? DEFAULT_HEIGHT;
-        orientation.value = ps?.orientation ?? 'portrait';
-        marginTop.value = ps?.marginsTwips.top ?? DEFAULT_MARGIN;
-        marginBottom.value = ps?.marginsTwips.bottom ?? DEFAULT_MARGIN;
-        marginLeft.value = ps?.marginsTwips.left ?? DEFAULT_MARGIN;
-        marginRight.value = ps?.marginsTwips.right ?? DEFAULT_MARGIN;
+        const seed = pageSetupDialogDraft(ps);
+        initial.value = seed;
+        pageWidth.value = seed.pageWidthTwips;
+        pageHeight.value = seed.pageHeightTwips;
+        orientation.value = seed.orientation;
+        marginTop.value = seed.marginTopTwips;
+        marginBottom.value = seed.marginBottomTwips;
+        marginLeft.value = seed.marginLeftTwips;
+        marginRight.value = seed.marginRightTwips;
         scope.value = 'document';
         seeded.value = ps === null ? 'loading' : 'yes';
       },
@@ -166,8 +174,8 @@ const PageSetupDialogImpl = defineComponent({
     };
 
     const handleApply = () => {
-      if (!currentGeneration()) return;
-      const accepted = setup.apply({
+      if (!currentGeneration() || !setup.isEnabled.value) return;
+      const draft: PageSetupDialogDraft = {
         pageWidthTwips: pageWidth.value,
         pageHeightTwips: pageHeight.value,
         orientation: orientation.value,
@@ -175,8 +183,11 @@ const PageSetupDialogImpl = defineComponent({
         marginRightTwips: marginRight.value,
         marginBottomTwips: marginBottom.value,
         marginLeftTwips: marginLeft.value,
-        scope: scope.value,
-      });
+      };
+      const changes = initial.value ? pageSetupDialogChanges(initial.value, draft) : draft;
+      // Nothing changed: there is nothing to write, and the engine refuses an empty command.
+      const accepted =
+        Object.keys(changes).length === 0 || setup.apply({ ...changes, scope: scope.value });
       refused.value = !accepted;
       if (!accepted) return;
       returnToDocument.value = true;

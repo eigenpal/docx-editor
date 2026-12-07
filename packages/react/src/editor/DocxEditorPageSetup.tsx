@@ -8,8 +8,8 @@ import {
 // The Page Setup dialog as a context-fed part (`DocxEditor.PageSetupDialog`).
 //
 // Size preset, orientation and margins — the fields a Page Setup dialog
-// exposes — read from `usePageSetup()` and written back as ONE
-// `setPageSetup` command on Apply, so the whole dialog is a single undo step. The host
+// exposes — read from `usePageSetup()`. Apply writes the changed fields back as ONE
+// `setPageSetup` command, so the whole dialog is a single undo step. The host
 // owns visibility (`open`/`onClose`); the engine owns everything else.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -21,7 +21,10 @@ import {
   formatMeasurement,
   isHTMLElementNode,
   MEASUREMENT_UNIT_LABELS,
+  pageSetupDialogChanges,
+  pageSetupDialogDraft,
   twipsToMeasurement,
+  type PageSetupDialogDraft,
 } from '@docx-editor.dev/core/editor';
 import { useMeasurementUnit } from './measurement-unit-context';
 import { MeasurementInput } from './MeasurementInput';
@@ -65,7 +68,8 @@ const DEFAULT_MARGIN = 1440;
 
 /**
  * Page Setup dialog: size preset, orientation, and margins in the Root's measurement unit.
- * Reads the section through `usePageSetup()` and applies the whole form as one undoable command.
+ * Reads the section through `usePageSetup()`. Apply writes only the changed fields, as one
+ * undoable command, so "Whole document" keeps the other values of each section.
  *
  * @public
  */
@@ -99,6 +103,9 @@ function PageSetupDialogRoot({
   // mounted open before the document finishes loading: the first non-null section
   // re-seeds once, so Apply can never stamp placeholder defaults over a real document.
   const seeded = useRef<'no' | 'loading' | 'yes'>('no');
+  // The values the form opened with. Apply sends only the fields that differ from them, so
+  // "Whole document" does not copy this section's other values to sections that differ.
+  const initial = useRef<PageSetupDialogDraft | null>(null);
   // True when the dialog closes after OK: the frame then focuses the document, so typing and
   // undo work at once. Cancel and Escape focus the control that opened the dialog.
   const returnToDocument = useRef(false);
@@ -118,13 +125,15 @@ function PageSetupDialogRoot({
     }
     if (seeded.current === 'yes' || (seeded.current === 'loading' && pageSetup === null)) return;
     setRefused(false);
-    setPageWidth(pageSetup?.pageWidthTwips ?? DEFAULT_WIDTH);
-    setPageHeight(pageSetup?.pageHeightTwips ?? DEFAULT_HEIGHT);
-    setOrientation(pageSetup?.orientation ?? 'portrait');
-    setMarginTop(pageSetup?.marginsTwips.top ?? DEFAULT_MARGIN);
-    setMarginBottom(pageSetup?.marginsTwips.bottom ?? DEFAULT_MARGIN);
-    setMarginLeft(pageSetup?.marginsTwips.left ?? DEFAULT_MARGIN);
-    setMarginRight(pageSetup?.marginsTwips.right ?? DEFAULT_MARGIN);
+    const seed = pageSetupDialogDraft(pageSetup);
+    initial.current = seed;
+    setPageWidth(seed.pageWidthTwips);
+    setPageHeight(seed.pageHeightTwips);
+    setOrientation(seed.orientation);
+    setMarginTop(seed.marginTopTwips);
+    setMarginBottom(seed.marginBottomTwips);
+    setMarginLeft(seed.marginLeftTwips);
+    setMarginRight(seed.marginRightTwips);
     setScope('document');
     seeded.current = pageSetup === null ? 'loading' : 'yes';
   }, [open, pageSetup]);
@@ -160,7 +169,7 @@ function PageSetupDialogRoot({
     }
     // A refused write (margins that swallow the page) keeps the dialog OPEN: `apply`
     // is honest about op-layer rejections, so closing here would claim success.
-    const accepted = apply({
+    const draft: PageSetupDialogDraft = {
       pageWidthTwips: pageWidth,
       pageHeightTwips: pageHeight,
       orientation,
@@ -168,8 +177,10 @@ function PageSetupDialogRoot({
       marginRightTwips: marginRight,
       marginBottomTwips: marginBottom,
       marginLeftTwips: marginLeft,
-      scope,
-    });
+    };
+    const changes = initial.current ? pageSetupDialogChanges(initial.current, draft) : draft;
+    // Nothing changed: there is nothing to write, and the engine refuses an empty command.
+    const accepted = Object.keys(changes).length === 0 || apply({ ...changes, scope });
     setRefused(!accepted);
     if (!accepted) return;
     returnToDocument.current = true;
