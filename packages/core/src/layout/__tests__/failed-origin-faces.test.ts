@@ -49,12 +49,14 @@ async function standInsOf(family: string, origin: object) {
 }
 
 test('a failed regular face takes the class fallback, and so does the italic behind it', async () => {
+  // The fallback face fills the failed slot. Regular italic reaches that slot first in CSS font
+  // matching, so it draws in the same face, slanted, as the editor paints it.
   const faces = await standInsOf('Brand Sans', {
     sources: [source('Brand Sans', 700, 'normal')],
     failures: [failure(face('Brand Sans', 400, 'normal'))],
   });
   expect(faces).toEqual([
-    '400 italic > Liberation Sans 400 italic',
+    '400 italic > Liberation Sans 400 normal',
     '400 normal > Liberation Sans 400 normal',
     '700 italic > Brand Sans 700 normal',
   ]);
@@ -80,7 +82,7 @@ test('a face whose substitute failed to load takes the class fallback', async ()
     failures: [failure(face('Carlito', 400, 'normal'))],
   });
   expect(faces).toEqual([
-    '400 italic > Liberation Sans 400 italic',
+    '400 italic > Liberation Sans 400 normal',
     '400 normal > Liberation Sans 400 normal',
     '700 italic > Calibri 700 normal',
   ]);

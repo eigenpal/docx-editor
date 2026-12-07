@@ -5,38 +5,58 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // A failed regular face is a local measurement and paint concern. Two shared editors whose
 // regular file fails both measure regular text without the bold face, report the failure
-// locally, and still converge through concurrent edits, undo, redo, save, and reopen.
+// locally, and still converge through concurrent edits, undo, redo, save, and reopen. When the
+// font source also supplies the fallback face of the family's class, both measure regular text
+// in that face with font files.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import { createDocxEditor, loadFonts, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
 import type { EditorFontError } from '@docx-editor.dev/core/contracts/editor';
+import { DEFAULT_RUN_STYLE } from '@docx-editor.dev/core/layout';
 import { paragraphTextOf } from '@docx-editor.dev/core/store';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument, type Peer } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
 
-const boldBytes = new Uint8Array(
-  readFileSync(
-    new URL(
-      '../../../../core/src/layout/__tests__/fixtures/fonts/DejaVuSans-Bold.ttf',
-      import.meta.url
+const fixture = (name: string) =>
+  new Uint8Array(
+    readFileSync(
+      new URL(`../../../../core/src/layout/__tests__/fixtures/fonts/${name}`, import.meta.url)
     )
-  )
-);
+  );
+const boldBytes = fixture('DejaVuSans-Bold.ttf');
+const fallbackBytes = fixture('DejaVuSans.ttf');
 
-test('shared editors with a failed regular face measure regular text without the bold face', async () => {
-  const harness = createPeerHarness('failed-font-face-editors');
+for (const fallback of [false, true])
+  test(`shared editors with a failed regular face measure regular text without the bold face${fallback ? ', in the class fallback face' : ''}`, async () => {
+    await sharedEditors(fallback);
+  }, 15000);
+
+async function sharedEditors(fallback: boolean): Promise<void> {
+  const harness = createPeerHarness(`failed-font-face-editors-${fallback}`);
   const fonts = await loadFonts({
     sources: [
       { url: '/fonts/Brand-Regular.ttf', family: 'Brand Sans', weight: 400, style: 'normal' },
       { url: '/fonts/Brand-Bold.ttf', family: 'Brand Sans', weight: 700, style: 'normal' },
+      ...(fallback
+        ? [
+            {
+              url: '/fonts/Fallback-Regular.ttf',
+              family: 'Liberation Sans',
+              weight: 400,
+              style: 'normal' as const,
+            },
+          ]
+        : []),
     ],
     cacheName: '',
     fetcher: (async (url: string | URL | Request) =>
       String(url).endsWith('Bold.ttf')
         ? new Response(boldBytes.slice())
-        : new Response('missing', { status: 404 })) as typeof fetch,
+        : String(url).endsWith('Fallback-Regular.ttf')
+          ? new Response(fallbackBytes.slice())
+          : new Response('missing', { status: 404 })) as typeof fetch,
   });
   const views: { editor: DocxEditorInstance; container: HTMLElement; errors: EditorFontError[] }[] =
     [];
@@ -84,8 +104,12 @@ test('shared editors with a failed regular face measure regular text without the
     );
     for (const view of [left, right]) {
       const measurer = view.editor.surface!.textMeasurer!();
-      expect(measurer.hasMeasurableFont?.(regular)).toBe(false);
+      // Without the fallback face, the browser measures regular text through the next family.
+      expect(measurer.hasMeasurableFont?.(regular)).toBe(fallback);
       expect(measurer.hasMeasurableFont?.(bold)).toBe(true);
+      const width = (style: typeof regular) =>
+        measurer.measure('AB', { ...DEFAULT_RUN_STYLE, ...(style as object) });
+      if (fallback) expect(width(regular)).not.toBe(width(bold));
       // Each editor reports its own failed load once; nothing reaches shared state.
       expect(view.errors.map((error) => [error.code, error.request?.weight])).toEqual([
         ['loadFailed', 400],
@@ -147,4 +171,4 @@ test('shared editors with a failed regular face measure regular text without the
     }
     harness.cleanup();
   }
-}, 15000);
+}
