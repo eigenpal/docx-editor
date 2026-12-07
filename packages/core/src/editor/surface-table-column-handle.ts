@@ -1,5 +1,5 @@
-// The column controls: one small pill centered on the top border of the hovered column, with
-// a grip and a "+". A column is a `w:gridCol` (`CT_TblGridCol`, ECMA-376
+// The column controls: one small pill above the top border of the hovered column, centered on
+// it, with a grip and a "+". A column is a `w:gridCol` (`CT_TblGridCol`, ECMA-376
 // Part 1, 17.4.16) and the `w:tc` cells (`CT_Tc`, 17.4.65) that cover it.
 //
 // Drag the grip left or right to move the column. A line shows the grid boundary the drop
@@ -12,9 +12,11 @@
 // order. The "+" inserts a column to the right. No button deletes with one press.
 //
 // The pill shows while the pointer is over the column, on the table fragment under the
-// pointer, so a table split across pages shows it on each page. It stays while one of its
-// buttons has focus or its menu is open. It lives on the table select handle's sheet, which
-// outlives hover repaints of the table furniture.
+// pointer, so a table split across pages shows it on each page. It sits fully above the
+// table's top border, so it leaves the cell text clear. At a page top with a margin narrower
+// than the pill, it moves down onto the first row to stay on the page. It stays while one of
+// its buttons has focus or its menu is open. It lives on the table select handle's sheet,
+// which outlives hover repaints of the table furniture.
 
 import type { SemanticLayout, SemanticSelection } from '@docx-editor.dev/core/layout';
 import type { TableInteractionLabelKey } from '@docx-editor.dev/core/contracts/editor';
@@ -55,10 +57,15 @@ import {
 const DRAG_THRESHOLD_PX = 6;
 /** CSS pixels above the table where the pointer first picks a column. */
 const COLUMN_BAND_PX = 16;
-/** CSS pixels above the table where the pointer keeps the hovered column: the pill and air. */
-const COLUMN_REACH_PX = 28;
-/** CSS pixels inside the table edge where the pill still takes the pointer: its buttons' centers. */
+/**
+ * CSS pixels above the table where the pointer keeps the hovered column: the gap, the pill (a
+ * 20px button in a 2px padded, 1px bordered pill), and some air.
+ */
+export const COLUMN_REACH_PX = 40;
+/** CSS pixels inside the table's top edge where the pointer still arms the pill above it. */
 const EDGE_GRACE_PX = 4;
+/** CSS pixels between the table's top border and the column pill above it. */
+export const COLUMN_PILL_GAP_PX = 4;
 const HOVER_HIDE_MS = 120;
 /** CSS pixels between the table's side edge and the table grip outside its top corner. */
 const TABLE_GRIP_GAP_PX = 2;
@@ -197,6 +204,15 @@ function place(layout: SemanticLayout, target: Target): Placed | null {
   return other;
 }
 
+/**
+ * The y of the column pill's bottom side in the layer, in CSS pixels: a small gap above the
+ * table's top border. The pill stays on the page: for a table at the top of a page with a
+ * margin narrower than the pill, it moves down and stays below the page's top edge.
+ */
+export function columnPillBottomY(tableTop: number, pageTop: number, pillHeight: number): number {
+  return Math.max(tableTop - COLUMN_PILL_GAP_PX, pageTop + COLUMN_PILL_GAP_PX + pillHeight);
+}
+
 export function createTableColumnHandle(host: TableColumnHandleHost): TableColumnHandle {
   const { layer } = host;
   const doc = layer.ownerDocument;
@@ -204,6 +220,10 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
   // The pointer is outside the table edge, where the hovered pill takes it.
   let armed = false;
   let hoveredDepth = 0;
+  // The painted pill's height, and how far it reaches down past the table's top border, in
+  // CSS pixels. It reaches past the border only when it moves down to stay on the page.
+  let pillHeight = 0;
+  let pillOverlap = 0;
   // The last press on the grip became a drag: its `click` must not open the menu.
   let dragged = false;
   let shown: Shown | null = null;
@@ -699,7 +719,7 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     paint(placed);
   }
 
-  /** Center the pill on the column's top border. */
+  /** Stand the pill above the column's top border, centered on the column. */
   function paint(placed: Placed): void {
     const scale = host.scale();
     const offsetX = host.pageOffsetX(placed.occ.pageIndex);
@@ -747,15 +767,20 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     const high = (shown!.rtl ? rowSide : gripSide) - PILL_GAP_PX - half;
     const center = tableLeft + ((left + right) / 2) * scale;
     const centerX = high >= low ? Math.min(Math.max(center, low), high) : center;
-    const topY = (placed.origin.y + table.box.y) * scale;
+    const tableTop = (placed.origin.y + table.box.y) * scale;
+    const pageTop = (host.read().layout.pages[placed.occ.pageIndex]?.box.y ?? 0) * scale;
     pill.style.left = `${centerX}px`;
-    pill.style.top = `${topY}px`;
+    pillHeight = pill.offsetHeight;
+    const bottomY = columnPillBottomY(tableTop, pageTop, pillHeight);
+    pillOverlap = Math.max(0, bottomY - tableTop);
+    pill.style.top = `${bottomY}px`;
   }
 
   /**
    * The pointer is over the seen pill while it lets presses through. The pill keeps its
    * column, so it never moves away from a pointer on its way to a button. It takes the pointer
-   * from its upper half, down to the button centers on the table's top edge.
+   * above the table's top edge. A pill moved down onto the first row lets presses on the text
+   * under it through.
    */
   function overSeenPill(event: PointerEvent): boolean {
     if (!hovered || pill.dataset.hover !== 'true' || !pill.isConnected) return false;
@@ -767,7 +792,7 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
       event.clientY <= box.bottom;
     if (!inside || box.width === 0) return false;
     clearHideTimer();
-    if (event.clientY <= (box.top + box.bottom) / 2 + EDGE_GRACE_PX && !armed) {
+    if (!armed && event.clientY <= box.bottom - pillOverlap + EDGE_GRACE_PX) {
       armed = true;
       update();
     }
@@ -798,7 +823,9 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
         const localY = y - occ.pageContentBox.y - table.box.y;
         if (localX < 0 || localX > table.box.width || localY > table.box.height) continue;
         const keeps = hovered?.tableId === table.tableId && hovered.pageIndex === pageIndex;
-        if (localY < -(keeps ? COLUMN_REACH_PX : COLUMN_BAND_PX) / scale) continue;
+        // A host style that makes the pill taller keeps it in reach.
+        const reach = Math.max(COLUMN_REACH_PX, COLUMN_PILL_GAP_PX + pillHeight + EDGE_GRACE_PX);
+        if (localY < -(keeps ? reach : COLUMN_BAND_PX) / scale) continue;
         let column = -1;
         for (let index = 0; index < table.columnEdges.length - 1; index += 1) {
           if (localX >= table.columnEdges[index]! && localX <= table.columnEdges[index + 1]!) {
@@ -824,9 +851,8 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
         armed === best.outside
       )
         return;
-      // Deeper over the cells the pill is seen but lets a press through, so the first row's
-      // text under its lower half stays reachable. Near or above the top edge, where its
-      // buttons are centered, it takes the pointer.
+      // Deeper over the cells the pill is seen but lets a press through, so text under it stays
+      // reachable. Near or above the top edge, on the way up to the pill, it takes the pointer.
       armed = best.outside;
       hoveredDepth = best.occ.nestingDepth;
       hovered = {

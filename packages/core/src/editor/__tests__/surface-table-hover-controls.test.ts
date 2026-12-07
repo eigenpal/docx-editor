@@ -184,7 +184,7 @@ describe('table hover controls', () => {
     // Above the top edge: the column pill takes the pointer.
     hover(mounted, laid.box.x + 8, laid.box.y - 4);
     expect(pill.dataset.armed).toBe('true');
-    // On the edge line itself, where the buttons are centered, it does too.
+    // On the edge line itself, on the way up to the pill above it, it does too.
     hover(mounted, laid.box.x + 8, laid.box.y + 1);
     expect(pill.dataset.armed).toBe('true');
     // Left of the table edge: the row pill takes the pointer.

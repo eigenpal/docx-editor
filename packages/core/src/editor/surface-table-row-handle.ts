@@ -11,7 +11,7 @@
 // while its menu is open. It stays, transparent, on the caret's row, so the keyboard can still
 // reach it. It sits fully outside the left edge of the table, or the right edge of a visually
 // right-to-left one (`w:bidiVisual`, 17.4.1), so it covers no cell text and never meets the
-// column pill on the top border or the table grip outside the top corner.
+// column pill above the top border or the table grip outside the top corner.
 //
 // It lives on the table select handle's sheet, which outlives hover repaints of the table
 // furniture. A drag shows a line at the row boundary it would drop at; boundaries inside a

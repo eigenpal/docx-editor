@@ -1,6 +1,6 @@
-// The column controls: a pill centered on the hovered column's top border, with the column's
-// grip, which also opens the column menu, and its "+". A column is a `w:gridCol` (`CT_TblGridCol`, ECMA-376
-// Part 1, 17.4.16); a cell that spans columns has `w:gridSpan` (17.4.17), and a visually
+// The column controls: a pill above the hovered column's top border, centered on the column,
+// with the column's grip, which also opens the column menu, and its "+". A column is a
+// `w:gridCol` (`CT_TblGridCol`, ECMA-376 Part 1, 17.4.16); a cell that spans columns has `w:gridSpan` (17.4.17), and a visually
 // right-to-left table has `w:bidiVisual` (17.4.1). A drag drops the column at the nearest open
 // grid boundary as one `moveTableColumns` edit, so one undo restores the order.
 
@@ -17,6 +17,11 @@ import {
 } from '../../layout/semantic-table-interaction.ts';
 import { paragraphTextOf } from '../../store/store/tree-ops.ts';
 import { SUGGESTING_COLUMN_MOVE_REFUSAL } from '../table-move-plan.ts';
+import {
+  COLUMN_PILL_GAP_PX,
+  COLUMN_REACH_PX,
+  columnPillBottomY,
+} from '../surface-table-column-handle.ts';
 
 const tc = (text: string, tcPr = '') =>
   `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/>${tcPr}</w:tcPr>${p(text)}</w:tc>`;
@@ -84,12 +89,12 @@ function mount(body: string = TABLE, surfaceOptions: PaginatedSurfaceOptions = {
         clientY: sheetY,
       })
     );
-  /** Move the pointer just above column `column` of the table that holds `text`. */
-  const hoverColumn = (text: string, column: number) => {
+  /** Move the pointer `above` pixels above column `column` of the table that holds `text`. */
+  const hoverColumn = (text: string, column: number, above = 6) => {
     const occ = rowOf(text);
     move(
       (edgeX(text, column) + edgeX(text, column + 1)) / 2,
-      occ.pageContentBox.y + occ.table.box.y - 6
+      occ.pageContentBox.y + occ.table.box.y - above
     );
   };
   const pill = () => container.querySelector<HTMLElement>('.docx-table-column-controls');
@@ -139,7 +144,7 @@ const key = (target: Element, init: KeyboardEventInit) =>
   target.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }));
 
 describe('the column controls', () => {
-  test('sit centered on the hovered column top border, and the caret column keeps a transparent pill', () => {
+  test('sit above the hovered column top border, and the caret column keeps a transparent pill', () => {
     const mounted = mount();
     mounted.caretIn('B2');
     expect(mounted.pill()!.dataset.hover).toBe('false');
@@ -150,7 +155,11 @@ describe('the column controls', () => {
     expect(parseFloat(pill.style.left)).toBeCloseTo(
       (mounted.edgeX('A1', 2) + mounted.edgeX('A1', 3)) / 2
     );
-    expect(parseFloat(pill.style.top)).toBeCloseTo(occ.pageContentBox.y + occ.table.box.y);
+    // The pill's bottom side, a small gap above the top border: the stylesheet stands the pill
+    // on this point, so it covers no cell text.
+    expect(parseFloat(pill.style.top)).toBeCloseTo(
+      occ.pageContentBox.y + occ.table.box.y - COLUMN_PILL_GAP_PX
+    );
     expect(mounted.grip().getAttribute('aria-label')).toBe(
       'Drag to move the column. Click for column options.'
     );
@@ -162,6 +171,79 @@ describe('the column controls', () => {
     ]);
     mounted.surface.setEditingMode('view');
     expect(mounted.pill()).toBeNull();
+  });
+
+  test('stay while the pointer travels up from the column into the pill', async () => {
+    const mounted = mount();
+    mounted.hoverColumn('A1', 1, -10);
+    const pill = mounted.pill()!;
+    expect(pill.dataset.hover).toBe('true');
+    // Over the cells the pill lets a press through; near the top edge it takes the pointer.
+    expect(pill.dataset.armed).toBe('false');
+    const column = pill.dataset.gridColumnId;
+    // Up through the gap, past the band where a column is first picked, to the pill's top: a
+    // 20px button in a 2px padded, 1px bordered pill.
+    for (const above of [0, COLUMN_PILL_GAP_PX, 16, COLUMN_PILL_GAP_PX + 26]) {
+      mounted.hoverColumn('A1', 1, above);
+      expect(pill.dataset.hover).toBe('true');
+      expect(pill.dataset.armed).toBe('true');
+      expect(pill.dataset.gridColumnId).toBe(column);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(pill.dataset.hover).toBe('true');
+    // Past the reach, the pill hides.
+    mounted.hoverColumn('A1', 1, COLUMN_REACH_PX + 4);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(mounted.pill()?.dataset.hover ?? 'false').toBe('false');
+  });
+
+  test('a pointer high above the table does not pick a column', () => {
+    const mounted = mount();
+    mounted.hoverColumn('A1', 1, COLUMN_PILL_GAP_PX + 26);
+    expect(mounted.pill()?.dataset.hover ?? 'false').toBe('false');
+  });
+
+  test('move down onto the first row at a narrow page top, and let presses on its text through', () => {
+    const mounted = mount();
+    mounted.caretIn('B2');
+    const pill = mounted.pill()!;
+    // A pill taller than the room above the table: it must move down to stay on the page.
+    const height = 300;
+    Object.defineProperty(pill, 'offsetHeight', { configurable: true, get: () => height });
+    Object.defineProperty(pill, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => {
+        const bottom = parseFloat(pill.style.top);
+        const center = parseFloat(pill.style.left);
+        return {
+          top: bottom - height,
+          bottom,
+          left: center - 24,
+          right: center + 24,
+          width: 48,
+          height,
+        };
+      },
+    });
+    mounted.hoverColumn('A1', 1, -40);
+    const pageTop = mounted.surface.layout().pages[0]!.box.y;
+    expect(parseFloat(pill.style.top)).toBeCloseTo(pageTop + COLUMN_PILL_GAP_PX + height);
+    // Over the first row's text under the pill: the pill is seen and lets the press through.
+    mounted.hoverColumn('A1', 1, -40);
+    expect(pill.dataset.hover).toBe('true');
+    expect(pill.dataset.armed).toBe('false');
+    // Above the table's top edge, inside the pill: it takes the pointer.
+    mounted.hoverColumn('A1', 1, 2);
+    expect(pill.dataset.armed).toBe('true');
+  });
+
+  test('stay on the page above a table at the top of the page', () => {
+    // The page top margin is narrower than the pill: it moves down, below the page's top edge.
+    expect(columnPillBottomY(30, 0, 26)).toBe(COLUMN_PILL_GAP_PX + 26);
+    // With room above the table, it stands a small gap above the top border.
+    expect(columnPillBottomY(96, 0, 26)).toBe(96 - COLUMN_PILL_GAP_PX);
+    // A later page: its own top edge, not the sheet's.
+    expect(columnPillBottomY(1100, 1090, 26)).toBe(1090 + COLUMN_PILL_GAP_PX + 26);
   });
 
   test('follow the pointer to another column with the same pill', () => {
@@ -415,6 +497,11 @@ describe('the column controls, after review', () => {
     // The column pill stays inside the table's side edge, 2px in, and the row pill hangs
     // fully outside it, 4px out: they never meet, also on the first row.
     expect(parseFloat(mounted.pill()!.style.left)).toBeGreaterThanOrEqual(tableLeft + 2);
+    // The column pill stands above the top border, so it also clears the first row's pill.
+    const tableTop = mounted.rowOf('N1').pageContentBox.y + mounted.rowOf('N1').table.box.y;
+    expect(parseFloat(mounted.pill()!.style.top)).toBeLessThanOrEqual(
+      tableTop - COLUMN_PILL_GAP_PX
+    );
     const row = mounted.container.querySelector<HTMLElement>('.docx-table-row-controls')!;
     expect(row.dataset.side).toBe('left');
     expect(parseFloat(row.style.left)).toBeCloseTo(tableLeft - 4);
@@ -572,8 +659,10 @@ describe('the column controls of a table split across pages', () => {
     expect(occ.pageIndex).toBeGreaterThan(0);
     const pill = mounted.pill()!;
     const page = mounted.surface.layout().pages[occ.pageIndex]!;
-    // The pill is on the top border of that page's table fragment, not page 1's.
-    expect(parseFloat(pill.style.top)).toBeCloseTo(page.contentBox.y + occ.table.box.y);
+    // The pill is above the top border of that page's table fragment, not page 1's.
+    expect(parseFloat(pill.style.top)).toBeCloseTo(
+      page.contentBox.y + occ.table.box.y - COLUMN_PILL_GAP_PX
+    );
     key(mounted.grip(), { key: 'ArrowRight' });
     expect(mounted.order('A70')).toEqual(['A70', 'C70', 'B70']);
     mounted.surface.undo();
