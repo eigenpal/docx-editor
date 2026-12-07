@@ -550,7 +550,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   function pasteFragmentBytes(
     bytes: Uint8Array,
     lastMarkCovered: boolean,
-    wholeRows = false
+    wholeRows?: boolean
   ): boolean | 'unsupported-content' | 'refused' {
     const suggestion = deps.editingMode() === 'suggest' ? deps.suggestion?.() : undefined;
     if (deps.editingMode() !== 'edit' && suggestion === undefined) return false;
@@ -578,9 +578,11 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       if (atCaret !== 'not-a-table') return atCaret === 'landed' ? true : 'refused';
     }
     // A table pasted over whole selected rows lands above them (`pasteTableOverRows`).
-    // Paragraphs fill the cells instead, in the cell lane below, as over any rectangle.
+    // Paragraphs fill the cells instead, in the cell lane below, as over any rectangle. So do
+    // cells copied here that are not whole rows (`wholeRows` false, not absent): they
+    // overwrite the selected cells, and add no rows with a partial grid.
     const selectedCells = deps.cellSelection();
-    if (selectedCells && fragmentCellShape(bytes) !== 'paragraphs') {
+    if (selectedCells && wholeRows !== false && fragmentCellShape(bytes) !== 'paragraphs') {
       deps.flushPendingInputAndLayout();
       const rows = selectedRowsTarget(session.part(), selectedCells);
       const overRows = rows ? pasteTableOverRows(bytes, rows, suggestion) : 'not-a-table';

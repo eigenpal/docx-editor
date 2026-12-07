@@ -206,6 +206,18 @@ describe('a copied tab-separated grid pasted over a cell block', () => {
       expect(rows(mounted)).toEqual([ORIGINAL[0], ['a', 'b', 'three'], ['c', 'd', 'x3']]);
     });
 
+    test(`pasted ${lane}, two lines over three rows repeat from the first line`, () => {
+      const mounted = mount(GRID);
+      const copied = copySource(mounted, 2);
+      selectCellRectangle(mounted.surface, { row: 0, column: 0 }, { row: 2, column: 1 });
+      paste(mounted, copied, plain);
+      expect(rows(mounted)).toEqual([
+        ['a', 'b', 'H3'],
+        ['c', 'd', 'three'],
+        ['a', 'b', 'x3'],
+      ]);
+    });
+
     test(`pasted ${lane}, fewer parts than cells repeat, as plain text does`, () => {
       const mounted = mount('<w:p><w:r><w:t>a</w:t><w:tab/><w:t>b</w:t></w:r></w:p>');
       const copied = copySource(mounted);
