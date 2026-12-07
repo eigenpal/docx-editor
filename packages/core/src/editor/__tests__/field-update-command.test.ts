@@ -174,6 +174,13 @@ describe('updateFields', () => {
     expect(await xmlOf(editor)).toContain(
       '<w:t>2</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>'
     );
+    // The updated result calibrates: the field follows its target to the next page.
+    caretIn(editor, 0, 0);
+    editor.surface!.insertPageBreak();
+    expect(editor.surface!.layout().pages).toHaveLength(3);
+    expect(await xmlOf(editor)).toContain(
+      '<w:t>3</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>'
+    );
     editor.destroy();
   });
 

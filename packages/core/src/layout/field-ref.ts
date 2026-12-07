@@ -759,12 +759,10 @@ function buildRefFieldContext(
       if (refSpecModifiersOf(field.spec).pageRef) {
         const target = pageTargetOf(field.spec.bookmark);
         if (target) {
-          // Keyed by the cache as well, like a REF verdict: an updated result calibrates afresh.
-          const cellKey = `${field.anchorId}\u0000${field.cached}`;
-          let cell = pageRefCells.get(cellKey);
+          let cell = pageRefCells.get(field.anchorId);
           if (cell === undefined && pageRefCells.size < MAX_REF_VERDICTS) {
             cell = Object.freeze({});
-            pageRefCells.set(cellKey, cell);
+            pageRefCells.set(field.anchorId, cell);
           }
           if (cell !== undefined) {
             pageRefByAnchor.set(field.anchorId, {
