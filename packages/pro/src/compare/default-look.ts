@@ -21,8 +21,17 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *
  * A table style applies before the paragraph style (§17.7.2). A property that a table style in
  * use states (§17.7.6) is not moved into the default paragraph style, so cells keep the table
- * style's value. Styles without a parent style (`w:basedOn`, §17.7.4.3) and character styles
- * do not inherit from the default paragraph style, so they keep the original's defaults.
+ * style's value. A property that a parent style of the revised default style states, up its
+ * `w:basedOn` chain (§17.7.4.3), is not moved either, so the parent's value stays. Styles
+ * without a parent style and character styles do not inherit from the default paragraph style,
+ * so they keep the original's defaults.
+ *
+ * Limits. A toggle property (§17.7.3) in a paragraph style combines with the same toggle in a
+ * table style or a character style, but in the defaults it does not. So a toggle that is on in
+ * the revised defaults and that such a style also states is not moved, and paragraphs without
+ * that style keep the original value after accept. A property with no neutral value (custom
+ * tab stops, paragraph borders, and language slots; see `default-look-resets.ts`) that the
+ * original's defaults state keeps the original value after accept.
  */
 import { readOoxmlPart, type OoxmlPackage } from '@docx-editor.dev/core/store';
 import {
@@ -42,6 +51,15 @@ import {
 } from './document-defaults.ts';
 import { pushAll } from './arrays.ts';
 import {
+  LATIN_FONT_ATTRIBUTES,
+  NO_NEUTRAL,
+  ORDER,
+  RESETS,
+  SLOT_RESETS,
+  SLOTS,
+  TOGGLES,
+} from './default-look-resets.ts';
+import {
   childNamed,
   elementChildren,
   elementXml,
@@ -50,185 +68,6 @@ import {
 } from './xml-fragments.ts';
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-
-/** `CT_PPrBase` children in schema order. */
-const PPR_ORDER = [
-  'pStyle',
-  'keepNext',
-  'keepLines',
-  'pageBreakBefore',
-  'framePr',
-  'widowControl',
-  'numPr',
-  'suppressLineNumbers',
-  'pBdr',
-  'shd',
-  'tabs',
-  'suppressAutoHyphens',
-  'kinsoku',
-  'wordWrap',
-  'overflowPunct',
-  'topLinePunct',
-  'autoSpaceDE',
-  'autoSpaceDN',
-  'bidi',
-  'adjustRightInd',
-  'snapToGrid',
-  'spacing',
-  'ind',
-  'contextualSpacing',
-  'mirrorIndents',
-  'suppressOverlap',
-  'jc',
-  'textDirection',
-  'textAlignment',
-  'textboxTightWrap',
-  'outlineLvl',
-  'divId',
-  'cnfStyle',
-];
-
-/** `EG_RPrBase` children, for a stable output order. */
-const RPR_ORDER = [
-  'rStyle',
-  'rFonts',
-  'b',
-  'bCs',
-  'i',
-  'iCs',
-  'caps',
-  'smallCaps',
-  'strike',
-  'dstrike',
-  'outline',
-  'shadow',
-  'emboss',
-  'imprint',
-  'noProof',
-  'snapToGrid',
-  'vanish',
-  'webHidden',
-  'color',
-  'spacing',
-  'w',
-  'kern',
-  'position',
-  'sz',
-  'szCs',
-  'highlight',
-  'u',
-  'effect',
-  'bdr',
-  'shd',
-  'fitText',
-  'vertAlign',
-  'rtl',
-  'cs',
-  'em',
-  'lang',
-  'eastAsianLayout',
-  'specVanish',
-  'oMath',
-];
-
-const ORDER: Readonly<Record<Half, readonly string[]>> = { pPr: PPR_ORDER, rPr: RPR_ORDER };
-
-/**
- * Properties whose attributes inherit one by one, each list one slot: stating any attribute
- * of a slot replaces the whole slot. A theme font supersedes the explicit font of its slot
- * (§17.3.2.26), and `w:firstLine` and `w:hanging` are one first-line offset (§17.3.1.12).
- */
-const SLOTS: Readonly<Record<Half, Readonly<Record<string, readonly (readonly string[])[]>>>> = {
-  pPr: {
-    spacing: [
-      ['before'],
-      ['beforeLines'],
-      ['beforeAutospacing'],
-      ['after'],
-      ['afterLines'],
-      ['afterAutospacing'],
-      ['line', 'lineRule'],
-    ],
-    ind: [
-      ['left', 'start'],
-      ['right', 'end'],
-      ['firstLine', 'hanging'],
-      ['leftChars', 'startChars'],
-      ['rightChars', 'endChars'],
-      ['firstLineChars', 'hangingChars'],
-    ],
-  },
-  rPr: {
-    rFonts: [
-      ['ascii', 'asciiTheme'],
-      ['hAnsi', 'hAnsiTheme'],
-      ['eastAsia', 'eastAsiaTheme'],
-      ['cs', 'cstheme'],
-      ['hint'],
-    ],
-    lang: [['val'], ['eastAsia'], ['bidi']],
-  },
-};
-
-/**
- * The value of a slot that no level of the style hierarchy states. §17.3.1.33: no space before
- * or after, single line spacing, automatic spacing off. §17.3.1.12: no indentation.
- */
-const SLOT_RESETS: Readonly<Record<string, Readonly<Record<string, string>>>> = {
-  'spacing:before': { before: '0' },
-  'spacing:after': { after: '0' },
-  'spacing:beforeAutospacing': { beforeAutospacing: '0' },
-  'spacing:afterAutospacing': { afterAutospacing: '0' },
-  'spacing:line': { line: '240', lineRule: 'auto' },
-  'ind:left': { left: '0' },
-  'ind:right': { right: '0' },
-  'ind:firstLine': { firstLine: '0' },
-};
-
-/** Toggle and on/off properties: off when no level states them. */
-const OFF = (names: readonly string[]) => Object.fromEntries(names.map((name) => [name, '0']));
-
-/**
- * Whole properties with the value that applies when no level states them. §17.3.1.13: start
- * alignment. §17.3.2.6: automatic color. §17.3.2.38 and §17.3.2.39 leave the size to the
- * application; 10 pt is the size the engine lays out with when the defaults state none.
- */
-const RESETS: Readonly<Record<Half, Readonly<Record<string, string>>>> = {
-  pPr: {
-    jc: 'start',
-    textAlignment: 'auto',
-    ...OFF(['keepNext', 'keepLines', 'pageBreakBefore', 'contextualSpacing', 'mirrorIndents']),
-  },
-  rPr: {
-    color: 'auto',
-    sz: '20',
-    szCs: '20',
-    kern: '0',
-    position: '0',
-    spacing: '0',
-    w: '100',
-    u: 'none',
-    highlight: 'none',
-    vertAlign: 'baseline',
-    effect: 'none',
-    ...OFF([
-      'b',
-      'bCs',
-      'i',
-      'iCs',
-      'caps',
-      'smallCaps',
-      'strike',
-      'dstrike',
-      'outline',
-      'shadow',
-      'emboss',
-      'imprint',
-      'vanish',
-      'webHidden',
-    ]),
-  },
-};
 
 /** One property to write: whole XML, or attributes the style's element may merge with. */
 type Fold =
@@ -298,6 +137,7 @@ function foldsOf(
     const before = ours.get(name);
     const after = theirs.get(name);
     if (before && after && keyOf(before) === keyOf(after)) continue;
+    if (before && NO_NEUTRAL[half].has(name)) continue;
     const slots = SLOTS[half][name];
     const fold = slots ? slotFold(name, slots, before, after) : undefined;
     if (fold) out.set(name, fold);
@@ -305,7 +145,7 @@ function foldsOf(
     else if (RESETS[half][name] !== undefined)
       out.set(name, {
         kind: 'whole',
-        xml: wElement(name, new Map([['val', RESETS[half][name]!]])),
+        xml: wElement(name, new Map(Object.entries(RESETS[half][name]!))),
       });
   }
   return out;
@@ -355,7 +195,12 @@ function mergedContent(
     const slots = SLOTS[half][child.localName]!;
     const stated = new Set([...attributes.keys()].map((key) => slotOf(slots, key)));
     const merged = new Map(attributes);
+    // The engine takes the Latin face from one element: a style that names one keeps it whole.
+    const ownLatin =
+      child.localName === 'rFonts' &&
+      [...attributes.keys()].some((key) => LATIN_FONT_ATTRIBUTES.has(key));
     for (const [key, value] of fold.attributes) {
+      if (ownLatin && LATIN_FONT_ATTRIBUTES.has(key)) continue;
       // An explicit font the style names beats a theme font of the same slot, and the reverse.
       if (stated.has(slotOf(slots, key)) || merged.has(key)) continue;
       merged.set(key, value);
@@ -454,6 +299,52 @@ export function tableStyleProperties(
 }
 
 /**
+ * Properties of the revised document that the fold must not override, by half:
+ * - each property that a parent style of the revised default paragraph style states, up its
+ *   `w:basedOn` chain (§17.7.4.3), because the default style's own value would win over it;
+ * - each toggle property (§17.7.3) that is on in the revised defaults and that a character
+ *   style or a table style states. A toggle in the defaults is on whatever the styles above
+ *   say, but in a paragraph style it combines with the same toggle in those styles.
+ */
+function revisedOnlyKept(
+  revisedStyles: ElementNode | null,
+  theirs: Readonly<Record<Half, ReadonlyMap<string, ElementNode>>>
+): Record<Half, Set<string>> {
+  const out: Record<Half, Set<string>> = { pPr: new Set(), rPr: new Set() };
+  const revised = revisedStyles && lastDefaultStyle(revisedStyles, 'paragraph');
+  if (!revisedStyles || !revised) return out;
+  const seen = new Set<string>([attributeValue(revised, 'styleId') ?? '']);
+  const parentOf = (style: ElementNode) => {
+    const basedOn = childNamed(style, 'basedOn');
+    return basedOn && attributeValue(basedOn, 'val');
+  };
+  let parentId = parentOf(revised);
+  while (parentId !== undefined && !seen.has(parentId) && seen.size <= MAX_CHAIN) {
+    seen.add(parentId);
+    const parent = styleById(revisedStyles, parentId);
+    if (!parent) break;
+    for (const half of HALVES)
+      for (const name of propertiesOf(childNamed(parent, half), half).keys()) out[half].add(name);
+    parentId = parentOf(parent);
+  }
+  const on = [...TOGGLES].filter((name) => {
+    const value = theirs.rPr.get(name) && attributeValue(theirs.rPr.get(name)!, 'val');
+    return theirs.rPr.has(name) && !['0', 'false', 'off'].includes(value ?? '');
+  });
+  if (on.length === 0) return out;
+  for (const style of elementChildren(revisedStyles)) {
+    const type = style.localName === 'style' ? attributeValue(style, 'type') : undefined;
+    if (type !== 'character' && type !== 'table') continue;
+    const sources = [style, ...elementChildren(style).filter((c) => c.localName === 'tblStylePr')];
+    for (const source of sources) {
+      const stated = propertiesOf(childNamed(source, 'rPr'), 'rPr');
+      for (const name of on) if (stated.has(name)) out.rPr.add(name);
+    }
+  }
+  return out;
+}
+
+/**
  * Whether the formatting of the default paragraph style (its `w:pPr`, `w:rPr`, and
  * `w:basedOn`, §17.7.4.17) differs between the two documents. When it is the same, the output
  * keeps the original's defaults for all content: every paragraph shows one look, the original
@@ -503,12 +394,24 @@ export function revisedDefaultLook(input: DefaultLookInput): string | null {
   const { baseStyles, revisedStyles, originalStyle, outputStyle, record } = input;
   if (!defaultStyleFormattingDiffers(originalStyle, revisedStyles)) return null;
   const folds = {} as Record<Half, Map<string, Fold>>;
-  let kept: Readonly<Record<Half, ReadonlySet<string>>> | undefined;
+  const theirs = {} as Record<Half, ReadonlyMap<string, ElementNode>>;
+  for (const half of HALVES) theirs[half] = effectiveDefaults(revisedStyles, half);
+  let kept: Record<Half, ReadonlySet<string>> | undefined;
+  const keptOf = (half: Half) => {
+    if (!kept) {
+      const tables = input.kept();
+      const revisedOnly = revisedOnlyKept(revisedStyles, theirs);
+      kept = {
+        pPr: new Set([...tables.pPr, ...revisedOnly.pPr]),
+        rPr: new Set([...tables.rPr, ...revisedOnly.rPr]),
+      };
+    }
+    return kept[half];
+  };
   for (const half of HALVES) {
     const ours = effectiveDefaults(baseStyles, half);
-    const theirs = effectiveDefaults(revisedStyles, half);
-    if (keyOfProperties(ours) === keyOfProperties(theirs)) folds[half] = new Map();
-    else folds[half] = foldsOf(ours, theirs, half, (kept ??= input.kept())[half]);
+    if (keyOfProperties(ours) === keyOfProperties(theirs[half])) folds[half] = new Map();
+    else folds[half] = foldsOf(ours, theirs[half], half, keptOf(half));
   }
   if (folds.pPr.size === 0 && folds.rPr.size === 0) return null;
   const read = readOoxmlPart(outputStyle, { name: '/style.xml', contentType: 'application/xml' });

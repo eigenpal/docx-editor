@@ -27,6 +27,7 @@ import {
 import {
   buildStyleCascadeTable,
   cascadeParagraphFormatting,
+  cascadeRunProperties,
   cascadeTableFormatting,
   tableCellStyleFormatting,
 } from '../../../../core/src/layout/style-cascade.ts';
@@ -348,6 +349,144 @@ test('a default paragraph style with another style id records the revised look',
   expect(xml).toMatch(/w:styleId="Normal"[^>]*><w:name w:val="Normal"\/>/);
   // One record for each property set of the default style.
   expect(result.revisionCount).toBe(2);
+});
+
+/** Whether `name` is on where it applies last in the cascade of a body paragraph. */
+function isOn(root: OoxmlElement | null, half: 'pPr' | 'rPr', name: string): boolean {
+  const cascaded = cascadeParagraphFormatting(buildStyleCascadeTable(root, THEME), undefined);
+  const list = half === 'pPr' ? cascaded.paragraphProperties : cascaded.runProperties;
+  const property = [...list].reverse().find((candidate) => candidate.localName === name);
+  const value = property?.attributes?.val;
+  // `CT_OnOff`: an element without `w:val` is on.
+  return property !== undefined && !['0', 'false', 'off'].includes(value ?? '');
+}
+
+/** The attributes of `w:shd` where it applies last in the cascade of a body paragraph. */
+function shadingOf(root: OoxmlElement | null, half: 'pPr' | 'rPr') {
+  const cascaded = cascadeParagraphFormatting(buildStyleCascadeTable(root, THEME), undefined);
+  const list = half === 'pPr' ? cascaded.paragraphProperties : cascaded.runProperties;
+  return [...list].reverse().find((property) => property.localName === 'shd')?.attributes?.fill;
+}
+
+const acceptedAndRejected = (bytes: Uint8Array) => {
+  const styles = stylesPartOf(readPackage(bytes))!;
+  return {
+    accepted: decided(styles, 'acceptAllRevisions').root as OoxmlElement,
+    rejected: decided(styles, 'rejectAllRevisions').root as OoxmlElement,
+  };
+};
+const normalOf = (bytes: Uint8Array) =>
+  /<w:style [^>]*w:styleId="Normal"[\s\S]*?<\/w:style>/.exec(
+    strFromU8(unzipSync(bytes)['word/styles.xml']!)
+  )![0];
+
+test('a parent style of the revised default style keeps its values after accept', () => {
+  const parent = style('paragraph', 'Base', '<w:rPr><w:i/><w:color w:val="0000FF"/></w:rPr>');
+  const base = CALIBRI + normal() + parent + heading(48);
+  const revised = APTOS + normal('<w:basedOn w:val="Base"/>') + parent + heading(48);
+  const result = compare(base, revised);
+  // The default style takes the revised parent style, which a record cannot hold, so only
+  // accept is checked here.
+  expectBothLooks(result.bytes, base, revised, ['body', 'heading'], false);
+  expect(look(acceptedAndRejected(result.bytes).accepted)).toMatchObject({
+    font: 'Aptos',
+    italic: true,
+    color: '0000FF',
+  });
+  expect(normalOf(result.bytes)).not.toContain('w:val="auto"');
+});
+
+test('a change of only the parent style is a reason to record the revised defaults', () => {
+  const parent = style('paragraph', 'Base');
+  const base = CALIBRI + normal() + parent;
+  const revised = APTOS + normal('<w:basedOn w:val="Base"/>') + parent;
+  const result = compare(base, revised);
+  expect(normalOf(result.bytes)).toContain('<w:rPrChange');
+  expectBothLooks(result.bytes, base, revised, ['body', 'heading']);
+});
+
+test('a default style that differs only in what is not formatting writes no record', () => {
+  const base = CALIBRI + normal('<w:qFormat/>');
+  const revised = APTOS + normal('<w:uiPriority w:val="1"/><w:qFormat/>');
+  const result = compare(base, revised);
+  expect(strFromU8(unzipSync(result.bytes)['word/styles.xml']!)).not.toContain('PrChange');
+  expect(result.revisionCount).toBe(0);
+  expect(look(stylesRoot(result.bytes))).toEqual(look(stylesRoot(docx(base))));
+});
+
+test('a toggle that a character style also states stays in the original defaults', () => {
+  const strong = style('character', 'Strong', '<w:rPr><w:b/></w:rPr>');
+  const base = defaults('<w:sz w:val="22"/>', null) + normal() + strong;
+  const revised = defaults('<w:sz w:val="24"/><w:b/>', null) + edited() + strong;
+  const result = compare(base, revised);
+  // In a paragraph style the toggle would combine with the character style (§17.7.3), and
+  // a run in that style would lose its bold face.
+  expect(normalOf(result.bytes)).not.toContain('<w:b/>');
+  const strongBold = (root: OoxmlElement | null) => {
+    const table = buildStyleCascadeTable(root, THEME);
+    const cascaded = cascadeParagraphFormatting(table, undefined);
+    const run = cascadeRunProperties(
+      cascaded.runProperties,
+      [{ localName: 'rStyle', attributes: { val: 'Strong' } }],
+      table
+    );
+    return resolveRunStyle(run, THEME).bold;
+  };
+  const { accepted, rejected } = acceptedAndRejected(result.bytes);
+  expect(strongBold(accepted)).toBe(strongBold(stylesRoot(docx(revised))));
+  expect(strongBold(rejected)).toBe(strongBold(stylesRoot(docx(base))));
+  expect(look(accepted).size).toBe(12);
+});
+
+test('right-to-left properties that only the original defaults state are off after accept', () => {
+  const base = defaults('<w:sz w:val="22"/><w:rtl/><w:cs/>', '<w:bidi/>') + normal();
+  const revised = defaults('<w:sz w:val="24"/>', null) + edited();
+  const result = compare(base, revised);
+  const { accepted, rejected } = acceptedAndRejected(result.bytes);
+  for (const [half, name] of [
+    ['rPr', 'rtl'],
+    ['rPr', 'cs'],
+    ['pPr', 'bidi'],
+  ] as const) {
+    expect({ name, on: isOn(accepted, half, name) }).toEqual({ name, on: false });
+    expect({ name, on: isOn(rejected, half, name) }).toEqual({ name, on: true });
+  }
+  expectBothLooks(result.bytes, base, revised);
+});
+
+test('shading that only the original defaults state is cleared after accept', () => {
+  const base =
+    defaults(
+      '<w:sz w:val="22"/><w:shd w:val="clear" w:color="auto" w:fill="FFFF00"/>',
+      '<w:pBdr><w:top w:val="single" w:sz="4"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="00FF00"/><w:widowControl w:val="0"/>'
+    ) + normal();
+  const revised = defaults('<w:sz w:val="24"/>', null) + edited();
+  const result = compare(base, revised);
+  const { accepted, rejected } = acceptedAndRejected(result.bytes);
+  expect([shadingOf(accepted, 'rPr'), shadingOf(accepted, 'pPr')]).toEqual(['auto', 'auto']);
+  expect([shadingOf(rejected, 'rPr'), shadingOf(rejected, 'pPr')]).toEqual(['FFFF00', '00FF00']);
+  // Widow control is on when nothing states it (§17.3.1.44).
+  expect(isOn(accepted, 'pPr', 'widowControl')).toBe(true);
+  expect(isOn(rejected, 'pPr', 'widowControl')).toBe(false);
+  // Borders have no value that names "none" here, so the default style does not take them.
+  expect(normalOf(result.bytes)).not.toContain('pBdr');
+  expectBothLooks(result.bytes, base, revised);
+});
+
+test('a default style that names a Latin font keeps it whole', () => {
+  const base =
+    defaults('<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>', null) +
+    normal('<w:rPr><w:rFonts w:hAnsiTheme="majorHAnsi"/></w:rPr>') +
+    heading(48);
+  const revised =
+    defaults('<w:rFonts w:ascii="Aptos"/>', null) +
+    normal(
+      '<w:pPr><w:keepLines w:val="0"/></w:pPr><w:rPr><w:rFonts w:hAnsiTheme="majorHAnsi"/></w:rPr>'
+    ) +
+    heading(48);
+  const result = compare(base, revised);
+  expect(look(acceptedAndRejected(result.bytes).accepted).font).toBe('Heading Face');
+  expectBothLooks(result.bytes, base, revised, ['body', 'heading']);
 });
 
 /** The default style `Normal` in green, and a style based on it only in the original. */
