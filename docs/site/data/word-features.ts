@@ -1226,7 +1226,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'The editor opens and edits documents saved in the Strict conformance class. Saving writes the Transitional class with the same content.',
+      'The editor, PDF export, and document comparison open documents saved in the Strict conformance class. A saved document or a comparison redline uses the Transitional class with the same content.',
   },
   {
     id: 'structure.misplaced-breaks',
