@@ -1087,7 +1087,9 @@
     "errors": {
       "readOnly": "此文档为只读。",
       "noTarget": "请拖放到可编辑的文本上。",
-      "unsupported": "请拖放 PNG、JPEG、GIF 图片或文本。"
+      "unsupported": "请拖放 PNG、JPEG、GIF 图片或文本。",
+      "locked": "无法将文本拖放到锁定的内容中。",
+      "otherStory": "请将文本拖放到文档正文中。"
     }
   },
   "imageInsert": {
@@ -1314,7 +1316,12 @@
     "listItemLocked": "列表中后面的某一项已锁定",
     "listContinueValue": "编号不能小于上一列表的下一个编号",
     "listContinueUnknown": "此处无法确定上一列表的下一个编号",
-    "listContinueNextOnly": "超过 9999 后，列表只能从上一列表的下一个编号继续"
+    "listContinueNextOnly": "超过 9999 后，列表只能从上一列表的下一个编号继续",
+    "textDragOtherStory": "请将文本放到它原来所在的文档部分。",
+    "textDragStale": "拖动的文本在放下前已更改。请重新拖动。",
+    "textDragBodyOnly": "只能在文档正文中拖动文本。",
+    "textDragTooLarge": "所选内容太大，无法拖动。请改用剪切和粘贴。",
+    "textDragUnsupported": "无法拖动此选择内容。请改用剪切和粘贴。"
   },
   "equationPopup": {
     "apply": "应用",

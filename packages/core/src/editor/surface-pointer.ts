@@ -1,4 +1,9 @@
-import { behindDrawingAt, repeatedPressOnObject, surfacePointAt } from './surface-point.ts';
+import {
+  behindDrawingAt,
+  placeholderAtHit,
+  repeatedPressOnObject,
+  surfacePointAt,
+} from './surface-point.ts';
 // Pointer gestures over the painted pages.
 //
 // The surface owns this rather than each host, so React, Vue and a plain page get identical
@@ -22,7 +27,6 @@ import { cellSelectionBetween, type CellSelection } from '../layout/semantic-cel
 import { pressTakenByTextbox } from './surface-drawing-gestures.ts';
 import { MULTI_CLICK_MS, MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
 import {
-  contentControlAtPoint,
   hitTestFragments,
   hitTestPage,
   pageAtY,
@@ -44,11 +48,7 @@ import {
   placeholderSelectionRange,
   type PositionRange,
 } from './surface-atomic-controls.ts';
-import type {
-  ContentControlBoundaryRecord,
-  SemanticLayout,
-  TextMeasurer,
-} from '../layout/semantic-records.ts';
+import type { SemanticLayout, TextMeasurer } from '../layout/semantic-records.ts';
 import { hostTimers, isHTMLElementNode } from './host-realm.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import {
@@ -158,6 +158,10 @@ export interface PointerHost {
   onSelectionSettled?(settle: SelectionSettle): void;
   /** A selection press began; `continues` when it is a further click of a multi-click. */
   onSelectionPress?(continues: boolean): void;
+  /** Take a single press inside a text selection for a text drag (`surface-text-drag.ts`). */
+  beginSelectionDrag?(event: PointerEvent, hit: SemanticHit): boolean;
+  /** True while a press taken by {@link PointerHost.beginSelectionDrag} is held. */
+  selectionDragActive?(): boolean;
   /** Generated text, such as table of contents rows, that takes no drop and no point target. */
   isReadOnlyPosition?(position: SemanticPosition): boolean;
   /**
@@ -235,29 +239,6 @@ interface Gesture {
   /** Last client point, so autoscroll can keep extending while the pointer is still. */
   clientX: number;
   clientY: number;
-}
-
-function controlById(
-  layout: SemanticLayout,
-  controlId: string
-): ContentControlBoundaryRecord | null {
-  return (layout.contentControls ?? []).find((control) => control.id === controlId) ?? null;
-}
-
-function placeholderAtHit(
-  layout: SemanticLayout,
-  hit: SemanticHit
-): ContentControlBoundaryRecord | null {
-  const id = hit.contentControlId;
-  if (!id) {
-    // Hit records may omit the id when resolved through a scoped story path — fall back to
-    // geometry so placeholder expansion still works inside headers/notes.
-    const point = { x: hit.caret.x, y: hit.caret.y + hit.caret.height / 2 };
-    const control = contentControlAtPoint(layout, hit.pageIndex, point);
-    return control?.placeholder ? control : null;
-  }
-  const control = controlById(layout, id);
-  return control?.placeholder ? control : null;
 }
 
 /** Prompts a single press opens the value menu for, beside selecting them. */
@@ -867,6 +848,7 @@ export function createPointerController(
     // writes the caret into the DOM when it owns the selection — so focus has to be taken
     // explicitly, and BEFORE the selection is set.
     host.focus();
+    if (!event.shiftKey && clicks() === 1 && host.beginSelectionDrag?.(event, hit)) return;
 
     // Before the first `setSelection`: publishing a selection runs the host's own `onChange`,
     // and a host that throws there used to strand the gesture with no `pointerup` listener —
@@ -1086,7 +1068,7 @@ export function createPointerController(
   return {
     pointAt: (x, y) => surfacePointAt(host, x, y),
     behindDrawingAt: (x, y) => behindDrawingAt(host, x, y),
-    dragging: () => gesture !== null,
+    dragging: () => gesture !== null || host.selectionDragActive?.() === true,
     cancelGesture: endGesture,
     destroy() {
       endGesture();

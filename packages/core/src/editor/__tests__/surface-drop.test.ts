@@ -1,4 +1,5 @@
 import { paragraphTextOf } from '../../store/store/tree-op-apply.ts';
+import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
@@ -77,6 +78,20 @@ describe('drop position and insertion', () => {
     expect(paragraphTextOf(editor.surface!.session.part(), position.paragraphId)).not.toBe(
       'alpha bravo charlieDROP'
     );
+  });
+
+  test('dropped HTML keeps its formatting through the paste lanes', () => {
+    const { editor, pages } = opened();
+    const data = new DataTransfer();
+    data.setData('text/plain', 'Strong');
+    data.setData('text/html', '<p><b>Strong</b></p>');
+    const event = drag('drop', 5, 5, data);
+    pages.dispatchEvent(event);
+    expect(editorDropHandled(event)).toBe(true);
+    const xml = serializeOoxmlPart(editor.surface!.session.part());
+    expect(xml).toMatch(/<w:b\/>(?:<[^>]+>)*<w:t[^>]*>Strong<\/w:t>/);
+    editor.surface!.undo();
+    expect(editor.surface!.session.bodyText()).toBe('alpha bravo charlie');
   });
 
   test('custom handlers claim the native payload before default insertion', () => {

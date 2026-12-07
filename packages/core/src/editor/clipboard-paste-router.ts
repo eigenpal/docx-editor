@@ -7,7 +7,7 @@ import { fragmentContainsClipboardObject } from './clipboard-object-selection.ts
 // content refuses without fallback. Other failures do not leave a no-op
 // paste. Non-body stories force the plain lane. Suggesting mode with an author lands the rich
 // lanes as one tracked insertion; without an author it falls to the plain lane, which refuses.
-// The drop lane never routes through here.
+// A drop from another application routes through here when it carries `text/html`.
 
 import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
 import { projectExternalHtml } from './clipboard-html-read.ts';

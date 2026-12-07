@@ -1087,7 +1087,9 @@
     "errors": {
       "readOnly": "Dokumen ini hanya bisa dibaca.",
       "noTarget": "Lepaskan pada teks yang dapat diedit.",
-      "unsupported": "Lepaskan gambar PNG, JPEG, GIF, atau teks."
+      "unsupported": "Lepaskan gambar PNG, JPEG, GIF, atau teks.",
+      "locked": "Teks tidak dapat dilepaskan di konten yang terkunci.",
+      "otherStory": "Lepaskan teks di teks utama dokumen."
     }
   },
   "imageInsert": {
@@ -1314,7 +1316,12 @@
     "listItemLocked": "Item berikutnya dalam daftar terkunci",
     "listContinueValue": "Nomor tidak boleh lebih kecil dari nomor berikutnya pada daftar sebelumnya",
     "listContinueUnknown": "Nomor berikutnya pada daftar sebelumnya tidak diketahui di sini",
-    "listContinueNextOnly": "Di atas 9999, daftar hanya berlanjut pada nomor berikutnya dari daftar sebelumnya"
+    "listContinueNextOnly": "Di atas 9999, daftar hanya berlanjut pada nomor berikutnya dari daftar sebelumnya",
+    "textDragOtherStory": "Letakkan teks di bagian dokumen yang sama dengan asalnya.",
+    "textDragStale": "Teks yang diseret berubah sebelum dilepas. Seret lagi.",
+    "textDragBodyOnly": "Anda hanya dapat menyeret teks di teks utama dokumen.",
+    "textDragTooLarge": "Pilihan terlalu besar untuk diseret. Potong dan tempelkan.",
+    "textDragUnsupported": "Pilihan ini tidak dapat diseret. Potong dan tempelkan."
   },
   "equationPopup": {
     "apply": "Terapkan",

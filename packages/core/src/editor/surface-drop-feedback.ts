@@ -1,7 +1,7 @@
 import { en } from '@docx-editor.dev/i18n';
 import { hostWindowOf } from './host-realm.ts';
 
-export type DropRejectionReason = 'readOnly' | 'noTarget' | 'unsupported';
+export type DropRejectionReason = 'readOnly' | 'noTarget' | 'unsupported' | 'locked' | 'otherStory';
 
 /** One stable, localized status node, positioned inside the visible viewport. */
 export function createDropFeedback(
