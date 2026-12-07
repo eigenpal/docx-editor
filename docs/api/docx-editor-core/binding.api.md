@@ -35,14 +35,18 @@ export function docToTreeOps(part: OoxmlPart, doc: Node_3): MapResult;
 
 // @public
 export interface DocumentStyleEntry {
+    readonly hidden?: boolean;
     // (undocumented)
     readonly name: string;
     // (undocumented)
     readonly preview: DocumentStylePreview;
+    readonly quickStyle?: boolean;
+    readonly semiHidden?: boolean;
     // (undocumented)
     readonly styleId: string;
     // (undocumented)
     readonly type: string;
+    readonly uiPriority?: number;
 }
 
 // @public

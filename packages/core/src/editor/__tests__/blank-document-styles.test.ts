@@ -96,18 +96,18 @@ async function savedStyles(editor: DocxEditorInstance): Promise<string> {
 }
 
 describe("the blank template's style gallery", () => {
-  test('it defines the built-in styles, in the standard gallery order', () => {
+  test('it defines the built-in styles, in style list order', () => {
     const { editor } = mount(blankDocumentBytes());
     const paragraphStyles = editor
       .getDocumentStyles()
       .filter((style) => style.type === 'paragraph')
       .map((style) => style.styleId);
 
-    // Order is the gallery's, not the file's: Normal, Title, Subtitle, then the headings.
+    // Order is the style list's, not the file's: the default style, the quick styles by
+    // `w:uiPriority`, then the semi-hidden Caption.
     expect(paragraphStyles).toEqual([
       'Normal',
-      'Title',
-      'Subtitle',
+      'NoSpacing',
       'Heading1',
       'Heading2',
       'Heading3',
@@ -117,10 +117,11 @@ describe("the blank template's style gallery", () => {
       'Heading7',
       'Heading8',
       'Heading9',
+      'Title',
+      'Subtitle',
       'Quote',
-      'Caption',
-      'NoSpacing',
       'ListParagraph',
+      'Caption',
     ]);
   });
 
