@@ -549,21 +549,7 @@ export type {
   ParagraphFormatUpdate,
 } from './paragraph-dialog-types.ts';
 export * from './paragraph-dialog-exports.ts';
-export {
-  SPLIT_CELL_FALLBACK_MAX,
-  initialSplitCellCounts,
-  readSplitCellCounts,
-  type SplitCellCountProblem,
-  type SplitCellCounts,
-  type SplitCellLimits,
-} from './split-cell-dialog-model.ts';
-/** The fields a Page Setup dialog sends. Internal: shared by the React and Vue dialogs. */
-export {
-  pageSetupDialogChanges,
-  pageSetupDialogDraft,
-  type PageSetupDialogChanges,
-  type PageSetupDialogDraft,
-} from './page-setup-dialog-model.ts';
+export * from './dialog-model-exports.ts';
 export { TEXT_FORM_FORMATS } from '../store/store/text-form-field-options.ts';
 
 export * from './popup-session-exports.ts';
@@ -775,20 +761,6 @@ export {
   watermarkShapeBox,
   type WatermarkSize,
 } from './watermark-geometry.ts';
-
-/** The Bookmark dialog's list order and name rules, shared by the React and Vue dialogs (internal to the adapters). */
-export {
-  bookmarkDialogInitialName,
-  bookmarkDialogNameState,
-  bookmarkDialogRows,
-  goToBookmarkGroups,
-  goToBookmarkMatch,
-  goToBookmarkRows,
-  goToBookmarkTarget,
-  type BookmarkDialogNameState,
-  type GoToBookmarkGroup,
-  type BookmarkSortOrder,
-} from './bookmark-dialog-model.ts';
 
 export { unsupportedElementRuleMatches } from '../layout/unsupported-content-types.ts';
 
