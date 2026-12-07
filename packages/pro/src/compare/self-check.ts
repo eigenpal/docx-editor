@@ -28,7 +28,7 @@ import {
   type ParagraphDigest,
 } from '@docx-editor.dev/core/store';
 import { pushAll } from './arrays.ts';
-import { comparedStoryParts } from './stories.ts';
+import { comparedStoryParts, earlierFurnitureShown } from './stories.ts';
 import { relatedPart } from './related-parts.ts';
 import { defaultParagraphStyle, propertySet } from './document-defaults.ts';
 import {
@@ -437,6 +437,8 @@ export interface SelfCheckResult {
   readonly reject: boolean;
   /** Paragraph properties also agree in both directions. */
   readonly properties: boolean;
+  /** False when the text agrees but a section shows other headers or footers. */
+  readonly furniture?: boolean;
   /**
    * Why some revisions cannot be accepted or rejected, comma-separated: `locked` or `bound` for
    * a lock or a data binding on a content control, `undecided` for any other refusal or a
@@ -455,7 +457,12 @@ function firstDifference(a: string, b: string): string {
 export function selfCheck(
   output: OoxmlPackage,
   original: OoxmlPackage,
-  revised: OoxmlPackage
+  revised: OoxmlPackage,
+  /**
+   * For sections that do not pair: the revised part each output header or footer part shows
+   * after accept. The check then also compares all of each earlier section's parts.
+   */
+  furnitureSources?: ReadonlyMap<string, string | null>
 ): SelfCheckResult {
   const guards = new Set<string>();
   const accepted = resolved(output, 'acceptAllRevisions', guards);
@@ -494,9 +501,17 @@ export function selfCheck(
     };
   };
   const furniture = (): ReturnType<typeof check> => {
+    const main = accepted[0];
     const accept =
-      sectionFurniture(output, 'acceptAllRevisions', accepted[0], guards) ===
-      sectionFurniture(revised);
+      sectionFurniture(output, 'acceptAllRevisions', main, guards) === sectionFurniture(revised) &&
+      (!furnitureSources ||
+        !main ||
+        main.name !== output.mainDocumentPart ||
+        earlierFurnitureShown(
+          { ...output, parts: new Map(output.parts).set(main.name, main) },
+          revised,
+          furnitureSources
+        ));
     const reject =
       sectionFurniture(output, 'rejectAllRevisions', rejected[0], guards) ===
       sectionFurniture(original);
@@ -508,13 +523,15 @@ export function selfCheck(
     };
   };
   const stories = check('text');
-  const text = stories.accept && stories.reject ? furniture() : stories;
+  const sections = stories.accept && stories.reject ? furniture() : undefined;
+  const text = sections ?? stories;
   const properties = text.accept && text.reject ? check('properties') : text;
   const detail = text.detail ?? properties.detail;
   return {
     accept: text.accept,
     reject: text.reject,
     properties: properties.accept && properties.reject,
+    ...(sections ? { furniture: sections.accept && sections.reject } : {}),
     ...(guards.size > 0 ? { guard: [...guards].sort().join(',') } : {}),
     ...(detail === undefined ? {} : { detail }),
   };

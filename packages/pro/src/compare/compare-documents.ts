@@ -35,7 +35,7 @@ export type ComparePackagesResult =
     }
   | Extract<CompareDocumentsResult, { ok: false }>;
 import { CompareState, EmitContext, NOTE_PLACEHOLDER, sectPrXml, type NoteKind } from './emit.ts';
-import { fromPlaceholder } from './units.ts';
+import { fromPlaceholder, MARK } from './units.ts';
 import { assemblePackage } from './package-assemble.ts';
 import { mergeDefinitions } from './definitions.ts';
 import { mergeComments } from './comments.ts';
@@ -45,6 +45,7 @@ import {
   compareFurniture,
   compareNotes,
   furnitureOutputIds,
+  furnitureSources,
   storyXml,
   type StoryOutput,
 } from './stories.ts';
@@ -371,7 +372,11 @@ function compareOnce(
 
   const stories: StoryOutput[] = [
     { partName: baseDoc.name, contentType: baseDoc.contentType, xml: documentXml, isNew: false },
-    ...furniture.outputs,
+    // A new header or footer part that no section break names would be an orphan part, and
+    // its revisions would count without anyone seeing them.
+    ...furniture.outputs.filter(
+      (output) => !output.isNew || documentXml.includes(`${MARK}NEW:${output.partName}§`)
+    ),
     ...definitions,
   ];
   for (const kind of ['footnote', 'endnote'] as const) {
@@ -388,13 +393,13 @@ function compareOnce(
         'The documents differ in block content that has no tracked-change form, such as an embedded file chunk.',
     };
   }
-  if (furniture.unpaired) {
+  if (ctx.state.unplacedReferences > 0) {
     return {
       ok: false,
       code: 'unsupportedContent',
-      reason: 'headerFooter',
+      reason: 'untrackedContent',
       message:
-        'A header or footer of an earlier section differs, and that section has no matching section in the other document that uses the same headers and footers.',
+        'A header, footer, or note ends in a table, and a row that only one document has holds a comment reference with no row after it in both documents. No paragraph after the table can keep that reference in both documents.',
     };
   }
   if (ctx.state.unrecordedProperties > 0) {
@@ -423,7 +428,12 @@ function compareOnce(
       message: assembled.message,
     };
   }
-  const check = selfCheck(assembled.pkg, basePkg, revisedPkg);
+  const check = selfCheck(
+    assembled.pkg,
+    basePkg,
+    revisedPkg,
+    furniture.unpaired ? furnitureSources(basePkg, revisedPkg) : undefined
+  );
   // A revision that cannot be decided fails the compare even when the text matches: a
   // formatting record in a locked control, say, leaves no way back to the original.
   const locked = /\b(?:locked|bound)\b/.test(check.guard ?? '');
@@ -435,6 +445,17 @@ function compareOnce(
       message:
         'The documents differ inside a content control that is locked or bound to data. ' +
         'Changes there cannot be accepted or rejected.',
+    };
+  }
+  // Sections that do not pair keep the original's earlier headers and footers. When a section
+  // then shows other ones than its document, no tracked form of the difference exists here.
+  if (!unchecked && furniture.unpaired && check.furniture === false) {
+    return {
+      ok: false,
+      code: 'unsupportedContent',
+      reason: 'headerFooter',
+      message:
+        'A header or footer of an earlier section differs, and that section has no matching section in the other document that uses the same headers and footers.',
     };
   }
   if (!unchecked && (!check.accept || !check.reject || check.guard)) {

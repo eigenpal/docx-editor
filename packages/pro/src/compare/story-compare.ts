@@ -67,6 +67,44 @@ export function compareContainer(
   wholeStory = false
 ): string {
   if (base.length === 0 && revised.length === 0) return '';
+  // References carried out of this container's tables go into its own paragraphs.
+  const state = ctx.state;
+  const outer = state.carriedReferences;
+  state.carriedReferences = '';
+  state.containerDepth++;
+  try {
+    return withCarriedReferences(containerXml(base, revised, ctx, wholeStory), ctx, outer);
+  } finally {
+    state.containerDepth--;
+  }
+}
+
+/**
+ * `out` with the references that no paragraph took yet: in its last paragraph, or for the
+ * container around it when `out` does not end in a paragraph.
+ *
+ * A story's own container can end in a table: a header or footer (`CT_HdrFtr`, ECMA-376 Part 1
+ * 17.10.4 and 17.10.3) is `EG_BlockLevelElts`, one or more. A new paragraph after that table
+ * for the references stays after an accept and after a reject, since a story's last paragraph
+ * mark cannot be removed, so neither document comes back. The compare refuses instead.
+ */
+function withCarriedReferences(out: string, ctx: EmitContext, outer: string): string {
+  const state = ctx.state;
+  const left = state.carriedReferences;
+  state.carriedReferences = outer;
+  if (left === '') return out;
+  if (out.endsWith('</w:p>')) return `${out.slice(0, -'</w:p>'.length)}${left}</w:p>`;
+  if (state.containerDepth > 1) state.carriedReferences += left;
+  else state.unplacedReferences++;
+  return out;
+}
+
+function containerXml(
+  base: readonly Unit[],
+  revised: readonly Unit[],
+  ctx: EmitContext,
+  wholeStory: boolean
+): string {
   // Markers after the last paragraph (a bookmark or permission end, or an element the container
   // does not allow) are not content: the final paragraph mark is the one before them, so they
   // compare on their own after it.
@@ -407,9 +445,12 @@ function emitTokens(
       (revisedUnit && revisedUnit !== baseUnit && mark !== 'del'
         ? revisedUnit.trailingMarkers.join('')
         : '');
+    // References that left a table before this paragraph's mark go into this paragraph.
+    const carried = ctx.state.carriedReferences;
+    ctx.state.carriedReferences = '';
     out += paragraphXml(
       paragraphProperties(mark, baseUnit, revisedUnit, ctx),
-      emitContent(items, ctx) + trailing
+      emitContent(items, ctx) + carried + trailing
     );
     items = [];
     out += deferred;

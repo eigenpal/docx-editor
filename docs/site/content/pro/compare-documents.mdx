@@ -124,6 +124,8 @@ To always compare on the main thread, pass `compareWorker: false`. To replace th
 - A run language that the original defaults set and the revised defaults leave out stays after you accept. Each language slot, such as the East Asian language, follows this rule separately.
 - When the default paragraph styles have different style IDs, the result keeps the original style ID. It records the revised paragraph and run properties of that style as tracked formatting changes. If the two styles also differ in their parent, next, or linked style, the result keeps the original default style unchanged.
 - Comparison is unavailable while a collaboration session is attached.
+- A comment anchored in a removed row or table stays anchored and balanced: accept and reject both keep its start, end, and reference. When a header, footer, or note ends in that table, and no row after the comment's row stays in both documents, the compare refuses with `reason: 'untrackedContent'`.
+- When the sections of the two documents do not pair, a section break that only one document has keeps that document's headers and footers. A section break in both documents keeps the original's headers and footers. They must be the same in both documents, with their formatting, images, and fields. Otherwise, the compare refuses with `reason: 'headerFooter'`.
 
 ## See also
 
