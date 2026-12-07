@@ -184,7 +184,10 @@
     "listRestartNoOp": "القائمة تبدأ بالفعل بهذا الرقم هنا",
     "listRestartValue": "يجب أن تكون قيمة البدء عددًا صحيحًا من 0 إلى 9999",
     "listOneItem": "حدد عنصر قائمة واحدًا لتغيير ترقيمه",
-    "listItemLocked": "عنصر لاحق في القائمة مقفل"
+    "listItemLocked": "عنصر لاحق في القائمة مقفل",
+    "listContinueValue": "لا يمكن أن يكون الرقم أقل من الرقم التالي في القائمة السابقة",
+    "listContinueUnknown": "الرقم التالي في القائمة السابقة غير معروف هنا",
+    "listContinueNextOnly": "بعد 9999، تستمر القائمة فقط عند الرقم التالي في القائمة السابقة"
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",
@@ -662,6 +665,17 @@
       "startAt": "البدء من",
       "title": "أرقام الصفحات",
       "formatOther": "آخر (الإبقاء على التنسيق الحالي)"
+    },
+    "numberingValue": {
+      "title": "تعيين قيمة الترقيم",
+      "startNewList": "بدء قائمة جديدة",
+      "continueList": "المتابعة من القائمة السابقة",
+      "value": "تعيين القيمة إلى",
+      "preview": "معاينة: {value}",
+      "range": "أدخل عددًا صحيحًا من {min} إلى {max}",
+      "failed": "تعذّر تعيين الرقم",
+      "submit": "موافق",
+      "mode": "طريقة ترقيم العنصر"
     }
   },
   "units": {
@@ -771,7 +785,8 @@
     "updateField": "تحديث الحقل",
     "updateFieldShortcut": "F9",
     "continueNumbering": "متابعة الترقيم",
-    "restartNumbering": "إعادة البدء من 1"
+    "restartNumbering": "إعادة البدء من 1",
+    "setNumberingValue": "تعيين قيمة الترقيم…"
   },
   "documentOutline": {
     "ariaLabel": "مخطط المستند",

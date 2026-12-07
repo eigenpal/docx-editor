@@ -476,6 +476,17 @@
       "startAt": "Mulai dari",
       "title": "Nomor halaman",
       "formatOther": "Lainnya (pertahankan format saat ini)"
+    },
+    "numberingValue": {
+      "title": "Atur nilai penomoran",
+      "startNewList": "Mulai daftar baru",
+      "continueList": "Lanjutkan dari daftar sebelumnya",
+      "value": "Atur nilai ke",
+      "preview": "Pratinjau: {value}",
+      "range": "Masukkan bilangan bulat dari {min} hingga {max}",
+      "failed": "Nomor tidak dapat ditetapkan",
+      "submit": "OK",
+      "mode": "Cara menomori item"
     }
   },
   "units": {
@@ -585,7 +596,8 @@
     "updateField": "Perbarui bidang",
     "updateFieldShortcut": "F9",
     "continueNumbering": "Lanjutkan penomoran",
-    "restartNumbering": "Mulai ulang dari 1"
+    "restartNumbering": "Mulai ulang dari 1",
+    "setNumberingValue": "Atur nilai penomoran…"
   },
   "documentOutline": {
     "ariaLabel": "Struktur dokumen",
@@ -1298,7 +1310,10 @@
     "listRestartNoOp": "Daftar sudah dimulai dari nomor ini di sini",
     "listRestartValue": "Nilai awal harus berupa bilangan bulat dari 0 hingga 9999",
     "listOneItem": "Pilih satu item daftar untuk mengubah penomorannya",
-    "listItemLocked": "Item berikutnya dalam daftar terkunci"
+    "listItemLocked": "Item berikutnya dalam daftar terkunci",
+    "listContinueValue": "Nomor tidak boleh lebih kecil dari nomor berikutnya pada daftar sebelumnya",
+    "listContinueUnknown": "Nomor berikutnya pada daftar sebelumnya tidak diketahui di sini",
+    "listContinueNextOnly": "Di atas 9999, daftar hanya berlanjut pada nomor berikutnya dari daftar sebelumnya"
   },
   "equationPopup": {
     "apply": "Terapkan",

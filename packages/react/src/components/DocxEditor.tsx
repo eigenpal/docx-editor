@@ -42,6 +42,7 @@ import { DocxEditorPageSetupDialog } from '../editor/DocxEditorPageSetup';
 import { DocxEditorWatermarkDialog } from '../editor/DocxEditorWatermark';
 import { DocxEditorBookmarkDialog } from '../editor/DocxEditorBookmark';
 import { DocxEditorSplitCellDialog } from '../editor/DocxEditorSplitCell';
+import { DocxEditorNumberingValueDialog } from '../editor/DocxEditorNumberingValue';
 import { DocxEditorPageNumbersDialog } from '../editor/DocxEditorPageNumbers';
 import { DocxEditorDeleteCellsDialog } from '../editor/DocxEditorDeleteCellsDialog';
 import { DocxEditorParagraphDialog } from '../editor/DocxEditorParagraphDialog';
@@ -671,6 +672,8 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
   readonly BookmarkDialog: typeof DocxEditorBookmarkDialog;
   /** Split cells dialog — split the cell at the selection into columns and rows. */
   readonly SplitCellDialog: typeof DocxEditorSplitCellDialog;
+  /** Set numbering value dialog — restart or continue the list at the caret at a number. */
+  readonly NumberingValueDialog: typeof DocxEditorNumberingValueDialog;
   /** Page Numbers dialog — the format and first page number of a section, as one undo step. */
   readonly PageNumbersDialog: typeof DocxEditorPageNumbersDialog;
   /** Delete cells dialog — Backspace over selected cells deletes their rows or columns. */
@@ -776,6 +779,7 @@ export const DocxEditor: DocxEditorNamespace = Object.assign(DocxEditorImpl, {
   WatermarkDialog: DocxEditorWatermarkDialog,
   BookmarkDialog: DocxEditorBookmarkDialog,
   SplitCellDialog: DocxEditorSplitCellDialog,
+  NumberingValueDialog: DocxEditorNumberingValueDialog,
   PageNumbersDialog: DocxEditorPageNumbersDialog,
   DeleteCellsDialog: DocxEditorDeleteCellsDialog,
   ParagraphDialog: DocxEditorParagraphDialog,

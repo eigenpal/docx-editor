@@ -476,6 +476,17 @@
       "startAt": "Beginnen bei",
       "title": "Seitenzahlen",
       "formatOther": "Andere (aktuelles Format beibehalten)"
+    },
+    "numberingValue": {
+      "title": "Nummerierungswert festlegen",
+      "startNewList": "Neue Liste beginnen",
+      "continueList": "Vorherige Liste fortsetzen",
+      "value": "Wert festlegen auf",
+      "preview": "Vorschau: {value}",
+      "range": "Geben Sie eine ganze Zahl von {min} bis {max} ein",
+      "failed": "Die Nummer konnte nicht festgelegt werden",
+      "submit": "OK",
+      "mode": "Nummerierung des Elements"
     }
   },
   "units": {
@@ -531,7 +542,8 @@
     "updateField": "Feld aktualisieren",
     "updateFieldShortcut": "F9",
     "continueNumbering": "Nummerierung fortsetzen",
-    "restartNumbering": "Neu beginnen bei 1"
+    "restartNumbering": "Neu beginnen bei 1",
+    "setNumberingValue": "Nummerierungswert festlegen…"
   },
   "documentOutline": {
     "ariaLabel": "Dokumentgliederung",
@@ -1298,7 +1310,10 @@
     "listRestartNoOp": "Die Liste beginnt hier bereits mit dieser Nummer",
     "listRestartValue": "Der Startwert muss eine ganze Zahl von 0 bis 9999 sein",
     "listOneItem": "Wählen Sie ein Listenelement aus, um seine Nummerierung zu ändern",
-    "listItemLocked": "Ein späteres Element der Liste ist gesperrt"
+    "listItemLocked": "Ein späteres Element der Liste ist gesperrt",
+    "listContinueValue": "Die Nummer darf nicht kleiner als die nächste Nummer der vorherigen Liste sein",
+    "listContinueUnknown": "Die nächste Nummer der vorherigen Liste ist hier nicht bekannt",
+    "listContinueNextOnly": "Über 9999 wird die Liste nur mit der nächsten Nummer der vorherigen Liste fortgesetzt"
   },
   "equationPopup": {
     "apply": "Übernehmen",

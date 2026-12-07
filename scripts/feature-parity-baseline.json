@@ -260,6 +260,12 @@
       "emitsAddedInReact": [],
       "emitsAddedInVue": []
     },
+    "editor/DocxEditorNumberingValue": {
+      "propsAddedInReact": ["mode", "value"],
+      "propsAddedInVue": ["children", "className", "name", "preset", "props", "style"],
+      "emitsAddedInReact": [],
+      "emitsAddedInVue": []
+    },
     "editor/DocxEditorOpenFailure": {
       "propsAddedInReact": [],
       "propsAddedInVue": ["inheritAttrs", "name", "props", "slots"],

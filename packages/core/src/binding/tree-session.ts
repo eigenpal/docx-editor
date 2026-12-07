@@ -1249,13 +1249,19 @@ export function openTreeSessionFromPackage(
         ).ok;
       },
 
-      ensureRestartedListInstance(numId, level, startAt) {
+      ensureRestartedListInstance(numId, level, startAt, onlyLevel) {
         // Same lane as `ensureListDefinition`: a package write, armed for replication, that
         // undo leaves in place.
         return runObservedStoreTransaction(
           packageStore,
           () => {
-            const ensured = ensureRestartedListInstance(currentPackage(), numId, level, startAt);
+            const ensured = ensureRestartedListInstance(
+              currentPackage(),
+              numId,
+              level,
+              startAt,
+              onlyLevel
+            );
             if (!ensured) return null;
             packageStore.replacePackageShell(ensured.pkg);
             numberingRootPackage = null;

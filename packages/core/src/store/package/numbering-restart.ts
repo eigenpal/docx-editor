@@ -20,6 +20,34 @@ import {
 /** The largest start value a restarted list takes, as the layout index bounds `w:start`. */
 export const MAX_LIST_START = 9999;
 
+/**
+ * `level` stating `start` as its `w:start` (§17.9.25), or `level` itself when `start` is
+ * undefined. A level without one gets one as its first child, the first place in CT_Lvl.
+ */
+function withLevelStart(level: OoxmlElement, start: number | undefined): OoxmlElement {
+  if (start === undefined) return level;
+  if (childrenNamed(level, 'start').length === 0) {
+    const authored = authoredElements(`<w:lvl w:ilvl="0"><w:start w:val="${start}"/></w:lvl>`, [
+      { localName: 'lvl' },
+    ]);
+    const stated = authored?.[0]?.children[0];
+    return stated ? ({ ...level, children: [stated, ...level.children] } as OoxmlElement) : level;
+  }
+  return {
+    ...level,
+    children: level.children.map((child) =>
+      child.kind !== 'textValue' && child.localName === 'start'
+        ? {
+            ...child,
+            attributes: child.attributes.map((item) =>
+              item.localName === 'val' ? { ...item, value: String(start) } : item
+            ),
+          }
+        : child
+    ),
+  } as OoxmlElement;
+}
+
 /** A level's `w:start`, or null when it states none (§17.9.25). */
 function levelStart(level: OoxmlElement): number | null {
   const start = childrenNamed(level, 'start')[0];
@@ -55,12 +83,16 @@ function countingDefinition(root: OoxmlElement, abstract: OoxmlElement): OoxmlEl
  * the level formatting the old instance overrides (`w:lvl` in its `w:lvlOverride`), so the
  * markers keep their format. A delegating definition (`w:numStyleLink`, §17.9.21) counts by
  * the definition its numbering style names.
+ *
+ * With `onlyLevel`, only level `level` states a `w:startOverride`. The other levels count on
+ * from the shared definition, so the instance continues the list and skips to `startAt`.
  */
 export function ensureRestartedListInstance(
   pkg: OoxmlPackage,
   numId: string,
   level: number,
-  startAt: number
+  startAt: number,
+  onlyLevel = false
 ): EnsuredListDefinition | null {
   if (!Number.isInteger(level) || level < 0 || level >= LEVEL_COUNT) return null;
   if (!Number.isInteger(startAt) || startAt < 0 || startAt > MAX_LIST_START) return null;
@@ -99,11 +131,14 @@ export function ensureRestartedListInstance(
     starts.set(ilvl, levelStart(format) ?? starts.get(ilvl) ?? 1);
   }
   starts.set(level, startAt);
-  const overrides = [...starts]
-    .sort(([left], [right]) => left - right)
-    .map(
-      ([ilvl, start]) =>
-        `<w:lvlOverride w:ilvl="${ilvl}"><w:startOverride w:val="${start}"/></w:lvlOverride>`
+  // A level that only keeps its formatting states no `w:startOverride` (§17.9.26).
+  const stated = onlyLevel ? new Set([level, ...formats.keys()]) : new Set(starts.keys());
+  const overrides = [...stated]
+    .sort((left, right) => left - right)
+    .map((ilvl) =>
+      onlyLevel && ilvl !== level
+        ? `<w:lvlOverride w:ilvl="${ilvl}"/>`
+        : `<w:lvlOverride w:ilvl="${ilvl}"><w:startOverride w:val="${starts.get(ilvl) ?? 1}"/></w:lvlOverride>`
     )
     .join('');
   const chosen = String(nextFreeId(nums, 'numId'));
@@ -118,8 +153,16 @@ export function ensureRestartedListInstance(
     ...authored[0],
     children: authored[0].children.map((child) => {
       if (child.kind === 'textValue' || child.localName !== 'lvlOverride') return child;
-      const format = formats.get(Number(attribute(child, 'ilvl')));
-      return format ? { ...child, children: [...child.children, format] } : child;
+      const ilvl = Number(attribute(child, 'ilvl'));
+      const format = formats.get(ilvl);
+      if (!format) return child;
+      // A replacement level's own `w:start` outranks the `w:startOverride` beside it, so the
+      // copy states the same start: otherwise the copied value would hide `startAt`.
+      const stated =
+        childrenNamed(child as OoxmlElement, 'startOverride').length > 0
+          ? starts.get(ilvl)
+          : undefined;
+      return { ...child, children: [...child.children, withLevelStart(format, stated)] };
     }),
   } as OoxmlNode;
   const inserted = insertChildren(

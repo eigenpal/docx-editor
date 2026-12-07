@@ -476,6 +476,17 @@
       "startAt": "Başlangıç",
       "title": "Sayfa numaraları",
       "formatOther": "Diğer (geçerli biçimi koru)"
+    },
+    "numberingValue": {
+      "title": "Numaralandırma değerini ayarla",
+      "startNewList": "Yeni liste başlat",
+      "continueList": "Önceki listeden devam et",
+      "value": "Değeri şuna ayarla",
+      "preview": "Önizleme: {value}",
+      "range": "{min} ile {max} arasında bir tam sayı girin",
+      "failed": "Numara ayarlanamadı",
+      "submit": "Tamam",
+      "mode": "Öğenin numaralandırılma biçimi"
     }
   },
   "units": {
@@ -531,7 +542,8 @@
     "updateField": "Alanı güncelle",
     "updateFieldShortcut": "F9",
     "continueNumbering": "Numaralandırmaya devam et",
-    "restartNumbering": "1'den yeniden başlat"
+    "restartNumbering": "1'den yeniden başlat",
+    "setNumberingValue": "Numaralandırma değerini ayarla…"
   },
   "documentOutline": {
     "ariaLabel": "Belge ana hattı",
@@ -1298,7 +1310,10 @@
     "listRestartNoOp": "Liste burada zaten bu numarayla başlıyor",
     "listRestartValue": "Başlangıç değeri 0 ile 9999 arasında bir tam sayı olmalıdır",
     "listOneItem": "Numaralandırmasını değiştirmek için bir liste öğesi seçin",
-    "listItemLocked": "Listenin sonraki bir öğesi kilitli"
+    "listItemLocked": "Listenin sonraki bir öğesi kilitli",
+    "listContinueValue": "Numara, önceki listenin sonraki numarasından küçük olamaz",
+    "listContinueUnknown": "Önceki listenin sonraki numarası burada bilinmiyor",
+    "listContinueNextOnly": "9999'un üzerinde liste yalnızca önceki listenin sonraki numarasından devam eder"
   },
   "equationPopup": {
     "apply": "Uygula",

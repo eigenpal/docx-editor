@@ -246,6 +246,7 @@ export function DialogFrame({
     | 'watermark'
     | 'bookmark'
     | 'splitCell'
+    | 'numberingValue'
     | 'pageNumbers'
     | 'deleteCells'
     | 'textFormField'
@@ -300,12 +301,14 @@ export function DialogFrame({
     sessionSignal?.addEventListener('abort', closeNative);
     if (typeof panel.showModal === 'function') panel.showModal();
     else panel.setAttribute('open', ''); // DOM test environments; browsers use native modality.
-    // A link takes focus only when the dialog has no control, such as an alert whose one
-    // action is a support link.
+    // A control marked `data-docx-autofocus` takes focus first. A link takes focus only when
+    // the dialog has no control, such as an alert whose one action is a support link.
     (
+      panel.querySelector<HTMLElement>('[data-docx-autofocus]:not([disabled])') ??
       panel.querySelector<HTMLElement>(
         'input:not([disabled]),select:not([disabled]),button:not([disabled]),[tabindex="0"]'
-      ) ?? panel.querySelector<HTMLElement>('a[href]')
+      ) ??
+      panel.querySelector<HTMLElement>('a[href]')
     )?.focus({ preventScroll: true });
     return () => {
       sessionSignal?.removeEventListener('abort', closeNative);

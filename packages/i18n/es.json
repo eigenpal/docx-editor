@@ -184,7 +184,10 @@
     "listRestartNoOp": "La lista ya empieza en este número aquí",
     "listRestartValue": "El valor inicial debe ser un número entero de 0 a 9999",
     "listOneItem": "Selecciona un elemento de lista para cambiar su numeración",
-    "listItemLocked": "Un elemento posterior de la lista está bloqueado"
+    "listItemLocked": "Un elemento posterior de la lista está bloqueado",
+    "listContinueValue": "El número no puede ser menor que el siguiente número de la lista anterior",
+    "listContinueUnknown": "Aquí no se conoce el siguiente número de la lista anterior",
+    "listContinueNextOnly": "Por encima de 9999, la lista solo continúa en el siguiente número de la lista anterior"
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -662,6 +665,17 @@
       "startAt": "Iniciar en",
       "title": "Números de página",
       "formatOther": "Otro (mantener el formato actual)"
+    },
+    "numberingValue": {
+      "title": "Establecer valor de numeración",
+      "startNewList": "Iniciar nueva lista",
+      "continueList": "Continuar desde la lista anterior",
+      "value": "Establecer valor en",
+      "preview": "Vista previa: {value}",
+      "range": "Escribe un número entero de {min} a {max}",
+      "failed": "No se pudo establecer el número",
+      "submit": "Aceptar",
+      "mode": "Cómo numerar el elemento"
     }
   },
   "units": {
@@ -771,7 +785,8 @@
     "updateField": "Actualizar campo",
     "updateFieldShortcut": "F9",
     "continueNumbering": "Continuar numeración",
-    "restartNumbering": "Reiniciar en 1"
+    "restartNumbering": "Reiniciar en 1",
+    "setNumberingValue": "Establecer valor de numeración…"
   },
   "documentOutline": {
     "ariaLabel": "Esquema del documento",

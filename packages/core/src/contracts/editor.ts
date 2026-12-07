@@ -1456,6 +1456,7 @@ export type EditorCommand = {
 
 import type { EditorQueries, EditorQueryResults } from './editor-queries.ts';
 export type { EditorQueries, EditorQuery, EditorQueryResults } from './editor-queries.ts';
+export type { ListMarkerFormat, ListNumberingValue } from './editor-queries.ts';
 
 /**
  * A read model of the current editor state, safe to hand to framework

@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A continue moved the caret item and the later items of its list to the earlier list instance only.",
+  "after": "A continue with a value above the next number moves the items to a new list instance over the earlier list's definition, which starts at the value.",
+  "reason": "The advanced continue adds a w:num with w:lvlOverride and w:startOverride through the same package intent that a restart uses, after the same lock and mode checks, and moves the paragraphs with the existing setListNumbering operation. No shared field or operation shape changes. Two collaborating editors converge through an advanced continue with a concurrent new item, undo, redo, and save and reopen.",
+  "tests": [
+    "packages/core/src/editor/__tests__/list-restart-continue.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-list-restart-continue.test.ts"
+  ],
+  "changeset": "set-numbering-value",
+  "migration": null
+}

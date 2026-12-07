@@ -515,6 +515,7 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
     }
     case 'toggleList':
     case 'restartListNumbering':
+    case 'continueListNumbering':
       return listCommandSupport(command);
     case 'adjustIndent':
       return command.direction === 'increase' || command.direction === 'decrease'
@@ -719,7 +720,6 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
       }
       return { supported: true, mutating: true };
     case 'removeSectionBreak':
-    case 'continueListNumbering':
       return { supported: true, mutating: true };
     case 'setSectionBreakType':
       if (command.breakType !== 'nextPage' && command.breakType !== 'continuous') {

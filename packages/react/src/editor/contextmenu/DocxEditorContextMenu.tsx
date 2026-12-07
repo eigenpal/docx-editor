@@ -97,6 +97,7 @@ import {
   ContextMenuParagraph,
   ContextMenuRestartNumbering,
   ContextMenuContinueNumbering,
+  ContextMenuSetNumberingValue,
   ContextMenuRefreshToc,
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,
@@ -374,6 +375,11 @@ function listContextEntries(): readonly DefaultEntry[] {
       kind: 'row',
       id: ContextMenuContinueNumbering.docxRow,
       render: () => <ContextMenuContinueNumbering />,
+    },
+    {
+      kind: 'row',
+      id: ContextMenuSetNumberingValue.docxRow,
+      render: () => <ContextMenuSetNumberingValue />,
     },
   ];
 }
@@ -809,6 +815,8 @@ export interface DocxEditorContextMenuNamespace {
   readonly Paragraph: typeof ContextMenuParagraph;
   readonly RestartNumbering: typeof ContextMenuRestartNumbering;
   readonly ContinueNumbering: typeof ContextMenuContinueNumbering;
+  /** Opens the Set numbering value dialog. */
+  readonly SetNumberingValue: typeof ContextMenuSetNumberingValue;
   readonly SelectTable: typeof ContextMenuSelectTable;
   readonly SelectCell: typeof ContextMenuSelectCell;
   readonly SelectColumn: typeof ContextMenuSelectColumn;
@@ -868,6 +876,7 @@ export const ContextMenu: DocxEditorContextMenuNamespace = Object.assign(DocxEdi
   Paragraph: ContextMenuParagraph,
   RestartNumbering: ContextMenuRestartNumbering,
   ContinueNumbering: ContextMenuContinueNumbering,
+  SetNumberingValue: ContextMenuSetNumberingValue,
   SelectTable: ContextMenuSelectTable,
   SelectCell: ContextMenuSelectCell,
   SelectColumn: ContextMenuSelectColumn,

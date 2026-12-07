@@ -476,6 +476,17 @@
       "startAt": "यहाँ से शुरू करें",
       "title": "पृष्ठ क्रमांक",
       "formatOther": "अन्य (वर्तमान प्रारूप रखें)"
+    },
+    "numberingValue": {
+      "title": "क्रमांकन मान सेट करें",
+      "startNewList": "नई सूची शुरू करें",
+      "continueList": "पिछली सूची से जारी रखें",
+      "value": "मान सेट करें",
+      "preview": "पूर्वावलोकन: {value}",
+      "range": "{min} से {max} तक की पूर्ण संख्या दर्ज करें",
+      "failed": "संख्या सेट नहीं की जा सकी",
+      "submit": "ठीक है",
+      "mode": "आइटम की क्रमांकन विधि"
     }
   },
   "units": {
@@ -531,7 +542,8 @@
     "updateField": "फ़ील्ड अपडेट करें",
     "updateFieldShortcut": "F9",
     "continueNumbering": "क्रमांकन जारी रखें",
-    "restartNumbering": "1 से फिर शुरू करें"
+    "restartNumbering": "1 से फिर शुरू करें",
+    "setNumberingValue": "क्रमांकन मान सेट करें…"
   },
   "documentOutline": {
     "ariaLabel": "दस्तावेज़ की रूपरेखा",
@@ -1298,7 +1310,10 @@
     "listRestartNoOp": "सूची यहाँ पहले से इसी संख्या से शुरू होती है",
     "listRestartValue": "प्रारंभ मान 0 से 9999 तक की पूर्ण संख्या होना चाहिए",
     "listOneItem": "क्रमांकन बदलने के लिए एक सूची आइटम चुनें",
-    "listItemLocked": "सूची का एक बाद वाला आइटम लॉक है"
+    "listItemLocked": "सूची का एक बाद वाला आइटम लॉक है",
+    "listContinueValue": "संख्या पिछली सूची की अगली संख्या से कम नहीं हो सकती",
+    "listContinueUnknown": "पिछली सूची की अगली संख्या यहाँ ज्ञात नहीं है",
+    "listContinueNextOnly": "9999 के बाद, सूची केवल पिछली सूची की अगली संख्या से जारी रहती है"
   },
   "equationPopup": {
     "apply": "लागू करें",

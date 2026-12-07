@@ -174,7 +174,7 @@ export const DocxEditorDeleteCellsDialog = defineComponent({
                   <button
                     type="button"
                     data-docx-part="cancel"
-                    class="docx-dialog__button"
+                    class="docx-dialog__button docx-dialog__cancel"
                     onClick={dismiss}
                   >
                     {t('common.cancel')}

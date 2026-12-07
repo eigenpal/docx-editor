@@ -9591,6 +9591,10 @@ p.docx-review__refused {
 .docx-editor.docx-dialog:where([data-docx-dialog='deleteCells']) {
   max-width: 320px;
 }
+.docx-editor .docx-dialog:where([data-docx-dialog='numberingValue']),
+.docx-editor.docx-dialog:where([data-docx-dialog='numberingValue']) {
+  max-width: 360px;
+}
 /* Watermark: each choice's controls sit indented under its radio. */
 .docx-editor .docx-dialog__section--indented {
   padding-inline-start: 24px;
@@ -9612,11 +9616,13 @@ p.docx-review__refused {
   padding: 0;
   border: 0;
 }
-/* Delete cells and page numbers: a short list of choices, sized to its rows. */
+/* Delete cells, page numbers, and numbering value: a short list of choices, sized to its rows. */
 .docx-editor :where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset,
 .docx-editor:where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset,
 .docx-editor :where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset,
-.docx-editor:where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset {
+.docx-editor:where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset,
+.docx-editor :where([data-docx-dialog='numberingValue']) .docx-dialog__fieldset,
+.docx-editor:where([data-docx-dialog='numberingValue']) .docx-dialog__fieldset {
   flex: none;
 }
 /* A fieldset legend heads its choices, so it sizes to its text. */
@@ -9821,6 +9827,29 @@ p.docx-review__refused {
   font-size: 0.92em;
   line-height: 1.4;
   color: var(--doc-text-muted);
+}
+/* A hint that shows only while the user points at or moves the focus through its group. It
+   keeps its space, and opacity keeps it in the accessibility tree for aria-describedby. */
+.docx-editor .docx-dialog__hint--on-focus {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.docx-editor .docx-dialog__fieldset:hover .docx-dialog__hint--on-focus {
+  opacity: 1;
+}
+.docx-editor .docx-dialog__fieldset:has(:focus-visible) .docx-dialog__hint--on-focus {
+  opacity: 1;
+}
+/* A touch screen has no hover to reveal it, so the hint stays shown there. */
+@media (hover: none) {
+  .docx-editor .docx-dialog__hint--on-focus {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .docx-editor .docx-dialog__hint--on-focus {
+    transition: none;
+  }
 }
 
 /* Inputs, selects and text areas */

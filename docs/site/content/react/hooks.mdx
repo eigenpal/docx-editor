@@ -249,6 +249,7 @@ Call these hooks in a child of the matching dialog. Each returns `values`, `setV
 | `useWatermarkDialog()` | `WatermarkDialogFields` | `kind`, `imageData`, `imageName`, `scale`, `washout`, `text`, `fontFamily`, `fontSizePt`, `bold`, `italic`, `transparency`, `color`, `layout` |
 | `useBookmarkDialog()` | `BookmarkDialogFields` | `name`, `sortBy`, `showHidden` |
 | `useSplitCellDialog()` | `SplitCellDialogFields` | `columns`, `rows` (strings) |
+| `useNumberingValueDialog()` | `NumberingValueDialogFields` | `mode` (`restart` or `continue`), `value` (string) |
 | `usePageNumbersDialog()` | `PageNumbersDialogFields` | `format`, `numbering` (`continue` or `start`), `start` (string), `scope` |
 
 Most custom `Field` names match draft keys, with two exceptions:
@@ -263,6 +264,7 @@ Most custom `Field` names match draft keys, with two exceptions:
 | `useParagraphDialog()` | `mixed` |
 | `useRevisionMarkupDialog()` | `reset()` restores default draft values. Call `apply()` to apply them. |
 | `useSplitCellDialog()` | `limits`: the selected cell's maximum row and column counts, or `null` |
+| `useNumberingValueDialog()` | `numbering`: the number, format, and continue value of the item at the caret, or `null`. `preview`: the typed value as the item draws it, or `null` while the value is not a number or the editor cannot draw the marker. `unchanged`: whether OK only closes, because the draft keeps the item's own number. `fixed`: whether the value is fixed at the next number of an earlier list that counts past 9999; show the field read-only then. |
 
 Page sizes, margins, and indents use twips (1,440 per inch). Paragraph spacing uses points, except `lineValue` with `lineRule: 'multiple'`, which is a line multiple. For the compare dialog's progress and cancel state, see [Compare documents](/docs/2.x/pro/compare-documents).
 

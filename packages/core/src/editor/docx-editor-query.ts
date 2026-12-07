@@ -69,6 +69,8 @@ export function queryEditorDocument<K extends keyof EditorQueries>(
       return tableContextOf(surface) as EditorQueryResults[K];
     case 'splitCellConfig':
       return splitCellConfigOf(surface) as EditorQueryResults[K];
+    case 'listNumberingValue':
+      return (surface?.listNumberingValue() ?? null) as EditorQueryResults[K];
     case 'watermark':
       return watermarkQueryOf(surface) as EditorQueryResults[K];
     case 'bookmarks':

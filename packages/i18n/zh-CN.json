@@ -476,6 +476,17 @@
       "startAt": "起始页码",
       "title": "页码",
       "formatOther": "其他(保留当前格式)"
+    },
+    "numberingValue": {
+      "title": "设置编号值",
+      "startNewList": "开始新列表",
+      "continueList": "继续上一列表",
+      "value": "值设置为",
+      "preview": "预览：{value}",
+      "range": "请输入 {min} 到 {max} 之间的整数",
+      "failed": "无法设置编号",
+      "submit": "确定",
+      "mode": "项目的编号方式"
     }
   },
   "units": {
@@ -531,7 +542,8 @@
     "updateField": "更新域",
     "updateFieldShortcut": "F9",
     "continueNumbering": "继续编号",
-    "restartNumbering": "从 1 重新开始"
+    "restartNumbering": "从 1 重新开始",
+    "setNumberingValue": "设置编号值…"
   },
   "documentOutline": {
     "ariaLabel": "文档大纲",
@@ -1298,7 +1310,10 @@
     "listRestartNoOp": "列表在此处已从此编号开始",
     "listRestartValue": "起始值必须是 0 到 9999 之间的整数",
     "listOneItem": "选择一个列表项以更改其编号",
-    "listItemLocked": "列表中后面的某一项已锁定"
+    "listItemLocked": "列表中后面的某一项已锁定",
+    "listContinueValue": "编号不能小于上一列表的下一个编号",
+    "listContinueUnknown": "此处无法确定上一列表的下一个编号",
+    "listContinueNextOnly": "超过 9999 后，列表只能从上一列表的下一个编号继续"
   },
   "equationPopup": {
     "apply": "应用",
