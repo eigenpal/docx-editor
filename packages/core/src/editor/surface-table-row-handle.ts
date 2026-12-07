@@ -1,14 +1,15 @@
-// The row controls: one rounded bar flush against the table's edge, as tall as the hovered
-// row, that holds the row's grip and its "+". A row is a `w:tr` (`CT_Row`, ECMA-376 Part 1,
-// 17.4.78). Drag the grip to move the row, press it to select the row, and press Up or Down
-// while it has focus to move the row one step. The "+" inserts a row below it, with the plan
-// of the `insertRow` command; a "+" the engine would refuse shows as unavailable, with the
-// reason. The bar has no delete button: delete stays in the context menu, where the action is
-// explicit.
+// The row controls: one rounded vertical pill centered on the table's edge beside the hovered
+// row, with the row's grip, an options button, and a "+". A row is a `w:tr` (`CT_Row`,
+// ECMA-376 Part 1, 17.4.78). Drag the grip to move the row, press it to select the row, and
+// press Up or Down while it has focus to move the row one step. The options button opens a
+// menu with insert, move, select, and delete. The "+" inserts a row below, with the plan of the
+// `insertRow` command; a "+" the engine would refuse shows as unavailable, with the reason.
+// No button deletes with one press: delete is an explicit menu row.
 //
-// The bar shows while the pointer is over its row, or while one of its buttons has focus. It
-// stays, transparent, on the caret's row, so the keyboard can still reach it. It sits left of
-// the table, or right of a visually right-to-left one (`w:bidiVisual`, 17.4.1).
+// The pill shows while the pointer is over its row, while one of its buttons has focus, or
+// while its menu is open. It stays, transparent, on the caret's row, so the keyboard can still
+// reach it. It sits on the left edge of the table, or the right edge of a visually
+// right-to-left one (`w:bidiVisual`, 17.4.1).
 //
 // It lives on the table select handle's sheet, which outlives hover repaints of the table
 // furniture. A drag shows a line at the row boundary it would drop at; boundaries inside a
@@ -37,8 +38,8 @@ import { createDragAutoScroll } from './surface-drag-autoscroll.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import { markTableChromeControl } from './surface-table-chrome-refusal.ts';
-import type { TableInsertHit } from './surface-table-hover-plans.ts';
-import { tableChromeIconPaths } from './table-chrome.ts';
+import type { TableHandleCommand, TableInsertHit } from './surface-table-hover-plans.ts';
+import { createTableHandleMenu, icon } from './surface-table-handle-menu.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
 import { planMoveRow, planRowDrop, rowMoveRun, type MovePlan } from './table-move-plan.ts';
 
@@ -46,8 +47,9 @@ import { planMoveRow, planRowDrop, rowMoveRun, type MovePlan } from './table-mov
 const DRAG_THRESHOLD_PX = 6;
 /** How far beside the table the pointer still counts as over the hovered row: the bar and air. */
 const ROW_REACH_PX = 80;
+/** CSS pixels inside the table edge where the pill still takes the pointer: its buttons' centers. */
+const EDGE_GRACE_PX = 4;
 /** CSS pixels: a row shorter than this gets a bar this tall, centered on the row. */
-const BAR_MIN_HEIGHT_PX = 26;
 const HOVER_HIDE_MS = 120;
 
 export interface TableRowHandleHost {
@@ -68,8 +70,8 @@ export interface TableRowHandleHost {
   setCellSelection(cells: CellSelection): void;
   session(): TreeDocxSessionView;
   applyTableCommandPlan(plan: TableCommandPlan): ExecResult;
-  /** The plan of the row's "+", read only. */
-  hoverPlan(hit: TableInsertHit): TableCommandPlan | null;
+  /** The plan of a handle command for the row, read only. */
+  handlePlan(hit: TableInsertHit, command: TableHandleCommand): TableCommandPlan | null;
   /** An engine refusal reason in the reader's language. */
   explainRefusal(reason: string): string;
 }
@@ -148,21 +150,6 @@ export function nearestRowDropSlot(
   return best;
 }
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function icon(document: Document, name: 'drag_indicator' | 'add'): SVGSVGElement {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 -960 960 960');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('focusable', 'false');
-  for (const data of tableChromeIconPaths(name)) {
-    const path = document.createElementNS(SVG_NS, 'path');
-    path.setAttribute('d', data);
-    svg.append(path);
-  }
-  return svg;
-}
-
 /**
  * Whether a row lays out visually right to left: its controls then sit on the right. The test
  * `isVisualRtlTable` makes, for one row, so the hover scan stays linear.
@@ -237,6 +224,9 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
   const { layer } = host;
   const doc = layer.ownerDocument;
   let hovered: Target | null = null;
+  // The pointer is outside the table edge, where the hovered pill takes it.
+  let armed = false;
+  let hoveredDepth = 0;
   let shown: Target | null = null;
   let hideTimer: number | null = null;
   let press: {
@@ -251,7 +241,7 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
     plan: MovePlan | null;
   } | null = null;
 
-  const rowButton = (className: string, name: 'drag_indicator' | 'add') => {
+  const rowButton = (className: string, name: 'drag_indicator' | 'more_vert' | 'add') => {
     const button = doc.createElement('button');
     button.type = 'button';
     button.className = className;
@@ -260,12 +250,15 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
   };
   const grip = rowButton('docx-table-row-handle', 'drag_indicator');
   grip.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
+  const options = rowButton('docx-table-row-options', 'more_vert');
+  options.setAttribute('aria-haspopup', 'menu');
+  options.setAttribute('aria-expanded', 'false');
   const insertRow = rowButton('docx-table-insert-row', 'add');
   const bar = doc.createElement('div');
   bar.className = 'docx-table-row-controls';
   // The stylesheet lets the bar take the pointer only while it is seen.
   bar.style.position = 'absolute';
-  bar.append(grip, insertRow);
+  bar.append(grip, options, insertRow);
   // A press on the bar's padding must not take the focus or the caret from the page.
   for (const type of ['pointerdown', 'mousedown', 'click'] as const) {
     bar.addEventListener(type, (event) => event.preventDefault());
@@ -502,7 +495,11 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
    */
   function mark(button: HTMLButtonElement, reached: boolean): void {
     const hit = reached && shown ? rowHit(shown) : null;
-    markTableChromeControl(button, hit ? host.hoverPlan(hit) : null, host.explainRefusal);
+    markTableChromeControl(
+      button,
+      hit ? host.handlePlan(hit, { type: 'insertRow', where: 'below' }) : null,
+      host.explainRefusal
+    );
     button.dataset.tooltip = button.title;
     button.removeAttribute('title');
   }
@@ -515,9 +512,99 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
   insertRow.addEventListener('click', (event) => {
     guard(event);
     const hit = shown && host.read().editingMode !== 'view' ? rowHit(shown) : null;
-    const plan = hit ? host.hoverPlan(hit) : null;
+    const plan = hit ? host.handlePlan(hit, { type: 'insertRow', where: 'below' }) : null;
     if (plan) host.applyTableCommandPlan(plan);
   });
+
+  const menu = createTableHandleMenu({
+    layer,
+    listeners: host.listeners,
+    explain: host.explainRefusal,
+    onClose: () => {
+      if (!bar.contains(bar.ownerDocument.activeElement) && hovered === null) update();
+    },
+    home: () => host.pagesLayer.focus({ preventScroll: true }),
+  });
+  options.addEventListener('pointerdown', guard);
+  options.addEventListener('mousedown', guard);
+  options.addEventListener('click', (event) => {
+    guard(event);
+    if (menu.isOpen()) {
+      menu.close(true);
+      return;
+    }
+    openMenu();
+  });
+  options.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowRight' || menu.isOpen()) return;
+    guard(event);
+    openMenu();
+  });
+
+  function runCommand(command: TableHandleCommand): void {
+    const hit = shown && host.read().editingMode !== 'view' ? rowHit(shown) : null;
+    const plan = hit ? host.handlePlan(hit, command) : null;
+    if (plan) host.applyTableCommandPlan(plan);
+  }
+
+  function openMenu(): void {
+    const target = shown;
+    if (!target || host.read().editingMode === 'view') return;
+    clearHideTimer();
+    const item = (
+      id: string,
+      key: TableInteractionLabelKey,
+      iconName: Parameters<typeof icon>[1],
+      command: TableHandleCommand,
+      extra: { destructive?: boolean; separatorBefore?: boolean } = {}
+    ) => ({
+      id,
+      label: host.label(key),
+      icon: iconName,
+      ...extra,
+      plan: () => {
+        const hit = rowHit(target);
+        return hit ? host.handlePlan(hit, command) : null;
+      },
+      run: () => runCommand(command),
+    });
+    menu.open(options, host.label('table.rowOptions'), [
+      item('insertAbove', 'table.insertRowAbove', 'table_rows', {
+        type: 'insertRow',
+        where: 'above',
+      }),
+      item('insertBelow', 'table.insertRowBelow', 'table_rows', {
+        type: 'insertRow',
+        where: 'below',
+      }),
+      item(
+        'moveUp',
+        'table.moveRowUp',
+        'arrow_upward',
+        { type: 'moveRow', direction: 'up' },
+        { separatorBefore: true }
+      ),
+      item('moveDown', 'table.moveRowDown', 'arrow_downward', {
+        type: 'moveRow',
+        direction: 'down',
+      }),
+      {
+        id: 'select',
+        label: host.label('table.selectRow'),
+        icon: 'select_all',
+        separatorBefore: true,
+        plan: () => null,
+        run: () => selectRow(target),
+      },
+      item(
+        'delete',
+        'table.deleteRow',
+        'delete',
+        { type: 'deleteRow' },
+        { destructive: true, separatorBefore: true }
+      ),
+    ]);
+  }
 
   function caretTarget(layout: SemanticLayout, selection: SemanticSelection): Target | null {
     const context = tableContextAt(layout, selection.head.paragraphId);
@@ -543,17 +630,23 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
     if (press?.slots) return;
     // A focused button keeps its row, also when a move takes the row to another page: a
     // pointer passing over another row does not move it.
-    const focused = bar.contains(bar.ownerDocument.activeElement);
+    const focused =
+      bar.contains(bar.ownerDocument.activeElement) ||
+      menu.isOpen() ||
+      menu.owns(bar.ownerDocument.activeElement);
     const kept = focused && shown ? rowNow(layout, shown) : null;
     // The focused row is gone, deleted here or by a collaborator: focus returns to the page,
     // so the focused button never turns silently into a button for another row.
-    if (focused && (!kept || editingMode === 'view'))
+    if (focused && (!kept || editingMode === 'view')) {
+      menu.close(false);
       host.pagesLayer.focus({ preventScroll: true });
+    }
     const target =
       editingMode === 'view' ? null : (kept ?? hovered ?? caretTarget(layout, selection));
     const found = target ? rowFragment(layout, target) : null;
     if (!target || !found) {
       shown = null;
+      menu.close(false);
       bar.remove();
       return;
     }
@@ -566,31 +659,34 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
     const scale = host.scale();
     const offsetX = host.pageOffsetX(target.pageIndex);
     bar.dataset.hover = String(fromHover);
+    bar.dataset.armed = String(fromHover && armed);
     bar.dataset.tableId = target.tableId;
     bar.dataset.rowId = target.rowId;
-    for (const button of [grip, insertRow]) {
+    for (const button of [grip, options, insertRow]) {
       button.dataset.tableId = target.tableId;
       button.dataset.rowId = target.rowId;
     }
     grip.setAttribute('aria-label', host.label('table.dragRow'));
     grip.dataset.tooltip = host.label('table.dragRow');
+    options.setAttribute('aria-label', host.label('table.rowOptions'));
+    options.dataset.tooltip = host.label('table.rowOptions');
     insertRow.setAttribute('aria-label', host.label('table.insertRowBelow'));
     mark(insertRow, bar.ownerDocument.activeElement === insertRow || insertRow.matches(':hover'));
-    // Flush against the table's edge and as tall as the row: right of a right-to-left table.
+    // Centered on the table's edge beside the row: the right edge of a right-to-left table.
+    // The stylesheet centers the pill on this point.
     const rtl = visualRtl(occ);
     const tableLeft = (occ.pageContentBox.x + occ.table.box.x + offsetX) * scale;
     const rowTop = (occ.pageContentBox.y + occ.row.box.y) * scale;
     const rowHeight = occ.row.box.height * scale;
-    const height = Math.max(rowHeight, BAR_MIN_HEIGHT_PX);
     bar.dataset.side = rtl ? 'right' : 'left';
     bar.style.left = `${rtl ? tableLeft + occ.table.box.width * scale : tableLeft}px`;
-    bar.style.top = `${rowTop + (rowHeight - height) / 2}px`;
-    bar.style.height = `${height}px`;
+    bar.style.top = `${rowTop + rowHeight / 2}px`;
     if (bar.parentNode !== layer) layer.append(bar);
   }
 
   function onPointerMove(event: PointerEvent): void {
-    if (press || bar.contains(event.target as Node | null)) return;
+    const over = event.target as Node | null;
+    if (press || bar.contains(over) || menu.owns(over) || menu.isOpen()) return;
     const { layout, editingMode } = host.read();
     if (editingMode === 'view') return;
     const rect = host.pagesLayer.getBoundingClientRect();
@@ -602,10 +698,22 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
       pageIndex >= 0
         ? rowUnder(layout, x, y, host.pageOffsetX(pageIndex), pageIndex, scale, hovered)
         : null;
+    // A pill keeps its row under the pointer, unless the pointer is in a table nested deeper,
+    // whose own pill is under this one.
+    if ((!occ || occ.nestingDepth <= hoveredDepth) && overSeenPill(event)) return;
     if (occ) {
       clearHideTimer();
-      if (hovered?.rowId === occ.row.id && hovered.pageIndex === occ.pageIndex) return;
+      // The pill takes the pointer only near or outside the table edge, where its buttons
+      // are centered. Deeper over the cells it is seen but lets a press through, so the text
+      // under its inner half stays reachable.
+      const localX = x - occ.pageContentBox.x - host.pageOffsetX(pageIndex) - occ.table.box.x;
+      const grace = EDGE_GRACE_PX / scale;
+      const outside = visualRtl(occ) ? localX > occ.table.box.width - grace : localX < grace;
+      if (hovered?.rowId === occ.row.id && hovered.pageIndex === occ.pageIndex && armed === outside)
+        return;
       hovered = { tableId: occ.table.tableId, rowId: occ.row.id, pageIndex: occ.pageIndex };
+      hoveredDepth = occ.nestingDepth;
+      armed = outside;
       update();
       return;
     }
@@ -618,6 +726,33 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
     }, HOVER_HIDE_MS);
   }
 
+  /**
+   * The pointer is over the seen pill while it lets presses through. The pill keeps its row,
+   * so it never moves away from a pointer on its way to a button. It takes the pointer from
+   * its outer half, up to the button centers on the table edge.
+   */
+  function overSeenPill(event: PointerEvent): boolean {
+    if (!hovered || bar.dataset.hover !== 'true' || !bar.isConnected) return false;
+    const box = bar.getBoundingClientRect();
+    const inside =
+      event.clientX >= box.left &&
+      event.clientX <= box.right &&
+      event.clientY >= box.top &&
+      event.clientY <= box.bottom;
+    if (!inside || box.width === 0) return false;
+    clearHideTimer();
+    const middle = (box.left + box.right) / 2;
+    const outer =
+      bar.dataset.side === 'right'
+        ? event.clientX >= middle - EDGE_GRACE_PX
+        : event.clientX <= middle + EDGE_GRACE_PX;
+    if (outer && !armed) {
+      armed = true;
+      update();
+    }
+    return true;
+  }
+
   const unlistenMove = host.listeners.onDocument('pointermove', onPointerMove);
 
   return {
@@ -625,6 +760,7 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
     destroy() {
       clearHideTimer();
       finish();
+      menu.destroy();
       unlistenMove();
       bar.remove();
     },

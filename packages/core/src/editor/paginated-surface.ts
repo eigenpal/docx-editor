@@ -5647,6 +5647,7 @@ export function mountPaginatedSurface(
     },
     refreshTableInteractionLabels() {
       tableInteraction.refreshLabels();
+      tableSelectHandle?.update();
     },
     moveTo: hosting.moveTo,
     park: hosting.park,
@@ -6131,8 +6132,9 @@ export function mountPaginatedSurface(
     read: () => ({ layout: currentLayout, selection, editingMode, author }),
     setCellSelection: (cells) => setCellSelection(cells),
     applyTableCommandPlan: (plan) => tableInteraction.applyChromePlan(plan),
-    hoverPlan: (hit) => tableInteraction.hoverPlan(hit),
+    handlePlan: (hit, command) => tableInteraction.handlePlan(hit, command, author),
     explainRefusal: (reason) => tableInteraction.explainRefusal(reason),
+    history: (kind) => (kind === 'undo' ? surface.undo() : surface.redo()),
   });
 
   render();

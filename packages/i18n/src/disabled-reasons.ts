@@ -125,6 +125,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'suggesting cannot move rows that hold bookmarks, comments, notes, fields, pictures, content controls, nested tables, or tracked changes; stop suggesting to move them':
     'disabledReason.rowMoveSuggesting',
   'a row cannot be dropped inside merged cells': 'disabledReason.rowDropInMerge',
+  'a column cannot be dropped inside merged cells': 'disabledReason.columnDropInMerge',
   'these rows share merged cells with rows outside the selection; select all the merged rows to move them':
     'disabledReason.rowsSplitMerge',
   // Keyed on the `selectTableRegion` refusals in the engine's `table-select-plan.ts` and
