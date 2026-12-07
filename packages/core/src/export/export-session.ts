@@ -505,7 +505,7 @@ export function openDocumentForExport(
           finish(
             new ExportResourceError(
               'timedOut',
-              `Image resources did not settle within ${timeoutMs}ms`
+              `Image resources exceed the resource time limit: they did not settle within ${timeoutMs} ms (resourceTimeoutMs)`
             )
           );
           return;
@@ -539,7 +539,7 @@ export function openDocumentForExport(
     if (Date.now() >= absoluteDeadline) {
       throw new ExportResourceError(
         'timedOut',
-        `Export layout did not stabilize within ${timeoutMs}ms`
+        `Export layout exceeds the resource time limit: it did not stabilize within ${timeoutMs} ms (resourceTimeoutMs)`
       );
     }
     const state = activeState!;
@@ -714,7 +714,7 @@ export function openDocumentForExport(
     }
     throw new ExportResourceError(
       'nonConvergent',
-      `Image resources did not reach quiescence after ${MAX_CONVERGENCE_PASSES} layout passes`
+      `Export layout exceeds the limit of ${MAX_CONVERGENCE_PASSES} layout passes: image resources did not settle`
     );
   };
 

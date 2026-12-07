@@ -123,10 +123,12 @@ Handle unknown codes by severity, because the set can grow. A chart with a saved
 | `PdfFidelityError` | `fidelityUnsupported` | `diagnostics` |
 | `PdfPageLimitError` | `pageLimitExceeded` | `limit`, `actual`. Extends `RangeError`. |
 | `PdfOutputLimitError` | `outputTooLarge` | `limit`, `actual`. Extends `PdfEncodingError`. |
-| `PdfWorkLimitError` | `workLimitExceeded` | Content, operation, or diagnostic budget exceeded. |
+| `PdfWorkLimitError` | `workLimitExceeded` | Content, operation, or diagnostic budget exceeded. `limitKind` and `limit` name the budget. |
 | `PdfEncodingError` | `encodingFailed` | Optional `cause` |
 | `ExportResourceError` | `aborted`, `timedOut`, `nonConvergent`, `disposed`, `layoutInvariant`, `layoutFailed` | Optional `cause` |
 | `TypeError`, `RangeError` | None | Invalid arguments or internal size limits. |
+
+Each message states the cause in plain words and names the limit that the input exceeds. An OLE compound file, such as an encrypted or password-protected document, is refused with `reason: 'inflate-error'` and `detail: 'compound-file'`. Use codes for program control and messages for logs.
 
 A strict font refusal throws `ExportResourceError` with `code: 'layoutFailed'`. Use `onFontResolution` to keep its evidence. Failure codes use camelCase; diagnostic codes use kebab-case.
 

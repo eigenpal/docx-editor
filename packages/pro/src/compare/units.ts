@@ -27,6 +27,7 @@ import {
   innerOf,
   isElement,
   withInheritedBindings,
+  inScopeBindings,
   shellOf,
   R_NS,
   unescapeXml,
@@ -203,6 +204,18 @@ export function controlIdentity(key: string): string {
 }
 
 /** Per-side context: relationship resolution and serialization. */
+/** A fragment of one input that cannot be written back as XML, such as an undeclared prefix. */
+export class CompareInputError extends Error {
+  constructor(
+    readonly side: 'original' | 'revised',
+    readonly reason: string,
+    readonly detail: string
+  ) {
+    super(reason);
+    this.name = 'CompareInputError';
+  }
+}
+
 export class SideContext {
   readonly #rels: ReadonlyMap<string, { type: string; target: string; external: boolean }>;
   readonly #mediaKeys = new Map<string, string>();
@@ -258,9 +271,20 @@ export class SideContext {
   /** Serialized node, with relationship ids as written. */
   raw(node: OoxmlNode): string {
     const root = this.pkg.parts.get(this.partName)?.root;
-    const xml = this.scope.serialize(
-      withInheritedBindings(node, root && isElement(root) ? root.namespaceBindings : [])
-    );
+    let xml: string;
+    try {
+      xml = this.scope.serialize(withInheritedBindings(node, () => inScopeBindings(root, node)));
+    } catch (error) {
+      // The reader's refusal codes describe the input: name the document they came from.
+      const reason = (error as { reason?: unknown } | null)?.reason;
+      if (error instanceof Error && typeof reason === 'string')
+        throw new CompareInputError(
+          this.name === 'base' ? 'original' : 'revised',
+          reason,
+          this.partName
+        );
+      throw error;
+    }
     // Revised lists take their output ids, so equal lists compare equal.
     const lists = this.name === 'revised' ? numberingMapOf(this.pkg) : undefined;
     return lists ? withMappedNumbering(xml, lists) : xml;

@@ -57,6 +57,100 @@ export function slideLeft(ops: readonly DiffOp[], a: readonly Token[]): DiffOp[]
   return out;
 }
 
+/**
+ * A run of deleted or inserted tokens that holds a paragraph mark (`w:p`, CT_P, ECMA-376
+ * Part 1, 17.3.1.22) moves along equal text so that it removes or adds whole paragraphs. It ends
+ * with a mark when it can: a whole paragraph with its own mark. Otherwise it starts with one: a
+ * trailing paragraph whose content joins the final mark of the container, which has no revision
+ * of its own (a deleted or inserted mark is `w:del` or `w:ins` in the mark's run properties,
+ * ECMA-376 Part 1, 17.13.5.15 and 17.13.5.20). The diff can tie on where shared
+ * punctuation matches: `harbor{-. ¶ Giant}.` and `harbor.{- ¶ Giant.}` keep the same tokens,
+ * and only the second keeps each paragraph's text in its own paragraph.
+ */
+export function alignParagraphMarks(
+  ops: readonly DiffOp[],
+  a: readonly Token[],
+  b: readonly Token[]
+): DiffOp[] {
+  const out = [...ops];
+  let i = 0;
+  while (i < out.length) {
+    const kind = out[i]!.op;
+    if (kind === 'eq') {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < out.length && out[j]!.op === kind) j++;
+    const tokens = kind === 'del' ? a : b;
+    const index = (op: DiffOp) =>
+      kind === 'del' ? (op as { a: number }).a : (op as { b: number }).b;
+    const first = index(out[i]!);
+    const last = index(out[j - 1]!);
+    const bounded = (k: number) => k < 0 || k >= out.length || out[k]!.op === 'eq';
+    let hasMark = false;
+    for (let n = first; n <= last; n++) if (tokens[n]!.kind === 'mark') hasMark = true;
+    if (!hasMark || !bounded(i - 1) || !bounded(j)) {
+      i = j;
+      continue;
+    }
+    // How far the run can move: each equal token it passes must be plain text with the key of
+    // the run token it trades places with. Only plain text moves, so the run keeps its marks.
+    let right = 0;
+    while (j + right < out.length && out[j + right]!.op === 'eq') {
+      const eq = out[j + right]!;
+      const passed = tokens[index(eq)]!;
+      const leaving = tokens[first + right]!;
+      if (index(eq) !== last + 1 + right || !plainText(passed) || !plainText(leaving)) break;
+      if (passed.key !== leaving.key || first + right >= last) break;
+      right++;
+    }
+    let left = 0;
+    while (i - 1 - left >= 0 && out[i - 1 - left]!.op === 'eq') {
+      const eq = out[i - 1 - left]!;
+      const passed = tokens[index(eq)]!;
+      const leaving = tokens[last - left]!;
+      if (index(eq) !== first - 1 - left || !plainText(passed) || !plainText(leaving)) break;
+      if (passed.key !== leaving.key || last - left <= first) break;
+      left++;
+    }
+    const isMark = (n: number) => tokens[n]!.kind === 'mark';
+    let shift = 0;
+    let best = 3;
+    for (let s = -left; s <= right; s++) {
+      const rank = isMark(last + s) ? 0 : isMark(first + s) ? 1 : 2;
+      if (rank < best || (rank === best && Math.abs(s) < Math.abs(shift))) {
+        best = rank;
+        shift = s;
+      }
+    }
+    if (shift === 0) {
+      i = j;
+      continue;
+    }
+    // Rebuild the window: the passed equal tokens on one side, the moved run on the other.
+    const from = shift > 0 ? i : i + shift;
+    const to = shift > 0 ? j + shift : j;
+    const eqs = out.slice(shift > 0 ? j : i + shift, shift > 0 ? j + shift : i) as Extract<
+      DiffOp,
+      { op: 'eq' }
+    >[];
+    const other = (eq: Extract<DiffOp, { op: 'eq' }>) => (kind === 'del' ? eq.b : eq.a);
+    const pair = (own: number, eq: Extract<DiffOp, { op: 'eq' }>): DiffOp =>
+      kind === 'del' ? { op: 'eq', a: own, b: other(eq) } : { op: 'eq', a: other(eq), b: own };
+    const run: DiffOp[] = [];
+    for (let n = first + shift; n <= last + shift; n++)
+      run.push(kind === 'del' ? { op: 'del', a: n } : { op: 'ins', b: n });
+    const window =
+      shift > 0
+        ? [...eqs.map((eq, t) => pair(first + t, eq)), ...run]
+        : [...run, ...eqs.map((eq, t) => pair(last + shift + 1 + t, eq))];
+    out.splice(from, to - from, ...window);
+    i = from + window.length;
+  }
+  return out;
+}
+
 /** Below this share of equal words, a hunk of several paragraphs is unrelated text. */
 export const MIN_SHARED_WORDS = 0.3;
 /** In unrelated text, equal runs of at least this many words still match. */

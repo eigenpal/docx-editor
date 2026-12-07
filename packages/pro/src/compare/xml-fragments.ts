@@ -70,24 +70,69 @@ function valuePrefixes(node: ElementNode): Set<string> {
 }
 
 /**
- * `node` with the declarations its attribute values need from the part root. A fragment
- * serializes on its own, and a value such as `mc:Ignorable="w14"` names a prefix that the
- * part root declares.
+ * `node` with the declarations its attribute values need from its ancestors. A fragment
+ * serializes on its own, and a value such as `mc:Ignorable="w14"` (ECMA-376 Part 3, 7.2)
+ * or `xsi:type` can name a prefix that the part root or any element above `node` declares.
+ * `inherited` gives the bindings in scope at `node`; it runs only when a value names a prefix.
  */
 export function withInheritedBindings(
   node: OoxmlNode,
-  inherited: readonly OoxmlNamespaceBinding[]
+  inherited: () => readonly OoxmlNamespaceBinding[]
 ): OoxmlNode {
-  if (!isElement(node) || inherited.length === 0) return node;
+  if (!isElement(node)) return node;
   const named = valuePrefixes(node);
   if (named.size === 0) return node;
   const own = new Set(node.namespaceBindings.map((binding) => binding.prefix));
-  const extra = inherited.filter(
+  const extra = inherited().filter(
     (binding) => named.has(binding.prefix) && !own.has(binding.prefix)
   );
   return extra.length === 0
     ? node
     : ({ ...node, namespaceBindings: [...node.namespaceBindings, ...extra] } as OoxmlNode);
+}
+
+/**
+ * Per part root: the bindings in scope at each element below an element that declares some, by
+ * node id. Ids are unique in a part and survive the copies a compare makes of an element.
+ */
+const SCOPES = new WeakMap<OoxmlNode, Map<string, readonly OoxmlNamespaceBinding[]>>();
+
+/**
+ * The namespace bindings in scope at `node` in the tree under `root`: the root's, with the
+ * declarations of every ancestor between them. A node that is not in the tree gets the root's.
+ */
+export function inScopeBindings(
+  root: OoxmlNode | undefined,
+  node: OoxmlNode
+): readonly OoxmlNamespaceBinding[] {
+  if (!root || !isElement(root)) return [];
+  let scopes = SCOPES.get(root);
+  if (!scopes) {
+    scopes = new Map();
+    // One walk per part. Only elements under a declaring ancestor are recorded.
+    const stack: [ElementNode, readonly OoxmlNamespaceBinding[]][] = elementChildren(root).map(
+      (child) => [child, root.namespaceBindings]
+    );
+    while (stack.length > 0) {
+      const [element, bindings] = stack.pop()!;
+      if (bindings !== root.namespaceBindings) scopes.set(element.id, bindings);
+      const children = elementChildren(element);
+      if (children.length === 0) continue;
+      const declared = element.namespaceBindings;
+      const below =
+        declared.length === 0
+          ? bindings
+          : [
+              ...bindings.filter((binding) =>
+                declared.every((own) => own.prefix !== binding.prefix)
+              ),
+              ...declared,
+            ];
+      for (const child of children) stack.push([child, below]);
+    }
+    SCOPES.set(root, scopes);
+  }
+  return (isElement(node) ? scopes.get(node.id) : undefined) ?? root.namespaceBindings;
 }
 
 export function escapeText(text: string): string {

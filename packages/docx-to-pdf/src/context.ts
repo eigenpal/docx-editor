@@ -11,6 +11,8 @@ import type { PDFContext, PDFPage, PDFRawStream } from 'pdf-lib';
 
 export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 export const MAX_OPERATIONS = 2_000_000;
+/** Most diagnostics one conversion records. */
+const MAX_DIAGNOSTICS = 10_000;
 /**
  * Paint work grows with the page count, so a long document gets a budget per laid-out
  * page on top of the fixed one. Dense text pages use about 3,300 operations and 90 KB of
@@ -158,11 +160,13 @@ export class Work {
   private contentLimit = MAX_OUTPUT_BYTES;
   constructor(
     readonly signal: AbortSignal,
-    readonly deadline = Infinity
+    readonly deadline = Infinity,
+    /** The `timeoutMs` the deadline came from, for the refusal message. */
+    readonly timeoutMs?: number
   ) {}
   check(): void {
     if (Date.now() >= this.deadline)
-      throw new ExportResourceError('timedOut', 'PDF conversion timed out');
+      throw new ExportResourceError('timedOut', timeLimitMessage(this.timeoutMs));
     if (this.signal.aborted)
       throw this.signal.reason instanceof ExportResourceError
         ? this.signal.reason
@@ -183,11 +187,13 @@ export class Work {
   }
   reserveContent(bytes: number): void {
     this.contentBytes += bytes;
-    if (this.contentBytes > this.contentLimit) throw new PdfWorkLimitError();
+    if (this.contentBytes > this.contentLimit)
+      throw new PdfWorkLimitError('content', this.contentLimit);
   }
   tick(): void {
     this.check();
-    if (++this.operations > this.operationLimit) throw new PdfWorkLimitError();
+    if (++this.operations > this.operationLimit)
+      throw new PdfWorkLimitError('operations', this.operationLimit);
   }
   async yield(): Promise<void> {
     this.check();
@@ -203,7 +209,8 @@ export class Work {
   ): void {
     const key = `${code}:${pageIndex ?? ''}:${origin?.originIndex ?? ''}:${message}`;
     if (this.seen.has(key)) return;
-    if (this.diagnostics.length >= 10_000) throw new PdfWorkLimitError();
+    if (this.diagnostics.length >= MAX_DIAGNOSTICS)
+      throw new PdfWorkLimitError('diagnostics', MAX_DIAGNOSTICS);
     this.seen.add(key);
     this.diagnostics.push(
       Object.freeze({
@@ -220,10 +227,28 @@ export class Work {
 /** Content exceeds a processing budget. @public */
 export class PdfWorkLimitError extends Error {
   readonly code = 'workLimitExceeded';
-  constructor() {
-    super('PDF content, operation, or diagnostic limit exceeded');
+  constructor(
+    /** Which work budget the conversion exceeded, when known. */
+    readonly limitKind?: 'content' | 'operations' | 'diagnostics',
+    /** The budget's value: bytes for `content`, a count otherwise. */
+    readonly limit?: number
+  ) {
+    super(workLimitMessage(limitKind, limit));
     this.name = 'PdfWorkLimitError';
   }
+}
+
+function workLimitMessage(kind: PdfWorkLimitError['limitKind'], limit?: number): string {
+  const of = limit === undefined ? '' : ` of ${limit}`;
+  if (kind === 'content') return `PDF page content exceeds the work limit${of} bytes`;
+  if (kind === 'operations') return `PDF drawing operations exceed the work limit${of}`;
+  if (kind === 'diagnostics') return `PDF diagnostics exceed the limit${of}`;
+  return 'PDF content, operations, or diagnostics exceed a work limit';
+}
+
+/** The message of a conversion that passed its `timeoutMs` deadline. */
+export function timeLimitMessage(timeoutMs?: number): string {
+  return `PDF conversion exceeds the time limit${timeoutMs === undefined ? '' : ` of ${timeoutMs} ms`} (timeoutMs)`;
 }
 
 /** Bound intermediate content before joining strings or allocating PDF streams. */

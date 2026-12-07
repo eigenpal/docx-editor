@@ -25,7 +25,7 @@ For both formats from one layout, see [Compare PDF and Markdown conversion](mark
 | Option | Default | Behavior |
 | --- | --- | --- |
 | `fidelityPolicy` | `'strict'` | Reject unsupported or approximate PDF content. `'best-effort'` returns available output with diagnostics. |
-| `displayMode` | `'proposed'` | Choose `'proposed'`, `'original'`, or `'all-markup'` for tracked changes. |
+| `displayMode` | `'all-markup'` | Choose `'all-markup'`, `'simple-markup'`, `'proposed'`, or `'original'` for tracked changes. `'all-markup'` shows insertions and deletions. |
 | `comments` | `true` | Include native PDF annotations. |
 | `fieldDate` | — | Show this valid `Date` in DATE and TIME fields that have a `\@` picture. Omit to show saved results. Set it when you open a reusable session. |
 | `useSystemFonts` | `true` | Search supported installed font files. Disable for consistent font selection across hosts. |
@@ -83,10 +83,12 @@ Each `font-origin-failed` diagnostic identifies one failed source through `origi
 | `PdfFidelityError` | `fidelityUnsupported` | `diagnostics` for the refused output. |
 | `PdfPageLimitError` | `pageLimitExceeded` | `limit` and `actual` page counts. Extends `RangeError`. |
 | `PdfOutputLimitError` | `outputTooLarge` | `limit` and `actual` byte counts. Extends `PdfEncodingError`. |
-| `PdfWorkLimitError` | `workLimitExceeded` | Content, operation, or diagnostic budget exceeded. |
+| `PdfWorkLimitError` | `workLimitExceeded` | Content, operation, or diagnostic budget exceeded. `limitKind` and `limit` name the budget. |
 | `PdfEncodingError` | `encodingFailed` | Optional underlying `cause`. |
 | `ExportResourceError` | Core resource code | Optional underlying `cause`. |
 | `TypeError`, `RangeError` | — | Invalid arguments or other internal size limits. |
+
+Each error message states the cause in plain words and names the limit that the input exceeds, for example `Cannot open DOCX: XML nesting exceeds the depth limit of 256 levels (too-deep): /word/document.xml`. An OLE compound file, such as an encrypted or password-protected document, is refused with `reason: 'inflate-error'` and `detail: 'compound-file'`. Use the codes for program control and the messages for logs.
 
 PDF failure codes use Core's camelCase convention. Content diagnostic codes use kebab-case, as Markdown warnings do. Limit errors retain their previous base classes so existing `RangeError` and `PdfEncodingError` handlers still catch them.
 

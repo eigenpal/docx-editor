@@ -13,6 +13,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import { diffKeys, diffKeysBySeparators, type DiffOp } from './sequence-diff.ts';
 import {
+  alignParagraphMarks,
   coalesceGaps,
   dropSparseMatches,
   replaceWholeParagraphs,
@@ -279,16 +280,20 @@ function emitTokens(
       replaceWholeParagraphs(
         dropSparseMatches(
           coalesceGaps(
-            slideLeft(
-              // Paragraph marks and blocks separate: past the edit limit, each paragraph pair is
-              // diffed on its own when both sides keep the same marks and blocks.
-              diffKeysBySeparators(
-                a.map((token) => token.key),
-                b.map((token) => token.key),
-                (index) => a[index]!.kind !== 'text',
-                (index) => b[index]!.kind !== 'text'
+            alignParagraphMarks(
+              slideLeft(
+                // Paragraph marks and blocks separate: past the edit limit, each paragraph pair
+                // is diffed on its own when both sides keep the same marks and blocks.
+                diffKeysBySeparators(
+                  a.map((token) => token.key),
+                  b.map((token) => token.key),
+                  (index) => a[index]!.kind !== 'text',
+                  (index) => b[index]!.kind !== 'text'
+                ),
+                a
               ),
-              a
+              a,
+              b
             ),
             a
           ),
