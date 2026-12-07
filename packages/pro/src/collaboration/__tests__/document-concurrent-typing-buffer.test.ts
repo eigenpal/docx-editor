@@ -156,3 +156,32 @@ test("buffered typing lands before a host selection move after a peer's commit",
     }
   }
 });
+
+// A host that writes back the caret it read, as a focus restore does, keeps the keys in order.
+test("a same-position host write keeps buffered keys in order after a peer's commit", async () => {
+  const { alice, bob, deliver, pause, resume } = await pair();
+  for (const [round, typist, peer] of [
+    [1, alice, bob],
+    [2, bob, alice],
+  ] as const) {
+    const paragraphId = caretAtEnd(typist);
+    caretAtEnd(peer);
+    pause();
+    expect(typist.exec({ type: 'insertText', text: `[S${round}` }).ok).toBe(true);
+    expect(peer.exec({ type: 'insertText', text: `[Q${round}]` }).ok).toBe(true);
+    // The host reads the caret before the key and the peer's commit, and writes it back after.
+    const caret = typist.surface!.state().selection;
+    typist.surface!.enqueueType('1');
+    resume();
+    deliver();
+    typist.surface!.setSelection({ anchor: caret.anchor, head: caret.head });
+    await settle();
+    typist.surface!.enqueueType(']');
+    await settle();
+    deliver();
+    const text = textOf(typist, paragraphId);
+    expect(textOf(peer, paragraphId)).toBe(text);
+    expect(count(text, `[S${round}1]`)).toBe(1);
+    expect(count(text, `[Q${round}]`)).toBe(1);
+  }
+});

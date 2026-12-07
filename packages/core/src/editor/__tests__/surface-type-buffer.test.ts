@@ -114,18 +114,23 @@ test('an empty buffer runs no pass, and a pass that leaves the carry waiting lan
   expect(log).toEqual(['layout', 'land ab']);
 });
 
-test('the carrying pass is not typing, and a pass that throws still lands the text', () => {
+test('the carrying pass is not typing, and a pass that throws keeps the text', () => {
   let flushingDuringPass: boolean | null = null;
+  let fail = true;
   const { buffer, log, state } = harness({
     flushLayout: () => {
       flushingDuringPass = buffer.flushing();
-      throw new Error('pass failed');
+      if (fail) throw new Error('pass failed');
+      state.remote = false;
     },
   });
   buffer.enqueue('ab');
   state.remote = true;
   expect(() => buffer.flush()).toThrow('pass failed');
   expect(flushingDuringPass).toBe(false);
+  expect(log).toEqual([]);
+  expect(buffer.pending()).toBe(true);
+  fail = false;
+  buffer.flush();
   expect(log).toEqual(['land ab']);
-  expect(buffer.pending()).toBe(false);
 });

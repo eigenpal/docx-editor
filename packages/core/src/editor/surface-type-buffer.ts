@@ -80,16 +80,13 @@ export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
     // had before the peer's text arrived, inside the peer's words, so a typing run that a
     // peer's commit split came out reordered (#2673). Run that pass first. A published read
     // must not run it, so the text stays buffered for its own task.
-    let carryError: { readonly error: unknown } | null = null;
     if (buffer.length > 0 && deps.remoteCarryPending()) {
       if (deps.inPublishedRead()) return arm();
       // Only reentrant flushes are refused here: a commit that a host makes from the pass's
-      // repaint is not typing. A pass that throws still lets the keys land, then rethrows.
+      // repaint is not typing. A pass that throws keeps the keys for the next flush point.
       carrying = true;
       try {
         deps.flushLayout();
-      } catch (error) {
-        carryError = { error };
       } finally {
         carrying = false;
       }
@@ -113,7 +110,6 @@ export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
         flushing = false;
       }
     }
-    if (carryError) throw carryError.error;
   }
 
   return {
