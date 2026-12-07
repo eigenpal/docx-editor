@@ -129,8 +129,8 @@ import { cellReservedMarkHeights } from './table-cell-end-mark.ts';
 import { mergedRowSizing, unsizedRowFloorPt } from './table-unsized-row-floor.ts';
 import { DEFAULT_RUN_STYLE } from './run-style.ts';
 import { type StyleCascadeTable, type TableCellStyleFormatting } from './style-cascade.ts';
-import { cellBorderContinuation, paragraphBorderGroupKey } from './cell-border-groups.ts';
-import { paragraphShadingBox } from './ooxml-shading.ts';
+import { cellBorderContinuation, cellGroupKeys } from './cell-border-groups.ts';
+import { paragraphFillBox } from './paragraph-fragment-borders.ts';
 import {
   type SemanticTableCell,
   type SemanticTableRow,
@@ -470,16 +470,17 @@ function placeCellParagraph(
   // interior boundary carries `w:between` or nothing. This is the cell twin of the body
   // flow's rule, so one document cannot draw the same callout two ways depending on whether
   // it sits in a `w:tc`.
-  const { continuesAbove, continuesBelow } = cellBorderContinuation(
-    paragraph,
-    paragraphBorderGroupKey(layoutInputs),
-    {
-      styleCascade: deps.styleCascade,
-      tableCellStyle: options?.tableCellStyle,
-      listItems: deps.listItems,
-    },
-    options?.borderNeighbours
-  );
+  const { continuesAbove, continuesBelow, fillContinuesAbove, fillContinuesBelow } =
+    cellBorderContinuation(
+      paragraph,
+      cellGroupKeys(layoutInputs),
+      {
+        styleCascade: deps.styleCascade,
+        tableCellStyle: options?.tableCellStyle,
+        listItems: deps.listItems,
+      },
+      options?.borderNeighbours
+    );
   const topEdge = continuesAbove ? undefined : borders.top;
   // What closes the paragraph: the bottom rule, or the `between` rule when the block runs on.
   const closingEdge = continuesBelow ? borders.between : bottomBorder;
@@ -766,7 +767,7 @@ function placeCellParagraph(
         x: originX + indent.left,
         y,
         width: available,
-        // ZERO-height, not just zero flow: selection bands, `paragraphShadingBox` and
+        // ZERO-height, not just zero flow: selection bands, the shading fill and
         // `caretBoxOnLine` all read this box, so a line that keeps its height while the cell
         // stops at `y` paints caret and highlight below the row. It costs the terminator its
         // caret until something is typed into it, which un-collapses it.
@@ -908,19 +909,20 @@ function placeCellParagraph(
     });
   }
   const bottom = contentBottom + appliedAfter;
-  // Shading fills the FRAME when there is one (a side rule is what makes it a box), and the
-  // line area otherwise — the body flow's rule, stated once more for the cell lane.
+  // Shading (§17.3.1.31) fills from rule to rule and through the spacing shared with a
+  // neighbour that paints the same fill — the body flow's rule (`paragraphFillBox`).
   const shadingBox =
     shading === undefined
       ? undefined
-      : borders.left || borders.right
-        ? {
-            x: boxLeft,
-            y: contentTop,
-            width: boxWidth,
-            height: Math.max(contentBottom - contentTop, 0),
-          }
-        : paragraphShadingBox(rawRecords, fragmentX, available);
+      : paragraphFillBox({
+          borders,
+          columnLeft,
+          columnRight,
+          boxLeft,
+          boxRight,
+          top: fillContinuesAbove && startsParagraph ? top : contentTop,
+          bottom: fillContinuesBelow && complete ? contentBottom + appliedAfter : contentBottom,
+        });
   // The paragraph MARK, on the fragment that finishes the paragraph — the cell lane publishes
   // it for the same reason the body lane does, and until it did, a tracked split or merge
   // inside a `w:tc` drew nothing at all: no pilcrow, no margin rule, no review card.

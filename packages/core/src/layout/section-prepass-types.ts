@@ -42,6 +42,8 @@ export type PreparedBlock =
        */
       readonly borderGroupKey: string;
       readonly shading: string | undefined;
+      /** Shading + borders + box insets (`paragraphFillGroupKey`); `''` without shading. */
+      readonly fillGroupKey: string;
       readonly inheritedRunProperties: readonly OoxmlProperty[];
       readonly markRunProperties: readonly OoxmlProperty[];
       readonly tabStops: ResolvedTabStops;

@@ -53,6 +53,10 @@ export function sectionFlowKeys(input: SectionFlowKeyInputs): {
   const borderGroupKeys = prepared.map((entry) =>
     entry.kind === 'paragraph' ? entry.borderGroupKey : ''
   );
+  // A paragraph's shading runs on through the spacing into a neighbour with the same fill.
+  const fillGroupKeys = prepared.map((entry) =>
+    entry.kind === 'paragraph' ? entry.fillGroupKey : ''
+  );
   // Which lines a TOC field's paragraphs emit at all, decided by the OTHER paragraphs of
   // the same field. A part with no TOC skips the scan outright rather than asking three
   // empty sets about every block it holds.
@@ -80,6 +84,7 @@ export function sectionFlowKeys(input: SectionFlowKeyInputs): {
         terminalTableGroup: input.terminalTextTables,
         ...contextualFlowInputs(prepared, styleCascade),
         borderGroupKeyAt: (index) => borderGroupKeys[index]!,
+        fillGroupKeyAt: (index) => fillGroupKeys[index]!,
         tocVerdicts,
         markerTextAt: (index) => markerTexts[index],
         keepsNextAt: (index) => keepsNext[index]! || input.keptTables.endsKept(prepared[index]),

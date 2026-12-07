@@ -16,6 +16,19 @@ export interface ParagraphFragmentBorderInput {
   readonly closingEdge: ParagraphBorderEdge | undefined;
   readonly continuesAbove: boolean;
   readonly continuesBelow: boolean;
+  /**
+   * The paragraph above paints the same fill (`paragraphFillGroupKey`), so this fill runs up
+   * through the space before. Defaults to `continuesAbove`.
+   */
+  readonly fillContinuesAbove?: boolean;
+  /** As `fillContinuesAbove`, for the space after and the paragraph below. */
+  readonly fillContinuesBelow?: boolean;
+  /**
+   * The lowest y the fill may reach through the space after: the bottom of the page's flow
+   * area. The space after need not fit on the page, so a group that runs on to the next page
+   * stops its fill here instead of in the margin.
+   */
+  readonly fillBottomLimit?: number;
   readonly inFrame: boolean;
   readonly isLast: boolean;
   readonly fragmentIndex: number;
@@ -45,6 +58,8 @@ export interface ParagraphFragmentBorders {
   readonly contentBottom: number;
   readonly boxLeft: number;
   readonly boxWidth: number;
+  /** The area paragraph shading (`w:shd`) fills; see `paragraphFillBox`. */
+  readonly fillBox: LayoutBox;
   /** Where the flow continues after the fragment: below its closing rule and space after. */
   readonly bottom: number;
   readonly height: number;
@@ -55,6 +70,42 @@ export interface ParagraphFragmentBorders {
  * constant 28 twips, whatever the rule width, the space, the indent or the font size.
  */
 const SIDE_RULE_OFFSET_PT = 1.4;
+
+/**
+ * The area paragraph shading (`w:shd`, ECMA-376 §17.3.1.31, `CT_Shd`) fills.
+ *
+ * Vertically it runs from the top rule to the bottom or `between` rule, so the `w:space`
+ * padding of a `w:pBdr` edge (§17.3.1.24, `CT_PBdr`) is shaded. The caller extends it through
+ * the space before and after when the neighbour paints the same fill, so a group reads as one
+ * fill without white bands between its paragraphs.
+ *
+ * Horizontally it reaches past the text column by the same 28 twips the side rules keep, on a
+ * side without a rule. A right rule takes the fill out to the rule. A left rule takes it out
+ * only when the paragraph also has a right rule: a left bar alone stands apart from the fill,
+ * with its `w:space` left unshaded.
+ */
+export function paragraphFillBox(input: {
+  readonly borders: ParagraphBorders;
+  readonly columnLeft: number;
+  readonly columnRight: number;
+  /** The outer edge of the left rule (`columnLeft` without one). */
+  readonly boxLeft: number;
+  /** The outer edge of the right rule (`columnRight` without one). */
+  readonly boxRight: number;
+  readonly top: number;
+  readonly bottom: number;
+}): LayoutBox {
+  const { borders, columnLeft, columnRight } = input;
+  const leftReach =
+    borders.left && borders.right ? columnLeft - input.boxLeft : SIDE_RULE_OFFSET_PT;
+  const rightReach = borders.right ? input.boxRight - columnRight : SIDE_RULE_OFFSET_PT;
+  return {
+    x: columnLeft - leftReach,
+    y: input.top,
+    width: Math.max(columnRight - columnLeft + leftReach + rightReach, 0),
+    height: Math.max(input.bottom - input.top, 0),
+  };
+}
 
 /** A solid band of a shadowed edge's colour and width; it carries no shadow itself. */
 function shadowBand(edge: ParagraphBorderEdge): ParagraphBorderEdge {
@@ -191,6 +242,20 @@ export function paragraphFragmentBorders(
       },
     });
   }
+  const fillAbove = input.fillContinuesAbove ?? continuesAbove;
+  const fillBelow = input.fillContinuesBelow ?? continuesBelow;
+  const fillBox = paragraphFillBox({
+    borders: frame,
+    columnLeft,
+    columnRight,
+    boxLeft,
+    boxRight,
+    top: fillAbove && input.fragmentIndex === 0 ? top : contentTop,
+    bottom:
+      fillBelow && isLast
+        ? Math.max(contentBottom, Math.min(top + height, input.fillBottomLimit ?? Infinity))
+        : contentBottom,
+  });
   return {
     strokes,
     bottomBorder,
@@ -198,6 +263,7 @@ export function paragraphFragmentBorders(
     contentBottom,
     boxLeft,
     boxWidth,
+    fillBox,
     bottom: contentBottom + afterBelowBorder,
     height,
   };

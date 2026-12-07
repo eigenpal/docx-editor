@@ -48,6 +48,8 @@ const TOP = rules('top');
 const BOTTOM = rules('bottom');
 const BOX = rules('top', 'left', 'bottom', 'right');
 const SHADING = '<w:shd w:val="clear" w:color="auto" w:fill="CCCCCC"/>';
+/** A fill reaches 28 twips (1.4pt) past the text column on each side without a side rule. */
+const outset = (x: number, width: number) => ({ x: x - 1.4, width: x + width + 1.4 - (x - 1.4) });
 const br = '<w:r><w:br w:type="page"/></w:r>';
 
 const paragraph = (text: string, pPr = '', before = 0) =>
@@ -215,14 +217,14 @@ describe('a shaded paragraph that opens with a page break', () => {
     expect(layout.pages).toHaveLength(2);
     const [breakLine, text] = fragmentsAt(layout, 12);
     expect(breakLine!.fragment.outOfFlow).toBe(true);
-    expect(breakLine!.fragment.shadingBox).toEqual({ x: 0, y: 168, width: 310, height: 14 });
-    expect(text!.fragment.shadingBox).toEqual({ x: 0, y: 0, width: 310, height: 14 });
+    expect(breakLine!.fragment.shadingBox).toEqual({ ...outset(0, 310), y: 168, height: 14 });
+    expect(text!.fragment.shadingBox).toEqual({ ...outset(0, 310), y: 0, height: 14 });
   });
 
   test('fills the break line when it fits', () => {
     const layout = lay(load(fill(8) + leading('after', SHADING)));
     const [breakLine] = fragmentsAt(layout, 8);
-    expect(breakLine!.fragment.shadingBox).toEqual({ x: 0, y: 112, width: 310, height: 14 });
+    expect(breakLine!.fragment.shadingBox).toEqual({ ...outset(0, 310), y: 112, height: 14 });
   });
 
   test('stops the fill at the page edge', () => {
@@ -230,7 +232,7 @@ describe('a shaded paragraph that opens with a page break', () => {
     // top of the text area.
     const layout = lay(load(fill(12) + leading('after', SHADING, { line: 560 })));
     const [breakLine] = fragmentsAt(layout, 12);
-    expect(breakLine!.fragment.shadingBox).toEqual({ x: 0, y: 168, width: 310, height: 22 });
+    expect(breakLine!.fragment.shadingBox).toEqual({ ...outset(0, 310), y: 168, height: 22 });
   });
 
   test('ignores the space before and the top rule on the break line', () => {

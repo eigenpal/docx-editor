@@ -1492,7 +1492,7 @@ function paintTabLeader(
 /**
  * Paint paragraph shading from layout-published geometry.
  *
- * Height/position come from `shadingBox` (line union) — not from fragment outer height or
+ * Height/position come from `shadingBox` (`paragraphFillBox`) — not from fragment outer height or
  * computed style. Colour is re-validated at the sink like every other file-derived fill.
  */
 function paintParagraphShading(
