@@ -143,8 +143,8 @@ export interface EditorEvents {
    */
   hostChange: (event: EditorHostChange) => void;
   /**
-   * The editor refused a reader's action and changed nothing: a key, typing, or a clipboard
-   * action in the pages, or an `exec()` call outside an editing API batch. The packaged chrome
+   * The editor refused a reader's action and changed nothing: a key, typing, a clipboard
+   * action, or a table control in the pages, or an `exec()` call outside an editing API batch. The packaged chrome
    * shows it in `DocxEditor.RefusalNotice`, and the editor announces it through its own polite
    * live region.
    *
@@ -175,8 +175,8 @@ export interface EditorRefusalEvent {
    */
   readonly reason: string;
   /**
-   * `'input'` for a key, typing, or a clipboard action in the pages. `'command'` for an
-   * `exec()` call, such as a toolbar button.
+   * `'input'` for a key, typing, a clipboard action, or a table control in the pages, such as
+   * a row grip drag. `'command'` for an `exec()` call, such as a toolbar button.
    */
   readonly source: 'input' | 'command';
 }

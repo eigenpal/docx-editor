@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A refused table control or table key action announced its reason only in a screen-reader live region.",
+  "after": "A refused table control or table key action fires the local refusal event, so the packaged chrome shows the reason, and screen readers hear it once.",
+  "reason": "A refused table action commits no operation, so no peer receives anything. The notice is local feedback of one participant. It adds no shared node, operation shape, or package serialization.",
+  "tests": ["packages/core/src/editor/__tests__/table-move-refusal-notice.test.ts"],
+  "changeset": "table-move-refusal-notice",
+  "migration": null
+}

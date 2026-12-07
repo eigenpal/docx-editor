@@ -8,7 +8,10 @@
 //
 // Three kinds of refusal stay out, so the reader hears each reason once:
 // - a refusal while a write lock is set. The write-lock notice and its announcement
-//   (`write-lock-announcer.ts`) already say why edits stop at the selection.
+//   (`write-lock-announcer.ts`) already say why edits stop at the selection. A refusal in the
+//   pages with another reason, such as a refused row move from a table control, is still
+//   announced, but it fires no event: the packaged notice does not show over the write-lock
+//   notice.
 // - a refusal that says there was nothing to do, such as `nothing to undo`. The editor
 //   ignores such a key.
 // - a picture or chart clipboard refusal, which the packaged chrome shows in a dialog
@@ -104,14 +107,16 @@ export function startEditorNotices(
       reportedCount = count;
     }
     if (SILENT_REFUSALS.has(reason) || shownClipboardRefusal(reason)) return;
-    if (lockOf(inputs())) return;
+    const lock = lockOf(inputs());
+    // Under a write lock, only a refusal in the pages with another reason is still said.
+    if (lock && (source === 'command' || lock.reason === reason)) return;
     const text = translated(reason);
     const at = now();
     if (!announced || announced.text !== text || at - announced.at >= REPEAT_QUIET_MS) {
       announced = { text, at };
       announcer.announce(text);
     }
-    events.emitRefusal({ reason, source });
+    if (!lock) events.emitRefusal({ reason, source });
   };
 
   return {
