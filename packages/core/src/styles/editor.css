@@ -1796,8 +1796,9 @@ a.docx-hyperlink:focus-visible {
 /* The row and column controls: one small horizontal rounded pill with a grip and a "+" as
  * quiet icon buttons. A press on the grip opens the row or column menu, and a drag moves the
  * row or column. A row's pill hangs fully outside the table's left edge (right edge in a
- * right-to-left table), centered on the row; a column's is centered on its top border. Seen
- * while the pointer is over the row or column, a button has focus, or its menu is open. */
+ * right-to-left table), centered on the row; a column's sits fully above its top border,
+ * centered on the column. Seen while the pointer is over the row or column, a button has
+ * focus, or its menu is open. */
 .docx-table-row-controls,
 .docx-table-column-controls {
   display: flex;
@@ -1816,6 +1817,12 @@ a.docx-hyperlink:focus-visible {
   transition: opacity 0.12s ease;
 }
 
+/* The column pill stands on its bottom side: the script sets `top` a small gap above the
+ * table's top border. */
+.docx-table-column-controls {
+  transform: translate(-50%, -100%);
+}
+
 /* The row pill hangs from its inner side: the script sets `left` a small gap outside the
  * table edge. */
 .docx-table-row-controls[data-side='left'] {
@@ -1826,8 +1833,9 @@ a.docx-hyperlink:focus-visible {
   transform: translate(0, -50%);
 }
 
-/* A hovered pill is seen. The row pill is outside the table, so once seen it takes the
-   pointer. The column pill takes it only while it is in use or from its upper half. */
+/* A hovered pill is seen. The row pill is beside the table, so once seen it takes the
+   pointer. The column pill lies over the text above the table, so it takes the pointer only
+   while it is in use or once the pointer reaches the table's top edge or the pill. */
 .docx-table-row-controls[data-hover='true'],
 .docx-table-column-controls[data-hover='true'] {
   opacity: 1;
