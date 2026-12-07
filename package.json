@@ -173,7 +173,7 @@
     "compare:scorecard": "bun scripts/compare-corpus/scorecard.ts"
   },
   "devDependencies": {
-    "@changesets/changelog-github": "^1.0.1",
+    "@changesets/changelog-github": "^2.0.0",
     "@changesets/cli": "^3.0.3",
     "@changesets/get-release-plan": "5.0.2",
     "@happy-dom/global-registrator": "^21.0.4",
