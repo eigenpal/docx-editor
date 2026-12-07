@@ -751,6 +751,7 @@ describe('chrome contracts', () => {
       'insert.footnote',
       'insert.endnote',
       'insert.toc',
+      'insert.refreshToc',
       'insert.bookmark',
       'insert.goToBookmark',
       'insert.watermark',

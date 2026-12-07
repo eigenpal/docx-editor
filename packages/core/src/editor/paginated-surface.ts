@@ -55,6 +55,7 @@ import {
 } from './surface-field-code-input.ts';
 import {
   fullyProtectedTocParagraphs,
+  tocOwningParagraph,
   tocControlId,
   tocForElement,
   tocAtPosition,
@@ -2587,7 +2588,10 @@ export function mountPaginatedSurface(
    * right-click in a range that starts outside), an end of the selection in the rows names it.
    */
   function onTocContextMenu(event: MouseEvent): void {
-    const toc = tocForGesture(event) ?? tocAtSelectionEnd(session.part(), selection);
+    const toc =
+      tocForGesture(event) ??
+      tocAtSelectionEnd(session.part(), selection) ??
+      tocOwningParagraph(session.part(), selection.head.paragraphId);
     const reachable = toc && (canRefreshToc(toc.id) || !removal.removeTocRefusal(toc.id));
     setContextTocId(reachable ? toc.id : null);
   }
@@ -4147,7 +4151,9 @@ export function mountPaginatedSurface(
           toc.beginParagraphId === paragraphId ||
           toc.endParagraphId === paragraphId ||
           toc.resultParagraphIds.includes(paragraphId)
-      ) ?? (tocs.length === 1 ? tocs[0]! : null)
+      ) ??
+      tocOwningParagraph(session.part(), paragraphId) ??
+      (tocs.length === 1 ? tocs[0]! : null)
     );
   }
 
@@ -4163,17 +4169,18 @@ export function mountPaginatedSurface(
     return opTouchesTocRange(session.part(), op);
   }
 
-  const { canRefreshToc, pointAtToc, removal } = createTocCommands({
-    session,
-    editingMode: () => editingMode,
-    target: targetToc,
-    writeRefusal: (ops) => writeRefusal(true, ops, false),
-    apply: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
-    removed: () => setContextTocId(null),
-    select: (at) => setSelection(collapsedAt(at)),
-    pointedTocId: () => liveMenuTocId(session.part(), selection, contextTocId, contextSelection),
-    refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
-  });
+  const { canRefreshToc, hasTableOfContents, hasTocTarget, pointAtToc, removal } =
+    createTocCommands({
+      session,
+      editingMode: () => editingMode,
+      target: targetToc,
+      writeRefusal: (ops) => writeRefusal(true, ops, false),
+      apply: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
+      removed: () => setContextTocId(null),
+      select: (at) => setSelection(collapsedAt(at)),
+      pointedTocId: () => liveMenuTocId(session.part(), selection, contextTocId, contextSelection),
+      refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
+    });
 
   const { refreshToc } = createTocRefresh({
     session,
@@ -4214,6 +4221,7 @@ export function mountPaginatedSurface(
     refreshToc: (tocId, mode) => refreshToc(tocId, mode),
     refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
     collapsedAt: (position) => collapsedAt(position),
+    hasTableOfContents: () => hasTableOfContents(),
   });
 
   /**
@@ -4992,6 +5000,8 @@ export function mountPaginatedSurface(
     insertTable,
     canInsertToc,
     insertToc,
+    hasTableOfContents,
+    hasTocTarget,
     canRefreshToc,
     canEditTextFormField: () => textFormInteraction?.canEdit() ?? false,
     editTextFormField: () => textFormInteraction?.edit() ?? false,

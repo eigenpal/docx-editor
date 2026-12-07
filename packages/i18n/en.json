@@ -166,7 +166,11 @@
     "fieldNotComputable": "The editor cannot compute the result of this field.",
     "fieldProtected": "The field is in protected content.",
     "fieldLocked": "The field is locked against updates.",
-    "fieldUpdateSuggesting": "Fields cannot be updated while suggesting. Turn off suggesting to update them."
+    "fieldUpdateSuggesting": "Fields cannot be updated while suggesting. Turn off suggesting to update them.",
+    "tocExists": "This document already has a table of contents. Refresh it instead.",
+    "noRefreshableToc": "Put the cursor in the table of contents you want to refresh.",
+    "noTocInDocument": "This document has no table of contents.",
+    "tocNotRefreshable": "The editor can't refresh this table of contents."
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",
@@ -234,7 +238,8 @@
     "bookmarkShortcut": "Ctrl+Shift+F5",
     "goToBookmark": "Go To Bookmark…",
     "goToBookmarkShortcut": "Ctrl+G",
-    "goToBookmarkShortcutApple": "Ctrl+Alt+G"
+    "goToBookmarkShortcutApple": "Ctrl+Alt+G",
+    "refreshToc": "Refresh table of contents"
   },
   "toc": {
     "refresh": "Refresh table of contents",

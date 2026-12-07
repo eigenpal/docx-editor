@@ -73,7 +73,8 @@
       "refresh": "正在更新",
       "tableOfContents": "光标在目录中",
       "viewing": "查看时不可编辑"
-    }
+    },
+    "refreshToc": "更新目录"
   },
   "formattingBar": {
     "groups": {
@@ -1251,7 +1252,11 @@
     "fieldProtected": "该域位于受保护的内容中。",
     "fieldUpdateSuggesting": "建议模式下无法更新域。请关闭建议模式后再更新。",
     "noFieldAtSelection": "所选内容中没有可更新的域。",
-    "noFieldInDocument": "文档中没有可更新的域。"
+    "noFieldInDocument": "文档中没有可更新的域。",
+    "noRefreshableToc": "请将光标放在要更新的目录中。",
+    "tocExists": "此文档已有目录。请改为更新目录。",
+    "noTocInDocument": "此文档没有目录。",
+    "tocNotRefreshable": "编辑器无法更新此目录。"
   },
   "equationPopup": {
     "apply": "应用",

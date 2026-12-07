@@ -73,7 +73,8 @@
       "refresh": "Odświeżanie",
       "tableOfContents": "Kursor w spisie treści",
       "viewing": "Brak edycji podczas wyświetlania"
-    }
+    },
+    "refreshToc": "Aktualizuj spis treści"
   },
   "formattingBar": {
     "groups": {
@@ -1251,7 +1252,11 @@
     "fieldProtected": "Pole znajduje się w chronionej treści.",
     "fieldUpdateSuggesting": "Nie można aktualizować pól w trybie sugestii. Wyłącz tryb sugestii, aby je zaktualizować.",
     "noFieldAtSelection": "W zaznaczeniu nie ma pola do zaktualizowania.",
-    "noFieldInDocument": "Dokument nie zawiera pól do zaktualizowania."
+    "noFieldInDocument": "Dokument nie zawiera pól do zaktualizowania.",
+    "noRefreshableToc": "Umieść kursor w spisie treści, który chcesz zaktualizować.",
+    "tocExists": "Ten dokument ma już spis treści. Zamiast tego zaktualizuj go.",
+    "noTocInDocument": "Ten dokument nie ma spisu treści.",
+    "tocNotRefreshable": "Edytor nie może zaktualizować tego spisu treści."
   },
   "equationPopup": {
     "apply": "Zastosuj",

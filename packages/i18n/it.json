@@ -166,7 +166,11 @@
     "fieldProtected": "Il campo si trova in un contenuto protetto.",
     "fieldUpdateSuggesting": "Non è possibile aggiornare i campi in modalità suggerimento. Disattiva i suggerimenti per aggiornarli.",
     "noFieldAtSelection": "Nessun campo da aggiornare nella selezione.",
-    "noFieldInDocument": "Il documento non contiene campi da aggiornare."
+    "noFieldInDocument": "Il documento non contiene campi da aggiornare.",
+    "noRefreshableToc": "Posiziona il cursore nel sommario che vuoi aggiornare.",
+    "tocExists": "Questo documento ha già un sommario. Aggiornalo invece.",
+    "noTocInDocument": "Questo documento non ha un sommario.",
+    "tocNotRefreshable": "L'editor non può aggiornare questo sommario."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -234,7 +238,8 @@
       "refresh": "Aggiornamento",
       "tableOfContents": "Cursore nel sommario",
       "viewing": "Nessuna modifica in visualizzazione"
-    }
+    },
+    "refreshToc": "Aggiorna sommario"
   },
   "toc": {
     "refresh": "Aggiorna sommario",

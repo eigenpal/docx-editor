@@ -206,6 +206,10 @@ test.each([
   ['nothing to redo', 'nothingToRedo'],
   ['the selection is already at the outermost level', 'outermostLevel'],
   ['the selection cannot indent any further', 'cannotIndentFurther'],
+  ['the document already has a table of contents; refresh it instead', 'tocExists'],
+  ['there is no refreshable table of contents at the selection', 'noRefreshableToc'],
+  ['the document has no table of contents', 'noTocInDocument'],
+  ['the editor cannot refresh this table of contents', 'tocNotRefreshable'],
   ['no Go To view is registered', 'noGoToView'],
   ['no bookmark dialog is registered', 'noBookmarkDialog'],
 ] as const)('the chrome refusal "%s" is translatable', (reason, key) => {

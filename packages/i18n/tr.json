@@ -73,7 +73,8 @@
       "refresh": "Yenileniyor",
       "tableOfContents": "İmleç içindekiler tablosunda",
       "viewing": "Görüntülerken düzenleme yok"
-    }
+    },
+    "refreshToc": "İçindekiler tablosunu yenile"
   },
   "formattingBar": {
     "groups": {
@@ -1251,7 +1252,11 @@
     "fieldProtected": "Alan korumalı içerikte.",
     "fieldUpdateSuggesting": "Öneri modundayken alanlar güncellenemez. Güncellemek için öneri modunu kapatın.",
     "noFieldAtSelection": "Seçimde güncellenecek alan yok.",
-    "noFieldInDocument": "Belgede güncellenecek alan yok."
+    "noFieldInDocument": "Belgede güncellenecek alan yok.",
+    "noRefreshableToc": "İmleci yenilemek istediğiniz içindekiler tablosuna yerleştirin.",
+    "tocExists": "Bu belgede zaten bir içindekiler tablosu var. Bunun yerine onu yenileyin.",
+    "noTocInDocument": "Bu belgede içindekiler tablosu yok.",
+    "tocNotRefreshable": "Düzenleyici bu içindekiler tablosunu yenileyemez."
   },
   "equationPopup": {
     "apply": "Uygula",

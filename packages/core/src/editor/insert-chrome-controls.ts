@@ -87,6 +87,13 @@ export const INSERT_CHROME_GROUP = {
       state: { kind: 'command' },
     },
     {
+      // Refreshes an existing table of contents: its entries and page numbers.
+      id: 'refreshToc',
+      labelKey: 'toolbar.refreshToc',
+      paths: GENERATED_ICON_PATHS['toc'],
+      state: { kind: 'command' },
+    },
+    {
       // Opens the Bookmark dialog; the dialog supplies the name.
       id: 'bookmark',
       labelKey: 'toolbar.bookmark',

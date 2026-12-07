@@ -73,7 +73,8 @@
       "refresh": "Atualizando",
       "tableOfContents": "Cursor no sumário",
       "viewing": "Sem edições ao visualizar"
-    }
+    },
+    "refreshToc": "Atualizar sumário"
   },
   "formattingBar": {
     "groups": {
@@ -1251,7 +1252,11 @@
     "fieldProtected": "O campo está em conteúdo protegido.",
     "fieldUpdateSuggesting": "Não é possível atualizar campos no modo de sugestão. Desative o modo de sugestão para atualizá-los.",
     "noFieldAtSelection": "Não há campo para atualizar na seleção.",
-    "noFieldInDocument": "O documento não tem campos para atualizar."
+    "noFieldInDocument": "O documento não tem campos para atualizar.",
+    "noRefreshableToc": "Coloque o cursor no sumário que você quer atualizar.",
+    "tocExists": "Este documento já tem um sumário. Atualize-o em vez disso.",
+    "noTocInDocument": "Este documento não tem sumário.",
+    "tocNotRefreshable": "O editor não pode atualizar este sumário."
   },
   "equationPopup": {
     "apply": "Aplicar",

@@ -19,6 +19,7 @@ import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import { trackCommittedCaret } from './surface-committed-caret.ts';
 import { pageNumbersFor } from './surface-toc-refresh.ts';
 import { insertTocOp, splitsTocSource } from './surface-toc-insert.ts';
+import { TOC_EXISTS_REFUSAL } from './surface-toc-commands.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 
 /** Where undo puts the caret back, as the surface's `selectionMark` gives it. */
@@ -55,6 +56,8 @@ export interface SurfaceInsertBlockDeps {
   readonly refreshToc: (tocId: string, mode: 'entire' | 'pageNumbers') => boolean;
   readonly refuse: (reason: string, raw: string) => void;
   readonly collapsedAt: (position: SemanticPosition) => SemanticSelection;
+  /** Whether the body already has a table of contents. Insert › Table of Contents refuses then. */
+  readonly hasTableOfContents: () => boolean;
 }
 
 export function createSurfaceInsertBlocks(deps: SurfaceInsertBlockDeps) {
@@ -161,6 +164,10 @@ export function createSurfaceInsertBlocks(deps: SurfaceInsertBlockDeps) {
   }
 
   function insertToc(): boolean {
+    if (deps.hasTableOfContents()) {
+      deps.refuse(TOC_EXISTS_REFUSAL, 'table-of-contents-exists');
+      return false;
+    }
     if (!canInsertToc()) return false;
     const op = planInsertToc();
     if (!op) return false;
