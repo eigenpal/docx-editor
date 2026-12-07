@@ -152,8 +152,7 @@ function selectionReachesBoundContent(
 ): boolean {
   for (const span of selectedSpans(surface, range)) {
     const part = partOfNodeId(surface.session, span.paragraphId) ?? surface.session.part();
-    const controls = contentControlsIn(part.root);
-    if (!controls.some((entry) => isBound(entry.node))) continue;
+    if (!storyControlFacts(part).bound) continue;
     if (enclosingContentControls(part, span.paragraphId).some(isBound)) return true;
     const paragraph = findNode(part, span.paragraphId);
     if (!paragraph || paragraph.kind !== 'paragraph') continue;
@@ -171,11 +170,40 @@ function selectionReachesBoundContent(
   return false;
 }
 
+interface StoryControlFacts {
+  /** A control in the story binds its content to custom XML (`dataBinding`, §17.5.2.6). */
+  readonly bound: boolean;
+  /** A control in the story locks its content (`lock`, §17.5.2.23; `ST_Lock`, §17.18.49). */
+  readonly contentLock: boolean;
+}
+
+/**
+ * The story-wide control facts, kept per part root. A tree revision replaces the root, so a
+ * stale answer is never read, the same rule `contentControlsIn` caches by. Toolbar state asks
+ * these for every selected paragraph and every slot: a whole-document selection would read
+ * every control's properties once per paragraph without the cache.
+ */
+const storyControlFactsCache = new WeakMap<OoxmlNode, StoryControlFacts>();
+
+function storyControlFacts(part: OoxmlPart): StoryControlFacts {
+  const cached = storyControlFactsCache.get(part.root);
+  if (cached) return cached;
+  let bound = false;
+  let contentLock = false;
+  for (const entry of contentControlsIn(part.root)) {
+    const properties = contentControlPropertiesOf(entry.node);
+    bound ||= properties.dataBinding !== undefined;
+    contentLock ||= lockForbidsEdit(properties.lock);
+    if (bound && contentLock) break;
+  }
+  const facts = { bound, contentLock };
+  storyControlFactsCache.set(part.root, facts);
+  return facts;
+}
+
 /** Whether any control in the story locks its content: most documents have none. */
 function storyHasContentLock(part: OoxmlPart): boolean {
-  return contentControlsIn(part.root).some((entry) =>
-    lockForbidsEdit(contentControlPropertiesOf(entry.node).lock)
-  );
+  return storyControlFacts(part).contentLock;
 }
 
 /**
