@@ -22,6 +22,10 @@ export const SUGGESTING_FORM_FIELD_VALUE_REFUSAL =
 export const SUGGESTING_TOC_REFRESH_REFUSAL =
   'suggesting cannot refresh a table of contents; stop suggesting to refresh it';
 
+/** A `w:tblHeader` change (17.4.49) needs a `w:trPrChange` record, which this edit cannot write. */
+export const SUGGESTING_HEADER_ROW_REFUSAL =
+  'suggesting cannot change header rows; stop suggesting to change them';
+
 export const SUGGESTING_TABLE_DELETE_REFUSAL =
   'suggesting cannot delete a whole table; stop suggesting to delete it, or delete its rows one at a time';
 
@@ -101,6 +105,15 @@ export function suggestingStructureRefusal(
   // tracked form. Refused rather than written untracked.
   if (ops.some((op) => op.op === 'setLegacyCheckbox' || op.op === 'setLegacyDropdown')) {
     return SUGGESTING_FORM_FIELD_VALUE_REFUSAL;
+  }
+  if (
+    ops.some(
+      (op) =>
+        op.op === 'setTableProperties' &&
+        (op.headerRowCount !== undefined || op.headerRowFlags !== undefined)
+    )
+  ) {
+    return SUGGESTING_HEADER_ROW_REFUSAL;
   }
   return null;
 }

@@ -173,7 +173,10 @@
     "tocNotRefreshable": "エディターはこの目次を更新できません。",
     "pageNumberFormat": "このページ番号の書式はサポートされていません",
     "pageNumberStart": "最初のページ番号は 0 から 9999 までの整数にしてください",
-    "sectionUnaddressable": "このセクションには、エディターが変更に使用できる段落がありません"
+    "sectionUnaddressable": "このセクションには、エディターが変更に使用できる段落がありません",
+    "headerRowSuggesting": "提案中は見出し行を変更できません。変更するには提案を終了してください。",
+    "headerRowsAtTop": "見出し行は最初の行から始まります。先に上の行を見出し行にしてください。",
+    "headerRowsMerged": "見出し行の結合されたセルにより、これらの行は見出し行のままになります"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -922,7 +925,8 @@
     },
     "moreOptions": "表のその他のオプション",
     "deleteColumns": "列の削除",
-    "deleteRows": "行の削除"
+    "deleteRows": "行の削除",
+    "repeatHeaderRow": "タイトル行の繰り返し"
   },
   "tableAdvanced": {
     "verticalAlignment": "垂直方向の配置",

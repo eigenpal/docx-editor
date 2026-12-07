@@ -672,7 +672,8 @@
     },
     "clearCellFill": "Hapus isian sel",
     "deleteColumns": "Hapus Kolom",
-    "deleteRows": "Hapus Baris"
+    "deleteRows": "Hapus Baris",
+    "repeatHeaderRow": "Ulangi sebagai baris header"
   },
   "tableAdvanced": {
     "verticalAlignment": "Perataan Vertikal",
@@ -1279,7 +1280,10 @@
     "tocNotRefreshable": "Editor tidak dapat menyegarkan daftar isi ini.",
     "pageNumberFormat": "Format nomor halaman ini tidak didukung",
     "pageNumberStart": "Nomor halaman pertama harus bilangan bulat dari 0 hingga 9999",
-    "sectionUnaddressable": "Bagian ini tidak memiliki paragraf yang dapat digunakan editor untuk mengubahnya"
+    "sectionUnaddressable": "Bagian ini tidak memiliki paragraf yang dapat digunakan editor untuk mengubahnya",
+    "headerRowSuggesting": "Baris header tidak dapat diubah saat Anda menyarankan. Berhenti menyarankan untuk mengubahnya.",
+    "headerRowsAtTop": "Baris header dimulai dari baris pertama. Tandai dulu baris di atasnya sebagai baris header.",
+    "headerRowsMerged": "Sel gabungan dari baris header menahan baris ini di dalam baris header"
   },
   "equationPopup": {
     "apply": "Terapkan",

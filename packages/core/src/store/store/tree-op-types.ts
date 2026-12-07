@@ -188,6 +188,16 @@ export {
 } from './tree-op-revision-attribution.ts';
 
 /**
+ * One row's `w:tblHeader` edit in `setTableProperties`.
+ *
+ * @public
+ */
+export interface TableHeaderRowFlag {
+  readonly rowId: string;
+  readonly flag: 'on' | 'off' | 'clear';
+}
+
+/**
  * Every mutation the store accepts, as one JSON-safe discriminated union.
  *
  * The ONLY write path into a document. Each op addresses nodes by id plus UTF-16 offset, which is
@@ -837,6 +847,12 @@ export type TreeDocOp =
       readonly tableId: string;
       readonly styleId?: string;
       readonly headerRowCount?: number;
+      /**
+       * Per-row `w:tblHeader` edits (CT_OnOff in CT_TrPr, ECMA-376 Part 1, 17.4.49), exclusive
+       * with `headerRowCount`. `on` writes the toggle on. `off` writes `w:val="0"`, so a table
+       * style cannot turn the row on. `clear` removes the toggle and a `w:trPr` left empty.
+       */
+      readonly headerRowFlags?: readonly TableHeaderRowFlag[];
       readonly columnWidthsTwips?: readonly number[];
     }
   | {

@@ -368,6 +368,8 @@ interface TableRowDefaults {
   readonly paths: readonly string[];
   readonly destructive?: boolean;
   readonly plural?: { readonly labelKey: string; readonly by: 'selectedRows' | 'selectedColumns' };
+  /** The row toggles: it shows a checked state from `Editor.isActive`. */
+  readonly toggle?: true;
 }
 
 function defineTableCommandRow(rowId: string, command: EditorCommand, defaults: TableRowDefaults) {
@@ -399,6 +401,7 @@ function defineTableCommandRow(rowId: string, command: EditorCommand, defaults: 
             {...menuRowSlot(rowId)}
             icon={props.icon ?? chromeIcon(defaults.paths) ?? undefined}
             disabled={!cmd.isEnabled.value}
+            {...(defaults.toggle ? { active: cmd.isActive.value } : {})}
             {...(cmd.disabledReason.value ? { title: cmd.disabledReason.value } : {})}
             class={`${destructive ? 'docx-table-chrome__destructive-row' : ''}${props.className ? ` ${props.className}` : ''}`}
             onSelect={() => {
@@ -468,6 +471,13 @@ export const ContextMenuMoveRowDown = defineTableCommandRow(
   'table.moveRowDown',
   { type: 'moveRow', direction: 'down' },
   { labelKey: 'table.moveRowDown', paths: tableChromeIconPaths('arrow_downward') }
+);
+
+/** Repeat the selected top rows as header rows on each page; checked while they repeat. @public */
+export const ContextMenuRepeatHeaderRow = defineTableCommandRow(
+  'table.headerRow',
+  { type: 'toggleHeaderRow' },
+  { labelKey: 'table.repeatHeaderRow', paths: tableChromeIconPaths('table_rows'), toggle: true }
 );
 
 /** @public */
@@ -745,6 +755,7 @@ export const TABLE_CONTEXT_ROWS = [
   ContextMenuInsertRowBelow,
   ContextMenuMoveRowUp,
   ContextMenuMoveRowDown,
+  ContextMenuRepeatHeaderRow,
   ContextMenuInsertColumnLeft,
   ContextMenuInsertColumnRight,
   ContextMenuMoveColumnLeft,

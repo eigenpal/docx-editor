@@ -616,7 +616,8 @@
     },
     "clearCellFill": "נקה מילוי תא",
     "deleteColumns": "מחק עמודות",
-    "deleteRows": "מחק שורות"
+    "deleteRows": "מחק שורות",
+    "repeatHeaderRow": "חזור כשורת כותרת"
   },
   "tableAdvanced": {
     "verticalAlignment": "יישור אנכי",
@@ -1280,7 +1281,10 @@
     "tocNotRefreshable": "העורך אינו יכול לרענן את תוכן העניינים הזה.",
     "pageNumberFormat": "תבנית מספר עמוד זו אינה נתמכת",
     "pageNumberStart": "מספר העמוד הראשון חייב להיות מספר שלם מ-0 עד 9999",
-    "sectionUnaddressable": "במקטע זה אין פסקה שהעורך יכול להשתמש בה כדי לשנות אותו"
+    "sectionUnaddressable": "במקטע זה אין פסקה שהעורך יכול להשתמש בה כדי לשנות אותו",
+    "headerRowSuggesting": "לא ניתן לשנות שורות כותרת בזמן הצעה. הפסק להציע כדי לשנות אותן.",
+    "headerRowsAtTop": "שורות כותרת מתחילות בשורה הראשונה. סמן קודם את השורות שמעל כשורות כותרת.",
+    "headerRowsMerged": "תא ממוזג משורת כותרת משאיר שורות אלה בשורות הכותרת"
   },
   "equationPopup": {
     "apply": "החלה",

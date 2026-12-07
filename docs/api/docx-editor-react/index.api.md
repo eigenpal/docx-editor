@@ -752,6 +752,11 @@ export const ContextMenuRemoveToc: ((input: ContextMenuCommandProps) => react.JS
 };
 
 // @public
+export const ContextMenuRepeatHeaderRow: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
 export const ContextMenuRowsSubmenu: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
     docxRow: "table.rows";
 };
@@ -1209,6 +1214,8 @@ export interface DocxEditorContextMenuNamespace {
     readonly RemoveSectionBreak: typeof ContextMenuRemoveSectionBreak;
     // (undocumented)
     readonly RemoveToc: typeof ContextMenuRemoveToc;
+    // (undocumented)
+    readonly RepeatHeaderRow: typeof ContextMenuRepeatHeaderRow;
     readonly Row: typeof MenuRow;
     readonly RowsSubmenu: typeof ContextMenuRowsSubmenu;
     // (undocumented)

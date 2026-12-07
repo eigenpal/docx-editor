@@ -2153,7 +2153,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       return formattingCommandActive(
         command,
         surface ? snapshotNow().formatting : null,
-        (kind) => surface?.isListActive(kind) ?? false
+        surface ?? null
       );
     },
 

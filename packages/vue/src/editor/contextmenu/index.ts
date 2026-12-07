@@ -25,6 +25,7 @@ export {
   ContextMenuInsertColumnRight,
   ContextMenuMoveRowUp,
   ContextMenuMoveRowDown,
+  ContextMenuRepeatHeaderRow,
   ContextMenuMoveColumnLeft,
   ContextMenuMoveColumnRight,
   ContextMenuMergeCells,

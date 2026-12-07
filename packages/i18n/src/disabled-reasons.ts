@@ -112,6 +112,14 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   // Keyed on the row and column move refusals in the engine's `table-move-plan.ts`; the
   // sentences must stay the same.
   'nothing is above the table for the rows to move past': 'disabledReason.rowsAtTop',
+  // Keyed on `HEADER_ROW_START_REASON` and `HEADER_ROW_MERGED_REASON` in the engine's
+  // `table-header-rows.ts`, and on `SUGGESTING_HEADER_ROW_REFUSAL` in
+  // `surface-suggesting-structure.ts`; keep the sentences.
+  'header rows must start at the first row of the table': 'disabledReason.headerRowsAtTop',
+  'a merged cell from a header row keeps these rows in the header rows':
+    'disabledReason.headerRowsMerged',
+  'suggesting cannot change header rows; stop suggesting to change them':
+    'disabledReason.headerRowSuggesting',
   'nothing is below the table for the rows to move past': 'disabledReason.rowsAtBottom',
   'the columns are already at the left edge of the table': 'disabledReason.columnsAtLeft',
   'the columns are already at the right edge of the table': 'disabledReason.columnsAtRight',

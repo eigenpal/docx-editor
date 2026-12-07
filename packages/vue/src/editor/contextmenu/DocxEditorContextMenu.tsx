@@ -75,6 +75,7 @@ import {
   ContextMenuInsertColumnRight,
   ContextMenuMoveRowUp,
   ContextMenuMoveRowDown,
+  ContextMenuRepeatHeaderRow,
   ContextMenuMoveColumnLeft,
   ContextMenuMoveColumnRight,
   ContextMenuMergeCells,
@@ -769,6 +770,7 @@ export interface DocxEditorContextMenuNamespace {
   readonly InsertColumnRight: typeof ContextMenuInsertColumnRight;
   readonly MoveRowUp: typeof ContextMenuMoveRowUp;
   readonly MoveRowDown: typeof ContextMenuMoveRowDown;
+  readonly RepeatHeaderRow: typeof ContextMenuRepeatHeaderRow;
   readonly MoveColumnLeft: typeof ContextMenuMoveColumnLeft;
   readonly MoveColumnRight: typeof ContextMenuMoveColumnRight;
   readonly MergeCells: typeof ContextMenuMergeCells;
@@ -818,6 +820,7 @@ export const ContextMenu = Object.assign(DocxEditorContextMenu, {
   InsertColumnRight: ContextMenuInsertColumnRight,
   MoveRowUp: ContextMenuMoveRowUp,
   MoveRowDown: ContextMenuMoveRowDown,
+  RepeatHeaderRow: ContextMenuRepeatHeaderRow,
   MoveColumnLeft: ContextMenuMoveColumnLeft,
   MoveColumnRight: ContextMenuMoveColumnRight,
   MergeCells: ContextMenuMergeCells,
