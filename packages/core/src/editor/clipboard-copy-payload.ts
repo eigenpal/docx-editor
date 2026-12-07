@@ -35,8 +35,9 @@ export interface CopyFlavourInput {
   readonly coverage: FragmentCoverage | null;
   readonly pkg: OoxmlPackage | null;
   /**
-   * True when the cell rectangle holds whole table rows. The HTML wrapper then marks the
-   * fragment, so a paste at a caret in a cell inserts the rows (`clipboard-fragment-codec.ts`).
+   * For a cell rectangle: true when it holds whole table rows, false when it does not. The
+   * HTML wrapper marks the fragment either way (`clipboard-fragment-codec.ts`): whole rows
+   * insert above a caret's row, and other cells overwrite selected rows. Absent for a range.
    */
   readonly wholeRows?: boolean;
   /** Test hook: overrides {@link MAX_COPY_FRAGMENT_BYTES}. */
@@ -193,7 +194,7 @@ function htmlOf(
       ? {
           bytes: fragmentBytes,
           lastMarkCovered: full.lastMarkCovered,
-          ...(input.wholeRows ? { wholeRows: true } : {}),
+          ...(input.wholeRows !== undefined ? { wholeRows: input.wholeRows } : {}),
         }
       : null
   );

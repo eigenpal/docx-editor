@@ -17,7 +17,8 @@ export interface PasteRouteTarget {
   readonly richLaneOpen: boolean;
   /**
    * False permits fallback; unsupported-content refuses the complete paste; refused stops the
-   * routing after the target published its reason. `wholeRows` marks a copy of whole table rows.
+   * routing after the target published its reason. `wholeRows` is true for a copy of whole
+   * table rows, false for a copy of cells that are not whole rows, and absent otherwise.
    */
   pasteFragment(
     bytes: Uint8Array,
@@ -58,7 +59,7 @@ export function routePaste(target: PasteRouteTarget, input: PasteRouteInput): Pa
     const result = target.pasteFragment(
       embedded.bytes,
       embedded.lastMarkCovered,
-      embedded.wholeRows
+      embedded.wholeRows ? true : embedded.partialCells ? false : undefined
     );
     if (result === 'unsupported-content') return 'unsupported-content';
     // Copied rows that the table refused do not land as a nested table instead.

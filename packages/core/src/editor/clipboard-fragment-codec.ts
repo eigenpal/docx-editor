@@ -17,8 +17,10 @@ const MAX_ATTRIBUTE_SCAN_CHARS = 64 * 1024 * 1024;
 const FRAGMENT_ATTRIBUTE = 'data-docx-fragment';
 const END_ATTRIBUTE = 'data-docx-fragment-end';
 /**
- * Marks a fragment that holds whole table rows (`tr`, `CT_Row`, ECMA-376 Part 1, 17.4.78): a copy of a
- * row selection. A paste at a caret in a table cell then inserts the rows above the caret's row.
+ * Marks a fragment copied from a cell selection. `whole`: whole table rows (`tr`, `CT_Row`,
+ * ECMA-376 Part 1, 17.4.78), so a paste at a caret in a table cell inserts the rows above the
+ * caret's row. `cells`: cells that are not whole rows, so a paste over selected rows overwrites
+ * their cells instead of inserting rows.
  */
 const ROWS_ATTRIBUTE = 'data-docx-fragment-rows';
 
@@ -36,7 +38,10 @@ export function wrapInteropHtml(
   } | null
 ): string {
   const end = fragment?.lastMarkCovered ? 'covered' : 'open';
-  const rows = fragment?.wholeRows ? ` ${ROWS_ATTRIBUTE}="whole"` : '';
+  const rows =
+    fragment?.wholeRows === undefined
+      ? ''
+      : ` ${ROWS_ATTRIBUTE}="${fragment.wholeRows ? 'whole' : 'cells'}"`;
   const div = fragment
     ? `<div ${FRAGMENT_ATTRIBUTE}="${encodeBase64(fragment.bytes)}" ` +
       `${END_ATTRIBUTE}="${end}"${rows}>${innerHtml}</div>`
@@ -52,6 +57,8 @@ export interface DecodedFragmentPayload {
   readonly lastMarkCovered: boolean;
   /** True when the fragment holds whole table rows, copied from a row selection. */
   readonly wholeRows: boolean;
+  /** True when the fragment holds cells copied from a cell selection that is not whole rows. */
+  readonly partialCells: boolean;
 }
 
 /** One attribute's value from raw HTML, found by bounded string scan. */
@@ -79,9 +86,11 @@ export function fragmentFromHtml(
   const bytes = clipboardDecodeBase64(encoded, maxDecodedBytes);
   if (bytes === null || bytes.byteLength === 0) return null;
   const end = attributeValueIn(html, END_ATTRIBUTE);
+  const rows = attributeValueIn(html, ROWS_ATTRIBUTE);
   return {
     bytes,
     lastMarkCovered: end === 'covered',
-    wholeRows: attributeValueIn(html, ROWS_ATTRIBUTE) === 'whole',
+    wholeRows: rows === 'whole',
+    partialCells: rows === 'cells',
   };
 }

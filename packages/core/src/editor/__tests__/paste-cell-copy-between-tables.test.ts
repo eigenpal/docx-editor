@@ -181,6 +181,22 @@ describe('cells copied from another table', () => {
     ]);
   });
 
+  test('a table copied with the text around it, pasted over whole rows, goes above them', () => {
+    const mounted = mount();
+    const ids = mounted.surface.session.paragraphIds();
+    // From the first source cell to the start of the paragraph after the table.
+    mounted.surface.setSelection({
+      anchor: { paragraphId: ids[0]!, offset: 0 },
+      head: { paragraphId: ids[6]!, offset: 0 },
+    });
+    const copied = copy(mounted);
+    select(mounted, 1, [1, 0], [2, 2]);
+    paste(mounted, copied, false);
+    const rows = target(mounted);
+    expect(rows).toHaveLength(6);
+    expect(rows[3]).toEqual(untouched(1));
+  });
+
   test('whole rows pasted over whole rows still go above them', () => {
     const mounted = mount();
     select(mounted, 0, [0, 0], [1, 2]);

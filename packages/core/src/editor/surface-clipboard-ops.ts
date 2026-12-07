@@ -579,8 +579,8 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     }
     // A table pasted over whole selected rows lands above them (`pasteTableOverRows`).
     // Paragraphs fill the cells instead, in the cell lane below, as over any rectangle. So do
-    // cells copied here that are not whole rows (`wholeRows` false, not absent): they
-    // overwrite the selected cells, and add no rows with a partial grid.
+    // cells copied from a cell selection that is not whole rows (`wholeRows` false, not
+    // absent): they overwrite the selected cells, and add no rows with a partial grid.
     const selectedCells = deps.cellSelection();
     if (selectedCells && wholeRows !== false && fragmentCellShape(bytes) !== 'paragraphs') {
       deps.flushPendingInputAndLayout();
