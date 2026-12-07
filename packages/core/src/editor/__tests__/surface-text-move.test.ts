@@ -674,6 +674,13 @@ describe('word spacing of a drag', () => {
       false,
       'Drag line: Apple Banana Mango Kiwi Cherry.',
     ],
+    ['astral letters', 'Apple 𝐌𝐚𝐧𝐠𝐨 Kiwi', '𝐌𝐚𝐧𝐠𝐨', 'end', false, 'Apple Kiwi 𝐌𝐚𝐧𝐠𝐨'],
+    ['after an astral letter', 'Apple Mango 𝐊', 'Mango', 'end', false, 'Apple 𝐊 Mango'],
+    ['part after an astral letter', '𠀋abc def', 'abc', 'end', false, '𠀋 defabc'],
+    ['partial contraction', 'I don’t go', 'don', 'end', false, 'I ’t godon'],
+    ['partial identifier', 'a key_name x', 'key', 'end', false, 'a _name xkey'],
+    ['before a bracket', 'Mango Apple (note)', 'Mango', '(note)', false, 'Apple Mango (note)'],
+    ['before an opening quote', 'Mango say “hi”', 'Mango', '“hi”', false, 'say Mango “hi”'],
     ['part of a word', line, 'ang', 'Kiwi', false, 'Drag line: Apple Mo Banana angKiwi Cherry.'],
     [
       'a word dropped inside a word',
@@ -714,6 +721,18 @@ describe('word spacing of a drag', () => {
       }
     }
   }
+
+  test('rejecting all suggested changes restores both the word and its spaces', () => {
+    const surface = open(paragraph(line), true);
+    const start = line.indexOf('Mango');
+    select(surface, 0, start, 0, start + 'Mango'.length);
+    expect(moveSelectedText(host(surface), point(surface, 0, line.indexOf('Kiwi')), false).ok).toBe(
+      true
+    );
+    surface.session.applyTreeOps([{ op: 'rejectAllRevisions' }]);
+    expect(surface.session.bodyText()).toBe(line);
+    expect(bodyXml(surface)).not.toMatch(/<w:(?:ins|del)\b/);
+  });
 
   test('the spaces take the formatting beside them and the moved word keeps its bold', () => {
     const surface = open(

@@ -14,12 +14,12 @@
 // - The landing adds one U+0020 space on a side where a letter, a digit, or closing punctuation
 //   meets the words. A drop inside a word adds no space.
 
-/** A letter or a digit of any script. */
-const WORD = /[\p{L}\p{N}\p{M}]/u;
+import { isWordCharacterAt } from '../layout/semantic-word-navigation.ts';
+
 /** Punctuation that ends a phrase, which takes no space before it. */
 const CLOSING = /[.,;:!?)\]}\u2019\u201D\u2026%]/u;
 
-const isWord = (char: string | undefined) => char !== undefined && WORD.test(char);
+const OPENING = /[\p{Ps}\p{Pi}]/u;
 
 /** The removal range of a move of `text.slice(from, to)`, with one beside space when it applies. */
 export interface SpacedRange {
@@ -33,8 +33,8 @@ export interface SpacedRange {
  */
 export function holdsWholeWords(text: string, from: number, to: number): boolean {
   if (to <= from) return false;
-  if (!isWord(text[from]) || !isWord(text[to - 1])) return false;
-  return !isWord(text[from - 1]) && !isWord(text[to]);
+  if (!isWordCharacterAt(text, from) || !isWordCharacterAt(text, to - 1)) return false;
+  return !isWordCharacterAt(text, from - 1) && !isWordCharacterAt(text, to);
 }
 
 /**
@@ -58,9 +58,13 @@ export function landingSpaces(
 ): { readonly before: boolean; readonly after: boolean } {
   const left = offset > 0 ? text[offset - 1] : undefined;
   const right = text[offset];
-  if (isWord(left) && isWord(right)) return { before: false, after: false };
+  const leftWord = isWordCharacterAt(text, offset - 1);
+  const rightWord = isWordCharacterAt(text, offset);
+  if (leftWord && rightWord) return { before: false, after: false };
   return {
-    before: left !== undefined && (isWord(left) || CLOSING.test(left)),
-    after: isWord(right),
+    before: left !== undefined && (leftWord || CLOSING.test(left)),
+    after:
+      rightWord ||
+      ((left === undefined || left === ' ') && right !== undefined && OPENING.test(right)),
   };
 }
