@@ -126,3 +126,20 @@ test('in suggesting mode the formatting policy does not pass a tracked restyle',
   });
   editor.destroy();
 });
+
+test('the story lock answer follows the revision: removing the only lock frees, undo locks', () => {
+  // The story-wide answers are cached per tree revision; a stale one would keep refusing.
+  const editor = mount(undefined, PILL);
+  const range = { anchor: at(editor, 0, 0), head: at(editor, 0, 7) };
+  editor.surface!.setSelection(range);
+  expect(editor.can({ type: 'toggleMark', mark: 'bold' })).toMatchObject({ ok: false });
+  // `contentLocked` lets the control go whole (ST_Lock, §17.18.49).
+  editor.surface!.setSelection({ anchor: at(editor, 0, 2), head: at(editor, 0, 5) });
+  expect(editor.exec({ type: 'deleteText' })).toMatchObject({ ok: true });
+  editor.surface!.setSelection({ anchor: at(editor, 0, 0), head: at(editor, 0, 4) });
+  expect(editor.can({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+  expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
+  editor.surface!.setSelection(range);
+  expect(editor.can({ type: 'toggleMark', mark: 'bold' })).toMatchObject({ ok: false });
+  editor.destroy();
+});
