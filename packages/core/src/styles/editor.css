@@ -7562,7 +7562,8 @@ a.docx-hyperlink:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   padding-inline: 2px;
 }
 
@@ -7575,9 +7576,12 @@ a.docx-hyperlink:focus-visible {
   cursor: pointer;
 }
 
-/* Replace: the toggle ends the options row; the field and its buttons follow it. */
+/* Replace: the toggle ends the options row; the field and its buttons follow it. In a narrow
+   panel the row wraps, and the toggle moves to the end of the next line instead of past the
+   panel's edge. */
 .docx-editor .docx-nav__options-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
   flex: none;
@@ -7589,6 +7593,7 @@ a.docx-hyperlink:focus-visible {
   gap: 2px;
   margin-inline-start: auto;
   padding: 0 4px;
+  white-space: nowrap;
   border: none;
   border-radius: 4px;
   background: none;
