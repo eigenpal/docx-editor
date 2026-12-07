@@ -220,6 +220,42 @@ describe('updateFields', () => {
     editor.destroy();
   });
 
+  // A REF update and a PAGEREF update are two undo steps. Each undo paints the result it restores.
+  test('undo after a REF update and a PAGEREF update restores one field per step', async () => {
+    const editor = mount(
+      docx(
+        p(`${run('Name: ')}${field('REF Target \\h', 'OLD NAME')}`) +
+          p(`${run('Page ')}${field('PAGEREF Target \\h', '99')}`) +
+          `<w:p><w:pPr><w:pageBreakBefore/></w:pPr>${bookmarked('Target', 'Harbor')}</w:p>`
+      )
+    );
+    const container = mounted[mounted.length - 1]!;
+    const painted = (): string => {
+      editor.surface!.layout();
+      const text = container.querySelector('.docx-pages')!.textContent ?? '';
+      return `${/Name: (\w+(?: \w+)?)Page/.exec(text)?.[1]}|${/Page (\d+)/.exec(text)?.[1]}`;
+    };
+    expect(painted()).toBe('OLD NAME|99');
+    caretIn(editor, 0, 6);
+    expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+    expect(painted()).toBe('Harbor|99');
+    caretIn(editor, 1, 6);
+    expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+    expect(painted()).toBe('Harbor|2');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(painted()).toBe('Harbor|99');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(painted()).toBe('OLD NAME|99');
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(painted()).toBe('Harbor|99');
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(painted()).toBe('Harbor|2');
+    expect(await xmlOf(editor)).toContain(
+      '<w:t>2</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>'
+    );
+    editor.destroy();
+  });
+
   test('two PAGEREF updates in a row keep the field live on the next page move', async () => {
     const editor = mount(
       docx(
