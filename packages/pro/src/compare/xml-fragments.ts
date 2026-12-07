@@ -216,6 +216,16 @@ export class NamespaceScope {
   }
 }
 
+/** An element serialized on its own, with the namespace declarations it needs. */
+export function elementXml(node: ElementNode): string {
+  return serializeOoxmlPart({
+    id: 'fragment',
+    name: '/fragment.xml',
+    contentType: 'application/xml',
+    root: node,
+  } as OoxmlPart).replace(/^<\?xml[^>]*\?>\s*/, '');
+}
+
 /** Splits an element's serialization into an open tag and a close tag around its content. */
 export function shellOf(xml: string): { readonly start: string; readonly end: string } {
   const selfClosing = /^<([^\s/>]+)([^>]*)\/>$/.exec(xml);

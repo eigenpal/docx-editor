@@ -8,10 +8,15 @@
 import { isEastAsianCodePoint } from './east-asian-code-points.ts';
 import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
 
-/** The face of a Latin slot (`w:ascii`, `w:hAnsi`) that no level names, under an authored `w:rPrDefault`. */
+/**
+ * The face of a Latin slot (`w:ascii`, `w:hAnsi`) that no level names, under an authored
+ * `w:rPrDefault`.
+ *
+ * @internal
+ */
 export const FORMAT_DEFAULT_LATIN_FAMILY = 'Times New Roman';
 
-/** The East Asian face that no level names, under an authored `w:rPrDefault`. */
+/** The East Asian face that no level names, under an authored `w:rPrDefault`. @internal */
 export const FORMAT_DEFAULT_EAST_ASIAN_FAMILY = 'SimSun';
 
 /** East Asian script of the theme language when it names none. */

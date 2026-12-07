@@ -323,6 +323,16 @@ export {
 } from './toc-build.ts';
 export { resolveTocRowHeadings } from './toc-rows.ts';
 export {
+  APPLICATION_PARAGRAPH_PROPERTIES,
+  APPLICATION_RUN_PROPERTIES,
+  omittedDocDefaults,
+  type OmittedDocDefaults,
+} from './application-doc-defaults.ts';
+export {
+  FORMAT_DEFAULT_EAST_ASIAN_FAMILY,
+  FORMAT_DEFAULT_LATIN_FAMILY,
+} from './default-font-faces.ts';
+export {
   deriveOoxmlIndexes,
   indexStyles,
   numberingRootOf,
