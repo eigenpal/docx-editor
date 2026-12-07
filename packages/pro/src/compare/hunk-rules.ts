@@ -115,10 +115,15 @@ export function alignParagraphMarks(
       left++;
     }
     const isMark = (n: number) => tokens[n]!.kind === 'mark';
+    // A paragraph starts after a mark or a block, or at the start of the sequence.
+    const startsParagraph = (n: number) => n === 0 || tokens[n - 1]!.kind !== 'text';
     let shift = 0;
     let best = 3;
     for (let s = -left; s <= right; s++) {
-      const rank = isMark(last + s) ? 0 : isMark(first + s) ? 1 : 2;
+      // A whole paragraph both starts and ends inside the run; a run that only ends with a mark
+      // would take the end of the paragraph before it.
+      const whole = isMark(last + s) && startsParagraph(first + s);
+      const rank = whole ? 0 : isMark(first + s) ? 1 : 2;
       if (rank < best || (rank === best && Math.abs(s) < Math.abs(shift))) {
         best = rank;
         shift = s;

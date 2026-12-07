@@ -68,7 +68,7 @@ describe('PDF refusal messages', () => {
     expect(dtd.message).toContain('DTDs are not supported (dtd-forbidden): /word/document.xml');
   });
 
-  test('an OLE compound file is refused as an encrypted or legacy document', async () => {
+  test('a compound file (CFB) is refused as an encrypted or legacy document', async () => {
     const header = new Uint8Array(512);
     header.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
     const error = await openError(header);

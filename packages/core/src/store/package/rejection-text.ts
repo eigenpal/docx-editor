@@ -51,11 +51,14 @@ const LIMIT_CAUSES: Readonly<Record<string, string>> = {
  */
 export function describeDocumentRejection(reason: string, detail?: string, limit?: string): string {
   if (reason === 'inflate-error' && detail === COMPOUND_FILE_DETAIL)
-    return 'the file is an OLE compound file, not a ZIP package: an encrypted or password-protected document, or a legacy binary document (inflate-error)';
-  // A ZIP limit refusal names its limit in `detail` too, for callers that pass only that.
-  const named = limit ?? /^limit (zip\.\w+)/.exec(detail ?? '')?.[1];
+    return 'the file is a compound file (CFB), not a ZIP package: an encrypted or password-protected document, or a legacy binary document (inflate-error)';
+  // A ZIP size refusal names its limit in `detail` too, for callers that pass only that.
+  const named =
+    limit ?? (reason === 'too-large' ? /^limit (zip\.\w+)/.exec(detail ?? '')?.[1] : undefined);
   const cause =
-    (named !== undefined ? LIMIT_CAUSES[named] : undefined) ??
+    (named !== undefined && Object.prototype.hasOwnProperty.call(LIMIT_CAUSES, named)
+      ? LIMIT_CAUSES[named]
+      : undefined) ??
     (Object.prototype.hasOwnProperty.call(CAUSES, reason)
       ? CAUSES[reason as keyof typeof CAUSES]
       : 'the package cannot be read');

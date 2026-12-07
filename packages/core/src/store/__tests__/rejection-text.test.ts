@@ -41,7 +41,7 @@ describe('describeDocumentRejection', () => {
 });
 
 describe('ZIP refusal details', () => {
-  test('an OLE compound file is told apart from corrupt ZIP data', () => {
+  test('a compound file (CFB) is told apart from corrupt ZIP data', () => {
     const header = new Uint8Array(512);
     header.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
     const read = readOoxmlPackage(header);
@@ -74,5 +74,15 @@ describe('ZIP refusal details', () => {
       limit: 'zip.maxTotalBytes',
       detail: 'limit zip.maxTotalBytes is 10 bytes',
     });
+  });
+
+  test('reads a limit name only from a size refusal, and only a known one', () => {
+    expect(describeDocumentRejection('bad-name', 'limit zip.maxRatio spoof')).not.toContain(
+      'ratio'
+    );
+    expect(describeDocumentRejection('too-large', undefined, '__proto__')).not.toContain('[object');
+    expect(describeDocumentRejection('too-large', 'limit zip.maxRatio is 100')).toContain(
+      'decompression ratio'
+    );
   });
 });

@@ -106,6 +106,33 @@ describe('a trailing paragraph only one document has', () => {
   }
 });
 
+describe('a trailing paragraph whose text ends the paragraph before it', () => {
+  // The equal text could pair with either paragraph; the change stays a whole paragraph.
+  for (const [longer, kept] of [
+    [['Regards, Jane Doe', 'Jane Doe'], 'Regards, Jane Doe'],
+    [['Until the end of it', 'end of it'], 'Until the end of it'],
+  ] as const) {
+    test(`leaves the earlier paragraph whole: ${longer.join(' / ')}`, () => {
+      const long = buildDocx({ body: longer.map((text) => para(text)).join('') });
+      const short = buildDocx({ body: para(kept) });
+      for (const [base, revised] of [
+        [long, short],
+        [short, long],
+      ] as const) {
+        const result = compare(base, revised);
+        if (!result.ok) throw new Error(result.message);
+        const xml = strFromU8(unzipSync(result.bytes)['word/document.xml']!);
+        const first = /<w:p\b[\s\S]*?<\/w:p>/.exec(xml)![0];
+        // The first paragraph holds no text change, only the second one changes.
+        expect(first).not.toMatch(/<w:(?:ins|del)\b[^>]*>\s*<w:r\b/);
+        const { accept, reject } = views(result.bytes);
+        expect(base === long ? reject : accept).toEqual([...longer]);
+        expect(base === long ? accept : reject).toEqual([kept]);
+      }
+    });
+  }
+});
+
 const MC = 'xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"';
 const ZZ = 'xmlns:zz="urn:example:zz"';
 const XSI = 'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"';

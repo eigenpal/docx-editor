@@ -60,7 +60,7 @@ export type ZipReadResult =
     };
 
 /**
- * The `detail` of an `inflate-error` refusal for an OLE compound file: the bytes start with the
+ * The `detail` of an `inflate-error` refusal for a compound file (CFB): the bytes start with the
  * compound file signature, not a ZIP record. Encrypted and password-protected documents are
  * stored this way.
  *
@@ -99,7 +99,7 @@ class ZipViolation extends Error {
  * its compressed size, so the larger of its two declared sizes is what counts.
  */
 export function readZip(bytes: Uint8Array, limits: ZipLimits = DEFAULT_ZIP_LIMITS): ZipReadResult {
-  // A package is a ZIP archive (ECMA-376 Part 2, 7.3). An OLE compound file is not: it is how an
+  // A package is a ZIP archive (ECMA-376 Part 2, 7.3). A compound file (CFB) is not: it is how an
   // encrypted or password-protected document is stored. Say so instead of a bare inflate error.
   if (isCompoundFile(bytes))
     return { ok: false, reason: 'inflate-error', detail: COMPOUND_FILE_DETAIL };
