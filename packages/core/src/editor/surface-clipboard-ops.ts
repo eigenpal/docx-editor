@@ -6,7 +6,7 @@ import {
   selectionContainsClipboardChart,
   selectionContainsClipboardObject,
 } from './clipboard-object-selection.ts';
-import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
+import { fragmentFromHtml, type FragmentRows } from './clipboard-fragment-codec.ts';
 import { chartCopyFlavours, pasteCopiedChart } from './surface-chart-clipboard.ts';
 import { chartClipboardToken } from './chart-clipboard.ts';
 import {
@@ -70,6 +70,7 @@ import { clampTextFormPaste } from './text-form-field-paste.ts';
 import {
   caretRowsTarget,
   ROWS_IN_CONTROL_REASON,
+  rowsOfCellCopy,
   selectedRowsTarget,
   type SelectedRowsTarget,
 } from './cell-selection-rows.ts';
@@ -504,7 +505,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
         cellRectangle: coverage === null,
         coverage,
         pkg: coverage ? session.currentPackage() : null,
-        wholeRows: bodyPart !== null && selectedRowsTarget(bodyPart, rectangle) !== null,
+        ...(bodyPart ? { rows: rowsOfCellCopy(bodyPart, rectangle) } : {}),
         ...(deferHtml ? { deferHtml } : {}),
       });
     }
@@ -556,7 +557,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   function pasteFragmentBytes(
     bytes: Uint8Array,
     lastMarkCovered: boolean,
-    wholeRows?: boolean,
+    fragmentRows?: FragmentRows,
     ownCopy = false
   ): boolean | 'unsupported-content' | 'refused' {
     const suggestion = deps.editingMode() === 'suggest' ? deps.suggestion?.() : undefined;
@@ -565,7 +566,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // Copied whole rows at a caret in a table cell go above the caret's row, and the caret
     // stays. Text selected in that row counts as the caret: the rows go above, and the text
     // stays. A refusal stops the paste: the rows do not land as a nested table instead.
-    if (wholeRows && !deps.cellSelection()) {
+    if ((fragmentRows === 'rows' || fragmentRows === 'row-cells') && !deps.cellSelection()) {
       deps.flushPendingInputAndLayout();
       const { from, to } = deps.orderedRange();
       const start = caretRowsTarget(session.part(), from.paragraphId);
@@ -584,13 +585,19 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       const atCaret = rows ? pasteTableOverRows(bytes, rows, suggestion, from) : 'not-a-table';
       if (atCaret !== 'not-a-table') return atCaret === 'landed' ? true : 'refused';
     }
-    // A table pasted over whole selected rows lands above them (`pasteTableOverRows`).
-    // Paragraphs fill the cells instead, in the cell lane below, as over any rectangle. So do
-    // cells copied from a cell selection that is not whole rows (`wholeRows` false, not
-    // absent): they overwrite the selected cells, and add no rows with a partial grid.
+    // Rows (`w:tr`, `CT_Row`, ECMA-376 Part 1 §17.4.78) pasted over rows selected as rows
+    // (`CellSelection.selectedAsRows`) land above them (`pasteTableOverRows`). The copy must
+    // carry its row ends: rows copied from a row selection (`rows`), or a table copied with
+    // text or from another application (no `rows`). Everything else fills the cells in the
+    // cell lane below, cell by cell, and each target cell keeps its `w:tcPr` (§17.4.69):
+    // cells copied without row ends, any paste over cells selected by a drag, and paragraphs.
     const selectedCells = deps.cellSelection();
     const cellLayout = selectedCells ? fragmentCellLayout(bytes) : null;
-    if (selectedCells && wholeRows !== false && cellLayout?.shape !== 'paragraphs') {
+    if (
+      selectedCells?.selectedAsRows === true &&
+      (fragmentRows === 'rows' || fragmentRows === undefined) &&
+      cellLayout?.shape !== 'paragraphs'
+    ) {
       deps.flushPendingInputAndLayout();
       const rows = selectedRowsTarget(session.part(), selectedCells);
       const overRows = rows ? pasteTableOverRows(bytes, rows, suggestion) : 'not-a-table';
@@ -855,8 +862,8 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
           richStory &&
           (deps.editingMode() === 'edit' ||
             (deps.editingMode() === 'suggest' && deps.suggestion?.() !== undefined)),
-        pasteFragment: (fragmentBytes, lastMarkCovered, wholeRows, ownCopy) =>
-          pasteFragmentBytes(fragmentBytes, lastMarkCovered, wholeRows, ownCopy),
+        pasteFragment: (fragmentBytes, lastMarkCovered, rows, ownCopy) =>
+          pasteFragmentBytes(fragmentBytes, lastMarkCovered, rows, ownCopy),
         insertPlainText,
       },
       { html, text, forcePlain }

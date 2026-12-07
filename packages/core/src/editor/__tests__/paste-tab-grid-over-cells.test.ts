@@ -269,8 +269,14 @@ describe('external HTML with tabs pasted over a table row', () => {
     paste(mounted, clipboardData, false);
   }
 
+  // Selected as a row, as the row grip and Select row do.
   const selectRow = (mounted: Mounted) =>
-    selectCellRectangle(mounted.surface, { row: 1, column: 0 }, { row: 1, column: 2 });
+    selectCellRectangle(
+      mounted.surface,
+      { row: 1, column: 0 },
+      { row: 1, column: 2 },
+      { asRows: true }
+    );
 
   test('tab spans fill one part per cell and keep their run formatting', () => {
     const mounted = mount('<w:p/>');

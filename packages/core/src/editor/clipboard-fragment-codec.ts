@@ -17,12 +17,29 @@ const MAX_ATTRIBUTE_SCAN_CHARS = 64 * 1024 * 1024;
 const FRAGMENT_ATTRIBUTE = 'data-docx-fragment';
 const END_ATTRIBUTE = 'data-docx-fragment-end';
 /**
- * Marks a fragment copied from a cell selection. `whole`: whole table rows (`tr`, `CT_Row`,
- * ECMA-376 Part 1, 17.4.78), so a paste at a caret in a table cell inserts the rows above the
- * caret's row. `cells`: cells that are not whole rows, so a paste over selected rows overwrites
- * their cells instead of inserting rows.
+ * Marks a fragment copied from a cell selection, with one of the {@link FragmentRows} values.
+ * `rows` is written as `whole`, the value that earlier versions write.
  */
 const ROWS_ATTRIBUTE = 'data-docx-fragment-rows';
+const ROWS_VALUES: Readonly<Record<FragmentRows, string>> = {
+  rows: 'whole',
+  'row-cells': 'row-cells',
+  cells: 'cells',
+};
+
+/**
+ * What a copy from a cell selection holds (`tr`, `CT_Row`, ECMA-376 Part 1, 17.4.78; `tc`,
+ * `CT_Tc`, 17.4.65):
+ *
+ * - `rows`: whole rows with their row ends, from a row selection (`CellSelection.selectedAsRows`).
+ *   A paste at a caret in a table cell, or over rows selected as rows, inserts the rows above.
+ * - `row-cells`: every cell of whole rows, from a drag across them, without the row ends. A paste
+ *   at a caret in a table cell inserts the rows above. A paste over selected cells replaces
+ *   their contents.
+ * - `cells`: cells that are not whole rows. A paste over selected cells replaces their contents,
+ *   and a paste at a caret adds no rows.
+ */
+export type FragmentRows = 'rows' | 'row-cells' | 'cells';
 
 // One encoder for the whole clipboard lane — the chunked implementation in
 // clipboard-html-base64.ts.
@@ -34,14 +51,12 @@ export function wrapInteropHtml(
   fragment: {
     readonly bytes: Uint8Array;
     readonly lastMarkCovered: boolean;
-    readonly wholeRows?: boolean;
+    readonly rows?: FragmentRows;
   } | null
 ): string {
   const end = fragment?.lastMarkCovered ? 'covered' : 'open';
   const rows =
-    fragment?.wholeRows === undefined
-      ? ''
-      : ` ${ROWS_ATTRIBUTE}="${fragment.wholeRows ? 'whole' : 'cells'}"`;
+    fragment?.rows === undefined ? '' : ` ${ROWS_ATTRIBUTE}="${ROWS_VALUES[fragment.rows]}"`;
   const div = fragment
     ? `<div ${FRAGMENT_ATTRIBUTE}="${encodeBase64(fragment.bytes)}" ` +
       `${END_ATTRIBUTE}="${end}"${rows}>${innerHtml}</div>`
@@ -55,10 +70,8 @@ export function wrapInteropHtml(
 export interface DecodedFragmentPayload {
   readonly bytes: Uint8Array;
   readonly lastMarkCovered: boolean;
-  /** True when the fragment holds whole table rows, copied from a row selection. */
-  readonly wholeRows: boolean;
-  /** True when the fragment holds cells copied from a cell selection that is not whole rows. */
-  readonly partialCells: boolean;
+  /** What a copy from a cell selection holds; null for any other copy. */
+  readonly rows: FragmentRows | null;
 }
 
 /** One attribute's value from raw HTML, found by bounded string scan. */
@@ -86,13 +99,11 @@ export function fragmentFromHtml(
   const bytes = clipboardDecodeBase64(encoded, maxDecodedBytes);
   if (bytes === null || bytes.byteLength === 0) return null;
   const end = attributeValueIn(html, END_ATTRIBUTE);
-  const rows = attributeValueIn(html, ROWS_ATTRIBUTE);
-  return {
-    bytes,
-    lastMarkCovered: end === 'covered',
-    wholeRows: rows === 'whole',
-    partialCells: rows === 'cells',
-  };
+  const rowsValue = attributeValueIn(html, ROWS_ATTRIBUTE);
+  const rows =
+    (Object.keys(ROWS_VALUES) as FragmentRows[]).find((kind) => ROWS_VALUES[kind] === rowsValue) ??
+    null;
+  return { bytes, lastMarkCovered: end === 'covered', rows };
 }
 
 /**

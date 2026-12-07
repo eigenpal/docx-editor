@@ -357,10 +357,11 @@ describe('a cut of whole rows (#2540)', () => {
 
   test('cut and paste over a selected row moves the rows', async () => {
     const { editor, surface, saved } = mount();
-    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 0, column: 2 });
+    const asRows = { asRows: true };
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 0, column: 2 }, asRows);
     const copied = surface.copyFlavours();
     expect(editor.exec({ type: 'cut' })).toMatchObject({ ok: true });
-    selectCellRectangle(surface, { row: 2, column: 0 }, { row: 2, column: 2 });
+    selectCellRectangle(surface, { row: 2, column: 0 }, { row: 2, column: 2 }, asRows);
     expect(surface.pasteRich(copied.text, copied.html)).toBe(true);
     const xml = await saved();
     expect(outline(xml)).toEqual([

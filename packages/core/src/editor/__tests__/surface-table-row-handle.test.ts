@@ -155,6 +155,8 @@ describe('the row grip', () => {
     const cells = surface.state().cellSelection;
     expect(cells?.cellIds).toHaveLength(2);
     expect(cells?.rows).toEqual({ from: 2, to: 2 });
+    // Selected as a row: a paste of copied rows goes above it (#2751).
+    expect(cells?.selectedAsRows).toBe(true);
     grip()!.click();
     expect(document.querySelector('.docx-table-handle-menu')).toBeNull();
     expect(grip()!.getAttribute('aria-expanded')).toBe('false');

@@ -85,7 +85,13 @@ async function reopenMatches(editor: Editor) {
 }
 
 function pasteOverSecondRow(editor: Editor) {
-  selectCellRectangle(editor.surface!, { row: 1, column: 0 }, { row: 1, column: 1 });
+  // Selected as a row, as the row grip and Select row do.
+  selectCellRectangle(
+    editor.surface!,
+    { row: 1, column: 0 },
+    { row: 1, column: 1 },
+    { asRows: true }
+  );
   editor.surface!.pasteRich('ha\thb\nhc\thd', PASTED);
 }
 
