@@ -284,7 +284,7 @@ describe('googleFonts resolver', () => {
     // A document that names Caladea itself still gets the catalog family.
     const direct = fakeFetcher();
     await resolveOnly(['Caladea'], direct.fetcher);
-    expect(direct.requested.some((url) => url.includes('cdn.jsdelivr.net'))).toBe(true);
+    expect(direct.requested.some((url) => new URL(url).hostname === 'cdn.jsdelivr.net')).toBe(true);
   });
 
   test('Montserrat family names resolve directly to their static faces', async () => {
