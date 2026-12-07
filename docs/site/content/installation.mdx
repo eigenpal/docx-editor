@@ -9,6 +9,8 @@ order: 2
 
 Install one adapter, the engine, and the font package. Each adapter declares `@docx-editor.dev/core` as a peer and needs one shared copy.
 
+The font package supplies font files for accurate line and page breaks. Its license is Apache-2.0 AND OFL-1.1 AND CC-BY-4.0 AND LicenseRef-GUST-Font-License. By default, `googleFonts()` loads files from the Google Fonts CDN. To serve them from your own server, use `googleFonts({ source })`. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
+
 <FrameworkTabs>
 <Framework value="react">
 
