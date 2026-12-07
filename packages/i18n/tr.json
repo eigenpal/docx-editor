@@ -65,14 +65,14 @@
     "printCommentsNote": "{mode} dışında yorumlar, yorumlanan metnin üzerinde not olarak yazdırılır.",
     "printMarkup": "İşaretleme",
     "writeLock": {
-      "contentLocked": null,
-      "dataBound": null,
-      "preview": null,
-      "protected": null,
-      "readOnly": null,
-      "refresh": null,
-      "tableOfContents": null,
-      "viewing": null
+      "contentLocked": "Kilitli içerik",
+      "dataBound": "Veriye bağlı içerik",
+      "preview": "Önizleme açık",
+      "protected": "Korumalı",
+      "readOnly": "Salt okunur",
+      "refresh": "Yenileniyor",
+      "tableOfContents": "İmleç içindekiler tablosunda",
+      "viewing": "Görüntülerken düzenleme yok"
     }
   },
   "formattingBar": {

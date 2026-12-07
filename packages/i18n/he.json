@@ -66,14 +66,14 @@
     "printCommentsNote": "מחוץ למצב {mode}, ההערות מודפסות כהערות על הטקסט שהוערה.",
     "printMarkup": "סימון",
     "writeLock": {
-      "contentLocked": null,
-      "dataBound": null,
-      "preview": null,
-      "protected": null,
-      "readOnly": null,
-      "refresh": null,
-      "tableOfContents": null,
-      "viewing": null
+      "contentLocked": "תוכן נעול",
+      "dataBound": "תוכן מקושר לנתונים",
+      "preview": "תצוגה מקדימה פתוחה",
+      "protected": "מוגן",
+      "readOnly": "לקריאה בלבד",
+      "refresh": "מרענן",
+      "tableOfContents": "הסמן בתוכן העניינים",
+      "viewing": "אין עריכה בזמן צפייה"
     }
   },
   "formattingBar": {

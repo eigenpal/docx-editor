@@ -65,14 +65,14 @@
     "printCommentsNote": "{mode} के अलावा, टिप्पणियाँ टिप्पणी किए गए टेक्स्ट पर नोट के रूप में प्रिंट होती हैं।",
     "printMarkup": "मार्कअप",
     "writeLock": {
-      "contentLocked": null,
-      "dataBound": null,
-      "preview": null,
-      "protected": null,
-      "readOnly": null,
-      "refresh": null,
-      "tableOfContents": null,
-      "viewing": null
+      "contentLocked": "लॉक की गई सामग्री",
+      "dataBound": "डेटा से जुड़ी सामग्री",
+      "preview": "पूर्वावलोकन खुला है",
+      "protected": "सुरक्षित",
+      "readOnly": "केवल पढ़ने के लिए",
+      "refresh": "रीफ़्रेश हो रहा है",
+      "tableOfContents": "कर्सर विषय-सूची में है",
+      "viewing": "देखते समय संपादन नहीं"
     }
   },
   "formattingBar": {

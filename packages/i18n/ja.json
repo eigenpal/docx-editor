@@ -219,14 +219,14 @@
     "printCommentsNote": "{mode} 以外では、コメントはコメント対象のテキストに注釈として印刷されます。",
     "printMarkup": "変更履歴の表示",
     "writeLock": {
-      "contentLocked": null,
-      "dataBound": null,
-      "preview": null,
-      "protected": null,
-      "readOnly": null,
-      "refresh": null,
-      "tableOfContents": null,
-      "viewing": null
+      "contentLocked": "ロックされたコンテンツ",
+      "dataBound": "データにバインドされたコンテンツ",
+      "preview": "プレビュー表示中",
+      "protected": "保護",
+      "readOnly": "読み取り専用",
+      "refresh": "更新中",
+      "tableOfContents": "カーソルが目次内",
+      "viewing": "表示中は編集不可"
     }
   },
   "toc": {

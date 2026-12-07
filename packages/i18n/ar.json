@@ -219,14 +219,14 @@
     "printCommentsNote": "خارج {mode}، تُطبع التعليقات كملاحظات على النص المعلَّق عليه.",
     "printMarkup": "العلامات",
     "writeLock": {
-      "contentLocked": null,
-      "dataBound": null,
-      "preview": null,
-      "protected": null,
-      "readOnly": null,
-      "refresh": null,
-      "tableOfContents": null,
-      "viewing": null
+      "contentLocked": "محتوى مقفل",
+      "dataBound": "محتوى مرتبط بالبيانات",
+      "preview": "المعاينة مفتوحة",
+      "protected": "محمي",
+      "readOnly": "للقراءة فقط",
+      "refresh": "جارٍ التحديث",
+      "tableOfContents": "المؤشر في جدول المحتويات",
+      "viewing": "لا تعديلات أثناء العرض"
     }
   },
   "toc": {

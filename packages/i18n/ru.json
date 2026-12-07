@@ -65,14 +65,14 @@
     "printCommentsNote": "Вне режима {mode} примечания печатаются как заметки у комментируемого текста.",
     "printMarkup": "Разметка",
     "writeLock": {
-      "contentLocked": null,
-      "dataBound": null,
-      "preview": null,
-      "protected": null,
-      "readOnly": null,
-      "refresh": null,
-      "tableOfContents": null,
-      "viewing": null
+      "contentLocked": "Заблокированное содержимое",
+      "dataBound": "Содержимое, связанное с данными",
+      "preview": "Открыт предпросмотр",
+      "protected": "Защищено",
+      "readOnly": "Только чтение",
+      "refresh": "Обновление",
+      "tableOfContents": "Курсор в оглавлении",
+      "viewing": "Без правок при просмотре"
     }
   },
   "toc": {

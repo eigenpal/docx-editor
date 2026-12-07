@@ -65,14 +65,14 @@
     "printCommentsNote": "Fora de {mode}, os comentários são impressos como notas no texto comentado.",
     "printMarkup": "Marcação",
     "writeLock": {
-      "contentLocked": null,
-      "dataBound": null,
-      "preview": null,
-      "protected": null,
-      "readOnly": null,
-      "refresh": null,
-      "tableOfContents": null,
-      "viewing": null
+      "contentLocked": "Conteúdo bloqueado",
+      "dataBound": "Conteúdo vinculado a dados",
+      "preview": "Visualização aberta",
+      "protected": "Protegido",
+      "readOnly": "Somente leitura",
+      "refresh": "Atualizando",
+      "tableOfContents": "Cursor no sumário",
+      "viewing": "Sem edições ao visualizar"
     }
   },
   "formattingBar": {

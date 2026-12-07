@@ -219,14 +219,14 @@
     "goToBookmarkShortcut": "Ctrl+G",
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "writeLock": {
-      "contentLocked": null,
-      "dataBound": null,
-      "preview": null,
-      "protected": null,
-      "readOnly": null,
-      "refresh": null,
-      "tableOfContents": null,
-      "viewing": null
+      "contentLocked": "Contenuto bloccato",
+      "dataBound": "Contenuto associato ai dati",
+      "preview": "Anteprima aperta",
+      "protected": "Protetto",
+      "readOnly": "Sola lettura",
+      "refresh": "Aggiornamento",
+      "tableOfContents": "Cursore nel sommario",
+      "viewing": "Nessuna modifica in visualizzazione"
     }
   },
   "toc": {
