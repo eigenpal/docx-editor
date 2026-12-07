@@ -54,13 +54,14 @@ const TABLE =
   '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
   `${tr(tc(p('A1'), 3000) + tc(p('B1'), 3000))}${tr(tc(p('A2'), 3000) + tc(p('B2'), 3000))}</w:tbl>`;
 
+// Fixed layout keeps the painted columns at their grid widths, so a drag has room to move.
 const NESTED_INDENTED =
   `${p('lead')}` +
-  '<w:tbl><w:tblPr><w:tblInd w:w="720" w:type="dxa"/></w:tblPr>' +
+  '<w:tbl><w:tblPr><w:tblInd w:w="720" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
   '<w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
   `${tr(
     tc(
-      '<w:tbl><w:tblGrid><w:gridCol w:w="1500"/><w:gridCol w:w="1500"/></w:tblGrid>' +
+      '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="1500"/><w:gridCol w:w="1500"/></w:tblGrid>' +
         `${tr(tc(p('I1')) + tc(p('I2')))}</w:tbl>` +
         p('after')
     ) + tc(p('right'))

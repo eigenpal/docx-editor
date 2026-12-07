@@ -8,7 +8,7 @@ import type { SemanticLayout, SemanticSelection } from '@docx-editor.dev/core/la
 import { readTwipsMeasure, type OoxmlElement } from '@docx-editor.dev/core/store';
 import { validateTableResizeGrid } from '../store/store/table-resize-grid.ts';
 import { readEditableTableTopology } from '../store/store/tree-op-table-topology.ts';
-import { wmlAttributeValue } from '../store/store/tree-op-table-shared.ts';
+import { wmlAttributeValue, wmlChildNamed } from '../store/store/tree-op-table-shared.ts';
 import {
   MIN_TABLE_COLUMN_WIDTH_TWIPS,
   MIN_TABLE_ROW_HEIGHT_TWIPS,
@@ -109,6 +109,8 @@ interface DragState {
   readonly tableWidthTwips: number;
   /** Grid twips per laid-out twip: a stated table width can stretch or shrink the grid. */
   readonly gridScale: number;
+  /** Painted width of each grid column at drag start; the drag starts from these widths. */
+  readonly layoutWidthsTwips: readonly number[] | null;
   readonly rowHeightTwips: number;
   readonly target: Extract<
     TableInteractionHit,
@@ -131,6 +133,10 @@ interface LastPointerSheet {
 
 function gridWidthTwips(element: OoxmlElement): number {
   return readTwipsMeasure(wmlAttributeValue(element, 'w')) ?? 0;
+}
+
+function layoutWidthsOf(drag: DragState): { layoutWidthsTwips?: readonly number[] } {
+  return drag.layoutWidthsTwips ? { layoutWidthsTwips: drag.layoutWidthsTwips } : {};
 }
 
 function clientToSheet(
@@ -176,6 +182,40 @@ function gridScaleOf(
   if (!columnEdges || columnEdges.length !== gridColumns + 1 || !(gridTwips > 0)) return 1;
   const laidOutTwips = (columnEdges.at(-1)! - columnEdges[0]!) * PT_TO_TWIPS;
   return laidOutTwips > 0 ? gridTwips / laidOutTwips : 1;
+}
+
+/**
+ * Whether the table has a fixed layout (`w:tblLayout` `w:type="fixed"`, CT_TblLayoutType,
+ * ST_TblLayoutType, 17.4.52). A fixed table paints its `w:gridCol` widths, so a column drag
+ * starts from the grid and not from the painted widths.
+ */
+function hasFixedLayout(table: OoxmlElement): boolean {
+  const tblPr = wmlChildNamed(table, 'tblPr');
+  const layout = tblPr ? wmlChildNamed(tblPr, 'tblLayout') : undefined;
+  return layout !== undefined && wmlAttributeValue(layout, 'type') === 'fixed';
+}
+
+/**
+ * Painted width of each grid column in twips, in grid order. An autofit table (`w:tblLayout`,
+ * 17.4.52) can paint columns at other widths than its `w:gridCol` (17.4.16) values, so a column
+ * drag starts from these. A visual right-to-left table paints grid column 0 at the right. A
+ * column narrower than the resize minimum starts at the minimum, so the drag stays valid.
+ */
+function layoutGridWidthsTwips(
+  ref: TableOccurrenceRef,
+  gridColumns: number
+): readonly number[] | null {
+  const edges = ref.table.columnEdges;
+  if (gridColumns === 0 || edges.length !== gridColumns + 1) return null;
+  const physical = edges
+    .slice(1)
+    .map((edge, index) =>
+      Math.max(MIN_TABLE_COLUMN_WIDTH_TWIPS, Math.round((edge - edges[index]!) * PT_TO_TWIPS))
+    );
+  const rtl = ref.table.rows.some((row) =>
+    row.cells.some((cell) => cell.logicalGridColumn !== undefined)
+  );
+  return rtl ? physical.reverse() : physical;
 }
 
 /**
@@ -527,10 +567,15 @@ export function createSurfaceTableInteraction(
     let leftTwips = 0;
     let rightTwips = 0;
     let rowHeightTwips = 0;
-    const tableWidthTwips = topo.topology.gridColumns.reduce(
-      (sum, col) => sum + gridWidthTwips(col),
-      0
-    );
+    const gridColumns = topo.topology.gridColumns;
+    const layoutWidthsTwips =
+      target.kind === 'rowDivider' || hasFixedLayout(topo.topology.table)
+        ? null
+        : layoutGridWidthsTwips(ref, gridColumns.length);
+    // An autofit table starts from the painted widths when the layout gives one per column.
+    const startWidthTwips = (col: OoxmlElement): number =>
+      layoutWidthsTwips ? layoutWidthsTwips[gridColumns.indexOf(col)]! : gridWidthTwips(col);
+    const tableWidthTwips = gridColumns.reduce((sum, col) => sum + startWidthTwips(col), 0);
 
     let resizeTarget:
       TableColumnDividerResizeTarget | TableRightEdgeResizeTarget | TableRowOccurrenceTarget;
@@ -538,8 +583,8 @@ export function createSurfaceTableInteraction(
       const leftCol = topo.topology.gridColumns.find((col) => col.id === target.leftGridColumnId);
       const rightCol = topo.topology.gridColumns.find((col) => col.id === target.rightGridColumnId);
       if (!leftCol || !rightCol) return;
-      leftTwips = gridWidthTwips(leftCol);
-      rightTwips = gridWidthTwips(rightCol);
+      leftTwips = startWidthTwips(leftCol);
+      rightTwips = startWidthTwips(rightCol);
       resizeTarget = tableColumnDividerResizeTargetFrom(
         target.sourceRevision,
         ref,
@@ -549,7 +594,7 @@ export function createSurfaceTableInteraction(
     } else if (target.kind === 'rightEdge') {
       const lastCol = topo.topology.gridColumns.find((col) => col.id === target.gridColumnId);
       if (!lastCol) return;
-      leftTwips = gridWidthTwips(lastCol);
+      leftTwips = startWidthTwips(lastCol);
       rightTwips = 0;
       resizeTarget = tableRightEdgeResizeTargetFrom(
         target.sourceRevision,
@@ -574,11 +619,10 @@ export function createSurfaceTableInteraction(
       leftTwips,
       rightTwips,
       tableWidthTwips,
-      gridScale: gridScaleOf(
-        ref?.table.columnEdges,
-        topo.topology.gridColumns.length,
-        tableWidthTwips
-      ),
+      gridScale: layoutWidthsTwips
+        ? 1
+        : gridScaleOf(ref?.table.columnEdges, gridColumns.length, tableWidthTwips),
+      layoutWidthsTwips,
       rowHeightTwips,
       target,
       ref,
@@ -662,13 +706,15 @@ export function createSurfaceTableInteraction(
         MIN_TABLE_COLUMN_WIDTH_TWIPS,
         activeDrag.leftTwips + moveTwips
       );
-      const tableWidthTwips = Math.max(columnWidthTwips, activeDrag.tableWidthTwips + moveTwips);
+      // The table width moves with the clamped column, so the two totals stay equal.
+      const tableWidthTwips = activeDrag.tableWidthTwips - activeDrag.leftTwips + columnWidthTwips;
       plan = planTableCommand({
         command: {
           type: 'commitTableRightEdgeResize',
           target: activeDrag.resizeTarget as TableRightEdgeResizeTarget,
           columnWidthTwips,
           tableWidthTwips,
+          ...layoutWidthsOf(activeDrag),
         },
         part: partOfTableIn(host.session(), activeDrag.target.tableId),
         layout: input.layout,
@@ -699,6 +745,7 @@ export function createSurfaceTableInteraction(
           target: activeDrag.resizeTarget as TableColumnDividerResizeTarget,
           leftWidthTwips: leftTwips,
           rightWidthTwips: rightTwips,
+          ...layoutWidthsOf(activeDrag),
         },
         part: partOfTableIn(host.session(), activeDrag.target.tableId),
         layout: input.layout,
