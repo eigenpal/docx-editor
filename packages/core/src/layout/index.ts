@@ -723,6 +723,8 @@ export {
   // Referenced by `SemanticTableCell`: what a table style says about a cell's paragraphs.
   type TableCellStyleFormatting,
 } from './style-cascade.ts';
+// Referenced by `StyleCascadeTable`, which holds the document hyphenation settings.
+export type { AutoHyphenationSettings } from './auto-hyphenation.ts';
 export {
   cellSelectionBetween,
   cellSelectionRects,

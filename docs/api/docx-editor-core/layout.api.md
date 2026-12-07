@@ -94,6 +94,14 @@ export interface AutofitFieldContext {
 }
 
 // @internal
+export interface AutoHyphenationSettings {
+    readonly autoHyphenation?: true;
+    readonly consecutiveHyphenLimit?: number;
+    readonly doNotHyphenateCaps?: true;
+    readonly hyphenationZonePt?: number;
+}
+
+// @internal
 export function automaticTextColor(background: string | null | undefined): 'FFFFFF' | null;
 
 // @public (undocumented)
@@ -4883,10 +4891,8 @@ export interface StrikeoutStrokePt {
 }
 
 // @public
-export interface StyleCascadeTable {
+export interface StyleCascadeTable extends AutoHyphenationSettings {
     readonly adjustLineHeightInTable?: true;
-    // @internal
-    readonly autoHyphenation?: true;
     readonly cacheToken: string;
     readonly defaultCharacterStyleId: string | null;
     readonly defaultParagraphStyleId: string | null;
@@ -4901,8 +4907,6 @@ export interface StyleCascadeTable {
     // (undocumented)
     readonly docDefaultsRun: readonly OoxmlProperty[];
     readonly doNotBreakWrappedTables?: true;
-    // @internal
-    readonly doNotHyphenateCaps?: true;
     readonly fixedParagraphSpacing?: true;
     readonly ignoreIndentAsNumberingTabStop?: true;
     readonly noBreakSpacesStretch?: true;
