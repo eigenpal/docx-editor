@@ -1,5 +1,6 @@
-// The dialog models the React and Vue dialogs share, re-exported from `index.ts` as one group
-// so `index.ts` stays under its line cap. They are internal to the adapters.
+// Dialog models shared by the React and Vue adapters.
+
+/** The Split Cells dialog's counts and limits. */
 export {
   SPLIT_CELL_FALLBACK_MAX,
   initialSplitCellCounts,
@@ -8,14 +9,16 @@ export {
   type SplitCellCounts,
   type SplitCellLimits,
 } from './split-cell-dialog-model.ts';
-/** The fields a Page Setup dialog sends. Internal: shared by the React and Vue dialogs. */
+
+/** The fields a Page Setup dialog sends. */
 export {
   pageSetupDialogChanges,
   pageSetupDialogDraft,
   type PageSetupDialogChanges,
   type PageSetupDialogDraft,
 } from './page-setup-dialog-model.ts';
-/** The Bookmark dialog's list order and name rules, shared by the React and Vue dialogs (internal to the adapters). */
+
+/** The Bookmark dialog's list order and name rules. */
 export {
   bookmarkDialogInitialName,
   bookmarkDialogNameState,
