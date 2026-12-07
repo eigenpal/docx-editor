@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "executeImageCommand rejected insertImage without an explicit point whenever the local selection was non-collapsed, because the shared precondition guard asserted that anchor equaled head.",
+  "after": "captureImageMutationPreconditions records both selection anchor and head, and insertImage checks that the selection did not change during asynchronous image decoding rather than requiring a collapsed selection. Drawing-targeting commands keep their collapsed drawing-selection guard.",
+  "reason": "Selection precondition checks are local to the initiating editor instance before committing an existing insertDrawing transaction. Shared collaboration state, operation payloads, and stored document format do not change.",
+  "tests": [
+    "packages/core/src/editor/__tests__/insert-image-range-selection.test.ts",
+    "packages/core/src/editor/__tests__/docx-editor-images.test.ts"
+  ],
+  "changeset": "insert-image-range-selection",
+  "migration": null
+}

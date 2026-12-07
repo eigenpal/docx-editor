@@ -123,6 +123,8 @@ export type ImageMutationPreconditions = Readonly<{
   drawingNodeId: string | null;
   selectionParagraphId: string;
   selectionOffset: number;
+  selectionHeadParagraphId?: string;
+  selectionHeadOffset?: number;
 }>;
 
 function projectDrawingForRecord(
@@ -442,7 +444,7 @@ function asyncImageExecutionGate(surface: PaginatedSurface | null): ExecResult |
 
 /**
  * Snapshot the state an image mutation was planned against: mount generation, package revision,
- * and the selection anchor.
+ * and the selection anchor and head.
  *
  * Taken at the START of a drag so the commit can be checked against it with
  * {@link isStaleImageInteractionCommit}. A pointer gesture spans many frames, and a document that
@@ -453,7 +455,7 @@ export function captureImageMutationPreconditions(
 ): ImageMutationPreconditions | null {
   const surface = editor.surface;
   if (!surface) return null;
-  const { anchor } = surface.state().selection;
+  const { anchor, head } = surface.state().selection;
   const selected = selectedImageStateOf(surface);
   return Object.freeze({
     mountGeneration: editor.mountGeneration,
@@ -461,13 +463,19 @@ export function captureImageMutationPreconditions(
     drawingNodeId: selected?.id ?? null,
     selectionParagraphId: anchor.paragraphId,
     selectionOffset: anchor.offset,
+    selectionHeadParagraphId: head.paragraphId,
+    selectionHeadOffset: head.offset,
   });
 }
 
 function isStaleImageMutation(
   editor: Pick<DocxEditorInstance, 'surface' | 'mountGeneration'>,
   pre: ImageMutationPreconditions,
-  options?: { readonly requireDrawing?: boolean; readonly drawingNodeId?: string }
+  options?: {
+    readonly requireDrawing?: boolean;
+    readonly drawingNodeId?: string;
+    readonly allowRangeSelection?: boolean;
+  }
 ): ExecResult | null {
   const surface = editor.surface;
   if (!surface) return { ok: false, code: 'notFound', reason: 'no document is loaded' };
@@ -478,7 +486,13 @@ function isStaleImageMutation(
   if (anchor.paragraphId !== pre.selectionParagraphId || anchor.offset !== pre.selectionOffset) {
     return { ok: false, code: 'notFound', reason: 'stale drawing selection' };
   }
-  if (anchor.paragraphId !== head.paragraphId || anchor.offset !== head.offset) {
+  const expectedHeadParagraphId = options?.allowRangeSelection
+    ? (pre.selectionHeadParagraphId ?? pre.selectionParagraphId)
+    : pre.selectionParagraphId;
+  const expectedHeadOffset = options?.allowRangeSelection
+    ? (pre.selectionHeadOffset ?? pre.selectionOffset)
+    : pre.selectionOffset;
+  if (head.paragraphId !== expectedHeadParagraphId || head.offset !== expectedHeadOffset) {
     return { ok: false, code: 'notFound', reason: 'stale drawing selection' };
   }
   if (options?.requireDrawing) {
@@ -959,7 +973,7 @@ async function runImageCommand(
         ? editor.surface === surface &&
           editor.mountGeneration === pre.mountGeneration &&
           pointTargetRefusal(surface, command.at) === null
-        : isStaleImageMutation(editor, pre) === null;
+        : isStaleImageMutation(editor, pre, { allowRangeSelection: true }) === null;
     const expectedRevision = command.expectedPackageRevision ?? pre.packageRevision;
     if (
       command.expectedPackageRevision !== undefined &&
@@ -999,7 +1013,7 @@ async function runImageCommand(
             reason: 'the insert target is no longer attached',
           }
         : null
-      : isStaleImageMutation(editor, pre);
+      : isStaleImageMutation(editor, pre, { allowRangeSelection: true });
     // The caret or the document moved while the picture decoded: the insert target is stale.
     if (stale && !stale.ok && stale.reason === 'stale drawing selection')
       return { ok: false, code: 'notFound', reason: STALE_INSERT_TARGET_REASON };
