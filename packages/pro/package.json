@@ -130,7 +130,7 @@
     "@hocuspocus/provider": "^4.9.0",
     "@hocuspocus/server": "^4.9.0",
     "@testing-library/react": "^16.3.3",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "fflate": "^0.8.2",
     "license-check-and-add": "^4.0.5",
     "react": "^19.3.1",
