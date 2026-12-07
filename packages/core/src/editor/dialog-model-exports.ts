@@ -40,6 +40,7 @@ export {
   isUnchangedNumberingValueDraft,
   numberingValueDraftForMode,
   numberingValuePreview,
+  numberingValueReadKey,
   numberingValueRefusal,
   numberingValueOutcome,
   type NumberingValueOutcome,

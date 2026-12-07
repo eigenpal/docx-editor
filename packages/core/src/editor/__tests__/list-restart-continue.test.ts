@@ -15,6 +15,7 @@ import {
   numberingValueDraftForMode,
   numberingValueOutcome,
   numberingValuePreview,
+  numberingValueReadKey,
 } from '../numbering-value-dialog-model.ts';
 import {
   LIST_CONTINUE_FIRST_ITEM_REFUSAL,
@@ -791,7 +792,11 @@ describe('the dialog model on an unchanged draft', () => {
       startAt: 9999,
     });
     expect(numberingValuePreview(above, '12000')).toBe('12000.');
-    expect(numberingValuePreview(above, '120000')).toBe('120000.');
+    // Above the largest value, only the item's own number previews.
+    expect(numberingValuePreview(above, '50000')).toBeNull();
+    expect(numberingValuePreview(above, '12000', 'continue')).toBeNull();
+    expect(numberingValuePreview({ ...above, value: 120000 }, '120000')).toBe('120000.');
+    expect(numberingValueReadKey(above)).not.toBe(numberingValueReadKey(read));
   });
 
   test('an item that cannot change keeps its reason on the unchanged draft', () => {

@@ -22,6 +22,7 @@ import {
   isHTMLElementNode,
   numberingValueDraftForMode,
   numberingValuePreview,
+  numberingValueReadKey,
   numberingValueOutcome,
   NUMBERING_VALUE_MAX,
   type NumberingValueMode,
@@ -126,7 +127,8 @@ function OpenNumberingValueDialog({
   const reason = outcome.range
     ? t('dialogs.numberingValue.range', outcome.range)
     : localizeDisabledReason(outcome.refusal, t);
-  const message = refusal ?? reason;
+  // An empty refusal, from a write that gave no reason, does not hide the live reason.
+  const message = refusal || reason;
   const continueReason = numbering?.continueRefusal
     ? localizeDisabledReason(numbering.continueRefusal, t)
     : null;
@@ -140,7 +142,7 @@ function OpenNumberingValueDialog({
   // A change to the item's numbering can enable OK again, so a refusal from an earlier OK no
   // longer stands. The refusal itself moves the snapshot, so the key is the read, not the
   // snapshot.
-  const liveKey = live ? JSON.stringify(live) : '';
+  const liveKey = numberingValueReadKey(live);
   useEffect(() => {
     setRefusal(null);
   }, [liveKey]);

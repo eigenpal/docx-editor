@@ -12,6 +12,7 @@ import {
   isHTMLElementNode,
   numberingValueDraftForMode,
   numberingValuePreview,
+  numberingValueReadKey,
   numberingValueOutcome,
   NUMBERING_VALUE_MAX,
   type NumberingValueMode,
@@ -176,7 +177,7 @@ const OpenNumberingValueDialog = defineComponent({
     // longer stands. The refusal itself moves the snapshot, so the key is the read, not the
     // snapshot.
     watch(
-      () => (live.value ? JSON.stringify(live.value) : ''),
+      () => numberingValueReadKey(live.value),
       () => {
         refusal.value = null;
       }

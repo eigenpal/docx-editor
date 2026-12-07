@@ -3828,6 +3828,9 @@ export function numberingValueOutcome(read: ListNumberingValue | null, draft: Nu
 export function numberingValuePreview(read: ListNumberingValue, value: string, mode?: NumberingValueMode): string | null;
 
 // @public
+export function numberingValueReadKey(read: ListNumberingValue | null): string;
+
+// @public
 export function numberingValueRefusal(read: ListNumberingValue | null): string | null;
 
 // @public

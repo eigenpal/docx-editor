@@ -169,16 +169,27 @@ export function numberingValuePreview(
   mode: NumberingValueMode = 'restart'
 ): string | null {
   const typed = value.trim();
-  // More digits than a value takes draw the number of an item above the largest value, which
-  // keeps its number. The bound keeps a file's number from making a huge marker.
   if (!/^\d{1,9}$/.test(typed)) return null;
+  // A value above the largest one is no value OK takes, except the item's own number, which
+  // it keeps: no preview for a marker the item will not draw.
+  const number = Number(typed);
+  if (number > NUMBERING_VALUE_MAX && (mode !== 'restart' || number !== read.value)) return null;
   // A format the editor cannot draw gives no preview rather than a wrong one.
   const format = mode === 'continue' ? read.continueFormat : read;
   if (!format) return null;
   // A level in the `none` format draws no number, so there is nothing to preview.
-  const own = formatNumFmt(format.numFmt, Number(typed));
+  const own = formatNumFmt(format.numFmt, number);
   if (own === '') return null;
   return format.markerPrefix + own + format.markerSuffix;
+}
+
+/**
+ * A key that changes when the read changes, so a dialog can drop a refusal that no longer
+ * stands. A refusal moves the editor snapshot but not the read, so the snapshot is no key.
+ * @public
+ */
+export function numberingValueReadKey(read: ListNumberingValue | null): string {
+  return read ? JSON.stringify(read) : '';
 }
 
 /**
