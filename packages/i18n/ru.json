@@ -680,7 +680,7 @@
     "clearCellFill": "Очистить заливку ячейки",
     "deleteColumns": "Удалить столбцы",
     "deleteRows": "Удалить строки",
-    "repeatHeaderRow": null
+    "repeatHeaderRow": "Повторять как заголовок"
   },
   "tableAdvanced": {
     "verticalAlignment": "Выравнивание по вертикали",
@@ -1087,9 +1087,9 @@
     "pageNumberFormat": "Этот формат номера страницы не поддерживается",
     "pageNumberStart": "Первый номер страницы должен быть целым числом от 0 до 9999",
     "sectionUnaddressable": "В этом разделе нет абзаца, через который редактор может его изменить",
-    "headerRowSuggesting": null,
-    "headerRowsAtTop": null,
-    "headerRowsMerged": null
+    "headerRowSuggesting": "Строки заголовка нельзя изменить в режиме предложений. Выйдите из режима предложений, чтобы изменить их.",
+    "headerRowsAtTop": "Строки заголовка начинаются с первой строки. Сначала отметьте строки выше как строки заголовка.",
+    "headerRowsMerged": "Объединённая ячейка из строки заголовка удерживает эти строки в строках заголовка"
   },
   "editingMode": {
     "editing": "Редактирование",

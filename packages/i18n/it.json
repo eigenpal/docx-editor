@@ -174,9 +174,9 @@
     "pageNumberFormat": "Questo formato del numero di pagina non è supportato",
     "pageNumberStart": "Il primo numero di pagina deve essere un numero intero da 0 a 9999",
     "sectionUnaddressable": "Questa sezione non ha alcun paragrafo che l'editor possa usare per modificarla",
-    "headerRowSuggesting": null,
-    "headerRowsAtTop": null,
-    "headerRowsMerged": null
+    "headerRowSuggesting": "Le righe di intestazione non possono cambiare mentre suggerisci. Smetti di suggerire per modificarle.",
+    "headerRowsAtTop": "Le righe di intestazione iniziano dalla prima riga. Contrassegna prima le righe sopra come righe di intestazione.",
+    "headerRowsMerged": "Una cella unita di una riga di intestazione mantiene queste righe nelle righe di intestazione"
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -926,7 +926,7 @@
     "moreOptions": "Altre opzioni della tabella",
     "deleteColumns": "Elimina colonne",
     "deleteRows": "Elimina righe",
-    "repeatHeaderRow": null
+    "repeatHeaderRow": "Ripeti come riga di intestazione"
   },
   "tableAdvanced": {
     "verticalAlignment": "Allineamento verticale",

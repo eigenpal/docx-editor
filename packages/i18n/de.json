@@ -616,7 +616,7 @@
     "clearCellFill": "Zellenfüllung entfernen",
     "deleteColumns": "Spalten löschen",
     "deleteRows": "Zeilen löschen",
-    "repeatHeaderRow": null
+    "repeatHeaderRow": "Als Überschriftenzeile wiederholen"
   },
   "tableAdvanced": {
     "verticalAlignment": "Vertikale Ausrichtung",
@@ -1281,9 +1281,9 @@
     "pageNumberFormat": "Dieses Seitenzahlenformat wird nicht unterstützt",
     "pageNumberStart": "Die erste Seitenzahl muss eine ganze Zahl von 0 bis 9999 sein",
     "sectionUnaddressable": "Dieser Abschnitt hat keinen Absatz, über den der Editor ihn ändern kann",
-    "headerRowSuggesting": null,
-    "headerRowsAtTop": null,
-    "headerRowsMerged": null
+    "headerRowSuggesting": "Überschriftenzeilen können sich beim Vorschlagen nicht ändern. Beenden Sie das Vorschlagen, um sie zu ändern.",
+    "headerRowsAtTop": "Überschriftenzeilen beginnen in der ersten Zeile. Markieren Sie zuerst die Zeilen darüber als Überschriftenzeilen.",
+    "headerRowsMerged": "Eine verbundene Zelle aus einer Überschriftenzeile hält diese Zeilen in den Überschriftenzeilen"
   },
   "equationPopup": {
     "apply": "Übernehmen",

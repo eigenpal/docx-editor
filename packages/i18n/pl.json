@@ -616,7 +616,7 @@
     "clearCellFill": "Wyczyść wypełnienie komórki",
     "deleteColumns": "Usuń kolumny",
     "deleteRows": "Usuń wiersze",
-    "repeatHeaderRow": null
+    "repeatHeaderRow": "Powtarzaj jako wiersz nagłówka"
   },
   "tableAdvanced": {
     "verticalAlignment": "Wyrównanie pionowe",
@@ -1281,9 +1281,9 @@
     "pageNumberFormat": "Ten format numeru strony nie jest obsługiwany",
     "pageNumberStart": "Pierwszy numer strony musi być liczbą całkowitą od 0 do 9999",
     "sectionUnaddressable": "Ta sekcja nie ma akapitu, którego edytor może użyć, aby ją zmienić",
-    "headerRowSuggesting": null,
-    "headerRowsAtTop": null,
-    "headerRowsMerged": null
+    "headerRowSuggesting": "Wierszy nagłówka nie można zmieniać podczas sugerowania. Zakończ sugerowanie, aby je zmienić.",
+    "headerRowsAtTop": "Wiersze nagłówka zaczynają się od pierwszego wiersza. Najpierw oznacz wiersze powyżej jako wiersze nagłówka.",
+    "headerRowsMerged": "Scalona komórka z wiersza nagłówka utrzymuje te wiersze w wierszach nagłówka"
   },
   "equationPopup": {
     "apply": "Zastosuj",

@@ -619,7 +619,7 @@
     "clearCellFill": "Hücre dolgusunu temizle",
     "deleteColumns": "Sütunları sil",
     "deleteRows": "Satırları sil",
-    "repeatHeaderRow": null
+    "repeatHeaderRow": "Başlık satırı olarak yinele"
   },
   "tableAdvanced": {
     "verticalAlignment": "Dikey hizalama",
@@ -1281,9 +1281,9 @@
     "pageNumberFormat": "Bu sayfa numarası biçimi desteklenmiyor",
     "pageNumberStart": "İlk sayfa numarası 0 ile 9999 arasında bir tam sayı olmalıdır",
     "sectionUnaddressable": "Bu bölümde, düzenleyicinin onu değiştirmek için kullanabileceği bir paragraf yok",
-    "headerRowSuggesting": null,
-    "headerRowsAtTop": null,
-    "headerRowsMerged": null
+    "headerRowSuggesting": "Öneri yaparken başlık satırları değiştirilemez. Değiştirmek için öneri yapmayı durdurun.",
+    "headerRowsAtTop": "Başlık satırları ilk satırdan başlar. Önce üstteki satırları başlık satırı olarak işaretleyin.",
+    "headerRowsMerged": "Bir başlık satırındaki birleştirilmiş hücre bu satırları başlık satırlarında tutar"
   },
   "equationPopup": {
     "apply": "Uygula",

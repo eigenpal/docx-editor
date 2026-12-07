@@ -619,7 +619,7 @@
     "clearCellFill": "Effacer le remplissage de la cellule",
     "deleteColumns": "Supprimer les colonnes",
     "deleteRows": "Supprimer les lignes",
-    "repeatHeaderRow": null
+    "repeatHeaderRow": "Répéter comme ligne d'en-tête"
   },
   "tableAdvanced": {
     "verticalAlignment": "Alignement vertical",
@@ -1281,9 +1281,9 @@
     "pageNumberFormat": "Ce format de numéro de page n'est pas pris en charge",
     "pageNumberStart": "Le premier numéro de page doit être un nombre entier de 0 à 9999",
     "sectionUnaddressable": "Cette section n'a aucun paragraphe que l'éditeur peut utiliser pour la modifier",
-    "headerRowSuggesting": null,
-    "headerRowsAtTop": null,
-    "headerRowsMerged": null
+    "headerRowSuggesting": "Les lignes d'en-tête ne peuvent pas changer pendant les suggestions. Arrêtez de suggérer pour les modifier.",
+    "headerRowsAtTop": "Les lignes d'en-tête commencent à la première ligne. Marquez d'abord les lignes au-dessus comme lignes d'en-tête.",
+    "headerRowsMerged": "Une cellule fusionnée d'une ligne d'en-tête garde ces lignes dans les lignes d'en-tête"
   },
   "equationPopup": {
     "apply": "Appliquer",
