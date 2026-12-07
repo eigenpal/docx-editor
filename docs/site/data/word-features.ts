@@ -1306,7 +1306,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Undo and redo restore edits and their selections. Typing groups end after a 1-second pause or 2 seconds of continuous input. Caret movement and other edits start separate steps, including during collaboration.',
+      'Undo and redo restore edits and their selections. They preserve independent paragraph and section properties that collaborators wrote. Typing groups end after a 1-second pause or 2 seconds of continuous input. Caret movement and other edits start separate steps, including during collaboration.',
   },
   {
     id: 'collab.mount-modes',

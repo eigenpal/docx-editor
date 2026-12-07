@@ -25,6 +25,8 @@ Most releases keep the collaboration format, and you deploy them as any other re
 
 What each participant sees: a browser tab on the earlier release reports that an upgrade is required and stops synchronizing. The participant saves a copy if edits are pending, and reloads. Collaboration undo history starts afresh in an upgraded room.
 
+After two participants add paragraph or final section properties concurrently, Undo removes the author’s change. Other participants keep their independent formatting. Redo restores the author’s change.
+
 ## Check clients before synchronization
 
 On a Hocuspocus server, [`collaborationServerExtension`](/docs/2.x/pro/collaboration#run-a-room-server) does this check. The provider hooks and `createHocuspocusCollaboration` send the format in the `collaborationFormat` query parameter, so you write no code for it.

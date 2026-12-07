@@ -42,7 +42,7 @@ import { adoptLooseMembers, orderPartMembers } from './materialize-orphans.ts';
 import { rescuedPartEntries, typeUntypedParts } from './materialize-rescued-parts.ts';
 import { PackageProjectionCache } from './materialize-package-cache.ts';
 import { MaterializeSplitProjection } from './materialize-split-projection.ts';
-import { shownRecord } from './section-merged-record.ts';
+import { appendMergedChildren, shownRecord } from './section-merged-record.ts';
 import {
   hasSingletonRules,
   partitionWithMerges,
@@ -496,20 +496,7 @@ export class PackageMaterializer {
     const issuesAtStart = this.issues.length;
     const seenChildren = new Set<LogicalId>();
     let childIds = splitMarkMoves(this.registry).shownChildIds(logicalId, record.childIds);
-    // A set for membership: a peer can give a merged copy as many children as a record holds.
-    const listed = new Set(childIds);
-    const addChild = (extra: LogicalId): void => {
-      if (listed.has(extra)) return;
-      listed.add(extra);
-      childIds.push(extra);
-    };
-    for (const extra of this.registry.adoptedChildren(logicalId)) addChild(extra);
-    // A winning property container shows the properties its hidden copies hold that it lacks.
-    for (const copy of this.mergeSources.get(logicalId) ?? []) {
-      const copyRecord = this.registry.record(copy);
-      if (!copyRecord || !isElementRecord(copyRecord)) continue;
-      for (const extra of copyRecord.childIds) addChild(extra);
-    }
+    appendMergedChildren(childIds, this.registry, logicalId, this.mergeSources.get(logicalId));
     if (mergeKey) this.builtMerges.set(logicalId, mergeKey);
     else this.builtMerges.delete(logicalId);
     const losers = this.splitProjection.losers;
@@ -528,7 +515,13 @@ export class PackageMaterializer {
     // Concurrent peers can each write a child OOXML allows once; show one, in one order.
     const shellOf = (id: LogicalId) =>
       this.splitProjection.losers.has(id) ? null : sharedChildShell(this.registry, id);
-    const order = partitionWithMerges(record, childIds, shellOf, this.threads.layoutFor(logicalId));
+    const order = partitionWithMerges(
+      record,
+      childIds,
+      shellOf,
+      this.threads.layoutFor(logicalId),
+      record.kind === 'paragraphProperties' && this.mergeSources.has(logicalId)
+    );
     this.threads.noteHidden(logicalId, order.hidden, shellOf, false);
     for (const id of order.hidden) placed.add(id);
     for (const id of childIds) this.mergeSources.delete(id);

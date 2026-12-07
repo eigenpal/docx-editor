@@ -217,6 +217,9 @@ export function isNewCommentJournal(journal: CanonicalPrimitiveJournal): boolean
 export function mapOffsetAcrossText(offset: number, before: string, after: string): number;
 
 // @internal
+export function orderMergedParagraphProperties<T>(children: readonly T[], wmlNameOf: (child: T) => string | undefined): readonly T[];
+
+// @internal
 export function registerUndoHistoryPosition(owner: object, position: UndoHistoryPosition): void;
 
 // @public (undocumented)
