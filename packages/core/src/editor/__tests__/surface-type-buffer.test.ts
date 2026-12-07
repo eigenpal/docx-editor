@@ -102,3 +102,30 @@ test('a throwing land keeps the text, ahead of text typed during it', () => {
   buffer.flush();
   expect(log).toEqual(['land abc']);
 });
+
+test('an empty buffer runs no pass, and a pass that leaves the carry waiting lands once', () => {
+  const { buffer, log, state } = harness({ flushLayout: () => void log.push('layout') });
+  state.remote = true;
+  buffer.flush();
+  expect(log).toEqual([]);
+  buffer.enqueue('ab');
+  buffer.flush();
+  buffer.flush();
+  expect(log).toEqual(['layout', 'land ab']);
+});
+
+test('the carrying pass is not typing, and a pass that throws still lands the text', () => {
+  let flushingDuringPass: boolean | null = null;
+  const { buffer, log, state } = harness({
+    flushLayout: () => {
+      flushingDuringPass = buffer.flushing();
+      throw new Error('pass failed');
+    },
+  });
+  buffer.enqueue('ab');
+  state.remote = true;
+  expect(() => buffer.flush()).toThrow('pass failed');
+  expect(flushingDuringPass).toBe(false);
+  expect(log).toEqual(['land ab']);
+  expect(buffer.pending()).toBe(false);
+});

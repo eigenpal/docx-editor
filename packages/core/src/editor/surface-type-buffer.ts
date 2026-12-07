@@ -54,6 +54,8 @@ export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
   let buffer = '';
   let timer: number | null = null;
   let flushing = false;
+  /** The layout pass that carries the selection across a peer's commit is running. */
+  let carrying = false;
 
   /** Land the buffer in its own task, once the input events already queued have appended. */
   function arm(): void {
@@ -67,46 +69,51 @@ export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
     );
   }
 
-  /** Run `work` with reentrant flushes refused. */
-  function guarded(work: () => void): void {
-    flushing = true;
-    try {
-      work();
-    } finally {
-      flushing = false;
-    }
-  }
-
   function flush(): void {
     // Reentrancy first, timer second: a reentrant call (host code inside the flush's own
     // onChange enqueuing more text) must not clear the fresh timer that new text just armed,
     // or it would sit unflushed until an unrelated flush point.
-    if (flushing || deps.landing.active()) return;
+    if (flushing || carrying || deps.landing.active()) return;
     deps.landing.wrap(deps.landComposed)();
     // The buffer lands at the selection, and a peer's commit carries the selection only when
     // its layout pass publishes. Landing before that pass put the text at the offset the caret
     // had before the peer's text arrived, inside the peer's words, so a typing run that a
     // peer's commit split came out reordered (#2673). Run that pass first. A published read
     // must not run it, so the text stays buffered for its own task.
+    let carryError: { readonly error: unknown } | null = null;
     if (buffer.length > 0 && deps.remoteCarryPending()) {
       if (deps.inPublishedRead()) return arm();
-      guarded(deps.flushLayout);
+      // Only reentrant flushes are refused here: a commit that a host makes from the pass's
+      // repaint is not typing. A pass that throws still lets the keys land, then rethrows.
+      carrying = true;
+      try {
+        deps.flushLayout();
+      } catch (error) {
+        carryError = { error };
+      } finally {
+        carrying = false;
+      }
     }
     if (timer !== null) {
       deps.timers.clearTimeout(timer);
       timer = null;
     }
-    if (buffer.length === 0) return;
-    const text = buffer;
-    buffer = '';
-    try {
-      guarded(() => deps.land(text));
-    } catch (error) {
-      // A throwing commit must not eat the keystrokes: put them back (ahead of anything
-      // enqueued meanwhile, preserving order) for the next flush point.
-      buffer = text + buffer;
-      throw error;
+    if (buffer.length > 0) {
+      const text = buffer;
+      buffer = '';
+      flushing = true;
+      try {
+        deps.land(text);
+      } catch (error) {
+        // A throwing commit must not eat the keystrokes: put them back (ahead of anything
+        // enqueued meanwhile, preserving order) for the next flush point.
+        buffer = text + buffer;
+        throw error;
+      } finally {
+        flushing = false;
+      }
     }
+    if (carryError) throw carryError.error;
   }
 
   return {

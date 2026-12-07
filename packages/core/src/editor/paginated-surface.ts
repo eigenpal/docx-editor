@@ -4858,6 +4858,9 @@ export function mountPaginatedSurface(
     ...format,
 
     setSelection: (next, options) => {
+      // Buffered keys land first, at the caret carried across a peer's commit: the discard
+      // below drops that carry, and the internal move would land them at the old offset.
+      flushTypeBuffer();
       clearPromptBoundary();
       // An explicit host write that MOVES the caret is an intentional selection — a test or
       // an automation host addressing a drawing's anchor means the drawing. A same-position

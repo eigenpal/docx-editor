@@ -122,3 +122,37 @@ for (const typistName of ['alice', 'bob'] as const) {
     expect(reopened.findMatches(typistText)).toHaveLength(1);
   });
 }
+
+// A host that moves the caret while keys wait lands them at the caret they were typed at.
+test("buffered typing lands before a host selection move after a peer's commit", async () => {
+  const { alice, bob, deliver, pause, resume } = await pair();
+  // Both role orders: in one, the peer's text comes before the typist's first keys.
+  for (const [round, typist, peer] of [
+    [1, alice, bob],
+    [2, bob, alice],
+  ] as const) {
+    const paragraphId = caretAtEnd(typist);
+    caretAtEnd(peer);
+    pause();
+    expect(typist.exec({ type: 'insertText', text: `[T${round}` }).ok).toBe(true);
+    expect(peer.exec({ type: 'insertText', text: `[P${round}]` }).ok).toBe(true);
+    typist.surface!.enqueueType(']');
+    resume();
+    deliver();
+    typist.surface!.setSelection({
+      anchor: { paragraphId, offset: 0 },
+      head: { paragraphId, offset: 0 },
+    });
+    await settle();
+    deliver();
+    const text = textOf(typist, paragraphId);
+    expect(textOf(peer, paragraphId)).toBe(text);
+    expect(count(text, `[T${round}]`)).toBe(1);
+    expect(count(text, `[P${round}]`)).toBe(1);
+    // The next round types after this one's text.
+    for (const editor of [alice, bob]) {
+      const end = { paragraphId, offset: text.length };
+      editor.surface!.setSelection({ anchor: end, head: end });
+    }
+  }
+});
