@@ -117,6 +117,8 @@ import {
   contentControlValueOps,
   contentControlWidgetItems,
   contentControlWidgetDate,
+  contentControlWidgetChecked,
+  contentControlTabIndex,
   contentControlWidgetValue,
 } from './content-control-widget-session.ts';
 import { createContentControlPictureWidget } from './content-control-picture-widget.ts';
@@ -135,7 +137,13 @@ import { collapseHorizontalSelection as collapseSelection } from './surface-sele
 import { createParagraphMarkVisibility } from './surface-paragraph-mark-visibility.ts';
 import { saveSurfaceDocument, saveSurfaceDocumentSteps } from './docx-editor-save.ts';
 import { applyTextFormOperation, applyTextFormSave } from './surface-text-form-apply.ts';
-import { beginSurfaceCommit, withSplitSelection } from './surface-commit-state.ts';
+import {
+  beginSurfaceCommit,
+  errorOf,
+  finishThenThrowHeld,
+  withSplitSelection,
+  type SurfaceCommitOptions,
+} from './surface-commit-state.ts';
 import { createSurfaceDateLocale } from './surface-date-locale.ts';
 import {
   buildContentControlCalendar,
@@ -437,6 +445,8 @@ export function mountPaginatedSurface(
 ): OpenPaginatedResult {
   const runtimeOptions = options as PaginatedSurfaceRuntimeOptions;
   const fieldScope = surfaceFieldResultsScope(options);
+  /** Host listeners run after a commit's own work: see `deferHostNotifications`. */
+  const hostNotifications = runtimeOptions.deferHostNotifications ?? ((run) => run());
   /** Depth of `readPublished` reads, and whether one read a pending layout; see its contract. */
   let publishedReads = 0;
   let publishedReadWhilePending = false;
@@ -766,10 +776,17 @@ export function mountPaginatedSurface(
     }
     // Batched typing becomes its own undo step BEFORE the rewind, so undo
     // first removes what was just typed rather than skipping past it.
-    typeBuffer.flush();
-    typingHistory.end();
-    collaborationSession?.flushPendingJournals();
-    caretFormatHistory.step(direction, restoreCaretFormat, () => moveDocumentHistory(direction));
+    const step = () => moveDocumentHistory(direction);
+    finishThenThrowHeld(
+      () =>
+        hostNotifications(() => {
+          typeBuffer.flush();
+          typingHistory.end();
+          collaborationSession?.flushPendingJournals();
+          caretFormatHistory.step(direction, restoreCaretFormat, step);
+        }),
+      typeBuffer.takeHostError
+    );
   }
   function restoreCaretFormat(value: CaretFormatSnapshot): void {
     selectionSync.noteModelMoved();
@@ -1691,8 +1708,9 @@ export function mountPaginatedSurface(
     land: (text) => {
       const land = () => void surface.type(text);
       runWithHistoryGroup(surface, typingHistory.groupAt(selection), () => refusals.typed(land));
-      typingHistory.landed(selection);
     },
+    landed: () => typingHistory.landed(selection),
+    revision: () => session.packageRevision(),
   });
 
   function commitProposedTextChange(
@@ -2282,26 +2300,7 @@ export function mountPaginatedSurface(
     return node;
   }
 
-  function tabIndexOfControl(controlId: string): number | null {
-    const control = findControl(controlId);
-    if (!control) return null;
-    for (const child of control.children) {
-      if (child.kind === 'textValue') continue;
-      if (
-        (child as { kind?: string }).kind === 'contentControlProperties' ||
-        child.localName === 'sdtPr'
-      ) {
-        for (const prop of child.children) {
-          if (prop.kind === 'textValue' || prop.localName !== 'tabIndex') continue;
-          const raw = prop.attributes.find((a) => a.localName === 'val')?.value;
-          if (raw === undefined) return null;
-          const n = Number(raw);
-          return Number.isFinite(n) ? n : null;
-        }
-      }
-    }
-    return null;
-  }
+  const tabIndexOfControl = (id: string) => contentControlTabIndex(findControl(id));
 
   /**
    * The controls Tab cycles, in the OPEN story.
@@ -2391,28 +2390,7 @@ export function mountPaginatedSurface(
   const listItemsOfControl = (id: string) =>
     contentControlWidgetItems(findControl(id), () => session.currentPackage());
 
-  function checkboxChecked(controlId: string): boolean {
-    const control = findControl(controlId);
-    if (!control) return false;
-    for (const child of control.children) {
-      if (child.kind === 'textValue') continue;
-      if (
-        (child as { kind?: string }).kind !== 'contentControlProperties' &&
-        child.localName !== 'sdtPr'
-      ) {
-        continue;
-      }
-      for (const prop of child.children) {
-        if (prop.kind !== 'contentControlCheckbox') continue;
-        for (const state of prop.children) {
-          if (state.kind !== 'contentControlChecked') continue;
-          const val = state.attributes.find((a) => a.localName === 'val')?.value;
-          return !(val === '0' || val === 'false' || val === 'off');
-        }
-      }
-    }
-    return false;
-  }
+  const checkboxChecked = (id: string) => contentControlWidgetChecked(findControl(id));
 
   const dateValueOfControl = (id: string) => contentControlWidgetDate(findControl(id));
 
@@ -3211,7 +3189,11 @@ export function mountPaginatedSurface(
     if (noteOps?.removedNoteBlocksEdit()) return refuse(REMOVED_NOTE);
     const finish = beginSurfaceCommit(container);
     try {
-      return commitNow(...args);
+      // Buffered keys that landed ahead of this edit hold their host error until it is done.
+      return finishThenThrowHeld(
+        () => hostNotifications(() => commitNow(...args)),
+        () => (typeBuffer.flushing() ? undefined : typeBuffer.takeHostError())
+      );
     } finally {
       finish();
     }
@@ -3219,26 +3201,7 @@ export function mountPaginatedSurface(
   function commitNow(
     run: () => ReturnType<TreeDocxSession['applyPmDoc']> | boolean,
     selectionAfter?: () => SemanticSelection | null,
-    options:
-      | {
-          readonly keepCellSelection?: boolean;
-          readonly automation?: boolean;
-          /**
-           * Re-anchor this armed typing format at the POST-edit caret instead of retiring
-           * it. The rule: Backspace, Delete and Enter keep the typing format — bold
-           * pressed at a caret survives deleting a character or opening a new paragraph,
-           * and applies to whatever is typed next there.
-           */
-          readonly rearmPending?: ArmedFormat;
-          /** Queued composed text: it precedes the type buffer, and may leave its publish. */
-          readonly composed?: { readonly publish: boolean };
-          /**
-           * The post-edit caret selects the drawing at it, as a host selection write does:
-           * a proposed picture or object copy stays selected, also after undo and redo.
-           */
-          readonly selectsDrawing?: boolean;
-        }
-      | undefined = {}
+    options: SurfaceCommitOptions = {}
   ): string | null {
     // Any batched typing lands first as its own transaction, so this edit sees
     // the document and selection the user saw. Reentrancy-guarded: the flush
@@ -3268,6 +3231,8 @@ export function mountPaginatedSurface(
     commitRunDepth += 1;
     // Returned rather than read back from `lastRejection`, which a listener can move.
     let rejected: string | null = null;
+    // A host `onEdit` that throws must not skip the post-edit caret and the publish below.
+    let editError: ReturnType<typeof errorOf>;
     try {
       const result = commitHistoryGroup.around(
         surface,
@@ -3281,7 +3246,8 @@ export function mountPaginatedSurface(
         rejected = lastRejection = refuse(writeRejectionReason(raw, session.settingsRoot()), raw);
       } else {
         lastRejection = null;
-        if (typeof result === 'boolean' ? result : result.committed) reportEdit();
+        if (typeof result === 'boolean' ? result : result.committed)
+          editError = errorOf(reportEdit);
         // The post-edit selection is installed BEFORE the paint, so one render paints the new
         // pages and caret and reports one state change (a later `setSelection` doubled both).
         // A THUNK run after the ops: a caret in a `w:p` the commit minted has no id before.
@@ -3337,7 +3303,12 @@ export function mountPaginatedSurface(
     // nothing, so the surface still has to refresh the state it just changed. Under input
     // pressure the publish may hand layout+paint to the scheduler's own task — see
     // `publishAfterCommit`.
-    publishAfterCommit(rejected !== null, options?.composed?.publish === false);
+    const publishError = errorOf(() =>
+      publishAfterCommit(rejected !== null, options?.composed?.publish === false)
+    );
+    // The first host error is the one the caller hears.
+    const error = editError ?? publishError;
+    if (error) throw error.value;
     return rejected;
   }
 
@@ -4363,7 +4334,9 @@ export function mountPaginatedSurface(
     },
 
     enqueueType: (text) => typeBuffer.enqueue(text),
-    flushPendingInput: flushPendingInputAndLayout,
+    // This call landed the keys, so their host error is its own.
+    flushPendingInput: () =>
+      finishThenThrowHeld(flushPendingInputAndLayout, typeBuffer.takeHostError),
 
     type(text) {
       // Insert at the selection's START, not at its head. Deleting a selection removes the
@@ -5592,7 +5565,7 @@ export function mountPaginatedSurface(
       // commit tail, and a deferral swallowed by `scheduler.cancel()` below
       // would silence the last keystrokes for an onChange-driven host.
       try {
-        flushToPaint();
+        finishThenThrowHeld(flushToPaint, typeBuffer.takeHostError);
       } finally {
         pagesLayer.removeEventListener('pointerdown', onDrawingPointerGesture, { capture: true });
         pagesLayer.removeEventListener('keydown', onDrawingKeyGesture, { capture: true });

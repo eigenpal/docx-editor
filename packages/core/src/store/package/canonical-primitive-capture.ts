@@ -226,9 +226,17 @@ export function runObservedStoreTransaction<T>(
 ): T {
   const observed = storeObserverCount(store) > 0;
   pushFrame(observed, historyGroup);
+  const parentStore = activeStore;
+  activeStore = store;
+  let completed = false;
   try {
-    const result = run();
-    const frame = popFrame();
+    let result: T;
+    let frame: CaptureFrame | undefined;
+    try {
+      result = run();
+    } finally {
+      frame = popFrame();
+    }
     if (observed && frame?.effects && committed(result)) {
       publishCanonicalPrimitiveJournal(
         store,
@@ -238,11 +246,83 @@ export function runObservedStoreTransaction<T>(
         frame.splitCuts?.cuts() ?? []
       );
     }
+    completed = true;
     return result;
-  } catch (error) {
-    popFrame();
-    throw error;
+  } finally {
+    activeStore = parentStore;
+    if (!parentStore) runAfterTransactions(store, completed);
   }
+}
+
+/** Store of the current transaction, including synchronous journal publication. */
+let activeStore: object | undefined;
+
+interface StoreCallback {
+  readonly store: object | undefined;
+  readonly run: () => void;
+}
+/** Callbacks that read a finished transaction. */
+const reads: StoreCallback[] = [];
+/** Callbacks that hand a read result to code that can open another transaction. */
+const deliveries: StoreCallback[] = [];
+let delivering = false;
+
+/**
+ * Run `read` after the outermost store transaction, with the journal that it publishes, ends,
+ * and then `deliver`. Outside a transaction, run both now. A store subscriber reads its commit
+ * here: while the journal publishes, a collaboration session gives the new nodes their shared
+ * ids in a nested transaction, so a read inside the subscriber saw the temporary ids.
+ *
+ * A `read` runs when its transaction ends, before any delivery that follows it. Deliveries run
+ * in order, one at a time: a delivery that edits the document (a host listener) never moves
+ * the document that a later `read` describes.
+ */
+export function afterStoreTransactions(read: () => void, deliver?: () => void): void {
+  if (activeStore) {
+    reads.push({ store: activeStore, run: read });
+    if (deliver) deliveries.push({ store: activeStore, run: deliver });
+    return;
+  }
+  read();
+  if (!deliver) return;
+  if (delivering) deliveries.push({ store: undefined, run: deliver });
+  else deliver();
+}
+
+/** Run all callbacks and propagate the first error belonging to the caller’s store. */
+function runAfterTransactions(store: object, completed: boolean): void {
+  let first: { readonly value: unknown } | undefined;
+  const run = (callback: StoreCallback) => {
+    try {
+      callback.run();
+    } catch (value) {
+      // Synchronous delivery can apply an edit to another store on this call stack.
+      // Its listener error has no caller here. The sender must finish its own commit.
+      if (callback.store === store) first ??= { value };
+      else reportUncaught(value);
+    }
+  };
+  while (reads.length > 0) run(reads.shift()!);
+  // A transaction that a delivery opened queues its delivery behind the running ones.
+  if (!delivering) {
+    delivering = true;
+    try {
+      while (deliveries.length > 0) run(deliveries.shift()!);
+    } finally {
+      delivering = false;
+    }
+  }
+  if (!first) return;
+  const { value } = first;
+  if (completed) throw value;
+  // Preserve the transaction’s own failure.
+  reportUncaught(value);
+}
+
+function reportUncaught(value: unknown): void {
+  queueMicrotask(() => {
+    throw value;
+  });
 }
 
 /** Whether a package transact result published a change. */

@@ -37,6 +37,13 @@ export interface TypeBufferDeps {
   readonly flushLayout: () => void;
   /** Commits `text` at the selection as one typing step. */
   readonly land: (text: string) => void;
+  /** Called after `land` returned, and after a `land` that committed and then threw. */
+  readonly landed: () => void;
+  /**
+   * The document revision. A `land` that throws after the revision moved committed the text:
+   * the error came from code that ran after the commit, such as a host listener.
+   */
+  readonly revision: () => number;
 }
 
 export interface TypeBuffer {
@@ -48,6 +55,13 @@ export interface TypeBuffer {
   flushing(): boolean;
   /** Whether typed text waits to land. */
   pending(): boolean;
+  /**
+   * Takes the error that code after a landed commit threw, such as a host listener. A flush
+   * holds that error instead of throwing it: the flush often runs first inside another edit
+   * (Enter, a command), and that edit must still run. The edit's caller then throws it. An
+   * error that nobody takes reports as uncaught in a microtask.
+   */
+  takeHostError(): { readonly value: unknown } | undefined;
 }
 
 export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
@@ -56,6 +70,25 @@ export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
   let flushing = false;
   /** The layout pass that carries the selection across a peer's commit is running. */
   let carrying = false;
+  /** The first error that a landed commit's host code threw, until a caller takes it. */
+  let hostError: { readonly value: unknown } | undefined;
+
+  function holdHostError(value: unknown): void {
+    if (hostError) {
+      // Only the first error reaches a caller; a later one still reports.
+      queueMicrotask(() => {
+        throw value;
+      });
+      return;
+    }
+    const held = { value };
+    hostError = held;
+    queueMicrotask(() => {
+      if (hostError !== held) return;
+      hostError = undefined;
+      throw value;
+    });
+  }
 
   /** Land the buffer in its own task, once the input events already queued have appended. */
   function arm(): void {
@@ -99,16 +132,26 @@ export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
     if (buffer.length > 0) {
       const text = buffer;
       buffer = '';
+      const before = deps.revision();
+      let returned = false;
       flushing = true;
       try {
         deps.land(text);
+        returned = true;
       } catch (error) {
-        // A throwing commit must not eat the keystrokes: put them back (ahead of anything
-        // enqueued meanwhile, preserving order) for the next flush point.
-        buffer = text + buffer;
-        throw error;
+        // A land that fails before its commit must not eat the keystrokes: put them back
+        // (ahead of anything enqueued meanwhile, preserving order) for the next flush point.
+        if (deps.revision() === before) {
+          buffer = text + buffer;
+          throw error;
+        }
+        // A land that fails after its commit already holds them: putting them back typed
+        // them twice (#2683). The edit that this flush runs ahead of still runs.
+        holdHostError(error);
       } finally {
         flushing = false;
+        // The typing run continues after a host listener that threw after the commit.
+        if (returned || deps.revision() !== before) deps.landed();
       }
     }
   }
@@ -121,5 +164,10 @@ export function createTypeBuffer(deps: TypeBufferDeps): TypeBuffer {
     flush,
     flushing: () => flushing,
     pending: () => buffer.length > 0,
+    takeHostError() {
+      const held = hostError;
+      hostError = undefined;
+      return held;
+    },
   };
 }

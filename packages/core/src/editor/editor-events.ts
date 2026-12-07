@@ -83,6 +83,7 @@ export function createEditorEvents(
     for (const handler of [...stateTicks]) handler();
   };
   let deferring = 0;
+  let queuingRemoteNotifications = false;
   let draining = false;
   /** Depth of listeners that run directly from `dispatch`; see there. */
   let notifying = 0;
@@ -93,7 +94,10 @@ export function createEditorEvents(
   let readDrainScheduled = false;
   const dispatch = (notify: () => void): void => {
     if (deferring > 0 || draining) {
-      pending.push(notify);
+      // Keep the error with the notification that produced it. A remote update can queue
+      // selection or host notifications as well as document changes, and a read or a local
+      // edit can drain them later. A receiver listener must never fail the provider's apply.
+      pending.push(queuingRemoteNotifications ? () => runRemoteNotification(notify) : notify);
     } else if (activeReads > 0) {
       // Another editor's read is in progress: hold this one too.
       pending.push(notify);
@@ -208,10 +212,12 @@ export function createEditorEvents(
     /**
      * Keep host listeners outside a synchronous commit. Preview commits suppress listener
      * errors; ordinary commits propagate the first error after every queued event runs.
-     * The outermost deferral owns this policy.
+     * Remote notifications report their errors as uncaught, even if a later scope drains them.
      */
-    defer<T>(run: () => T, propagateListenerErrors = false): T {
-      const propagate = propagateListenerErrors && deferring === 0 && !draining;
+    defer<T>(run: () => T, listenerErrors: boolean | 'remote' = false): T {
+      const propagate = listenerErrors === true && deferring === 0 && !draining;
+      const previousRemote = queuingRemoteNotifications;
+      queuingRemoteNotifications = listenerErrors === 'remote';
       let runFailed = false;
       deferring += 1;
       try {
@@ -220,6 +226,7 @@ export function createEditorEvents(
         runFailed = true;
         throw error;
       } finally {
+        queuingRemoteNotifications = previousRemote;
         deferring -= 1;
         if (deferring === 0 && !draining) {
           // A commit inside another editor's read: its listeners wait for that read too.
@@ -342,4 +349,14 @@ export function createEditorEvents(
       };
     },
   };
+}
+
+function runRemoteNotification(notify: () => void): void {
+  try {
+    notify();
+  } catch (error) {
+    queueMicrotask(() => {
+      throw error;
+    });
+  }
 }

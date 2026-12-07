@@ -20,6 +20,7 @@ import {
   createHistoryTableCaret,
   selectionStart,
 } from './surface-history-reveal.ts';
+import { errorOf } from './surface-commit-state.ts';
 import type { ContentScrollOptions } from './surface-content-scroll.ts';
 
 type Direction = 'undo' | 'redo';
@@ -90,11 +91,13 @@ export function createSurfaceHistoryStep(deps: SurfaceHistoryStepDeps) {
       return step.changed;
     });
     if (!result.changed) return;
-    deps.reportEdit();
+    // Restore the caret before propagating a host error so later keys land at the restored selection.
+    const editError = errorOf(() => deps.reportEdit());
     // The restore below writes the selection without moving the view; `revealHistoryStep`
     // then decides whether the view moves.
     deps.withoutCaretView(() => restoreHistorySelection(result, mark, member, direction));
     revealHistoryStep(result.standsForEdit);
+    if (editError) throw editError.value;
   }
 
   function restoreHistorySelection(
