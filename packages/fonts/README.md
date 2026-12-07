@@ -93,7 +93,7 @@ Set `loading` on either resolver to choose how the faces of each family load:
 | `'eager'` | The text switches to its own fonts when every face of its families arrives. |
 | `'lazy'` | Each face loads when the text first uses it. |
 
-To load all 20 faces of the five default families before opening a document, use `defaultFonts()`. This loads 7.4 MB and avoids repagination when fonts arrive:
+To load all 20 faces of the five default families before opening a document, use `defaultFonts()`. This loads 7.3 MB and avoids repagination when fonts arrive:
 
 ```ts
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
