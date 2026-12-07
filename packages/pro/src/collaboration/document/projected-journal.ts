@@ -26,6 +26,7 @@ import {
   type ShownThreadEntries,
 } from './singleton-children.ts';
 import { isW15Attribute, threadEntryCopiesOf } from './thread-entry-copies.ts';
+import { mergedChildList } from './merged-child-list.ts';
 import { projectedMerges } from './projected-merges.ts';
 import { journalLiveKeys, releaseOrphanEntries } from './thread-entry-liveness.ts';
 import { PACKAGE_NODES_KEY, NODE_TEXT_FIELD, makeTextRecord, type SharedRecord } from './schema.ts';
@@ -508,7 +509,8 @@ export function projectJournalToShared(
       parentKind === 'generic' ? (shellOf(parentId) ?? parentKind) : parentKind,
       base.map((index) => children[index]!),
       shellOf,
-      liveKeys(parentId)
+      liveKeys(parentId),
+      parentKind === 'paragraphProperties' && merges.copiesOf(parentId).length > 0
     );
     if (!layout) return { positions: base, companions: new Map(), repeats };
     const companions = new Map<number, readonly number[]>();
@@ -756,10 +758,9 @@ export function projectJournalToShared(
     raw,
     shellOf,
     companionsOf: (parentId, children) => visibleLayout(parentId, children).companions,
-    emit: (effect) => emit(effect),
   });
   const mergedChildrenOf = merges.childrenOf;
-  const listMergedWhereShown = merges.listWhereShown;
+
   const recording: SplitTextRecordingRegistry = {
     limits: registry.limits,
     projectedTextValue: (id) => (raw.node(id)?.isText ? text.value(id) : null),
@@ -845,21 +846,24 @@ export function projectJournalToShared(
         listPartMembersAsShown(effect.parentLogicalId);
         listMarksWhereShown(effect.parentLogicalId);
         listAdoptedWhereShown(effect.parentLogicalId);
-        listMergedWhereShown(effect.parentLogicalId);
         const parent = raw.node(effect.parentLogicalId);
         if (!parent || parent.isText) return { ok: false, code: 'invalid-bound' };
-        const { positions, companions, repeats } = visibleLayout(
+        const list = mergedChildList(
+          raw,
           effect.parentLogicalId,
-          parent.children
+          merges.copiesOf(effect.parentLogicalId),
+          emit
         );
+        const children = list.children();
+        const { positions, companions, repeats } = visibleLayout(effect.parentLogicalId, children);
         const removed = positions
           .slice(effect.start, effect.start + effect.deleteCount)
-          .map((index) => parent.children[index]!);
+          .map((index) => children[index]!);
         if (effect.deleteCount === 0) {
           const ids = effect.childLogicalIds;
-          emit({
+          list.splice({
             ...effect,
-            start: insertionIndex(effect.parentLogicalId, parent.children, effect.start, ids),
+            start: insertionIndex(effect.parentLogicalId, children, effect.start, ids),
           });
         } else {
           // Delete only visible entries. Hidden entries between them belong to another branch;
@@ -878,13 +882,13 @@ export function projectJournalToShared(
             // Delete from the highest index down, then insert where the range began.
             const doomed = [...selected, ...hiddenCopies].sort((left, right) => right - left);
             for (const index of doomed) {
-              emit({ ...effect, start: index, deleteCount: 1, childLogicalIds: [] });
+              list.splice({ ...effect, start: index, deleteCount: 1, childLogicalIds: [] });
             }
-            const after = raw.node(effect.parentLogicalId);
-            if (effect.childLogicalIds.length > 0 && after && !after.isText) {
+            const after = list.children();
+            if (effect.childLogicalIds.length > 0) {
               const ids = effect.childLogicalIds;
-              const at = insertionIndex(effect.parentLogicalId, after.children, effect.start, ids);
-              emit({ ...effect, start: at, deleteCount: 0 });
+              const at = insertionIndex(effect.parentLogicalId, after, effect.start, ids);
+              list.splice({ ...effect, start: at, deleteCount: 0 });
             }
             selected.length = 0;
           }
@@ -892,7 +896,7 @@ export function projectJournalToShared(
           while (end > 0) {
             let first = end - 1;
             while (first > 0 && selected[first - 1] === selected[first]! - 1) first -= 1;
-            emit({
+            list.splice({
               ...effect,
               start: selected[first]!,
               deleteCount: end - first,
@@ -920,18 +924,26 @@ export function projectJournalToShared(
         listPartMembersAsShown(effect.destinationParentLogicalId);
         listMarksWhereShown(effect.destinationParentLogicalId);
         listAdoptedWhereShown(effect.destinationParentLogicalId);
-        listMergedWhereShown(effect.destinationParentLogicalId);
         const parent = raw.node(effect.destinationParentLogicalId);
         if (!parent || parent.isText) return { ok: false, code: 'invalid-bound' };
-        const children = parent.children.filter((id) => id !== effect.logicalId);
+        const list = mergedChildList(
+          raw,
+          effect.destinationParentLogicalId,
+          merges.copiesOf(effect.destinationParentLogicalId),
+          emit
+        );
+        const children = list.children().filter((id) => id !== effect.logicalId);
+        const index = insertionIndex(
+          effect.destinationParentLogicalId,
+          children,
+          effect.destinationIndex,
+          [effect.logicalId]
+        );
+        const target = list.position(index, effect.logicalId);
         emit({
           ...effect,
-          destinationIndex: insertionIndex(
-            effect.destinationParentLogicalId,
-            children,
-            effect.destinationIndex,
-            [effect.logicalId]
-          ),
+          destinationParentLogicalId: target.parent,
+          destinationIndex: target.index,
         });
       } else if (writesDone && !descriptors.has(effect.logicalId)) {
         const copies = threadEntryCopiesOf(registry, raw, tree, effect.logicalId);

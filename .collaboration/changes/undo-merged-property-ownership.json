@@ -1,0 +1,10 @@
+{
+  "impact": "migration-required",
+  "fields": ["repairVersion"],
+  "before": "Editing a merged property container relisted properties from other participants. Undo could erase their formatting or keep the alignment or orientation being undone.",
+  "after": "Merged paragraph properties follow schema order. Edits address the child listings in their owning copies. Undo and redo preserve independent paragraph and page setup changes.",
+  "reason": "These rules affect the order replicas show and the edits Undo publishes. They join the pending repairVersion 6 migration on collaboration-format-next. The shared fields stay the same.",
+  "tests": ["packages/pro/src/collaboration/__tests__/body-section-merge-peers.test.ts"],
+  "changeset": "undo-merged-property-ownership",
+  "migration": "upgrade-rooms-to-format-1661"
+}

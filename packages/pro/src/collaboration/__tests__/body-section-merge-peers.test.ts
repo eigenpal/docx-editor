@@ -278,8 +278,6 @@ describe.each(ORDERS)('concurrent writes to a missing body w:sectPr (%s)', (_, c
     expect(await saved(bob)).toEqual(own);
   });
 
-  // A new child of the merged section lists the hidden copy's children in the copy that shows
-  // (`listMergedWhereShown`). An undo of either copy keeps what the other participant wrote.
   test('an undo after the other participant adds to the merged section', async () => {
     const { alice, bob, converged, expectJoinerAgrees } = await raceThenAddTitlePage(clientIds);
     later();
@@ -287,10 +285,7 @@ describe.each(ORDERS)('concurrent writes to a missing body w:sectPr (%s)', (_, c
     converged();
     for (const editor of [alice, bob]) {
       expect(editor.getPageSetup()!.marginsTwips.top).toBe(720);
-      // When Alice's copy shows, her undo also takes her orientation back. When Bob's copy
-      // shows, his edit lists her orientation in it, and her undo does not reach it (#2685).
-      if (clientIds.alice < clientIds.bob)
-        expect(editor.getPageSetup()!.orientation).toBe('portrait');
+      expect(editor.getPageSetup()!.orientation).toBe('portrait');
     }
     await expectJoinerAgrees();
     const own = await saved(alice);
@@ -487,15 +482,29 @@ describe.each(ORDERS)('concurrent first margin edits (%s)', (_, clientIds) => {
   );
 });
 
-// Bob's copy shows, and his edit lists Alice's `w:pgSz` in it. Her undo then does not take her
-// orientation back (#2685). This test passes once that issue is fixed: remove `failing` then.
-test.failing(
-  'an undo reverts the author orientation after the other copy lists it (#2685)',
-  async () => {
-    const { alice, bob, converged } = await raceThenAddTitlePage({ alice: 2, bob: 1 });
-    later();
-    expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+describe.each(ORDERS)('undo of merged paragraph properties (%s)', (_, clientIds) => {
+  test('undo and redo of alignment preserve the other author’s spacing and indent', async () => {
+    const { alice, bob, pause, resume, converged, expectJoinerAgrees } = await pair(clientIds);
+    pause();
+    expect(alice.exec({ type: 'setAlignment', align: 'center' }).ok).toBe(true);
+    expect(bob.exec({ type: 'setLineSpacing', rule: 'multiple', value: 2 }).ok).toBe(true);
+    resume();
     converged();
-    expect(bob.getPageSetup()!.orientation).toBe('portrait');
-  }
-);
+    later();
+    expect(bob.exec({ type: 'setIndent', left: 720 }).ok).toBe(true);
+    converged();
+    for (const action of ['undo', 'redo'] as const) {
+      later();
+      expect(alice.exec({ type: action }).ok).toBe(true);
+      converged();
+      await expectJoinerAgrees();
+      for (const editor of [alice, bob, await reopened(bob)]) {
+        const bytes = new Uint8Array(await editor.save());
+        const xml = strFromU8(unzipSync(bytes)['word/document.xml']!);
+        expect(xml.includes('w:val="center"')).toBe(action === 'redo');
+        expect(xml).toContain('w:line="480"');
+        expect(xml).toContain('w:left="720"');
+      }
+    }
+  });
+});

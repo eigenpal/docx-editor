@@ -26,6 +26,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * acts only on a group that some peer wrote into.
  */
 
+import { orderMergedParagraphProperties } from '@docx-editor.dev/core/collaboration/replication';
 import { WML_NAMESPACE_URI } from '@docx-editor.dev/core/store';
 import { rejectDangerousKey } from './limits.ts';
 import { replicaOfLogicalId, type LogicalId } from './identity.ts';
@@ -443,7 +444,8 @@ export function singletonLayout<Id extends string>(
   parent: SingletonParent,
   children: readonly Id[],
   shellOf: (id: Id) => ChildShell | null,
-  liveThreadKeys: LiveThreadKeys = null
+  liveThreadKeys: LiveThreadKeys = null,
+  mergedParagraph = false
 ): SingletonLayout | null {
   const kind = parentKindOf(parent);
   if (kind === null || !hasSingletonRules(kind)) return null;
@@ -528,6 +530,13 @@ export function singletonLayout<Id extends string>(
     }
   }
   if (hidden.size === 0 && !moveLeading && trailAfter < 0) {
+    if (mergedParagraph) {
+      const order = mergedParagraphOrder(
+        children.map((_, index) => index),
+        shells
+      );
+      return order ? { order, companions } : null;
+    }
     return kind === SECTION_PROPERTIES ? sectionLayout(children, shells) : null;
   }
   // A hidden copy stays hidden at every place its id is listed: an undo or redo can list an
@@ -543,8 +552,28 @@ export function singletonLayout<Id extends string>(
     order.push(index);
     if (index === trailAfter) order.push(trailing!);
   }
-  const sorted = kind === SECTION_PROPERTIES ? writtenSchemaOrder(order, children, shells) : null;
+  const sorted = mergedParagraph
+    ? mergedParagraphOrder(order, shells)
+    : kind === SECTION_PROPERTIES
+      ? writtenSchemaOrder(order, children, shells)
+      : null;
   return { order: sorted ?? order, companions };
+}
+
+/**
+ * A merged w:pPr (CT_PPr, ECMA-376 Part 1 §17.3.1.26) follows the same sequence
+ * as a local property write. Otherwise adding an indent reorders the existing
+ * alignment and takes ownership of its listing. Unknown children keep their slots.
+ */
+function mergedParagraphOrder(
+  order: number[],
+  shells: readonly (ChildShell | null | undefined)[]
+): number[] | null {
+  const sorted = orderMergedParagraphProperties(order, (index) => {
+    const shell = shells[index];
+    return shell?.namespaceUri === WML_NAMESPACE_URI ? shell.localName : undefined;
+  });
+  return sorted === order ? null : [...sorted];
 }
 
 /** `order` in `CT_SectPr` order, when a participant wrote one of its children, or null. */
@@ -672,13 +701,14 @@ export function partitionWithMerges<Id extends string>(
   parentKind: SingletonParent,
   childIds: readonly Id[],
   shellOf: (id: Id) => ChildShell | null,
-  liveThreadKeys: LiveThreadKeys = null
+  liveThreadKeys: LiveThreadKeys = null,
+  mergedParagraph = false
 ): {
   readonly shown: readonly Id[];
   readonly hidden: readonly Id[];
   readonly merges: ReadonlyMap<Id, readonly Id[]> | null;
 } {
-  const layout = singletonLayout(parentKind, childIds, shellOf, liveThreadKeys);
+  const layout = singletonLayout(parentKind, childIds, shellOf, liveThreadKeys, mergedParagraph);
   if (!layout) return { shown: childIds, hidden: [], merges: null };
   const shown = layout.order.map((index) => childIds[index]!);
   const kept = new Set(shown);

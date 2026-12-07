@@ -205,13 +205,34 @@ export function inSchemaOrder(
   children: readonly OoxmlNode[],
   sequence: readonly string[]
 ): readonly OoxmlNode[] {
+  return orderKnownChildren(children, (node) => {
+    const rank = rankOf(sequence, node);
+    return rank === sequence.length ? -1 : rank;
+  });
+}
+
+/** Order merged w:pPr children (CT_PPr, ECMA-376 Part 1 §17.3.1.26). @internal */
+export function orderMergedParagraphProperties<T>(
+  children: readonly T[],
+  wmlNameOf: (child: T) => string | undefined
+): readonly T[] {
+  return orderKnownChildren(children, (child) => {
+    const name = wmlNameOf(child);
+    return name === undefined ? -1 : CT_PPR_SEQUENCE.indexOf(name);
+  });
+}
+
+function orderKnownChildren<T>(
+  children: readonly T[],
+  rankOfChild: (child: T) => number
+): readonly T[] {
   const slots: number[] = [];
-  const modelled: { readonly node: OoxmlNode; readonly rank: number }[] = [];
+  const modelled: { readonly node: T; readonly rank: number }[] = [];
   let ordered = true;
   let last = -1;
   children.forEach((child, index) => {
-    const rank = rankOf(sequence, child);
-    if (rank === sequence.length) return;
+    const rank = rankOfChild(child);
+    if (rank < 0) return;
     if (rank < last) ordered = false;
     last = rank;
     slots.push(index);
