@@ -152,6 +152,20 @@ test('Refresh rebuilds the table, keeps the caret in its first row, and undoes i
   expect(surface.state().selection.head.paragraphId).toBe(paragraph('Old entry'));
 });
 
+test('the button names the whole command in its tooltip, in the interface language', () => {
+  const english = mount();
+  english.caretIn('Old entry', 2);
+  const button = english.chrome()!.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh')!;
+  expect(button.disabled).toBe(false);
+  expect(button.title).toBe('Refresh table of contents');
+  const polish = mount({
+    translate: (key) => (key === 'toc.refresh' ? 'Odśwież spis treści' : key),
+  });
+  polish.caretIn('Old entry', 2);
+  const translated = polish.chrome()!.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh')!;
+  expect(translated.title).toBe('Odśwież spis treści');
+});
+
 test('the button takes the disabled state and reason of the refresh command', () => {
   const settings = '<w:documentProtection w:edit="forms" w:enforcement="1"/>';
   const { editor, paragraph, caretIn, chrome } = mount({ settings });

@@ -1167,6 +1167,47 @@ a.docx-hyperlink:focus-visible {
   overflow: visible;
 }
 
+/* The tab beside the page, when the table starts below other content: a copy in its own
+   overlay sheet, outside the page. It reaches the page edge, so the pointer goes from the
+   page straight onto it. The surface sets its room as an inline `max-width`; a name that does
+   not fit ends in an ellipsis, and the button keeps its size. */
+.docx-toc-gutter-tab {
+  position: absolute;
+  display: flex;
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+
+.docx-toc-gutter-tab[data-side='left'] {
+  justify-content: flex-end;
+  padding-right: 8px;
+}
+
+.docx-toc-gutter-tab[data-side='right'] {
+  padding-left: 8px;
+}
+
+.docx-toc-gutter-tab .docx-toc-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  /* No page-colored ring: off the page there is no text to set the tab apart from. */
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--doc-primary) 35%, transparent);
+}
+
+.docx-toc-gutter-tab .docx-toc-tab__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.docx-toc-gutter-tab .docx-toc-tab__refresh {
+  flex: none;
+}
+
 .docx-toc-tab__name::before {
   content: var(--docx-toc-tab-name, 'Table of contents');
 }
