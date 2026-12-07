@@ -295,7 +295,8 @@ function emitTokens(
               a,
               b
             ),
-            a
+            a,
+            b
           ),
           a,
           base.length > 1 || revised.length > 1

@@ -17,6 +17,7 @@ import {
   ooxmlTreesEqual,
   readOoxmlPackage,
   revisionItemsOf,
+  serializeOoxmlPart,
   type OoxmlNode,
   type OoxmlPackage,
   type OoxmlPart,
@@ -167,6 +168,10 @@ export function comparePackages(
     // that names the document. Other errors are defects and stay visible.
     if (error instanceof CompareInputError) return unreadable(error.side, error);
     if (isReadError(error)) {
+      const input = unwritableInput(original, revised);
+      if (input) return unreadable(input.side, input);
+      // Neither input fails as a whole: the fragment the compare built cannot be written, and
+      // no document can be named.
       return {
         ok: false,
         code: 'unsupportedContent',
@@ -186,6 +191,30 @@ function isReadError(error: unknown): error is Error & { readonly reason: string
   if (!(error instanceof Error)) return false;
   const reason: unknown = (error as Error & { reason?: unknown }).reason;
   return typeof reason === 'string' && READ_ERRORS.has(reason);
+}
+
+/**
+ * The first input with a part that cannot be written back as XML, and the reader's code for
+ * it. Only a caller-built package can hold such a part: the reader refuses one in a file.
+ */
+function unwritableInput(
+  original: OoxmlPackage,
+  revised: OoxmlPackage
+): { side: 'original' | 'revised'; reason: string; detail: string } | null {
+  for (const [side, pkg] of [
+    ['original', original],
+    ['revised', revised],
+  ] as const) {
+    for (const part of pkg.parts.values()) {
+      try {
+        serializeOoxmlPart(part);
+      } catch (error) {
+        if (isReadError(error)) return { side, reason: error.reason, detail: part.name };
+        throw error;
+      }
+    }
+  }
+  return null;
 }
 
 const READ_ERRORS = new Set([
@@ -371,6 +400,9 @@ function compareOnce(
     mergeComments(basePkg, revisedPkg, stories)
   );
   if (!assembled.ok) {
+    // An input part the writer refuses names its document.
+    const input = unwritableInput(original, revised);
+    if (input) return unreadable(input.side, input);
     return {
       ok: false,
       code: 'unsupportedContent',

@@ -14,7 +14,7 @@ import {
   PdfOutputLimitError,
   PdfPageLimitError,
 } from '../src/index.ts';
-import { PdfWorkLimitError, Work } from '../src/context.ts';
+import { MAX_OPERATIONS, PdfWorkLimitError, Work } from '../src/context.ts';
 import { docx, paragraph } from './fixture.ts';
 
 async function openError(bytes: Uint8Array): Promise<PdfDocumentOpenError> {
@@ -117,6 +117,35 @@ describe('PDF refusal messages', () => {
     }
     expect(timedOut).toBeInstanceOf(ExportResourceError);
     expect((timedOut as ExportResourceError).code).toBe('timedOut');
+  });
+
+  test('each work limit names its kind and value', () => {
+    const caught = (run: () => void): PdfWorkLimitError => {
+      try {
+        run();
+      } catch (error) {
+        expect(error).toBeInstanceOf(PdfWorkLimitError);
+        return error as PdfWorkLimitError;
+      }
+      throw new Error('the work limit did not refuse');
+    };
+    const operations = caught(() => {
+      const work = new Work(new AbortController().signal);
+      for (let i = 0; i <= MAX_OPERATIONS; i++) work.tick();
+    });
+    expect(operations).toMatchObject({ limitKind: 'operations', limit: MAX_OPERATIONS });
+    expect(operations.message).toBe(
+      `PDF drawing operations exceed the work limit of ${MAX_OPERATIONS}`
+    );
+    const diagnostics = caught(() => {
+      const work = new Work(new AbortController().signal);
+      for (let i = 0; i <= 10_000; i++) work.report('font', `Substituted face ${i}.`);
+    });
+    expect(diagnostics).toMatchObject({ limitKind: 'diagnostics', limit: 10_000 });
+    expect(diagnostics.message).toBe('PDF diagnostics exceed the limit of 10000');
+    expect(new PdfWorkLimitError().message).toBe(
+      'PDF content, operations, or diagnostics exceed a work limit'
+    );
   });
 
   test('a fidelity refusal names the first unsupported content', () => {

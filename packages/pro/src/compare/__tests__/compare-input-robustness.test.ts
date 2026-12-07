@@ -66,8 +66,12 @@ const styleCycle =
   '<w:style w:type="paragraph" w:styleId="CycleB"><w:name w:val="Cycle B"/><w:basedOn w:val="CycleC"/></w:style>' +
   '<w:style w:type="paragraph" w:styleId="CycleC"><w:name w:val="Cycle C"/><w:basedOn w:val="CycleA"/></w:style>';
 
-/** The original's first paragraph, then a second paragraph that the revised document lacks. */
-const TRAILING: Record<string, DocSpec> = {
+/**
+ * The original's first paragraph, then a second paragraph that the revised document lacks. The
+ * revised document holds `second` (by default {@link SECOND}) and the first paragraph is `first`
+ * (by default {@link FIRST}).
+ */
+const TRAILING: Record<string, DocSpec & { first?: string; second?: string }> = {
   plain: { body: para(FIRST) + para('Extra.') },
   'a run size at the integer limit': {
     body:
@@ -80,13 +84,18 @@ const TRAILING: Record<string, DocSpec> = {
   'thousands of attributes on a paragraph': {
     body: para(FIRST) + para('Attributes.', '', '', manyAttributes),
   },
+  'a changed word next to the paragraph': {
+    body: para('The first.') + para('Extra.'),
+    first: 'The first.',
+    second: 'The second.',
+  },
 };
 
 describe('a trailing paragraph only one document has', () => {
-  for (const [name, spec] of Object.entries(TRAILING)) {
+  for (const [name, { first = FIRST, second = SECOND, ...spec }] of Object.entries(TRAILING)) {
     test(`is deleted or inserted whole: ${name}`, () => {
       const longer = buildDocx(spec);
-      const shorter = buildDocx({ body: para(SECOND) });
+      const shorter = buildDocx({ body: para(second) });
       for (const [base, revised, original] of [
         [longer, shorter, 'longer'],
         [shorter, longer, 'shorter'],
@@ -96,11 +105,73 @@ describe('a trailing paragraph only one document has', () => {
         const { accept, reject, ins, del } = views(result.bytes);
         const [kept, other] = original === 'longer' ? [accept, reject] : [reject, accept];
         // The one-paragraph side reads as one paragraph, its full stop included.
-        expect(kept).toEqual([SECOND]);
-        expect(other[0]).toBe(FIRST);
+        expect(kept).toEqual([second]);
+        expect(other[0]).toBe(first);
         expect(other.length).toBe(2);
         expect(ins && del).toBe(true);
         expect(result.revisionCount).toBeGreaterThan(0);
+      }
+    });
+  }
+});
+
+/**
+ * Paragraph texts of the main story after accepting or rejecting all. A deleted mark on accept,
+ * or an inserted mark on reject, joins its paragraph to the next one.
+ */
+function paragraphTexts(bytes: Uint8Array, mode: 'accept' | 'reject'): string[] {
+  const root = read(bytes).parts.get(read(bytes).mainDocumentPart)!.root;
+  const skip = mode === 'accept' ? 'del' : 'ins';
+  const out: string[] = [];
+  let current = '';
+  const visit = (node: OoxmlNode): void => {
+    if (!isElement(node) || node.localName === skip) return;
+    if (node.localName === 'pPr' || node.localName === 'rPr') return;
+    if (node.localName === 't' || node.localName === 'delText') {
+      for (const child of node.children) if (!isElement(child)) current += child.value;
+      return;
+    }
+    node.children.forEach(visit);
+    if (node.localName !== 'p') return;
+    const pPr = elementChildren(node).find((child) => child.localName === 'pPr');
+    const rPr = pPr && elementChildren(pPr).find((child) => child.localName === 'rPr');
+    if (rPr && elementChildren(rPr).some((child) => child.localName === skip)) return;
+    out.push(current);
+    current = '';
+  };
+  visit(root);
+  return out;
+}
+
+describe('a trailing paragraph next to a changed word', () => {
+  const cell = (body: string) =>
+    `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>${body}</w:tc></w:tr></w:tbl><w:p/>`;
+  for (const [name, wrap] of [
+    ['in the body', (body: string) => body],
+    ['in a table cell', cell],
+  ] as const) {
+    test(`keeps the full stop and the whole paragraph: ${name}`, () => {
+      const long = buildDocx({ body: wrap(para('The first.') + para('Extra.')) });
+      const short = buildDocx({ body: wrap(para('The second.')) });
+      const tail = name === 'in the body' ? [] : [''];
+      for (const [base, revised] of [
+        [long, short],
+        [short, long],
+      ] as const) {
+        const result = compare(base, revised);
+        if (!result.ok) throw new Error(result.message);
+        const [longer, shorter] = [
+          ['The first.', 'Extra.', ...tail],
+          ['The second.', ...tail],
+        ];
+        expect(paragraphTexts(result.bytes, 'accept')).toEqual(base === long ? shorter : longer);
+        expect(paragraphTexts(result.bytes, 'reject')).toEqual(base === long ? longer : shorter);
+        const xml = strFromU8(unzipSync(result.bytes)['word/document.xml']!);
+        const paragraphs = xml.match(/<w:p\b[\s\S]*?<\/w:p>/g)!;
+        // The full stop stays equal text in the kept paragraph.
+        expect(paragraphs[0]).toContain('<w:t>.</w:t>');
+        // The other paragraph is inserted or deleted as a whole.
+        expect(paragraphs[1]).toMatch(/<w:(ins|del)\b[^>]*><w:r><w:(t|delText)>Extra\.<\/w:\2>/);
       }
     });
   }
@@ -171,10 +242,11 @@ function read(bytes: Uint8Array): OoxmlPackage {
 }
 
 /**
- * `pkg` with each `mc:Ignorable` value in the main story naming a prefix that nothing declares.
- * The reader refuses such a file, so only a caller-built package can hold one.
+ * `pkg` with each `mc:Ignorable` value in one part (by default the main story) naming a prefix
+ * that nothing declares. The reader refuses such a file, so only a caller-built package can
+ * hold one.
  */
-function withUndeclaredIgnorable(pkg: OoxmlPackage): OoxmlPackage {
+function withUndeclaredIgnorable(pkg: OoxmlPackage, name = pkg.mainDocumentPart): OoxmlPackage {
   const change = (node: OoxmlNode): OoxmlNode => {
     if (!isElement(node)) return node;
     return {
@@ -185,7 +257,7 @@ function withUndeclaredIgnorable(pkg: OoxmlPackage): OoxmlPackage {
       ),
     } as unknown as OoxmlNode;
   };
-  const part = pkg.parts.get(pkg.mainDocumentPart)!;
+  const part = pkg.parts.get(name)!;
   const parts = new Map(pkg.parts);
   parts.set(part.name, { ...part, root: change(part.root) } as typeof part);
   return { ...pkg, parts };
@@ -204,6 +276,21 @@ describe('a fragment the compare cannot write back as XML', () => {
       ok: false,
       code: 'invalidRevised',
     });
+  });
+
+  test('names the document when the part is not a story', () => {
+    // The styles part is written outside the story fragments: the refusal still names the side.
+    const style = `<w:style w:type="character" w:styleId="Marked"><w:name w:val="Marked"/><w:rPr ${ZZ} ${MC} mc:Ignorable="zz"><w:b/></w:rPr></w:style>`;
+    const styled = read(buildDocx({ body: para('one'), extraStyles: style }));
+    const brokenStyles = withUndeclaredIgnorable(styled, '/word/styles.xml');
+    for (const [base, revised, code] of [
+      [brokenStyles, plain, 'invalidOriginal'],
+      [plain, brokenStyles, 'invalidRevised'],
+    ] as const) {
+      const result = comparePackages(base, revised, { date: DATE });
+      expect(result).toMatchObject({ ok: false, code });
+      if (!result.ok) expect(result.message).toEndWith('(undeclared-prefix): /word/styles.xml.');
+    }
   });
 
   test('a defect is not turned into a refusal', () => {
