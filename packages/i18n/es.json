@@ -187,7 +187,12 @@
     "listItemLocked": "Un elemento posterior de la lista está bloqueado",
     "listContinueValue": "El número no puede ser menor que el siguiente número de la lista anterior",
     "listContinueUnknown": "Aquí no se conoce el siguiente número de la lista anterior",
-    "listContinueNextOnly": "Por encima de 9999, la lista solo continúa en el siguiente número de la lista anterior"
+    "listContinueNextOnly": "Por encima de 9999, la lista solo continúa en el siguiente número de la lista anterior",
+    "textDragOtherStory": "Suelta el texto en la misma parte del documento de la que procede.",
+    "textDragStale": "El texto arrastrado cambió antes de soltarlo. Vuelve a arrastrarlo.",
+    "textDragBodyOnly": "Solo puedes arrastrar texto en el texto principal del documento.",
+    "textDragTooLarge": "La selección es demasiado grande para arrastrarla. Córtala y pégala.",
+    "textDragUnsupported": "Esta selección no se puede arrastrar. Córtala y pégala."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -1012,7 +1017,9 @@
     "errors": {
       "readOnly": "Este documento es de solo lectura.",
       "noTarget": "Suelta el elemento sobre texto editable.",
-      "unsupported": "Suelta una imagen PNG, JPEG, GIF o texto."
+      "unsupported": "Suelta una imagen PNG, JPEG, GIF o texto.",
+      "locked": "No se puede soltar texto en contenido bloqueado.",
+      "otherStory": "Suelta el texto en el texto principal del documento."
     }
   },
   "imageInsert": {

@@ -187,7 +187,12 @@
     "listItemLocked": "Un elemento successivo dell'elenco è bloccato",
     "listContinueValue": "Il numero non può essere inferiore al numero successivo dell'elenco precedente",
     "listContinueUnknown": "Il numero successivo dell'elenco precedente non è noto qui",
-    "listContinueNextOnly": "Oltre 9999, l'elenco continua solo dal numero successivo dell'elenco precedente"
+    "listContinueNextOnly": "Oltre 9999, l'elenco continua solo dal numero successivo dell'elenco precedente",
+    "textDragOtherStory": "Rilascia il testo nella stessa parte del documento da cui proviene.",
+    "textDragStale": "Il testo trascinato è cambiato prima del rilascio. Trascinalo di nuovo.",
+    "textDragBodyOnly": "Puoi trascinare il testo solo nel testo principale del documento.",
+    "textDragTooLarge": "La selezione è troppo grande da trascinare. Tagliala e incollala.",
+    "textDragUnsupported": "Questa selezione non può essere trascinata. Tagliala e incollala."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -1012,7 +1017,9 @@
     "errors": {
       "readOnly": "Questo documento è di sola lettura.",
       "noTarget": "Rilascia su un testo modificabile.",
-      "unsupported": "Rilascia un file PNG, JPEG, GIF o di testo."
+      "unsupported": "Rilascia un file PNG, JPEG, GIF o di testo.",
+      "locked": "Impossibile rilasciare testo in un contenuto bloccato.",
+      "otherStory": "Rilascia il testo nel testo principale del documento."
     }
   },
   "imageInsert": {

@@ -94,3 +94,16 @@ export function fragmentFromHtml(
     partialCells: rows === 'cells',
   };
 }
+
+/**
+ * The same payload, with the last paragraph mark left out of the embedded fragment. A paste of
+ * it lands the last paragraph's content in the paragraph at the caret and adds no paragraph.
+ * HTML without an embedded fragment returns unchanged.
+ */
+export function withOpenFragmentEnd(html: string): string {
+  if (html.length > MAX_ATTRIBUTE_SCAN_CHARS) return html;
+  const covered = `${END_ATTRIBUTE}="covered"`;
+  const at = html.indexOf(covered);
+  if (at === -1 || attributeValueIn(html, FRAGMENT_ATTRIBUTE) === null) return html;
+  return `${html.slice(0, at)}${END_ATTRIBUTE}="open"${html.slice(at + covered.length)}`;
+}
