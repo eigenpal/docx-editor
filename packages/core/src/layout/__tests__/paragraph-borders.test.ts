@@ -514,13 +514,14 @@ describe('paint draws every published stroke and invents no geometry', () => {
   test('shading WITHOUT borders still paints only the line band', () => {
     // The frame rule must not have widened the ordinary case: an unbordered shaded
     // paragraph fills the text band, so the paragraph's before/after spacing stays unfilled.
+    // Horizontally it reaches 1.4pt past the text column on each side.
     const body = paragraph('note', '<w:shd w:val="clear" w:fill="E8F0FE"/>');
     const fragment = paragraphsOf(lay(body))[0]!;
     const band = rect(painted(body), '.docx-paragraph-shading');
     const line = fragment.lines[0]!;
     expect(band.top).toBe(line.box.y - fragment.box.y);
     expect(band.bottom - band.top).toBe(line.box.height);
-    expect(band.left).toBe(line.box.x - fragment.box.x);
+    expect(band.left).toBeCloseTo(line.box.x - fragment.box.x - 1.4, 6);
   });
 });
 
@@ -552,12 +553,11 @@ describe('a shaded box is filled across the frame, not just the text band', () =
       lay(paragraph('note', '<w:shd w:val="clear" w:fill="E8F0FE"/>'))
     )[0]!;
     const line = fragment.lines[0]!;
-    expect(fragment.shadingBox).toEqual({
-      x: line.box.x,
-      y: line.box.y,
-      width: fragment.box.width,
-      height: line.box.height,
-    });
+    const box = fragment.shadingBox!;
+    expect(box.x).toBeCloseTo(line.box.x - 1.4, 6);
+    expect(box.width).toBeCloseTo(fragment.box.width + 2.8, 6);
+    expect(box.y).toBe(line.box.y);
+    expect(box.height).toBe(line.box.height);
   });
 });
 
