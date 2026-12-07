@@ -1,5 +1,6 @@
 // The row controls: one bar flush against the table's edge, as tall as the hovered row, with
-// the row's grip, its "−", and its "+". A row is a `w:tr` (ECMA-376 Part 1, 17.4.78).
+// the row's grip and its "+". A row is a `w:tr` (ECMA-376 Part 1, 17.4.78). The bar has no
+// delete button: delete stays in the context menu (#2601).
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -13,7 +14,7 @@ import {
   type TableInteractionOccurrence,
 } from '../../layout/semantic-table-interaction.ts';
 import { paragraphTextOf } from '../../store/store/tree-ops.ts';
-import type { TableCommandPlan } from '../table-command-plan.ts';
+import { planTableCommand, type TableCommandPlan } from '../table-command-plan.ts';
 
 const tc = (content: string) =>
   `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>${content}</w:tc>`;
@@ -80,14 +81,42 @@ function mount(body: string, options: PaginatedSurfaceOptions = {}) {
   };
   const bar = () => container.querySelector<HTMLElement>('.docx-table-row-controls');
   const insert = () => bar()!.querySelector<HTMLButtonElement>('.docx-table-insert-row')!;
-  const remove = () => bar()!.querySelector<HTMLButtonElement>('.docx-table-delete-row')!;
+  const grip = () => bar()!.querySelector<HTMLButtonElement>('.docx-table-row-handle')!;
   const texts = () =>
     surface.session.paragraphIds().map((id) => paragraphTextOf(surface.session.part(), id));
-  return { surface, container, pages, rowOf, move, hoverRow, bar, insert, remove, texts };
+  /** Delete the caret's row with the `deleteRow` command, as the context menu does. */
+  const deleteCaretRow = () => {
+    const state = surface.state();
+    const plan = planTableCommand({
+      command: { type: 'deleteRow' },
+      part: surface.session.part(),
+      layout: surface.layout(),
+      storeRevision: surface.session.packageRevision(),
+      selection: state.selection,
+      cellSelection: state.cellSelection,
+      themeColors: surface.session.documentThemeColors(),
+      editable: true,
+      viewing: false,
+    });
+    expect(surface.applyTableCommandPlan(plan).ok).toBe(true);
+  };
+  return {
+    surface,
+    container,
+    pages,
+    rowOf,
+    move,
+    hoverRow,
+    bar,
+    insert,
+    grip,
+    texts,
+    deleteCaretRow,
+  };
 }
 
 describe('the row controls', () => {
-  test('are one bar: no second grip, and no row "+" or "−" anywhere else', () => {
+  test('are one bar: no second grip, no second row "+", and no delete button', () => {
     const mounted = mount(TABLE);
     // A cell selection over two rows, and the pointer on the table's left edge, where a row
     // "+" used to be painted beside a separate grip and overlapped it.
@@ -103,20 +132,16 @@ describe('the row controls', () => {
     );
     const { container } = mounted;
     expect(container.querySelectorAll('.docx-table-row-controls')).toHaveLength(1);
-    for (const selector of [
-      '.docx-table-row-handle',
-      '.docx-table-insert-row',
-      '.docx-table-delete-row',
-    ]) {
+    for (const selector of ['.docx-table-row-handle', '.docx-table-insert-row']) {
       const found = container.querySelectorAll(selector);
       expect(found).toHaveLength(1);
       expect(found[0]!.parentElement).toBe(mounted.bar());
     }
     expect(mounted.bar()!.dataset.rowId).toBe(b.row.id);
-    // Grip, "−", "+": the "+" is nearest the table.
+    expect(container.querySelector('.docx-table-delete-row')).toBeNull();
+    // Grip, "+": the "+" is nearest the table.
     expect([...mounted.bar()!.children].map((child) => child.className)).toEqual([
       'docx-table-row-handle',
-      'docx-table-delete-row',
       'docx-table-insert-row',
     ]);
   });
@@ -209,15 +234,6 @@ describe('the row controls', () => {
 
   test('deleting the focused row returns the focus to the page', () => {
     const mounted = mount(TABLE);
-    mounted.hoverRow('B1');
-    mounted.remove().focus();
-    mounted.remove().click();
-    expect(mounted.texts()).toEqual(['before', 'A1', 'A2', 'C1', 'C2', 'after']);
-    expect(document.activeElement).toBe(mounted.pages);
-  });
-
-  test('a keyboard delete of the caret row returns the focus to the page', () => {
-    const mounted = mount(TABLE);
     const a1 = paragraphIdOf(mounted.rowOf('A1'));
     mounted.surface.setSelection({
       anchor: { paragraphId: a1, offset: 0 },
@@ -225,10 +241,10 @@ describe('the row controls', () => {
     });
     // No pointer: the caret's row keeps a transparent bar, which the keyboard reaches.
     expect(mounted.bar()!.dataset.hover).toBe('false');
-    mounted.remove().focus();
-    mounted.remove().click();
+    mounted.grip().focus();
+    mounted.deleteCaretRow();
     expect(mounted.texts()).toEqual(['before', 'B1', 'B2', 'C1', 'C2', 'after']);
-    // The "−" does not turn into the next row's "−" under the focus.
+    // The grip does not turn into the next row's grip under the focus.
     expect(document.activeElement).toBe(mounted.pages);
   });
 
@@ -292,15 +308,13 @@ describe('the row controls', () => {
     const labels: Record<string, string> = {
       'table.dragRow': 'grip-label',
       'table.insertRowBelow': 'insert-label',
-      'table.deleteRow': 'delete-label',
     };
     const mounted = mount(TABLE, { tableInteractionLabel: (key) => labels[key] ?? key });
     mounted.hoverRow('A1');
     const grip = mounted.bar()!.querySelector<HTMLButtonElement>('.docx-table-row-handle')!;
     expect(grip.getAttribute('aria-label')).toBe('grip-label');
     expect(mounted.insert().getAttribute('aria-label')).toBe('insert-label');
-    expect(mounted.remove().getAttribute('aria-label')).toBe('delete-label');
-    for (const button of [grip, mounted.insert(), mounted.remove()]) {
+    for (const button of [grip, mounted.insert()]) {
       // The stylesheet's tooltip opens away from the table; a native one would cover it.
       expect(button.hasAttribute('title')).toBe(false);
       expect(button.dataset.tooltip).toBe(button.getAttribute('aria-label')!);
@@ -324,7 +338,7 @@ describe('a row button the engine refuses', () => {
     const mounted = mount(SDT_ROW);
     mounted.hoverRow('B1');
     const before = mounted.texts();
-    for (const button of [mounted.insert(), mounted.remove()]) {
+    for (const button of [mounted.insert()]) {
       button.dispatchEvent(new PointerEvent('pointerenter'));
       expect(button.getAttribute('aria-disabled')).toBe('true');
       const reason = button.getAttribute('aria-description');

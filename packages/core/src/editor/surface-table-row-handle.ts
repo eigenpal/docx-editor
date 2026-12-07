@@ -1,9 +1,10 @@
 // The row controls: one rounded bar flush against the table's edge, as tall as the hovered
-// row, that holds the row's grip, its "−", and its "+". A row is a `w:tr` (`CT_Row`, ECMA-376
-// Part 1, 17.4.78). Drag the grip to move the row, press it to select the row, and press Up or
-// Down while it has focus to move the row one step. The "−" deletes the row and the "+"
-// inserts a row below it, with the plans of the `deleteRow` and `insertRow` commands; one the
-// engine would refuse shows as unavailable, with the reason.
+// row, that holds the row's grip and its "+". A row is a `w:tr` (`CT_Row`, ECMA-376 Part 1,
+// 17.4.78). Drag the grip to move the row, press it to select the row, and press Up or Down
+// while it has focus to move the row one step. The "+" inserts a row below it, with the plan
+// of the `insertRow` command; a "+" the engine would refuse shows as unavailable, with the
+// reason. The bar has no delete button: delete stays in the context menu, where the action is
+// explicit.
 //
 // The bar shows while the pointer is over its row, or while one of its buttons has focus. It
 // stays, transparent, on the caret's row, so the keyboard can still reach it. It sits left of
@@ -67,8 +68,8 @@ export interface TableRowHandleHost {
   setCellSelection(cells: CellSelection): void;
   session(): TreeDocxSessionView;
   applyTableCommandPlan(plan: TableCommandPlan): ExecResult;
-  /** The plan of the row's "+" (`insert`) or "−" (`delete`), read only. */
-  hoverPlan(hit: TableInsertHit, action: 'insert' | 'delete'): TableCommandPlan | null;
+  /** The plan of the row's "+", read only. */
+  hoverPlan(hit: TableInsertHit): TableCommandPlan | null;
   /** An engine refusal reason in the reader's language. */
   explainRefusal(reason: string): string;
 }
@@ -149,7 +150,7 @@ export function nearestRowDropSlot(
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-function icon(document: Document, name: 'drag_indicator' | 'add' | 'remove'): SVGSVGElement {
+function icon(document: Document, name: 'drag_indicator' | 'add'): SVGSVGElement {
   const svg = document.createElementNS(SVG_NS, 'svg');
   svg.setAttribute('viewBox', '0 -960 960 960');
   svg.setAttribute('aria-hidden', 'true');
@@ -250,7 +251,7 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
     plan: MovePlan | null;
   } | null = null;
 
-  const rowButton = (className: string, name: 'drag_indicator' | 'add' | 'remove') => {
+  const rowButton = (className: string, name: 'drag_indicator' | 'add') => {
     const button = doc.createElement('button');
     button.type = 'button';
     button.className = className;
@@ -259,13 +260,12 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
   };
   const grip = rowButton('docx-table-row-handle', 'drag_indicator');
   grip.setAttribute('aria-keyshortcuts', 'ArrowUp ArrowDown');
-  const removeRow = rowButton('docx-table-delete-row', 'remove');
   const insertRow = rowButton('docx-table-insert-row', 'add');
   const bar = doc.createElement('div');
   bar.className = 'docx-table-row-controls';
   // The stylesheet lets the bar take the pointer only while it is seen.
   bar.style.position = 'absolute';
-  bar.append(grip, removeRow, insertRow);
+  bar.append(grip, insertRow);
   // A press on the bar's padding must not take the focus or the caret from the page.
   for (const type of ['pointerdown', 'mousedown', 'click'] as const) {
     bar.addEventListener(type, (event) => event.preventDefault());
@@ -500,29 +500,24 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
    * plan is read only when the pointer or the focus reaches the button, not on each repaint.
    * The name and the reason go to the stylesheet's tooltip, which opens away from the table.
    */
-  function mark(button: HTMLButtonElement, action: 'insert' | 'delete', reached: boolean): void {
+  function mark(button: HTMLButtonElement, reached: boolean): void {
     const hit = reached && shown ? rowHit(shown) : null;
-    markTableChromeControl(button, hit ? host.hoverPlan(hit, action) : null, host.explainRefusal);
+    markTableChromeControl(button, hit ? host.hoverPlan(hit) : null, host.explainRefusal);
     button.dataset.tooltip = button.title;
     button.removeAttribute('title');
   }
 
-  for (const [button, action] of [
-    [insertRow, 'insert'],
-    [removeRow, 'delete'],
-  ] as const) {
-    button.addEventListener('pointerdown', guard);
-    button.addEventListener('mousedown', guard);
-    button.addEventListener('pointerenter', () => mark(button, action, true));
-    button.addEventListener('focus', () => mark(button, action, true));
-    // `click` also fires for Enter and Space, so the keyboard reaches the same edit.
-    button.addEventListener('click', (event) => {
-      guard(event);
-      const hit = shown && host.read().editingMode !== 'view' ? rowHit(shown) : null;
-      const plan = hit ? host.hoverPlan(hit, action) : null;
-      if (plan) host.applyTableCommandPlan(plan);
-    });
-  }
+  insertRow.addEventListener('pointerdown', guard);
+  insertRow.addEventListener('mousedown', guard);
+  insertRow.addEventListener('pointerenter', () => mark(insertRow, true));
+  insertRow.addEventListener('focus', () => mark(insertRow, true));
+  // `click` also fires for Enter and Space, so the keyboard reaches the same edit.
+  insertRow.addEventListener('click', (event) => {
+    guard(event);
+    const hit = shown && host.read().editingMode !== 'view' ? rowHit(shown) : null;
+    const plan = hit ? host.hoverPlan(hit) : null;
+    if (plan) host.applyTableCommandPlan(plan);
+  });
 
   function caretTarget(layout: SemanticLayout, selection: SemanticSelection): Target | null {
     const context = tableContextAt(layout, selection.head.paragraphId);
@@ -573,20 +568,14 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
     bar.dataset.hover = String(fromHover);
     bar.dataset.tableId = target.tableId;
     bar.dataset.rowId = target.rowId;
-    for (const button of [grip, removeRow, insertRow]) {
+    for (const button of [grip, insertRow]) {
       button.dataset.tableId = target.tableId;
       button.dataset.rowId = target.rowId;
     }
     grip.setAttribute('aria-label', host.label('table.dragRow'));
     grip.dataset.tooltip = host.label('table.dragRow');
     insertRow.setAttribute('aria-label', host.label('table.insertRowBelow'));
-    removeRow.setAttribute('aria-label', host.label('table.deleteRow'));
-    for (const [button, action] of [
-      [insertRow, 'insert'],
-      [removeRow, 'delete'],
-    ] as const) {
-      mark(button, action, bar.ownerDocument.activeElement === button || button.matches(':hover'));
-    }
+    mark(insertRow, bar.ownerDocument.activeElement === insertRow || insertRow.matches(':hover'));
     // Flush against the table's edge and as tall as the row: right of a right-to-left table.
     const rtl = visualRtl(occ);
     const tableLeft = (occ.pageContentBox.x + occ.table.box.x + offsetX) * scale;

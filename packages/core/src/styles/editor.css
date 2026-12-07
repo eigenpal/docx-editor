@@ -1710,7 +1710,6 @@ a.docx-hyperlink:focus-visible {
 }
 
 .docx-table-insert-column,
-.docx-table-delete-column,
 .docx-table-select-handle {
   pointer-events: auto;
   width: 16px;
@@ -1725,27 +1724,8 @@ a.docx-hyperlink:focus-visible {
   cursor: pointer;
 }
 
-.docx-table-delete-column {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.docx-table-delete-column svg {
-  width: 12px;
-  height: 12px;
-  fill: currentColor;
-}
-
-.docx-table-delete-column:hover,
-.docx-table-delete-column:focus-visible {
-  color: var(--doc-destructive);
-  border-color: var(--doc-destructive);
-}
-
 /* A hover control the engine would refuse: its tooltip and description give the reason. */
-.docx-table-insert-column[aria-disabled='true'],
-.docx-table-delete-column[aria-disabled='true'] {
+.docx-table-insert-column[aria-disabled='true'] {
   color: var(--doc-text-muted);
   border-color: var(--doc-border);
   opacity: 0.5;
@@ -1793,7 +1773,7 @@ a.docx-hyperlink:focus-visible {
 }
 
 /* The row controls: one rounded bar flush against the table's edge, as tall as the row, with
- * the grip, the "−", and the "+" as quiet icon buttons. Seen while the pointer is over the row
+ * the grip and the "+" as quiet icon buttons. Seen while the pointer is over the row
  * or a button has focus. */
 .docx-table-row-controls {
   display: flex;
@@ -1867,11 +1847,6 @@ a.docx-hyperlink:focus-visible {
 
 .docx-table-row-controls > .docx-table-row-handle[data-dragging='true'] {
   cursor: grabbing;
-}
-
-.docx-table-row-controls > .docx-table-delete-row:hover,
-.docx-table-row-controls > .docx-table-delete-row:focus-visible {
-  color: var(--doc-destructive);
 }
 
 /* Unavailable: the icon fades, and the tooltip, which gives the reason, stays legible. */

@@ -1,5 +1,6 @@
-// The "−" beside a table's hover "+" deletes the row or column the "+" inserts after (#2317).
-// A row's pair sits in the row controls beside its grip; a column's in the table furniture.
+// The table hover controls insert and move; they never delete (#2601). A row is a `w:tr`
+// (`CT_Row`, ECMA-376 Part 1, 17.4.78), a column a `w:gridCol` (`CT_TblGridCol`, 17.4.16).
+// Delete stays in the context menu and the `deleteRow` / `deleteColumn` commands.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -68,7 +69,7 @@ function hover(mounted: Mounted, contentX: number, contentY: number): void {
   );
 }
 
-/** Hover a row: its controls show beside the table, with the grip, the "−", and the "+". */
+/** Hover a row: its controls show beside the table, with the grip and the "+". */
 function revealRow(mounted: Mounted, rowIndex: number) {
   const laid = table(mounted.surface);
   const row = laid.rows[rowIndex]!;
@@ -78,9 +79,6 @@ function revealRow(mounted: Mounted, rowIndex: number) {
     insert: mounted.container.querySelector<HTMLButtonElement>(
       '.docx-table-row-controls .docx-table-insert-row'
     )!,
-    remove: mounted.container.querySelector<HTMLButtonElement>(
-      '.docx-table-row-controls .docx-table-delete-row'
-    ),
   };
 }
 
@@ -91,66 +89,65 @@ function revealColumn(mounted: Mounted, gridColumn: number) {
   hover(mounted, laid.box.x + (left + right) / 2, laid.box.y - 6);
   return {
     insert: mounted.furniture.querySelector<HTMLButtonElement>('.docx-table-insert-column')!,
-    remove: mounted.furniture.querySelector<HTMLButtonElement>('.docx-table-delete-column'),
   };
 }
 
 const texts = (surface: PaginatedSurface) =>
   surface.session.paragraphIds().map((id) => paragraphTextOf(surface.session.part(), id));
 
-describe('table hover delete control', () => {
-  test('a row "+" has a "−" beside it, named for what it does', () => {
+describe('table hover controls', () => {
+  test('the row controls hold the grip and the "+" only', () => {
     const mounted = mount();
-    const { bar, insert, remove } = revealRow(mounted, 0);
+    const { bar, insert } = revealRow(mounted, 0);
     expect(bar.dataset.rowId).toBe(table(mounted.surface).rows[0]!.id);
-    expect(remove).not.toBeNull();
-    expect(remove!.tagName).toBe('BUTTON');
-    expect(remove!.type).toBe('button');
-    expect(remove!.getAttribute('aria-label')).toBe('Delete row');
-    expect(remove!.dataset.tooltip).toBe('Delete row');
-    expect(remove!.nextElementSibling).toBe(insert);
-    expect(remove!.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    const buttons = [...bar.querySelectorAll('button')].map((button) => button.className);
+    expect(buttons).toEqual(['docx-table-row-handle', 'docx-table-insert-row']);
+    expect(insert.getAttribute('aria-label')).toBe('Insert row below');
+    expect(mounted.container.querySelector('.docx-table-delete-row')).toBeNull();
   });
 
-  test('the row "−" deletes its row in one undo step', () => {
+  test('the column control holds the "+" only', () => {
     const mounted = mount();
-    const { remove } = revealRow(mounted, 0);
-    remove!.click();
-    expect(texts(mounted.surface)).toEqual(['A2', 'B2', 'after']);
+    const { insert } = revealColumn(mounted, 1);
+    expect(insert.getAttribute('aria-label')).toBe('Insert column right');
+    expect(mounted.container.querySelector('.docx-table-delete-column')).toBeNull();
+    expect(
+      [...mounted.furniture.querySelectorAll('button')].every(
+        (button) => !/delete/i.test(button.getAttribute('aria-label') ?? '')
+      )
+    ).toBe(true);
+  });
+
+  test('no hover button deletes content, with the pointer or the keyboard', () => {
+    const mounted = mount();
+    const before = texts(mounted.surface);
+    const { bar } = revealRow(mounted, 0);
+    for (const button of bar.querySelectorAll<HTMLButtonElement>('button')) {
+      if (button.classList.contains('docx-table-insert-row')) continue;
+      button.click();
+    }
+    expect(texts(mounted.surface)).toEqual(before);
+  });
+
+  test('a focused column "+" stays while the pointer leaves, and keyboard activation inserts', async () => {
+    const mounted = mount();
+    const { insert } = revealColumn(mounted, 0);
+    insert.focus();
+    hover(mounted, -40, 400);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(mounted.furniture.querySelector('.docx-table-insert-column')).toBe(insert);
+    // A button's Enter and Space dispatch `click`.
+    insert.click();
+    expect(texts(mounted.surface)).toEqual(['A1', '', 'B1', 'A2', '', 'B2', 'after']);
     mounted.surface.undo();
     expect(texts(mounted.surface)).toEqual(['A1', 'B1', 'A2', 'B2', 'after']);
   });
 
-  test('the column "−" deletes its column', () => {
-    const mounted = mount();
-    const { insert, remove } = revealColumn(mounted, 1);
-    expect(remove).not.toBeNull();
-    expect(remove!.getAttribute('aria-label')).toBe('Delete column');
-    expect(remove!.dataset.gridColumnId).toBe(insert.dataset.gridColumnId);
-    expect(parseFloat(remove!.style.top)).toBeLessThan(parseFloat(insert.style.top));
-    remove!.click();
-    expect(texts(mounted.surface)).toEqual(['A1', 'A2', 'after']);
-  });
-
-  test('a focused "−" stays while the pointer leaves, and keyboard activation deletes', async () => {
-    const mounted = mount();
-    const { remove } = revealRow(mounted, 1);
-    remove!.focus();
-    hover(mounted, -40, 400);
-    await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(mounted.container.querySelector('.docx-table-delete-row')).toBe(remove);
-    expect(mounted.container.querySelector('.docx-table-insert-row')).not.toBeNull();
-    // A button's Enter and Space dispatch `click`.
-    remove!.click();
-    expect(texts(mounted.surface)).toEqual(['A1', 'B1', 'after']);
-  });
-
-  test('the pair hides together when the pointer leaves', async () => {
+  test('the column "+" hides when the pointer leaves', async () => {
     const mounted = mount();
     revealColumn(mounted, 0);
     hover(mounted, -40, 400);
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(mounted.furniture.querySelector('.docx-table-delete-column')).toBeNull();
     expect(mounted.furniture.querySelector('.docx-table-insert-column')).toBeNull();
   });
 
@@ -163,17 +160,6 @@ describe('table hover delete control', () => {
     // Only a hovered row's controls are seen; the caret's row keeps a transparent bar.
     const left = mounted.container.querySelector<HTMLElement>('.docx-table-row-controls');
     expect(left === null || left.dataset.hover === 'false').toBe(true);
-  });
-
-  test('viewing mode removes the "−", and a click then does nothing', () => {
-    const mounted = mount();
-    const { remove } = revealRow(mounted, 0);
-    remove!.focus();
-    mounted.surface.setEditingMode('view');
-    expect(mounted.container.querySelector('.docx-table-delete-row')).toBeNull();
-    expect(document.activeElement).toBe(mounted.pages);
-    remove!.click();
-    expect(texts(mounted.surface)).toEqual(['A1', 'B1', 'A2', 'B2', 'after']);
   });
 });
 
@@ -194,53 +180,45 @@ describe('a hover control the engine refuses', () => {
 
   test('shows as unavailable, with the reason as its tooltip and description', () => {
     const mounted = mount(MERGED);
-    const { insert, remove } = revealColumn(mounted, 0);
-    for (const control of [insert, remove!]) {
-      reach(control);
-      expect(control.getAttribute('aria-disabled')).toBe('true');
-      expect(control.getAttribute('aria-description')).toBe(MESSAGE);
-      expect(control.title).toBe(`${control.getAttribute('aria-label')}: ${MESSAGE}`);
-    }
+    const { insert } = revealColumn(mounted, 0);
+    reach(insert);
+    expect(insert.getAttribute('aria-disabled')).toBe('true');
+    expect(insert.getAttribute('aria-description')).toBe(MESSAGE);
+    expect(insert.title).toBe(`${insert.getAttribute('aria-label')}: ${MESSAGE}`);
   });
 
   test('a click changes nothing, publishes the reason, and announces it', async () => {
-    for (const which of ['insert', 'remove'] as const) {
-      const mounted = mount(MERGED);
-      const before = texts(mounted.surface);
-      revealColumn(mounted, 0)[which]!.click();
-      expect(texts(mounted.surface)).toEqual(before);
-      expect(mounted.surface.state().lastRejection).toBe(REASON);
-      await new Promise((resolve) => setTimeout(resolve, 80));
-      const region = document.querySelector(`.${EDITOR_ANNOUNCER_CLASS}`);
-      expect(region?.textContent).toBe(MESSAGE);
-    }
+    const mounted = mount(MERGED);
+    const before = texts(mounted.surface);
+    revealColumn(mounted, 0).insert.click();
+    expect(texts(mounted.surface)).toEqual(before);
+    expect(mounted.surface.state().lastRejection).toBe(REASON);
+    await new Promise((resolve) => setTimeout(resolve, 80));
+    const region = document.querySelector(`.${EDITOR_ANNOUNCER_CLASS}`);
+    expect(region?.textContent).toBe(MESSAGE);
   });
 
   test('the reason is in the reader language', () => {
     const mounted = mount(MERGED, (key) =>
       key === 'disabledReason.legacyMerge' ? 'Zusammenführung' : key
     );
-    const { remove } = revealColumn(mounted, 0);
-    reach(remove!);
-    expect(remove!.getAttribute('aria-description')).toBe('Zusammenführung');
+    const { insert } = revealColumn(mounted, 0);
+    reach(insert);
+    expect(insert.getAttribute('aria-description')).toBe('Zusammenführung');
   });
 
   test('keyboard focus reads the availability too', () => {
     const mounted = mount(MERGED);
-    const { insert, remove } = revealColumn(mounted, 0);
-    for (const control of [insert, remove!]) {
-      control.focus();
-      expect(control.getAttribute('aria-disabled')).toBe('true');
-    }
+    const { insert } = revealColumn(mounted, 0);
+    insert.focus();
+    expect(insert.getAttribute('aria-disabled')).toBe('true');
   });
 
   test('controls the engine accepts stay available', () => {
     const mounted = mount(MERGED);
-    const { insert, remove } = revealRow(mounted, 1);
+    const { insert } = revealRow(mounted, 1);
     reach(insert);
-    reach(remove!);
     expect(insert.hasAttribute('aria-disabled')).toBe(false);
-    expect(remove!.hasAttribute('aria-disabled')).toBe(false);
-    expect(remove!.dataset.tooltip).toBe('Delete row');
+    expect(insert.dataset.tooltip).toBe('Insert row below');
   });
 });
