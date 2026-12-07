@@ -91,30 +91,41 @@ test('without face details, every listed face of the requested and default famil
   ]);
 });
 
-test('a requested face without an exact listed face downloads the nearest face of the family', async () => {
+test('a requested face without an exact listed face downloads the face the editor measures instead', async () => {
   const fetcher = fetching();
+  const italic = (weight: number) => ({
+    ...source('Acme Sans', weight),
+    style: 'italic' as const,
+    url: `/fonts/Acme Sans-${weight}i.ttf`,
+  });
   const resolve = customFonts({
-    sources: [
-      source('Acme Sans', 300),
-      source('Acme Sans', 500),
-      source('Acme Sans', 800),
-      { ...source('Acme Sans', 700), style: 'italic', url: '/fonts/Acme Sans-700i.ttf' },
-    ],
+    sources: [source('Acme Sans', 300), source('Acme Sans', 700), italic(400)],
     fetcher: fetcher as typeof fetch,
   });
+  // Regular falls to bold of the same style before a nearer weight such as 300.
+  await resolve({ ...request, faces: [{ family: 'Acme Sans', weight: 400, style: 'normal' }] });
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/fonts/Acme Sans-700.ttf']);
+  fetcher.mockClear();
+  // Bold italic falls to regular italic.
+  await resolve({ ...request, faces: [{ family: 'Acme Sans', weight: 700, style: 'italic' }] });
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/fonts/Acme Sans-400i.ttf']);
+
+  // A family with no 400 or 700 face loads its nearest weight, so paint has its glyphs.
+  fetcher.mockClear();
+  await customFonts({
+    sources: [source('Acme Thin', 100), source('Acme Thin', 300)],
+    fetcher: fetcher as typeof fetch,
+  })({ ...request, faces: [{ family: 'Acme Thin', weight: 400, style: 'normal' }] });
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/fonts/Acme Thin-300.ttf']);
+
+  // A face that an earlier origin paints needs no stand-in.
+  fetcher.mockClear();
   await resolve({
     ...request,
-    faces: [
-      { family: 'Acme Sans', weight: 400, style: 'normal' },
-      { family: 'Acme Sans', weight: 700, style: 'normal' },
-      { family: 'Acme Sans', weight: 400, style: 'italic' },
-    ],
+    faces: [{ family: 'Acme Sans', weight: 700, style: 'normal' }],
+    resolvedFaces: [{ family: 'Acme Sans', weight: 700, style: 'normal' }],
   });
-  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
-    '/fonts/Acme Sans-300.ttf',
-    '/fonts/Acme Sans-800.ttf',
-    '/fonts/Acme Sans-700i.ttf',
-  ]);
+  expect(fetcher).not.toHaveBeenCalled();
 });
 
 test('matches case-insensitively and skips only previously supplied faces', async () => {
