@@ -234,8 +234,8 @@ describe.each(ORDERS)('concurrent writes to a missing body w:sectPr (%s)', (_, c
     expect(await saved(bob)).toEqual(own);
   });
 
-  // Each copy is a full snapshot of the section, so the editor shows, and a save keeps, one
-  // participant's change (#2679). The saved copy is the one both editors show.
+  // A save writes the copy that both editors show, and later edits reach it. Which participant's
+  // change that copy holds depends on the delivery order until #2679 merges the copies.
   test('the saved w:sectPr is the one the editors show, and later edits reach it', async () => {
     const { alice, bob, sync, pause, resume } = await pair(clientIds, NO_BREAK);
     pause();
@@ -257,6 +257,22 @@ describe.each(ORDERS)('concurrent writes to a missing body w:sectPr (%s)', (_, c
       expectOneBodySection(result);
       expect(result.sections[0]).toContain(`w:left="${2000 + index}"`);
       expect(alice.getPageSetup()!.marginsTwips.left).toBe(2000 + index);
+    }
+  });
+
+  // Known data loss: one participant's change does not survive (#2679). The fix changes the
+  // collaboration format, so it is on the collaboration-format-next branch. When that branch
+  // merges, this test passes: remove `failing` then.
+  test.failing('both participants keep their change (#2679)', async () => {
+    const { alice, bob, sync, pause, resume } = await pair(clientIds, NO_BREAK);
+    pause();
+    expect(alice.exec({ type: 'setPageSetup', orientation: 'landscape' }).ok).toBe(true);
+    expect(bob.exec({ type: 'setPageSetup', marginTop: 720 }).ok).toBe(true);
+    resume();
+    sync();
+    for (const editor of [alice, bob]) {
+      expect(editor.getPageSetup()!.orientation).toBe('landscape');
+      expect(editor.getPageSetup()!.marginsTwips.top).toBe(720);
     }
   });
 });
