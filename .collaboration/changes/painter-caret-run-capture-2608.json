@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A caret capture copied paragraph properties and replaced the target's numbering.",
+  "after": "A caret or partial capture copies run properties only.",
+  "reason": "Only which properties the local capture holds changes; the paint uses the existing formatting ops.",
+  "tests": ["packages/core/src/editor/__tests__/format-painter.test.ts"],
+  "changeset": "painter-caret-character-only",
+  "migration": null
+}

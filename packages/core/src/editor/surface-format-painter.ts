@@ -255,9 +255,10 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
    *
    * The engine has no separate offset for the pilcrow, so the proxy is the one every other
    * write in this lane already uses: a range that covers a paragraph's whole text, or that
-   * reaches past it into another paragraph, owns that paragraph's mark. A collapsed caret
-   * counts too — a caret copies paragraph formatting, and a caret has no range
-   * for character formatting to mean anything else.
+   * reaches past it into another paragraph, owns that paragraph's mark. A caret or a part of
+   * one paragraph copies character formatting only, so painting a word in a list item keeps
+   * its `w:numPr` (`CT_NumPr`, ECMA-376 Part 1 §17.3.1.19). A caret in an EMPTY paragraph is the one caret
+   * that holds the whole paragraph, so it copies the paragraph formatting.
    */
   const coversAParagraphMark = (
     from: SemanticPosition,
@@ -266,9 +267,9 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
   ): boolean => {
     if (rectangular) return true;
     if (from.paragraphId !== to.paragraphId) return true;
-    if (from.offset === to.offset) return true;
     const text = deps.textOf(from.paragraphId);
-    return from.offset === 0 && to.offset === text.length && text.length > 0;
+    if (text.length === 0) return true;
+    return from.offset === 0 && to.offset === text.length;
   };
 
   /** The capture itself. Silent, so a caller that also moves the MODE reports once. */
@@ -282,9 +283,13 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     // no style contributes no `w:pStyle`, which is exactly right: the apply below is a
     // REPLACING write, so an unnamed style drops the target's and the target falls back to
     // the document default — the style the source paragraph is itself written in.
-    const paragraphProperties = coversAParagraphMark(from, to, rectangular)
-      ? directParagraphProperties(storyPart(), from.paragraphId)
-      : null;
+    // A caret with no face to read, as beside a lone picture, copies the paragraph instead.
+    const caretWithoutFace =
+      !style && from.paragraphId === to.paragraphId && from.offset === to.offset;
+    const paragraphProperties =
+      coversAParagraphMark(from, to, rectangular) || caretWithoutFace
+        ? directParagraphProperties(storyPart(), from.paragraphId)
+        : null;
     // NO SPAN IS NOT NO CAPTURE. An EMPTY paragraph publishes no style span at all, and a
     // caret in one is exactly where a paragraph-level copy earns its keep: copying a blank
     // heading's style, alignment and indents onto another paragraph is what the user is

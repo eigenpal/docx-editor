@@ -21,10 +21,11 @@ export interface EditorFormatPainterCommands {
    * styled paragraph carries what the reader sees rather than the little the paragraph
    * happens to state itself.
    *
-   * The LEVEL follows the selection. A range inside one paragraph captures
-   * character formatting alone; a range that covers a paragraph mark — a whole paragraph, a
-   * multi-paragraph selection, or a collapsed caret — captures the paragraph style and its
-   * direct paragraph properties as well.
+   * The LEVEL follows the selection. A caret or a range inside one paragraph captures
+   * character formatting alone; a range that covers a paragraph mark — a whole paragraph or a
+   * multi-paragraph selection — captures the paragraph style and its direct paragraph
+   * properties as well. A caret in a paragraph with no text to read a face from, such as an
+   * empty paragraph, captures the paragraph properties.
    *
    * Non-mutating: the capture lives on the editor, not in the document, and it survives
    * until the next capture, a document load, or `destroy()`, including across a `detach()`
