@@ -6010,6 +6010,8 @@ export function mountPaginatedSurface(
       ...(options.reviewModel ? { onChangeBarToggle: reviewView.toggleByChangeBar } : {}),
       isReadOnlyPosition: (position) => tocAtPosition(session.part(), position) !== undefined,
       refusesCaret,
+      beginSelectionDrag: (event, hit) => drop?.beginTextDrag(event, hit) ?? false,
+      selectionDragActive: () => drop?.textDragActive() ?? false,
     },
     {
       ...(options.pointer ? { mode: options.pointer } : {}),
@@ -6017,14 +6019,27 @@ export function mountPaginatedSurface(
     }
   );
 
+  const dragWritable = () =>
+    !destroyed && !hosting.parked() && hostEditable && editingMode !== 'view' && session.editable;
   drop = bindSurfaceDragControllers(
+    {
+      paragraphOrder,
+      writable: dragWritable,
+      copy: () => copyFlavoursNow(undefined, { requireFullFragment: true }),
+      placeCaret: (hit) => {
+        clearPromptBoundary();
+        const caret = collapsedAt(hit.position);
+        const placed = absorbAtomicControls(editingLayout(), caret, { atomic: atomicNavigation });
+        setSelection(placed, false, 'none', hit.caret);
+      },
+      refused: (reason) => options.onInputRefusal?.(reason),
+    },
     surface,
     pagesLayer,
     dropLayer,
     hostListeners,
     () => scale,
-    () =>
-      !destroyed && !hosting.parked() && hostEditable && editingMode !== 'view' && session.editable,
+    dragWritable,
     options.onDragEvent,
     (next, caret) => setSelection(next, false, 'none', caret),
     (key) => translate?.(key)

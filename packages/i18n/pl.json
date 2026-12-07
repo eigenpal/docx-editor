@@ -1087,7 +1087,9 @@
     "errors": {
       "readOnly": "Ten dokument jest tylko do odczytu.",
       "noTarget": "Upuść element na edytowalny tekst.",
-      "unsupported": "Upuść obraz PNG, JPEG, GIF lub tekst."
+      "unsupported": "Upuść obraz PNG, JPEG, GIF lub tekst.",
+      "locked": "Nie można upuścić tekstu w zablokowanej zawartości.",
+      "otherStory": "Upuść tekst w głównym tekście dokumentu."
     }
   },
   "imageInsert": {
@@ -1314,7 +1316,12 @@
     "listItemLocked": "Późniejszy element listy jest zablokowany",
     "listContinueValue": "Numer nie może być mniejszy niż następny numer poprzedniej listy",
     "listContinueUnknown": "Następny numer poprzedniej listy nie jest tu znany",
-    "listContinueNextOnly": "Powyżej 9999 lista jest kontynuowana tylko od następnego numeru poprzedniej listy"
+    "listContinueNextOnly": "Powyżej 9999 lista jest kontynuowana tylko od następnego numeru poprzedniej listy",
+    "textDragOtherStory": "Upuść tekst w tej samej części dokumentu, z której pochodzi.",
+    "textDragStale": "Przeciągany tekst zmienił się przed upuszczeniem. Przeciągnij go ponownie.",
+    "textDragBodyOnly": "Tekst można przeciągać tylko w głównym tekście dokumentu.",
+    "textDragTooLarge": "Zaznaczenie jest za duże, aby je przeciągnąć. Wytnij je i wklej.",
+    "textDragUnsupported": "Tego zaznaczenia nie można przeciągnąć. Wytnij je i wklej."
   },
   "equationPopup": {
     "apply": "Zastosuj",

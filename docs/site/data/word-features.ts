@@ -150,6 +150,18 @@ export const wordFeatures: WordFeature[] = [
       'Copy character formatting, plus paragraph formatting when your selection includes the paragraph mark. The target keeps its paragraph borders and character styles.',
   },
   {
+    id: 'text.drag-move',
+    name: 'Drag selected text to move or copy it',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'community',
+    docsLink: '/docs/2.x/guides/navigation#move-or-copy-selected-text-with-the-pointer',
+    notes:
+      'Drag selected body text to move it as one undo step, or hold the copy modifier to copy it. Suggesting mode tracks the move. Headers, footers, notes, text boxes, and other applications are unsupported.',
+  },
+  {
     id: 'text.sub-superscript',
     name: 'Subscript & superscript',
     notes:

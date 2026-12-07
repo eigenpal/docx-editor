@@ -1087,7 +1087,9 @@
     "errors": {
       "readOnly": "Ce document est en lecture seule.",
       "noTarget": "Déposez l’élément sur du texte modifiable.",
-      "unsupported": "Déposez une image PNG, JPEG, GIF ou du texte."
+      "unsupported": "Déposez une image PNG, JPEG, GIF ou du texte.",
+      "locked": "Impossible de déposer du texte dans un contenu verrouillé.",
+      "otherStory": "Déposez le texte dans le texte principal du document."
     }
   },
   "imageInsert": {
@@ -1314,7 +1316,12 @@
     "listItemLocked": "Un élément suivant de la liste est verrouillé",
     "listContinueValue": "Le numéro ne peut pas être inférieur au numéro suivant de la liste précédente",
     "listContinueUnknown": "Le numéro suivant de la liste précédente n'est pas connu ici",
-    "listContinueNextOnly": "Au-delà de 9999, la liste continue uniquement au numéro suivant de la liste précédente"
+    "listContinueNextOnly": "Au-delà de 9999, la liste continue uniquement au numéro suivant de la liste précédente",
+    "textDragOtherStory": "Déposez le texte dans la partie du document d'où il provient.",
+    "textDragStale": "Le texte glissé a changé avant le dépôt. Faites-le glisser à nouveau.",
+    "textDragBodyOnly": "Vous ne pouvez faire glisser du texte que dans le texte principal du document.",
+    "textDragTooLarge": "La sélection est trop grande pour être glissée. Coupez-la et collez-la.",
+    "textDragUnsupported": "Cette sélection ne peut pas être glissée. Coupez-la et collez-la."
   },
   "equationPopup": {
     "apply": "Appliquer",

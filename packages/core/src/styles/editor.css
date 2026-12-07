@@ -2796,6 +2796,20 @@ a.docx-hyperlink:focus-visible {
   animation: none;
 }
 
+/* A drag of selected text: the arrow moves the text, the copy cursor copies it, and the
+   not-allowed cursor marks a point where the drop refuses. */
+.docx-pages[data-docx-text-drag='move'] {
+  cursor: default;
+}
+
+.docx-pages[data-docx-text-drag='copy'] {
+  cursor: copy;
+}
+
+.docx-pages[data-docx-text-drag='refused'] {
+  cursor: not-allowed;
+}
+
 .docx-drop-rejection {
   position: absolute;
   z-index: var(--doc-z-overlay);

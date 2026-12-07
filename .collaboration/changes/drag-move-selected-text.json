@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A press inside a text selection started a new selection. Selected text could move only through cut and paste, which took two undo steps.",
+  "after": "A drag of selected text moves it to the drop point, and the copy modifier copies it. The move is the existing removal and paste operations in one history group, so one undo takes it back. A drop of HTML from another application lands through the existing paste lanes.",
+  "reason": "The move sends the same operations that cut and paste send. Shared data, operation fields, text offsets, and the stored representation stay unchanged. The history group is local to the participant who moves the text.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-text-drag-move.test.ts",
+    "packages/core/src/editor/__tests__/surface-text-move.test.ts",
+    "packages/core/src/editor/__tests__/surface-text-drag.test.ts",
+    "packages/core/src/editor/__tests__/surface-drop.test.ts"
+  ],
+  "changeset": "drag-move-selected-text",
+  "migration": null
+}
