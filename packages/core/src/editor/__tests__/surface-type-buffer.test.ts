@@ -84,6 +84,23 @@ test('a flush inside the carrying pass does not land the text early', () => {
   expect(log).toEqual(['layout', 'land ab']);
 });
 
+test('a host move during layout lands keys only after the remote caret maps', () => {
+  const { buffer, log, state } = harness({
+    flushLayout: () => {
+      buffer.flush('selectionMove');
+      expect(log).toEqual([]);
+      state.remote = false;
+      buffer.flush('selectionMove');
+      expect(log).toEqual(['land ab']);
+      log.push('host move');
+    },
+  });
+  buffer.enqueue('ab');
+  state.remote = true;
+  buffer.flush();
+  expect(log).toEqual(['land ab', 'host move']);
+});
+
 test('a throwing land keeps the text, ahead of text typed during it', () => {
   let fail = true;
   let typeDuring: (() => void) | null = null;

@@ -4858,10 +4858,11 @@ export function mountPaginatedSurface(
     ...format,
 
     setSelection: (next, options) => {
+      if (options?.flushPendingInput) typeBuffer.flush('selectionMove');
       const moved = !selectionsEqual(next, selection);
       // A move lands buffered keys first, at the caret carried across a peer's commit: the
       // discard below drops that carry. A same-position write preserves pending typing.
-      if (moved) typeBuffer.flush('selectionMove');
+      if (moved && !options?.flushPendingInput) typeBuffer.flush('selectionMove');
       clearPromptBoundary();
       // An explicit host write that MOVES the caret is an intentional selection — a test or
       // an automation host addressing a drawing's anchor means the drawing. A same-position

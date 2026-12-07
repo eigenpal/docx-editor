@@ -4173,6 +4173,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
         readonly pageWidthTwips?: number;
     }): boolean;
     setSelection(next: SemanticSelection, options?: {
+        readonly flushPendingInput?: boolean;
         readonly preventScroll?: boolean;
     }): void;
     setShowParagraphMarks(show: boolean): void;

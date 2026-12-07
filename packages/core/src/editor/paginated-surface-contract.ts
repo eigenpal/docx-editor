@@ -164,11 +164,8 @@ export interface PaginatedSurface
    */
   enqueueType(text: string): void;
   /**
-   * Land any queued typed text now, as its own transaction, AND publish any layout pass a
-   * commit deferred under input pressure — so the caller reads current text and current
-   * geometry at one seam. Both halves are no-ops when nothing is pending, which is the
-   * common case: an isolated commit lays out synchronously in its own tail, and deferral
-   * only happens when the browser reports queued input behind an expensive pass.
+   * Commit pending typing as one transaction and publish deferred layout.
+   * The caller can then read current text and geometry.
    */
   flushPendingInput(): void;
   /**
@@ -233,9 +230,12 @@ export interface PaginatedSurface
    * A move lands typed text that waits in the input buffer first, at the caret it was typed at.
    * With no pending typing, offsets address the current document, including a collaborator's edits.
    * During buffered typing, writing back the current caret preserves the typing position.
-   * Call `layout()` before computing an absolute target during typing.
+   * Pass `flushPendingInput: true` to commit pending typing before applying an absolute target.
    */
-  setSelection(next: SemanticSelection, options?: { readonly preventScroll?: boolean }): void;
+  setSelection(
+    next: SemanticSelection,
+    options?: { readonly preventScroll?: boolean; readonly flushPendingInput?: boolean }
+  ): void;
   /**
    * Select one painted drawing at its host paragraph, as a pointer press would.
    *

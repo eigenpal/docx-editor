@@ -228,3 +228,21 @@ test('a host can set an absolute offset after a peer edit when no keys are buffe
   expect(textOf(alice, paragraphId)).toBe('XYShared');
   expect(alice.surface!.state().selection.head.offset).toBe(6);
 });
+
+test('a host can apply an absolute offset even when it matches the caret before pending typing', async () => {
+  const { alice, bob, deliver, pause, resume } = await pair();
+  const paragraphId = caretAtEnd(alice);
+  const start = { paragraphId, offset: 0 };
+  bob.surface!.setSelection({ anchor: start, head: start });
+  pause();
+  expect(bob.exec({ type: 'insertText', text: 'XY' }).ok).toBe(true);
+  alice.surface!.enqueueType('ab');
+  resume();
+  deliver();
+  const target = { paragraphId, offset: 6 };
+  alice.surface!.setSelection({ anchor: target, head: target }, { flushPendingInput: true });
+  deliver();
+  expect(textOf(alice, paragraphId)).toBe('XYSharedab');
+  expect(textOf(bob, paragraphId)).toBe('XYSharedab');
+  expect(alice.surface!.state().selection.head.offset).toBe(6);
+});
