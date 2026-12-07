@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A text drag of whole words moved the bare words, so the source kept two spaces and the drop point had no space.",
+  "after": "A text drag of whole words in one paragraph removes one space beside the words and inserts a space where a word meets them at the drop point. In a collaboration session, the spaces are ordinary text insertions in the same history group as the cut and the paste.",
+  "reason": "The spaces are standard text deletions and insertions. Shared data, operation fields, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-text-drag-move.test.ts",
+    "packages/core/src/editor/__tests__/surface-text-move.test.ts"
+  ],
+  "changeset": "text-drag-word-spacing",
+  "migration": null
+}
