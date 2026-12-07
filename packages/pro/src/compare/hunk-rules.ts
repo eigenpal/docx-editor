@@ -104,8 +104,17 @@ export function alignParagraphMarks(
 
 type Kind = 'del' | 'ins';
 
+/**
+ * The most steps that one split takes to try its cuts. Each cut walks the equal text again, so
+ * repetitive text costs the square of the run. Past this, the run stays as the diff left it.
+ */
+const MAX_SPLIT_STEPS = 1 << 16;
+
 /** One kind's tokens in a hunk list, and the moves of its runs along equal text. */
 class MarkRun {
+  /** Steps left to `best` in a split. A split abandons its cuts when they run out. */
+  private steps = Infinity;
+
   constructor(
     private readonly out: DiffOp[],
     private readonly kind: Kind,
@@ -152,7 +161,7 @@ class MarkRun {
     const first = this.index(out[i]!);
     const last = this.index(out[j - 1]!);
     let right = 0;
-    while (toRight && j + right < out.length && out[j + right]!.op === 'eq') {
+    while (toRight && j + right < out.length && out[j + right]!.op === 'eq' && this.steps-- > 0) {
       const eq = out[j + right]!;
       const passed = tokens[this.index(eq)]!;
       const leaving = tokens[first + right]!;
@@ -161,7 +170,7 @@ class MarkRun {
       right++;
     }
     let left = 0;
-    while (toLeft && i - 1 - left >= 0 && out[i - 1 - left]!.op === 'eq') {
+    while (toLeft && i - 1 - left >= 0 && out[i - 1 - left]!.op === 'eq' && this.steps-- > 0) {
       const eq = out[i - 1 - left]!;
       const passed = tokens[this.index(eq)]!;
       const leaving = tokens[last - left]!;
@@ -171,6 +180,7 @@ class MarkRun {
     }
     let shift = 0;
     let rank = 3;
+    this.steps -= left + right;
     for (let s = -left; s <= right; s++) {
       const r = this.rank(i, j, s);
       if (r < rank || (r === rank && Math.abs(s) < Math.abs(shift))) {
@@ -241,15 +251,18 @@ class MarkRun {
       )
         pick = { end, cut, ...found };
     };
+    this.steps = MAX_SPLIT_STEPS;
     // The run at the end of the change: `out[g1 - size + cut, g1)` moves right.
     out.splice(g0, g1 - g0, ...others, ...own);
-    for (let cut = 1; cut <= marks[0]!; cut++)
+    for (let cut = 1; cut <= marks[0]! && this.steps > 0; cut++)
       consider(true, cut, this.best(g1 - size + cut, g1, false, true));
     // The run at the start of the change: `out[g0, g0 + cut)` moves left.
     out.splice(g0, g1 - g0, ...own, ...others);
-    for (let cut = size - 1; cut > marks[marks.length - 1]!; cut--)
+    for (let cut = size - 1; cut > marks[marks.length - 1]! && this.steps > 0; cut--)
       consider(false, cut, this.best(g0, g0 + cut, true, false));
-    const chosen = pick as { end: boolean; cut: number; shift: number } | null;
+    const exhausted = this.steps <= 0;
+    this.steps = Infinity;
+    const chosen = exhausted ? null : (pick as { end: boolean; cut: number; shift: number } | null);
     if (chosen === null) {
       out.splice(g0, g1 - g0, ...group);
       return j;

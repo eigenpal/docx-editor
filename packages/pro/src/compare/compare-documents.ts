@@ -168,7 +168,14 @@ export function comparePackages(
     // that names the document. Other errors are defects and stay visible.
     if (error instanceof CompareInputError) return unreadable(error.side, error);
     if (isReadError(error)) {
-      const input = unwritableInput(original, revised);
+      let input: ReturnType<typeof unwritableInput> = null;
+      try {
+        input = unwritableInput(original, revised);
+      } catch (scan) {
+        // The scan writes every part again, so a large part can exceed an engine limit there.
+        // Any other scan error leaves the read error as the cause, without a document name.
+        if (scan instanceof RangeError) return ENGINE_LIMIT;
+      }
       if (input) return unreadable(input.side, input);
       // Neither input fails as a whole: the fragment the compare built cannot be written, and
       // no document can be named.
