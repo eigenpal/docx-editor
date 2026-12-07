@@ -5,8 +5,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // A Strict conformance document (ECMA-376 Part 1, 2.1) exports as its Transitional equivalent
 // (Part 4, 2.1). The package reader maps the Strict namespaces and relationship types, and the
-// property readers accept the Strict value spellings: `ST_OnOff` `true` (Part 1, 22.9.2.7),
-// `ST_HpsMeasure` with a unit (Part 1, 17.18.42), and `ST_UniversalMeasure` (Part 1, 22.9.2.15).
+// property readers accept measurements with a unit (`ST_PositiveUniversalMeasure`, Part 1,
+// 22.9.2.12): a run size (`ST_HpsMeasure`, Part 1, 17.18.42) and a page size (`ST_TwipsMeasure`,
+// Part 1, 22.9.2.14). The page size is not the default, so a size that is not read shows.
 import { expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
@@ -16,7 +17,10 @@ import { formatDefaultsDocx } from './fixture.ts';
 const T = 'http://schemas.openxmlformats.org/';
 const S = 'http://purl.oclc.org/ooxml/';
 
-/** The same package with Strict identifiers and `w:conformance="strict"`. */
+/**
+ * The same package with Strict identifiers and `w:conformance="strict"`. The rewrite covers the
+ * parts these fixtures hold; document property parts would need their own Strict names.
+ */
 function strictFrom(bytes: Uint8Array): Uint8Array {
   const files = unzipSync(bytes);
   for (const name of Object.keys(files)) {
@@ -39,8 +43,8 @@ const run = (properties: string, text: string) =>
 
 function body(spelling: 'strict' | 'transitional'): string {
   const strict = spelling === 'strict';
-  const large = strict ? '<w:b w:val="true"/><w:sz w:val="14pt"/>' : '<w:b w:val="1"/><w:sz w:val="28"/>';
-  const page = strict ? 'w:w="612pt" w:h="792pt"' : 'w:w="12240" w:h="15840"';
+  const large = strict ? '<w:sz w:val="14pt"/>' : '<w:sz w:val="28"/>';
+  const page = strict ? 'w:w="500pt" w:h="700pt"' : 'w:w="10000" w:h="14000"';
   return (
     `<w:p>${run(large, 'Large bold heading')}</w:p>` +
     `<w:p>${run('', 'Body text in the default size.')}</w:p>` +
@@ -74,8 +78,8 @@ test('a Strict document exports the same pages, text, and sizes as its Transitio
   const actual = await pageItems(strict);
   expect(actual).toEqual(expected);
   expect(actual.pageCount).toBe(1);
-  expect(actual.width).toBe(612);
-  expect(actual.height).toBe(792);
+  expect(actual.width).toBeCloseTo(500, 0);
+  expect(actual.height).toBeCloseTo(700, 0);
   expect(actual.items.map((item) => item.text).join(' ')).toContain('Large bold heading');
   // The heading reads `14pt` as 28 half-points, larger than the body text.
   const size = (word: string) => actual.items.find((item) => item.text === word)?.size ?? 0;

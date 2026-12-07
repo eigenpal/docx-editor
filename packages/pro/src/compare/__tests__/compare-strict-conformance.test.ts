@@ -16,7 +16,10 @@ import { compareDocuments } from '../index.ts';
 const S = 'http://purl.oclc.org/ooxml/';
 const DATE = new Date('2026-01-10T12:00:00Z');
 
-/** The same package with Strict identifiers and `w:conformance="strict"`. */
+/**
+ * The same package with Strict identifiers and `w:conformance="strict"`. The rewrite covers the
+ * parts these fixtures hold; document property parts would need their own Strict names.
+ */
 function strictFrom(bytes: Uint8Array): Uint8Array {
   const files = unzipSync(bytes);
   for (const name of Object.keys(files)) {
@@ -71,10 +74,12 @@ test('Strict inputs compare in every combination with the Transitional result', 
   }
 });
 
-test('a Strict document compared with itself reports no change', () => {
+test('a Strict document compared with itself reports no change and returns its own bytes', () => {
   const strict = strictFrom(original);
   const result = redline(strict, strictFrom(original));
   expect(result.changed).toBe(false);
   expect(result.revisionCount).toBe(0);
+  // With no change there is no redline: the result is the original document, still Strict.
+  expect(result.bytes).toEqual(strict);
   expect(redline(strict, original).changed).toBe(false);
 });
