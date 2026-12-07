@@ -23,6 +23,13 @@ export interface NumberingValueDraft {
   readonly mode: NumberingValueMode;
   /** The number, as typed. */
   readonly value: string;
+  /**
+   * True while the draft is the one the dialog opened with and the user has not changed it.
+   * OK on it only closes the dialog: it writes no `w:num` and adds no undo step. While it is
+   * true, a dialog shows {@link initialNumberingValueDraft} of the live read, so a peer's edit
+   * that renumbers the item moves the shown number too.
+   */
+  readonly unchanged?: boolean;
 }
 
 /** The largest value the dialog takes: the bound of `w:start` (§17.9.25). @public */
@@ -30,11 +37,16 @@ export const NUMBERING_VALUE_MAX = MAX_RESTART_AT;
 
 /**
  * The draft a dialog opens with: a new list at the item's own number, or at
- * {@link NUMBERING_VALUE_MAX} above it. OK on that draft only closes the dialog.
+ * {@link NUMBERING_VALUE_MAX} above it, marked `unchanged`. OK on that draft only closes the
+ * dialog.
  * @public
  */
 export function initialNumberingValueDraft(read: ListNumberingValue): NumberingValueDraft {
-  return { mode: 'restart', value: String(Math.min(read.value, NUMBERING_VALUE_MAX)) };
+  return {
+    mode: 'restart',
+    value: String(Math.min(read.value, NUMBERING_VALUE_MAX)),
+    unchanged: true,
+  };
 }
 
 /**
@@ -63,8 +75,8 @@ export type NumberingValueEditorCommand = Extract<
 /** What OK does for a typed draft, and why it cannot. @public */
 export interface NumberingValueOutcome {
   /**
-   * The command OK runs, or null when OK only closes: a new list at the item's own number, or
-   * at the number where the list already starts.
+   * The command OK runs, or null when OK only closes: the `unchanged` draft, or a new list at
+   * the number where the list already starts.
    */
   readonly command: NumberingValueEditorCommand | null;
   /** Whether OK is enabled. */
@@ -77,9 +89,9 @@ export interface NumberingValueOutcome {
 
 /**
  * What OK does for the typed draft of a "Set numbering value" dialog. `can` is the editor's
- * `can`. A new list at the item's own number is the draft the dialog opens with, so OK only
- * closes the dialog: it writes no `w:num` and adds no undo step. A new list at the number
- * where the list already starts changes nothing either.
+ * `can`. On the `unchanged` draft the dialog opens with, OK only closes the dialog: it writes
+ * no `w:num` and adds no undo step. A new list at the number where the list already starts
+ * changes nothing either.
  * @public
  */
 export function numberingValueOutcome(
@@ -89,6 +101,12 @@ export function numberingValueOutcome(
 ): NumberingValueOutcome {
   if (!read) {
     return { command: null, enabled: false, range: null, refusal: LIST_RESTART_REFUSAL };
+  }
+  // The draft the dialog opened with, untouched: OK closes without a change, whatever the
+  // live number is. The command would still split the list, for a caller that asks for it.
+  // An item that cannot change keeps its reason on show.
+  if (draft.unchanged && read.refusal === null) {
+    return { command: null, enabled: true, range: null, refusal: null };
   }
   const continues = draft.mode === 'continue';
   // A list that already counts past the largest value continues as it is.
@@ -101,12 +119,6 @@ export function numberingValueOutcome(
   if (value === null || value < min || value > NUMBERING_VALUE_MAX) {
     const range = { min, max: NUMBERING_VALUE_MAX };
     return { command: null, enabled: false, range, refusal: null };
-  }
-  // The unchanged draft keeps the item's number: OK closes without a change. The command
-  // still splits the list there, for a caller that asks for it. An item that cannot change
-  // keeps its reason on show.
-  if (!continues && value === read.value && read.refusal === null) {
-    return { command: null, enabled: true, range: null, refusal: null };
   }
   return judged(
     continues

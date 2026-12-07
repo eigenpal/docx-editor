@@ -9834,9 +9834,17 @@ p.docx-review__refused {
   opacity: 0;
   transition: opacity 120ms ease;
 }
-.docx-editor .docx-dialog__fieldset:hover .docx-dialog__hint--on-focus,
+.docx-editor .docx-dialog__fieldset:hover .docx-dialog__hint--on-focus {
+  opacity: 1;
+}
 .docx-editor .docx-dialog__fieldset:has(:focus-visible) .docx-dialog__hint--on-focus {
   opacity: 1;
+}
+/* A touch screen has no hover to reveal it, so the hint stays shown there. */
+@media (hover: none) {
+  .docx-editor .docx-dialog__hint--on-focus {
+    opacity: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .docx-editor .docx-dialog__hint--on-focus {

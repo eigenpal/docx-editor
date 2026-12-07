@@ -94,8 +94,15 @@ function OpenNumberingValueDialog({
   const [initial] = useState(() =>
     opened ? initialNumberingValueDraft(opened) : { mode: 'restart' as const, value: '' }
   );
-  const [mode, setMode] = useState<NumberingValueMode>(initial.mode);
-  const [value, setValueText] = useState(initial.value);
+  const [typedMode, setMode] = useState<NumberingValueMode>(initial.mode);
+  const [typedValue, setValueText] = useState(initial.value);
+  // Until the user changes the draft, it follows the live number and OK only closes.
+  const [unchanged, setUnchanged] = useState(true);
+  const draft =
+    unchanged && numbering
+      ? initialNumberingValueDraft(numbering)
+      : { mode: typedMode, value: typedValue };
+  const { mode, value } = draft;
   const [refusal, setRefusal] = useState<string | null>(null);
   const valueId = useId();
   const messageId = useId();
@@ -104,10 +111,10 @@ function OpenNumberingValueDialog({
 
   const outcome = useMemo(
     () =>
-      numberingValueOutcome(numbering, { mode, value }, (command) =>
+      numberingValueOutcome(numbering, { mode, value, unchanged }, (command) =>
         editor ? editor.can(command) : { ok: false, code: 'unsupported', reason: '' }
       ),
-    [numbering, mode, value, editor]
+    [numbering, mode, value, unchanged, editor]
   );
   const reason = outcome.range
     ? t('dialogs.numberingValue.range', outcome.range)
@@ -133,14 +140,16 @@ function OpenNumberingValueDialog({
     values: { mode, value },
     setValue(field, next) {
       if (field === 'mode') {
-        const draft = numbering
+        const picked = numbering
           ? numberingValueDraftForMode(numbering, next as NumberingValueMode)
           : { mode: next as NumberingValueMode, value };
-        setMode(draft.mode);
-        setValueText(draft.value);
+        setMode(picked.mode);
+        setValueText(picked.value);
       } else {
+        setMode(mode);
         setValueText(next as string);
       }
+      setUnchanged(false);
       setRefusal(null);
     },
     errors: message ? { form: message } : {},

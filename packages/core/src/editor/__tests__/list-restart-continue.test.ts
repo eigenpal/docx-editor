@@ -751,7 +751,7 @@ describe('the dialog model on an unchanged draft', () => {
     const read = editor.query({ type: 'listNumberingValue' })!;
     const can = (command: Parameters<typeof editor.can>[0]) => editor.can(command);
     const draft = initialNumberingValueDraft(read);
-    expect(draft).toEqual({ mode: 'restart', value: '2' });
+    expect(draft).toEqual({ mode: 'restart', value: '2', unchanged: true });
     // The engine would split the list here, but the unchanged draft keeps the item as it is.
     expect(editor.can({ type: 'restartListNumbering', startAt: 2 }).ok).toBe(true);
     expect(numberingValueOutcome(read, draft, can)).toEqual({
@@ -764,5 +764,38 @@ describe('the dialog model on an unchanged draft', () => {
       type: 'restartListNumbering',
       startAt: 4,
     });
+    // The same number typed by the user is a change: it starts a new list there.
+    expect(numberingValueOutcome(read, { mode: 'restart', value: '2' }, can).command).toEqual({
+      type: 'restartListNumbering',
+      startAt: 2,
+    });
+  });
+
+  test('OK only closes whatever the live number is, above 9999 or after a renumber', () => {
+    const editor = mount(docx(item('a', '1') + item('b', '1') + item('c', '1')));
+    caretIn(editor, 1);
+    const read = editor.query({ type: 'listNumberingValue' })!;
+    const can = (command: Parameters<typeof editor.can>[0]) => editor.can(command);
+    const opened = initialNumberingValueDraft(read);
+    // A peer's edit renumbered the item, or it is numbered above the largest value.
+    for (const value of [6, 12000]) {
+      const live = { ...read, value };
+      expect(numberingValueOutcome(live, opened, can).command).toBeNull();
+      expect(numberingValueOutcome(live, initialNumberingValueDraft(live), can).enabled).toBe(true);
+    }
+    expect(initialNumberingValueDraft({ ...read, value: 12000 }).value).toBe('9999');
+  });
+
+  test('an item that cannot change keeps its reason on the unchanged draft', () => {
+    const editor = mount(docx(item('a', '1') + item('b', '1')));
+    caretIn(editor, 1);
+    const read = { ...editor.query({ type: 'listNumberingValue' })!, refusal: 'locked' };
+    const outcome = numberingValueOutcome(read, initialNumberingValueDraft(read), () => ({
+      ok: false,
+      code: 'unsupported',
+      reason: 'a later item of the list is locked',
+    }));
+    expect(outcome.enabled).toBe(false);
+    expect(outcome.refusal).toBe('a later item of the list is locked');
   });
 });

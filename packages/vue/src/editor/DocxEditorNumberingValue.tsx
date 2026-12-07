@@ -109,8 +109,17 @@ const OpenNumberingValueDialog = defineComponent({
     const initial = opened
       ? initialNumberingValueDraft(opened)
       : { mode: 'restart' as const, value: '' };
-    const mode = ref<NumberingValueMode>(initial.mode);
-    const value = ref(initial.value);
+    const typedMode = ref<NumberingValueMode>(initial.mode);
+    const typedValue = ref(initial.value);
+    // Until the user changes the draft, it follows the live number and OK only closes.
+    const unchanged = ref(true);
+    const draft = computed(() =>
+      unchanged.value && numbering.value
+        ? initialNumberingValueDraft(numbering.value)
+        : { mode: typedMode.value, value: typedValue.value }
+    );
+    const mode = computed(() => draft.value.mode);
+    const value = computed(() => draft.value.value);
     const refusal = ref<string | null>(null);
     const valueId = useId();
     const messageId = useId();
@@ -118,8 +127,11 @@ const OpenNumberingValueDialog = defineComponent({
     const groupName = useId();
 
     const outcome = computed(() =>
-      numberingValueOutcome(numbering.value, { mode: mode.value, value: value.value }, (command) =>
-        editor.value ? editor.value.can(command) : { ok: false, code: 'unsupported', reason: '' }
+      numberingValueOutcome(
+        numbering.value,
+        { mode: mode.value, value: value.value, unchanged: unchanged.value },
+        (command) =>
+          editor.value ? editor.value.can(command) : { ok: false, code: 'unsupported', reason: '' }
       )
     );
     const canApply = computed(() => outcome.value.enabled);
@@ -153,14 +165,16 @@ const OpenNumberingValueDialog = defineComponent({
 
     const setValue: UseNumberingValueDialogReturn['setValue'] = (field, next) => {
       if (field === 'mode') {
-        const draft = numbering.value
+        const picked = numbering.value
           ? numberingValueDraftForMode(numbering.value, next as NumberingValueMode)
           : { mode: next as NumberingValueMode, value: value.value };
-        mode.value = draft.mode;
-        value.value = draft.value;
+        typedMode.value = picked.mode;
+        typedValue.value = picked.value;
       } else {
-        value.value = next as string;
+        typedMode.value = mode.value;
+        typedValue.value = next as string;
       }
+      unchanged.value = false;
       refusal.value = null;
     };
     const context: UseNumberingValueDialogReturn = {

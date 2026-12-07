@@ -287,3 +287,23 @@ test('the reason of a disabled continue shows on hover or focus, and stays descr
   expect(hint.classList.contains('docx-dialog__hint--on-focus')).toBe(true);
   expect(hint.textContent).not.toBe('');
 });
+
+test('Enter on the unchanged draft only closes, and the draft follows a renumber', async () => {
+  const { editor } = openDialogOnSecondItem();
+  const before = numCount(editor());
+  // Another edit restarts the list at the item: the untouched draft shows the new number.
+  act(() => {
+    expect(editor().exec({ type: 'restartListNumbering', startAt: 8 }).ok).toBe(true);
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(markers(editor())).toEqual(['1.', '8.', '9.', null]);
+  expect(valueInput().value).toBe('8');
+  act(() => {
+    fireEvent.keyDown(valueInput(), { key: 'Enter' });
+  });
+  expect(dialog()).toBeNull();
+  expect(markers(editor())).toEqual(['1.', '8.', '9.', null]);
+  expect(numCount(editor())).toBe(before + 1);
+});
