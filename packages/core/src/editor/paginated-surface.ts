@@ -365,7 +365,7 @@ import { createSurfaceListRestart } from './surface-list-restart.ts';
 import { sectionBreakBackspace, surfaceSectionBreakOps } from './section-break-edits.ts';
 import { caretMark } from './caret-mark.ts';
 import { createCompositionPageBreak } from './surface-composition-page-break.ts';
-import { isOutlineStyle, listDefinitionReads } from './list-level-geometry.ts';
+import { listDefinitionReads, listRestartReads } from './list-level-geometry.ts';
 // Deep import, not the store barrel: re-exporting a bound from there pulls the whole store
 // namespace into the published editor-api surface for one number.
 import { createFieldLinkRegistry } from './surface-field-links.ts';
@@ -1383,13 +1383,14 @@ export function mountPaginatedSurface(
         ? selection.head.paragraphId
         : null,
     markerOf: (paragraphId) => markerHolding(editingLayout(), paragraphId),
-    headingLevel: (numId, level) => {
-      const styleId = listReads.listLevelStyleOf(numId, level);
-      return styleId !== null && isOutlineStyle(styleCascade(), styleId);
-    },
-    ensureRestartedListInstance: (numId, level, startAt) =>
+    ...listRestartReads(
+      () => withNumberingStyleLinks(numberingIndex(), styleCascade()),
+      styleCascade,
+      () => session.numberingRoot()
+    ),
+    ensureRestartedListInstance: (numId, level, startAt, onlyLevel) =>
       runWithTransactionActor(collaborationSession?.identity.actorId, () =>
-        session.ensureRestartedListInstance(numId, level, startAt)
+        session.ensureRestartedListInstance(numId, level, startAt, onlyLevel)
       ),
     writeRefusal: (ops) => writeRefusal(true, ops, false),
     storyPart: () => readStoryPart(session, storyScope()) ?? session.part(),

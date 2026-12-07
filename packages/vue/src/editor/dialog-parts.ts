@@ -282,7 +282,9 @@ export const NativeDialog = defineComponent({
         onCleanup(() => signal?.removeEventListener('abort', abort));
         if (!value.open && typeof value.showModal === 'function') value.showModal();
         else value.setAttribute('open', '');
+        // A control marked `data-docx-autofocus` takes focus first, as in the React twin.
         (
+          value.querySelector<HTMLElement>('[data-docx-autofocus]:not([disabled])') ??
           value.querySelector<HTMLElement>(
             'input:not([disabled]),select:not([disabled]),button:not([disabled])'
           ) ??

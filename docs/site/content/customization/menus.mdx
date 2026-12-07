@@ -151,14 +151,30 @@ When you right-click a `REF`, `NOTEREF`, or `PAGEREF` field, the context menu ad
 
 ## Restart or continue numbering from the context menu
 
-When you right-click a numbered list item, the context menu adds two rows. `ContextMenu.RestartNumbering` (slot `list.restartNumbering`) restarts the list at 1 from that item. `ContextMenu.ContinueNumbering` (slot `list.continueNumbering`) joins the item's list to the numbered list before it. Away from a numbered list, the menu omits both rows.
+When you right-click a numbered list item, the context menu adds three rows. `ContextMenu.RestartNumbering` (slot `list.restartNumbering`) restarts the list at 1 from that item. `ContextMenu.ContinueNumbering` (slot `list.continueNumbering`) joins the item's list to the numbered list before it. `ContextMenu.SetNumberingValue` (slot `list.setNumberingValue`) opens the Set numbering value dialog. Away from a numbered list, the menu omits the three rows.
 
-The rows run the `restartListNumbering` and `continueListNumbering` commands. Each row is disabled with the engine's reason when its command would change nothing:
+The rows run the `restartListNumbering` and `continueListNumbering` commands. Each row is disabled with the engine's reason when it cannot act:
 
 - Restart is disabled on the first item of a list that already starts at 1, and on a heading numbered through its style.
 - Continue is disabled on an item that is not the first of its list, and when no numbered list comes before it.
+- Set numbering value is disabled on a heading numbered through its style, and when a later item of the list is locked.
 
-To set the number of an item, run `editor.exec({ type: 'restartListNumbering', startAt: 5 })`. The value is a whole number from 0 to 9999.
+### Set the number of an item
+
+The Set numbering value dialog sets the number of the item in one of two ways:
+
+- **Start new list** runs `restartListNumbering` with `startAt`. The item and the later items of its list count from the value.
+- **Continue from previous list** runs `continueListNumbering` with `startAt`. It is available on the first item of a list, when a numbered list comes before it. The items join that list, and the next number of that list is a plain continue. A higher value skips the numbers between, and a lower value is refused.
+
+The value is a whole number from 0 to 9999. The dialog previews the marker at the value, and each command is one undo step. When the caret leaves the item, the dialog closes. A continue that advances a sub-level changes the items up to the next higher item that restarts that level (`w:lvlRestart`). Later items count from the level's start value. To set a value without the dialog, run the command:
+
+```ts
+editor.exec({ type: 'continueListNumbering', startAt: 7 });
+```
+
+`editor.query({ type: 'listNumberingValue' })` returns the number and format of the item at the caret, and the number that a continue gives it. `numberingValuePreview` returns null when it cannot draw the marker, for example when the level draws no number.
+
+A value out of range or below the next number of the earlier list returns the code `invalidArgs` from `can` and `exec`. Other refusals return `unsupported`. The `reason` of a refusal, and the `refusal` and `continueRefusal` fields of the query, are sentences. Pass them to `localizeDisabledReason` from `@docx-editor.dev/i18n` to show them. To replace the dialog, pass `popups.numberingValue`. `DocxEditor.NumberingValueDialog` takes the controlled `open` and `onClose` props.
 
 ## Configure file actions
 

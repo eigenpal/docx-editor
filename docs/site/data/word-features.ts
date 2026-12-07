@@ -468,7 +468,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      "Lists that share a numbering definition count together, and a start override restarts the count. Restart or continue a list from the context menu, or set an item's number through the command API. Headers and footers count apart from the body.",
+      "Lists that share a numbering definition count together, and a start override restarts the count. The context menu restarts or continues a list, or sets the number of an item. Headers and footers count apart from the body.",
   },
   {
     id: 'lists.picture-bullets',

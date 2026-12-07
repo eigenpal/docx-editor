@@ -102,7 +102,7 @@ function levelFormats(
 }
 
 /**
- * `w:isLgl` (§17.9.9): a legal-numbering level renders EVERY level its `w:lvlText` references
+ * `w:isLgl` (§17.9.4): a legal-numbering level renders EVERY level its `w:lvlText` references
  * in decimal, whatever format those levels declare — `Artikel I.01` is authored, `Artikel 1.1`
  * is what paints. `bullet` and `none` are left alone: neither prints a counter, so
  * "display it as decimal" would invent one. ONE helper for marker expansion and for

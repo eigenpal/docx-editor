@@ -1573,7 +1573,9 @@ export type EditorHostDragEvent = typeof globalThis extends {
 
 // @public
 export interface EditorListNumberingCommands {
-    continueListNumbering: Record<never, never>;
+    continueListNumbering: {
+        startAt?: number;
+    };
     restartListNumbering: {
         startAt?: number;
     };
@@ -1654,6 +1656,7 @@ export interface EditorQueries extends DocQueries, EditorChartQueries, EditorEmb
     isInsideToc: {
         pos: number;
     };
+    listNumberingValue: Record<never, never>;
     // (undocumented)
     selectedText: Record<never, never>;
     // (undocumented)
@@ -1687,6 +1690,7 @@ export interface EditorQueryResults extends DocQueryResults, EditorChartQueryRes
     hyperlinkAt: HyperlinkInfo | null;
     // (undocumented)
     isInsideToc: boolean;
+    listNumberingValue: ListNumberingValue | null;
     // (undocumented)
     selectedText: string;
     // (undocumented)
@@ -2316,6 +2320,23 @@ export type InteractionOutcome<T> = {
 
 // @public
 export type InteractionOutcomeCode = 'pendingLayout' | 'pendingSelection' | 'readOnly' | 'invalidTarget' | 'unsupported';
+
+// @public
+export interface ListMarkerFormat {
+    readonly markerPrefix: string;
+    readonly markerSuffix: string;
+    readonly numFmt: string;
+}
+
+// @public
+export interface ListNumberingValue extends ListMarkerFormat {
+    readonly continueFormat: ListMarkerFormat | null;
+    readonly continueRefusal: string | null;
+    readonly continueValue: number | null;
+    readonly paragraphId: string;
+    readonly refusal: string | null;
+    readonly value: number;
+}
 
 // @public
 export interface NavigateHighlightCommand {

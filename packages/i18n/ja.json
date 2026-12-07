@@ -184,7 +184,8 @@
     "listRestartNoOp": "リストはここで既にこの番号から始まっています",
     "listRestartValue": "開始値は 0 から 9999 までの整数である必要があります",
     "listOneItem": "番号を変更するリスト項目を 1 つ選択してください",
-    "listItemLocked": "リストの後の項目がロックされています"
+    "listItemLocked": "リストの後の項目がロックされています",
+    "listContinueValue": "番号を前のリストの次の番号より小さくすることはできません"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -662,6 +663,16 @@
       "startAt": "開始番号",
       "title": "ページ番号",
       "formatOther": "その他 (現在の書式を維持)"
+    },
+    "numberingValue": {
+      "title": "番号の値を設定",
+      "startNewList": "新しくリストを開始する",
+      "continueList": "前のリストから継続する",
+      "value": "開始番号",
+      "preview": "プレビュー: {value}",
+      "range": "{min} から {max} までの整数を入力してください",
+      "submit": "OK",
+      "mode": "項目の番号の付け方"
     }
   },
   "units": {
@@ -771,7 +782,8 @@
     "updateField": "フィールドを更新",
     "updateFieldShortcut": "F9",
     "continueNumbering": "番号の継続",
-    "restartNumbering": "1 から再開"
+    "restartNumbering": "1 から再開",
+    "setNumberingValue": "番号の値を設定…"
   },
   "documentOutline": {
     "ariaLabel": "文書のアウトライン",

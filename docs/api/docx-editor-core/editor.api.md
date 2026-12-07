@@ -3490,6 +3490,9 @@ export const inchesToTwips: (inches: number) => number;
 export function initialChromePrintSettings(snapshot: Pick<EditorSnapshot, 'reviewDisplayMode'> | null | undefined): ResolvedChromePrintSettings;
 
 // @public
+export function initialNumberingValueDraft(read: ListNumberingValue): NumberingValueDraft;
+
+// @public
 export function initialSplitCellCounts(limits: SplitCellLimits | null, can: (command: Extract<EditorCommand, {
     type: 'splitCell';
 }>) => CanResult): {
@@ -3647,6 +3650,23 @@ export function listenForPopupFocusLeave(options: PopupFocusLeaveOptions): () =>
 export function listenPaneRequests(editor: Editor, listener: (request: PaneRequest) => void, options?: PaneRequestListenerOptions): () => void;
 
 // @public
+export interface ListMarkerFormat {
+    readonly markerPrefix: string;
+    readonly markerSuffix: string;
+    readonly numFmt: string;
+}
+
+// @public
+export interface ListNumberingValue extends ListMarkerFormat {
+    readonly continueFormat: ListMarkerFormat | null;
+    readonly continueRefusal: string | null;
+    readonly continueValue: number | null;
+    readonly paragraphId: string;
+    readonly refusal: string | null;
+    readonly value: number;
+}
+
+// @public
 export function loadFonts(request: LoadFontsRequest): Promise<LoadFontsResult>;
 
 // @public
@@ -3765,6 +3785,46 @@ export function noteMenuScopeOf(target: EventTarget | null, activeScope: ViewSco
 
 // @internal
 export function noteOpenHintShown(viewing: boolean, activeNoteId: string | null, scopeId: string): boolean;
+
+// @public
+export const NUMBERING_VALUE_MAX = 9999;
+
+// @public
+export interface NumberingValueDraft {
+    readonly mode: NumberingValueMode;
+    readonly value: string;
+}
+
+// @public
+export function numberingValueDraftForMode(read: ListNumberingValue, mode: NumberingValueMode): NumberingValueDraft;
+
+// @public
+export type NumberingValueEditorCommand = Extract<EditorCommand, {
+    type: 'restartListNumbering' | 'continueListNumbering';
+}>;
+
+// @public
+export type NumberingValueMode = 'restart' | 'continue';
+
+// @public
+export interface NumberingValueOutcome {
+    readonly command: NumberingValueEditorCommand | null;
+    readonly enabled: boolean;
+    readonly range: {
+        readonly max: number;
+        readonly min: number;
+    } | null;
+    readonly refusal: string | null;
+}
+
+// @public
+export function numberingValueOutcome(read: ListNumberingValue | null, draft: NumberingValueDraft, can: (command: NumberingValueEditorCommand) => CanResult): NumberingValueOutcome;
+
+// @public
+export function numberingValuePreview(read: ListNumberingValue, value: string, mode?: NumberingValueMode): string | null;
+
+// @public
+export function numberingValueRefusal(read: ListNumberingValue | null): string | null;
 
 // @public
 export function objectSlotOptions<K extends keyof ObjectSlotValueMap>(id: K): readonly ObjectSlotValueMap[K][];
@@ -5992,12 +6052,13 @@ export interface SurfaceHyperlink {
 export interface SurfaceIndentAndListOps {
     adjustIndent(direction: 'increase' | 'decrease'): boolean;
     canAdjustIndent(direction: 'increase' | 'decrease'): boolean;
-    continueListNumbering(): boolean;
-    continueListNumberingRefusal(): string | null;
+    continueListNumbering(startAt?: number): boolean;
+    continueListNumberingRefusal(startAt?: number): string | null;
     exitListOnEmptyItem(): boolean;
     indentWithTab(direction: 'increase' | 'decrease'): boolean;
     isListActive(kind: 'bullet' | 'ordered'): boolean;
     isListParagraph(): boolean;
+    listNumberingValue(): ListNumberingValue | null;
     removeListNumber(paragraphId: string): boolean;
     removeParagraphIndent(paragraphId: string): boolean;
     restartListNumbering(startAt?: number): boolean;
@@ -6594,7 +6655,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
     ensureHyperlinkRelationship(url: string, scope?: StoryScope): string | null;
     ensureListDefinition(kind: ListKind, geometry?: ListDefinitionGeometry): string | null;
     ensureNumberingLevel(numId: string, level: number, kind: ListKind): boolean;
-    ensureRestartedListInstance(numId: string, level: number, startAt: number): string | null;
+    ensureRestartedListInstance(numId: string, level: number, startAt: number, onlyLevel?: boolean): string | null;
     findText(query: string, options?: DocumentSearchOptions_2): DocumentSearchResult;
     findText(queries: readonly string[], options?: DocumentSearchOptions_2): readonly DocumentSearchResult[];
     hasReviewContent(): boolean;

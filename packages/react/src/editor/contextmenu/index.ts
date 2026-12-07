@@ -37,6 +37,7 @@ export {
   ContextMenuParagraph,
   ContextMenuRestartNumbering,
   ContextMenuContinueNumbering,
+  ContextMenuSetNumberingValue,
   ContextMenuRefreshToc,
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,

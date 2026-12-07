@@ -4,9 +4,12 @@ import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
 import {
   clipboardCommandRefusal,
   hasEditorClipboardCopy,
+  numberingValueRefusal,
   readClipboardForPaste,
   tableChromeIconPaths,
 } from '@docx-editor.dev/core/editor';
+import { localizeDisabledReason } from '@docx-editor.dev/i18n';
+import { useTranslation } from '../../i18n';
 import { useDocxEditor, useEditorContentElement } from '../context';
 import { useEditorCommand } from '../useEditorCommand';
 import { useEditorState } from '../useEditorState';
@@ -221,6 +224,63 @@ export const ContextMenuContinueNumbering = defineCommandRow(
     labelKey: 'contextMenu.continueNumbering',
     paths: chromeControlForSlot('list.numbered')?.paths ?? [],
   }
+);
+
+/**
+ * Open the Set numbering value dialog for the numbered list item at the caret: restart its
+ * list at a number (`w:startOverride`, §17.9.26), or continue the list before it and advance
+ * to a number. In the default set on a numbered list item. Disabled with the engine's reason
+ * on a heading numbered through its style, on a locked item, and in a mode that refuses it.
+ * @public
+ */
+export const ContextMenuSetNumberingValue = Object.assign(
+  defineComponent({
+    name: 'ContextMenuSetNumberingValue',
+    props: {
+      icon: { type: null as unknown as PropType<VNode>, default: undefined },
+      labelKey: { type: String, default: undefined },
+      className: { type: String, default: undefined },
+      hidden: { type: Boolean, default: undefined },
+    },
+    setup(props) {
+      const { close } = useContextMenuContext();
+      const label = useMenuLabel();
+      const dialogs = useDialogHost();
+      const editor = useDocxEditor();
+      const { t } = useTranslation();
+      // Asked again on every editor change, as a command row's state is.
+      const snapshot = useEditorState((value) => value);
+      const reason = computed(() => {
+        void snapshot.value;
+        return numberingValueRefusal(editor.value?.query({ type: 'listNumberingValue' }) ?? null);
+      });
+      return () => {
+        if (props.hidden || !dialogs) return null;
+        const disabledReason = reason.value
+          ? (localizeDisabledReason(reason.value, t) ?? reason.value)
+          : null;
+        return (
+          <MenuRow
+            {...menuRowSlot('list.setNumberingValue')}
+            icon={
+              props.icon ?? chromeIcon(chromeControlForSlot('list.numbered')?.paths) ?? undefined
+            }
+            disabled={reason.value !== null}
+            {...(disabledReason ? { title: disabledReason } : {})}
+            {...(props.className ? { class: props.className } : {})}
+            onSelect={() => {
+              // Focus goes back to the document first, so closing the dialog returns it there.
+              close(true);
+              dialogs.open('numberingValue');
+            }}
+          >
+            {{ default: () => label(props.labelKey ?? 'contextMenu.setNumberingValue') }}
+          </MenuRow>
+        );
+      };
+    },
+  }),
+  { docxRow: 'list.setNumberingValue' }
 );
 
 /** @public */

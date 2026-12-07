@@ -9591,6 +9591,10 @@ p.docx-review__refused {
 .docx-editor.docx-dialog:where([data-docx-dialog='deleteCells']) {
   max-width: 320px;
 }
+.docx-editor .docx-dialog:where([data-docx-dialog='numberingValue']),
+.docx-editor.docx-dialog:where([data-docx-dialog='numberingValue']) {
+  max-width: 360px;
+}
 /* Watermark: each choice's controls sit indented under its radio. */
 .docx-editor .docx-dialog__section--indented {
   padding-inline-start: 24px;
@@ -9612,11 +9616,13 @@ p.docx-review__refused {
   padding: 0;
   border: 0;
 }
-/* Delete cells and page numbers: a short list of choices, sized to its rows. */
+/* Delete cells, page numbers, and numbering value: a short list of choices, sized to its rows. */
 .docx-editor :where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset,
 .docx-editor:where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset,
 .docx-editor :where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset,
-.docx-editor:where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset {
+.docx-editor:where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset,
+.docx-editor :where([data-docx-dialog='numberingValue']) .docx-dialog__fieldset,
+.docx-editor:where([data-docx-dialog='numberingValue']) .docx-dialog__fieldset {
   flex: none;
 }
 /* A fieldset legend heads its choices, so it sizes to its text. */

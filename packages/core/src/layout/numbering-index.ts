@@ -102,7 +102,7 @@ export interface NumberingLevel {
    */
   readonly lvlRestart?: number;
   /**
-   * `w:isLgl` (§17.9.9): render EVERY level referenced by this level's `w:lvlText` in
+   * `w:isLgl` (§17.9.4): render EVERY level referenced by this level's `w:lvlText` in
    * decimal, whatever number format those levels declare for themselves.
    */
   readonly isLgl: boolean;

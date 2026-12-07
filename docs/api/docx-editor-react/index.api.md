@@ -133,6 +133,7 @@ import { IndentFormatting } from '@docx-editor.dev/core/contracts/editor';
 import { InputHTMLAttributes } from 'react';
 import { InvalidTextFormFieldSession } from '@docx-editor.dev/core/editor';
 import { isFontResolver } from '@docx-editor.dev/core/editor';
+import { ListNumberingValue } from '@docx-editor.dev/core/contracts/editor';
 import { loadFonts } from '@docx-editor.dev/core/editor';
 import { LoadFontsRequest } from '@docx-editor.dev/core/editor';
 import { LoadFontsResult } from '@docx-editor.dev/core/editor';
@@ -147,6 +148,7 @@ import { MeasurementUnit } from '@docx-editor.dev/core/editor';
 import { NavigateHighlightCommand } from '@docx-editor.dev/core/contracts/editor';
 import { NavigateToChangeOptions } from '@docx-editor.dev/core/editor';
 import { NavigationCommand } from '@docx-editor.dev/core/editor';
+import { NumberingValueMode } from '@docx-editor.dev/core/editor';
 import { ObjectSlotReadValueMap } from '@docx-editor.dev/core/editor';
 import { ObjectSlotValueMap } from '@docx-editor.dev/core/editor';
 import { ObjectToggleSlotId } from '@docx-editor.dev/core/editor';
@@ -813,6 +815,11 @@ export const ContextMenuSelectTable: ((input: ContextMenuTableRowProps) => react
 };
 
 // @public
+export const ContextMenuSetNumberingValue: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
 export const ContextMenuSplitCell: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
     docxRow: string;
 };
@@ -1249,6 +1256,7 @@ export interface DocxEditorContextMenuNamespace {
     readonly SelectTable: typeof ContextMenuSelectTable;
     // (undocumented)
     readonly Separator: typeof MenuSeparator;
+    readonly SetNumberingValue: typeof ContextMenuSetNumberingValue;
     readonly Slot: typeof MenuItem;
     // (undocumented)
     readonly SplitCell: typeof ContextMenuSplitCell;
@@ -1594,6 +1602,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<DocxEdito
     readonly NotesChrome: typeof DocxEditorNotesChrome;
     // (undocumented)
     readonly NotesContextMenu: typeof DocxEditorNotesContextMenu;
+    readonly NumberingValueDialog: typeof DocxEditorNumberingValueDialog;
     readonly OpenFailure: typeof DocxEditorOpenFailure;
     readonly PageNumber: typeof DocxEditorPageNumber;
     readonly PageNumbersDialog: typeof DocxEditorPageNumbersDialog;
@@ -1748,6 +1757,41 @@ export interface DocxEditorNotesContextMenuProps {
     x: number;
     // (undocumented)
     y: number;
+}
+
+// @public
+export const DocxEditorNumberingValueDialog: typeof NumberingValueDialogRoot & {
+    Apply: (props: DialogPartProps & {
+        name?: "mode" | "value" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Body: (props: DialogPartProps & {
+        name?: "mode" | "value" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Cancel: (props: DialogPartProps & {
+        name?: "mode" | "value" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Error: (props: DialogPartProps & {
+        name?: "mode" | "value" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Field: (props: DialogPartProps & {
+        name: "mode" | "value";
+    }) => react.ReactNode;
+    Footer: (props: DialogPartProps & {
+        name?: "mode" | "value" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Header: (props: DialogPartProps & {
+        name?: "mode" | "value" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Preview: (props: DialogPartProps) => react.ReactNode;
+    Title: (props: DialogPartProps & {
+        name?: "mode" | "value" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+};
+
+// @public
+export interface DocxEditorNumberingValueDialogProps extends DialogCustomizationProps {
+    onClose: () => void;
+    open: boolean;
 }
 
 // @public
@@ -1951,6 +1995,7 @@ export interface DocxEditorPopups {
     noteProperties?: DocxEditorPopup<DocxEditorNotePropertiesDialogProps>;
     // (undocumented)
     notesContextMenu?: DocxEditorPopup<DocxEditorNotesContextMenuProps>;
+    numberingValue?: DocxEditorPopup<DocxEditorNumberingValueDialogProps>;
     pageNumbers?: DocxEditorPopup<DocxEditorPageNumbersDialogProps>;
     // (undocumented)
     pageSetup?: DocxEditorPopup<DocxEditorPageSetupDialogProps>;
@@ -3255,6 +3300,12 @@ export type NotePropertiesState = Exclude<ReturnType<Editor['getNotePropertiesSt
 export function notificationYieldsToTask(): boolean;
 
 // @public
+export interface NumberingValueDialogFields {
+    mode: NumberingValueMode;
+    value: string;
+}
+
+// @public
 export const OBJECT_SLOT_PARTS: Readonly<Record<ObjectSlotId, ComponentType<ObjectControlProps>>>;
 
 // @public
@@ -4513,6 +4564,15 @@ export function useNotePropertiesState(): NotePropertiesState | null;
 
 // @public
 export function useNoteScopeState(): ActiveNoteScope | null;
+
+// @public
+export function useNumberingValueDialog(): UseNumberingValueDialogReturn;
+
+// @public
+export interface UseNumberingValueDialogReturn extends UseDialogReturn<NumberingValueDialogFields> {
+    readonly numbering: ListNumberingValue | null;
+    readonly preview: string | null;
+}
 
 // @public
 export function useObjectControl<K extends ObjectSlotId>(slotId: K): UseObjectControlReturn<K>;

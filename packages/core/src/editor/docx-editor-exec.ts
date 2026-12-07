@@ -346,7 +346,7 @@ export function execEditorCommand(
       }
       break;
     case 'continueListNumbering':
-      if (!mounted.continueListNumbering()) {
+      if (!mounted.continueListNumbering(command.startAt)) {
         return {
           ok: false,
           code: 'invalidArgs',

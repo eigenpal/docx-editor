@@ -16,6 +16,7 @@ import { cascadeParagraphFormatting, type StyleCascadeTable } from '../layout/st
 import { styleChain } from '../layout/style-chain.ts';
 import { readNumPr } from '../layout/list-paragraph-prelude.ts';
 import { stockListAbstractId } from '../store/package/numbering-part.ts';
+import type { ListRestartDeps } from './surface-list-restart.ts';
 
 const LEVEL_COUNT = 9;
 
@@ -163,4 +164,48 @@ export function listLevelKind(
   const resolved = resolveNumberingLevel(index, numId, level)?.level;
   if (!resolved) return null;
   return resolved.numFmt === 'bullet' ? 'bullet' : 'ordered';
+}
+
+/**
+ * The deepest higher level whose item restarts `level`, per `w:lvlRestart` (CT_DecimalNumber,
+ * §17.9.10), or null when no level does. Without the element, the level above restarts it. The
+ * value 0, or a value that names this level or a deeper one, means it never restarts.
+ */
+function restartAfterLevel(level: number, lvlRestart: number | undefined): number | null {
+  if (lvlRestart === undefined) return level > 0 ? level - 1 : null;
+  if (lvlRestart === 0) return null;
+  const trigger = lvlRestart - 1;
+  return trigger < level ? trigger : null;
+}
+
+/**
+ * The list reads that restart and continue take: the definition, start value, and restart
+ * level of a level, whether it draws legal numbering, and whether it numbers headings through
+ * an outline paragraph style.
+ */
+export function listRestartReads(
+  linked: () => NumberingIndex,
+  styles: () => StyleCascadeTable | undefined,
+  numberingRoot: () => OoxmlElement | null
+): Pick<ListRestartDeps, 'levelCount' | 'legalLevel' | 'headingLevel'> {
+  return {
+    levelCount: (numId, level) => {
+      const resolved = resolveNumberingLevel(linked(), numId, level);
+      if (!resolved) return null;
+      // A replacing `w:lvl` states its own start, which wins over the `w:startOverride`.
+      const override = linked().nums.get(numId)?.overrides.get(level);
+      const start = override?.level?.start ?? resolved.startOverride ?? resolved.level.start;
+      return {
+        definition: resolved.abstractNumId,
+        start,
+        restartAfter: restartAfterLevel(level, resolved.level.lvlRestart),
+      };
+    },
+    legalLevel: (numId, level) =>
+      resolveNumberingLevel(linked(), numId, level)?.level.isLgl ?? false,
+    headingLevel: (numId, level) => {
+      const styleId = listDefinitionReads(linked, numberingRoot).listLevelStyleOf(numId, level);
+      return styleId !== null && isOutlineStyle(styles(), styleId);
+    },
+  };
 }

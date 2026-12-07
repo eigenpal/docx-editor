@@ -165,3 +165,26 @@ test("undoing a restart keeps the instance a peer's new item names", async () =>
   expect(merged.slice(0, 4)).toEqual(['1.', '2.', '3.', '4.']);
   expect(merged[4]).not.toBeNull();
 });
+
+test('a continue that advances the count converges while a peer adds an item', async () => {
+  const { alice, bob, converged, pause, resume } = await pairedEditors();
+  caret(alice, 2, 0);
+  expect(alice.exec({ type: 'restartListNumbering' }).ok).toBe(true);
+  expect(converged()).toEqual(['1.', '2.', '1.', '2.']);
+
+  pause();
+  // "Set numbering value": continue the first list, and advance item three to 7.
+  caret(alice, 2, 0);
+  expect(alice.exec({ type: 'continueListNumbering', startAt: 7 }).ok).toBe(true);
+  caret(bob, 3, 4);
+  bob.surface!.splitParagraph();
+  resume();
+  const merged = converged();
+  expect(merged.slice(0, 4)).toEqual(['1.', '2.', '7.', '8.']);
+  expect(merged[4]).not.toBeNull();
+
+  alice.surface!.undo();
+  expect(converged().slice(0, 4)).toEqual(['1.', '2.', '1.', '2.']);
+  alice.surface!.redo();
+  expect(converged()).toEqual(merged);
+});

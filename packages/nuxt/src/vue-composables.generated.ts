@@ -38,6 +38,7 @@ export const VUE_COMPOSABLES = [
   'useNavigationShift',
   'useNotePropertiesState',
   'useNoteScopeState',
+  'useNumberingValueDialog',
   'useObjectControl',
   'useOpenFailure',
   'usePageNumbersDialog',

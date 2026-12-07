@@ -476,6 +476,16 @@
       "startAt": "Iniciar em",
       "title": "Números de página",
       "formatOther": "Outro (manter o formato atual)"
+    },
+    "numberingValue": {
+      "title": "Definir valor de numeração",
+      "startNewList": "Iniciar nova lista",
+      "continueList": "Continuar da lista anterior",
+      "value": "Definir valor como",
+      "preview": "Visualização: {value}",
+      "range": "Digite um número inteiro de {min} a {max}",
+      "submit": "OK",
+      "mode": "Como numerar o item"
     }
   },
   "units": {
@@ -531,7 +541,8 @@
     "updateField": "Atualizar campo",
     "updateFieldShortcut": "F9",
     "continueNumbering": "Continuar numeração",
-    "restartNumbering": "Reiniciar em 1"
+    "restartNumbering": "Reiniciar em 1",
+    "setNumberingValue": "Definir valor de numeração…"
   },
   "documentOutline": {
     "ariaLabel": "Estrutura do documento",
@@ -1298,7 +1309,8 @@
     "listRestartNoOp": "A lista já começa neste número aqui",
     "listRestartValue": "O valor inicial deve ser um número inteiro de 0 a 9999",
     "listOneItem": "Selecione um item de lista para alterar sua numeração",
-    "listItemLocked": "Um item posterior da lista está bloqueado"
+    "listItemLocked": "Um item posterior da lista está bloqueado",
+    "listContinueValue": "O número não pode ser menor que o próximo número da lista anterior"
   },
   "equationPopup": {
     "apply": "Aplicar",

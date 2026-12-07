@@ -20,6 +20,7 @@ export {
   ContextMenuParagraph,
   ContextMenuRestartNumbering,
   ContextMenuContinueNumbering,
+  ContextMenuSetNumberingValue,
   ContextMenuDeleteTable,
   ContextMenuDeleteTableColumn,
   ContextMenuDeleteTableRow,

@@ -229,7 +229,7 @@ function TextFormFieldForm({
               </span>
               <button
                 data-docx-part="cancel"
-                className="docx-dialog__button"
+                className="docx-dialog__button docx-dialog__cancel"
                 type="button"
                 onClick={session.cancel}
               >

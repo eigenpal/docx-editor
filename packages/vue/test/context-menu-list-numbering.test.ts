@@ -109,3 +109,120 @@ test('the rows appear only on a numbered list item, and act through the engine',
   await flush();
   expect(markers(editor())).toEqual(['1.', '2.', '3.', null]);
 });
+
+const dialog = () => document.querySelector<HTMLElement>('[data-docx-dialog="numberingValue"]');
+const valueInput = () =>
+  dialog()!.querySelector<HTMLInputElement>('[data-docx-field="value"] input')!;
+const modeInput = (mode: string) =>
+  dialog()!.querySelector<HTMLInputElement>(`input[type="radio"][value="${mode}"]`)!;
+const apply = () => dialog()!.querySelector<HTMLButtonElement>('[data-docx-part="apply"]')!;
+async function typeValue(text: string) {
+  valueInput().value = text;
+  valueInput().dispatchEvent(new Event('input', { bubbles: true }));
+  await flush();
+}
+
+test('Set numbering value restarts or continues the list at a typed number', async () => {
+  const { container, editor } = await mount();
+  await select(editor(), 0, 2);
+  expect(editor().exec({ type: 'toggleList', kind: 'ordered' }).ok).toBe(true);
+  await select(editor(), 2);
+  expect(editor().exec({ type: 'restartListNumbering' }).ok).toBe(true);
+  await flush();
+  expect(markers(editor())).toEqual(['1.', '2.', '1.', null]);
+
+  await openAt(container, editor(), 2);
+  expect(slots(container)).toContain('list.setNumberingValue');
+  row(container, 'list.setNumberingValue').click();
+  await flush();
+  expect(dialog()).not.toBeNull();
+  // A new list at the item's own number, which is where it already starts: OK only closes.
+  expect(modeInput('restart').checked).toBe(true);
+  expect(valueInput().value).toBe('1');
+  expect(apply().disabled).toBe(false);
+  expect(dialog()!.querySelector('[data-docx-part="error"]')!.textContent).toBe('');
+  // Continue offers the next number of the earlier list, and refuses a lower one.
+  modeInput('continue').click();
+  await flush();
+  expect(valueInput().value).toBe('3');
+  expect(apply().disabled).toBe(false);
+  await typeValue('2');
+  expect(apply().disabled).toBe(true);
+  expect(dialog()!.querySelector('[data-docx-part="error"]')!.textContent).toBe(
+    'Enter a whole number from 3 to 9999'
+  );
+  await typeValue('6');
+  expect(dialog()!.querySelector('[data-docx-part="preview"]')!.textContent).toBe('Preview: 6.');
+  apply().click();
+  await flush();
+  expect(dialog()).toBeNull();
+  expect(markers(editor())).toEqual(['1.', '2.', '6.', null]);
+  editor().exec({ type: 'undo' });
+  await flush();
+  expect(markers(editor())).toEqual(['1.', '2.', '1.', null]);
+
+  // Start new list at 4 on the second item, which has no earlier list to continue.
+  await openAt(container, editor(), 1);
+  row(container, 'list.setNumberingValue').click();
+  await flush();
+  expect(modeInput('continue').disabled).toBe(true);
+  await typeValue('4');
+  apply().click();
+  await flush();
+  expect(markers(editor())).toEqual(['1.', '4.', '1.', null]);
+});
+
+test('the dialog closes when an edit takes the caret off the item', async () => {
+  const { container, editor } = await mount();
+  await select(editor(), 0, 2);
+  expect(editor().exec({ type: 'toggleList', kind: 'ordered' }).ok).toBe(true);
+  await openAt(container, editor(), 1);
+  row(container, 'list.setNumberingValue').click();
+  await flush();
+  expect(dialog()).not.toBeNull();
+  // A remote edit or a host call moves the caret to another item: OK must not act there.
+  await select(editor(), 2);
+  await flush();
+  expect(dialog()).toBeNull();
+  expect(markers(editor())).toEqual(['1.', '2.', '3.', null]);
+});
+
+/** An ordered list of three items, with the dialog open on item two. */
+async function openDialogOnSecondItem() {
+  const mounted = await mount();
+  await select(mounted.editor(), 0, 2);
+  expect(mounted.editor().exec({ type: 'toggleList', kind: 'ordered' }).ok).toBe(true);
+  await openAt(mounted.container, mounted.editor(), 1);
+  row(mounted.container, 'list.setNumberingValue').click();
+  await flush();
+  expect(dialog()).not.toBeNull();
+  return mounted;
+}
+
+const key = (target: HTMLElement, name: string) =>
+  target.dispatchEvent(
+    new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true })
+  );
+
+test('Enter in the value field applies the typed number', async () => {
+  const { editor } = await openDialogOnSecondItem();
+  expect(document.activeElement).toBe(valueInput());
+  expect(dialog()!.querySelector('fieldset')!.getAttribute('aria-label')).toBe(
+    'How to number the item'
+  );
+  await typeValue('5');
+  key(valueInput(), 'Enter');
+  await flush();
+  expect(dialog()).toBeNull();
+  expect(markers(editor())).toEqual(['1.', '5.', '6.', null]);
+});
+
+test('Escape cancels, and the focus returns to the document', async () => {
+  const { container, editor } = await openDialogOnSecondItem();
+  await typeValue('5');
+  key(valueInput(), 'Escape');
+  await flush();
+  expect(dialog()).toBeNull();
+  expect(markers(editor())).toEqual(['1.', '2.', '3.', null]);
+  expect(container.querySelector('.docx-pages')!.contains(document.activeElement)).toBe(true);
+});

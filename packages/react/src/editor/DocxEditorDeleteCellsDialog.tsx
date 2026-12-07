@@ -162,7 +162,7 @@ function DeleteCellsForm({
             <button
               type="button"
               data-docx-part="cancel"
-              className="docx-dialog__button"
+              className="docx-dialog__button docx-dialog__cancel"
               onClick={dismiss}
             >
               {t('common.cancel')}

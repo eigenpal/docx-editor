@@ -1,0 +1,291 @@
+import {
+  createDialogParts,
+  useDialogDocument,
+  DialogFrame,
+  type DialogCustomizationProps,
+  type UseDialogReturn,
+} from './dialog-parts';
+// The Set numbering value dialog as a context-fed part (`DocxEditor.NumberingValueDialog`).
+//
+// The dialog sets the number of the numbered list item at the caret. "Start new list" runs
+// `restartListNumbering`: a new `w:num` with a `w:startOverride` (ECMA-376 §17.9.8, §17.9.26).
+// "Continue from previous list" runs `continueListNumbering`: the item joins the earlier list
+// (`w:numId`, §17.9.18), and a value above its next number skips the numbers between. Every
+// change asks the engine whether the command would run, so the dialog shows its reason.
+
+import { useCallback, useEffect, useId, useState } from 'react';
+import type { ReactElement } from 'react';
+import {
+  isComposingKeyEvent,
+  initialNumberingValueDraft,
+  isHTMLElementNode,
+  numberingValueDraftForMode,
+  numberingValuePreview,
+  numberingValueOutcome,
+  NUMBERING_VALUE_MAX,
+  type NumberingValueMode,
+} from '@docx-editor.dev/core/editor';
+import type { EditorSnapshot, ListNumberingValue } from '@docx-editor.dev/core/contracts/editor';
+import { localizeDisabledReason } from '@docx-editor.dev/i18n';
+import { useTranslation, type TranslationKey } from '../i18n';
+import { useDocxEditor } from './context';
+import { useEditorState } from './useEditorState';
+
+/** Props for `DocxEditor.NumberingValueDialog`. @public */
+export interface DocxEditorNumberingValueDialogProps extends DialogCustomizationProps {
+  /** Whether the dialog is shown. The host owns this state. */
+  open: boolean;
+  /** Called on Cancel, Escape, overlay click, and after a successful OK. */
+  onClose: () => void;
+}
+
+/** The Set numbering value dialog's draft, as typed. @public */
+export interface NumberingValueDialogFields {
+  /** `restart` starts a new list; `continue` continues the list before the item's list. */
+  mode: NumberingValueMode;
+  /** The number of the item, as typed. */
+  value: string;
+}
+
+/** Set numbering value dialog draft and actions. `apply` is OK. @public */
+export interface UseNumberingValueDialogReturn extends UseDialogReturn<NumberingValueDialogFields> {
+  /** The numbering of the item at the caret, or null when the caret is not in one. */
+  readonly numbering: ListNumberingValue | null;
+  /**
+   * The typed value as the item draws it after OK, or null while it is not a number or a
+   * continue's format is not known.
+   */
+  readonly preview: string | null;
+}
+
+function NumberingValueDialogRoot(props: DocxEditorNumberingValueDialogProps): ReactElement | null {
+  return props.open ? <OpenNumberingValueDialog {...props} /> : null;
+}
+
+const selectRevision = (snapshot: EditorSnapshot): unknown => snapshot;
+
+function OpenNumberingValueDialog({
+  open,
+  onClose,
+  className,
+  style,
+  children,
+  preset = true,
+}: DocxEditorNumberingValueDialogProps): ReactElement | null {
+  const { t } = useTranslation();
+  const editor = useDocxEditor();
+  const validDocument = useDialogDocument(open, onClose);
+  // Asked again on every editor change: a peer's edit can move the item or the earlier list.
+  useEditorState(selectRevision);
+  const live = editor?.query({ type: 'listNumberingValue' }) ?? null;
+  const [opened] = useState(live);
+  // A peer's edit that takes the caret off the item closes the dialog: OK must not set the
+  // number of another item.
+  const moved = opened !== null && live?.paragraphId !== opened.paragraphId;
+  const numbering = moved ? null : live;
+  useEffect(() => {
+    if (moved) onClose();
+  }, [moved, onClose]);
+  const [initial] = useState(() =>
+    opened ? initialNumberingValueDraft(opened) : { mode: 'restart' as const, value: '' }
+  );
+  const [mode, setMode] = useState<NumberingValueMode>(initial.mode);
+  const [value, setValueText] = useState(initial.value);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const valueId = useId();
+  const messageId = useId();
+  const continueHintId = useId();
+  const groupName = useId();
+
+  const outcome = numberingValueOutcome(numbering, { mode, value }, (command) =>
+    editor ? editor.can(command) : { ok: false, code: 'unsupported', reason: '' }
+  );
+  const reason = outcome.range
+    ? t('dialogs.numberingValue.range', outcome.range)
+    : localizeDisabledReason(outcome.refusal, t);
+  const message = refusal ?? reason;
+  const continueReason = numbering?.continueRefusal
+    ? localizeDisabledReason(numbering.continueRefusal, t)
+    : null;
+  const preview = numbering ? numberingValuePreview(numbering, value, mode) : null;
+
+  const handleApply = useCallback(() => {
+    if (!outcome.enabled || !editor) return;
+    if (!validDocument() || !outcome.command) {
+      onClose();
+      return;
+    }
+    const result = editor.exec(outcome.command);
+    if (result.ok) onClose();
+    else setRefusal(localizeDisabledReason(result.reason ?? null, t));
+  }, [outcome.enabled, outcome.command, editor, validDocument, onClose, t]);
+
+  const state: UseNumberingValueDialogReturn = {
+    values: { mode, value },
+    setValue(field, next) {
+      if (field === 'mode') {
+        const draft = numbering
+          ? numberingValueDraftForMode(numbering, next as NumberingValueMode)
+          : { mode: next as NumberingValueMode, value };
+        setMode(draft.mode);
+        setValueText(draft.value);
+      } else {
+        setValueText(next as string);
+      }
+      setRefusal(null);
+    },
+    errors: message ? { form: message } : {},
+    isEnabled: outcome.enabled,
+    apply: handleApply,
+    cancel: onClose,
+    numbering,
+    preview,
+  };
+  const modeOption = (option: NumberingValueMode, labelKey: TranslationKey, disabled: boolean) => (
+    <label className="docx-dialog__checkbox-row">
+      <input
+        type="radio"
+        name={groupName}
+        value={option}
+        checked={mode === option}
+        disabled={disabled}
+        {...(option === 'continue' && continueReason ? { 'aria-describedby': continueHintId } : {})}
+        onChange={() => state.setValue('mode', option)}
+      />
+      {t(labelKey)}
+    </label>
+  );
+  return (
+    <DialogFrame
+      kind="numberingValue"
+      className={className}
+      style={style}
+      label={t('dialogs.numberingValue.title')}
+      onClose={onClose}
+      onKeyDown={(event) => {
+        if (
+          event.key === 'Enter' &&
+          !isComposingKeyEvent(event.nativeEvent) &&
+          event.keyCode !== 229 &&
+          isHTMLElementNode(event.target) &&
+          event.target.localName === 'input'
+        ) {
+          event.preventDefault();
+          handleApply();
+        }
+      }}
+    >
+      <parts.Composition
+        state={state}
+        preset={preset}
+        defaults={
+          <>
+            <div data-docx-part="header" className="docx-dialog__header">
+              <span data-docx-part="title" className="docx-dialog__title">
+                {t('dialogs.numberingValue.title')}
+              </span>
+            </div>
+            <div data-docx-part="body" className="docx-dialog__body">
+              <fieldset
+                data-docx-part="field"
+                data-docx-field="mode"
+                className="docx-dialog__fieldset"
+                aria-label={t('dialogs.numberingValue.mode')}
+                disabled={!numbering}
+              >
+                {modeOption('restart', 'dialogs.numberingValue.startNewList', false)}
+                {modeOption(
+                  'continue',
+                  'dialogs.numberingValue.continueList',
+                  numbering?.continueValue == null
+                )}
+                {continueReason ? (
+                  <p id={continueHintId} data-docx-part="hint" className="docx-dialog__hint">
+                    {continueReason}
+                  </p>
+                ) : null}
+              </fieldset>
+              <div data-docx-part="field" data-docx-field="value" className="docx-dialog__row">
+                <label className="docx-dialog__label" htmlFor={valueId}>
+                  {t('dialogs.numberingValue.value')}
+                </label>
+                <input
+                  id={valueId}
+                  type="number"
+                  inputMode="numeric"
+                  className="docx-dialog__input"
+                  min={mode === 'continue' ? (numbering?.continueValue ?? 0) : 0}
+                  max={NUMBERING_VALUE_MAX}
+                  step={1}
+                  value={value}
+                  disabled={!numbering}
+                  aria-invalid={outcome.range ? true : undefined}
+                  // The value is what the dialog asks for, so it takes the focus.
+                  data-docx-autofocus=""
+                  aria-describedby={messageId}
+                  onChange={(event) => state.setValue('value', event.target.value)}
+                />
+              </div>
+              <div data-docx-part="preview" className="docx-dialog__row" aria-live="polite">
+                {preview === null ? null : t('dialogs.numberingValue.preview', { value: preview })}
+              </div>
+              <div className="docx-dialog__row">
+                <span
+                  id={messageId}
+                  data-docx-part="error"
+                  role="status"
+                  className="docx-dialog__error"
+                >
+                  {message}
+                </span>
+              </div>
+            </div>
+            <div data-docx-part="footer" className="docx-dialog__footer">
+              <button
+                type="button"
+                className="docx-dialog__button docx-dialog__apply"
+                data-docx-part="apply"
+                disabled={!outcome.enabled}
+                onClick={handleApply}
+              >
+                {t('dialogs.numberingValue.submit')}
+              </button>
+              <button
+                type="button"
+                className="docx-dialog__button docx-dialog__cancel"
+                data-docx-part="cancel"
+                onClick={onClose}
+              >
+                {t('common.cancel')}
+              </button>
+            </div>
+          </>
+        }
+      >
+        {children}
+      </parts.Composition>
+    </DialogFrame>
+  );
+}
+
+const parts = createDialogParts<'mode' | 'value', UseNumberingValueDialogReturn>();
+
+/** Read the enclosing Set numbering value dialog draft. @public */
+export function useNumberingValueDialog(): UseNumberingValueDialogReturn {
+  return parts.useState();
+}
+
+/** The Set numbering value dialog with replaceable controls and layout. @public */
+export const DocxEditorNumberingValueDialog = Object.assign(NumberingValueDialogRoot, {
+  Header: parts.Header,
+  Title: parts.Title,
+  Body: parts.Body,
+  Footer: parts.Footer,
+  /** OK: set the typed number at the caret's list item. */
+  Apply: parts.Apply,
+  Cancel: parts.Cancel,
+  Error: parts.Error,
+  Field: parts.Field,
+  /** The typed value in the format of the item's level. */
+  Preview: parts.part('preview'),
+});

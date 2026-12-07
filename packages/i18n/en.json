@@ -184,7 +184,8 @@
     "listRestartHeading": "Heading numbering can't restart at one heading",
     "listRestartValue": "The start value must be a whole number from 0 to 9999",
     "listContinueNone": "There's no earlier numbered list to continue",
-    "listContinueFirstItem": "Only the first item of a list can continue an earlier list"
+    "listContinueFirstItem": "Only the first item of a list can continue an earlier list",
+    "listContinueValue": "The number can't be lower than the next number of the earlier list"
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",
@@ -662,6 +663,16 @@
       "deleteRows": "Delete entire row",
       "deleteColumns": "Delete entire column",
       "ok": "OK"
+    },
+    "numberingValue": {
+      "title": "Set numbering value",
+      "mode": "How to number the item",
+      "startNewList": "Start new list",
+      "continueList": "Continue from previous list",
+      "value": "Set value to",
+      "preview": "Preview: {value}",
+      "range": "Enter a whole number from {min} to {max}",
+      "submit": "OK"
     }
   },
   "units": {
@@ -771,7 +782,8 @@
     "updateFieldShortcut": "F9",
     "updateAllFields": "Update all fields",
     "restartNumbering": "Restart at 1",
-    "continueNumbering": "Continue numbering"
+    "continueNumbering": "Continue numbering",
+    "setNumberingValue": "Set numbering value…"
   },
   "documentOutline": {
     "ariaLabel": "Document outline",

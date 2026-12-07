@@ -476,6 +476,16 @@
       "startAt": "Zacznij od",
       "title": "Numery stron",
       "formatOther": "Inny (zachowaj bieżący format)"
+    },
+    "numberingValue": {
+      "title": "Ustaw wartość numeracji",
+      "startNewList": "Rozpocznij nową listę",
+      "continueList": "Kontynuuj poprzednią listę",
+      "value": "Ustaw wartość na",
+      "preview": "Podgląd: {value}",
+      "range": "Wpisz liczbę całkowitą od {min} do {max}",
+      "submit": "OK",
+      "mode": "Sposób numerowania elementu"
     }
   },
   "units": {
@@ -531,7 +541,8 @@
     "updateField": "Aktualizuj pole",
     "updateFieldShortcut": "F9",
     "continueNumbering": "Kontynuuj numerowanie",
-    "restartNumbering": "Rozpocznij od 1"
+    "restartNumbering": "Rozpocznij od 1",
+    "setNumberingValue": "Ustaw wartość numeracji…"
   },
   "documentOutline": {
     "ariaLabel": "Konspekt dokumentu",
@@ -1298,7 +1309,8 @@
     "listRestartNoOp": "Lista już zaczyna się tutaj od tego numeru",
     "listRestartValue": "Wartość początkowa musi być liczbą całkowitą od 0 do 9999",
     "listOneItem": "Zaznacz jeden element listy, aby zmienić jego numerowanie",
-    "listItemLocked": "Późniejszy element listy jest zablokowany"
+    "listItemLocked": "Późniejszy element listy jest zablokowany",
+    "listContinueValue": "Numer nie może być mniejszy niż następny numer poprzedniej listy"
   },
   "equationPopup": {
     "apply": "Zastosuj",

@@ -477,6 +477,16 @@
       "startAt": "התחל ב-",
       "title": "מספרי עמודים",
       "formatOther": "אחר (שמור את התבנית הנוכחית)"
+    },
+    "numberingValue": {
+      "title": "הגדרת ערך מספור",
+      "startNewList": "התחלת רשימה חדשה",
+      "continueList": "המשך מהרשימה הקודמת",
+      "value": "הגדרת הערך ל",
+      "preview": "תצוגה מקדימה: {value}",
+      "range": "יש להזין מספר שלם מ-{min} עד {max}",
+      "submit": "אישור",
+      "mode": "אופן מספור הפריט"
     }
   },
   "units": {
@@ -532,7 +542,8 @@
     "updateField": "עדכון שדה",
     "updateFieldShortcut": "F9",
     "continueNumbering": "המשך מספור",
-    "restartNumbering": "התחל מחדש מ-1"
+    "restartNumbering": "התחל מחדש מ-1",
+    "setNumberingValue": "הגדרת ערך מספור…"
   },
   "documentOutline": {
     "ariaLabel": "מתווה המסמך",
@@ -1299,7 +1310,8 @@
     "listRestartNoOp": "הרשימה כבר מתחילה במספר זה כאן",
     "listRestartValue": "ערך ההתחלה חייב להיות מספר שלם מ-0 עד 9999",
     "listOneItem": "בחר פריט רשימה אחד כדי לשנות את המספור שלו",
-    "listItemLocked": "פריט מאוחר יותר ברשימה נעול"
+    "listItemLocked": "פריט מאוחר יותר ברשימה נעול",
+    "listContinueValue": "המספר לא יכול להיות קטן מהמספר הבא ברשימה הקודמת"
   },
   "equationPopup": {
     "apply": "החלה",
