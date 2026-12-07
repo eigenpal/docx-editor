@@ -19,7 +19,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * The undo also takes each child out of the new node when that child was made in the same
  * step, such as the paragraph properties a split copies into the new paragraph. Such a child
  * left a parent that itself left in this change (`leftWithShownParent`), so the whole
- * subtree leaves with its root and the pass stays incremental too.
+ * subtree leaves with its root and the pass stays incremental too. No pass reaches such a
+ * child, so it stays known for the next pass only; a later write to it alone takes the full pass.
  *
  * Any other parentless node still takes the full pass. A node that was loose from the
  * start, such as the member of a concurrent first-create, is one. In a long document a full
