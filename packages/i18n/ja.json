@@ -173,7 +173,18 @@
     "tocNotRefreshable": "エディターはこの目次を更新できません。",
     "pageNumberFormat": "このページ番号の書式はサポートされていません",
     "pageNumberStart": "最初のページ番号は 0 から 9999 までの整数にしてください",
-    "sectionUnaddressable": "このセクションには、エディターが変更に使用できる段落がありません"
+    "sectionUnaddressable": "このセクションには、エディターが変更に使用できる段落がありません",
+    "headerRowSuggesting": "提案中は見出し行を変更できません。変更するには提案を終了してください。",
+    "headerRowsAtTop": "見出し行は最初の行から始まります。先に上の行を見出し行にしてください。",
+    "headerRowsMerged": "見出し行の結合されたセルにより、これらの行は見出し行のままになります",
+    "listContinueFirstItem": "前のリストを継続できるのはリストの最初の項目だけです",
+    "listContinueNone": "継続できる前の番号付きリストがありません",
+    "listNotNumbered": "カーソルが番号付きリストの項目にありません",
+    "listRestartHeading": "見出しの番号は 1 つの見出しで再開できません",
+    "listRestartNoOp": "リストはここで既にこの番号から始まっています",
+    "listRestartValue": "開始値は 0 から 9999 までの整数である必要があります",
+    "listOneItem": "番号を変更するリスト項目を 1 つ選択してください",
+    "listItemLocked": "リストの後の項目がロックされています"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -758,7 +769,9 @@
     "sectionBreakToNextPage": "次のページから開始するセクション区切りに変更",
     "updateAllFields": "すべてのフィールドを更新",
     "updateField": "フィールドを更新",
-    "updateFieldShortcut": "F9"
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "番号の継続",
+    "restartNumbering": "1 から再開"
   },
   "documentOutline": {
     "ariaLabel": "文書のアウトライン",
@@ -922,7 +935,8 @@
     },
     "moreOptions": "表のその他のオプション",
     "deleteColumns": "列の削除",
-    "deleteRows": "行の削除"
+    "deleteRows": "行の削除",
+    "repeatHeaderRow": "タイトル行の繰り返し"
   },
   "tableAdvanced": {
     "verticalAlignment": "垂直方向の配置",

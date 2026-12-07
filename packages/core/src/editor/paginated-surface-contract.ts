@@ -157,33 +157,19 @@ export interface PaginatedSurface
   /** Replace a paragraph range of the active story in place; suggesting tracks it. */
   replaceTextInPlace(paragraphId: string, start: number, end: number, text: string): boolean;
   /**
-   * Queue plain typed text for a batched commit at the caret.
-   *
-   * The DOM input lane's entry: a burst of keystrokes appends here and lands through ONE
-   * `type()` call — one transaction, one undo step, one layout flush — when the queue drains.
-   * Every surface mutation, selection or scope move, geometry read, composition start and
-   * teardown flushes first. Code reading `session` directly sits BELOW the buffer and must
-   * call {@link flushPendingInput}, as save/detach do. `type()` stays synchronous.
+   * Batch typed text at the caret in one transaction, undo step, and layout pass.
+   * Edits, caret moves, geometry reads, composition, and teardown flush the buffer.
+   * Call {@link flushPendingInput} before reading the session directly. `type()` is synchronous.
    */
   enqueueType(text: string): void;
   /**
-   * Land any queued typed text now, as its own transaction, AND publish any layout pass a
-   * commit deferred under input pressure — so the caller reads current text and current
-   * geometry at one seam. Both halves are no-ops when nothing is pending, which is the
-   * common case: an isolated commit lays out synchronously in its own tail, and deferral
-   * only happens when the browser reports queued input behind an expensive pass.
+   * Commit pending typing as one transaction and publish deferred layout.
+   * The caller can then read current text and geometry.
    */
   flushPendingInput(): void;
   /**
-   * Insert text whose newlines are PARAGRAPH BOUNDARIES, in one commit.
-   *
-   * `type` writes its argument into run text verbatim, so a newline reaching it is a
-   * control character the store refuses — which vetoes the whole transaction and makes
-   * the insert do nothing at all. This is the lane for text that arrives from outside the
-   * editor (a paste, a drop), where line breaks are structure rather than characters.
-   *
-   * Plain text only, by construction: no markup is parsed and no DOM is built from the
-   * payload, whatever its origin.
+   * Insert plain text from a paste or drop in one commit, using newlines as paragraph boundaries.
+   * `type()` inserts run text and rejects newline characters. Neither method interprets markup.
    */
   insertPlainText(text: string): void;
   deleteBackward(): void;
@@ -230,8 +216,18 @@ export interface PaginatedSurface
    * `block: 'nearest'`, so an already-visible target never yanks the viewport.
    */
   revealPosition(position: SemanticPosition, options?: RevealOptions): boolean;
-  /** Set the selection directly. `preventScroll` sets it with no scroll, now or on a repaint. */
-  setSelection(next: SemanticSelection, options?: { readonly preventScroll?: boolean }): void;
+  /**
+   * Set the selection directly. `preventScroll` sets it with no scroll, now or on a repaint.
+   *
+   * A move lands typed text that waits in the input buffer first, at the caret it was typed at.
+   * With no pending typing, offsets address the current document, including a collaborator's edits.
+   * During buffered typing, writing back the current caret preserves the typing position.
+   * Pass `flushPendingInput: true` to commit pending typing before applying an absolute target.
+   */
+  setSelection(
+    next: SemanticSelection,
+    options?: { readonly preventScroll?: boolean; readonly flushPendingInput?: boolean }
+  ): void;
   /**
    * Select one painted drawing at its host paragraph, as a pointer press would.
    *

@@ -940,6 +940,7 @@ export {
   type OoxmlProperty,
   type RevisionAddress,
   type RevisionAttributionInput,
+  type TableHeaderRowFlag,
   type TreeDocOp,
   type TreeDocOpKind,
   type DrawingTreeDocOp,

@@ -802,6 +802,21 @@ export function rowCellAtGridColumn(
   return last;
 }
 
+/**
+ * The rows of a table that layout places in its header group (`w:tblHeader`, 17.4.49, from the
+ * row, its table style, or a merge from a header row), by row id. Null for an unknown table.
+ */
+export function tableHeaderRowIds(
+  layout: SemanticLayout,
+  tableId: string
+): ReadonlySet<string> | null {
+  const table = tableIndex(layout).get(tableId);
+  if (!table) return null;
+  const ids = new Set<string>();
+  for (const entry of table.placed) if (entry.row.isHeaderRow) ids.add(entry.row.id);
+  return ids;
+}
+
 /** Canonical table/row/cell ids for a caret or rectangular cell selection. */
 export function tableAnchorAt(
   layout: SemanticLayout,

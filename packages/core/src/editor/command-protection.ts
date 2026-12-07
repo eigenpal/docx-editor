@@ -133,6 +133,8 @@ export function commandProtectionRefusal(
     case 'setIndent':
     case 'adjustIndent':
     case 'toggleList':
+    case 'restartListNumbering':
+    case 'continueListNumbering':
     case 'setParagraphStyle':
     case 'setParagraphFormat':
     case 'removeTabMark':

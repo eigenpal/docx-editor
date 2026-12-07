@@ -332,6 +332,24 @@ export function execEditorCommand(
         };
       }
       break;
+    case 'restartListNumbering':
+      if (!mounted.restartListNumbering(command.startAt)) {
+        return {
+          ok: false,
+          code: 'invalidArgs',
+          reason: mounted.state().lastRejection ?? 'the list restart was refused',
+        };
+      }
+      break;
+    case 'continueListNumbering':
+      if (!mounted.continueListNumbering()) {
+        return {
+          ok: false,
+          code: 'invalidArgs',
+          reason: mounted.state().lastRejection ?? 'no earlier numbered list to continue',
+        };
+      }
+      break;
     case 'adjustIndent':
       if (!mounted.adjustIndent(command.direction)) {
         return {

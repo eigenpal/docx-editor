@@ -1,9 +1,5 @@
-// Pure helpers behind the `createDocxEditor` facade (docx-editor.ts).
-//
-// Everything here is a function of its arguments — no surface, no session, no DOM.
-// The facade closure stays in docx-editor.ts; this module owns command classification,
-// source normalization, and the value-equality rules the cached snapshot uses to keep
-// sub-object references stable across re-derivations.
+// Pure helpers for command classification, source normalization, and snapshot equality.
+// The editor facade owns the session and preserves references to equal snapshot values.
 
 import { watermarkRefusal } from './docx-editor-watermark.ts';
 import { pageNumberingSupport } from './page-numbering-command.ts';
@@ -11,6 +7,7 @@ import type { EditorCommand, EditorError } from '@docx-editor.dev/core/contracts
 import type { SemanticSelection as SurfaceSelection } from '@docx-editor.dev/core/layout';
 // Direct, not through the layout barrel: an internal bound the write shares with the reader.
 import { MAX_PARAGRAPH_INDENT_TWIPS } from '../layout/paragraph-flow.ts';
+import { listCommandSupport } from './surface-list-restart.ts';
 import {
   MAX_INSERT_TABLE_CELLS,
   MAX_INSERT_TABLE_COLUMNS,
@@ -519,9 +516,8 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
       return { supported: true, mutating: true };
     }
     case 'toggleList':
-      return command.kind === 'bullet' || command.kind === 'ordered'
-        ? { supported: true, mutating: true }
-        : { supported: false, reason: `list kind '${command.kind}' is not supported` };
+    case 'restartListNumbering':
+      return listCommandSupport(command);
     case 'adjustIndent':
       return command.direction === 'increase' || command.direction === 'decrease'
         ? { supported: true, mutating: true }
@@ -725,6 +721,7 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
       }
       return { supported: true, mutating: true };
     case 'removeSectionBreak':
+    case 'continueListNumbering':
       return { supported: true, mutating: true };
     case 'setSectionBreakType':
       if (command.breakType !== 'nextPage' && command.breakType !== 'continuous') {

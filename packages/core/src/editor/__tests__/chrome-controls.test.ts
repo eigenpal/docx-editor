@@ -143,6 +143,7 @@ const EXPECTED_SLOTS: readonly ChromeSlotId[] = [
   'table.cellFill',
   'table.mergeCells',
   'table.splitCell',
+  'table.headerRow',
   'table.moveRowUp',
   'table.moveRowDown',
   'table.moveColumnLeft',
@@ -393,7 +394,7 @@ describe('legacy chrome descriptor', () => {
   });
 
   test('the count is stable, so a dropped control fails rather than passing quietly', () => {
-    expect(chromeControlCount()).toBe(108);
+    expect(chromeControlCount()).toBe(109);
   });
 
   test('the table group is contextual and carries border, fill, merge, and split slots', () => {
@@ -409,6 +410,7 @@ describe('legacy chrome descriptor', () => {
       'table.cellFill',
       'table.mergeCells',
       'table.splitCell',
+      'table.headerRow',
       'table.moveRowUp',
       'table.moveRowDown',
       'table.moveColumnLeft',
@@ -420,6 +422,7 @@ describe('legacy chrome descriptor', () => {
     expect(commandForSlot('table.mergeCells')).toEqual({ type: 'mergeCells' });
     // Split takes its counts from a dialog, so only a probe stands behind it.
     expect(commandForSlot('table.splitCell')).toBeNull();
+    expect(commandForSlot('table.headerRow')).toEqual({ type: 'toggleHeaderRow' });
     expect(commandForSlot('table.moveRowUp')).toEqual({ type: 'moveRow', direction: 'up' });
     expect(commandForSlot('table.moveRowDown')).toEqual({ type: 'moveRow', direction: 'down' });
     expect(commandForSlot('table.moveColumnLeft')).toEqual({

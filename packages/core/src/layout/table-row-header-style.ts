@@ -15,7 +15,11 @@ function childNamed(node: OoxmlElement | undefined, localName: string): OoxmlEle
   return undefined;
 }
 
-function optionalFlag(container: OoxmlElement | undefined): boolean | undefined {
+/**
+ * The `w:tblHeader` toggle (CT_OnOff, 17.4.49) that one `w:trPr` states: true or false, or
+ * undefined when it states none and the table style decides.
+ */
+export function tableHeaderFlagOf(container: OoxmlElement | undefined): boolean | undefined {
   const flag = childNamed(container, 'tblHeader');
   if (!flag) return undefined;
   const value = flag.attributes.find(
@@ -32,10 +36,10 @@ export function tableRowIsHeader(
 ): boolean {
   let enabled = false;
   for (const properties of style.tableRowPropertyNodes) {
-    enabled = optionalFlag(properties) ?? enabled;
+    enabled = tableHeaderFlagOf(properties) ?? enabled;
   }
   for (const condition of conditions) {
-    enabled = optionalFlag(childNamed(style.conditional.get(condition), 'trPr')) ?? enabled;
+    enabled = tableHeaderFlagOf(childNamed(style.conditional.get(condition), 'trPr')) ?? enabled;
   }
-  return optionalFlag(direct) ?? enabled;
+  return tableHeaderFlagOf(direct) ?? enabled;
 }
