@@ -271,15 +271,74 @@ test('different defaults under equal default styles still give the revised look'
   expectBothLooks(result.bytes, base, revised, ['body', 'title'], true);
 });
 
-test('a default paragraph style with another style id still gives the revised look', () => {
+test('a default paragraph style with another style id records the revised look', () => {
   const base = CALIBRI + normal();
   const revised = APTOS + normal('<w:rPr><w:b/></w:rPr>', 'Standard');
   const result = compare(base, revised);
-  expectBothLooks(result.bytes, base, revised, ['body'], false);
+  expectBothLooks(result.bytes, base, revised, ['body']);
   const xml = strFromU8(unzipSync(result.bytes)['word/styles.xml']!);
   // The original's default style keeps its id and name.
-  expect(xml).toContain('w:styleId="Normal"');
   expect(xml).toMatch(/w:styleId="Normal"[^>]*><w:name w:val="Normal"\/>/);
+  // Two default records and the record in the default style.
+  expect(result.revisionCount).toBe(3);
+});
+
+/** The default style `Normal` in green, and a style based on it only in the original. */
+const GREEN_BASE = CALIBRI + normal('<w:rPr><w:color w:val="00FF00"/></w:rPr>') + heading(48);
+const PLACES_WITH_HEADING = ['body', 'heading', 'title'];
+
+test('reject of a default style with another style id restores the look of every style', () => {
+  for (const sameDefaults of [true, false]) {
+    const base = (sameDefaults ? CALIBRI : APTOS) + GREEN_BASE.slice(CALIBRI.length);
+    const revised =
+      CALIBRI + normal('<w:pPr><w:jc w:val="center"/></w:pPr><w:rPr><w:b/></w:rPr>', 'Standard');
+    const result = compare(base, revised);
+    const styles = stylesPartOf(readPackage(result.bytes))!;
+    const xml = serializeOoxmlPart(styles);
+    expect(xml).toMatch(/<w:style\b[^>]*w:styleId="Normal"[\s\S]*<w:rPrChange/);
+    expect(xml).toMatch(/<w:style\b[^>]*w:styleId="Normal"[\s\S]*<w:pPrChange/);
+    const accepted = decided(styles, 'acceptAllRevisions').root as OoxmlElement;
+    const rejected = decided(styles, 'rejectAllRevisions').root as OoxmlElement;
+    // Unchanged original paragraphs show the revised look after accept.
+    expect(look(accepted)).toEqual(look(stylesRoot(docx(revised))));
+    expect(look(accepted).run.b).toBeDefined();
+    expect(look(accepted).run.color).not.toEqual({ val: '00FF00' });
+    // Reject gives the original look, also to the style based on the default style.
+    for (const name of PLACES_WITH_HEADING)
+      expect({ name, look: look(rejected, PLACES[name]) }).toEqual({
+        name,
+        look: look(stylesRoot(docx(base)), PLACES[name]),
+      });
+    expect(look(rejected, PLACES.heading).run.color).toEqual({ val: '00FF00' });
+    expect(look(rejected).run.b).toBeUndefined();
+  }
+});
+
+test('a self reference to the default style is the same reference under either id', () => {
+  const base = CALIBRI + normal('<w:next w:val="Normal"/>');
+  const revised = CALIBRI + normal('<w:next w:val="Standard"/><w:rPr><w:b/></w:rPr>', 'Standard');
+  const result = compare(base, revised);
+  expectBothLooks(result.bytes, base, revised, ['body']);
+  expect(result.revisionCount).toBe(1);
+});
+
+test('a default style that differs in what a record cannot hold stays the original', () => {
+  for (const reference of ['<w:basedOn w:val="Title"/>', '<w:link w:val="Title"/>']) {
+    const base = CALIBRI + normal('<w:rPr><w:color w:val="00FF00"/></w:rPr>') + TITLE;
+    const revised = CALIBRI + normal(`${reference}<w:rPr><w:b/></w:rPr>`, 'Standard') + TITLE;
+    const result = compare(base, revised);
+    const xml = strFromU8(unzipSync(result.bytes)['word/styles.xml']!);
+    expect(xml).not.toContain('PrChange');
+    expect(look(stylesRoot(result.bytes))).toEqual(look(stylesRoot(docx(base))));
+  }
+});
+
+test('with format detection off a default style with another style id takes the revised look', () => {
+  const base = GREEN_BASE;
+  const revised = CALIBRI + normal('<w:rPr><w:b/></w:rPr>', 'Standard');
+  const result = compare(base, revised, { detect: false });
+  expect(strFromU8(unzipSync(result.bytes)['word/styles.xml']!)).not.toContain('PrChange');
+  expect(look(stylesRoot(result.bytes))).toEqual(look(stylesRoot(docx(revised))));
 });
 
 test('with format detection off the output takes the revised defaults without a record', () => {

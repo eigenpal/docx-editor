@@ -30,6 +30,7 @@ import {
   type ElementNode,
 } from './xml-fragments.ts';
 import { freePartName, relatedPart, wordprocessingType } from './related-parts.ts';
+import { recordedDefaultStyle } from './default-style.ts';
 
 const REL_BASE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 
@@ -163,7 +164,7 @@ function mergeStyles(
   const defaultStyle = into && defaultParagraphStyle(into.root as ElementNode);
   const revisedDefault = from && defaultParagraphStyle(from.root as ElementNode);
   if (defaultStyle && revisedDefault && !replaced.has(defaultStyle)) {
-    const xml = renamedDefault(defaultStyle, revisedDefault, from!, lists);
+    const xml = renamedDefault(defaultStyle, revisedDefault, from!, lists, record, rootScope);
     if (xml !== null) replaced.set(defaultStyle, xml);
   }
   // The revised document defaults, as a tracked change that keeps the original's.
@@ -201,14 +202,18 @@ function mergeStyles(
 /**
  * The revised default paragraph style in the original's default style element, when the two
  * have different style ids (§17.7.4.17): paragraphs without a style then show the revised
- * formatting, as they do when the ids agree. The original's name stays. Null when the revised
+ * formatting, as they do when the ids agree. The original's id and name stay. With `record`,
+ * the change is a tracked property change that reject undoes (`recordedDefaultStyle`); when a
+ * record cannot hold the difference, the original's style stays as it is. Null when the revised
  * document also defines the original's id, or when the formatting is the same.
  */
 function renamedDefault(
   original: ElementNode,
   revised: ElementNode,
   from: OoxmlPart,
-  lists: ReadonlyMap<string, string>
+  lists: ReadonlyMap<string, string>,
+  record: (() => string) | null,
+  scope: ReadonlyMap<string, string>
 ): string | null {
   const id = attributeOf(original, 'styleId');
   if (id === undefined || id === attributeOf(revised, 'styleId')) return null;
@@ -216,6 +221,11 @@ function renamedDefault(
     (style) => style.localName === 'style' && attributeOf(style, 'styleId') === id
   );
   if (taken) return null;
+  if (record)
+    return recordedDefaultStyle(original, revised, record, scope, (xml) =>
+      withMappedNumbering(xml, lists)
+    );
+  // Without format detection the output writes no record anywhere: it takes the revised look.
   const xml = revisedDefinition(original, revised, lists);
   if (xml === null) return null;
   const name = childNamed(original, 'name');

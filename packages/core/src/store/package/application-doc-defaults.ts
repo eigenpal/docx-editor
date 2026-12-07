@@ -14,7 +14,7 @@ import { propertyElement } from '../store/tree-op-properties.ts';
 /** The run size an omitted `w:rPrDefault` supplies, in half-points. */
 export const APPLICATION_FONT_SIZE_HALF_POINTS = 24;
 
-/** Run properties an omitted `w:rPrDefault` supplies. */
+/** Run properties an omitted `w:rPrDefault` supplies. @internal */
 export const APPLICATION_RUN_PROPERTIES: readonly OoxmlProperty[] = Object.freeze([
   Object.freeze({ localName: 'kern', attributes: Object.freeze({ val: '2' }) }),
   Object.freeze({
@@ -27,7 +27,7 @@ export const APPLICATION_RUN_PROPERTIES: readonly OoxmlProperty[] = Object.freez
   }),
 ]);
 
-/** Paragraph properties an omitted `w:pPrDefault` supplies. */
+/** Paragraph properties an omitted `w:pPrDefault` supplies. @internal */
 export const APPLICATION_PARAGRAPH_PROPERTIES: readonly OoxmlProperty[] = Object.freeze([
   Object.freeze({
     localName: 'spacing',
@@ -35,7 +35,7 @@ export const APPLICATION_PARAGRAPH_PROPERTIES: readonly OoxmlProperty[] = Object
   }),
 ]);
 
-/** Which halves of the document defaults a styles part leaves to the application. */
+/** Which halves of the document defaults a styles part leaves to the application. @internal */
 export interface OmittedDocDefaults {
   readonly run: boolean;
   readonly paragraph: boolean;
@@ -74,6 +74,8 @@ export function omittedFor(
  * The halves of `w:docDefaults` a styles root omits, read from the first `w:docDefaults` as
  * layout reads it. `null` is a package with no styles part. A root outside the
  * WordprocessingML namespace is not a styles part, so it supplies nothing.
+ *
+ * @internal
  */
 export function omittedDocDefaults(stylesRoot: OoxmlElement | null): OmittedDocDefaults {
   if (!stylesRoot) return BOTH;

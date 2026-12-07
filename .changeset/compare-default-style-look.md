@@ -2,4 +2,4 @@
 '@docx-editor.dev/pro': patch
 ---
 
-Document compare no longer shows text in a mix of both documents' default fonts, sizes, and spacing when their document defaults differ. The result records the revised defaults as tracked formatting changes, so Accept all shows the revised look and Reject all shows the original look. Fixes #2706
+Document compare no longer shows text in a mix of both documents' default fonts, sizes, and spacing when their document defaults differ. The result records the revised defaults and the revised default paragraph style as tracked formatting changes, so Accept all shows the revised look and Reject all shows the original look. Fixes #2706

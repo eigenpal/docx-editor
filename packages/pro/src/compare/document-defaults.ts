@@ -39,7 +39,7 @@ import {
 
 const W_NS = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
-type Half = 'rPr' | 'pPr';
+export type Half = 'rPr' | 'pPr';
 const HALVES: readonly Half[] = ['rPr', 'pPr'];
 const CONTAINER: Readonly<Record<Half, string>> = { rPr: 'rPrDefault', pPr: 'pPrDefault' };
 const RECORD: Readonly<Record<Half, string>> = { rPr: 'rPrChange', pPr: 'pPrChange' };
@@ -52,7 +52,7 @@ const SKIPPED: Readonly<Record<Half, ReadonlySet<string>>> = {
 const isRsid = (name: string) => /^rsid/.test(name);
 
 /** A comparison key of `node`: names, attributes in any order, and content, without rsids. */
-function keyOf(node: ElementNode): string {
+export function keyOf(node: ElementNode): string {
   const attributes = node.attributes
     .filter((attribute) => !isRsid(attribute.localName))
     .map((attribute) => `${attribute.namespaceUri}|${attribute.localName}=${attribute.value}`)
@@ -64,7 +64,7 @@ function keyOf(node: ElementNode): string {
 }
 
 /** One half as a document shows it. */
-interface EffectiveHalf {
+export interface EffectiveHalf {
   /** The properties, order-free, for comparison. */
   readonly key: string;
   /** The `w:rPr` or `w:pPr` to write, without a record: `start`, `inner`, and `end`. */
@@ -111,7 +111,14 @@ function effectiveHalf(styles: ElementNode | null, half: Half): EffectiveHalf {
   if (half === 'rPr' ? omitted.run : omitted.paragraph) return applicationHalf(half);
   const defaults = docDefaultsOf(styles);
   const container = defaults && childNamed(defaults, CONTAINER[half]);
-  const wrapper = container && childNamed(container, half);
+  return propertySet(container && childNamed(container, half), half);
+}
+
+/**
+ * A `w:rPr` or `w:pPr` property set without its revision record, or an empty set when
+ * `wrapper` is absent.
+ */
+export function propertySet(wrapper: ElementNode | undefined, half: Half): EffectiveHalf {
   if (!wrapper) return { key: '', start: `<w:${half}>`, inner: '', end: `</w:${half}>` };
   const properties = elementChildren(wrapper).filter(
     (child) => !(child.namespaceUri === W_NS && SKIPPED[half].has(child.localName))
@@ -127,6 +134,31 @@ function effectiveHalf(styles: ElementNode | null, half: Half): EffectiveHalf {
     inner: empty ? '' : xml.slice(start.length, xml.lastIndexOf('</')),
     end: `</${name}>`,
   };
+}
+
+/**
+ * The `after` property set with a record of `before` inside it: `w:rPrChange` (§17.13.5.31) in
+ * a `w:rPr`, `w:pPrChange` (§17.13.5.29) in a `w:pPr`. `scope` is the namespace declarations in
+ * scope where the set goes; `inner` maps the revised properties, such as their list ids. No
+ * record when `record` is null.
+ */
+export function recordedSet(
+  before: EffectiveHalf,
+  after: EffectiveHalf,
+  half: Half,
+  record: (() => string) | null,
+  scope: ReadonlyMap<string, string>,
+  inner: (xml: string) => string = (xml) => xml
+): string {
+  const start = withoutInScope(after.start, scope);
+  const own = new Map(scope);
+  for (const [prefix, uri] of declarationsOf(start)) own.set(prefix, uri);
+  const bindsW = own.get('w') === W_NS;
+  own.set('w', W_NS);
+  const change = record
+    ? `<w:${RECORD[half]}${bindsW ? '' : ` xmlns:w="${W_NS}"`}${record()}>${withoutInScope(before.start, own)}${before.inner}${before.end}</w:${RECORD[half]}>`
+    : '';
+  return `${start}${inner(after.inner)}${change}${after.end}`;
 }
 
 /** Whether the two documents show different document defaults. */
@@ -198,10 +230,7 @@ export function outputDocumentDefaults(input: DocumentDefaultsInput): string | n
       if (own) inner += withoutInScope(elementXml(own), scope);
       continue;
     }
-    const change = record
-      ? `<w:${RECORD[half]}${record()}>${withoutInScope(before.start, scope)}${before.inner}${before.end}</w:${RECORD[half]}>`
-      : '';
-    inner += `<w:${CONTAINER[half]}>${withoutInScope(after.start, scope)}${after.inner}${change}${after.end}</w:${CONTAINER[half]}>`;
+    inner += `<w:${CONTAINER[half]}>${recordedSet(before, after, half, record, scope)}</w:${CONTAINER[half]}>`;
   }
   return `<w:docDefaults${bindsW ? '' : ` xmlns:w="${W_NS}"`}>${inner}</w:docDefaults>`;
 }
