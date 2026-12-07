@@ -8,7 +8,7 @@ import type { SemanticLayout, SemanticSelection } from '@docx-editor.dev/core/la
 import { readTwipsMeasure, type OoxmlElement } from '@docx-editor.dev/core/store';
 import { validateTableResizeGrid } from '../store/store/table-resize-grid.ts';
 import { readEditableTableTopology } from '../store/store/tree-op-table-topology.ts';
-import { wmlAttributeValue } from '../store/store/tree-op-table-shared.ts';
+import { wmlAttributeValue, wmlChildNamed } from '../store/store/tree-op-table-shared.ts';
 import {
   MIN_TABLE_COLUMN_WIDTH_TWIPS,
   MIN_TABLE_ROW_HEIGHT_TWIPS,
@@ -182,6 +182,17 @@ function gridScaleOf(
   if (!columnEdges || columnEdges.length !== gridColumns + 1 || !(gridTwips > 0)) return 1;
   const laidOutTwips = (columnEdges.at(-1)! - columnEdges[0]!) * PT_TO_TWIPS;
   return laidOutTwips > 0 ? gridTwips / laidOutTwips : 1;
+}
+
+/**
+ * Whether the table has a fixed layout (`w:tblLayout` `w:type="fixed"`, CT_TblLayoutType,
+ * ST_TblLayoutType, 17.4.52). A fixed table paints its `w:gridCol` widths, so a column drag
+ * starts from the grid and not from the painted widths.
+ */
+function hasFixedLayout(table: OoxmlElement): boolean {
+  const tblPr = wmlChildNamed(table, 'tblPr');
+  const layout = tblPr ? wmlChildNamed(tblPr, 'tblLayout') : undefined;
+  return layout !== undefined && wmlAttributeValue(layout, 'type') === 'fixed';
 }
 
 /**
@@ -558,8 +569,10 @@ export function createSurfaceTableInteraction(
     let rowHeightTwips = 0;
     const gridColumns = topo.topology.gridColumns;
     const layoutWidthsTwips =
-      target.kind === 'rowDivider' ? null : layoutGridWidthsTwips(ref, gridColumns.length);
-    // Start from the painted widths when the layout gives one per grid column.
+      target.kind === 'rowDivider' || hasFixedLayout(topo.topology.table)
+        ? null
+        : layoutGridWidthsTwips(ref, gridColumns.length);
+    // An autofit table starts from the painted widths when the layout gives one per column.
     const startWidthTwips = (col: OoxmlElement): number =>
       layoutWidthsTwips ? layoutWidthsTwips[gridColumns.indexOf(col)]! : gridWidthTwips(col);
     const tableWidthTwips = gridColumns.reduce((sum, col) => sum + startWidthTwips(col), 0);

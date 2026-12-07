@@ -186,10 +186,15 @@ describe('column drag in an autofit table', () => {
     expect(op.tableWidthTwips).toBe(painted[0]! + painted[1]! + 300);
   });
 
-  test('a fixed table keeps fixed layout', async () => {
+  test('a fixed table starts from its grid widths and keeps fixed layout', async () => {
     const mounted = mount(table('<w:tblLayout w:type="fixed"/>'));
     const plan = await dragDivider(mounted, 2, 10);
     expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    const op = plan.ops[0]!;
+    if (op.op !== 'setTableColumnWidths') throw new Error(op.op);
+    expect(op.layoutWidthsTwips).toBeUndefined();
+    expect(op.leftWidthTwips + op.rightWidthTwips).toBe(300 + 2700);
     const after = storedTable(mounted.surface);
     expect(wmlAttributeValue(after.layout!, 'type')).toBe('fixed');
     expect(after.grid).toEqual([3000, 500, 2500]);
