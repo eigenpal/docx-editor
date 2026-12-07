@@ -37,6 +37,8 @@ export {
   TableCellCollection,
   Bookmark,
   BookmarkCollection,
+  TableOfContents,
+  TableOfContentsCollection,
   Annotation,
   AnnotationCollection,
   AnnotationState,

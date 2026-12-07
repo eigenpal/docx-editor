@@ -4,6 +4,16 @@ import {
   type AutomationOperation,
 } from './operations.ts';
 
+/**
+ * An update that reads the pagination the host prepares before the batch is planned. An edit in
+ * the same batch would move pages after that pagination was read.
+ */
+function isPageUpdate(operation: AutomationOperation): boolean {
+  return (
+    operation.op === 'updateFieldResult' || operation.op === 'updateTableOfContentsPageNumbers'
+  );
+}
+
 export interface AutomationBatchCommandConflict {
   readonly message: string;
   readonly detail: string;
@@ -26,7 +36,7 @@ export function createBatchCommandPolicy(): {
       const solitary = isSolitaryAutomationCommand(operation);
       const deletion = operation.op === 'deleteComment';
       const commentEdit = operation.op === 'setCommentText';
-      const fieldUpdate = operation.op === 'updateFieldResult';
+      const fieldUpdate = isPageUpdate(operation);
       if (
         command &&
         ((fieldUpdate && hasCommands && !fieldUpdatePlanned) ||
@@ -34,7 +44,7 @@ export function createBatchCommandPolicy(): {
       ) {
         return {
           message:
-            'field result updates require a batch without other edits; sync document edits before updating fields',
+            'field result and table of contents page-number updates require a batch without other edits; sync document edits before updating them',
           detail: operation.op,
         };
       }
@@ -71,7 +81,7 @@ export function createBatchCommandPolicy(): {
       if (isSolitaryAutomationCommand(operation)) solitaryPlanned = true;
       if (operation.op === 'setCommentText') commentEditPlanned = true;
       if (operation.op === 'deleteComment') commentDeletionPlanned = true;
-      if (operation.op === 'updateFieldResult') fieldUpdatePlanned = true;
+      if (isPageUpdate(operation)) fieldUpdatePlanned = true;
     },
     get hasCommands() {
       return hasCommands;

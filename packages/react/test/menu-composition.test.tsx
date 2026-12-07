@@ -751,8 +751,12 @@ describe('chrome contracts', () => {
       'insert.footnote',
       'insert.endnote',
       'insert.toc',
+      'insert.refreshToc',
       'insert.bookmark',
       'insert.goToBookmark',
+      'insert.header',
+      'insert.footer',
+      'insert.pageNumbers',
       'insert.watermark',
     ]);
     expect(row(view, 'insert.toc').className).toContain('my-toc');

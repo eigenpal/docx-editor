@@ -94,6 +94,11 @@ export type AutomationDocumentReplaceResult =
 
 export interface AutomationDocumentPort {
   prepare?(request: import('./protocol.ts').AutomationBatchRequest): Promise<void>;
+  /**
+   * The page-number text of the page where each paragraph's text starts, from the pagination
+   * `prepare` made for this batch. Null when this batch has no current pagination.
+   */
+  paragraphPageNumbers?(paragraphIds: readonly string[]): ReadonlyMap<string, string> | null;
   fieldPageContext?(
     story: import('./stories.ts').AutomationStoryId,
     paragraphId: string,

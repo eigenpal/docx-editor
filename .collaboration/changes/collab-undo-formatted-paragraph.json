@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An undo of a split whose new paragraph had its own properties took the new paragraph out of its parent and its properties out of the new paragraph. The properties then had no parent and a parent that no longer showed, so the materializer read them as a lost concurrent create and rebuilt the whole document on every replica.",
+  "after": "A node that leaves a shown parent which itself left its own shown parent in the same change leaves with that parent, so the pass stays incremental. Any other parentless node, such as a member of a concurrent first-create, still takes the full pass.",
+  "reason": "Only the work each replica does to build its view changes. The incremental pass builds the same tree as the full pass for the same shared state, and the tests compare both after each step. No operation, shared field, identity, conflict rule, or canonical mapping changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-undo-split-incremental.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-split-editors.test.ts"
+  ],
+  "changeset": "collab-undo-formatted-paragraph",
+  "migration": null
+}

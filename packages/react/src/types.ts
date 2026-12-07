@@ -40,6 +40,7 @@ import type {
   DocxEditorFontNoticeContext,
   DocxEditorFontNoticeProps,
 } from './editor/DocxEditorFontNotice';
+import type { DocxEditorFieldUpdateNoticeProps } from './editor/DocxEditorFieldUpdateNotice';
 import type { DocxEditorWriteLockNoticeProps } from './editor/DocxEditorWriteLockNotice';
 import type { DocxEditorRefusalNoticeProps } from './editor/DocxEditorRefusalNotice';
 import type {
@@ -287,6 +288,16 @@ export interface DocxEditorProps {
    * `className` and `style`, or replace it with `children`.
    */
   fontNotice?: boolean | DocxEditorFontNoticeProps;
+  /**
+   * The bar that offers to update fields when the document asks for it, on by default with
+   * the packaged chrome. It shows only for a document that sets `w:updateFields` or marks a
+   * REF, NOTEREF, or PAGEREF field dirty. The editor never updates fields by itself. Requires
+   * `chrome`; without it, compose `DocxEditor.FieldUpdateNotice` yourself.
+   *
+   * `false` removes it. An object is `DocxEditorFieldUpdateNoticeProps`, passed straight
+   * through: restyle the bar with `className` and `style`.
+   */
+  fieldUpdateNotice?: boolean | DocxEditorFieldUpdateNoticeProps;
   /**
    * The notice that says why the editor refuses edits at the selection, on by default with
    * the packaged chrome. It shows only while `snapshot().writeLock` is set: the viewing mode,

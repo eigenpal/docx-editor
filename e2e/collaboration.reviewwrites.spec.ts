@@ -359,7 +359,7 @@ test('inserting and refreshing a table of contents streams entries', async ({
   const heading = 'Example';
   await firstTextParagraph(creator);
   await creator.getByRole('menuitem', { name: 'Insert' }).click();
-  const insertToc = creator.getByRole('menuitem', { name: 'Table of contents' });
+  const insertToc = creator.getByRole('menuitem', { name: 'Table of contents', exact: true });
   await expect(insertToc).toBeVisible();
   await expect(insertToc).not.toHaveAttribute('aria-disabled', 'true');
   await insertToc.click();

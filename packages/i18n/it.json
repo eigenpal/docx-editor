@@ -57,6 +57,7 @@
     "columnMoveSuggesting": "Disattiva la modalità suggerimento per spostare una colonna. Lo spostamento di una colonna non può essere suggerito.",
     "rowMoveSuggesting": "Disattiva la modalità suggerimento per spostare queste righe. Le righe con segnalibri, commenti, note, campi, immagini, controlli contenuto, tabelle annidate o revisioni non possono essere spostate come suggerimento.",
     "rowDropInMerge": "Non è possibile rilasciare una riga all’interno di celle unite",
+    "columnDropInMerge": "Non è possibile rilasciare una colonna all’interno di celle unite",
     "rowsSplitMerge": "Queste righe condividono celle unite con righe esterne alla selezione. Seleziona tutte le righe unite per spostarle",
     "selectTableRowUnsupported": "La selezione di un’intera riga di tabella non è disponibile",
     "selectTableColumnUnsupported": "La selezione di un’intera colonna di tabella non è disponibile",
@@ -159,7 +160,20 @@
     "suggestingTableJoin": "Disattiva la modalità suggerimenti per unire questo paragrafo alla tabella. L'unione non può essere suggerita.",
     "staleCaret": "Il cursore non è più nel documento. Fai clic dove vuoi scrivere.",
     "selectedCellsChanged": "Un collaboratore ha modificato le celle selezionate. Selezionale di nuovo.",
-    "columnsMergedToEdge": "Una cella unita si estende su queste colonne e su quelle accanto fino al bordo della tabella, quindi non possono essere spostate in questa direzione"
+    "columnsMergedToEdge": "Una cella unita si estende su queste colonne e su quelle accanto fino al bordo della tabella, quindi non possono essere spostate in questa direzione",
+    "fieldLocked": "Il campo è bloccato contro gli aggiornamenti.",
+    "fieldNotComputable": "L’editor non può calcolare il risultato di questo campo.",
+    "fieldProtected": "Il campo si trova in un contenuto protetto.",
+    "fieldUpdateSuggesting": "Non è possibile aggiornare i campi in modalità suggerimento. Disattiva i suggerimenti per aggiornarli.",
+    "noFieldAtSelection": "Nessun campo da aggiornare nella selezione.",
+    "noFieldInDocument": "Il documento non contiene campi da aggiornare.",
+    "noRefreshableToc": "Posiziona il cursore nel sommario che vuoi aggiornare.",
+    "tocExists": "Questo documento ha già un sommario. Aggiornalo invece.",
+    "noTocInDocument": "Questo documento non ha un sommario.",
+    "tocNotRefreshable": "L'editor non può aggiornare questo sommario.",
+    "pageNumberFormat": "Questo formato del numero di pagina non è supportato",
+    "pageNumberStart": "Il primo numero di pagina deve essere un numero intero da 0 a 9999",
+    "sectionUnaddressable": "Questa sezione non ha alcun paragrafo che l'editor possa usare per modificarla"
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -217,7 +231,21 @@
     "bookmarkShortcut": "Ctrl+Maiusc+F5",
     "goToBookmark": "Vai al segnalibro…",
     "goToBookmarkShortcut": "Ctrl+G",
-    "goToBookmarkShortcutApple": "Ctrl+Alt+G"
+    "goToBookmarkShortcutApple": "Ctrl+Alt+G",
+    "writeLock": {
+      "contentLocked": "Contenuto bloccato",
+      "dataBound": "Contenuto associato ai dati",
+      "preview": "Anteprima aperta",
+      "protected": "Protetto",
+      "readOnly": "Sola lettura",
+      "refresh": "Aggiornamento",
+      "tableOfContents": "Cursore nel sommario",
+      "viewing": "Nessuna modifica in visualizzazione"
+    },
+    "refreshToc": "Aggiorna sommario",
+    "insertFooter": "Piè di pagina",
+    "insertHeader": "Intestazione",
+    "pageNumbers": "Numeri di pagina…"
   },
   "toc": {
     "refresh": "Aggiorna sommario",
@@ -568,7 +596,8 @@
       "refused": "Questi valori non possono essere applicati qui.",
       "tabMixed": "I paragrafi selezionati hanno tabulazioni diverse.",
       "mixed": "Misto",
-      "notShown": "Non mostrato qui"
+      "notShown": "Non mostrato qui",
+      "menuRow": "Paragrafo…"
     },
     "bookmark": {
       "title": "Segnalibro",
@@ -605,6 +634,23 @@
       "deleteRows": "Elimina intera riga",
       "ok": "OK",
       "title": "Elimina celle"
+    },
+    "pageNumbers": {
+      "continue": "Continua dalla sezione precedente",
+      "format": "Formato numero",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Numerazione pagine",
+      "range": "Inserisci un numero intero da 0 a {max}",
+      "scope": "Applica a",
+      "scopeDocument": "Intero documento",
+      "scopeSection": "Questa sezione",
+      "startAt": "Inizia da",
+      "title": "Numeri di pagina",
+      "formatOther": "Altro (mantieni il formato attuale)"
     }
   },
   "units": {
@@ -709,7 +755,10 @@
     "insertPageBreakShortcut": "Ctrl+Invio",
     "removeSectionBreak": "Elimina interruzione di sezione",
     "sectionBreakToContinuous": "Cambia in interruzione di sezione continua",
-    "sectionBreakToNextPage": "Cambia in interruzione di sezione pagina successiva"
+    "sectionBreakToNextPage": "Cambia in interruzione di sezione pagina successiva",
+    "updateAllFields": "Aggiorna tutti i campi",
+    "updateField": "Aggiorna campo",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "Struttura del documento",
@@ -823,6 +872,10 @@
     "moveColumnLeft": "Sposta colonna a sinistra",
     "moveColumnRight": "Sposta colonna a destra",
     "dragRow": "Trascina per spostare la riga",
+    "dragColumn": "Trascina per spostare la colonna",
+    "dragTable": "Trascina per spostare la tabella",
+    "rowOptions": "Opzioni riga",
+    "columnOptions": "Opzioni colonna",
     "deleteTable": "Elimina tabella",
     "selectTable": "Seleziona l’intera tabella",
     "select": "Seleziona",
@@ -1103,7 +1156,10 @@
     "sectionBreakNextPage": "Interruzione di sezione (pagina successiva)",
     "sectionBreakEvenPage": "Interruzione di sezione (pagina pari)",
     "sectionBreakOddPage": "Interruzione di sezione (pagina dispari)",
-    "sectionBreakNextColumn": "Interruzione di sezione (nuova colonna)"
+    "sectionBreakNextColumn": "Interruzione di sezione (nuova colonna)",
+    "keepLinesTogether": "Mantieni righe insieme",
+    "keepWithNext": "Mantieni con il successivo",
+    "pageBreakBefore": "Interruzione di pagina prima"
   },
   "image": {
     "unsupportedFormat": "Formato immagine non supportato ({format})",
@@ -1600,5 +1656,11 @@
     "refresh": "La modifica è sospesa durante l’aggiornamento del documento.",
     "tableOfContents": "Il sommario viene generato. Aggiornalo, oppure sposta il cursore fuori dal sommario per modificare.",
     "viewing": "Stai visualizzando questo documento. Passa a Modifica o Suggerimenti per apportare modifiche."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "Avviso di aggiornamento dei campi",
+    "dismiss": "Ignora",
+    "message": "Questo documento chiede di aggiornare i suoi campi. I risultati salvati potrebbero non essere aggiornati.",
+    "update": "Aggiorna campi"
   }
 }

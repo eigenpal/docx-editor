@@ -6,6 +6,7 @@
 // — section inheritance, the `CT_SectPr` child order, list levels — to own a module.
 // Pure, like the rest of op application.
 
+import { pageNumberingMatches, withPageNumbering } from './tree-op-section-page-numbering.ts';
 import {
   WML_NAMESPACE_URI,
   type OoxmlNode,
@@ -145,6 +146,11 @@ export function applySetSectionProperties(
 
   const nextId = createNodeIdAllocator(part);
   const targets = targetSectionNodes(part, op.anchorParagraphId);
+  // A page numbering write that every target already holds is a true no-op: no undo step.
+  const onlyNumbering = !touchesSize && !touchesMargins && op.breakType === undefined;
+  if (onlyNumbering && targets.every((section) => pageNumberingMatches(section, op))) {
+    return { ok: true, part, effect: { ...effect, dirty: [] } };
+  }
   const replacements = new Map<string, readonly OoxmlNode[]>();
   let mintedBodySection: OoxmlNode | null = null;
   for (const section of targets) {
@@ -747,6 +753,9 @@ function mergedSectionChildren(
   let children = [...childrenOf(sectPr)];
   // `w:type` is replaced in place of any authored one, in `CT_SectPr` order.
   if (op.breakType !== undefined) children = withSectionBreakType(children, op.breakType, nextId);
+  children = withPageNumbering(children, op, nextId, (list) =>
+    sectionInsertIndex(list, 'pgNumType')
+  );
   if (nextPgSz) {
     if (existingPgSz) {
       children = children.map((child) => (child.id === existingPgSz.id ? nextPgSz : child));

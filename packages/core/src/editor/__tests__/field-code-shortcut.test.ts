@@ -70,12 +70,15 @@ test('unrelated modifiers and composition do not toggle field codes', () => {
     { shiftKey: true },
     { metaKey: true },
     { ctrlKey: true },
-    { altKey: false },
     { isComposing: true },
   ]) {
     expect(key(mods).defaultPrevented).toBe(false);
     expect(container.textContent).toContain('Cached');
   }
+  // Plain F9 is the field update key: it never shows the field codes.
+  key({ altKey: false });
+  expect(container.textContent).toContain('Cached');
+  expect(container.textContent).not.toContain('{ REF');
 });
 test('TOC codes replace generated paragraphs and preserve text beside closing markers', () => {
   const { container, editor, key } = mount(

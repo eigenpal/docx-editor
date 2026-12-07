@@ -36,11 +36,19 @@ import {
   EMOJI_GLYPH_FALLBACK_FAMILIES,
   hasMetricCompatibleSubstitute,
 } from '../layout/font-fallback-rules.ts';
-import { withGlyphFallbackAliases } from '../layout/glyph-fallback-aliases.ts';
+import {
+  withGlyphFallbackAliases,
+  type AliasDeclaresScript,
+} from '../layout/glyph-fallback-aliases.ts';
 import { withGlyphFallbacks } from '../layout/glyph-fallback-shaper.ts';
 import type { LayoutShapingOptions } from '../layout/shaped-measurer.ts';
 import { splitDeferredAnswer } from '../layout/font-deferred.ts';
-import { FontResolutionError, fontRequestKey } from '../layout/font-resource.ts';
+import {
+  FontResolutionError,
+  HARD_MAX_FONT_SOURCES,
+  fontRequestKey,
+} from '../layout/font-resource.ts';
+import { failedOriginFaceLedger, type FailedOriginFaces } from '../layout/failed-origin-faces.ts';
 import { paintableFaces } from '../layout/font-resolver.ts';
 
 /** The host's font configuration: bytes it holds, or a resolver it answers with. */
@@ -185,6 +193,11 @@ export interface SharedFallbackFonts {
    * compatibility notice reports them.
    */
   readonly substituted: ReadonlySet<string>;
+  /**
+   * The host's substitutions without each one that points at a face that failed to load and
+   * that a stand-in replaces. Absent when none is replaced.
+   */
+  readonly hostSubstitutions?: readonly FontSourceSubstitution[];
 }
 
 const EMPTY: SharedFallbackFonts = Object.freeze({
@@ -237,39 +250,89 @@ export async function resolveSharedFallbackFonts(input: {
   const missing = request.families.filter(
     (family) => !hostFamilies.has(fold(family)) && !installed(family)
   );
-  if (missing.length === 0) return EMPTY;
-  const kept = new Set(missing.map(fold));
-  const scoped: FontResolutionRequest = {
-    ...request,
-    families: missing,
-    ...(request.faces
-      ? { faces: request.faces.filter((face) => kept.has(fold(face.family))) }
-      : {}),
+  const failed = failedHostFaces(explicit, hostSources, hostSubstitutions);
+  // A family the host answers for with a face that failed to load: the stand-in fills only
+  // the failed slots. Its other faces keep the host's answer and the document's own rules.
+  const failedFamilies = new Set(failed.faces().map((face) => fold(face.family)));
+  const partial = request.families.filter(
+    (family) =>
+      failedFamilies.has(fold(family)) && hostFamilies.has(fold(family)) && !installed(family)
+  );
+  if (missing.length === 0 && partial.length === 0) return EMPTY;
+  const scope = (families: readonly string[]): FontResolutionRequest => {
+    const kept = new Set(families.map(fold));
+    return {
+      ...request,
+      families: [...families],
+      ...(request.faces
+        ? { faces: request.faces.filter((face) => kept.has(fold(face.family))) }
+        : {}),
+    };
   };
+  const partialFamilies = new Set(partial.map(fold));
   const run = async (read: FallbackFaceReader) => {
-    const named = await namedFallbackFontResolver(read)({ ...scoped, resolvedFaces: hostFaces });
-    const standIns = await standInFontResolver(read)({
-      ...scoped,
-      resolvedFaces: facesOf(
-        [...hostSources, ...named.sources, ...embedded],
-        [...hostSubstitutions, ...named.substitutions]
-      ),
+    const named = await namedFallbackFontResolver(read)({
+      ...scope(missing),
+      resolvedFaces: hostFaces,
     });
-    return { named, standIns };
+    const standIns = await standInFontResolver(read)(
+      failed.attach({
+        ...scope([...missing, ...partial]),
+        resolvedFaces: facesOf(
+          [...hostSources, ...named.sources, ...embedded],
+          [...hostSubstitutions, ...named.substitutions]
+        ),
+      })
+    );
+    // Only the fallback faces of failed slots: the nearest own face of a partial family is the
+    // document substitution's to give (`applyDocumentFontSubstitutions`).
+    const substitutions = standIns.substitutions.filter(
+      ({ from, to }) =>
+        !partialFamilies.has(fold(from.family)) || fold(to.family) !== fold(from.family)
+    );
+    return { named, standIns: { ...standIns, substitutions } };
   };
   const demand: FallbackFaceDemand = { families: new Map(), faces: new Map() };
   await run(recordingReader(demand));
   // The host answered for the missing families already: it has no face of them.
-  for (const family of kept) demand.families.delete(family);
+  for (const family of [...missing, ...partial]) demand.families.delete(fold(family));
   await readFallbackFaces(host, cache, demand, request);
   const { named, standIns } = await run(cachedReader(cache));
   const substituted = new Set<string>();
   for (const { from, to } of [...named.substitutions, ...standIns.substitutions]) {
-    // A metric-compatible substitute keeps the line breaks: nothing to report.
+    // A metric-compatible substitute keeps the line breaks: nothing to report. A family with a
+    // failed face has font files: the host hears of the failure itself (`loadFailed`).
+    if (partialFamilies.has(fold(from.family))) continue;
     if (fold(from.family) !== fold(to.family) && !hasMetricCompatibleSubstitute(from.family))
       substituted.add(fold(from.family));
   }
-  return { named, standIns, substituted };
+  const replaced = failed.replaced([...hostSubstitutions], standIns.substitutions);
+  return {
+    named,
+    standIns,
+    substituted,
+    ...(replaced.length !== hostSubstitutions.length ? { hostSubstitutions: replaced } : {}),
+  };
+}
+
+/**
+ * The faces that the host's answer declares but failed to load, and each face that reaches
+ * bytes only through a substitution to one of them. An export's origin composition hands the
+ * same list to its stand-in origin (`failed-origin-faces.ts`), so both draw such a face in the
+ * fallback face of its family's class.
+ */
+function failedHostFaces(
+  explicit: FontConfigurationBase,
+  sources: readonly FontSource[],
+  substitutions: readonly FontSourceSubstitution[]
+): FailedOriginFaces {
+  const failed = failedOriginFaceLedger();
+  const failures = (explicit as { readonly failures?: unknown }).failures;
+  if (!Array.isArray(failures)) return failed;
+  for (const cause of failures.slice(0, HARD_MAX_FONT_SOURCES)) failed.note(cause);
+  const faces = new Map(sources.map((source) => [faceId(source.request), source]));
+  failed.release(substitutions, faces, new Set());
+  return failed;
 }
 
 /** The host's answer with the named fallback faces behind it. */
@@ -452,8 +515,20 @@ export function createEditorFallbackFonts(request: (held: boolean) => void) {
     /** `lookup` with the aliases of the held glyph fallback faces, for the CSS font stack. */
     paintAlias: <T extends (family: string) => string | undefined>(
       lookup: T,
-      alias: (family: string) => string | undefined
-    ): T => withGlyphFallbackAliases(lookup, demand.families().map(alias)),
+      faces:
+        | {
+            alias(family: string): string | undefined;
+            /** Whether the face under an alias can shape a script, for the stack order. */
+            declaresScript: AliasDeclaresScript;
+          }
+        | null
+        | undefined
+    ): T =>
+      withGlyphFallbackAliases(
+        lookup,
+        demand.families().map((family) => faces?.alias(family)),
+        faces ? (alias, script) => faces.declaresScript(alias, script) : undefined
+      ),
     /**
      * Apply the family rules to one answer of the host. `key` names the document load and font
      * configuration, `host` is what the fallback faces are read from, and `installed` tells
@@ -495,7 +570,11 @@ export function createEditorFallbackFonts(request: (held: boolean) => void) {
         cache: caches.of(input.key),
         installed: (family) => input.installed?.(family) ?? false,
       });
-      const explicit = withNamedFallbackFonts(input.explicit, shared.named);
+      const host =
+        input.explicit && shared.hostSubstitutions
+          ? { ...input.explicit, substitutions: [...shared.hostSubstitutions] }
+          : input.explicit;
+      const explicit = withNamedFallbackFonts(host, shared.named);
       // A stand-in face obeys the host's limit for one font, as its own faces do. The named
       // faces join the host's answer, which the caller bounds.
       const standIns: FontConfigurationFragment = {

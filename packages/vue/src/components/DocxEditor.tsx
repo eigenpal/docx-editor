@@ -54,9 +54,14 @@ import { DocxEditorParagraphDialog } from '../editor/DocxEditorParagraphDialog';
 import { DocxEditorWatermarkDialog } from '../editor/DocxEditorWatermark';
 import { DocxEditorBookmarkDialog } from '../editor/DocxEditorBookmark';
 import { DocxEditorSplitCellDialog } from '../editor/DocxEditorSplitCell';
+import { DocxEditorPageNumbersDialog } from '../editor/DocxEditorPageNumbers';
 import { DocxEditorDeleteCellsDialog } from '../editor/DocxEditorDeleteCellsDialog';
 import { DocxEditorPageNumber, PageNumberTranslationContext } from '../editor/DocxEditorPageNumber';
 import { DocxEditorFontNotice, warnFontNoticeSlot } from '../editor/DocxEditorFontNotice';
+import {
+  DocxEditorFieldUpdateNotice,
+  type DocxEditorFieldUpdateNoticeProps,
+} from '../editor/DocxEditorFieldUpdateNotice';
 import {
   DocxEditorWriteLockNotice,
   type DocxEditorWriteLockNoticeProps,
@@ -296,10 +301,14 @@ export interface DocxEditorNamespace {
   readonly BookmarkDialog: typeof DocxEditorBookmarkDialog;
   /** Split cells dialog — split the cell at the selection into columns and rows. */
   readonly SplitCellDialog: typeof DocxEditorSplitCellDialog;
+  /** Page Numbers dialog — the format and first page number of a section, as one undo step. */
+  readonly PageNumbersDialog: typeof DocxEditorPageNumbersDialog;
   /** Delete cells dialog — Backspace over selected cells deletes their rows or columns. */
   readonly DeleteCellsDialog: typeof DocxEditorDeleteCellsDialog;
   readonly PageNumber: typeof DocxEditorPageNumber;
   readonly FontNotice: typeof DocxEditorFontNotice;
+  /** Offers a field update when the document asks for one, from `snapshot().fieldUpdate`. */
+  readonly FieldUpdateNotice: typeof DocxEditorFieldUpdateNotice;
   /** Why the editor refuses edits at the selection, from `snapshot().writeLock`. */
   readonly WriteLockNotice: typeof DocxEditorWriteLockNotice;
   readonly RefusalNotice: typeof DocxEditorRefusalNotice;
@@ -363,6 +372,10 @@ const docxEditorFrameProps = {
   },
   fontNotice: {
     type: [Boolean, Object] as PropType<boolean | DocxEditorFontNoticeProps>,
+    default: undefined,
+  },
+  fieldUpdateNotice: {
+    type: [Boolean, Object] as PropType<boolean | DocxEditorFieldUpdateNoticeProps>,
     default: undefined,
   },
   writeLockNotice: {
@@ -451,6 +464,7 @@ const DocxEditorFrame = defineComponent({
     const navigation = computed(() => props.navigation ?? true);
     const openFailure = computed(() => props.openFailure ?? true);
     const fontNotice = computed(() => props.fontNotice ?? true);
+    const fieldUpdateNotice = computed(() => props.fieldUpdateNotice ?? true);
     const writeLockNotice = computed(() => props.writeLockNotice ?? true);
     const refusalNotice = computed(() => props.refusalNotice ?? true);
     const rulers = computed(() => props.rulers ?? true);
@@ -580,7 +594,10 @@ const DocxEditorFrame = defineComponent({
                   ]),
                   slots.titleBarRight?.(),
                 ]),
-                h('div', { style: TOOLBAR_ROW_STYLE }, [h(DocxEditorToolbar, { t })]),
+                h('div', { style: TOOLBAR_ROW_STYLE }, [
+                  // One place for the reason: the notice below, or the bar when it is removed.
+                  h(DocxEditorToolbar, { t, writeLockStatus: writeLockNotice.value === false }),
+                ]),
               ]),
               rulers.value
                 ? h('div', { style: RULER_ROW_STYLE, 'data-testid': 'docx-editor-ruler-row' }, [
@@ -594,6 +611,12 @@ const DocxEditorFrame = defineComponent({
                     { t, ...(typeof fontNotice.value === 'object' ? fontNotice.value : {}) },
                     slots.fontNotice ? { default: slots.fontNotice } : undefined
                   ),
+              fieldUpdateNotice.value === false
+                ? null
+                : h(DocxEditorFieldUpdateNotice, {
+                    t,
+                    ...(typeof fieldUpdateNotice.value === 'object' ? fieldUpdateNotice.value : {}),
+                  }),
               h('div', { style: WORKSPACE_STYLE }, [
                 navigation.value === false
                   ? null
@@ -846,9 +869,11 @@ export const DocxEditor = Object.assign(DocxEditorImpl, {
   WatermarkDialog: DocxEditorWatermarkDialog,
   BookmarkDialog: DocxEditorBookmarkDialog,
   SplitCellDialog: DocxEditorSplitCellDialog,
+  PageNumbersDialog: DocxEditorPageNumbersDialog,
   DeleteCellsDialog: DocxEditorDeleteCellsDialog,
   PageNumber: DocxEditorPageNumber,
   FontNotice: DocxEditorFontNotice,
+  FieldUpdateNotice: DocxEditorFieldUpdateNotice,
   WriteLockNotice: DocxEditorWriteLockNotice,
   RefusalNotice: DocxEditorRefusalNotice,
   OpenFailure: DocxEditorOpenFailure,

@@ -86,6 +86,11 @@ export interface SurfaceCaretInput {
   /** When true, hide the engine caret (range selection / IME still take precedence). */
   readonly suppress?: boolean;
   /**
+   * With `suppress`, also hide the browser's caret: selected table cells keep a collapsed DOM
+   * selection in one cell, and its native caret would claim a position the cells do not have.
+   */
+  readonly hideNativeCaret?: boolean;
+  /**
    * Prefer this sheet when the same paragraph paints on multiple pages (open shared HF).
    */
   readonly preferredPageIndex?: number;
@@ -385,6 +390,12 @@ export function createSurfaceCaret(
     const input = read();
     if (composing || !hasFocus() || input.suppress) {
       hide();
+      if (!composing && hasFocus() && input.suppress && input.hideNativeCaret) {
+        // Inline on the scoped story too: its `[contenteditable='true']` rule beats inheritance.
+        pagesLayer.style.setProperty('caret-color', 'transparent');
+        suppressedHost = input.scopedHost ?? null;
+        suppressedHost?.style.setProperty('caret-color', 'transparent');
+      }
       return;
     }
     // A range selection shows the browser's highlight; an insertion point inside it would

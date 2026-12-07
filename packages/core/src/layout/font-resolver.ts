@@ -51,6 +51,7 @@ import {
 } from './font-composition.ts';
 import { configuredDefaultFontFamily } from './font-composition.ts';
 import { failedOriginFaceLedger } from './failed-origin-faces.ts';
+import { isFailedSlotStandIn, markFailedSlotStandIn } from './failed-slot-stand-ins.ts';
 import {
   completeDeferredAnswer,
   composeLateOrigins,
@@ -827,13 +828,9 @@ async function validateOriginAnswer(
         continue;
       }
       candidateSubstitutionKeys.add(key);
-      substitutions.push(
-        Object.freeze({
-          from,
-          to,
-          ...(metrics ? { lineMetrics: metrics } : {}),
-        })
-      );
+      const copy = Object.freeze({ from, to, ...(metrics ? { lineMetrics: metrics } : {}) });
+      // The fallback face of a failed slot stays one in the composed answer.
+      substitutions.push(isFailedSlotStandIn(substitution) ? markFailedSlotStandIn(copy) : copy);
     } catch (cause) {
       droppedFaces.push(cause);
     }

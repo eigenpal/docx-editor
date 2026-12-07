@@ -63,7 +63,21 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "Imprimir comentários",
     "printCommentsNote": "Fora de {mode}, os comentários são impressos como notas no texto comentado.",
-    "printMarkup": "Marcação"
+    "printMarkup": "Marcação",
+    "writeLock": {
+      "contentLocked": "Conteúdo bloqueado",
+      "dataBound": "Conteúdo vinculado a dados",
+      "preview": "Visualização aberta",
+      "protected": "Protegido",
+      "readOnly": "Somente leitura",
+      "refresh": "Atualizando",
+      "tableOfContents": "Cursor no sumário",
+      "viewing": "Sem edições ao visualizar"
+    },
+    "refreshToc": "Atualizar sumário",
+    "insertFooter": "Rodapé",
+    "insertHeader": "Cabeçalho",
+    "pageNumbers": "Números de página…"
   },
   "formattingBar": {
     "groups": {
@@ -407,7 +421,8 @@
       "notShown": "Não exibido aqui",
       "direction": "Direção",
       "directionLtr": "Da esquerda para a direita",
-      "directionRtl": "Da direita para a esquerda"
+      "directionRtl": "Da direita para a esquerda",
+      "menuRow": "Parágrafo…"
     },
     "bookmark": {
       "title": "Indicador",
@@ -444,6 +459,23 @@
       "deleteRows": "Excluir linha inteira",
       "ok": "OK",
       "title": "Excluir células"
+    },
+    "pageNumbers": {
+      "continue": "Continuar da seção anterior",
+      "format": "Formato do número",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Numeração de páginas",
+      "range": "Digite um número inteiro de 0 a {max}",
+      "scope": "Aplicar a",
+      "scopeDocument": "Documento inteiro",
+      "scopeSection": "Esta seção",
+      "startAt": "Iniciar em",
+      "title": "Números de página",
+      "formatOther": "Outro (manter o formato atual)"
     }
   },
   "units": {
@@ -494,7 +526,10 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "Excluir quebra de seção",
     "sectionBreakToContinuous": "Alterar para quebra de seção contínua",
-    "sectionBreakToNextPage": "Alterar para quebra de seção de próxima página"
+    "sectionBreakToNextPage": "Alterar para quebra de seção de próxima página",
+    "updateAllFields": "Atualizar todos os campos",
+    "updateField": "Atualizar campo",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "Estrutura do documento",
@@ -530,6 +565,10 @@
     "moveColumnLeft": "Mover coluna para a esquerda",
     "moveColumnRight": "Mover coluna para a direita",
     "dragRow": "Arraste para mover a linha",
+    "dragColumn": "Arraste para mover a coluna",
+    "dragTable": "Arraste para mover a tabela",
+    "rowOptions": "Opções de linha",
+    "columnOptions": "Opções de coluna",
     "deleteTable": "Excluir tabela",
     "mergeCells": "Mesclar células",
     "splitCell": "Dividir célula",
@@ -1106,6 +1145,7 @@
     "columnMoveSuggesting": "Desative o modo de sugestão para mover uma coluna. Mover uma coluna não pode ser sugerido.",
     "rowMoveSuggesting": "Desative o modo de sugestão para mover estas linhas. Linhas com indicadores, comentários, notas, campos, imagens, controles de conteúdo, tabelas aninhadas ou alterações controladas não podem ser movidas como sugestão.",
     "rowDropInMerge": "Não é possível soltar uma linha dentro de células mescladas",
+    "columnDropInMerge": "Não é possível soltar uma coluna dentro de células mescladas",
     "rowsSplitMerge": "Estas linhas compartilham células mescladas com linhas fora da seleção. Selecione todas as linhas mescladas para movê-las",
     "selectTableRowUnsupported": "Selecionar uma linha inteira da tabela não está disponível",
     "selectTableColumnUnsupported": "Selecionar uma coluna inteira da tabela não está disponível",
@@ -1226,7 +1266,20 @@
     "suggestingTableJoin": "Desative o modo de sugestão para unir este parágrafo à tabela. A união não pode ser sugerida.",
     "staleCaret": "O cursor não está mais no documento. Clique onde você quer digitar.",
     "selectedCellsChanged": "Um colaborador alterou as células selecionadas. Selecione-as novamente.",
-    "columnsMergedToEdge": "Uma célula mesclada abrange estas colunas e as vizinhas até a borda da tabela, por isso elas não podem ser movidas nesta direção"
+    "columnsMergedToEdge": "Uma célula mesclada abrange estas colunas e as vizinhas até a borda da tabela, por isso elas não podem ser movidas nesta direção",
+    "fieldLocked": "O campo está bloqueado para atualizações.",
+    "fieldNotComputable": "O editor não consegue calcular o resultado deste campo.",
+    "fieldProtected": "O campo está em conteúdo protegido.",
+    "fieldUpdateSuggesting": "Não é possível atualizar campos no modo de sugestão. Desative o modo de sugestão para atualizá-los.",
+    "noFieldAtSelection": "Não há campo para atualizar na seleção.",
+    "noFieldInDocument": "O documento não tem campos para atualizar.",
+    "noRefreshableToc": "Coloque o cursor no sumário que você quer atualizar.",
+    "tocExists": "Este documento já tem um sumário. Atualize-o em vez disso.",
+    "noTocInDocument": "Este documento não tem sumário.",
+    "tocNotRefreshable": "O editor não pode atualizar este sumário.",
+    "pageNumberFormat": "Este formato de número de página não é compatível",
+    "pageNumberStart": "O primeiro número de página deve ser um número inteiro de 0 a 9999",
+    "sectionUnaddressable": "Esta seção não tem nenhum parágrafo que o editor possa usar para alterá-la"
   },
   "equationPopup": {
     "apply": "Aplicar",
@@ -1364,7 +1417,10 @@
     "sectionBreakEvenPage": "Quebra de seção (página par)",
     "sectionBreakNextColumn": "Quebra de seção (nova coluna)",
     "sectionBreakNextPage": "Quebra de seção (próxima página)",
-    "sectionBreakOddPage": "Quebra de seção (página ímpar)"
+    "sectionBreakOddPage": "Quebra de seção (página ímpar)",
+    "keepLinesTogether": "Manter linhas juntas",
+    "keepWithNext": "Manter com o próximo",
+    "pageBreakBefore": "Quebrar página antes"
   },
   "compareDocuments": {
     "author": "Autor das alterações",
@@ -1600,5 +1656,11 @@
     "refresh": "A edição está pausada enquanto o documento é atualizado.",
     "tableOfContents": "O sumário é gerado automaticamente. Atualize-o ou mova o cursor para fora dele para editar.",
     "viewing": "Você está visualizando este documento. Mude para Edição ou Sugestão para fazer alterações."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "Aviso de atualização de campos",
+    "dismiss": "Dispensar",
+    "message": "Este documento solicita a atualização dos seus campos. Os resultados salvos podem estar desatualizados.",
+    "update": "Atualizar campos"
   }
 }

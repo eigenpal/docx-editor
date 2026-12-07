@@ -45,6 +45,7 @@ export const MOVE_ROWS_WRAPPED =
   'this table has rows inside a content control, so its rows cannot move';
 export const MOVE_COLUMNS_IRREGULAR =
   'this table has rows that do not fill its column grid, so its columns cannot move';
+export const MOVE_COLUMN_INTO_MERGE = 'a column cannot be dropped inside merged cells';
 export const SUGGESTING_COLUMN_MOVE_REFUSAL =
   'suggesting cannot move a table column; stop suggesting to move it';
 export const SUGGESTING_ROW_MOVE_REFUSAL =
@@ -332,6 +333,65 @@ export function planMoveColumn(
       tableId: anchor.tableId,
       gridColumnIds: moved,
       beforeGridColumnId: after === columnIds.length ? null : columnIds[after]!,
+    },
+    'column'
+  );
+}
+
+/**
+ * The run of grid columns a column drag moves, widened to whole spanning groups
+ * (`w:gridSpan`, 17.4.17), as `[start, end)` grid indexes, with the grid boundaries a drop
+ * can use. `null` when the table has no regular grid.
+ */
+export function columnMoveRun(
+  part: OoxmlPart,
+  tableId: string,
+  gridColumnId: string
+): {
+  readonly ids: readonly string[];
+  readonly open: readonly boolean[];
+  readonly start: number;
+  readonly end: number;
+} | null {
+  const topology = readEditableTableTopology(part.root, tableId);
+  if (!topology.ok || !topology.topology.grid) return null;
+  const ids = topology.topology.gridColumns.map((column) => column.id);
+  const index = ids.indexOf(gridColumnId);
+  const open = openColumnBoundaries(topology.topology);
+  if (index < 0 || !open) return null;
+  return {
+    ids,
+    open,
+    start: lastOpenAtOrBefore(open, index),
+    end: firstOpenAfter(open, index),
+  };
+}
+
+/**
+ * A column drag's drop: the dragged column, with the columns a spanning cell joins to it,
+ * lands at grid boundary `boundary` (`ids.length` is the end). `null` when the drop leaves the
+ * columns where they are. A drop inside a spanning cell is refused with a reason, as the
+ * keyboard move refuses a step into one.
+ */
+export function planColumnDrop(
+  input: MovePlanInput,
+  tableId: string,
+  gridColumnId: string,
+  boundary: number
+): MovePlan | null {
+  if (input.suggestingAuthor) return refused('unsupported', SUGGESTING_COLUMN_MOVE_REFUSAL);
+  const run = columnMoveRun(input.part, tableId, gridColumnId);
+  if (!run) return refused('unsupported', MOVE_COLUMNS_IRREGULAR);
+  const { ids, open, start, end } = run;
+  if (boundary >= start && boundary <= end) return null;
+  if (!open[boundary]) return refused('unsupported', MOVE_COLUMN_INTO_MERGE);
+  return validated(
+    input,
+    {
+      op: 'moveTableColumns',
+      tableId,
+      gridColumnIds: ids.slice(start, end),
+      beforeGridColumnId: boundary >= ids.length ? null : ids[boundary]!,
     },
     'column'
   );

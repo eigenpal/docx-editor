@@ -6,6 +6,7 @@
 // can never be selected, copied, counted as text or take the caret.
 
 import { appendParagraphBoundary } from './semantic-paragraph-boundary.ts';
+import { paintPaginationMark } from './semantic-pagination-mark.ts';
 import type {
   LineRecord,
   ParagraphFragmentRecord,
@@ -45,9 +46,15 @@ export interface BreakMarkStrings {
   readonly sectionBreakEvenPage: string;
   readonly sectionBreakOddPage: string;
   readonly sectionBreakNextColumn: string;
+  /** Accessible name part of the pagination mark for `w:pageBreakBefore`. */
+  readonly pageBreakBefore?: string;
+  /** Accessible name part of the pagination mark for `w:keepNext`. */
+  readonly keepWithNext?: string;
+  /** Accessible name part of the pagination mark for `w:keepLines`. */
+  readonly keepLinesTogether?: string;
 }
 
-export const DEFAULT_BREAK_MARK_STRINGS: BreakMarkStrings = Object.freeze({
+export const DEFAULT_BREAK_MARK_STRINGS: Required<BreakMarkStrings> = Object.freeze({
   pageBreak: 'Page break',
   columnBreak: 'Column break',
   sectionBreakContinuous: 'Section break (continuous)',
@@ -55,6 +62,9 @@ export const DEFAULT_BREAK_MARK_STRINGS: BreakMarkStrings = Object.freeze({
   sectionBreakEvenPage: 'Section break (even page)',
   sectionBreakOddPage: 'Section break (odd page)',
   sectionBreakNextColumn: 'Section break (new column)',
+  pageBreakBefore: 'Page break before',
+  keepWithNext: 'Keep with next',
+  keepLinesTogether: 'Keep lines together',
 });
 
 const KEYS = Object.keys(DEFAULT_BREAK_MARK_STRINGS) as readonly (keyof BreakMarkStrings)[];
@@ -76,7 +86,7 @@ export function breakMarkStringsFromTranslate(
 
 /** A stable token for the paint-reuse key. */
 export function breakMarkStringsCacheToken(strings: BreakMarkStrings): string {
-  return KEYS.map((key) => strings[key]).join('\0');
+  return KEYS.map((key) => strings[key] ?? '').join('\0');
 }
 
 /** The label for a line break kind. */
@@ -349,6 +359,9 @@ export function paintParagraphEndFurniture(
           ...(ctx.revisionStyles ? { colors: ctx.revisionStyles } : {}),
         })
       : null;
+  // Furniture stories have no pages to move a paragraph to, so they paint no pagination mark.
+  if (ctx.breakMarks && !ctx.inertLinks)
+    paintPaginationMark(document, fragment, lineElements[0], ctx.breakMarks.strings, scale);
   const tracked = (fragment.markRevisions?.length ?? 0) > 0;
   const shown = ctx.showParagraphMarks && fragment.paragraphEnd && !breaks?.replacesPilcrow;
   if (!shown && !tracked) return;

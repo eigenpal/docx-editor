@@ -57,6 +57,24 @@ function longDocument(paragraphs: number): Uint8Array {
   );
 }
 
+/**
+ * Paragraph 5 ends a section; the rest is one continuous section. Each other paragraph has
+ * its own properties (`w:pPr`, `CT_PPr`, §17.3.1.26) and run properties (`w:rPr`, `CT_RPr`,
+ * §17.3.2.28). A split copies the paragraph properties into the new paragraph, so its undo
+ * takes the new paragraph out of the body and its properties out of the new paragraph.
+ */
+function formattedDocument(paragraphs: number): Uint8Array {
+  const pPr = '<w:pPr><w:spacing w:after="120"/><w:jc w:val="both"/></w:pPr>';
+  const rPr = '<w:rPr><w:sz w:val="22"/></w:rPr>';
+  return zipDocument(
+    Array.from({ length: paragraphs }, (_, index) =>
+      index === 5
+        ? `<w:p><w:pPr>${sectPr()}</w:pPr></w:p>`
+        : `<w:p>${pPr}<w:r>${rPr}<w:t>p${index} text</w:t></w:r></w:p>`
+    ).join('') + sectPr('continuous')
+  );
+}
+
 function sharedBlobs(doc: Y.Doc): BlobBytesStore {
   const shared = doc.getMap<Uint8Array>(BLOBS_KEY);
   return {
@@ -151,6 +169,34 @@ describe('undo of a paragraph split', () => {
       harness.cleanup();
     }
     // The records an undo reads do not grow with the document.
+    expect(reads.slice(2)).toEqual(reads.slice(0, 2));
+    for (const count of reads) expect(count).toBeLessThan(40);
+  });
+
+  test('is incremental when each paragraph has its own properties', async () => {
+    const reads: number[] = [];
+    for (const paragraphs of [200, 800]) {
+      const { alice, bob } = await harness.pair(formattedDocument(paragraphs));
+      const before = texts(alice);
+      enter(alice, 9, 5);
+      enter(alice, 10, 0);
+      expectSettled(alice, bob, 'two splits');
+      for (const step of ['first undo', 'second undo'] as const) {
+        const spent = cost(() => expect(alice.room.session.undo()).toBe(true));
+        expect(spent.full, step).toBe(0);
+        reads.push(spent.reads);
+        expectSettled(alice, bob, step);
+      }
+      expect(texts(alice)).toEqual(before);
+      expect(texts(bob)).toEqual(before);
+      for (const step of ['first redo', 'second redo'] as const) {
+        expect(cost(() => expect(alice.room.session.redo()).toBe(true)).full, step).toBe(0);
+        expectSettled(alice, bob, step);
+      }
+      expect(texts(bob)).toEqual(texts(alice));
+      expect(texts(alice).length).toBe(before.length + 2);
+      harness.cleanup();
+    }
     expect(reads.slice(2)).toEqual(reads.slice(0, 2));
     for (const count of reads) expect(count).toBeLessThan(40);
   });

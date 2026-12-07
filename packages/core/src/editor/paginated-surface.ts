@@ -9,6 +9,12 @@ import {
   validateUnsupportedElementRules,
 } from './unsupported-element-state.ts';
 import { DocumentSelectionHistory } from './document-selection-history.ts';
+import {
+  bandsOnScreen,
+  bodyBlockBands,
+  createHistoryTableCaret,
+  selectionStart,
+} from './surface-history-reveal.ts';
 import { timedLayout, timedPress } from './surface-timing.ts';
 import {
   armedFormatAt,
@@ -49,6 +55,7 @@ import {
 } from './surface-field-code-input.ts';
 import {
   fullyProtectedTocParagraphs,
+  tocOwningParagraph,
   tocControlId,
   tocForElement,
   tocAtPosition,
@@ -71,11 +78,10 @@ import {
   tocRefusesCaret,
 } from './surface-toc-caret.ts';
 import { tocBoundaryForLayout } from './surface-toc-boundary.ts';
-import { insertBlockAnchor } from './insert-block-anchor.ts';
-import { insertTocOp, splitsTocSource } from './surface-toc-insert.ts';
+import { createSurfaceInsertBlocks } from './surface-insert-blocks.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
 import { createTocCommands } from './surface-toc-commands.ts';
-import { createTocRefresh, pageNumbersFor, tocRegionOf } from './surface-toc-refresh.ts';
+import { createTocRefresh, tocRegionOf } from './surface-toc-refresh.ts';
 import {
   commandProtectionRefusal,
   createControlWriteRefusal,
@@ -109,7 +115,6 @@ import { createReviewOrderIndex } from './surface-review-order.ts';
 import { litReviewKeys } from './review-replacement-pairs.ts';
 import { bodyBlockCountOf, bodyBlockLimitAfter, bodyBlocksOf } from '../layout/body-block-limit.ts';
 import { snapshotLayoutSession } from '../layout/layout-session-snapshot.ts';
-import { sectionTextAreaTwips } from '../layout/page-margin-settings.ts';
 import { furnitureLaterSteps } from './surface-furniture-later.ts';
 import {
   createContentControlWidgetSessions,
@@ -162,8 +167,6 @@ import {
   ORIGIN_IDS,
   paragraphTextOf,
   resolveTocRowHeadings,
-  validateTreeOp,
-  type DetectedToc,
   type OoxmlElement,
   type StoryScope,
   type TreeDocOp,
@@ -206,6 +209,7 @@ import { cellSelectionForRange } from '../layout/semantic-cell-selection.ts';
 import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
 import { keyedRangeRectsWithTextboxes } from './textbox-presence-layout.ts';
 import { refreshSurfaceRefFieldResults } from './surface-ref-field-refresh.ts';
+import { createFieldUpdates } from './surface-field-update.ts';
 import { type RevisionAuthorFilter } from '../layout/revision-projection.ts';
 import { surfaceRevisionFilter } from './surface-unlisted-filter.ts';
 import { createFurnitureFilterMemo } from './surface-furniture-filter.ts';
@@ -339,6 +343,8 @@ import { createSurfaceFormat } from './surface-format.ts';
 import { createSurfaceFormatPainter } from './surface-format-painter.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
 import { createPendingFormatOps } from './surface-pending-format-ops.ts';
+import { insertBeforeReplacedText } from './surface-replacement-order.ts';
+import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { mergedRunWrite } from '../store/store/direct-properties.ts';
 import { bindDirectionChord, createDirectionChordHandler } from './surface-direction-chord.ts';
 import { createPointerController, type PointerController } from './surface-pointer.ts';
@@ -358,7 +364,6 @@ import { createCompositionPageBreak } from './surface-composition-page-break.ts'
 import { listDefinitionReads } from './list-level-geometry.ts';
 // Deep import, not the store barrel: re-exporting a bound from there pulls the whole store
 // namespace into the published editor-api surface for one number.
-import { MIN_TABLE_COLUMN_WIDTH_TWIPS } from '../store/store/table-constraints.ts';
 import { createFieldLinkRegistry } from './surface-field-links.ts';
 import { createHyperlinkOps } from './surface-hyperlinks.ts';
 import { createJournaledApply } from './surface-journaled-apply.ts';
@@ -619,7 +624,10 @@ export function mountPaginatedSurface(
             : {}),
         ...textboxEditing?.caretInput(currentLayout),
         // Viewing selects text but has nowhere to type: the native highlight, never a caret.
-        suppress: editingMode === 'view',
+        // Selected cells (`w:tc`, 17.4.65) are their own highlight: an insertion point in
+        // one of them would claim a text position that the selection does not have.
+        suppress: editingMode === 'view' || cellSelection !== null,
+        hideNativeCaret: cellSelection !== null,
       };
     }
   );
@@ -732,14 +740,21 @@ export function mountPaginatedSurface(
   const caretFormatHistory = new CaretFormatHistory<CaretFormatSnapshot>(
     collaborationSession ?? session
   );
+  const historyTable = createHistoryTableCaret({
+    revision: () => session.packageRevision(),
+    selection: () => selection,
+    partOf: (id) => partOfNodeId(session, id) ?? undefined,
+    defaultPart: () => session.part(),
+  });
   const documentSelectionHistory = new DocumentSelectionHistory(
     collaborationSession ?? session,
-    () => selection,
+    () => historyTable.caret() ?? selection,
     () => partOfNodeId(session, selection.head.paragraphId) ?? session.part(),
     () => session.packageRevision(),
     () => resolveSelectedDrawingRecord(surface)?.drawingNodeId ?? null,
     () => promptBoundary(),
-    () => cellSelection
+    () => (historyTable.caret() ? null : cellSelection),
+    () => historyTable.caret() !== null
   );
   function moveDocumentHistory(direction: 'undo' | 'redo'): void {
     let mark: ReturnType<TreeDocxSession['undo']> = null;
@@ -753,9 +768,22 @@ export function mountPaginatedSurface(
     });
     if (!result.changed) return;
     reportEdit();
+    // The restore below writes the selection without moving the view; `revealHistoryStep`
+    // then decides whether the view moves.
+    caretView.without(() => restoreHistorySelection(result, mark, member, direction));
+    revealHistoryStep(result.standsForEdit);
+  }
+  function restoreHistorySelection(
+    result: ReturnType<DocumentSelectionHistory['step']>,
+    mark: ReturnType<TreeDocxSession['undo']>,
+    member: Extract<typeof drawingIntent, { kind: 'pointer' }> | null,
+    direction: 'undo' | 'redo'
+  ): void {
     // A shared undo restores the selection its step was made from, carried across the text
     // peers changed since.
-    const carried = historySelectionOf(direction, collaborationSession, collaborationPort);
+    const carried = result.standsForEdit
+      ? null
+      : historySelectionOf(direction, collaborationSession, collaborationPort);
     restoreSelection(carried ?? result.selection ?? mark);
     // A step made from selected cells selects the same cells again (`w:tc`, CT_Tc, ECMA-376
     // Part 1 §17.4.65), also one cell, whose text range alone reads back as text in the cell.
@@ -772,6 +800,36 @@ export function mountPaginatedSurface(
       if (member?.drawingNodeId === result.drawing && member.memberNodeId)
         surface.selectDrawingMember(member.memberNodeId);
     }
+  }
+  /**
+   * Keep the change of an undo or redo in view. A caret is followed, as after any edit. A
+   * range, a cell selection, or the caret a table edit recorded at its table's start stands
+   * for a block (a paragraph or a whole table): the view stays when any part of that block is
+   * on screen, and otherwise shows the start of the block, not the far end of the selection.
+   */
+  function revealHistoryStep(standsForEdit: boolean): void {
+    const collapsed = selectionsEqual(selection, collapsedAt(selection.head));
+    if (collapsed && !standsForEdit) {
+      followCaretIntoView(true);
+      return;
+    }
+    const start = selectionStart(paragraphOrder(), selection);
+    const scroller = surfaceScroller(container);
+    const bands = bodyBlockBands(editingLayout(), start.paragraphId);
+    if (!scroller || bands.length === 0 || scroller.clientHeight <= 0) {
+      followCaretIntoView(true);
+      return;
+    }
+    const onScreen = bandsOnScreen(bands, scroller, scale, container.offsetTop);
+    if (onScreen) return;
+    if (collapsed) {
+      followCaretIntoView(true);
+      return;
+    }
+    // A range was never followed without focus: automation must not move the reader's view.
+    const active = pagesLayer.ownerDocument.activeElement;
+    if (active !== pagesLayer && !(active && pagesLayer.contains(active))) return;
+    scrollToContentY(bands[0]!.top, bands[0]!.height, { block: 'start' });
   }
   function restoreCaretFormat(value: CaretFormatSnapshot): void {
     selectionSync.noteModelMoved();
@@ -1226,7 +1284,7 @@ export function mountPaginatedSurface(
     slots: stableAuthorSlots,
   });
   function setPendingFormats(next: readonly SurfaceProperty[] | null): void {
-    flushTypeBuffer();
+    typeBuffer.flush();
     collaborationSession?.flushPendingJournals();
     const before = { selection, format: pendingFormats };
     const beforeStyle = JSON.stringify(format.formatting());
@@ -1686,16 +1744,13 @@ export function mountPaginatedSurface(
       typingHistory.landed(selection);
     },
   });
-  function flushTypeBuffer(): void {
-    typeBuffer.flush();
-  }
 
   function commitProposedTextChange(
     kind: 'insertion' | 'deletion' | 'replacement',
     text: string,
     authorOverride?: string
   ): boolean {
-    flushTypeBuffer();
+    typeBuffer.flush();
     const writer = authorOverride?.trim() || author?.trim();
     if (!writer) return publishRefusal('tracked changes need a non-empty author');
     // Empty text would commit a phantom `w:ins` holding nothing — a tracked change the
@@ -2035,7 +2090,7 @@ export function mountPaginatedSurface(
    * pending, so the common case costs two cheap checks.
    */
   function flushPendingInputAndLayout(): void {
-    flushTypeBuffer();
+    typeBuffer.flush();
     if (publishedReads === 0) flushLayout();
   }
 
@@ -2049,7 +2104,7 @@ export function mountPaginatedSurface(
    * against the model, so both must describe the committed revision before it starts.
    */
   function flushToPaint(): boolean {
-    flushTypeBuffer();
+    typeBuffer.flush();
     const published = flushLayout();
     // The flushes above render on their own synchronous paths; what can remain is only a
     // paint deferred under input pressure, and that is exactly what must land now.
@@ -2488,7 +2543,10 @@ export function mountPaginatedSurface(
    * right-click in a range that starts outside), an end of the selection in the rows names it.
    */
   function onTocContextMenu(event: MouseEvent): void {
-    const toc = tocForGesture(event) ?? tocAtSelectionEnd(session.part(), selection);
+    const toc =
+      tocForGesture(event) ??
+      tocAtSelectionEnd(session.part(), selection) ??
+      tocOwningParagraph(session.part(), selection.head.paragraphId);
     const reachable = toc && (canRefreshToc(toc.id) || !removal.removeTocRefusal(toc.id));
     setContextTocId(reachable ? toc.id : null);
   }
@@ -2885,7 +2943,8 @@ export function mountPaginatedSurface(
     container.style.height = `${materializedExtent.height * scale}px`;
     const { width, height } = materializedExtent;
     sizeOverlaySheets(sheets, `${width * scale}px`, `${height * scale}px`);
-    readingAnchor.restore(currentLayout, scale); // a peer's change keeps the reader's line
+    // A peer's change keeps the reader's line, and it does not scroll to this reader's caret.
+    const peerChangeOnly = readingAnchor.restore(currentLayout, scale);
     tableInteraction.update();
     // Sizing included: the style writes above invalidate layout, and the selection sync
     // right after is what forces the browser to resolve it. Splitting the timer here would
@@ -2901,7 +2960,12 @@ export function mountPaginatedSurface(
     // re-resolves its target here rather than trusting what existed at mount.
     viewportBinding?.watchScrollerSize();
     selectionSync.mirrorToDom();
-    followCaretIntoView(caretFollowPending);
+    // After a peer's change the caret page is recorded, but the view does not move: layout moved
+    // the caret, not the reader. Only this reader's own edits and caret moves bring it into view.
+    followCaretIntoView(
+      caretFollowPending,
+      !caretFollowPending && peerChangeOnly ? 'none' : 'caret'
+    );
     // SPENT either way. Kept alive through a suppressed pass it would only wait for the next
     // repaint — the reader's own wheel scroll — and yank the view to a caret they had just
     // scrolled away from, and nothing on the press path consumes it in between.
@@ -2982,7 +3046,7 @@ export function mountPaginatedSurface(
    * silently write an untracked edit in suggesting mode — the failure nobody notices until
    * the document has already lost the proposal.
    */
-  const dateLocale = createSurfaceDateLocale(options.locale, flushTypeBuffer);
+  const dateLocale = createSurfaceDateLocale(options.locale, typeBuffer.flush);
   let translate = options.translate;
   let textFormInteraction: ReturnType<typeof createTextFormFieldInteraction> | null = null;
   let legacyDropdownInteraction: ReturnType<typeof createLegacyDropdownInteraction> | null = null;
@@ -3003,7 +3067,7 @@ export function mountPaginatedSurface(
     // Every live lane reaches here inside `commit`, whose head-flush already ran, so this
     // is a defensive no-op — kept so a future direct caller still lands buffered typing
     // before its ops address the document.
-    flushTypeBuffer();
+    typeBuffer.flush();
     const refusal = writeRefusal(
       ops.some(isDocumentEdit) || !!packageEdits?.length,
       ops,
@@ -3112,6 +3176,26 @@ export function mountPaginatedSurface(
     return editingMode === 'suggest' && writer ? writer : undefined;
   }
 
+  /**
+   * The ops of a replacement in one paragraph, with the insertion first where that puts the
+   * text in the first replaced character's run (`surface-replacement-order.ts`).
+   */
+  function orderReplacement(paragraphId: string, ops: readonly TreeDocOp[]): readonly TreeDocOp[] {
+    if (ops.length < 2 || ops[0]?.op !== 'deleteText') return ops;
+    return insertBeforeReplacedText(
+      partOfNodeId(session, paragraphId) ?? session.part(),
+      ops,
+      trackedAuthorOrNone() !== undefined || (textFormInteraction?.fieldId() ?? null) !== null,
+      (id, offset) =>
+        paragraphLinesFor(editingLayout(), id).some(({ line }) =>
+          line.spans.some(
+            (span) =>
+              span.range.paragraphId === id && span.range.start <= offset && offset < span.range.end
+          )
+        )
+    );
+  }
+
   /** Where typed or composed text leaves the caret; a tracked insertion keeps the prompt. */
   function typedLanding(paragraphId: string, offset: number, length: number): number {
     const part = partOfNodeId(session, paragraphId) ?? session.part();
@@ -3215,7 +3299,7 @@ export function mountPaginatedSurface(
     // Any batched typing lands first as its own transaction, so this edit sees
     // the document and selection the user saw. Reentrancy-guarded: the flush
     // itself commits through here with an empty buffer.
-    if (!options?.composed) flushTypeBuffer();
+    if (!options?.composed) typeBuffer.flush();
     if (!typeBuffer.flushing()) typingHistory.end();
     const finishSelectionHistory = documentSelectionHistory.begin();
     // An edit invalidates the rectangle: its cells' content has changed, and the collapsed
@@ -3386,7 +3470,7 @@ export function mountPaginatedSurface(
     // same-position set (the selection mirror re-adopting the caret it painted,
     // which a browser echoes after every keystroke) is not a move and must not
     // break the batch. A move also ends the typing run, even one that comes back later.
-    if (moved) flushTypeBuffer();
+    if (moved) typeBuffer.flush();
     // A move is placed on the current revision: an outside change's pending pass runs first.
     // A remote commit noted on an older layout has no screen text to carry the caret by.
     if (moved && publishedReads === 0) flushLayout();
@@ -3528,6 +3612,7 @@ export function mountPaginatedSurface(
     textOf: (paragraphId) => textOf(paragraphId),
     pendingFormatOps: (paragraphId, offset, length, replacing, planned) =>
       consumePendingFormatOps(paragraphId, offset, length, replacing, planned),
+    orderReplacement: (paragraphId, ops) => orderReplacement(paragraphId, ops),
     selectionMark: () => selectionMark(),
     now,
     recordSelectionMs: (ms) => {
@@ -3566,7 +3651,7 @@ export function mountPaginatedSurface(
     setScopeSelection: (next) => {
       // Entering or leaving a header/footer moves the caret ACROSS STORIES;
       // buffered body keystrokes must land in the body first, not the header.
-      flushTypeBuffer();
+      typeBuffer.flush();
       retireActivationPin();
       // The rest of what a caret move means, which this second entry point used to skip: an
       // armed typing format belongs to the position it was armed at, and a review card the
@@ -3644,7 +3729,7 @@ export function mountPaginatedSurface(
   function setCellSelection(next: CellSelection | null): void {
     // A rectangle installs its own text selection; queued typing lands at the
     // caret it was typed at first.
-    if (next) flushTypeBuffer();
+    if (next) typeBuffer.flush();
     cellSelection = next;
     if (next) {
       reconcilePendingWith(next.text);
@@ -4021,7 +4106,9 @@ export function mountPaginatedSurface(
           toc.beginParagraphId === paragraphId ||
           toc.endParagraphId === paragraphId ||
           toc.resultParagraphIds.includes(paragraphId)
-      ) ?? (tocs.length === 1 ? tocs[0]! : null)
+      ) ??
+      tocOwningParagraph(session.part(), paragraphId) ??
+      (tocs.length === 1 ? tocs[0]! : null)
     );
   }
 
@@ -4037,27 +4124,18 @@ export function mountPaginatedSurface(
     return opTouchesTocRange(session.part(), op);
   }
 
-  function tocParagraphIds(): ReadonlySet<string> {
-    return new Set(
-      detectBodyTocs(session.part()).flatMap((toc) => [
-        toc.beginParagraphId,
-        ...toc.resultParagraphIds,
-        toc.endParagraphId,
-      ])
-    );
-  }
-
-  const { canRefreshToc, pointAtToc, removal } = createTocCommands({
-    session,
-    editingMode: () => editingMode,
-    target: targetToc,
-    writeRefusal: (ops) => writeRefusal(true, ops, false),
-    apply: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
-    removed: () => setContextTocId(null),
-    select: (at) => setSelection(collapsedAt(at)),
-    pointedTocId: () => liveMenuTocId(session.part(), selection, contextTocId, contextSelection),
-    refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
-  });
+  const { canRefreshToc, hasTableOfContents, hasTocTarget, pointAtToc, removal } =
+    createTocCommands({
+      session,
+      editingMode: () => editingMode,
+      target: targetToc,
+      writeRefusal: (ops) => writeRefusal(true, ops, false),
+      apply: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
+      removed: () => setContextTocId(null),
+      select: (at) => setSelection(collapsedAt(at)),
+      pointedTocId: () => liveMenuTocId(session.part(), selection, contextTocId, contextSelection),
+      refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
+    });
 
   const { refreshToc } = createTocRefresh({
     session,
@@ -4077,131 +4155,29 @@ export function mountPaginatedSurface(
     owner: () => surface,
   });
 
-  /**
-   * The op behind Insert › Table, or null when the size is not one this engine authors.
-   *
-   * Column width is the caret SECTION's content width divided evenly, not the document's:
-   * in a mixed-orientation document the table is about to live on the caret's page, and a
-   * grid sized for another section's width is a table that overhangs its own margin.
-   */
-  function insertTableOp(rows: number, cols: number) {
-    if (!Number.isInteger(rows) || !Number.isInteger(cols) || rows < 1 || cols < 1) return null;
-    const anchor = insertBlockAnchor(session, selection.head, hiddenMarks.lineFirst);
-    if (anchor === null) return null;
-    const section = structure.sectionPropertiesAt(selection.head.paragraphId);
-    const contentWidth = sectionTextAreaTwips(section, session.settingsRoot()).widthTwips;
-    // A section whose margins swallow the page still gets a usable table rather than a
-    // refusal: the floor is the same minimum a column resize may drag to.
-    const columnWidthTwips = Math.max(
-      MIN_TABLE_COLUMN_WIDTH_TWIPS,
-      Math.floor(contentWidth / cols)
-    );
-    return {
-      op: 'insertTable' as const,
-      ...anchor,
-      rows,
-      cols,
-      columnWidthTwips,
-    };
-  }
-
-  function canInsertTable(rows: number, cols: number): boolean {
-    if (textboxEditing?.active()) return false;
-    if (editingMode === 'view' || !session.editable) return false;
-    const op = insertTableOp(rows, cols);
-    // Validated against the part the CARET is in, the same part `applyOps` will write to.
-    // Against the body part, a caret in a header named a paragraph that part has never heard
-    // of, so the op was refused as `unknown-paragraph` before it was ever applied — and the
-    // refusal reached the toolbar as a message about where tables may go.
-    const part = session.partFor(storyScope()) ?? session.part();
-    return op !== null && validateTreeOp(part, op) === null;
-  }
-
-  function insertTable(rows: number, cols: number): boolean {
-    if (!canInsertTable(rows, cols)) return false;
-    const op = insertTableOp(rows, cols);
-    if (!op) return false;
-    // The op publishes the first cell's paragraph as its caret hint, and that hint is the
-    // whole point of the gesture — the user keeps typing in cell one. Adopting it needs the
-    // committed-caret subscription, the same way a table command plan does: without it the
-    // pre-edit selection mark is restored and the caret stays in the anchor paragraph
-    // BELOW the new table.
-    // A collaboration session renames the new cells after the commit; see the tracker.
-    const committedCaret = trackCommittedCaret(session);
-    let committed = false;
-    try {
-      commit(
-        () => {
-          const applied = applyOps([op], selectionMark());
-          if (!applied.committed) {
-            lastRejection = refuse(
-              applied.reason ?? 'the table could not be inserted here',
-              applied.reason ?? 'table-insert-refused'
-            );
-          }
-          committed = applied.committed;
-          return applied;
-        },
-        () => {
-          const caret = committedCaret.take();
-          return caret ? collapsedAt(caret) : null;
-        }
-      );
-    } finally {
-      committedCaret.dispose();
-    }
-    return committed;
-  }
-
-  const planInsertToc = () =>
-    insertTocOp({
-      session,
-      head: selection.head,
-      lineFirst: hiddenMarks.lineFirst,
-      suggesting: editingMode === 'suggest',
-      pageNumbers: (ids) => pageNumbersFor(surface.layout(), ids),
-      tocParagraphIds: tocParagraphIds(),
-      actorId: collaborationSession?.identity.actorId,
-      alias: tocLabels?.title ?? 'TOC',
-    });
-
-  function canInsertToc(): boolean {
-    if (editingMode === 'view' || !session.editable || selectionTouchesToc()) return false;
-    const op = planInsertToc();
-    return op !== null && !opTouchesToc(op) && validateTreeOp(session.part(), op) === null;
-  }
-
-  function insertToc(): boolean {
-    if (!canInsertToc()) return false;
-    const op = planInsertToc();
-    if (!op) return false;
-    const existing = new Set(detectBodyTocs(session.part()).map((toc) => toc.id));
-    // A split heading becomes two headings, so its entries are planned again in the same
-    // undo step. Otherwise only the page numbers converge, as their own step.
-    const replan = splitsTocSource(op);
-    let created: DetectedToc | undefined;
-    let replanned = true;
-    const inserted = commitHistoryGroup.around(
-      surface,
-      () => {
-        const result = applyJournaledOps([op], selectionMark(), undefined, BODY_STORY);
-        created = detectBodyTocs(session.part()).find((toc) => !existing.has(toc.id));
-        if (result.committed && replan && created) replanned = refreshToc(created.id, 'entire');
-        return result;
-      },
-      (result) => result.committed
-    );
-    if (!inserted.committed) {
-      lastRejection = refuse(
-        inserted.reason ?? 'the table of contents could not be inserted',
-        inserted.reason ?? 'table-of-contents-refused'
-      );
-      return false;
-    }
-    // A refused replan keeps its reason in `lastRejection`, and the command reports it.
-    if (!created || replan) return replanned;
-    return refreshToc(created.id, 'pageNumbers');
-  }
+  const { canInsertTable, insertTable, canInsertToc, insertToc } = createSurfaceInsertBlocks({
+    session,
+    selection: () => selection,
+    editingMode: () => editingMode,
+    textboxActive: () => Boolean(textboxEditing?.active()),
+    storyScope,
+    lineFirst: (position) => hiddenMarks.lineFirst(position),
+    sectionPropertiesAt: (paragraphId) => structure.sectionPropertiesAt(paragraphId),
+    layout: () => surface.layout(),
+    selectionTouchesToc: () => selectionTouchesToc(),
+    opTouchesToc,
+    actorId: () => collaborationSession?.identity.actorId,
+    tocAlias: () => tocLabels?.title ?? 'TOC',
+    selectionMark: () => selectionMark(),
+    applyOps: (ops, before) => applyOps(ops, before),
+    applyBodyOps: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
+    commit: (run, after) => commit(run, after),
+    historyGroup: (run, keep) => commitHistoryGroup.around(surface, run, keep),
+    refreshToc: (tocId, mode) => refreshToc(tocId, mode),
+    refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
+    collapsedAt: (position) => collapsedAt(position),
+    hasTableOfContents: () => hasTableOfContents(),
+  });
 
   /**
    * Rewrite stale REF field results in the body and note stories, so a save exports what
@@ -4271,6 +4247,26 @@ export function mountPaginatedSurface(
     revisionView,
   });
 
+  const fieldUpdates = createFieldUpdates({
+    session,
+    layout: () => surface.layout(),
+    completeOpen: () => completeProgressiveOpen(surface),
+    refreshOptions: () => ({
+      package: session.currentPackage(),
+      styleCascade: styleCascade(),
+      numberingIndex: numberingIndex(),
+      displayMode: revisionDisplayMode(),
+    }),
+    editingMode: () => editingMode,
+    storyScope,
+    range: () => ({ start: orderedRange().from, end: orderedRange().to }),
+    writeRefusal: (ops) => writeRefusal(true, ops, false),
+    apply: (ops, scope) => applyJournaledOps(ops, selectionMark(), undefined, scope),
+    refuse: (reason) => void (lastRejection = refuse(reason)),
+    history: commitHistoryGroup,
+    owner: () => surface,
+  });
+
   // Clipboard glue over the payload builder and the paste router. Also above the surface
   // object: `insertPlainText` is handed to `createBeforeInputHandler` by reference.
   const { insertPlainText, copyFlavoursNow, pasteRichNow, armForcePlainPaste } =
@@ -4278,6 +4274,7 @@ export function mountPaginatedSurface(
       session,
       textFormFieldId: () => textFormInteraction?.fieldId() ?? null,
       typingSelectionPlan,
+      orderReplacement,
       retainPromptBoundary,
       insertOwner: () => insertOwnerOf(contentControlAtCaret()),
       richPasteAllowed: () => !textboxEditing?.active(),
@@ -4456,12 +4453,13 @@ export function mountPaginatedSurface(
           ? insertOwnerOf(contentControlAtCaret())
           : undefined;
       const insertion = typedInsertText(target, text, inside);
-      const insertOps: TreeDocOp[] = [
+      // Text that replaces a range goes into the first replaced character's run.
+      const insertOps = orderReplacement(target.paragraphId, [
         ...plan.ops,
         plan.outsidePromptId && insertion.op === 'insertText'
           ? { ...insertion, bias: 'left' }
           : insertion,
-      ];
+      ]);
       // Consume the stored caret format (armed only at a collapsed caret, so it cannot
       // coexist with the delete ops below): the typed range gets the caret run's own
       // properties plus the armed ones, in the SAME transaction — one undo step. Over a
@@ -4855,6 +4853,7 @@ export function mountPaginatedSurface(
       () => surface,
       (id) => textOf(id).length
     ),
+    ...fieldUpdates,
     ...format,
 
     setSelection: (next, options) => {
@@ -4961,6 +4960,8 @@ export function mountPaginatedSurface(
     insertTable,
     canInsertToc,
     insertToc,
+    hasTableOfContents,
+    hasTocTarget,
     canRefreshToc,
     canEditTextFormField: () => textFormInteraction?.canEdit() ?? false,
     editTextFormField: () => textFormInteraction?.edit() ?? false,
@@ -5164,7 +5165,7 @@ export function mountPaginatedSurface(
     author: () => author,
     setAuthor: (nextAuthor) => {
       if (author === nextAuthor) return;
-      flushTypeBuffer();
+      typeBuffer.flush();
       author = nextAuthor;
       if (nextAuthor?.trim() && isMissingAuthorRefusal(lastRejection)) {
         lastRejection = null;
@@ -5452,7 +5453,7 @@ export function mountPaginatedSurface(
       }
       // Batched typing becomes its own undo step BEFORE the rewind, so undo
       // first removes what was just typed rather than skipping past it.
-      flushTypeBuffer();
+      typeBuffer.flush();
       typingHistory.end();
       collaborationSession?.flushPendingJournals();
       caretFormatHistory.step('undo', restoreCaretFormat, () => moveDocumentHistory('undo'));
@@ -5464,7 +5465,7 @@ export function mountPaginatedSurface(
         options.onChange?.(currentState());
         return;
       }
-      flushTypeBuffer();
+      typeBuffer.flush();
       typingHistory.end();
       collaborationSession?.flushPendingJournals();
       caretFormatHistory.step('redo', restoreCaretFormat, () => moveDocumentHistory('redo'));
@@ -5562,6 +5563,10 @@ export function mountPaginatedSurface(
       // The caret the commit publishes, in the tree after a collaboration session renamed the
       // nodes the commit created (a new row's cells). The minted id names nothing after that.
       const committedCaret = trackCommittedCaret(session);
+      const tableOp = plan.ops.find((op) => 'tableId' in op);
+      const outerTableId = historyTable.swap(
+        tableOp && 'tableId' in tableOp ? tableOp.tableId : null
+      );
       try {
         const selectionBefore = selectionMark();
         const adoptCaret = plan.selection.kind === 'adoptCommittedCaret';
@@ -5570,6 +5575,12 @@ export function mountPaginatedSurface(
           adoptCaret
             ? () => {
                 const caret = committedCaret.take();
+                const preferred =
+                  plan.selection.kind === 'adoptCommittedCaret'
+                    ? plan.selection.caretParagraphId
+                    : undefined;
+                if (preferred && paragraphOrder().includes(preferred))
+                  return collapsedAt({ paragraphId: preferred, offset: 0 });
                 return caret ? collapsedAt(caret) : null;
               }
             : undefined,
@@ -5577,6 +5588,7 @@ export function mountPaginatedSurface(
         );
       } finally {
         committedCaret.dispose();
+        historyTable.swap(outerTableId);
       }
       if (lastRejection) {
         return { ok: false, code: 'invalidArgs', reason: lastRejection };
@@ -5658,6 +5670,7 @@ export function mountPaginatedSurface(
     },
     refreshTableInteractionLabels() {
       tableInteraction.refreshLabels();
+      tableSelectHandle?.update();
     },
     moveTo: hosting.moveTo,
     park: hosting.park,
@@ -6142,8 +6155,9 @@ export function mountPaginatedSurface(
     read: () => ({ layout: currentLayout, selection, editingMode, author }),
     setCellSelection: (cells) => setCellSelection(cells),
     applyTableCommandPlan: (plan) => tableInteraction.applyChromePlan(plan),
-    hoverPlan: (hit) => tableInteraction.hoverPlan(hit),
+    handlePlan: (hit, command) => tableInteraction.handlePlan(hit, command, author),
     explainRefusal: (reason) => tableInteraction.explainRefusal(reason),
+    history: (kind) => (kind === 'undo' ? surface.undo() : surface.redo()),
   });
 
   render();

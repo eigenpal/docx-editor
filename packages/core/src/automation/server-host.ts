@@ -1,7 +1,9 @@
 import { headlessViewOfStore } from '../store/headless-document-view.ts';
 import { documentReads } from './reads.ts';
 import {
+  batchNeedsPagination,
   paginationContextFor,
+  paragraphStartPageTexts,
   type AutomationPaginationProvider,
   type AutomationPaginationSnapshot,
 } from './pagination.ts';
@@ -110,7 +112,7 @@ export type ServerAutomationHostResult =
  * @public
  */
 export interface ServerAutomationHostOptions {
-  /** Optional real pagination for PAGE/NUMPAGES updates. */
+  /** Optional real pagination for PAGE/NUMPAGES updates and table of contents page numbers. */
   readonly pagination?: AutomationPaginationProvider;
   /**
    * Budgets for the bounded reader — archive size, part count, and XML elements.
@@ -163,7 +165,7 @@ export function createServerAutomationHost(
     let atRevision = -1;
     const provider = options.pagination;
     port.prepare = async (request) => {
-      if (!request.operations.some((operation) => operation.op === 'updateFieldResult')) return;
+      if (!batchNeedsPagination(request)) return;
       snapshot = undefined;
       const revision = store.packageRevision;
       const prepared = await provider(headlessViewOfStore(store));
@@ -177,6 +179,8 @@ export function createServerAutomationHost(
       const reads = documentReads(store.currentPackage()).story(story);
       return reads ? paginationContextFor(snapshot, reads.part, paragraphId, fieldNodeId) : null;
     };
+    port.paragraphPageNumbers = (paragraphIds) =>
+      store.packageRevision === atRevision ? paragraphStartPageTexts(snapshot, paragraphIds) : null;
   }
 
   const host = createAutomationHost({

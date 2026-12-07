@@ -64,7 +64,21 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "הדפס הערות",
     "printCommentsNote": "מחוץ למצב {mode}, ההערות מודפסות כהערות על הטקסט שהוערה.",
-    "printMarkup": "סימון"
+    "printMarkup": "סימון",
+    "writeLock": {
+      "contentLocked": "תוכן נעול",
+      "dataBound": "תוכן מקושר לנתונים",
+      "preview": "תצוגה מקדימה פתוחה",
+      "protected": "מוגן",
+      "readOnly": "לקריאה בלבד",
+      "refresh": "מרענן",
+      "tableOfContents": "הסמן בתוכן העניינים",
+      "viewing": "אין עריכה בזמן צפייה"
+    },
+    "refreshToc": "רענן תוכן עניינים",
+    "insertFooter": "כותרת תחתונה",
+    "insertHeader": "כותרת עליונה",
+    "pageNumbers": "מספרי עמודים…"
   },
   "formattingBar": {
     "groups": {
@@ -235,7 +249,7 @@
     "lighterPercent": "{color}, בהיר יותר ב-{percent}%",
     "darkerPercent": "{color}, כהה יותר ב-{percent}%",
     "hexColor": "צבע הקסדצימלי",
-    "invalidHex": "הקלד צבע בתבנית \u2066#RRGGBB\u2069."
+    "invalidHex": "הקלד צבע בתבנית ⁦#RRGGBB⁩."
   },
   "dialogs": {
     "imageProperties": {
@@ -408,7 +422,8 @@
       "notShown": "לא מוצג כאן",
       "direction": "כיוון",
       "directionLtr": "משמאל לימין",
-      "directionRtl": "מימין לשמאל"
+      "directionRtl": "מימין לשמאל",
+      "menuRow": "פסקה…"
     },
     "bookmark": {
       "title": "סימנייה",
@@ -445,6 +460,23 @@
       "deleteRows": "מחק שורה שלמה",
       "ok": "אישור",
       "title": "מחק תאים"
+    },
+    "pageNumbers": {
+      "continue": "המשך מהמקטע הקודם",
+      "format": "תבנית מספר",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "מספור עמודים",
+      "range": "הזן מספר שלם מ-0 עד {max}",
+      "scope": "החל על",
+      "scopeDocument": "כל המסמך",
+      "scopeSection": "מקטע זה",
+      "startAt": "התחל ב-",
+      "title": "מספרי עמודים",
+      "formatOther": "אחר (שמור את התבנית הנוכחית)"
     }
   },
   "units": {
@@ -495,7 +527,10 @@
     "insertPageBreakShortcut": "Ctrl+Enter",
     "removeSectionBreak": "מחיקת מעבר מקטע",
     "sectionBreakToContinuous": "שינוי למעבר מקטע רציף",
-    "sectionBreakToNextPage": "שינוי למעבר מקטע (עמוד הבא)"
+    "sectionBreakToNextPage": "שינוי למעבר מקטע (עמוד הבא)",
+    "updateAllFields": "עדכון כל השדות",
+    "updateField": "עדכון שדה",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "מתווה המסמך",
@@ -531,6 +566,10 @@
     "moveColumnLeft": "העבר עמודה שמאלה",
     "moveColumnRight": "העבר עמודה ימינה",
     "dragRow": "גרור כדי להעביר את השורה",
+    "dragColumn": "גרור כדי להזיז את העמודה",
+    "dragTable": "גרור כדי להזיז את הטבלה",
+    "rowOptions": "אפשרויות שורה",
+    "columnOptions": "אפשרויות עמודה",
     "deleteTable": "מחק טבלה",
     "mergeCells": "מזג תאים",
     "splitCell": "פצל תא",
@@ -1107,6 +1146,7 @@
     "columnMoveSuggesting": "כבה את מצב ההצעות כדי להעביר עמודה. לא ניתן להציע העברת עמודה.",
     "rowMoveSuggesting": "כבה את מצב ההצעות כדי להעביר שורות אלה. לא ניתן להעביר כהצעה שורות עם סימניות, הערות, הערות שוליים, שדות, תמונות, פקדי תוכן, טבלאות מקוננות או שינויים במעקב.",
     "rowDropInMerge": "לא ניתן לשחרר שורה בתוך תאים ממוזגים",
+    "columnDropInMerge": "לא ניתן לשחרר עמודה בתוך תאים ממוזגים",
     "rowsSplitMerge": "שורות אלה חולקות תאים ממוזגים עם שורות מחוץ לבחירה. בחר את כל השורות הממוזגות כדי להזיז אותן",
     "selectTableRowUnsupported": "בחירה של שורה שלמה בטבלה אינה זמינה",
     "selectTableColumnUnsupported": "בחירה של עמודה שלמה בטבלה אינה זמינה",
@@ -1178,7 +1218,7 @@
     "equationMatrixCell": "לא ניתן לערוך מטריצה זו בכתיב ליניארי, כי תא מכיל טקסט כגון & או @ או סוגר ללא התאמה.",
     "equationMatrixDelimiter": "ניתן לערוך תוחם בכתיב ליניארי רק כזוג סוגריים אחד סביב מטריצה, ללא הגדרות תוחם אחרות.",
     "equationMatrixFence": "לא ניתן לערוך את תווי התוחם האלה בכתיב ליניארי. סביב מטריצה, השתמשו ב-(), [], || או ‖‖.",
-    "equationMatrixNotationText": "לא ניתן לערוך משוואה זו בכתיב ליניארי, כי הטקסט שלה מכיל \u2066■(\u2069 או \u2066\\matrix(\u2069, שמתחילים מטריצה.",
+    "equationMatrixNotationText": "לא ניתן לערוך משוואה זו בכתיב ליניארי, כי הטקסט שלה מכיל ⁦■(⁩ או ⁦\\matrix(⁩, שמתחילים מטריצה.",
     "equationMatrixRagged": "ודאו שבכל שורה של המטריצה יש אותו מספר תאים.",
     "equationTooLarge": "המשוואה גדולה מדי. השתמשו בפחות חלקים מקוננים או חוזרים.",
     "equationTextTooLong": "המשוואה ארוכה מדי. השתמשו ב-512 תווים לכל היותר.",
@@ -1188,8 +1228,8 @@
     "pictureInsertFieldResult": "לא ניתן להוסיף תמונה בתוך תוצאת שדה. מקמו את הסמן מחוץ לשדה.",
     "pictureInsertForeign": "לא ניתן למקם תמונה בתוך הצעה של מחבר אחר כאן. הזיזו את הסמן אל מחוץ לקישור או לפקד התוכן.",
     "pictureInsertRefused": "לא ניתן להוסיף תמונה כאן. הזיזו את הסמן.",
-    "pictureInvalid": "התמונה אינה תמונת PNG,\u200F JPEG,\u200F GIF,\u200F BMP או WebP חוקית.",
-    "previewInvalid": "התצוגה המקדימה אינה תמונת PNG,\u200F JPEG,\u200F GIF,\u200F BMP או WebP חוקית.",
+    "pictureInvalid": "התמונה אינה תמונת PNG,‏ JPEG,‏ GIF,‏ BMP או WebP חוקית.",
+    "previewInvalid": "התצוגה המקדימה אינה תמונת PNG,‏ JPEG,‏ GIF,‏ BMP או WebP חוקית.",
     "trackedAuthor": "מצב הצעות דורש שם מחבר. הגדירו מחבר כדי להציע שינויים.",
     "tocReadOnly": "תוכן העניינים נוצר אוטומטית ולא ניתן לערוך אותו.",
     "tocBlock": "פעולה זו תיכנס לתוך תוכן העניינים. הוסיפו תחילה פסקה אחרי שורה זו.",
@@ -1227,13 +1267,26 @@
     "suggestingTableJoin": "כבה את מצב ההצעות כדי לצרף את הפסקה הזו לטבלה. לא ניתן להציע את הצירוף.",
     "staleCaret": "הסמן כבר לא נמצא במסמך. לחצו במקום שבו ברצונכם להקליד.",
     "selectedCellsChanged": "משתתף אחר שינה את התאים שנבחרו. בחר אותם שוב.",
-    "columnsMergedToEdge": "תא ממוזג משתרע על עמודות אלה ועל העמודות שלצידן עד קצה הטבלה, ולכן לא ניתן להזיז אותן לכיוון זה"
+    "columnsMergedToEdge": "תא ממוזג משתרע על עמודות אלה ועל העמודות שלצידן עד קצה הטבלה, ולכן לא ניתן להזיז אותן לכיוון זה",
+    "fieldLocked": "השדה נעול לעדכונים.",
+    "fieldNotComputable": "העורך אינו יכול לחשב את התוצאה של שדה זה.",
+    "fieldProtected": "השדה נמצא בתוכן מוגן.",
+    "fieldUpdateSuggesting": "אי אפשר לעדכן שדות במצב הצעות. כבו את מצב ההצעות כדי לעדכן אותם.",
+    "noFieldAtSelection": "אין שדה לעדכון בבחירה.",
+    "noFieldInDocument": "אין במסמך שדה לעדכון.",
+    "noRefreshableToc": "מקם את הסמן בתוכן העניינים שברצונך לרענן.",
+    "tocExists": "במסמך זה כבר יש תוכן עניינים. רענן אותו במקום זאת.",
+    "noTocInDocument": "במסמך זה אין תוכן עניינים.",
+    "tocNotRefreshable": "העורך אינו יכול לרענן את תוכן העניינים הזה.",
+    "pageNumberFormat": "תבנית מספר עמוד זו אינה נתמכת",
+    "pageNumberStart": "מספר העמוד הראשון חייב להיות מספר שלם מ-0 עד 9999",
+    "sectionUnaddressable": "במקטע זה אין פסקה שהעורך יכול להשתמש בה כדי לשנות אותו"
   },
   "equationPopup": {
     "apply": "החלה",
     "delete": "מחק",
     "inputLabel": "כתיב מתמטי ליניארי",
-    "placeholder": "הזן משוואה, לדוגמה \u2066\\matrix(a&b@c&d)\u2069",
+    "placeholder": "הזן משוואה, לדוגמה ⁦\\matrix(a&b@c&d)⁩",
     "refused": "לא ניתן להחיל משוואה זו. בדוק את התחביר ונסה שוב.",
     "title": "ערוך משוואה"
   },
@@ -1365,7 +1418,10 @@
     "sectionBreakEvenPage": "מעבר מקטע (עמוד זוגי)",
     "sectionBreakNextColumn": "מעבר מקטע (טור חדש)",
     "sectionBreakNextPage": "מעבר מקטע (עמוד חדש)",
-    "sectionBreakOddPage": "מעבר מקטע (עמוד אי-זוגי)"
+    "sectionBreakOddPage": "מעבר מקטע (עמוד אי-זוגי)",
+    "keepLinesTogether": "מנע הפרדת שורות",
+    "keepWithNext": "מנע הפרדת פסקאות",
+    "pageBreakBefore": "מעבר עמוד לפני"
   },
   "compareDocuments": {
     "author": "מחבר השינויים",
@@ -1542,7 +1598,7 @@
       "emptyBody": "בחר צורה, תיבת טקסט או קו במסמך כדי לעצב אותם.",
       "emptyTitle": "לא נבחרה צורה",
       "errors": {
-        "color": "הקלד צבע בתבנית \u200E#RRGGBB או כשם של צבע.",
+        "color": "הקלד צבע בתבנית ‎#RRGGBB או כשם של צבע.",
         "noSolidFill": "בחר תחילה צבע מילוי.",
         "transparency": "הקלד מספר בין 0 ל-100.",
         "width": "הקלד עובי בין 0.25 ל-1584 נקודות.",
@@ -1559,7 +1615,7 @@
         "picture": "תמונה",
         "solid": "אחיד"
       },
-      "hexHelp": "הקלד \u200E#RRGGBB או שם של צבע, ולאחר מכן הקש Enter.",
+      "hexHelp": "הקלד ‎#RRGGBB או שם של צבע, ולאחר מכן הקש Enter.",
       "mixedOutline": "לצורות בקבוצה זו יש קווי מתאר שונים.",
       "noFill": "ללא מילוי",
       "noOutline": "ללא קו",
@@ -1601,5 +1657,11 @@
     "refresh": "העריכה מושהית בזמן שהמסמך מתרענן.",
     "tableOfContents": "תוכן העניינים נוצר אוטומטית. רענן אותו, או הזז את הסמן אל מחוצה לו כדי לערוך.",
     "viewing": "אתה צופה במסמך זה. עבור ל\"עריכה\" או ל\"הצעות\" כדי לבצע שינויים."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "הודעת עדכון שדות",
+    "dismiss": "סגירה",
+    "message": "מסמך זה מבקש לעדכן את השדות שלו. ייתכן שהתוצאות השמורות אינן עדכניות.",
+    "update": "עדכון שדות"
   }
 }

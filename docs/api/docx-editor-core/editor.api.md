@@ -96,7 +96,7 @@ export type AutomationHandleRef = string & {
 };
 
 // @public
-export type AutomationObjectKind = 'document' | 'body' | 'paragraph' | 'section' | 'note' | 'comment' | 'revision' | 'bookmark' | 'list' | 'contentControl' | 'table' | 'tableRow' | 'tableCell' | 'field' | 'inlinePicture' | 'shape';
+export type AutomationObjectKind = 'document' | 'body' | 'paragraph' | 'section' | 'note' | 'comment' | 'revision' | 'bookmark' | 'list' | 'contentControl' | 'table' | 'tableRow' | 'tableCell' | 'field' | 'inlinePicture' | 'shape' | 'tableOfContents';
 
 // @public
 export interface AutomationSpan {
@@ -1443,6 +1443,13 @@ export const CHROME_GROUPS: readonly [{
             readonly kind: 'command';
         };
     }, {
+        readonly id: 'refreshToc';
+        readonly labelKey: 'toolbar.refreshToc';
+        readonly paths: readonly string[];
+        readonly state: {
+            readonly kind: 'command';
+        };
+    }, {
         readonly id: 'bookmark';
         readonly labelKey: 'toolbar.bookmark';
         readonly paths: readonly string[];
@@ -1452,6 +1459,27 @@ export const CHROME_GROUPS: readonly [{
     }, {
         readonly id: 'goToBookmark';
         readonly labelKey: 'toolbar.goToBookmark';
+        readonly paths: readonly string[];
+        readonly state: {
+            readonly kind: 'command';
+        };
+    }, {
+        readonly id: 'header';
+        readonly labelKey: 'toolbar.insertHeader';
+        readonly paths: readonly string[];
+        readonly state: {
+            readonly kind: 'command';
+        };
+    }, {
+        readonly id: 'footer';
+        readonly labelKey: 'toolbar.insertFooter';
+        readonly paths: readonly string[];
+        readonly state: {
+            readonly kind: 'command';
+        };
+    }, {
+        readonly id: 'pageNumbers';
+        readonly labelKey: 'toolbar.pageNumbers';
         readonly paths: readonly string[];
         readonly state: {
             readonly kind: 'command';
@@ -1682,7 +1710,7 @@ export interface ChromePrintSettings {
 export function chromeProbeForSlot(slotId: ChromeSlotId): EditorCommand | null;
 
 // @public
-export type ChromeSlotId = 'history.undo' | 'history.redo' | 'zoom.level' | 'styles.style' | 'font.family' | 'font.size' | 'text.bold' | 'text.italic' | 'text.underline' | 'text.strike' | 'text.color' | 'text.highlight' | 'text.link' | 'script.super' | 'script.sub' | 'alignment.left' | 'alignment.center' | 'alignment.right' | 'alignment.justify' | 'direction.ltr' | 'direction.rtl' | 'list.bullet' | 'list.numbered' | 'list.outdent' | 'list.indent' | 'list.lineSpacing' | 'format.painter' | 'format.clear' | 'review.revisionMarkup' | 'review.comments' | 'review.addComment' | 'review.paragraphMarks' | 'review.bookmarks' | 'review.protectDocument' | 'review.compareDocuments' | 'review.simpleMarkup' | 'review.allMarkup' | 'review.noMarkup' | 'review.original' | 'review.previousChange' | 'review.nextChange' | 'review.acceptAllChanges' | 'review.rejectAllChanges' | 'review.authors' | 'review.editingMode' | 'contentControl.showAll' | 'contentControl.formFill' | 'contentControl.inspector' | 'contentControl.remove' | 'image.insert' | 'image.properties' | 'image.editChart' | 'image.formatShape' | 'image.wrap' | 'image.altText' | 'shape.fill' | 'shape.fillTransparency' | 'shape.outlineColor' | 'shape.outlineWidth' | 'shape.outlineDash' | 'chart.type' | 'chart.title' | 'chart.legend' | 'chart.dataLabels' | 'chart.axes' | 'chart.gridlines' | 'chart.categoryAxisTitle' | 'chart.valueAxisTitle' | 'chart.seriesColor' | 'chart.data' | 'table.insert' | 'table.borderTarget' | 'table.borderColor' | 'table.borderStyle' | 'table.borderWidth' | 'table.cellFill' | 'table.mergeCells' | 'table.splitCell' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'file.open' | 'file.save' | 'file.exportMarkdown' | 'file.exportPdf' | 'file.print' | 'paragraph.dialog' | 'file.pageSetup' | 'insert.textBox' | 'insert.chart' | 'insert.footnote' | 'insert.endnote' | 'insert.pageNumber' | 'insert.totalPages' | 'insert.sectionPages' | 'insert.pageXofY' | 'insert.pageBreak' | 'insert.sectionBreakNextPage' | 'insert.sectionBreakContinuous' | 'insert.toc' | 'insert.bookmark' | 'insert.goToBookmark' | 'insert.watermark';
+export type ChromeSlotId = 'history.undo' | 'history.redo' | 'zoom.level' | 'styles.style' | 'font.family' | 'font.size' | 'text.bold' | 'text.italic' | 'text.underline' | 'text.strike' | 'text.color' | 'text.highlight' | 'text.link' | 'script.super' | 'script.sub' | 'alignment.left' | 'alignment.center' | 'alignment.right' | 'alignment.justify' | 'direction.ltr' | 'direction.rtl' | 'list.bullet' | 'list.numbered' | 'list.outdent' | 'list.indent' | 'list.lineSpacing' | 'format.painter' | 'format.clear' | 'review.revisionMarkup' | 'review.comments' | 'review.addComment' | 'review.paragraphMarks' | 'review.bookmarks' | 'review.protectDocument' | 'review.compareDocuments' | 'review.simpleMarkup' | 'review.allMarkup' | 'review.noMarkup' | 'review.original' | 'review.previousChange' | 'review.nextChange' | 'review.acceptAllChanges' | 'review.rejectAllChanges' | 'review.authors' | 'review.editingMode' | 'contentControl.showAll' | 'contentControl.formFill' | 'contentControl.inspector' | 'contentControl.remove' | 'image.insert' | 'image.properties' | 'image.editChart' | 'image.formatShape' | 'image.wrap' | 'image.altText' | 'shape.fill' | 'shape.fillTransparency' | 'shape.outlineColor' | 'shape.outlineWidth' | 'shape.outlineDash' | 'chart.type' | 'chart.title' | 'chart.legend' | 'chart.dataLabels' | 'chart.axes' | 'chart.gridlines' | 'chart.categoryAxisTitle' | 'chart.valueAxisTitle' | 'chart.seriesColor' | 'chart.data' | 'table.insert' | 'table.borderTarget' | 'table.borderColor' | 'table.borderStyle' | 'table.borderWidth' | 'table.cellFill' | 'table.mergeCells' | 'table.splitCell' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'file.open' | 'file.save' | 'file.exportMarkdown' | 'file.exportPdf' | 'file.print' | 'paragraph.dialog' | 'file.pageSetup' | 'insert.textBox' | 'insert.chart' | 'insert.footnote' | 'insert.endnote' | 'insert.pageNumber' | 'insert.totalPages' | 'insert.sectionPages' | 'insert.pageXofY' | 'insert.pageBreak' | 'insert.sectionBreakNextPage' | 'insert.sectionBreakContinuous' | 'insert.toc' | 'insert.refreshToc' | 'insert.bookmark' | 'insert.goToBookmark' | 'insert.header' | 'insert.footer' | 'insert.pageNumbers' | 'insert.watermark';
 
 // @public
 export function chromeSlotId(group: {
@@ -2395,7 +2423,6 @@ export interface DocxEditorInstance extends Editor {
     localFontAccess(): Promise<LocalFontAccess>;
     readonly mountGeneration: number;
     presenceColorFor(name: string): string;
-    requestLocalFontAccess(): Promise<LocalFontAccess>;
     setAllReviewAuthorsVisible(visible: boolean): void;
     setAuthor(author: string | undefined): void;
     setBookmarkChrome(handlers: BookmarkChromeHandlers): Unsubscribe;
@@ -2854,6 +2881,23 @@ export type FieldResultsMode = 'atomic' | 'editable';
 
 // @public
 export type FieldShadingMode = 'never' | 'when-selected' | 'always';
+
+// @public
+export interface FieldUpdateRefusal {
+    // (undocumented)
+    readonly code: 'notFound' | 'unsupported' | 'locked' | 'invalidArgs';
+    // (undocumented)
+    readonly reason: string;
+}
+
+// @public
+export type FieldUpdateScope = 'selection' | 'document';
+
+// @public
+export interface FieldUpdateState {
+    readonly atSelection: boolean;
+    readonly requested: boolean;
+}
 
 // @public
 export interface FinalizedImageOverlayInteraction extends ImageResizeResult {
@@ -3877,6 +3921,38 @@ export function overlayHostOrigin(surfaceElement: HTMLElement | null): {
 export function overlayTakesPageKeys(editor: Editor): boolean;
 
 // @internal
+export const PAGE_NUMBER_DIALOG_FORMATS: readonly PageNumberFormat[];
+
+// @internal
+export const PAGE_NUMBER_DIALOG_MAX_START = 9999;
+
+// @public
+export type PageNumberFormat = 'decimal' | 'lowerRoman' | 'upperRoman' | 'lowerLetter' | 'upperLetter';
+
+// @internal
+export function pageNumbersDialogCommand(initial: PageNumbersDialogDraft, draft: PageNumbersDialogDraft): Extract<EditorCommand, {
+    type: 'setPageNumbering';
+}> | null | 'invalid';
+
+// @internal
+export interface PageNumbersDialogDraft {
+    readonly format: PageNumberFormat | 'other';
+    readonly numbering: 'continue' | 'start';
+    // (undocumented)
+    readonly scope: 'section' | 'document';
+    readonly start: string;
+}
+
+// @internal
+export function pageNumbersDialogDraft(pageSetup: {
+    readonly pageNumberFormat?: string;
+    readonly pageNumberStart?: number;
+} | null): PageNumbersDialogDraft;
+
+// @internal
+export function pageNumbersDialogStart(draft: PageNumbersDialogDraft): number | null;
+
+// @internal
 export type PageSetupDialogChanges = Partial<PageSetupDialogDraft>;
 
 // @internal
@@ -3914,7 +3990,7 @@ export function pageSetupDialogDraft(pageSetup: {
 } | null): PageSetupDialogDraft;
 
 // @public
-export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps, SurfaceEmbeddedObjectOps, SurfaceSectionBreakOps, SurfaceLayoutReads {
+export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartOps, SurfaceEmbeddedObjectOps, SurfaceSectionBreakOps, SurfaceFieldUpdateOps, SurfaceLayoutReads {
     activatedReviewKey(): string | null;
     activateReview(key: string, selection?: SemanticSelection, options?: {
         readonly allowExcluded?: boolean;
@@ -4016,6 +4092,8 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
     focus(): void;
     readonly formatPainter: FormatPainterOps;
     formatting(): SurfaceFormatting;
+    hasTableOfContents(): boolean;
+    hasTocTarget(tocId?: string): boolean;
     headerFooterState(): {
         readonly editing: 'header' | 'footer' | null;
         readonly evenAndOddHeaders?: boolean;
@@ -4170,6 +4248,8 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
         readonly marginTopTwips?: number;
         readonly orientation?: 'portrait' | 'landscape';
         readonly pageHeightTwips?: number;
+        readonly pageNumberFormat?: PageNumberFormat | null;
+        readonly pageNumberStart?: number | null;
         readonly pageWidthTwips?: number;
     }): boolean;
     setSelection(next: SemanticSelection, options?: {
@@ -5834,6 +5914,13 @@ export interface SurfaceExtent {
 export function surfaceExtent(layout: SemanticLayout, materialize: ReadonlySet<number> | undefined): SurfaceExtent;
 
 // @public
+export interface SurfaceFieldUpdateOps {
+    fieldUpdateRefusal(scope: FieldUpdateScope): FieldUpdateRefusal | null;
+    fieldUpdateState(): FieldUpdateState;
+    updateFields(scope: FieldUpdateScope): boolean;
+}
+
+// @public
 export interface SurfaceFormatting {
     // (undocumented)
     readonly alignment: 'left' | 'center' | 'right' | 'both' | null;
@@ -6123,7 +6210,7 @@ export function tableCommandState(command: EditorCommand, surface: PaginatedSurf
 export function tableCommandToolbarState(surface: PaginatedSurface | null, command: EditorCommand): Pick<ToolbarCommandState, 'enabled' | 'disabledReason'>;
 
 // @public
-export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow';
+export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow' | 'table.dragColumn' | 'table.dragTable' | 'table.rowOptions' | 'table.columnOptions' | 'table.insertRowAbove' | 'table.insertColumnLeft' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'table.selectRow' | 'table.selectColumn';
 
 // @public
 export function takePaneRequest(editor: Editor): PaneRequest | null;
@@ -6238,6 +6325,9 @@ export const TOOLBAR_PANEL_EDGE_MARGIN = 8;
 
 // @internal
 export const TOOLBAR_PINNED_GROUPS: ReadonlySet<string>;
+
+// @internal
+export const TOOLBAR_WRITE_LOCK_ICON: readonly string[];
 
 // @public
 export interface ToolbarCommandState {

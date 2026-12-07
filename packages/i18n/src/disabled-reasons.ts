@@ -76,6 +76,11 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'nothing to redo': 'disabledReason.nothingToRedo',
   'the selection is already at the outermost level': 'disabledReason.outermostLevel',
   'the selection cannot indent any further': 'disabledReason.cannotIndentFurther',
+  // Keyed on the refusals in the engine's `page-numbering-command.ts`; the sentences must stay
+  // the same.
+  'the first page number must be a whole number from 0 to 9999': 'disabledReason.pageNumberStart',
+  'the page number format is not supported': 'disabledReason.pageNumberFormat',
+  'this section holds no paragraph to address it by': 'disabledReason.sectionUnaddressable',
   // Sentences earlier releases gave; hosts that override their keys keep working.
   // Earlier releases refused paragraph formatting inside a data-bound control with this one.
   'this content is bound to data and cannot change': 'disabledReason.boundParagraphFormat',
@@ -125,6 +130,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'suggesting cannot move rows that hold bookmarks, comments, notes, fields, pictures, content controls, nested tables, or tracked changes; stop suggesting to move them':
     'disabledReason.rowMoveSuggesting',
   'a row cannot be dropped inside merged cells': 'disabledReason.rowDropInMerge',
+  'a column cannot be dropped inside merged cells': 'disabledReason.columnDropInMerge',
   'these rows share merged cells with rows outside the selection; select all the merged rows to move them':
     'disabledReason.rowsSplitMerge',
   // Keyed on the `selectTableRegion` refusals in the engine's `table-select-plan.ts` and
@@ -175,6 +181,14 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'the table of contents is generated and read-only': 'disabledReason.tocReadOnly',
   'this would land inside the table of contents; add a paragraph after this line first':
     'disabledReason.tocBlock',
+  // Keyed on the refusals in the engine's `surface-field-update.ts`.
+  'there is no field to update at the selection': 'disabledReason.noFieldAtSelection',
+  'the document has no field to update': 'disabledReason.noFieldInDocument',
+  'the editor cannot compute the result of this field': 'disabledReason.fieldNotComputable',
+  'the field is in protected content': 'disabledReason.fieldProtected',
+  'the field is locked against updates': 'disabledReason.fieldLocked',
+  'fields cannot be updated while suggesting; turn off suggesting to update them':
+    'disabledReason.fieldUpdateSuggesting',
   // Keyed on `STALE_CARET_REFUSAL` in the engine's `surface-committed-caret.ts`.
   'the caret is no longer in the document; place it again': 'disabledReason.staleCaret',
   // Keyed on `INVALID_PICTURE_REASON` and `INVALID_PREVIEW_REASON` in `editor-point-target.ts`.
@@ -275,6 +289,10 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.bodyOnlyPageBreak',
   'a table of contents can only be inserted in the editable document body':
     'disabledReason.bodyOnlyToc',
+  'the document already has a table of contents; refresh it instead': 'disabledReason.tocExists',
+  'there is no refreshable table of contents at the selection': 'disabledReason.noRefreshableToc',
+  'the document has no table of contents': 'disabledReason.noTocInDocument',
+  'the editor cannot refresh this table of contents': 'disabledReason.tocNotRefreshable',
   'insertNote requires body scope': 'disabledReason.bodyOnlyNote',
   'insertPageField requires an open header or footer scope':
     'disabledReason.furnitureOnlyPageField',

@@ -55,6 +55,7 @@
     "columnMoveSuggesting": "Desactive el modo de sugerencias para mover una columna. Mover una columna no se puede sugerir.",
     "rowMoveSuggesting": "Desactive el modo de sugerencias para mover estas filas. Las filas con marcadores, comentarios, notas, campos, imágenes, controles de contenido, tablas anidadas o cambios con seguimiento no se pueden mover como sugerencia.",
     "rowDropInMerge": "No se puede soltar una fila dentro de celdas combinadas",
+    "columnDropInMerge": "No se puede soltar una columna dentro de celdas combinadas",
     "rowsSplitMerge": "Estas filas comparten celdas combinadas con filas fuera de la selección. Seleccione todas las filas combinadas para moverlas",
     "selectTableRowUnsupported": "No está disponible seleccionar una fila completa de la tabla",
     "selectTableColumnUnsupported": "No está disponible seleccionar una columna completa de la tabla",
@@ -159,7 +160,20 @@
     "suggestingTableJoin": "Desactive el modo de sugerencias para unir este párrafo a la tabla. La unión no se puede sugerir.",
     "staleCaret": "El cursor ya no está en el documento. Haz clic donde quieras escribir.",
     "selectedCellsChanged": "Un colaborador cambió las celdas seleccionadas. Vuelva a seleccionarlas.",
-    "columnsMergedToEdge": "Una celda combinada abarca estas columnas y las contiguas hasta el borde de la tabla, por lo que no se pueden mover en esta dirección"
+    "columnsMergedToEdge": "Una celda combinada abarca estas columnas y las contiguas hasta el borde de la tabla, por lo que no se pueden mover en esta dirección",
+    "fieldLocked": "El campo está bloqueado para actualizaciones.",
+    "fieldNotComputable": "El editor no puede calcular el resultado de este campo.",
+    "fieldProtected": "El campo está en contenido protegido.",
+    "fieldUpdateSuggesting": "No se pueden actualizar los campos mientras se sugieren cambios. Desactiva las sugerencias para actualizarlos.",
+    "noFieldAtSelection": "No hay ningún campo para actualizar en la selección.",
+    "noFieldInDocument": "El documento no tiene ningún campo para actualizar.",
+    "noRefreshableToc": "Coloque el cursor en la tabla de contenido que desea actualizar.",
+    "tocExists": "Este documento ya tiene una tabla de contenido. Actualícela en su lugar.",
+    "noTocInDocument": "Este documento no tiene tabla de contenido.",
+    "tocNotRefreshable": "El editor no puede actualizar esta tabla de contenido.",
+    "pageNumberFormat": "Este formato de número de página no es compatible",
+    "pageNumberStart": "El primer número de página debe ser un número entero de 0 a 9999",
+    "sectionUnaddressable": "Esta sección no tiene ningún párrafo que el editor pueda usar para cambiarla"
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -217,7 +231,21 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "Imprimir comentarios",
     "printCommentsNote": "Fuera de {mode}, los comentarios se imprimen como notas en el texto comentado.",
-    "printMarkup": "Marcas de revisión"
+    "printMarkup": "Marcas de revisión",
+    "writeLock": {
+      "contentLocked": "Contenido bloqueado",
+      "dataBound": "Contenido vinculado a datos",
+      "preview": "Vista previa abierta",
+      "protected": "Protegido",
+      "readOnly": "Solo lectura",
+      "refresh": "Actualizando",
+      "tableOfContents": "Cursor en la tabla de contenido",
+      "viewing": "Sin ediciones al ver"
+    },
+    "refreshToc": "Actualizar tabla de contenido",
+    "insertFooter": "Pie de página",
+    "insertHeader": "Encabezado",
+    "pageNumbers": "Números de página…"
   },
   "toc": {
     "refresh": "Actualizar tabla de contenido",
@@ -568,7 +596,8 @@
       "refused": "Esos valores no se pueden aplicar aquí.",
       "tabMixed": "Los párrafos seleccionados tienen tabulaciones distintas.",
       "mixed": "Mixto",
-      "notShown": "No se muestra aquí"
+      "notShown": "No se muestra aquí",
+      "menuRow": "Párrafo…"
     },
     "bookmark": {
       "title": "Marcador",
@@ -605,6 +634,23 @@
       "deleteRows": "Eliminar toda la fila",
       "ok": "Aceptar",
       "title": "Eliminar celdas"
+    },
+    "pageNumbers": {
+      "continue": "Continuar desde la sección anterior",
+      "format": "Formato de número",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Numeración de páginas",
+      "range": "Escriba un número entero de 0 a {max}",
+      "scope": "Aplicar a",
+      "scopeDocument": "Todo el documento",
+      "scopeSection": "Esta sección",
+      "startAt": "Iniciar en",
+      "title": "Números de página",
+      "formatOther": "Otro (mantener el formato actual)"
     }
   },
   "units": {
@@ -709,7 +755,10 @@
     "insertPageBreakShortcut": "Ctrl+Intro",
     "removeSectionBreak": "Eliminar salto de sección",
     "sectionBreakToContinuous": "Cambiar a salto de sección continuo",
-    "sectionBreakToNextPage": "Cambiar a salto de sección de página siguiente"
+    "sectionBreakToNextPage": "Cambiar a salto de sección de página siguiente",
+    "updateAllFields": "Actualizar todos los campos",
+    "updateField": "Actualizar campo",
+    "updateFieldShortcut": "F9"
   },
   "documentOutline": {
     "ariaLabel": "Esquema del documento",
@@ -823,6 +872,10 @@
     "moveColumnLeft": "Mover columna a la izquierda",
     "moveColumnRight": "Mover columna a la derecha",
     "dragRow": "Arrastre para mover la fila",
+    "dragColumn": "Arrastra para mover la columna",
+    "dragTable": "Arrastra para mover la tabla",
+    "rowOptions": "Opciones de fila",
+    "columnOptions": "Opciones de columna",
     "deleteTable": "Eliminar tabla",
     "selectTable": "Seleccionar toda la tabla",
     "select": "Seleccionar",
@@ -1364,7 +1417,10 @@
     "sectionBreakEvenPage": "Salto de sección (Página par)",
     "sectionBreakNextColumn": "Salto de sección (Columna nueva)",
     "sectionBreakNextPage": "Salto de sección (Página siguiente)",
-    "sectionBreakOddPage": "Salto de sección (Página impar)"
+    "sectionBreakOddPage": "Salto de sección (Página impar)",
+    "keepLinesTogether": "Conservar líneas juntas",
+    "keepWithNext": "Conservar con el siguiente",
+    "pageBreakBefore": "Salto de página anterior"
   },
   "compareDocuments": {
     "author": "Autor de los cambios",
@@ -1600,5 +1656,11 @@
     "refresh": "La edición está en pausa mientras se actualiza el documento.",
     "tableOfContents": "La tabla de contenido se genera automáticamente. Actualízala o mueve el cursor fuera de ella para editar.",
     "viewing": "Estás viendo este documento. Cambia a Edición o Sugerencias para hacer cambios."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "Aviso de actualización de campos",
+    "dismiss": "Descartar",
+    "message": "Este documento solicita actualizar sus campos. Los resultados guardados pueden estar desactualizados.",
+    "update": "Actualizar campos"
   }
 }
