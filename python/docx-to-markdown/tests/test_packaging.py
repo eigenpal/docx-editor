@@ -27,7 +27,7 @@ def test_vendored_licenses_are_complete():
         "LGPL-2.0.txt",
         "LGPL-2.1.txt",
         "OFL-Carlito.txt",
-        "OFL-Caladea.txt",
+        "LICENSE-Caladea.txt",
         "LICENSE-Liberation.txt",
         "GUST-FONT-LICENSE.txt",
     ):
@@ -61,7 +61,7 @@ def test_every_font_file_has_a_license():
     texts = {p.name for p in LICENSES.iterdir()}
     expected = {
         "Carlito": "OFL-Carlito.txt",
-        "Caladea": "OFL-Caladea.txt",
+        "Caladea": "LICENSE-Caladea.txt",
         "LiberationSans": "LICENSE-Liberation.txt",
         "LiberationSerif": "LICENSE-Liberation.txt",
         "LiberationMono": "LICENSE-Liberation.txt",

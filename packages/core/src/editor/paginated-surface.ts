@@ -65,6 +65,7 @@ import {
 } from './surface-toc-ranges.ts';
 import {
   liveMenuTocId,
+  controlStartPage,
   markTocRowLink,
   menuUndoMark,
   selectionEndInToc,
@@ -436,7 +437,6 @@ import { contentLockedOrBound, removalLocked, treeLockRefusal } from './content-
 import { forwardJoinAt } from './surface-table-join.ts';
 import { cutControlRemovalOps } from './cut-control-removal.ts';
 import { overlaySheet, sizeOverlaySheets } from './surface-overlay-sheet.ts';
-import { createTocGutterTabs } from './surface-toc-gutter-tab.ts';
 import type { SurfaceOverlayFrame, SurfaceOverlayPainter } from './surface-overlay-sheet.ts';
 
 export type * from './paginated-surface-contract.ts';
@@ -567,7 +567,6 @@ export function mountPaginatedSurface(
   let tableSelectHandle: SurfaceTableSelectHandle | null = null;
 
   container.style.position = 'relative';
-  let tocGutter: ReturnType<typeof createTocGutterTabs>;
   // Stacking order over the pages, bottom first.
   const sheets = [
     tableFurnitureLayer,
@@ -578,14 +577,6 @@ export function mountPaginatedSurface(
     remoteSelectionLayer,
     overlayLayer,
     dropLayer,
-    // The TOC label tab beside the page, when the table starts below other content.
-    (tocGutter = createTocGutterTabs({
-      pagesLayer,
-      container,
-      listeners: hostListeners,
-      scroller: () => surfaceScroller(container),
-      onLeave: () => setHoveredTocControlId(null),
-    })).layer,
   ];
   container.replaceChildren(pagesLayer, ...sheets);
 
@@ -1237,7 +1228,7 @@ export function mountPaginatedSurface(
     styles: () => revisionStyles,
     slots: stableAuthorSlots,
   });
-  function setPendingFormats(next: readonly SurfaceProperty[] | null): void {
+  function setPendingFormats(next: readonly SurfaceProperty[] | null, recordsHistory = true): void {
     typeBuffer.flush();
     collaborationSession?.flushPendingJournals();
     const before = { selection, format: pendingFormats };
@@ -1253,7 +1244,7 @@ export function mountPaginatedSurface(
     );
     if (nextFormat === undefined) return;
     pendingFormats = nextFormat;
-    if (beforeStyle !== JSON.stringify(format.formatting())) {
+    if (recordsHistory && beforeStyle !== JSON.stringify(format.formatting())) {
       caretFormatHistory.record(
         before,
         { selection, format: pendingFormats },
@@ -1321,8 +1312,9 @@ export function mountPaginatedSurface(
     paragraphOrder,
     selectedCells: () => cellSelection?.cellIds,
     // The painter's collapsed-caret lane IS the stored-marks lane — no second arming path,
-    // so a caret-painted format is discarded by a caret move like any other armed one.
-    armPendingFormats: (properties) => setPendingFormats(properties),
+    // so a caret-painted format is discarded by a caret move like any other armed one. The
+    // click armed it, not a command, so it is no undo step: Undo had nothing visible to undo.
+    armPendingFormats: (properties) => setPendingFormats(properties, false),
     now,
     schedule: (run, delayMs) => {
       const handle = timers.setTimeout(fieldScope.wrap(run), delayMs);
@@ -2160,6 +2152,9 @@ export function mountPaginatedSurface(
       const empty = id !== null && emptyIds.has(id);
       toggle(chrome, 'data-toc-empty', empty);
       toggle(chrome, 'data-active', id === caretTocId);
+      const start = id === null ? null : controlStartPage(currentLayout, id);
+      const pageIndex = Number(chrome.closest<HTMLElement>('.docx-page')?.dataset.pageIndex);
+      toggle(chrome, 'data-toc-continued', start !== null && pageIndex !== start);
       if (id !== null && (id === caretTocId || (empty && id === hoveredTocControlId)))
         markTocTabRefresh(chrome, refusalOf(id), translate);
       toggle(chrome, 'data-hover', id === hoveredTocControlId);
@@ -2168,7 +2163,6 @@ export function mountPaginatedSurface(
       const visible = id === hoveredTocControlId || id === caretTocId;
       if (visible || !showAllContentControls) toggle(chrome, 'data-boundary-visible', visible);
     }
-    tocGutter.update();
   }
 
   function setHoveredTocControlId(next: string | null): void {
@@ -2183,7 +2177,7 @@ export function mountPaginatedSurface(
 
   function onTocPointerMove(event: PointerEvent): void {
     // The label tab sits above the region: the pointer on its way to Refresh keeps the hover.
-    const onTab = tocTabUnderPointer(pagesLayer, event, hoveredTocControlId, tocGutter.tabFor);
+    const onTab = tocTabUnderPointer(pagesLayer, event, hoveredTocControlId);
     if (onTab) return setHoveredTocControlId(onTab);
     const toc = tocForGesture(event);
     setHoveredTocControlId(toc ? tocControlIdOf(toc) : null);
@@ -2209,9 +2203,8 @@ export function mountPaginatedSurface(
     return hit?.closest<HTMLElement>('[data-paragraph-id]')?.dataset.paragraphId;
   }
 
-  function onTocPointerLeave(event: PointerEvent): void {
-    // The pointer on its way to the tab beside the page keeps the hover.
-    if (!tocGutter.contains(event.relatedTarget)) setHoveredTocControlId(null);
+  function onTocPointerLeave(): void {
+    setHoveredTocControlId(null);
   }
 
   function contentControlChromeOptions(): PaintOptions['contentControlChrome'] {
@@ -5189,7 +5182,7 @@ export function mountPaginatedSurface(
       if (translate === next) return;
       translate = next;
       applySurfaceStrings(pagesLayer, next);
-      applyTocHoverChrome(); // The Refresh tooltip, and the words of the tab beside the page.
+      applyTocHoverChrome(); // The Refresh tooltip in the new language.
       textFormInteraction?.update();
       const nextBreakStrings = breakMarkStringsFromTranslate(next);
       const labelsMoved =
@@ -5699,7 +5692,6 @@ export function mountPaginatedSurface(
         drop?.destroy();
         tableInteraction.destroy();
         tableSelectHandle?.destroy();
-        tocGutter.destroy();
         navigation.destroy();
         equationInteraction.destroy();
         selectionSync.destroy();
@@ -6014,7 +6006,6 @@ export function mountPaginatedSurface(
     listeners: hostListeners,
     onSelectionChange,
     rematerialize: fieldScope.wrap(rematerialize),
-    onViewportChange: () => tocGutter.update(),
   });
 
   textboxEditing = createTextboxEditing({

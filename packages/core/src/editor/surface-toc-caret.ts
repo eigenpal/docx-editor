@@ -4,6 +4,7 @@
 import { en } from '@docx-editor.dev/i18n';
 import {
   emptyTocPlaceholderParagraphIds,
+  type SemanticLayout,
   type SemanticPosition,
   type SemanticSelection,
 } from '@docx-editor.dev/core/layout';
@@ -191,6 +192,28 @@ export function menuUndoMark(
   return tocAtSelectionEnd(part, collapsedAt(selection.head))?.id === toc.id
     ? { paragraphId, start: offset, end: offset }
     : undefined;
+}
+
+const startPages = new WeakMap<SemanticLayout, Map<string, number | null>>();
+
+/**
+ * The page where the content control `controlId` starts, or null when no page lists it. A
+ * table of contents shows its label tab only there: on a page it continues to, a tab on top
+ * of the region would cover that page's header.
+ */
+export function controlStartPage(layout: SemanticLayout, controlId: string): number | null {
+  let cache = startPages.get(layout);
+  if (!cache) startPages.set(layout, (cache = new Map()));
+  if (cache.has(controlId)) return cache.get(controlId)!;
+  let start: number | null = null;
+  for (const [index, page] of layout.pages.entries()) {
+    if (page.contentControls?.some((control) => control.id === controlId)) {
+      start = index;
+      break;
+    }
+  }
+  cache.set(controlId, start);
+  return start;
 }
 
 /** The TOC whose label tab chrome carries the id `controlId`. */

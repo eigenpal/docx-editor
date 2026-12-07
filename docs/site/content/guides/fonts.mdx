@@ -131,6 +131,10 @@ const fonts = useFonts(brandFonts, packagedFonts(), googleFonts());
 </Framework>
 </FrameworkTabs>
 
+`customFonts()` downloads a face only when the document's text uses it. Every family in `sources` appears in the font picker before any download. When a user picks a listed family or makes text bold, the editor downloads that face and updates the layout. If a weight or style has no file, the editor downloads the face of that family that it uses instead.
+
+To download every listed face before the document opens, call `loadFonts()` from `@docx-editor.dev/core/editor` and pass its result to the editor.
+
 ## Use installed fonts
 
 The editor never asks the reader for font access. Do not add a font permission prompt solely for the editor.
@@ -195,6 +199,133 @@ The list has each family that document text uses with no font file, one time eac
 - Family names come from the document, so treat them as document content.
 
 Call `off()` before you destroy the editor.
+
+## Use the same fonts in the browser and on the server
+
+Line and page breaks depend on the font files that measure the text. To get the same pages in the browser editor, a headless editor, and PDF and Markdown conversion, give each one the same files:
+
+- PDF conversion uses fonts installed on the server by default. Set `useSystemFonts: false` so that installed fonts do not measure the text.
+- In the browser, a family with no file can use a font on the reader's computer or a fallback face. On the server, it uses a fallback face. The pages can differ, also with `localFonts: 'off'`. Supply a file for each family that the document uses.
+- In the browser, a relative font URL resolves against the page. On the server, use an absolute URL.
+
+Build the source list in one module:
+
+```ts
+// font-sources.ts
+import { customFonts, type FontOrigin } from '@docx-editor.dev/core/editor';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+
+/**
+ * The font sources for every environment. `origin` is the server that hosts the files.
+ * `fetcher` reads the packaged font files, which are `file:` URLs on a server.
+ */
+export function fontSources(origin: string, fetcher?: typeof fetch): FontOrigin[] {
+  return [
+    customFonts({
+      sources: [
+        {
+          url: `${origin}/brand-fonts/AcmeSans-Regular.ttf`,
+          family: 'Acme Sans',
+          weight: 400,
+          style: 'normal',
+        },
+        {
+          url: `${origin}/brand-fonts/AcmeSans-Bold.ttf`,
+          family: 'Acme Sans',
+          weight: 700,
+          style: 'normal',
+        },
+      ],
+    }),
+    packagedFonts({ fetcher }),
+    googleFonts({ source: `${origin}/fonts` }),
+  ];
+}
+```
+
+Use the list in the browser:
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+import { useMemo } from 'react';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
+import { fontSources } from './font-sources';
+
+function Editor({ bytes }: { bytes: Uint8Array }) {
+  const sources = useMemo(() => fontSources(window.location.origin), []);
+  const fonts = useFonts(...sources);
+  return <DocxEditor document={bytes} fonts={fonts} />;
+}
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<script setup lang="ts">
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
+import { fontSources } from './font-sources';
+
+defineProps<{ bytes: Uint8Array }>();
+const fonts = useFonts(...fontSources(window.location.origin));
+</script>
+
+<template>
+  <DocxEditor :document="bytes" :fonts="fonts" />
+</template>
+```
+
+</Framework>
+</FrameworkTabs>
+
+Use the same list on the server. Node.js `fetch` does not read `file:` URLs, so pass a file fetcher for the packaged fonts:
+
+```ts
+import { composeFontOrigins, createDocxEditor } from '@docx-editor.dev/core/editor';
+import { createPackagedFileFetch } from '@docx-editor.dev/core/export';
+import { exportMarkdown } from '@docx-editor.dev/docx-to-markdown';
+import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
+import { FONT_ASSET_ROOT } from '@docx-editor.dev/fonts';
+import { fontSources } from './font-sources';
+
+const fetcher = createPackagedFileFetch({
+  trustedRoot: new URL('./', FONT_ASSET_ROOT),
+  maxBytes: 16 * 1024 * 1024,
+});
+const sources = fontSources('https://app.example.com', fetcher);
+
+const editor = createDocxEditor({
+  document: bytes,
+  fonts: (request) => composeFontOrigins(sources, request),
+});
+const pdf = await exportPdf(bytes, {
+  useSystemFonts: false,
+  fonts: sources,
+  fidelityPolicy: 'best-effort',
+});
+const markdown = await exportMarkdown(bytes, { fonts: sources });
+```
+
+With the default `fidelityPolicy: 'strict'`, PDF conversion refuses a document that has a family with no file and no packaged substitute. See [Match the browser editor](/docs/2.x/export/pdf/fonts#match-the-browser-editor).
+
+### Find families without a file
+
+PDF conversion reports each family that renders in a generic fallback face with a `font-substitution` diagnostic:
+
+```ts
+const approximate = pdf.diagnostics.some((diagnostic) => diagnostic.code === 'font-substitution');
+```
+
+`pdf.fontResolution.families` shows the face that measured each family. A face whose `sourceFamily` differs from the family is a substitute. Metric-compatible substitutes, such as Carlito for Calibri, keep the advance widths.
+
+In an editor, `editor.snapshot().fontSubstitutions` names the families that render in a face with different widths, in the browser and in a headless editor. It excludes metric-compatible substitutes and installed families. The list stays empty while fonts load. See [Log missing font families](#log-missing-font-families).
+
+### Rule for agents
+
+When a `font-substitution` diagnostic or `fontSubstitutions` names a family, treat page numbers, page counts, and line counts as approximate. Do not report them as exact, and do not edit text only to move a page or line break.
 
 ## Load fonts before or after the document opens
 
