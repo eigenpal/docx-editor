@@ -2,15 +2,11 @@
 //
 // Three things are worth pinning and nothing else in the suite covers them:
 //
-//   1. The capture reads the RESOLVED cascade. Every other formatting write in the engine
-//      bases itself on what a run AUTHORS, because echoing the cascade freezes inherited
-//      formatting as direct. The painter is the one place where echoing it is the point:
-//      copying from a styled heading whose runs author nothing must still carry the face
-//      the reader can see, or the feature does nothing on exactly the documents that need
-//      it most.
-//   2. The LEVEL follows the selection. A range inside a paragraph is
-//      character formatting; a range that covers a paragraph mark carries the paragraph
-//      style and its direct properties too.
+//   1. The capture reads the RESOLVED cascade, unlike every other formatting write, which
+//      reads what a run AUTHORS. A styled heading whose runs author nothing must still
+//      carry the face the reader sees.
+//   2. The LEVEL follows the selection. A caret or a range inside a paragraph copies
+//      character formatting; a range over a paragraph mark also copies paragraph formatting.
 //   3. Painting is SUBTRACTIVE as well as additive. A capture spells out the properties
 //      that are OFF, so painting plain text over bold text un-bolds it.
 
