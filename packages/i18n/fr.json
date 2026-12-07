@@ -74,7 +74,7 @@
       "tableOfContents": "Curseur dans la table des matières",
       "viewing": "Aucune modification en lecture"
     },
-    "refreshToc": null
+    "refreshToc": "Mettre à jour la table des matières"
   },
   "formattingBar": {
     "groups": {
@@ -1253,10 +1253,10 @@
     "fieldUpdateSuggesting": "Impossible de mettre à jour les champs en mode suggestion. Désactivez le mode suggestion pour les mettre à jour.",
     "noFieldAtSelection": "Aucun champ à mettre à jour dans la sélection.",
     "noFieldInDocument": "Le document ne contient aucun champ à mettre à jour.",
-    "noRefreshableToc": null,
-    "tocExists": null,
-    "noTocInDocument": null,
-    "tocNotRefreshable": null
+    "noRefreshableToc": "Placez le curseur dans la table des matières à mettre à jour.",
+    "tocExists": "Ce document contient déjà une table des matières. Mettez-la plutôt à jour.",
+    "noTocInDocument": "Ce document ne contient pas de table des matières.",
+    "tocNotRefreshable": "L'éditeur ne peut pas mettre à jour cette table des matières."
   },
   "equationPopup": {
     "apply": "Appliquer",

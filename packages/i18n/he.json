@@ -75,7 +75,7 @@
       "tableOfContents": "הסמן בתוכן העניינים",
       "viewing": "אין עריכה בזמן צפייה"
     },
-    "refreshToc": null
+    "refreshToc": "רענן תוכן עניינים"
   },
   "formattingBar": {
     "groups": {
@@ -1254,10 +1254,10 @@
     "fieldUpdateSuggesting": "אי אפשר לעדכן שדות במצב הצעות. כבו את מצב ההצעות כדי לעדכן אותם.",
     "noFieldAtSelection": "אין שדה לעדכון בבחירה.",
     "noFieldInDocument": "אין במסמך שדה לעדכון.",
-    "noRefreshableToc": null,
-    "tocExists": null,
-    "noTocInDocument": null,
-    "tocNotRefreshable": null
+    "noRefreshableToc": "מקם את הסמן בתוכן העניינים שברצונך לרענן.",
+    "tocExists": "במסמך זה כבר יש תוכן עניינים. רענן אותו במקום זאת.",
+    "noTocInDocument": "במסמך זה אין תוכן עניינים.",
+    "tocNotRefreshable": "העורך אינו יכול לרענן את תוכן העניינים הזה."
   },
   "equationPopup": {
     "apply": "החלה",

@@ -74,7 +74,7 @@
       "tableOfContents": "Cursor im Inhaltsverzeichnis",
       "viewing": "Keine Bearbeitung beim Anzeigen"
     },
-    "refreshToc": null
+    "refreshToc": "Inhaltsverzeichnis aktualisieren"
   },
   "formattingBar": {
     "groups": {
@@ -1253,10 +1253,10 @@
     "fieldUpdateSuggesting": "Felder können im Vorschlagsmodus nicht aktualisiert werden. Schalten Sie den Vorschlagsmodus aus, um sie zu aktualisieren.",
     "noFieldAtSelection": "An der Auswahl gibt es kein Feld zum Aktualisieren.",
     "noFieldInDocument": "Das Dokument enthält kein Feld zum Aktualisieren.",
-    "noRefreshableToc": null,
-    "tocExists": null,
-    "noTocInDocument": null,
-    "tocNotRefreshable": null
+    "noRefreshableToc": "Setzen Sie den Cursor in das Inhaltsverzeichnis, das Sie aktualisieren möchten.",
+    "tocExists": "Dieses Dokument hat bereits ein Inhaltsverzeichnis. Aktualisieren Sie es stattdessen.",
+    "noTocInDocument": "Dieses Dokument hat kein Inhaltsverzeichnis.",
+    "tocNotRefreshable": "Der Editor kann dieses Inhaltsverzeichnis nicht aktualisieren."
   },
   "equationPopup": {
     "apply": "Übernehmen",

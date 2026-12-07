@@ -74,7 +74,7 @@
       "tableOfContents": "कर्सर विषय-सूची में है",
       "viewing": "देखते समय संपादन नहीं"
     },
-    "refreshToc": null
+    "refreshToc": "विषय-सूची रीफ़्रेश करें"
   },
   "formattingBar": {
     "groups": {
@@ -1253,10 +1253,10 @@
     "fieldUpdateSuggesting": "सुझाव मोड में फ़ील्ड अपडेट नहीं हो सकते। उन्हें अपडेट करने के लिए सुझाव मोड बंद करें।",
     "noFieldAtSelection": "चयन में अपडेट करने के लिए कोई फ़ील्ड नहीं है।",
     "noFieldInDocument": "दस्तावेज़ में अपडेट करने के लिए कोई फ़ील्ड नहीं है।",
-    "noRefreshableToc": null,
-    "tocExists": null,
-    "noTocInDocument": null,
-    "tocNotRefreshable": null
+    "noRefreshableToc": "कर्सर को उस विषय-सूची में रखें जिसे आप रीफ़्रेश करना चाहते हैं।",
+    "tocExists": "इस दस्तावेज़ में पहले से एक विषय-सूची है। इसके बजाय उसे रीफ़्रेश करें।",
+    "noTocInDocument": "इस दस्तावेज़ में कोई विषय-सूची नहीं है।",
+    "tocNotRefreshable": "संपादक इस विषय-सूची को रीफ़्रेश नहीं कर सकता।"
   },
   "equationPopup": {
     "apply": "लागू करें",

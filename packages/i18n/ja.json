@@ -167,10 +167,10 @@
     "fieldUpdateSuggesting": "提案モード中はフィールドを更新できません。更新するには提案モードをオフにしてください。",
     "noFieldAtSelection": "選択範囲に更新するフィールドがありません。",
     "noFieldInDocument": "ドキュメントに更新するフィールドがありません。",
-    "noRefreshableToc": null,
-    "tocExists": null,
-    "noTocInDocument": null,
-    "tocNotRefreshable": null
+    "noRefreshableToc": "更新する目次の中にカーソルを置いてください。",
+    "tocExists": "この文書には既に目次があります。代わりに目次を更新してください。",
+    "noTocInDocument": "この文書には目次がありません。",
+    "tocNotRefreshable": "エディターはこの目次を更新できません。"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -239,7 +239,7 @@
       "tableOfContents": "カーソルが目次内",
       "viewing": "表示中は編集不可"
     },
-    "refreshToc": null
+    "refreshToc": "目次の更新"
   },
   "toc": {
     "refresh": "目次の更新",

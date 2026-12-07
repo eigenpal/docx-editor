@@ -74,7 +74,7 @@
       "tableOfContents": "Kursor di daftar isi",
       "viewing": "Tidak ada edit saat melihat"
     },
-    "refreshToc": null
+    "refreshToc": "Segarkan daftar isi"
   },
   "formattingBar": {
     "groups": {
@@ -1253,10 +1253,10 @@
     "fieldUpdateSuggesting": "Bidang tidak dapat diperbarui saat mode saran aktif. Matikan mode saran untuk memperbaruinya.",
     "noFieldAtSelection": "Tidak ada bidang untuk diperbarui pada pilihan.",
     "noFieldInDocument": "Dokumen tidak memiliki bidang untuk diperbarui.",
-    "noRefreshableToc": null,
-    "tocExists": null,
-    "noTocInDocument": null,
-    "tocNotRefreshable": null
+    "noRefreshableToc": "Letakkan kursor di daftar isi yang ingin Anda segarkan.",
+    "tocExists": "Dokumen ini sudah memiliki daftar isi. Segarkan daftar isi tersebut.",
+    "noTocInDocument": "Dokumen ini tidak memiliki daftar isi.",
+    "tocNotRefreshable": "Editor tidak dapat menyegarkan daftar isi ini."
   },
   "equationPopup": {
     "apply": "Terapkan",

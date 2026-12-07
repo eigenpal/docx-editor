@@ -74,7 +74,7 @@
       "tableOfContents": "Курсор в оглавлении",
       "viewing": "Без правок при просмотре"
     },
-    "refreshToc": null
+    "refreshToc": "Обновить оглавление"
   },
   "toc": {
     "refresh": "Обновить оглавление",
@@ -1059,10 +1059,10 @@
     "fieldUpdateSuggesting": "Нельзя обновлять поля в режиме предложений. Отключите режим предложений, чтобы обновить их.",
     "noFieldAtSelection": "В выделении нет поля для обновления.",
     "noFieldInDocument": "В документе нет полей для обновления.",
-    "noRefreshableToc": null,
-    "tocExists": null,
-    "noTocInDocument": null,
-    "tocNotRefreshable": null
+    "noRefreshableToc": "Поместите курсор в оглавление, которое нужно обновить.",
+    "tocExists": "В этом документе уже есть оглавление. Обновите его.",
+    "noTocInDocument": "В этом документе нет оглавления.",
+    "tocNotRefreshable": "Редактор не может обновить это оглавление."
   },
   "editingMode": {
     "editing": "Редактирование",

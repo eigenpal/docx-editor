@@ -167,10 +167,10 @@
     "fieldUpdateSuggesting": "No se pueden actualizar los campos mientras se sugieren cambios. Desactiva las sugerencias para actualizarlos.",
     "noFieldAtSelection": "No hay ningún campo para actualizar en la selección.",
     "noFieldInDocument": "El documento no tiene ningún campo para actualizar.",
-    "noRefreshableToc": null,
-    "tocExists": null,
-    "noTocInDocument": null,
-    "tocNotRefreshable": null
+    "noRefreshableToc": "Coloque el cursor en la tabla de contenido que desea actualizar.",
+    "tocExists": "Este documento ya tiene una tabla de contenido. Actualícela en su lugar.",
+    "noTocInDocument": "Este documento no tiene tabla de contenido.",
+    "tocNotRefreshable": "El editor no puede actualizar esta tabla de contenido."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -239,7 +239,7 @@
       "tableOfContents": "Cursor en la tabla de contenido",
       "viewing": "Sin ediciones al ver"
     },
-    "refreshToc": null
+    "refreshToc": "Actualizar tabla de contenido"
   },
   "toc": {
     "refresh": "Actualizar tabla de contenido",
