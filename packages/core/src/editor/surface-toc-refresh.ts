@@ -54,9 +54,14 @@ export interface TocRefreshDeps {
   readonly canRefresh: (tocId: string) => boolean;
   /** Whether the table's menu points at `toc`, or the caret is in its rows. */
   readonly pointed: (toc: DetectedToc) => boolean;
+  /** Whether the caret is in the rows of `toc`. */
+  readonly caretInRows: (toc: DetectedToc) => boolean;
   /** Where undo puts the caret back: the caret in the rows, or the table itself. */
   readonly undoMark: (toc: DetectedToc) => SelectionMark | undefined;
-  readonly apply: (ops: readonly TreeDocOp[], before: SelectionMark | undefined) => TreeApplyResult;
+  readonly apply: (
+    ops: readonly TreeDocOp[],
+    before: SelectionMark | null | undefined
+  ) => TreeApplyResult;
   readonly refuse: (reason: string, raw: string) => void;
   readonly select: (at: SemanticPosition) => void;
   readonly actorId: () => string | undefined;
@@ -71,7 +76,10 @@ export function createTocRefresh(deps: TocRefreshDeps) {
   /**
    * `undoMark` names where undo puts the caret back when the refresh is one part of a larger
    * command, such as a document field update: that command's own selection, not the table.
-   * `null` keeps the selection as it is on undo.
+   * `null` is a selection that no mark can hold (it crosses paragraphs), and undo keeps the
+   * selection as it is. Inside such a command, the caret moves to the first new row only when
+   * it was in the rows the refresh replaces: a table that the context menu named earlier does
+   * not move it.
    */
   function refreshToc(
     tocId?: string,
@@ -97,8 +105,9 @@ export function createTocRefresh(deps: TocRefreshDeps) {
     const outlineBlockIds = sources.map((entry) => entry.blockId);
     const whole = refreshesWhole(toc, mode);
     // A page-number pass keeps the rows, so a caret in them stays where it is.
-    const pointed = whole && deps.pointed(toc);
-    const before = undoMark === undefined ? deps.undoMark(toc) : (undoMark ?? undefined);
+    const partOfCommand = undoMark !== undefined;
+    const pointed = whole && (partOfCommand ? deps.caretInRows(toc) : deps.pointed(toc));
+    const before = partOfCommand ? undoMark : deps.undoMark(toc);
     if (whole) {
       const plan = planTocEntries(
         session.part(),

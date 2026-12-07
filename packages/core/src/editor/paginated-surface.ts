@@ -3272,7 +3272,7 @@ export function mountPaginatedSurface(
         const raw = String(rejection.reason ?? UNEXPLAINED_WRITE_REFUSAL);
         rejected = lastRejection = refuse(writeRejectionReason(raw, session.settingsRoot()), raw);
       } else {
-        lastRejection = null;
+        if (!options?.runOwnsRejection) lastRejection = null;
         if (typeof result === 'boolean' ? result : result.committed)
           editError = errorOf(reportEdit);
         // The post-edit selection is installed BEFORE the paint, so one render paints the new
@@ -4072,6 +4072,7 @@ export function mountPaginatedSurface(
     pointed: (toc) =>
       liveMenuTocId(session.part(), selection, contextTocId, contextSelection) === toc.id ||
       menuUndoMark(session.part(), selection, toc) !== undefined,
+    caretInRows: (toc) => menuUndoMark(session.part(), selection, toc) !== undefined,
     undoMark: (toc) => menuUndoMark(session.part(), selection, toc) ?? pointAtToc(toc),
     apply: (ops, before) => applyJournaledOps(ops, before, undefined, BODY_STORY),
     refuse: (reason, raw) => void (lastRejection = refuse(reason, raw)),
@@ -4198,24 +4199,28 @@ export function mountPaginatedSurface(
   });
 
   /**
-   * A field update as one commit: no post-edit caret, so the selection stays where it was,
-   * and the commit marks the model as moved, so the repaint writes it into the pages. A run
-   * that lands nothing keeps the reason it gave, which the commit would otherwise clear.
+   * A field update as one commit. It sets no post-edit caret, so the selection stays where it
+   * was. The commit marks the model as moved, so the repaint writes that selection into the
+   * pages. A cell selection and an armed caret format stay. The run owns `lastRejection`, so
+   * the commit publishes its reason once. An edit is reported only when the update wrote.
    */
   function commitFieldUpdate(run: () => boolean): boolean {
     let done = false;
-    let reason: string | null = null;
-    const refused = commit(() => {
-      lastRejection = null; // The commit clears it too; a refusal below is this run's own.
-      done = run();
-      if (!done) reason = lastRejection;
-      return done;
-    });
-    const why = done ? null : (reason ?? refused);
-    if (why !== null && lastRejection !== why) {
-      lastRejection = why;
-      options.onChange?.(currentState());
-    }
+    const revision = session.packageRevision();
+    const armed = armedAtCaret();
+    commit(
+      () => {
+        lastRejection = null;
+        done = run();
+        return done && session.packageRevision() !== revision;
+      },
+      undefined,
+      {
+        keepCellSelection: true,
+        runOwnsRejection: true,
+        ...(armed ? { rearmPending: armed } : {}),
+      }
+    );
     return done;
   }
 

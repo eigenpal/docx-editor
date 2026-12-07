@@ -21,7 +21,8 @@
 // and footer parts (§11.3.9, §11.3.6; `w:hdr` and `w:ftr`, `CT_HdrFtr`, §17.10.4, §17.10.3)
 // are painted per page, not written. The update is one surface commit, so the selection stays
 // where the user had it, the repaint writes that selection back into the pages, and undo
-// returns it. It never moves the caret into another story or to a table of contents.
+// returns it. The caret does not move into another story. It moves only from the rows of a
+// table of contents that the update rebuilds, to the first new row.
 
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SemanticLayout } from '@docx-editor.dev/core/layout';

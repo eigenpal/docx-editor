@@ -9,6 +9,8 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { paragraphTextOf } from '@docx-editor.dev/core/store';
+import { cellAddressAt, cellSelectionBetween } from '../../layout/semantic-cell-selection.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -33,9 +35,15 @@ const FILLER = p(run('Filler text.')).repeat(4);
 /** The paragraph with the stale REF: "See " (4), the field atom, " end". */
 const REF_LINE = p(`${run('See ')}${field('REF QaPolicyName', 'OLD NAME', true)}${run(' end')}`);
 const FIELD_START = 4;
+const cell = (text: string) =>
+  `<w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${p(run(text))}</w:tc>`;
+const TABLE =
+  '<w:tbl><w:tblPr><w:tblW w:w="8000" w:type="dxa"/></w:tblPr>' +
+  '<w:tblGrid><w:gridCol w:w="4000"/><w:gridCol w:w="4000"/></w:tblGrid>' +
+  `<w:tr>${cell('Cell A')}${cell('Cell B')}</w:tr></w:tbl>`;
 
 /** Headers and footers with PAGE fields, a heading, the REF target, and the stale REF last. */
-function docx(withToc: boolean): Uint8Array {
+function docx(withToc: boolean, withTable = false): Uint8Array {
   const body =
     (withToc ? TOC : '') +
     p(run('Heading'), 'Heading1') +
@@ -43,6 +51,7 @@ function docx(withToc: boolean): Uint8Array {
       `<w:bookmarkStart w:id="1" w:name="QaPolicyName"/>${run('NEW NAME')}<w:bookmarkEnd w:id="1"/>`
     ) +
     FILLER +
+    (withTable ? TABLE : '') +
     REF_LINE;
   return zipSync({
     '[Content_Types].xml': strToU8(
@@ -145,6 +154,96 @@ describe('updateFields keeps the selection', () => {
 
     expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
     expect(surface.state().selection).toEqual(before);
+    editor.destroy();
+  });
+
+  test('a TOC that a right-click named earlier does not take the caret from the field', async () => {
+    const editor = mount(docx(true));
+    const surface = editor.surface!;
+    const before = caretAtField(editor);
+    // A right-click on the table of contents names it, and the caret stays at the field.
+    const tocParagraph = surface.session.paragraphIds()[0]!;
+    const painted = document.querySelector(`[data-paragraph-id="${tocParagraph}"]`)!;
+    painted.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(editor.snapshot().tocContext).not.toBeNull();
+    expect(surface.state().selection).toEqual(before);
+
+    expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({ ok: true });
+    expect(await xmlOf(editor)).not.toContain('OLD NAME');
+    expect(surface.state().selection).toEqual(before);
+    editor.destroy();
+  });
+
+  test('a range across paragraphs stays, and undo keeps it', () => {
+    const editor = mount(docx(true));
+    const surface = editor.surface!;
+    const ids = surface.session.paragraphIds();
+    const range = {
+      anchor: { paragraphId: ids.at(-3)!, offset: 2 },
+      head: { paragraphId: ids.at(-1)!, offset: FIELD_START + 1 },
+    };
+    surface.setSelection(range);
+
+    expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({ ok: true });
+    expect(surface.state().selection).toEqual(range);
+    expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
+    expect(surface.state().selection).toEqual(range);
+    editor.destroy();
+  });
+
+  test('a caret in a header stays in the header story', () => {
+    const editor = mount(docx(false));
+    const surface = editor.surface!;
+    expect(surface.setActiveScope({ kind: 'headerFooter', rId: 'rIdH' })).toBe(true);
+    const scope = surface.storyScope();
+    expect(scope).toMatchObject({ kind: 'headerFooter' });
+    const headerParagraph = surface.state().selection.head.paragraphId;
+    const at = { paragraphId: headerParagraph, offset: 2 };
+    surface.setSelection({ anchor: at, head: at });
+    const before = surface.state().selection;
+
+    expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({ ok: true });
+    expect(surface.state().selection).toEqual(before);
+    expect(surface.storyScope()).toEqual(scope);
+    editor.destroy();
+  });
+
+  test('a cell selection stays', () => {
+    const editor = mount(docx(false, true));
+    const surface = editor.surface!;
+    const layout = surface.layout();
+    const cellParagraph = (text: string) =>
+      surface.session
+        .paragraphIds()
+        .find((id) => paragraphTextOf(surface.session.part(), id) === text)!;
+    surface.setCellSelection(
+      cellSelectionBetween(
+        layout,
+        cellAddressAt(layout, cellParagraph('Cell A'))!,
+        cellAddressAt(layout, cellParagraph('Cell B'))!
+      )
+    );
+    const cells = surface.state().cellSelection;
+    expect(cells).not.toBeNull();
+
+    expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({ ok: true });
+    expect(surface.state().cellSelection).toEqual(cells);
+    editor.destroy();
+  });
+
+  test('a format armed at the caret stays armed', () => {
+    const editor = mount(docx(false));
+    const surface = editor.surface!;
+    const paragraphId = surface.session.paragraphIds().at(-1)!;
+    // At a word edge, so Bold arms the caret instead of formatting the word.
+    const at = { paragraphId, offset: FIELD_START };
+    surface.setSelection({ anchor: at, head: at });
+    surface.toggleRunProperty('b');
+    expect(surface.state().pendingFormat).toEqual([{ localName: 'b' }]);
+
+    expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({ ok: true });
+    expect(surface.state().pendingFormat).toEqual([{ localName: 'b' }]);
+    expect(surface.state().selection.head).toEqual(at);
     editor.destroy();
   });
 });

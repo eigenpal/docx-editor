@@ -180,3 +180,28 @@ test('a heading renamed while the other participant updates converges', async ()
   const after = await converged(a, b);
   expect(after).toContain('Summary notes');
 });
+
+test('the updating participant keeps the selection, and undo restores it while the other edits', async () => {
+  const a = await peer('Alice');
+  const b = await peer('Bob', a);
+  caretAt(a, 'Body words', 4);
+  caretAt(b, 'Summary', 7);
+  const before = a.editor.surface!.state().selection;
+
+  expect(a.editor.exec({ type: 'updateFields', scope: 'document' }).ok).toBe(true);
+  expect(a.editor.surface!.state().selection).toEqual(before);
+  expect(b.editor.exec({ type: 'insertText', text: ' notes' }).ok).toBe(true);
+  sync(a, b);
+  const after = await converged(a, b);
+  expect(rows(after)).toBe(2);
+  expect(a.editor.surface!.state().selection).toEqual(before);
+
+  // Undo returns Alice to her own caret, not to the table of contents, and Bob's words stay.
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  expect(a.editor.surface!.state().selection).toEqual(before);
+  sync(a, b);
+  const undone = await converged(a, b);
+  expect(rows(undone)).toBe(0);
+  expect(undone).toContain('Summary notes');
+  expect(a.editor.surface!.state().selection).toEqual(before);
+});
