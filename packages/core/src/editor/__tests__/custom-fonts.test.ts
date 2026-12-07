@@ -32,30 +32,89 @@ function fetching() {
   return fetcher;
 }
 
-test('construction is lazy; blank and unrelated documents still receive configured company faces', async () => {
+test('construction is lazy, and documents that do not use a listed family download nothing', async () => {
   const fetcher = fetching();
   const resolve = customFonts({ sources: [source()], fetcher: fetcher as typeof fetch });
   expect(isFontResolver(resolve)).toBe(true);
   expect(fetcher).not.toHaveBeenCalled();
-  expect((await resolve({ families: [], defaultFamily: 'Calibri' })).sources).toHaveLength(1);
+  const blank = await resolve({ families: [], defaultFamily: 'Calibri' });
+  expect(blank).toEqual({ supportedFamilies: ['Acme Sans'], sources: [], failures: [] });
   expect(
     (await resolve({ families: ['Unlisted'], defaultFamily: 'Unlisted' })).sources
-  ).toHaveLength(1);
-  expect(fetcher).toHaveBeenCalledTimes(2);
+  ).toHaveLength(0);
+  expect(fetcher).not.toHaveBeenCalled();
 });
 
-test('empty or fully covered company sources do not fetch', async () => {
+test('a document that uses one of several listed families downloads only the faces its text uses', async () => {
   const fetcher = fetching();
-  expect(await customFonts({ sources: [], fetcher: fetcher as typeof fetch })(request)).toEqual({
-    sources: [],
-    failures: [],
+  const families = ['Acme Sans', 'Acme Serif', 'Acme Mono', 'Acme Script'];
+  const resolve = customFonts({
+    sources: families.flatMap((family) => [source(family), source(family, 700)]),
+    fetcher: fetcher as typeof fetch,
   });
-  const result = await customFonts({ sources: [source()], fetcher: fetcher as typeof fetch })({
+  const result = await resolve({
+    families: ['Acme Serif'],
+    defaultFamily: 'Calibri',
+    faces: [{ family: 'Acme Serif', weight: 400, style: 'normal' }],
+  });
+  expect(result.supportedFamilies).toEqual(families);
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual(['/fonts/Acme Serif-400.ttf']);
+
+  // A later request, such as a picked family or a bold edit, downloads that face then.
+  const later = await resolve({
+    families: ['Acme Mono'],
+    defaultFamily: 'Calibri',
+    faces: [
+      { family: 'Acme Mono', weight: 700, style: 'normal' },
+      { family: 'Acme Serif', weight: 700, style: 'normal' },
+    ],
+    resolvedFaces: [{ family: 'Acme Serif', weight: 400, style: 'normal' }],
+  });
+  expect(later.sources.map((s) => `${s.request.family} ${s.request.weight}`)).toEqual([
+    'Acme Mono 700',
+    'Acme Serif 700',
+  ]);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+});
+
+test('without face details, every listed face of the requested and default families downloads', async () => {
+  const fetcher = fetching();
+  const resolve = customFonts({
+    sources: [source(), source('Acme Sans', 700), source('Acme Serif'), source('Acme Mono')],
+    fetcher: fetcher as typeof fetch,
+  });
+  await resolve({ families: ['acme sans'], defaultFamily: 'Acme Mono' });
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+    '/fonts/Acme Sans-400.ttf',
+    '/fonts/Acme Sans-700.ttf',
+    '/fonts/Acme Mono-400.ttf',
+  ]);
+});
+
+test('a requested face without an exact listed face downloads the nearest face of the family', async () => {
+  const fetcher = fetching();
+  const resolve = customFonts({
+    sources: [
+      source('Acme Sans', 300),
+      source('Acme Sans', 500),
+      source('Acme Sans', 800),
+      { ...source('Acme Sans', 700), style: 'italic', url: '/fonts/Acme Sans-700i.ttf' },
+    ],
+    fetcher: fetcher as typeof fetch,
+  });
+  await resolve({
     ...request,
-    resolvedFaces: [{ family: 'acme sans', weight: 400, style: 'normal' }],
+    faces: [
+      { family: 'Acme Sans', weight: 400, style: 'normal' },
+      { family: 'Acme Sans', weight: 700, style: 'normal' },
+      { family: 'Acme Sans', weight: 400, style: 'italic' },
+    ],
   });
-  expect(result).toEqual({ sources: [], failures: [] });
-  expect(fetcher).not.toHaveBeenCalled();
+  expect(fetcher.mock.calls.map(([url]) => url)).toEqual([
+    '/fonts/Acme Sans-300.ttf',
+    '/fonts/Acme Sans-800.ttf',
+    '/fonts/Acme Sans-700i.ttf',
+  ]);
 });
 
 test('matches case-insensitively and skips only previously supplied faces', async () => {

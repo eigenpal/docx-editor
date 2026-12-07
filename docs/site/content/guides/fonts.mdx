@@ -131,6 +131,10 @@ const fonts = useFonts(brandFonts, packagedFonts(), googleFonts());
 </Framework>
 </FrameworkTabs>
 
+`customFonts()` downloads a face only when the document's text uses it. Every family in `sources` appears in the font picker before any download. When a user picks a listed family or makes text bold, the editor downloads that face and updates the layout. If a weight or style has no file, the editor downloads the nearest face of that family.
+
+To download every listed face before the document opens, call `loadFonts()` from `@docx-editor.dev/core/editor` and pass its result to the editor.
+
 ## Use installed fonts
 
 The editor never asks the reader for font access. Do not add a font permission prompt solely for the editor.

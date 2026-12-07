@@ -151,9 +151,9 @@ function Editor({ bytes }: { bytes: Uint8Array }) {
 }
 ```
 
-`customFonts()` loads all configured faces when the editor resolves its fonts. Creating the resolver does not fetch files. It skips faces supplied by earlier sources, matching the family name without case sensitivity and matching weight and style.
+`customFonts()` downloads only the configured faces that the document's text uses. Creating the resolver does not fetch files. When text starts to use another face, such as bold text or a newly picked family, that face downloads then. The resolver skips faces supplied by earlier sources, matching the family name without case sensitivity and matching weight and style.
 
-Loaded fonts appear in the picker, including in blank documents. Select a font to apply it to document text.
+Every configured family appears in the picker before any download, including in blank documents. Select a font to apply it to document text.
 
 The helper uses `loadFonts` for validation and caching. `onFailure` receives each failed face and defaults to `console.warn`. Cancellation does not trigger `onFailure`. Core registers the supplied bytes under private names, without changing fonts elsewhere in your app.
 
