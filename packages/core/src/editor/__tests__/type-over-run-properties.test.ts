@@ -292,4 +292,15 @@ describe('insertBeforeReplacedText', () => {
     const linkOps = opsFor(linkedId);
     expect(insertBeforeReplacedText(linked.session.part(), linkOps, false)).toBe(linkOps);
   });
+
+  test('keeps the order when a bookmark edge is inside the replaced range', () => {
+    // `w:bookmarkEnd` (§17.13.6.1) after the replaced word: the deletion first moves the end
+    // to the range start, so the new text stays outside the bookmark.
+    const marked = mount(
+      `<w:p><w:bookmarkStart w:id="1" w:name="bm"/>${LEFT}${STYLED}<w:bookmarkEnd w:id="1"/></w:p>`
+    );
+    const markedId = marked.session.paragraphIds()[0]!;
+    const ops = opsFor(markedId);
+    expect(insertBeforeReplacedText(marked.session.part(), ops, false)).toBe(ops);
+  });
 });

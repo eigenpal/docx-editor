@@ -25,6 +25,7 @@ import {
 } from '../store/store/tree-op-segments.ts';
 import { inlineContainersOf } from '../store/store/tree-op-nodes.ts';
 import { inComplexField } from '../store/store/cross-paragraph-field.ts';
+import { bookmarkMarkerWithin } from '../store/store/tree-op-bookmark-edits.ts';
 import { promptsIn } from './surface-prompt-deletion.ts';
 
 /**
@@ -70,6 +71,10 @@ export function insertBeforeReplacedText(
     return ops;
   if (!painted(remove.paragraphId, remove.start)) return ops;
   if (insertLandsElsewhere(part, remove.paragraphId, remove.start)) return ops;
+  // A bookmark edge (`w:bookmarkStart`/`w:bookmarkEnd`, §17.13.6.2, §17.13.6.1) inside the
+  // range: the deletion first moves it to the range start, ahead of the new text, so text
+  // typed over a bookmark's end stays outside the bookmark.
+  if (bookmarkMarkerWithin(part, remove.paragraphId, remove.start, remove.end)) return ops;
   const shift = insert.text.length;
   return [
     { ...insert, bias: 'right' },
