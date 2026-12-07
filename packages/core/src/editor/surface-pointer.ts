@@ -17,6 +17,7 @@ import { behindDrawingAt, repeatedPressOnObject, surfacePointAt } from './surfac
 // clamp comes from `semantic-hit-test.ts`.
 
 import { bindNoteClicks } from './surface-pointer-note-clicks.ts';
+import { gestureSettledFinal, type SelectionSettle } from './surface-pointer-settle.ts';
 import { cellSelectionBetween, type CellSelection } from '../layout/semantic-cell-selection.ts';
 import { pressTakenByTextbox } from './surface-drawing-gestures.ts';
 import { MULTI_CLICK_MS, MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
@@ -154,7 +155,9 @@ export interface PointerHost {
    * MADE, and every earlier point in the gesture is a selection still being dragged. Reported
    * rather than acted on here, because the pointer lane owns geometry and nothing else.
    */
-  onSelectionSettled?(): void;
+  onSelectionSettled?(settle: SelectionSettle): void;
+  /** A selection press began; `continues` when it is a further click of a multi-click. */
+  onSelectionPress?(continues: boolean): void;
   /** Generated text, such as table of contents rows, that takes no drop and no point target. */
   isReadOnlyPosition?(position: SemanticPosition): boolean;
   /**
@@ -227,6 +230,8 @@ interface Gesture {
   readonly anchorCell: TableCellAddress | null;
   /** Set once the drag leaves the cell it started in, and never unset before the release. */
   cellDragging: boolean;
+  /** What the press selected, or `final` for a press no further click can grow. */
+  pressed?: SemanticSelection | 'final';
   /** Last client point, so autoscroll can keep extending while the pointer is still. */
   clientX: number;
   clientY: number;
@@ -558,20 +563,19 @@ export function createPointerController(
     return true;
   }
 
-  function countClick(event: PointerEvent): number {
-    // ONE clock. `event.timeStamp` is relative to the document's time origin and `Date.now()`
-    // is absolute, so falling back between them produces a delta of about minus 1.7e12 — and
-    // a negative number is `<= 500`, which made every press after it count as a double click
-    // for the rest of the session. No sub-millisecond precision is needed for a 500ms window.
-    const now = Date.now();
-    const since = now - lastClickAt;
+  // Whether `event` is a further click of the last one, on ONE clock (`Date.now()`, never mixed
+  // with `event.timeStamp`), and counted here: browsers disagree about `detail` on pointerdown.
+  function continuesClick(event: PointerEvent): boolean {
+    const since = Date.now() - lastClickAt;
     const near =
       Math.abs(event.clientX - lastClickX) <= MULTI_CLICK_SLOP_PX &&
       Math.abs(event.clientY - lastClickY) <= MULTI_CLICK_SLOP_PX;
-    // Counted here rather than read off `detail`, which browsers disagree about on
-    // `pointerdown` — some report the click count, some report zero.
-    clickCount = near && since >= 0 && since <= MULTI_CLICK_MS ? clickCount + 1 : 1;
-    lastClickAt = now;
+    return near && since >= 0 && since <= MULTI_CLICK_MS;
+  }
+
+  function countClick(event: PointerEvent): number {
+    clickCount = continuesClick(event) ? clickCount + 1 : 1;
+    lastClickAt = Date.now();
     lastClickX = event.clientX;
     lastClickY = event.clientY;
     return clickCount;
@@ -716,6 +720,8 @@ export function createPointerController(
     const target = event.target as Element | null;
     let pressClickCount: number | null = drag ? 1 : null;
     const clicks = (): number => (pressClickCount ??= countClick(event));
+    // Before any story change: a paint that waits for the multi-click belongs to the old story.
+    if (!drag) host.onSelectionPress?.(pressClickCount === null ? continuesClick(event) : false);
 
     // A double click on a note number navigates; one press places the caret beside it.
     const startDrag = (move: PointerEvent): void => {
@@ -909,6 +915,7 @@ export function createPointerController(
           anchorRange: ordered,
           anchorCell: hit.cell,
           cellDragging: false,
+          pressed: 'final',
           clientX: event.clientX,
           clientY: event.clientY,
         };
@@ -923,6 +930,7 @@ export function createPointerController(
           anchorRange: unit,
           anchorCell: hit.cell,
           cellDragging: false,
+          pressed: 'final',
           clientX: event.clientX,
           clientY: event.clientY,
         };
@@ -943,6 +951,7 @@ export function createPointerController(
         anchorRange: { from: current.anchor, to: current.anchor },
         anchorCell: hit.cell,
         cellDragging: false,
+        pressed: 'final',
         clientX: event.clientX,
         clientY: event.clientY,
       };
@@ -986,6 +995,7 @@ export function createPointerController(
         )
       );
     }
+    if (gesture && !gesture.pressed) gesture.pressed = host.selection();
   };
 
   /** Publish a selection without letting a throwing host strand the gesture. */
@@ -1033,7 +1043,8 @@ export function createPointerController(
     // model's answer rather than whatever the browser left behind mid-drag.
     if (event.type === 'pointerup') {
       host.onTextFormPointerUp?.(event);
-      host.onSelectionSettled?.();
+      const cells = host.cellSelection() !== null;
+      host.onSelectionSettled?.({ final: gestureSettledFinal(active, host.selection(), cells) });
     }
   };
 

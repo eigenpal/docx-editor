@@ -23,6 +23,7 @@ import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { toolbarCommandState, runToolbarCommand } from '../toolbar-commands.ts';
 import { createKeyDownHandler } from '../surface-input.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
+import { MULTI_CLICK_MS } from '../surface-multi-click.ts';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -903,7 +904,7 @@ describe('the drag gesture', () => {
     }
   });
 
-  test('one click paints the WORD under it, then stands the painter down', () => {
+  test('one click paints the WORD under it, then stands the painter down', async () => {
     const bold = '<w:rPr><w:b/></w:rPr>';
     const { surface, pages } = mount(p(textRun('plain')) + p(textRun('second line here', bold)));
     try {
@@ -920,6 +921,9 @@ describe('the drag gesture', () => {
       // pointer, which is what leaves the gesture with something to spend its arming on.
       pages.dispatchEvent(pointer('pointerdown', 40, 25));
       document.dispatchEvent(pointer('pointerup', 40, 25));
+      // The paint waits one multi-click interval, as a second click can still select more.
+      expect(surface.formatPainter.state().mode).toBe('once');
+      await new Promise((resolve) => setTimeout(resolve, MULTI_CLICK_MS + 50));
 
       expect(surface.formatPainter.state().mode).toBe('off');
       // The bold run was split around the painted word, so a run in the paragraph now

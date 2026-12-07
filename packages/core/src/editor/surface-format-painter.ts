@@ -34,6 +34,7 @@ import { wordRangeAt } from './surface-selection-ops.ts';
 import { inlineControlEdges } from '../layout/word-navigation-boundaries.ts';
 import { hiddenRevisionRanges, wordTextFromLayout } from '../layout/caret-word.ts';
 import { FORMAT_PAINTER_OFF } from './surface-format-painter-contract.ts';
+import { MULTI_CLICK_MS } from './surface-multi-click.ts';
 import type {
   FormatPainterMode,
   FormatPainterOps,
@@ -86,6 +87,8 @@ export interface SurfaceFormatPainterDeps {
   armPendingFormats(properties: readonly SurfaceProperty[]): void;
   /** Monotonic clock, for the double-press window. */
   now(): number;
+  /** Run `run` after `delayMs` on the editor's host window; the result cancels it. */
+  schedule(run: () => void, delayMs: number): () => void;
   /** Report observable surface state moving, so a toolbar's pressed state follows. */
   publish(): void;
 }
@@ -188,10 +191,27 @@ function runPropertiesOf(style: ResolvedRunStyle): readonly SurfaceProperty[] {
   return properties;
 }
 
-/** The painter, plus the one hook the composition root drives from a settled gesture. */
+/** The painter, plus the hooks the composition root drives from a pointer gesture. */
 export type SurfaceFormatPainter = FormatPainterOps & {
-  /** Paint and stand down, if armed. Called when a selection gesture settles. */
-  applyIfArmed(): void;
+  /**
+   * Paint and stand down, if armed. Called when a selection gesture settles.
+   *
+   * A settle that is not `final` (a click that placed a caret or selected a word) waits one
+   * multi-click interval, because a further click of the same gesture selects more: the
+   * painter paints the final selection of a double-click or a triple-click once.
+   */
+  applyIfArmed(settle?: { readonly final: boolean }): void;
+  /**
+   * A selection press began. A further click of the same multi-click drops a paint that
+   * waits, so the next settle decides; any other press paints it first, so a quick click on
+   * another word does not lose the paint of the last one.
+   */
+  pressStarted(continues: boolean): void;
+  /**
+   * Drop a paint that waits for the multi-click interval. The surface calls it on each local
+   * edit, undo, and redo, and when it is destroyed. A remote edit does not drop it.
+   */
+  dropWaitingPaint(): void;
 };
 
 export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): SurfaceFormatPainter {
@@ -281,6 +301,7 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
   };
 
   const capture = (): boolean => {
+    dropWaitingPaint();
     if (!captureNow()) return false;
     deps.publish();
     return true;
@@ -443,6 +464,8 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
   };
 
   const apply = (): FormatPainterPaintResult => {
+    // An explicit paint or copy replaces a paint that waits for the multi-click interval.
+    dropWaitingPaint();
     const result = applyNow();
     // A single-application arming is spent by the paint, whichever gesture ran it. Left
     // standing after a Ctrl+Alt+V, the painter kept the copy cursor on the pages and the next
@@ -464,7 +487,24 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     deps.publish();
   };
 
+  /** A paint that waits for the multi-click interval to end, when one does. */
+  let cancelWaitingPaint: (() => void) | null = null;
+  let waitingPaint: (() => void) | null = null;
+  const dropWaitingPaint = (): void => {
+    cancelWaitingPaint?.();
+    cancelWaitingPaint = null;
+    waitingPaint = null;
+  };
+
+  const paintSettled = (): void => {
+    if (mode === 'off' || captured === null) return;
+    // Only a paint that reached the DOCUMENT consumes a single-application arming. A refused
+    // write does not consume it.
+    if (applyNow().wrote && mode === 'once') disarm();
+  };
+
   const disarm = (): void => {
+    dropWaitingPaint();
     // The window goes with it, because this is the lane a press does NOT come through —
     // `Esc`, and a finished single application. The press after either of those starts a
     // fresh gesture rather than reading as the second half of the last one.
@@ -483,6 +523,7 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     },
     disarm,
     press(): boolean {
+      dropWaitingPaint();
       const at = deps.now();
       const doublePress = lastPressAt !== null && at - lastPressAt < DOUBLE_PRESS_WINDOW_MS;
       const previous = mode;
@@ -534,6 +575,7 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
       return true;
     },
     armOnce(): boolean {
+      dropWaitingPaint();
       if (!captureNow()) return false;
       // A fresh gesture: a toolbar press right after this must not read as its second half.
       lastPressAt = null;
@@ -542,13 +584,33 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
       deps.publish();
       return true;
     },
-    applyIfArmed() {
+    applyIfArmed(settle) {
+      dropWaitingPaint();
       if (mode === 'off' || captured === null) return;
-      // Only a paint that reached the DOCUMENT consumes a single-application arming. A click
-      // with a character-level capture selects nothing to paint, and the gesture there is
-      // the double-click whose SECOND release selects the word — so the painter has to still
-      // be armed when that release arrives. A refused write does not consume it either.
-      if (applyNow().wrote && mode === 'once') disarm();
+      if (settle?.final !== false) {
+        paintSettled();
+        return;
+      }
+      // A click or a double-click: a further click of the same gesture can still select the
+      // word or the paragraph, so the paint waits for the multi-click interval. It paints
+      // only the selection the gesture left; a selection moved since then is not its target.
+      const settled = deps.selection();
+      const paintIfUnmoved = () => {
+        cancelWaitingPaint = null;
+        waitingPaint = null;
+        const now = deps.selection();
+        const same = (a: SemanticPosition, b: SemanticPosition) =>
+          a.paragraphId === b.paragraphId && a.offset === b.offset;
+        if (same(now.anchor, settled.anchor) && same(now.head, settled.head)) paintSettled();
+      };
+      waitingPaint = paintIfUnmoved;
+      cancelWaitingPaint = deps.schedule(paintIfUnmoved, MULTI_CLICK_MS);
     },
+    pressStarted(continues) {
+      const waiting = waitingPaint;
+      dropWaitingPaint();
+      if (!continues) waiting?.();
+    },
+    dropWaitingPaint,
   };
 }

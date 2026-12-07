@@ -1311,6 +1311,10 @@ export function mountPaginatedSurface(
     // so a caret-painted format is discarded by a caret move like any other armed one.
     armPendingFormats: (properties) => setPendingFormats(properties),
     now,
+    schedule: (run, delayMs) => {
+      const handle = timers.setTimeout(fieldScope.wrap(run), delayMs);
+      return () => timers.clearTimeout(handle);
+    },
     publish: () => {
       // The armed cursor is the ONLY thing on screen that says the next drag will paint,
       // and it lives on the pages layer rather than on a class the host owns — a host that
@@ -3036,6 +3040,8 @@ export function mountPaginatedSurface(
     checkSelection = true,
     packageEdits?: NonNullable<Parameters<TreeDocxSession['applyTreeOps']>[4]>['packageEdits']
   ): ReturnType<TreeDocxSession['applyTreeOps']> {
+    // A local edit is the user's last word: a format paint that waits must not land over it.
+    formatPainter.dropWaitingPaint();
     // Every live lane reaches here inside `commit`, whose head-flush already ran, so this
     // is a defensive no-op — kept so a future direct caller still lands buffered typing
     // before its ops address the document.
@@ -5472,6 +5478,7 @@ export function mountPaginatedSurface(
     layoutSession: () => layoutSession,
 
     undo: () => {
+      formatPainter.dropWaitingPaint();
       // Undo is a WRITE. It reached the session directly, so a document the toolbar called
       // read-only silently rewound under the reader's hands — the one lane that walked past
       // `applyOps`, `applyPmDoc` and `commitReviewOps` alike.
@@ -5488,6 +5495,7 @@ export function mountPaginatedSurface(
       caretFormatHistory.step('undo', restoreCaretFormat, () => moveDocumentHistory('undo'));
     },
     redo: () => {
+      formatPainter.dropWaitingPaint();
       if (editingMode === 'view' || refreshWriteBlocked(container)) {
         lastRejection = refuse(VIEWING_REFUSAL);
         options.onChange?.(currentState());
@@ -5695,6 +5703,7 @@ export function mountPaginatedSurface(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      formatPainter.dropWaitingPaint();
       stopOpening();
       openingBlockLimit = null; // So cancelling a deferred pass clears the pending marker.
       deferredLayout.cancel();
@@ -6113,7 +6122,8 @@ export function mountPaginatedSurface(
       },
       // An armed format painter paints the selection the gesture just produced. The standard
       // gesture exactly: arm, then drag over the text that should take the formatting.
-      onSelectionSettled: () => formatPainter.applyIfArmed(),
+      onSelectionSettled: (settle) => formatPainter.applyIfArmed(settle),
+      onSelectionPress: (continues) => formatPainter.pressStarted(continues),
       activeHeaderFooter: () => pointerHeaderFooterState(hfOutsideBox()),
       ...storyTransitions,
       onContentControlWidget: (controlId, kind) => openContentControlWidget(controlId, kind),
