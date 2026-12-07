@@ -90,6 +90,7 @@ import {
   STORE_REJECTION_REASONS,
   writeRejectionReason,
 } from './command-protection.ts';
+import { registerClipboardCopyReader } from './clipboard-deferred-write.ts';
 import { registerSurfacePackageLimits } from './surface-package-limits.ts';
 import {
   browserDefaultMeasurer,
@@ -4327,6 +4328,8 @@ export function mountPaginatedSurface(
       revisionDisplayMode,
       historyGroup: () => commitHistoryGroup.value,
       commit,
+      selectionOverPrompts,
+      setSelection,
       ...drawingClipboardDeps(() => ({ surface, textbox: textboxEditing })),
     });
 
@@ -5416,12 +5419,7 @@ export function mountPaginatedSurface(
       return rangePlainText(editingLayout(), from, to, paragraphOrder());
     },
 
-    // Copy and cut hold the whole prompt the selection holds part of.
-    copyFlavours: () => {
-      const grown = selectionOverPrompts();
-      if (grown) setSelection(grown);
-      return copyFlavoursNow();
-    },
+    copyFlavours: () => copyFlavoursNow(),
     pasteRich: (text: string, html: string | null) => pasteRichNow(text, html),
     ...refusalLog.reads,
     armForcePlainPaste,
@@ -5897,6 +5895,7 @@ export function mountPaginatedSurface(
     fieldScope
   );
   registerFormFieldIdentity(surface, textFormInteraction.fieldId);
+  registerClipboardCopyReader(surface, copyFlavoursNow);
   registerContentLockPolicy(surface, options.contentLockPolicy);
   registerSurfacePackageLimits(surface, options.limits);
   legacyCheckboxInteraction = createLegacyCheckboxInteraction({
