@@ -15,7 +15,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * that only the original's defaults state takes the value that applies when no level states
  * it. A tracked property change records the original style's properties: `w:pPrChange`
  * (`CT_PPrChange`, §17.13.5.29) and `w:rPrChange` (`CT_RPrChange`, §17.13.5.31). Accept gives
- * the revised look and reject gives the original look.
+ * the revised look and reject gives the original look. The fold acts only when the default
+ * paragraph style's own formatting also differs between the documents; when that style is the
+ * same, all content keeps the original's defaults, so the output shows one look.
  *
  * A table style applies before the paragraph style (§17.7.2). A property that a table style in
  * use states (§17.7.6) is not moved into the default paragraph style, so cells keep the table
@@ -451,6 +453,30 @@ export function tableStyleProperties(
   return out;
 }
 
+/**
+ * Whether the formatting of the default paragraph style (its `w:pPr`, `w:rPr`, and
+ * `w:basedOn`, §17.7.4.17) differs between the two documents. When it is the same, the output
+ * keeps the original's defaults for all content: every paragraph shows one look, the original
+ * one, and no record is written.
+ */
+function defaultStyleFormattingDiffers(
+  originalStyle: ElementNode,
+  revisedStyles: ElementNode | null
+): boolean {
+  const revised = revisedStyles ? lastDefaultStyle(revisedStyles, 'paragraph') : undefined;
+  if (!revised) return false;
+  const parentOf = (style: ElementNode) => {
+    const basedOn = childNamed(style, 'basedOn');
+    return basedOn ? (attributeValue(basedOn, 'val') ?? '') : '';
+  };
+  if (parentOf(originalStyle) !== parentOf(revised)) return true;
+  return HALVES.some(
+    (half) =>
+      propertySet(childNamed(originalStyle, half), half).key !==
+      propertySet(childNamed(revised, half), half).key
+  );
+}
+
 export interface DefaultLookInput {
   /** The original's `w:styles` root, or null when it has no styles part. */
   readonly baseStyles: ElementNode | null;
@@ -475,6 +501,7 @@ export interface DefaultLookInput {
  */
 export function revisedDefaultLook(input: DefaultLookInput): string | null {
   const { baseStyles, revisedStyles, originalStyle, outputStyle, record } = input;
+  if (!defaultStyleFormattingDiffers(originalStyle, revisedStyles)) return null;
   const folds = {} as Record<Half, Map<string, Fold>>;
   let kept: Readonly<Record<Half, ReadonlySet<string>>> | undefined;
   for (const half of HALVES) {

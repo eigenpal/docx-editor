@@ -63,6 +63,8 @@ const defaults = (rPr: string | null, pPr: string | null) =>
 const style = (type: string, id: string, inner = '', isDefault = false) =>
   `<w:style w:type="${type}"${isDefault ? ' w:default="1"' : ''} w:styleId="${id}"><w:name w:val="${id}"/>${inner}</w:style>`;
 const normal = (inner = '', id = 'Normal') => style('paragraph', id, inner, true);
+/** A revised default style whose own formatting differs, with no effect on the look read here. */
+const edited = () => normal('<w:pPr><w:keepLines w:val="0"/></w:pPr>');
 
 const CALIBRI = defaults(
   '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="SimSun"/><w:color w:val="FF0000"/><w:sz w:val="22"/><w:lang w:val="en-US"/>',
@@ -213,7 +215,7 @@ test('a table style keeps its properties in cells, and the rest moves into the d
 
 test('accept shows the revised defaults, and a property only the original states is reset', () => {
   const base = CALIBRI + normal() + heading(48);
-  const revised = APTOS + normal() + heading(48);
+  const revised = APTOS + edited() + heading(48);
   const result = compare(base, revised);
   expectBothLooks(result.bytes, base, revised, ['body', 'heading']);
   const accepted = look(
@@ -237,11 +239,11 @@ test('an omitted half of the defaults takes the properties the application suppl
   ];
   for (const [baseDefaults, revisedDefaults] of cases) {
     const base = baseDefaults + normal() + heading(48);
-    const revised = revisedDefaults + normal() + heading(48);
+    const revised = revisedDefaults + edited() + heading(48);
     expectBothLooks(compare(base, revised).bytes, base, revised, ['body', 'heading']);
   }
   // Without paragraph defaults the revised document shows 8 pt after and 278/240 lines.
-  const revised = defaults('<w:sz w:val="24"/>', null) + normal();
+  const revised = defaults('<w:sz w:val="24"/>', null) + edited();
   const accepted = decided(
     stylesPartOf(readPackage(compare(CALIBRI + normal(), revised).bytes))!,
     'acceptAllRevisions'
@@ -253,7 +255,7 @@ test('an empty original paragraph default keeps deleted original-only paragraphs
   const legacy = style('paragraph', 'Legacy', '<w:rPr><w:i/></w:rPr>');
   const base = defaults('', '') + normal() + legacy;
   const revised =
-    defaults('', '<w:spacing w:after="200" w:line="276" w:lineRule="auto"/>') + normal();
+    defaults('', '<w:spacing w:after="200" w:line="276" w:lineRule="auto"/>') + edited();
   const old =
     '<w:p><w:pPr><w:pStyle w:val="Legacy"/></w:pPr><w:r><w:t>Old words.</w:t></w:r></w:p>';
   const result = compare(base, revised, { body: [SAME + old, SAME] });
@@ -274,7 +276,7 @@ test('an empty original paragraph default keeps deleted original-only paragraphs
 
 test('a paragraph style without a parent style keeps the original defaults', () => {
   const base = CALIBRI + normal() + TITLE;
-  const revised = APTOS + normal() + TITLE;
+  const revised = APTOS + edited() + TITLE;
   const result = compare(base, revised);
   const accepted = decided(stylesPartOf(readPackage(result.bytes))!, 'acceptAllRevisions')
     .root as OoxmlElement;
@@ -284,12 +286,25 @@ test('a paragraph style without a parent style keeps the original defaults', () 
   expect(look(accepted)).toEqual(look(stylesRoot(docx(revised))));
 });
 
-test('a document without a styles part keeps the application defaults on its side', () => {
+test('a document without a styles part writes no default records', () => {
   const base = CALIBRI + normal();
-  expectBothLooks(compare(base, null).bytes, base, null, ['body']);
+  // Without a revised default paragraph style the output keeps the original look throughout.
+  const kept = compare(base, null);
+  expect(kept.changed).toBe(false);
+  expect(look(stylesRoot(kept.bytes))).toEqual(look(stylesRoot(docx(base))));
   // Without an original default paragraph style nothing takes the revised defaults.
-  const result = compare(null, APTOS + normal());
+  const result = compare(null, APTOS + edited());
   expect(look(stylesRoot(result.bytes))).toEqual(look(null));
+});
+
+test('different defaults under the same default style keep the original look throughout', () => {
+  const base = CALIBRI + normal() + heading(48);
+  const revised = APTOS + normal() + heading(48);
+  const result = compare(base, revised);
+  expect(result.changed).toBe(false);
+  const output = stylesRoot(result.bytes);
+  expect(look(output)).toEqual(look(stylesRoot(docx(base))));
+  expect(look(output, PLACES.heading)).toEqual(look(stylesRoot(docx(base)), PLACES.heading));
 });
 
 test('the same shown defaults write no record', () => {
@@ -395,7 +410,7 @@ test('with format detection off a default style with another style id takes the 
 
 test('with format detection off the output takes the revised defaults without a record', () => {
   const base = CALIBRI + normal();
-  const revised = APTOS + normal();
+  const revised = APTOS + edited();
   const result = compare(base, revised, { detect: false });
   const root = stylesRoot(result.bytes)!;
   expect(serializeOoxmlPart(stylesPartOf(readPackage(result.bytes))!)).not.toContain('PrChange');
@@ -405,13 +420,13 @@ test('with format detection off the output takes the revised defaults without a 
 
 test('the default records and the copied styles repeat no namespace declaration', () => {
   const xml = strFromU8(
-    unzipSync(compare(CALIBRI + normal(), APTOS + normal()).bytes)['word/styles.xml']!
+    unzipSync(compare(CALIBRI + normal(), APTOS + edited()).bytes)['word/styles.xml']!
   );
   expect(xml.match(/xmlns:w=/g)).toHaveLength(1);
 });
 
 test('default records and body revisions take distinct ids', () => {
-  const result = compare(CALIBRI + normal(), APTOS + normal(), {
+  const result = compare(CALIBRI + normal(), APTOS + edited(), {
     body: [
       '<w:p><w:r><w:t>Old text.</w:t></w:r></w:p>',
       '<w:p><w:r><w:t>New text.</w:t></w:r></w:p>',
@@ -451,7 +466,7 @@ afterEach(() => {
 for (const action of ['accept', 'reject'] as const)
   test(`the review queue lists the default records, and ${action} all decides them`, async () => {
     const base = CALIBRI + normal();
-    const revised = APTOS + normal();
+    const revised = APTOS + edited();
     const body: [string, string] = [SAME, `${SAME}<w:p><w:r><w:t>Added text.</w:t></w:r></w:p>`];
     const { revisionCount } = compare(base, revised, { body });
     container = document.createElement('div');

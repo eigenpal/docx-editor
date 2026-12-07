@@ -31,7 +31,7 @@ const CASES = [
   {
     name: 'document defaults in the default style',
     base: docx('22', 'Normal'),
-    revised: docx('28', 'Normal'),
+    revised: docx('28', 'Normal', '<w:pPr><w:keepLines w:val="0"/></w:pPr>'),
   },
   {
     name: 'document defaults and a default style under another id',
