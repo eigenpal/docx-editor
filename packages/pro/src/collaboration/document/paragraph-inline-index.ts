@@ -45,6 +45,39 @@ export interface ParagraphView {
   listed?(id: string): boolean;
 }
 
+/** What {@link isOutOfDocument} reads of the registry. */
+export interface DocumentPlacement {
+  readonly limits: DocumentLimits;
+  isTombstoned(id: LogicalId): boolean;
+  parentOf(id: LogicalId): LogicalId | null;
+  partEntries(): readonly { readonly rootLogicalId: string }[];
+}
+
+/**
+ * Whether a paragraph is out of the document: it, or a node that holds it, is deleted, or
+ * no part's root holds it. A deletion of a table (`w:tbl`, CT_Tbl, ECMA-376 Part 1 §17.4.37)
+ * leaves the paragraphs in its cells (`w:tc`, CT_Tc, §17.4.65) as they were, so the
+ * paragraphs' own records do not say that they are gone. `parentOf` names the
+ * node whose child array lists a node; the registry passes its listings while it indexes text.
+ */
+export function isOutOfDocument(
+  registry: DocumentPlacement,
+  paragraph: LogicalId,
+  parentOf: (id: LogicalId) => LogicalId | null = (id) => registry.parentOf(id)
+): boolean {
+  let at: LogicalId | null = paragraph;
+  for (let depth = 0; at !== null && depth <= registry.limits.maxTreeDepth; depth += 1) {
+    if (registry.isTombstoned(at)) return true;
+    const parent: LogicalId | null = parentOf(at);
+    if (parent === null) {
+      const root = at;
+      return !registry.partEntries().some((part) => part.rootLogicalId === root);
+    }
+    at = parent;
+  }
+  return true;
+}
+
 /**
  * The ten-digit tag a paragraph adds to a shell ID that an earlier paragraph shows. Digits
  * only, so encoding strips it as it strips a repeat's count.
@@ -149,7 +182,9 @@ export class InlineIndex {
     private readonly isDeleted: (paragraphId: LogicalId) => boolean,
     order: DocumentOrder,
     /** Hears each paragraph whose text or marks changed, before the index is first built too. */
-    private readonly textChanged: (paragraphId: LogicalId) => void = () => {}
+    private readonly textChanged: (paragraphId: LogicalId) => void = () => {},
+    /** Whether a paragraph is out of the document (`isOutOfDocument`). */
+    isGone: (paragraphId: LogicalId) => boolean = isDeleted
   ) {
     this.follow = new TextFollow(
       (id) => this.textOf(id),
@@ -157,7 +192,8 @@ export class InlineIndex {
       order,
       (paragraphs) => this.noteOthers(paragraphs),
       (identity) => this.paragraphHolding(identity),
-      (paragraphId) => undoneIntoOf(this.nodes.get(paragraphId))
+      (paragraphId) => undoneIntoOf(this.nodes.get(paragraphId)),
+      isGone
     );
   }
 
@@ -431,6 +467,28 @@ export class InlineIndex {
     if (!this.textOf(paragraphId)) return;
     this.noteOthers(this.follow.paragraphChanged(paragraphId));
     this.affected.add(paragraphId);
+  }
+
+  /**
+   * A node was deleted or restored, so each paragraph under it left the document or came back
+   * (`isOutOfDocument`), though its own record and text did not change. Text typed in front
+   * of a character follows only out of a paragraph that is out of the document, so each one
+   * with text reads again. `childrenOf` names the nodes a node's child array lists.
+   */
+  subtreeChanged(nodeId: LogicalId, childrenOf: (id: LogicalId) => readonly LogicalId[]): void {
+    if (!this.built) return;
+    const seen = new Set<LogicalId>();
+    const stack = [...childrenOf(nodeId)];
+    while (stack.length > 0 && seen.size < this.limits.maxNodes) {
+      const id = stack.pop()!;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      if (this.textOf(id)) {
+        this.noteOthers(this.follow.paragraphChanged(id));
+        this.affected.add(id);
+      }
+      stack.push(...childrenOf(id));
+    }
   }
 
   private hold(id: string, paragraphId: LogicalId): void {

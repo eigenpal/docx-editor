@@ -33,45 +33,12 @@ import {
 import type { FollowAnchor } from './paragraph-text-moves.ts';
 import type { UndoneInto } from './undo-unlisted-text.ts';
 import { CopyHolderOrder } from './copy-holder-order.ts';
+import { copiesIn, dependencyRuns } from './paragraph-text-follow-reads.ts';
 
 const EMPTY: ReadonlySet<LogicalId> = new Set();
 
 /** The paragraphs whose identities stay cached after a read. */
 const MAX_CACHED_IDENTITIES = 64;
-
-/** The identities of the copies one text holds: moved, or put back by an undo. */
-function copiesIn(identities: TextIdentities): Set<Identity> {
-  const copies = new Set<Identity>();
-  identities.ids.forEach((id, position) => {
-    if (id !== null && isCopyAt(identities, position)) {
-      copies.add(id);
-    }
-  });
-  return copies;
-}
-
-/**
- * The identities whose showing decides where a source's following text goes: its own
- * characters, which follow only while no copy of them shows, and the characters it was
- * typed after or copied after.
- */
-function dependencyRuns(identities: TextIdentities): IdentityRun[] {
-  const runs = identityRuns(identities).map((run) => ({ ...run, kind: 'original' as const }));
-  const add = (identity: Identity): void => {
-    const parsed = parseClientClock(identity);
-    if (parsed)
-      runs.push({
-        client: parsed.client,
-        start: parsed.clock,
-        end: parsed.clock + 1,
-        kind: 'original',
-      });
-  };
-  for (const anchors of identities.anchors)
-    for (const anchor of anchors ?? []) add(anchor.identity);
-  for (const copied of identities.copiedAfter) for (const identity of copied ?? []) add(identity);
-  return runs;
-}
 
 /** Where following text shows: by an anchor, or in a paragraph that `target` names. */
 type Placement = FollowAnchor & { readonly target?: LogicalId; readonly atStart?: true };
@@ -271,7 +238,9 @@ export class TextFollow {
     /** The paragraph whose text holds the item of an identity, deleted or not. */
     private readonly originalParagraph: (identity: Identity) => LogicalId | null,
     /** The paragraph an undo joins an unlisted paragraph's text into (`undo-unlisted-text.ts`). */
-    private readonly undoneInto: (paragraphId: LogicalId) => UndoneInto | null = () => null
+    private readonly undoneInto: (paragraphId: LogicalId) => UndoneInto | null = () => null,
+    /** Whether a paragraph is out of the document, also by a deleted ancestor. */
+    private readonly isGone: (paragraphId: LogicalId) => boolean = isDeleted
   ) {
     this.holders = new CopyHolderOrder(textOf, order);
   }
@@ -293,7 +262,11 @@ export class TextFollow {
       identities && !deleted ? identityRuns(identities) : []
     );
     const wasSource = this.sources.has(paragraphId);
-    const isSource = !!text && !!identities && (deleted ? text.length > 0 : identities.hasAnchors);
+    // Text typed in front of a character also follows out of a paragraph that a deleted table
+    // holds (`leadingAnchor`).
+    const leads = !!identities?.hasLeadingAnchors && !deleted && this.isGone(paragraphId);
+    const isSource =
+      !!text && !!identities && (deleted ? text.length > 0 : identities.hasAnchors || leads);
     if (isSource) this.sources.add(paragraphId);
     else this.sources.delete(paragraphId);
     if (this.identities.has(paragraphId)) this.touch(paragraphId);
@@ -814,7 +787,7 @@ export class TextFollow {
       }
       // A split moves a suffix, so text after a character it moves always moves with it, but
       // text before that character stays where its author saw it. Text typed before a copy
-      // follows it only out of a paragraph that is gone.
+      // follows it only out of a paragraph that is gone, or that a deleted table holds.
       const live = !this.isDeleted(source);
       // The rest of an item, and an item typed right after following text, come along.
       const continues: boolean =
@@ -916,7 +889,8 @@ export class TextFollow {
    * there, as a join brings back the characters a peer's Enter moved away: an anchor farther
    * back that another split moved elsewhere must not take it along. A copy an undo or redo
    * wrote in `source` can follow out itself, by the typing it copies: the next anchor decides.
-   * Text typed before a character follows it only out of a paragraph that is gone.
+   * Text typed before a character follows it only out of a paragraph that is gone, or that
+   * a deleted table holds.
    */
   private leadingAnchor(
     source: LogicalId,
@@ -924,7 +898,7 @@ export class TextFollow {
     anchors: readonly FollowAnchor[] | null | undefined
   ): FollowAnchor | undefined {
     for (const anchor of anchors ?? []) {
-      if (anchor.before && live) continue;
+      if (anchor.before && live && !this.isGone(source)) continue;
       const target = this.shownCopy(anchor.identity);
       if (target === null) continue;
       if (target !== source) return anchor;
