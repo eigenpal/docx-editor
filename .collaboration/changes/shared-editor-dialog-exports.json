@@ -6,8 +6,13 @@
   "reason": "Both adapters call the same functions. This edit changes no document operation or collaboration data.",
   "tests": [
     "packages/core/src/editor/__tests__/page-setup-dialog-model.test.ts",
+    "packages/core/src/editor/__tests__/split-cell-dialog-model.test.ts",
+    "packages/react/test/bookmark-dialog.test.tsx",
     "packages/react/test/page-setup-dialog.test.tsx",
-    "packages/vue/test/page-setup-dialog.test.ts"
+    "packages/react/test/split-cell-dialog.test.tsx",
+    "packages/vue/test/bookmark-dialog.test.ts",
+    "packages/vue/test/page-setup-dialog.test.ts",
+    "packages/vue/test/split-cell-dialog.test.ts"
   ],
   "changeset": "shared-editor-dialog-exports",
   "migration": null
