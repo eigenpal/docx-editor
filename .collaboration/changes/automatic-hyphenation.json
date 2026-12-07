@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Documents with automatic hyphenation kept their words whole at line ends.",
+  "after": "Each participant hyphenates German, Danish, Norwegian, Swedish, and Icelandic words at line ends with the same patterns, and lays out again when a pattern file loads. The hyphen at a line end is not text.",
+  "reason": "Hyphenation is derived from layout only. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/automatic-hyphenation-editors.test.ts",
+    "packages/core/src/editor/__tests__/automatic-hyphenation-relayout.test.ts",
+    "packages/core/src/layout/__tests__/automatic-hyphenation-line-break.test.ts"
+  ],
+  "changeset": "automatic-hyphenation",
+  "migration": null
+}

@@ -4,8 +4,9 @@
 // `ST_Lang` tag (§22.9.2.6). Layout asks for a language with `hyphenatorForLanguage`. The
 // first request starts the import of its pattern module and answers `undefined`, so the text
 // keeps its words whole. When the module arrives, `onHyphenationPatternsLoaded` listeners run,
-// and the editor lays the document out again. A host that lays out once, such as an export,
-// awaits `loadHyphenationLanguages` first.
+// and the editor lays the document out again. An export awaits `hyphenationPatternsLoading`
+// after a pass and lays out again. The load revision is in the layout producer of a document
+// that hyphenates (`pass-producer.ts`), so no cached break from before the load is used again.
 //
 // The license of each pattern file is in `packages/core/licenses/hyphenation-patterns.md`.
 

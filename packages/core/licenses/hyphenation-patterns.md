@@ -7,6 +7,8 @@ This package contains hyphenation patterns from the hyph-utf8 collection, conver
 
 Each language keeps the license of its source file. The terms below apply to the pattern data, also in a package that is otherwise under other terms.
 
+Each module, and its chunk in `dist/`, starts with a comment that holds the copyright, the license notice, and for a changed file under the LaTeX Project Public License the change notice. The build keeps this comment.
+
 ## German, reformed spelling (`hyph-de-1996.tex`)
 
 Copyright (c) 2013-2024 Stephan Hennig, Werner Lemberg, Günter Milde, Sander van Geloven, Georg Pfeiffer, Gisbert W. Selke, Tobias Wendorf, Keno Wehr

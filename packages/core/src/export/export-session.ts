@@ -652,8 +652,8 @@ export function openDocumentForExport(
         // Saved DATE and TIME results unless the caller asked for a moment.
         fieldDate,
       } satisfies LayoutDocumentViewOptions & Record<keyof LayoutDocumentViewOptions, unknown>);
-      // The pass started to load hyphenation patterns for a language it needs. Their revision
-      // keys the cached breaks, so the next pass hyphenates those paragraphs.
+      // The pass started to load hyphenation patterns for a language it needs. The load moves the
+      // layout producer, so the next pass breaks those paragraphs again, headers and footers too.
       const patterns = hyphenationPatternsLoading();
       if (patterns) {
         await patterns;

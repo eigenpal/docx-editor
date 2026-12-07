@@ -357,7 +357,8 @@ To type matrices in the popover, change equations from code, and learn how concu
 - With `w:autoHyphenation` on, German, Danish, Norwegian, Swedish, and Icelandic words hyphenate at line ends. The run language (`w:lang`) selects the patterns.
 - Text in other languages, or with no language, keeps its words whole.
 - `w:hyphenationZone`, `w:consecutiveHyphenLimit`, `w:doNotHyphenateCaps`, and `w:suppressAutoHyphens` apply.
-- A word that continues into another run keeps whole. A word with an optional hyphen breaks only at its optional hyphens.
+- A word that continues into another run is not hyphenated. A word with an optional hyphen breaks only at its optional hyphens.
+- A word that does not fit on a full line hyphenates before it is cut at a character.
 - The patterns of a language load the first time a document needs them. The editor then lays out the document again. Exports wait for the patterns.
 - The hyphen at a line end is not document text. Copy, search, and saved files do not contain it.
 

@@ -1,5 +1,6 @@
 // Liang's algorithm over the bundled hyph-utf8 patterns, and their load on first use.
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
 import {
   forgetHyphenationLanguageForTest,
   hyphenationPatternsLoading,
@@ -92,4 +93,22 @@ test('Swedish and Icelandic patterns hyphenate long compounds', async () => {
     'för-säk-rings-bo-la-get'
   );
   expect(hyphenated(hyphenatorForLanguage('is')!, 'vinnumarkaðurinn')).toBe('vinnu-mark-að-ur-inn');
+});
+
+test('each pattern module keeps its license notice in a comment that the minified build keeps', () => {
+  for (const language of ['de', 'da', 'no', 'sv', 'is']) {
+    const source = readFileSync(
+      new URL(`../hyphenation/patterns/${language}.ts`, import.meta.url),
+      'utf8'
+    );
+    // A `/*!` comment is a legal comment: the minifier keeps it in the chunk of the module.
+    expect(source.startsWith('/*!')).toBe(true);
+    const notice = source.slice(0, source.indexOf('*/'));
+    expect(notice).toContain('Copyright');
+    expect(notice).toContain('License:');
+    if (language === 'de' || language === 'da') expect(notice).toContain('Permission is hereby');
+    if (language === 'no') expect(notice).toContain('this notice are preserved');
+    // Files under the LaTeX Project Public License say that they are changed copies.
+    if (language === 'sv' || language === 'is') expect(notice).toContain('changed copy');
+  }
 });

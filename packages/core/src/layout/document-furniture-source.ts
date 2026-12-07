@@ -23,6 +23,7 @@ import {
 import { pageMarginSettingsFrom, sectionMarginSettings } from './page-margin-settings.ts';
 import type { NumberingIndex } from './numbering-index.ts';
 import type { ParagraphLayoutCache } from './layout-cache.ts';
+import { withHyphenationProducer } from './pass-producer.ts';
 import type { PendingLine } from './pending-line.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-projection.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
@@ -208,9 +209,11 @@ export function createDocumentFurnitureSource(
     listCounterSeed: ListCounterSnapshot | undefined
   ): ReturnType<typeof layoutHeaderFooterStory> => {
     const projectionEpoch = linkProjectors.epochForPart(part.name);
+    const styles = styleCascade?.();
     // The field-results mode and the field date of the layout call in progress change the
-    // story's text, so they key the memo with the producer.
-    const memoProducer = withFieldResultsProducer(producer);
+    // story's text, so they key the memo with the producer. So does each load of hyphenation
+    // patterns when `w:autoHyphenation` is on (ECMA-376 Part 1, §17.15.1.10).
+    const memoProducer = withHyphenationProducer(withFieldResultsProducer(producer), styles);
     const revisionAuthorFilterKey = revisionAuthorFilter?.cacheKey ?? '';
     const currentDefaultTabStopPt = defaultTabStopPt?.();
     const currentCompatibilityMode = compatibilityMode?.();
@@ -219,7 +222,6 @@ export function createDocumentFurnitureSource(
     // The story's margin frames sit at the text extents, which a signed margin gives by size.
     const margins = verticalMarginInsets(geometry);
     const numbering = numberingIndex?.();
-    const styles = styleCascade?.();
     const projectLink = linkProjectors.projectLinkForPart(part.name);
     const entries = memo.get(part);
     const cached = entries?.find(

@@ -1,0 +1,78 @@
+// An export of a document with `w:autoHyphenation` (ECMA-376 Part 1, §17.15.1.10) in a process
+// that has not loaded the patterns yet. The first pass starts the loads; the export waits for
+// them and lays out again, so the body, a table cell, and the header all hyphenate the first
+// time, as they do in a process with the patterns already loaded.
+import { expect, test } from 'bun:test';
+import { strToU8, zipSync } from 'fflate';
+import { forEachSemanticSpan } from '../../layout/export-traversal.ts';
+import {
+  forgetHyphenationLanguageForTest,
+  hyphenationPatternsLoading,
+} from '../../layout/hyphenation/hyphenation-languages.ts';
+import { openDocumentForExport } from '../export-session.ts';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
+
+const run = (text: string, lang: string) =>
+  `<w:r><w:rPr><w:lang w:val="${lang}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+
+function document(): Uint8Array {
+  const body =
+    `<w:p>${run('Die Bundesverfassungsgerichtsentscheidung und die Donaudampfschifffahrt', 'de-DE')}</w:p>` +
+    '<w:tbl><w:tblPr><w:tblW w:w="2200" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2200"/></w:tblGrid>' +
+    `<w:tr><w:tc><w:p>${run('Det stora försäkringsbolaget och arbetsmarknadsdepartementet', 'sv-SE')}</w:p></w:tc></w:tr></w:tbl>` +
+    '<w:p/>';
+  const header = `<w:p>${run('Et forsikringsselskab og arbejdsmarkedet', 'da-DK')}</w:p>`;
+  return zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+        `<Override PartName="/word/document.xml" ContentType="${MAIN}.document.main+xml"/>` +
+        `<Override PartName="/word/settings.xml" ContentType="${MAIN}.settings+xml"/>` +
+        `<Override PartName="/word/header1.xml" ContentType="${MAIN}.header+xml"/></Types>`
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
+    ),
+    'word/_rels/document.xml.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/header" Target="header1.xml"/>` +
+        `<Relationship Id="rId2" Type="${R}/settings" Target="settings.xml"/></Relationships>`
+    ),
+    'word/settings.xml': strToU8(`<w:settings xmlns:w="${W}"><w:autoHyphenation/></w:settings>`),
+    'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}">${header}</w:hdr>`),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}` +
+        '<w:sectPr><w:headerReference w:type="default" r:id="rId1"/><w:pgSz w:w="3000" w:h="9000"/>' +
+        '<w:pgMar w:left="400" w:right="400" w:top="1000" w:bottom="200" w:header="100"/></w:sectPr>' +
+        '</w:body></w:document>'
+    ),
+  });
+}
+
+async function exportedLines(): Promise<string> {
+  const opened = openDocumentForExport(document());
+  if (!opened.ok) throw new Error('The document did not open');
+  try {
+    const layout = await opened.session.layout();
+    const spans: string[] = [];
+    forEachSemanticSpan(layout, ({ span }) => spans.push(span.text));
+    return spans.join('|');
+  } finally {
+    opened.session.dispose();
+  }
+}
+
+test('the first export in a process hyphenates the body, a table cell, and the header', async () => {
+  for (const language of ['de', 'sv', 'da']) forgetHyphenationLanguageForTest(language);
+  const cold = await exportedLines();
+  expect(hyphenationPatternsLoading()).toBeNull();
+  const warm = await exportedLines();
+  expect(cold).toBe(warm);
+  // German in the body, Swedish in the cell, Danish in the header.
+  expect(cold).toContain('Bundesver|-');
+  expect(cold).toContain('för|-');
+  expect(cold).toContain('forsikrings|-');
+});

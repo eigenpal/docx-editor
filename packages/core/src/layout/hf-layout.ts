@@ -3,6 +3,7 @@ import {
   placePositionedHeaderFrames,
 } from './header-positioned-frames.ts';
 import { withFieldResultsProducer } from './field-results-producer.ts';
+import { withHyphenationProducer } from './pass-producer.ts';
 import { characterStyleValuesToken } from './character-style-tokens.ts';
 import { characterHeaderPageToken } from './character-header-pages.ts';
 import { headerTopMarginOrigin } from './header-footer-drawing-origin.ts';
@@ -262,7 +263,7 @@ export function layoutHeaderFooterStory(
   inputs?: HeaderFooterStoryInputs
 ): HeaderFooterStoryLayout {
   if (inputs?.showFieldCodes) producer += '|field-codes';
-  producer = withFieldResultsProducer(producer);
+  producer = withHyphenationProducer(withFieldResultsProducer(producer), styleCascade);
   const revisionAuthorFilter = inputs?.revisionAuthorFilter;
   const pageFrame = readHeaderPageFrame(part);
   const positionedFrames = readPositionedHeaderFrames(part);

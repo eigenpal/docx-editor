@@ -1150,7 +1150,6 @@ export function breakParagraph(
     const canChopWord = canChopPiece(piece) && !hangsWhole(piece); // Such a run hangs.
     const textBreaks = layoutOwned ? null : cjkBreaks;
     let consumed = 0;
-    // The rest of a hyphenated word is placed at the same boundary again.
     const boundaries = [
       ...(cjkBreaks?.boundaries(piece) ?? wordBoundaries(piece.text, !layoutOwned)),
     ];
@@ -1451,17 +1450,18 @@ export function breakParagraph(
             segmentRight === 0 &&
             canChopAfterTabs() &&
             wordFollowsOnlyTabs(line, wordStartSpan)));
-      const hyphenated =
-        opensWord && overflows && !borrowsSpace && !chopsInPlace && !layoutOwned && !segmentRight
-          ? hyphenate(line, pieceIndex, consumed, boundary, lineOrigin(), lineAvailable())
-          : 0;
-      if (hyphenated > 0) {
+      // A word that overflows hyphenates here, or on the next line before a cut at a character.
+      const hyphenates = (): boolean => {
+        const part = hyphenate(line, pieceIndex, consumed, boundary, lineOrigin(), lineAvailable());
+        if (part === 0) return false;
         closeLine();
-        lastEmitted = candidate.slice(0, hyphenated);
-        consumed += hyphenated;
-        boundaryIndex -= 1;
+        lastEmitted = candidate.slice(0, part);
+        consumed += part;
+        boundaryIndex -= 1; // The rest of the word is placed at the same boundary.
+        return true;
+      };
+      if (opensWord && overflows && !borrowsSpace && !layoutOwned && !segmentRight && hyphenates())
         continue;
-      }
       if (
         (!opensWord && penLeftWord()) ||
         (overflows && !borrowsSpace && holdsContent() && !chopsInPlace)
@@ -1481,6 +1481,7 @@ export function breakParagraph(
           } else {
             closeLine();
             if (!ensurePlacementWidth(placeWidth())) continue;
+            if (opensWord && !layoutOwned && hyphenates()) continue;
             wordStartSpan = 0;
             wordStartWidth = 0;
             wordStartEnd = line.end;

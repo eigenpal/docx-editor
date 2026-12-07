@@ -196,6 +196,33 @@ test('a word that continues into another run, or holds an optional hyphen, is no
   expect(shown(soft)[0]!.replaceAll('\u00ad', '')).toBe('Die Sil');
 });
 
+test('a word that fits on no line hyphenates on the next line before a cut at a character', () => {
+  expect(shown(linesOf('schaft sowie Rechtsschutzversicherung'))).toEqual([
+    'schaft sowie',
+    'Rechtsschutzver-',
+    'sicherung',
+  ]);
+  // A tab carries a word that does not fit after it to the next line. There the word hyphenates
+  // after the tab, where without hyphenation it is cut at the margin.
+  expect(shown(linesOf('Die</w:t><w:tab/><w:t>Silbentrennung hilft'))).toEqual([
+    'Die',
+    '\tSilben-',
+    'trennung hilft',
+  ]);
+});
+
+test('the rest of a word breaks only at the points of the whole word', () => {
+  // "Urinstinkt" has one point, "Ur-instinkt". Its rest is cut at the margin, not at "in-".
+  const lines = shown(linesOf('Urinstinkt', { chars: 6 }));
+  expect(lines[0]).toBe('Ur-');
+  expect(lines.slice(1).some((line) => line.endsWith('-'))).toBe(false);
+  expect(shown(linesOf('Rechtsschutzversicherung', { chars: 12 }))).toEqual([
+    'Rechts-',
+    'schutzversi-',
+    'cherung',
+  ]);
+});
+
 test('the caret at the break offset sits on the next line', () => {
   const layout = layoutOf('Die Silbentrennung hilft');
   const paragraph = layout.pages[0]!.fragments.find((fragment) => fragment.kind === 'paragraph')!;

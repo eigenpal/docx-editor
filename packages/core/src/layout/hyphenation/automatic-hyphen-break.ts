@@ -55,6 +55,8 @@ const LOWERCASE = /\p{Ll}/u;
 const CONTINUES_WORD = /^[\p{L}\p{M}\p{N}­]/u;
 /** Text after the letters of a word that keeps the word whole: more letters or digits. */
 const WORD_TEXT = /[\p{L}\p{M}\p{N}]/u;
+const LETTER_OR_MARK = /[\p{L}\p{M}]/u;
+const DIGIT = /\p{N}/u;
 
 /** The hyphenation rules for a paragraph with the cascaded paragraph properties `props`. */
 export function paragraphHyphenation(
@@ -135,14 +137,23 @@ function wordLetters(candidate: string): readonly [number, number] | null {
   while (start < candidate.length && !LETTER.test(candidate[start]!)) start += 1;
   let end = start;
   while (end < candidate.length && WORD_TEXT.test(candidate[end]!)) end += 1;
-  if (start === end || WORD_TEXT.test(candidate.slice(end))) return null;
-  // Letters in another normal form than the patterns could break at the wrong place.
-  const word = candidate.slice(start, end);
-  return word.normalize('NFC') === word && !/\p{N}/u.test(word) ? [start, end] : null;
+  return start === end || WORD_TEXT.test(candidate.slice(end)) ? null : [start, end];
+}
+
+/**
+ * Where the word with a letter at `at` starts in `piece`. The rest of a word that broke on the
+ * line before starts before the line. Null when the word holds digits or an optional hyphen,
+ * or starts in the run before: those words keep their own breaks.
+ */
+function wordStartOf(piece: FieldAwarePiece, before: FieldAwarePiece | undefined, at: number) {
+  let start = at;
+  while (start > 0 && LETTER_OR_MARK.test(piece.text[start - 1]!)) start -= 1;
+  const previous = start > 0 ? piece.text[start - 1] : before?.text.at(-1);
+  return previous !== undefined && CONTINUES_WORD.test(previous) ? null : start;
 }
 
 function hyphenateAtLineEnd(request: LineEndHyphenation): number {
-  const { hyphenation, line, pieces, pieceIndex, consumed, boundary, measurer } = request;
+  const { hyphenation, pieces, pieceIndex, consumed, boundary, measurer } = request;
   if (!hyphenation || request.room < hyphenation.zonePt) return 0;
   if (
     hyphenation.consecutiveLimit > 0 &&
@@ -151,13 +162,17 @@ function hyphenateAtLineEnd(request: LineEndHyphenation): number {
     return 0;
   const piece = pieces[pieceIndex]!;
   if (piece.style.shaping?.direction === 'rtl') return 0;
-  // A word that continues in the next run keeps whole.
-  if (boundary === piece.text.length && CONTINUES_WORD.test(pieces[pieceIndex + 1]?.text ?? ''))
-    return 0;
+  // A word that continues in the next run is not hyphenated. A note reference mark ends the word.
+  const next = boundary === piece.text.length ? pieces[pieceIndex + 1] : undefined;
+  if (next && !next.noteNav && CONTINUES_WORD.test(next.text)) return 0;
   const candidate = piece.text.slice(consumed, boundary);
   const letters = wordLetters(candidate);
-  if (!letters) return 0;
-  const word = candidate.slice(letters[0], letters[1]);
+  const wordStart = letters && wordStartOf(piece, pieces[pieceIndex - 1], consumed + letters[0]);
+  if (!letters || wordStart === null) return 0;
+  // The points come from the whole word, also when its first part is on the line before.
+  const word = piece.text.slice(wordStart, consumed + letters[1]);
+  // Letters in another normal form than the patterns could break at the wrong place.
+  if (word.normalize('NFC') !== word || DIGIT.test(word)) return 0;
   if (
     hyphenation.keepCapitals &&
     (!LOWERCASE.test(word) || piece.style.caps || piece.style.smallCaps)
@@ -168,11 +183,15 @@ function hyphenateAtLineEnd(request: LineEndHyphenation): number {
   if (points.length === 0) return 0;
   const face = styleForFontSlot(piece.style, piece.fontSlot);
   const measure = (text: string) => measurer.measure(displayText(text, face), face);
+  const room = request.room + OVERFLOW_TOLERANCE_PT;
+  // A word that fits is not hyphenated: the line loop also asks on a new line before it cuts a word.
+  if (measure(candidate.trimEnd()) <= room) return 0;
   const hyphenWidth = measure(VISIBLE_OPTIONAL_HYPHEN);
   for (let index = points.length - 1; index >= 0; index -= 1) {
-    const length = letters[0] + points[index]!;
+    const length = wordStart + points[index]! - consumed;
+    if (length <= letters[0]) break;
     const width = measure(candidate.slice(0, length));
-    if (width + hyphenWidth > request.room + OVERFLOW_TOLERANCE_PT) continue;
+    if (width + hyphenWidth > room) continue;
     appendHyphenatedPart(request, length, width, hyphenWidth);
     return length;
   }
