@@ -378,3 +378,18 @@ test('a continue past 9999 shows a read-only field with its reason', () => {
   });
   expect(markers(editor())).toEqual(['9999.', '10000.', '10001.', null]);
 });
+
+test('a failed OK without a reason still says that it failed', () => {
+  const { editor } = openDialogOnSecondItem();
+  editor().exec = () => ({ ok: false, code: 'unsupported' }) as never;
+  act(() => {
+    fireEvent.change(valueInput(), { target: { value: '5' } });
+  });
+  act(() => {
+    fireEvent.click(apply());
+  });
+  expect(dialog()).not.toBeNull();
+  expect(dialog()!.querySelector('[data-docx-part="error"]')!.textContent).toBe(
+    'The number could not be set'
+  );
+});

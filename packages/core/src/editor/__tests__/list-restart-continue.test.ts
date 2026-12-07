@@ -827,12 +827,13 @@ describe('a continue after a list that counts past the largest value', () => {
       type: 'continueListNumbering',
     });
     expect(numberingValuePreview(read, '10005', 'continue')).toBe('10005.');
-    for (const value of ['5', '', '10006']) {
+    // The field is fixed at the live next number: a stale or other value still continues
+    // there, since the dialog shows that number.
+    for (const value of ['5', '', '10004']) {
       const outcome = numberingValueOutcome(read, { mode: 'continue', value }, can);
-      expect(outcome.enabled).toBe(false);
-      expect(outcome.command).toBeNull();
-      expect(outcome.refusal).toBe(numberingValueFixedReason);
+      expect(outcome).toMatchObject({ enabled: true, command: { type: 'continueListNumbering' } });
     }
+    expect(numberingValueFixedReason).toContain('9999');
     expect(numberingValueFixed(read, 'continue')).toBe(true);
     expect(numberingValueFixed(read, 'restart')).toBe(false);
   });

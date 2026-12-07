@@ -129,7 +129,12 @@ const OpenNumberingValueDialog = defineComponent({
         : { mode: typedMode.value, value: typedValue.value }
     );
     const mode = computed(() => draft.value.mode);
-    const value = computed(() => draft.value.value);
+    // A fixed field shows the live next number, which OK continues at.
+    const value = computed(() =>
+      numberingValueFixed(numbering.value, mode.value)
+        ? String(numbering.value!.continueValue)
+        : draft.value.value
+    );
     const refusal = ref<string | null>(null);
     const valueId = useId();
     const messageId = useId();

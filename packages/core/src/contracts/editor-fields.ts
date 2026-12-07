@@ -21,8 +21,9 @@ export interface EditorListNumberingCommands {
    * of its list. That item and the later items of its list move to the earlier list's
    * `w:numId` (ECMA-376 §17.9.18) and count on from its last number. `startAt`, from that
    * next number (a plain continue) to 9999, skips to the value with a new `w:num` that
-   * overrides the start of the item's level (§17.9.8, §17.9.26). A lower value is refused
-   * with `invalidArgs`.
+   * overrides the start of the item's level (§17.9.8, §17.9.26). A lower value, or one above
+   * 9999, is refused with `invalidArgs`. When the earlier list already counts past 9999, run
+   * the continue without `startAt`.
    */
   continueListNumbering: { startAt?: number };
 }

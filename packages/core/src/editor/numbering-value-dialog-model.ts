@@ -9,7 +9,6 @@
 import type { CanResult, EditorCommand, ListNumberingValue } from '../contracts/editor.ts';
 import { formatNumFmt } from '@docx-editor.dev/core/layout';
 import {
-  LIST_CONTINUE_NEXT_ONLY_REFUSAL,
   LIST_RESTART_NO_OP_REFUSAL,
   LIST_RESTART_REFUSAL,
   MAX_RESTART_AT,
@@ -125,14 +124,10 @@ export function numberingValueOutcome(
     return { command: null, enabled: true, range: null, refusal: null };
   }
   const continues = draft.mode === 'continue';
-  // A list that already counts past the largest value continues as it is, at its next
-  // number: no other value can be set there, so any other value is refused, not ignored.
-  if (continues && read.continueValue !== null && read.continueValue > NUMBERING_VALUE_MAX) {
-    const typed = draft.value.trim();
-    if (/^\d{1,9}$/.test(typed) && Number(typed) === read.continueValue) {
-      return judged({ type: 'continueListNumbering' }, can);
-    }
-    return { command: null, enabled: false, range: null, refusal: LIST_CONTINUE_NEXT_ONLY_REFUSAL };
+  // A list that already counts past the largest value continues at its live next number:
+  // the field is fixed there (see `numberingValueFixed`), and a dialog shows that number.
+  if (numberingValueFixed(read, draft.mode)) {
+    return judged({ type: 'continueListNumbering' }, can);
   }
   const min = continues ? (read.continueValue ?? 0) : 0;
   const typed = draft.value.trim();
@@ -194,7 +189,8 @@ export function numberingValuePreview(
 /**
  * Whether the value field is fixed in `mode`: the earlier list counts past
  * {@link NUMBERING_VALUE_MAX}, so a continue takes only its next number. A dialog then shows
- * the field read-only, with {@link numberingValueFixedReason} as its description.
+ * the field read-only at the live `continueValue`, with {@link numberingValueFixedReason} as
+ * its description, and OK continues at that number whatever the draft holds.
  * @public
  */
 export function numberingValueFixed(
@@ -204,8 +200,13 @@ export function numberingValueFixed(
   return mode === 'continue' && (read?.continueValue ?? 0) > NUMBERING_VALUE_MAX;
 }
 
-/** The engine's sentence for a fixed value field, which `localizeDisabledReason` translates. @public */
-export const numberingValueFixedReason: string = LIST_CONTINUE_NEXT_ONLY_REFUSAL;
+/**
+ * Why the value field is fixed, which `localizeDisabledReason` translates. The commands take
+ * `startAt` up to {@link NUMBERING_VALUE_MAX}; past it, a continue runs without a value.
+ * @public
+ */
+export const numberingValueFixedReason: string =
+  'past 9999, the list continues only at the next number of the earlier list';
 
 /**
  * A key that changes when the read changes, so a dialog can drop a refusal that no longer

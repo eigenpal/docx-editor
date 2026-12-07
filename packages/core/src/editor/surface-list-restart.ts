@@ -37,8 +37,6 @@ export const LIST_CONTINUE_FIRST_ITEM_REFUSAL =
   'only the first item of a list can continue an earlier list';
 export const LIST_CONTINUE_UNKNOWN_REFUSAL =
   'the next number of the earlier list is not known here';
-export const LIST_CONTINUE_NEXT_ONLY_REFUSAL =
-  'past 9999, the list continues only at the next number of the earlier list';
 export const LIST_CONTINUE_VALUE_REFUSAL =
   'a continued list cannot number the item below the next number of the earlier list';
 

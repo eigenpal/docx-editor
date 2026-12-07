@@ -320,3 +320,15 @@ test('a continue past 9999 shows a read-only field with its reason', async () =>
   await flush();
   expect(markers(editor())).toEqual(['9999.', '10000.', '10001.', null]);
 });
+
+test('a failed OK without a reason still says that it failed', async () => {
+  const { editor } = await openDialogOnSecondItem();
+  editor().exec = () => ({ ok: false, code: 'unsupported' }) as never;
+  await typeValue('5');
+  apply().click();
+  await flush();
+  expect(dialog()).not.toBeNull();
+  expect(dialog()!.querySelector('[data-docx-part="error"]')!.textContent).toBe(
+    'The number could not be set'
+  );
+});

@@ -112,7 +112,11 @@ function OpenNumberingValueDialog({
     unchanged && numbering
       ? initialNumberingValueDraft(numbering)
       : { mode: typedMode, value: typedValue };
-  const { mode, value } = draft;
+  const { mode } = draft;
+  // A fixed field shows the live next number, which OK continues at.
+  const value = numberingValueFixed(numbering, mode)
+    ? String(numbering!.continueValue)
+    : draft.value;
   const [refusal, setRefusal] = useState<string | null>(null);
   const valueId = useId();
   const messageId = useId();
