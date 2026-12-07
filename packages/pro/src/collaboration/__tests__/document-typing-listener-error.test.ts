@@ -7,8 +7,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // the store transaction, so its error skipped the collaboration journal and the post-edit
 // caret: the peer never received the text, and the buffered keys landed a second time.
 // Typed text: ECMA-376 Part 1 §17.3.3.31 `t` (`CT_Text`) in §17.3.2.25 `r` (`CT_R`).
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
+import { DocxEditor } from '@docx-editor.dev/editor-api';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import {
   canonicalOoxmlFingerprint,
@@ -16,7 +17,7 @@ import {
   readOoxmlPackage,
 } from '@docx-editor.dev/core/store';
 import { collaborationModule } from '../collaboration-module.ts';
-import { createPeerHarness, zipDocument } from './document-peer-support.ts';
+import { createPeerHarness, zipDocument, type Peer } from './document-peer-support.ts';
 
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 const harness = createPeerHarness('typing-listener-error-room', { offlineEditing: true });
@@ -30,20 +31,23 @@ afterEach(() => {
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 const HOST_ERROR = new Error('host listener failed');
 
+function mountEditor(peer: Peer): Editor {
+  peer.detach();
+  const editor = createDocxEditor({
+    container: document.createElement('div'),
+    document: peer.room.document,
+    modules: [collaborationModule({ session: peer.room.session })],
+  });
+  editors.push(editor);
+  return editor;
+}
+
+const seed = () => zipDocument('<w:p><w:r><w:t>Shared</w:t></w:r></w:p><w:sectPr/>');
+
 async function pair() {
-  const peers = await harness.pair(
-    zipDocument('<w:p><w:r><w:t>Shared</w:t></w:r></w:p><w:sectPr/>')
-  );
-  const [alice, bob] = [peers.alice, peers.bob].map((peer) => {
-    peer.detach();
-    const editor = createDocxEditor({
-      container: document.createElement('div'),
-      document: peer.room.document,
-      modules: [collaborationModule({ session: peer.room.session })],
-    });
-    editors.push(editor);
-    return editor;
-  }) as [Editor, Editor];
+  const peers = await harness.pair(seed());
+  const alice = mountEditor(peers.alice);
+  const bob = mountEditor(peers.bob);
   const deliver = () => {
     peers.alice.room.session.flushPendingJournals();
     peers.bob.room.session.flushPendingJournals();
@@ -228,3 +232,68 @@ for (const [name, { command, after }] of Object.entries(STRUCTURAL)) {
     expect(reopened.getParagraphs().map((p) => p.text)).toEqual(texts(alice));
   });
 }
+
+async function expectRemoteError(run: () => Promise<void>): Promise<void> {
+  // Observe the uncaught error without letting the test runner treat it as its own failure.
+  const enqueue = globalThis.queueMicrotask.bind(globalThis);
+  const reported: unknown[] = [];
+  const microtasks = spyOn(globalThis, 'queueMicrotask').mockImplementation((callback) =>
+    enqueue(() => {
+      try {
+        callback();
+      } catch (error) {
+        if (error !== HOST_ERROR) throw error;
+        reported.push(error);
+      }
+    })
+  );
+  try {
+    await run();
+    await settle();
+    expect(reported).toEqual([HOST_ERROR]);
+  } finally {
+    microtasks.mockRestore();
+  }
+}
+
+test("a remote listener error cannot interrupt the sender's command or move its caret", async () => {
+  const { alice, bob, deliver } = await pair();
+  const id = caretAt(alice, 6);
+  const heard = throwOnNextChange(bob);
+  await expectRemoteError(async () => {
+    expect(alice.exec({ type: 'insertText', text: 'A' }).ok).toBe(true);
+    expect(alice.surface!.state().selection.head.offset).toBe(7);
+    expect(alice.exec({ type: 'insertText', text: 'B' }).ok).toBe(true);
+    deliver();
+    await settle();
+    expect(heard()).toBe(1);
+    expect(textOf(alice, id)).toBe('SharedAB');
+    expect(textOf(bob, id)).toBe('SharedAB');
+    expect(await savedFingerprint(alice)).toBe(await savedFingerprint(bob));
+  });
+});
+
+test("a visible editor's listener error does not stop a headless agent's next sync", async () => {
+  const peers = await harness.pair(seed());
+  const visible = mountEditor(peers.alice);
+  peers.bob.detach();
+  const { document, session } = peers.bob.room;
+  const agent = await DocxEditor.createCollaborative(document, session);
+  try {
+    const heard = throwOnNextChange(visible);
+    await expectRemoteError(async () => {
+      await agent.run(async (context) => {
+        const paragraph = context.document.body.paragraphs.getFirst();
+        paragraph.insertText('[AI] ', 'Start');
+        await context.sync();
+        paragraph.insertText(' [2]', 'End');
+        await context.sync();
+      });
+      session.flushPendingJournals();
+      expect(visible.getParagraphs().map((p) => p.text)).toEqual(['[AI] Shared [2]']);
+      expect(heard()).toBe(1);
+    });
+  } finally {
+    agent.dispose();
+  }
+});

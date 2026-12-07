@@ -226,11 +226,17 @@ export function runObservedStoreTransaction<T>(
 ): T {
   const observed = storeObserverCount(store) > 0;
   pushFrame(observed, historyGroup);
-  transactionDepth += 1;
-  let failed = false;
+  const parentStore = activeStore;
+  activeStore = store;
+  let completed = false;
   try {
-    const result = run();
-    const frame = popFrame();
+    let result: T;
+    let frame: CaptureFrame | undefined;
+    try {
+      result = run();
+    } finally {
+      frame = popFrame();
+    }
     if (observed && frame?.effects && committed(result)) {
       publishCanonicalPrimitiveJournal(
         store,
@@ -240,23 +246,25 @@ export function runObservedStoreTransaction<T>(
         frame.splitCuts?.cuts() ?? []
       );
     }
+    completed = true;
     return result;
-  } catch (error) {
-    failed = true;
-    popFrame();
-    throw error;
   } finally {
-    transactionDepth -= 1;
-    if (transactionDepth === 0) runAfterTransactions(failed);
+    activeStore = parentStore;
+    if (!parentStore) runAfterTransactions(store, completed);
   }
 }
 
-/** Store transactions in progress, with the journals that they publish. */
-let transactionDepth = 0;
+/** Store of the current transaction, including synchronous journal publication. */
+let activeStore: object | undefined;
+
+interface StoreCallback {
+  readonly store: object | undefined;
+  readonly run: () => void;
+}
 /** Callbacks that read a finished transaction. */
-const reads: (() => void)[] = [];
+const reads: StoreCallback[] = [];
 /** Callbacks that hand a read result to code that can open another transaction. */
-const deliveries: (() => void)[] = [];
+const deliveries: StoreCallback[] = [];
 let delivering = false;
 
 /**
@@ -270,25 +278,28 @@ let delivering = false;
  * the document that a later `read` describes.
  */
 export function afterStoreTransactions(read: () => void, deliver?: () => void): void {
-  if (transactionDepth > 0) {
-    reads.push(read);
-    if (deliver) deliveries.push(deliver);
+  if (activeStore) {
+    reads.push({ store: activeStore, run: read });
+    if (deliver) deliveries.push({ store: activeStore, run: deliver });
     return;
   }
   read();
   if (!deliver) return;
-  if (delivering) deliveries.push(deliver);
+  if (delivering) deliveries.push({ store: undefined, run: deliver });
   else deliver();
 }
 
-/** Run the queued callbacks. Every callback runs; the first error is thrown after them. */
-function runAfterTransactions(failed: boolean): void {
+/** Run all callbacks and propagate the first error belonging to the caller’s store. */
+function runAfterTransactions(store: object, completed: boolean): void {
   let first: { readonly value: unknown } | undefined;
-  const run = (callback: () => void) => {
+  const run = (callback: StoreCallback) => {
     try {
-      callback();
+      callback.run();
     } catch (value) {
-      first ??= { value };
+      // Synchronous delivery can apply an edit to another store on this call stack.
+      // Its listener error has no caller here. The sender must finish its own commit.
+      if (callback.store === store) first ??= { value };
+      else reportUncaught(value);
     }
   };
   while (reads.length > 0) run(reads.shift()!);
@@ -303,8 +314,12 @@ function runAfterTransactions(failed: boolean): void {
   }
   if (!first) return;
   const { value } = first;
-  if (!failed) throw value;
-  // The transaction's own error propagates; this one reports as uncaught.
+  if (completed) throw value;
+  // Preserve the transaction’s own failure.
+  reportUncaught(value);
+}
+
+function reportUncaught(value: unknown): void {
   queueMicrotask(() => {
     throw value;
   });

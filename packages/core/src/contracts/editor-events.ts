@@ -32,10 +32,11 @@ export interface EditorEvents {
   /** Local viewer preferences changed through the API or review dialog. */
   revisionMarkupChange: (settings: ResolvedRevisionMarkup) => void;
   /**
-   * A document mutation committed, with the ids it touched. The handler runs after the edit
-   * completes. An error that it throws reaches the caller of the edit, and the edit stays.
-   * When a command first lands buffered keys, the command still runs, and then its caller
-   * receives the error. An error from keys that land without a caller reports as uncaught.
+   * A document mutation committed, with the ids it touched. A local handler runs after the edit
+   * completes. If it throws, the edit stays committed. A command that flushes buffered typing
+   * and then commits receives a typing listener's error after both edits finish. A command
+   * that makes no edit can leave the error to report as uncaught. An error from another
+   * participant's listener reports as uncaught without interrupting the sender.
    */
   change: (change: DocumentChange) => void;
   /**
