@@ -407,11 +407,55 @@ export function admitSharedState(
   refuseUnusableRoom(registry, blobs, ydoc);
 }
 
+/**
+ * Refuse a room that changed into one no replica can use while the bootstrap waited for a task
+ * (`nextBootstrapTask`): a second seed, another package version, or a limit.
+ */
+export function refuseChangedRoom(
+  registry: DocumentRegistry,
+  blobs: SharedBlobStore,
+  ydoc: Y.Doc
+): void {
+  const versionFailure = packageVersionFailure(registry.schema.meta);
+  if (versionFailure)
+    throw new CollaborationSchemaError(versionFailure.code, versionFailure.detail);
+  refuseUnusableRoom(registry, blobs, ydoc);
+}
+
 /** Refuse a room seeded twice, which duplicates the whole document, or one over a limit. */
 function refuseUnusableRoom(registry: DocumentRegistry, blobs: SharedBlobStore, ydoc: Y.Doc): void {
   if (seedRecordCount(ydoc) > 1) throw new CollaborationSchemaError('concurrent-seed');
   const exceeded = limitFailure(registry, blobs);
   if (exceeded) throw new CollaborationSchemaError(exceeded.code, exceeded.detail);
+}
+
+/**
+ * Wait for the next task. A join receives the whole room in one update, and the steps that
+ * read it (admit the shared state, materialize the package, write its bytes) each cost as much
+ * as the document is long. Run in one task with the update, they froze the joining editor for
+ * over a second on a long document. A task between them lets the page paint and take input.
+ *
+ * The room can change while this waits. That is safe: the session publishes the shared state
+ * as it is when an editor attaches, as it does for any update that comes before the attach.
+ * An aborted join stays aborted.
+ */
+export function nextBootstrapTask(signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const settle = (): void => {
+      if (signal?.aborted) reject(new CollaborationSchemaError('initialization-aborted'));
+      else resolve();
+    };
+    if (typeof MessageChannel === 'function') {
+      const channel = new MessageChannel();
+      channel.port1.onmessage = () => {
+        channel.port1.close();
+        settle();
+      };
+      channel.port2.postMessage(null);
+      return;
+    }
+    setTimeout(settle, 0);
+  });
 }
 
 /**
@@ -457,6 +501,7 @@ export async function initializeSharedState(
       if (registry.schema.meta.get('documentId') !== documentId) {
         throw new CollaborationSchemaError('document-id-mismatch');
       }
+      await nextBootstrapTask(options.bootstrap.signal);
       admitSharedState(registry, blobs, options.ydoc);
     } else {
       refuseUnusableRoom(registry, blobs, options.ydoc);
@@ -471,6 +516,7 @@ export async function initializeSharedState(
     if (registry.schema.meta.get('documentId') !== documentId) {
       throw new CollaborationSchemaError('document-id-mismatch');
     }
+    await nextBootstrapTask(options.bootstrap.signal);
     admitSharedState(registry, blobs, options.ydoc);
   }
 }

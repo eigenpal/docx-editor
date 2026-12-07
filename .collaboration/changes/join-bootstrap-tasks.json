@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A joining replica admitted the shared state, materialized the package, and wrote its bytes in the same task as the update that brought the room.",
+  "after": "A joining replica runs these steps in separate tasks, refuses the room again (second seed, version, limits) before it hands out the session, and an abort during them ends the join with initialization-aborted. The Hocuspocus room keeps transport events from these tasks and replays them to the session.",
+  "reason": "Only the local scheduling of the bootstrap changes. Shared records, operations, awareness, and package serialization remain unchanged; the session publishes the shared state as it is at attach, as before for updates that arrive before the attach.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-join-yields.test.ts",
+    "packages/pro/src/collaboration/__tests__/hocuspocus.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-create-or-join.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-concurrent-joins.test.ts"
+  ],
+  "changeset": "join-bootstrap-tasks",
+  "migration": null
+}
