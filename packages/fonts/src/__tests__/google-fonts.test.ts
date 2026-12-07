@@ -270,6 +270,23 @@ describe('googleFonts resolver', () => {
     ]);
   });
 
+  test('Cambria resolves from the packaged Caladea, not the catalog build', async () => {
+    // The catalog's Caladea has other advance widths and line height than Cambria. The
+    // packaged Caladea 1.002 keeps them, so Cambria never reaches the CDN.
+    const { fetcher, requested } = fakeFetcher();
+    const fragment = await resolveOnly(['cambria'], fetcher, { loading: 'eager' });
+    expect(fragment.sources).toHaveLength(4);
+    expect(fragment.sources.every((source) => source.id.startsWith('default-fonts:'))).toBe(true);
+    expect(requested.every((url) => url.startsWith('file:') && url.includes('Caladea'))).toBe(true);
+    expect(new Set(fragment.substitutions.map((entry) => entry.from.family))).toEqual(
+      new Set(['cambria'])
+    );
+    // A document that names Caladea itself still gets the catalog family.
+    const direct = fakeFetcher();
+    await resolveOnly(['Caladea'], direct.fetcher);
+    expect(direct.requested.some((url) => url.includes('cdn.jsdelivr.net'))).toBe(true);
+  });
+
   test('Montserrat family names resolve directly to their static faces', async () => {
     const { fetcher } = fakeFetcher();
     const fragment = await resolveOnly(['Montserrat', 'Montserrat Light'], fetcher);

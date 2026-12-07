@@ -9,7 +9,7 @@ Download the pinned Google Fonts catalog into <directory>, one file per key.
 Serve the directory and pass its URL to googleFonts({ source }).
 
 Options:
-  --families <a,b>     Only these families, by serving name (for example Carlito,Caladea)
+  --families <a,b>     Only these families, by serving name (for example Carlito,Tinos)
   --cjk                Include the Chinese, Japanese, and Korean faces (23.6 MB)
   --check              Download nothing; exit 1 when a file is missing or invalid
   --concurrency <n>    Downloads at once, 1 to 16 (default 4)
