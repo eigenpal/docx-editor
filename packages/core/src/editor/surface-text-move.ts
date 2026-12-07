@@ -37,6 +37,10 @@
 // separates them from their neighbor, and a drop at a paragraph end lands before the next
 // paragraph. A selection across parts of paragraphs joins the paragraphs at its ends after the
 // removal, and its last paragraph's content joins the paragraph at the drop point.
+//
+// A selection of whole words in one paragraph keeps one space between words at both places
+// (`surface-move-spacing.ts`): the removal takes one space beside the words, and the landing
+// adds a space where a word meets them. The landed words stay selected without those spaces.
 
 import {
   paragraphTextFromLayout,
@@ -53,6 +57,7 @@ import { runWithHistoryGroup } from './history-group-scope.ts';
 import { fragmentFromHtml, withOpenFragmentEnd } from './clipboard-fragment-codec.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { createWriteLockRead } from './write-lock.ts';
+import { holdsWholeWords, landingSpaces, spacedRemoval } from './surface-move-spacing.ts';
 
 /** A drop point in another story than the dragged text. */
 export const TEXT_DRAG_OTHER_STORY_REASON =
@@ -226,8 +231,12 @@ function moveInOneWrite(
     fragment: { bytes: fragment.bytes, lastMarkCovered: fragment.lastMarkCovered && !plan.openEnd },
     remove: !copy,
     landing: (story) => {
-      if (copy) return { ops: [], ...plan.drop };
       const partOf: PartOf = () => story;
+      if (copy) {
+        const spaced = spacedLanding(plan, plan.drop, textOf(partOf, plan.drop.paragraphId));
+        landed = spaced.at;
+        return { ops: spaced.ops, ...landed };
+      }
       const order = allParagraphs(story).map((paragraph) => paragraph.id);
       const mark = leftoverMarkIn(partOf, order, plan);
       const ops: TreeDocOp[] = mark
@@ -253,8 +262,11 @@ function moveInOneWrite(
         if (joined(carried.paragraphId)?.slice(carried.offset) !== following) return null;
         landed = carried;
       }
-      return { ops, ...landed };
+      const spaced = spacedLanding(plan, landed, joined(landed.paragraphId));
+      landed = spaced.at;
+      return { ops: [...ops, ...spaced.ops], ...landed };
     },
+    // The space after the words is written before the fragment lands, so the end is the words'.
     selectionAfter: (end) => ({ anchor: landed, head: end }),
   });
   if (result === 'fallback') return restore();
@@ -337,11 +349,23 @@ function moveThroughLanes(
       drop = carried;
     }
   }
+  const spaces = plan.spaced
+    ? landingSpaces(textOf(surface, drop.paragraphId) ?? '', drop.offset)
+    : { before: false, after: false };
   surface.setSelection(at(drop), { preventScroll: true });
   if (split) {
     if (!write(() => surface.splitParagraph())) return failed();
     drop = surface.state().selection.head;
   }
+  // The spaces go in before the paste, as the single write puts them: the space after the
+  // words first, then the space before them, with the drop point between the two.
+  for (const side of [spaces.after, spaces.before]) {
+    if (!side) continue;
+    surface.setSelection(at(drop), { preventScroll: true });
+    if (!write(() => surface.insertPlainText(' '))) return failed();
+  }
+  if (spaces.before) drop = { ...drop, offset: drop.offset + 1 };
+  surface.setSelection(at(drop), { preventScroll: true });
   if (!write(() => surface.pasteRich(flavours.text, html))) return failed();
   surface.setSelection(
     { anchor: drop, head: surface.state().selection.head },
@@ -421,6 +445,8 @@ export interface MovePlan {
   readonly split: boolean;
   /** Whether the fragment's last paragraph mark opens, so its content joins the drop paragraph. */
   readonly openEnd: boolean;
+  /** Whether the selection is whole words of one paragraph, which keep one space at each place. */
+  readonly spaced: boolean;
 }
 
 /**
@@ -442,8 +468,15 @@ export function planMove(
   const next = whole ? sibling(surface, order, to.paragraphId, 1) : null;
   const previous = whole && !next ? sibling(surface, order, from.paragraphId, -1) : null;
   const paragraphs = whole && (copy || next !== null || previous !== null);
-  const start = previous ? { paragraphId: previous, offset: lengthOf(surface, previous) } : from;
-  const end = next ? { paragraphId: next, offset: 0 } : to;
+  let start = previous ? { paragraphId: previous, offset: lengthOf(surface, previous) } : from;
+  let end = next ? { paragraphId: next, offset: 0 } : to;
+  const text = from.paragraphId === to.paragraphId ? textOf(surface, from.paragraphId) : null;
+  const spaced = !whole && text !== null && holdsWholeWords(text, from.offset, to.offset);
+  if (spaced && !copy) {
+    const range = spacedRemoval(text, from.offset, to.offset);
+    start = { paragraphId: from.paragraphId, offset: range.from };
+    end = { paragraphId: from.paragraphId, offset: range.to };
+  }
   let drop = target;
   let split = false;
   if (paragraphs && target.offset >= lengthOf(surface, target.paragraphId)) {
@@ -460,7 +493,30 @@ export function planMove(
     drop,
     split,
     openEnd: lastMarkCovered && (!paragraphs || split),
+    spaced,
   };
+}
+
+/**
+ * The ops that put spaces beside whole words landing at `at` of the paragraph text `text`, and
+ * the point the words then land at. No ops for a plan that is not whole words.
+ */
+function spacedLanding(
+  plan: Pick<MovePlan, 'spaced'>,
+  at: SemanticPosition,
+  text: string | null
+): { readonly ops: TreeDocOp[]; readonly at: SemanticPosition } {
+  if (!plan.spaced || text === null) return { ops: [], at };
+  const { before, after } = landingSpaces(text, at.offset);
+  const space = (offset: number): TreeDocOp => ({
+    op: 'insertText',
+    paragraphId: at.paragraphId,
+    offset,
+    text: ' ',
+  });
+  // The space after goes in first, so the fragment lands before it.
+  const ops = [...(after ? [space(at.offset)] : []), ...(before ? [space(at.offset)] : [])];
+  return { ops, at: before ? { ...at, offset: at.offset + 1 } : at };
 }
 
 /**

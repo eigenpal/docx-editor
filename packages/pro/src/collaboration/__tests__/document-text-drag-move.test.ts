@@ -353,3 +353,31 @@ test('a copy is one update and converges while the peer types at the drop point'
   expect(text(r.bob)).toBe(text(r.alice));
   expect(await reopenedText(await r.bob.save())).toBe('bold first\nsecYond');
 });
+
+test('a moved word keeps one space at both places and converges with a peer keystroke', async () => {
+  const r = await room(
+    'text-drag-word-spacing',
+    '<w:p><w:r><w:t>Apple Mango Banana Kiwi Cherry.</w:t></w:r></w:p><w:sectPr/>'
+  );
+  r.pair.pause();
+  // "Mango" without its spaces lands before "Kiwi": the removal takes one space, the landing adds one.
+  expect(moveRange(r.alice, [0, 6, 0, 11], [0, 19]).ok).toBe(true);
+  expect(text(r.alice)).toBe('Apple Banana Mango Kiwi Cherry.');
+  expect(surfaceOf(r.alice).selectedText()).toBe('Mango');
+  caret(r.bob, 0, 14);
+  surfaceOf(r.bob).type('X');
+  r.sync();
+  r.pair.resume();
+  r.sync();
+  expect(text(r.alice)).toBe('Apple BaXnana Mango Kiwi Cherry.');
+  expect(text(r.bob)).toBe(text(r.alice));
+  expect(r.alice.exec({ type: 'undo' }).ok).toBe(true);
+  r.sync();
+  expect(text(r.alice)).toBe('Apple Mango BaXnana Kiwi Cherry.');
+  expect(text(r.bob)).toBe(text(r.alice));
+  expect(r.alice.exec({ type: 'redo' }).ok).toBe(true);
+  r.sync();
+  expect(text(r.alice)).toBe('Apple BaXnana Mango Kiwi Cherry.');
+  expect(text(r.bob)).toBe(text(r.alice));
+  expect(await reopenedText(await r.bob.save())).toBe('Apple BaXnana Mango Kiwi Cherry.');
+});

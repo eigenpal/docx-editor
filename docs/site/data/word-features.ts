@@ -159,7 +159,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/navigation#move-or-copy-selected-text-with-the-pointer',
     notes:
-      'Drag selected body text to move it as one undo step, or hold the copy modifier to copy it. Suggesting mode tracks the move. Headers, footers, notes, text boxes, and other applications are unsupported.',
+      'Drag selected body text to move or copy it as one undo step; whole words keep single spaces. Suggesting mode tracks the move. Headers, footers, notes, text boxes, and other applications are unsupported.',
   },
   {
     id: 'text.sub-superscript',
