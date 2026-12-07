@@ -47,7 +47,9 @@ export type CompareDocumentsResult =
       /**
        * Tracked change items recorded in the body, headers, footers, and notes. A replaced word
        * counts as two items, a deletion and an insertion; the review pane can show them as one
-       * replacement.
+       * replacement. Formatting revisions (run, paragraph, section, table, row, and cell
+       * property changes) count too, so a result that holds any revision has a count above
+       * zero.
        */
       readonly revisionCount: number;
       /**
@@ -67,6 +69,9 @@ export type CompareDocumentsResult =
        * `compareDocuments.reasons.<reason>` translates it.
        */
       readonly reason?: CompareDocumentsRefusalReason;
-      /** Diagnostic detail, in English; not for display. */
+      /**
+       * Diagnostic detail, in English; not for display. It states the cause in plain words and,
+       * for a limit, names the limit and its value.
+       */
       readonly message: string;
     };

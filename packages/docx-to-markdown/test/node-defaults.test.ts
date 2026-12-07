@@ -20,6 +20,22 @@ describe('server-first defaults', () => {
     expect(error).toMatchObject({ reason: 'inflate-error' });
   });
 
+  test('an open refusal states its cause in plain words and keeps its code', async () => {
+    const error = await exportMarkdown(new Uint8Array([1, 2, 3])).catch((caught) => caught);
+    expect(error.message).toBe(
+      'Unable to open DOCX for export: the ZIP data is invalid or corrupt (inflate-error)'
+    );
+    const header = new Uint8Array(512);
+    header.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+    const compound = await exportMarkdown(header).catch((caught) => caught);
+    expect(compound).toBeInstanceOf(DocumentOpenError);
+    expect(compound).toMatchObject({ reason: 'inflate-error', detail: 'compound-file' });
+    expect(compound.message).toContain('encrypted or password-protected document');
+    expect(new DocumentOpenError('aborted', 'stopped').message).toBe(
+      'Unable to open DOCX for export: the caller aborted the conversion (aborted): stopped'
+    );
+  });
+
   test('one-shot conversion exposes layout invariants through the shared typed error', async () => {
     // The measurer raises the fail-closed layout invariant, independent of one document shape.
     const fallback = createFixedMeasurer();

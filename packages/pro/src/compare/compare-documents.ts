@@ -13,9 +13,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import {
   applyTreeOp,
   collectSectionPropertyNodes,
+  describeDocumentRejection,
   ooxmlTreesEqual,
   readOoxmlPackage,
   revisionItemsOf,
+  serializeOoxmlPart,
   type OoxmlNode,
   type OoxmlPackage,
   type OoxmlPart,
@@ -47,7 +49,7 @@ import {
   type StoryOutput,
 } from './stories.ts';
 import { compareContainer } from './story-compare.ts';
-import { SideContext, unitsOf } from './units.ts';
+import { CompareInputError, SideContext, unitsOf } from './units.ts';
 import {
   attributeOf,
   escapeAttribute,
@@ -110,21 +112,9 @@ export function compareDocuments(
   options: CompareDocumentsOptions = {}
 ): CompareDocumentsResult {
   const baseRead = readOoxmlPackage(original);
-  if (!baseRead.ok) {
-    return {
-      ok: false,
-      code: 'invalidOriginal',
-      message: `The original document cannot be read (${baseRead.reason}).`,
-    };
-  }
+  if (!baseRead.ok) return unreadable('original', baseRead);
   const revisedRead = readOoxmlPackage(revised);
-  if (!revisedRead.ok) {
-    return {
-      ok: false,
-      code: 'invalidRevised',
-      message: `The revised document cannot be read (${revisedRead.reason}).`,
-    };
-  }
+  if (!revisedRead.ok) return unreadable('revised', revisedRead);
   const result = comparePackages(baseRead.package, revisedRead.package, options);
   if (!result.ok) return result;
   return {
@@ -133,6 +123,22 @@ export function compareDocuments(
     bytes: result.changed ? result.bytes : original,
     revisionCount: result.revisionCount,
     changed: result.changed,
+  };
+}
+
+/**
+ * The refusal for a document that cannot be read, with the cause in plain words: for example
+ * `The original document cannot be read: XML nesting exceeds the depth limit of 256 levels
+ * (too-deep): /word/document.xml.`
+ */
+export function unreadable(
+  side: 'original' | 'revised',
+  read: { readonly reason: string; readonly detail?: string; readonly limit?: string }
+): Extract<CompareDocumentsResult, { ok: false }> {
+  return {
+    ok: false,
+    code: side === 'original' ? 'invalidOriginal' : 'invalidRevised',
+    message: `The ${side} document cannot be read: ${describeDocumentRejection(read.reason, read.detail, read.limit)}.`,
   };
 }
 
@@ -158,16 +164,94 @@ export function comparePackages(
   } catch (error) {
     // Below the size limits, a crafted document can still make a string or a call stack
     // larger than the engine allows. The caller gets a refusal, not an exception.
-    if (error instanceof RangeError) return TOO_LARGE;
+    if (error instanceof RangeError) return ENGINE_LIMIT;
+    // A part the compare cannot write back as XML is input it cannot read: a typed refusal
+    // that names the document. Other errors are defects and stay visible.
+    if (error instanceof CompareInputError) return unreadable(error.side, error);
+    if (isReadError(error)) {
+      let input: ReturnType<typeof unwritableInput> = null;
+      try {
+        input = unwritableInput(original, revised);
+      } catch (scan) {
+        // The scan writes every part again, so a large part can exceed an engine limit there.
+        // Any other scan error leaves the read error as the cause, without a document name.
+        if (scan instanceof RangeError) return ENGINE_LIMIT;
+      }
+      if (input) return unreadable(input.side, input);
+      // Neither input fails as a whole: the fragment the compare built cannot be written, and
+      // no document can be named.
+      return {
+        ok: false,
+        code: 'unsupportedContent',
+        reason: 'unverified',
+        message: `The documents cannot be compared: ${describeDocumentRejection(error.reason)}.`,
+      };
+    }
     throw error;
   }
 }
 
-const TOO_LARGE: ComparePackagesResult = {
+/**
+ * A refusal the package reader raises while a compare writes a fragment back as XML, such as
+ * `undeclared-prefix`. The reader's codes describe the input, never the caller.
+ */
+function isReadError(error: unknown): error is Error & { readonly reason: string } {
+  if (!(error instanceof Error)) return false;
+  const reason: unknown = (error as Error & { reason?: unknown }).reason;
+  return typeof reason === 'string' && READ_ERRORS.has(reason);
+}
+
+/**
+ * The first input with a part that cannot be written back as XML, and the reader's code for
+ * it. Only a caller-built package can hold such a part: the reader refuses one in a file.
+ */
+function unwritableInput(
+  original: OoxmlPackage,
+  revised: OoxmlPackage
+): { side: 'original' | 'revised'; reason: string; detail: string } | null {
+  for (const [side, pkg] of [
+    ['original', original],
+    ['revised', revised],
+  ] as const) {
+    for (const part of pkg.parts.values()) {
+      try {
+        serializeOoxmlPart(part);
+      } catch (error) {
+        if (isReadError(error)) return { side, reason: error.reason, detail: part.name };
+        throw error;
+      }
+    }
+  }
+  return null;
+}
+
+const READ_ERRORS = new Set([
+  'undeclared-prefix',
+  'invalid-namespace',
+  'invalid-name',
+  'duplicate-expanded-attribute',
+  'parse-error',
+  'too-deep',
+  'too-many-elements',
+]);
+
+const ENGINE_LIMIT: ComparePackagesResult = {
   ok: false,
   code: 'tooLarge',
-  message: 'The documents are too large to compare.',
+  message:
+    'The documents are too large to compare: they exceed the engine limit on string length or nesting depth.',
 };
+
+function tooLarge(blocks: number, text: number): ComparePackagesResult {
+  return {
+    ok: false,
+    code: 'tooLarge',
+    message:
+      blocks > MAX_BLOCKS
+        ? `The documents are too large to compare: together they hold ${blocks} blocks (paragraphs, tables, rows, cells, content controls, and definitions), and the limit is ${MAX_BLOCKS}.`
+        : `The documents are too large to compare: together they hold ${text} text units, and the limit is ${MAX_TEXT_UNITS}.`,
+  };
+}
 
 function compareChecked(
   original: OoxmlPackage,
@@ -211,12 +295,9 @@ function compareOnce(
   // Before any work that scales with the documents, accepting their revisions included.
   const baseSize = storySize(original);
   const revisedSize = storySize(revised);
-  if (
-    baseSize.blocks + revisedSize.blocks > MAX_BLOCKS ||
-    baseSize.text + revisedSize.text > MAX_TEXT_UNITS
-  ) {
-    return TOO_LARGE;
-  }
+  const blocks = baseSize.blocks + revisedSize.blocks;
+  const text = baseSize.text + revisedSize.text;
+  if (blocks > MAX_BLOCKS || text > MAX_TEXT_UNITS) return tooLarge(blocks, text);
   progress?.('comparing', COMPARING_FRACTION);
   const basePkg = acceptAll(original);
   const revisedPkg = acceptAll(revised);
@@ -327,6 +408,9 @@ function compareOnce(
     mergeComments(basePkg, revisedPkg, stories)
   );
   if (!assembled.ok) {
+    // An input part the writer refuses names its document.
+    const input = unwritableInput(original, revised);
+    if (input) return unreadable(input.side, input);
     return {
       ok: false,
       code: 'unsupportedContent',

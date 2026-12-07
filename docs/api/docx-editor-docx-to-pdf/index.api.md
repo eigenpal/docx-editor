@@ -248,9 +248,13 @@ export type PdfProjectionOptions = Pick<PdfExportOptions, 'comments' | 'fidelity
 
 // @public
 export class PdfWorkLimitError extends Error {
-    constructor();
+    constructor(
+    limitKind?: 'content' | 'operations' | 'diagnostics' | undefined,
+    limit?: number | undefined);
     // (undocumented)
     readonly code = "workLimitExceeded";
+    readonly limit?: number | undefined;
+    readonly limitKind?: 'content' | 'operations' | 'diagnostics' | undefined;
 }
 
 // @public

@@ -700,6 +700,9 @@ export interface ComparisonResult {
 }
 
 // @public
+export const COMPOUND_FILE_DETAIL = "compound-file";
+
+// @public
 export interface ConformanceFixture {
     // (undocumented)
     readonly documentId: string;
@@ -1209,6 +1212,9 @@ export const DEPENDENCY_KEY_IDS: {
 
 // @public
 export function deriveOoxmlIndexes(pkg: OoxmlPackage, revision: number): OoxmlIndexes;
+
+// @public
+export function describeDocumentRejection(reason: string, detail?: string, limit?: string): string;
 
 // @public
 export function detectBodyTocs(part: OoxmlPart): readonly DetectedToc[];

@@ -148,6 +148,7 @@ export {
   type ZipRejection,
   type ZipLimits,
   type ZipReadResult,
+  COMPOUND_FILE_DETAIL,
   DEFAULT_ZIP_LIMITS,
   readZip,
   writeZip,
@@ -214,6 +215,7 @@ export {
   type OoxmlExternalTarget,
   type OoxmlUnreadPart,
 } from './ooxml-package.ts';
+export { describeDocumentRejection } from './rejection-text.ts';
 export {
   type SupportedImageMime,
   type RenderableImageMime,

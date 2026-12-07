@@ -57,6 +57,224 @@ export function slideLeft(ops: readonly DiffOp[], a: readonly Token[]): DiffOp[]
   return out;
 }
 
+/**
+ * A run of deleted or inserted tokens that holds a paragraph mark (`w:p`, CT_P, ECMA-376
+ * Part 1, 17.3.1.22) moves along equal text so that it removes or adds whole paragraphs. It ends
+ * with a mark when it can: a whole paragraph with its own mark. Otherwise it starts with one: a
+ * trailing paragraph whose content joins the final mark of the container, which has no revision
+ * of its own (a deleted or inserted mark is `w:del` or `w:ins` in the mark's run properties,
+ * ECMA-376 Part 1, 17.13.5.15 and 17.13.5.20). The diff can tie on where shared
+ * punctuation matches: `harbor{-. ¶ Giant}.` and `harbor.{- ¶ Giant.}` keep the same tokens,
+ * and only the second keeps each paragraph's text in its own paragraph.
+ *
+ * A run that touches a change of the other kind splits: the text before its first mark (or
+ * after its last mark) stays with that change, and the part that holds the marks moves alone.
+ * `The {+second+}{-first. ¶ Extra-}.` becomes `The {+second+}{-first-}.{- ¶ Extra.-}`.
+ */
+export function alignParagraphMarks(
+  ops: readonly DiffOp[],
+  a: readonly Token[],
+  b: readonly Token[]
+): DiffOp[] {
+  const out = [...ops];
+  let i = 0;
+  while (i < out.length) {
+    const kind = out[i]!.op;
+    if (kind === 'eq') {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < out.length && out[j]!.op === kind) j++;
+    const run = new MarkRun(out, kind, kind === 'del' ? a : b);
+    if (!run.hasMark(i, j)) {
+      i = j;
+      continue;
+    }
+    const open = (k: number) => k < 0 || k >= out.length || out[k]!.op === 'eq';
+    if (open(i - 1) && open(j)) {
+      const { shift } = run.best(i, j, true, true);
+      i = shift === 0 ? j : run.move(i, j, shift);
+      continue;
+    }
+    i = run.split(i, j);
+  }
+  return out;
+}
+
+type Kind = 'del' | 'ins';
+
+/**
+ * The most steps that one split takes to try its cuts. Each cut walks the equal text again, so
+ * repetitive text costs the square of the run. Past this, the run stays as the diff left it.
+ */
+const MAX_SPLIT_STEPS = 1 << 16;
+
+/** One kind's tokens in a hunk list, and the moves of its runs along equal text. */
+class MarkRun {
+  /** Steps left to `best` in a split. A split abandons its cuts when they run out. */
+  private steps = Infinity;
+
+  constructor(
+    private readonly out: DiffOp[],
+    private readonly kind: Kind,
+    private readonly tokens: readonly Token[]
+  ) {}
+
+  index(op: DiffOp): number {
+    return this.kind === 'del' ? (op as { a: number }).a : (op as { b: number }).b;
+  }
+
+  hasMark(i: number, j: number): boolean {
+    for (let k = i; k < j; k++) if (this.isMark(this.index(this.out[k]!))) return true;
+    return false;
+  }
+
+  private isMark(n: number): boolean {
+    return this.tokens[n]!.kind === 'mark';
+  }
+
+  /** A paragraph starts after a mark or a block, or at the start of the sequence. */
+  private startsParagraph(n: number): boolean {
+    return n === 0 || this.tokens[n - 1]!.kind !== 'text';
+  }
+
+  /**
+   * The rank of the run `out[i, j)` at a shift: 0 for a whole paragraph, which both starts and
+   * ends inside the run (a run that only ends with a mark would take the end of the paragraph
+   * before it); 1 for a run that starts with a mark; 2 otherwise.
+   */
+  rank(i: number, j: number, shift: number): number {
+    const first = this.index(this.out[i]!) + shift;
+    const last = this.index(this.out[j - 1]!) + shift;
+    if (this.isMark(last) && this.startsParagraph(first)) return 0;
+    return this.isMark(first) ? 1 : 2;
+  }
+
+  /**
+   * The best shift of the run `out[i, j)`, and its rank. Each equal token the run passes must be
+   * plain text with the key of the run token it trades places with. Only plain text moves, so
+   * the run keeps its marks.
+   */
+  best(i: number, j: number, toLeft: boolean, toRight: boolean): { shift: number; rank: number } {
+    const { out, tokens } = this;
+    const first = this.index(out[i]!);
+    const last = this.index(out[j - 1]!);
+    let right = 0;
+    while (toRight && j + right < out.length && out[j + right]!.op === 'eq' && this.steps-- > 0) {
+      const eq = out[j + right]!;
+      const passed = tokens[this.index(eq)]!;
+      const leaving = tokens[first + right]!;
+      if (this.index(eq) !== last + 1 + right || !plainText(passed) || !plainText(leaving)) break;
+      if (passed.key !== leaving.key || first + right >= last) break;
+      right++;
+    }
+    let left = 0;
+    while (toLeft && i - 1 - left >= 0 && out[i - 1 - left]!.op === 'eq' && this.steps-- > 0) {
+      const eq = out[i - 1 - left]!;
+      const passed = tokens[this.index(eq)]!;
+      const leaving = tokens[last - left]!;
+      if (this.index(eq) !== first - 1 - left || !plainText(passed) || !plainText(leaving)) break;
+      if (passed.key !== leaving.key || last - left <= first) break;
+      left++;
+    }
+    let shift = 0;
+    let rank = 3;
+    this.steps -= left + right;
+    for (let s = -left; s <= right; s++) {
+      const r = this.rank(i, j, s);
+      if (r < rank || (r === rank && Math.abs(s) < Math.abs(shift))) {
+        rank = r;
+        shift = s;
+      }
+    }
+    return { shift, rank };
+  }
+
+  /**
+   * Moves the run `out[i, j)` by `shift` tokens: the passed equal tokens go to one side, the
+   * run to the other. Returns the index after the rebuilt window.
+   */
+  move(i: number, j: number, shift: number): number {
+    const { out, kind } = this;
+    const first = this.index(out[i]!);
+    const last = this.index(out[j - 1]!);
+    const from = shift > 0 ? i : i + shift;
+    const to = shift > 0 ? j + shift : j;
+    const eqs = out.slice(shift > 0 ? j : i + shift, shift > 0 ? j + shift : i) as Extract<
+      DiffOp,
+      { op: 'eq' }
+    >[];
+    const pair = (own: number, eq: Extract<DiffOp, { op: 'eq' }>): DiffOp =>
+      kind === 'del' ? { op: 'eq', a: own, b: eq.b } : { op: 'eq', a: eq.a, b: own };
+    const run: DiffOp[] = [];
+    for (let n = first + shift; n <= last + shift; n++)
+      run.push(kind === 'del' ? { op: 'del', a: n } : { op: 'ins', b: n });
+    const window =
+      shift > 0
+        ? [...eqs.map((eq, t) => pair(first + t, eq)), ...run]
+        : [...run, ...eqs.map((eq, t) => pair(last + shift + 1 + t, eq))];
+    out.splice(from, to - from, ...window);
+    return from + window.length;
+  }
+
+  /**
+   * The run `out[i, j)` touches a change of the other kind. The order of insertions and
+   * deletions inside one change does not matter, so the run can sit at either end of it. At the
+   * end, the text before its first mark stays and the rest moves right; at the start, the text
+   * after its last mark stays and the rest moves left. The kept text counts as a boundary. The
+   * best move applies only when it ranks better than the run as it is. Returns the index to
+   * continue from.
+   */
+  split(i: number, j: number): number {
+    const { out } = this;
+    let g0 = i;
+    while (g0 > 0 && out[g0 - 1]!.op !== 'eq') g0--;
+    let g1 = j;
+    while (g1 < out.length && out[g1]!.op !== 'eq') g1++;
+    const size = j - i;
+    const group = out.slice(g0, g1);
+    const own = out.slice(i, j);
+    const others = [...out.slice(g0, i), ...out.slice(j, g1)];
+    // The change has runs of this kind on both sides of the other kind: leave it.
+    if (others.some((op) => op.op === this.kind)) return j;
+    const marks: number[] = [];
+    for (let k = 0; k < size; k++) if (this.isMark(this.index(own[k]!))) marks.push(k);
+    const current = this.rank(i, j, 0);
+    let pick: { end: boolean; cut: number; shift: number; rank: number } | null = null;
+    const consider = (end: boolean, cut: number, found: { shift: number; rank: number }) => {
+      if (found.shift === 0 || found.rank >= current) return;
+      if (
+        pick === null ||
+        found.rank < pick.rank ||
+        (found.rank === pick.rank && Math.abs(found.shift) < Math.abs(pick.shift))
+      )
+        pick = { end, cut, ...found };
+    };
+    this.steps = MAX_SPLIT_STEPS;
+    // The run at the end of the change: `out[g1 - size + cut, g1)` moves right.
+    out.splice(g0, g1 - g0, ...others, ...own);
+    for (let cut = 1; cut <= marks[0]! && this.steps > 0; cut++)
+      consider(true, cut, this.best(g1 - size + cut, g1, false, true));
+    // The run at the start of the change: `out[g0, g0 + cut)` moves left.
+    out.splice(g0, g1 - g0, ...own, ...others);
+    for (let cut = size - 1; cut > marks[marks.length - 1]! && this.steps > 0; cut--)
+      consider(false, cut, this.best(g0, g0 + cut, true, false));
+    const exhausted = this.steps <= 0;
+    this.steps = Infinity;
+    const chosen = exhausted ? null : (pick as { end: boolean; cut: number; shift: number } | null);
+    if (chosen === null) {
+      out.splice(g0, g1 - g0, ...group);
+      return j;
+    }
+    if (chosen.end) {
+      out.splice(g0, g1 - g0, ...others, ...own);
+      return this.move(g1 - size + chosen.cut, g1, chosen.shift);
+    }
+    return this.move(g0, g0 + chosen.cut, chosen.shift);
+  }
+}
+
 /** Below this share of equal words, a hunk of several paragraphs is unrelated text. */
 export const MIN_SHARED_WORDS = 0.3;
 /** In unrelated text, equal runs of at least this many words still match. */
@@ -159,9 +377,14 @@ const NO_WORD = /^[^\p{L}\p{N}]+$/u;
  * Changes separated only by white space and punctuation read as one change: the text between
  * them is deleted and inserted with them, so a run of replaced words shows as one insertion and one deletion.
  * The joined run must hold both an insertion and a deletion, or absorbing the space would
- * change the text of one side.
+ * change the text of one side. Changes in different paragraphs stay apart: a change whose
+ * token next to the gap is a paragraph mark does not join it.
  */
-export function coalesceGaps(ops: readonly DiffOp[], a: readonly Token[]): DiffOp[] {
+export function coalesceGaps(
+  ops: readonly DiffOp[],
+  a: readonly Token[],
+  b: readonly Token[]
+): DiffOp[] {
   const out: DiffOp[] = [];
   let i = 0;
   while (i < ops.length) {
@@ -177,7 +400,13 @@ export function coalesceGaps(ops: readonly DiffOp[], a: readonly Token[]): DiffO
       const token = a[(eq as Extract<DiffOp, { op: 'eq' }>).a]!;
       return token.kind === 'text' && NO_WORD.test(token.key);
     });
-    if (spaces && i > 0 && j < ops.length && mixedAround(ops, i, j)) {
+    if (
+      spaces &&
+      i > 0 &&
+      j < ops.length &&
+      mixedAround(ops, i, j) &&
+      !markFacesGap(ops, i, j, a, b)
+    ) {
       for (const eq of ops.slice(i, j) as Extract<DiffOp, { op: 'eq' }>[]) {
         out.push({ op: 'del', a: eq.a }, { op: 'ins', b: eq.b });
       }
@@ -185,6 +414,31 @@ export function coalesceGaps(ops: readonly DiffOp[], a: readonly Token[]): DiffO
     i = j;
   }
   return orderHunks(out);
+}
+
+/**
+ * Whether a change run beside `ops[from, to)` has a paragraph mark as its deleted or inserted
+ * token nearest the gap.
+ */
+function markFacesGap(
+  ops: readonly DiffOp[],
+  from: number,
+  to: number,
+  a: readonly Token[],
+  b: readonly Token[]
+): boolean {
+  const facing = (k: number, step: number): boolean => {
+    const seen = new Set<string>();
+    for (; k >= 0 && k < ops.length && ops[k]!.op !== 'eq'; k += step) {
+      const op = ops[k]!;
+      if (seen.has(op.op)) continue;
+      seen.add(op.op);
+      const token = op.op === 'del' ? a[op.a]! : b[(op as { b: number }).b]!;
+      if (token.kind === 'mark') return true;
+    }
+    return false;
+  };
+  return facing(from - 1, -1) || facing(to, 1);
 }
 
 /** Whether the change runs on either side of `ops[from, to)` hold an insertion and a deletion. */

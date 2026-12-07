@@ -10,7 +10,10 @@ import type {
   OpenFontBackedDocumentForExportOptions,
 } from '@docx-editor.dev/core/export';
 import type { FontOrigin, FontShapingOptions } from '@docx-editor.dev/core/editor';
-import type { HeadlessDocumentRejection } from '@docx-editor.dev/core/store';
+import {
+  describeDocumentRejection,
+  type HeadlessDocumentRejection,
+} from '@docx-editor.dev/core/store';
 import type { ReviewDisplayMode } from '@docx-editor.dev/core/editor';
 
 /** A bounded explanation of content the PDF cannot reproduce. @public */
@@ -99,9 +102,21 @@ export interface PdfExportResult {
 export class PdfFidelityError extends Error {
   readonly code = 'fidelityUnsupported';
   constructor(readonly diagnostics: readonly PdfDiagnostic[]) {
-    super('PDF export cannot faithfully represent all requested content');
+    super(fidelityMessage(diagnostics));
     this.name = 'PdfFidelityError';
   }
+}
+
+/** The refusal message with the first unsupported or approximate content it names. */
+function fidelityMessage(diagnostics: readonly PdfDiagnostic[]): string {
+  const blocking = diagnostics.filter((item) => item.severity !== 'information');
+  const first = blocking[0];
+  const more = blocking.length > 1 ? ` (and ${blocking.length - 1} more)` : '';
+  return (
+    'PDF export cannot faithfully represent all requested content' +
+    (first ? `: ${first.code}: ${first.message.replace(/\.$/, '')}${more}` : '') +
+    ". Use fidelityPolicy 'best-effort' to export with diagnostics."
+  );
 }
 /** Core refused the input package. @public */
 export class PdfDocumentOpenError extends Error {
@@ -110,7 +125,13 @@ export class PdfDocumentOpenError extends Error {
     readonly reason: HeadlessDocumentRejection | 'aborted',
     readonly detail?: string
   ) {
-    super(`Cannot open DOCX: ${reason}${detail ? `: ${detail}` : ''}`);
+    super(
+      `Cannot open DOCX: ${
+        reason === 'aborted'
+          ? `the caller aborted the conversion (aborted)${detail ? `: ${detail}` : ''}`
+          : describeDocumentRejection(reason, detail)
+      }`
+    );
     this.name = 'PdfDocumentOpenError';
   }
 }
@@ -130,7 +151,7 @@ export class PdfOutputLimitError extends PdfEncodingError {
     readonly limit: number,
     readonly actual: number
   ) {
-    super(`PDF exceeds maxOutputBytes (${limit}); encoded ${actual} bytes`);
+    super(`PDF output exceeds the size limit: encoded ${actual} bytes; maxOutputBytes is ${limit}`);
     this.name = 'PdfOutputLimitError';
   }
 }
@@ -141,7 +162,7 @@ export class PdfPageLimitError extends RangeError {
     readonly limit: number,
     readonly actual: number
   ) {
-    super(`PDF exceeds maxPages (${limit}); laid out ${actual} pages`);
+    super(`PDF layout exceeds the page limit: laid out ${actual} pages; maxPages is ${limit}`);
     this.name = 'PdfPageLimitError';
   }
 }
