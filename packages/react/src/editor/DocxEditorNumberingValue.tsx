@@ -137,10 +137,13 @@ function OpenNumberingValueDialog({
   const preview = numbering
     ? numberingValuePreview(numbering, unchanged ? String(numbering.value) : value, mode)
     : null;
-  // An editor change can enable OK again, so a refusal from an earlier OK no longer stands.
+  // A change to the item's numbering can enable OK again, so a refusal from an earlier OK no
+  // longer stands. The refusal itself moves the snapshot, so the key is the read, not the
+  // snapshot.
+  const liveKey = live ? JSON.stringify(live) : '';
   useEffect(() => {
     setRefusal(null);
-  }, [live]);
+  }, [liveKey]);
 
   const handleApply = useCallback(() => {
     if (!outcome.enabled || !editor) return;

@@ -172,10 +172,15 @@ const OpenNumberingValueDialog = defineComponent({
           )
         : null
     );
-    // An editor change can enable OK again, so a refusal from an earlier OK no longer stands.
-    watch(live, () => {
-      refusal.value = null;
-    });
+    // A change to the item's numbering can enable OK again, so a refusal from an earlier OK no
+    // longer stands. The refusal itself moves the snapshot, so the key is the read, not the
+    // snapshot.
+    watch(
+      () => (live.value ? JSON.stringify(live.value) : ''),
+      () => {
+        refusal.value = null;
+      }
+    );
 
     const handleApply = () => {
       const current = editor.value;

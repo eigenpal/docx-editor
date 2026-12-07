@@ -314,3 +314,32 @@ test('Enter on the unchanged draft only closes, and the draft follows a renumber
   expect(markers(editor())).toEqual(['1.', '8.', '9.', null]);
   expect(numCount(editor())).toBe(before + 1);
 });
+
+test('a refused OK keeps its reason until the item changes', async () => {
+  const { editor } = openDialogOnSecondItem();
+  const surface = editor().surface!;
+  const restart = surface.restartListNumbering.bind(surface);
+  // A refusal that only the write finds: a continue on a later item publishes its reason.
+  surface.restartListNumbering = () => surface.continueListNumbering(1);
+  act(() => {
+    fireEvent.change(valueInput(), { target: { value: '5' } });
+  });
+  act(() => {
+    fireEvent.click(apply());
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  const error = () => dialog()!.querySelector('[data-docx-part="error"]')!.textContent;
+  expect(dialog()).not.toBeNull();
+  expect(error()).not.toBe('');
+  surface.restartListNumbering = restart;
+  // Another edit renumbers the item: the old reason no longer stands.
+  act(() => {
+    expect(editor().exec({ type: 'restartListNumbering', startAt: 8 }).ok).toBe(true);
+  });
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  expect(error()).toBe('');
+});

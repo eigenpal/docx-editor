@@ -60,7 +60,8 @@ export function isUnchangedNumberingValueDraft(
   draft: NumberingValueDraft
 ): boolean {
   if (draft.unchanged) return true;
-  return draft.mode === 'restart' && draft.value.trim() === String(read.value);
+  const typed = draft.value.trim();
+  return draft.mode === 'restart' && /^\d{1,9}$/.test(typed) && Number(typed) === read.value;
 }
 
 /**
@@ -168,8 +169,9 @@ export function numberingValuePreview(
   mode: NumberingValueMode = 'restart'
 ): string | null {
   const typed = value.trim();
-  // Five digits draw the number of an item above the largest value, which keeps its number.
-  if (!/^\d{1,5}$/.test(typed)) return null;
+  // More digits than a value takes draw the number of an item above the largest value, which
+  // keeps its number. The bound keeps a file's number from making a huge marker.
+  if (!/^\d{1,9}$/.test(typed)) return null;
   // A format the editor cannot draw gives no preview rather than a wrong one.
   const format = mode === 'continue' ? read.continueFormat : read;
   if (!format) return null;

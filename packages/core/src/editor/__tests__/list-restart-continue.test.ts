@@ -768,6 +768,7 @@ describe('the dialog model on an unchanged draft', () => {
     // The item's own number typed again keeps the item as it is too.
     expect(numberingValueOutcome(read, { mode: 'restart', value: ' 2' }, can).command).toBeNull();
     expect(isUnchangedNumberingValueDraft(read, { mode: 'continue', value: '2' })).toBe(false);
+    expect(isUnchangedNumberingValueDraft(read, { mode: 'restart', value: '02' })).toBe(true);
   });
 
   test('OK only closes whatever the live number is, above 9999 or after a renumber', () => {
@@ -790,6 +791,7 @@ describe('the dialog model on an unchanged draft', () => {
       startAt: 9999,
     });
     expect(numberingValuePreview(above, '12000')).toBe('12000.');
+    expect(numberingValuePreview(above, '120000')).toBe('120000.');
   });
 
   test('an item that cannot change keeps its reason on the unchanged draft', () => {
