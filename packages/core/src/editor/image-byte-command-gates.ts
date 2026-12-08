@@ -195,6 +195,12 @@ export const INSERT_POSITION_REASON =
 /** A picture insert inside the text of a table cell, which the store keeps in one run. */
 export const INSERT_TABLE_REASON =
   'a picture cannot be inserted inside text in a table cell; move the caret to the start or end of the cell text';
+/**
+ * A picture over a range that reaches placeholder text (`w:showingPlcHdr`, ECMA-376 Part 1,
+ * 17.5.2.39). Typed text takes the placeholder's place; a picture cannot yet, so it is refused.
+ */
+export const INSERT_PROMPT_REASON =
+  'a picture cannot replace placeholder text; select text outside the content control, or type into it first';
 /** The reason for an insert into a field result (`w:fldChar`, ECMA-376 Part 1, 17.16.18). */
 export const INSERT_FIELD_RESULT_REASON =
   'a picture cannot be inserted inside a field result; place the caret outside the field';
@@ -225,6 +231,7 @@ const INSERT_REFUSALS: Readonly<Record<string, Refusal>> = {
   // The point is at a field's start or inside an atom, or the replaced drawing is not there.
   'invalid-range': refusal('invalidArgs', INSERT_POSITION_REASON),
   'cross-cell-drawing': refusal('invalidArgs', INSERT_TABLE_REASON),
+  'replaces-prompt': refusal('unsupported', INSERT_PROMPT_REASON),
   // A host selection between the two halves of a surrogate pair.
   'splits-surrogate-pair': refusal('invalidArgs', INSERT_POSITION_REASON),
   'replaced-drawing-not-at-insert-point': refusal('invalidArgs', INSERT_POSITION_REASON),

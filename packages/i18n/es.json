@@ -184,7 +184,8 @@
     "listRestartNoOp": "La lista ya empieza en este número aquí",
     "listRestartValue": "El valor inicial debe ser un número entero de 0 a 9999",
     "listOneItem": "Selecciona un elemento de lista para cambiar su numeración",
-    "listItemLocked": "Un elemento posterior de la lista está bloqueado"
+    "listItemLocked": "Un elemento posterior de la lista está bloqueado",
+    "pictureInsertPlaceholder": "Una imagen no puede reemplazar el texto de marcador de posición. Seleccione texto fuera del control de contenido o escriba en él primero."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

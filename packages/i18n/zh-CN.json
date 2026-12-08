@@ -1298,7 +1298,8 @@
     "listRestartNoOp": "列表在此处已从此编号开始",
     "listRestartValue": "起始值必须是 0 到 9999 之间的整数",
     "listOneItem": "选择一个列表项以更改其编号",
-    "listItemLocked": "列表中后面的某一项已锁定"
+    "listItemLocked": "列表中后面的某一项已锁定",
+    "pictureInsertPlaceholder": "图片无法替换占位符文本。请选择内容控件之外的文本，或先在控件中输入内容。"
   },
   "equationPopup": {
     "apply": "应用",

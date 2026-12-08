@@ -69,6 +69,32 @@ function struckAt(part: OoxmlPart, nodeId: string): boolean {
   return false;
 }
 
+/**
+ * Whether the ordered range `[from, to)` reaches an editable prompt (`w:showingPlcHdr`, ECMA-376
+ * Part 1, 17.5.2.39) in its first or last paragraph. Locked and struck prompts keep their own
+ * rules.
+ */
+export function rangeReachesPrompt(
+  partOf: (paragraphId: string) => OoxmlPart | null,
+  from: { readonly paragraphId: string; readonly offset: number },
+  to: { readonly paragraphId: string; readonly offset: number }
+): boolean {
+  const reaches = (paragraphId: string, low: number, high: number) => {
+    const part = partOf(paragraphId);
+    return (
+      part !== null &&
+      promptsIn(part, paragraphId).some(
+        (prompt) => !prompt.locked && !prompt.struck && prompt.end > low && prompt.start < high
+      )
+    );
+  };
+  if (from.paragraphId === to.paragraphId) return reaches(from.paragraphId, from.offset, to.offset);
+  return (
+    reaches(from.paragraphId, from.offset, Number.POSITIVE_INFINITY) ||
+    reaches(to.paragraphId, Number.NEGATIVE_INFINITY, to.offset)
+  );
+}
+
 /** Every prompt a paragraph shows, in document order. A block prompt holds the whole paragraph. */
 export function promptsIn(
   part: OoxmlPart,

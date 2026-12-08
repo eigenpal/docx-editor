@@ -1298,7 +1298,8 @@
     "listRestartNoOp": "Daftar sudah dimulai dari nomor ini di sini",
     "listRestartValue": "Nilai awal harus berupa bilangan bulat dari 0 hingga 9999",
     "listOneItem": "Pilih satu item daftar untuk mengubah penomorannya",
-    "listItemLocked": "Item berikutnya dalam daftar terkunci"
+    "listItemLocked": "Item berikutnya dalam daftar terkunci",
+    "pictureInsertPlaceholder": "Gambar tidak dapat menggantikan teks placeholder. Pilih teks di luar kontrol konten, atau ketik di dalamnya terlebih dahulu."
   },
   "equationPopup": {
     "apply": "Terapkan",

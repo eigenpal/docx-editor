@@ -1298,7 +1298,8 @@
     "listRestartNoOp": "Liste burada zaten bu numarayla başlıyor",
     "listRestartValue": "Başlangıç değeri 0 ile 9999 arasında bir tam sayı olmalıdır",
     "listOneItem": "Numaralandırmasını değiştirmek için bir liste öğesi seçin",
-    "listItemLocked": "Listenin sonraki bir öğesi kilitli"
+    "listItemLocked": "Listenin sonraki bir öğesi kilitli",
+    "pictureInsertPlaceholder": "Resim, yer tutucu metnin yerini alamaz. İçerik denetiminin dışındaki metni seçin veya önce denetime yazın."
   },
   "equationPopup": {
     "apply": "Uygula",

@@ -1298,7 +1298,8 @@
     "listRestartNoOp": "A lista já começa neste número aqui",
     "listRestartValue": "O valor inicial deve ser um número inteiro de 0 a 9999",
     "listOneItem": "Selecione um item de lista para alterar sua numeração",
-    "listItemLocked": "Um item posterior da lista está bloqueado"
+    "listItemLocked": "Um item posterior da lista está bloqueado",
+    "pictureInsertPlaceholder": "Uma imagem não pode substituir o texto de espaço reservado. Selecione um texto fora do controle de conteúdo ou digite nele primeiro."
   },
   "equationPopup": {
     "apply": "Aplicar",

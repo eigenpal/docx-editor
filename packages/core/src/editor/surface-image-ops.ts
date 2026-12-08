@@ -116,6 +116,8 @@ export function createImageOps(deps: {
     readonly at: { readonly paragraphId: string; readonly offset: number };
     /** `left` when the range ends in a content-control prompt: the picture goes before it. */
     readonly bias?: 'left';
+    /** A store-style refusal detail when the picture cannot replace this range. */
+    readonly refusal?: string;
   } | null;
   /** End a cell rectangle selection after a picture replaced its first cell. */
   clearCellSelection?: () => void;
@@ -148,6 +150,7 @@ export function createImageOps(deps: {
     author: string | undefined
   ): string | null {
     const { at, ops, bias } = replacement;
+    if (replacement.refusal) return replacement.refusal;
     const part = partOfNodeId(deps.session, at.paragraphId) ?? deps.session.part();
     const gate = deps.collaborationGate?.(ops, deps.storyScope());
     if (gate) return gate;
@@ -328,6 +331,9 @@ export function createImageOps(deps: {
       const date = deps.trackedDate();
       const { replaceSelection, ...insert } = input;
       const replacement = replaceSelection ? (deps.selectionReplacement?.(date) ?? null) : null;
+      if (replacement?.refusal) {
+        return Promise.resolve({ ok: false, reason: 'invalidArgs', detail: replacement.refusal });
+      }
       if (replacement && replacement.ops.length > 0) {
         const gate = deps.collaborationGate?.(replacement.ops, deps.storyScope());
         if (gate) return Promise.resolve({ ok: false, reason: 'invalidArgs', detail: gate });

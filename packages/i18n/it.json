@@ -184,7 +184,8 @@
     "listRestartNoOp": "L'elenco inizia già da questo numero qui",
     "listRestartValue": "Il valore iniziale deve essere un numero intero da 0 a 9999",
     "listOneItem": "Seleziona un elemento dell'elenco per modificarne la numerazione",
-    "listItemLocked": "Un elemento successivo dell'elenco è bloccato"
+    "listItemLocked": "Un elemento successivo dell'elenco è bloccato",
+    "pictureInsertPlaceholder": "Un’immagine non può sostituire il testo segnaposto. Seleziona del testo all’esterno del controllo contenuto o digita prima al suo interno."
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

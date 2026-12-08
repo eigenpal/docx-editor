@@ -1298,7 +1298,8 @@
     "listRestartNoOp": "Die Liste beginnt hier bereits mit dieser Nummer",
     "listRestartValue": "Der Startwert muss eine ganze Zahl von 0 bis 9999 sein",
     "listOneItem": "Wählen Sie ein Listenelement aus, um seine Nummerierung zu ändern",
-    "listItemLocked": "Ein späteres Element der Liste ist gesperrt"
+    "listItemLocked": "Ein späteres Element der Liste ist gesperrt",
+    "pictureInsertPlaceholder": "Ein Bild kann keinen Platzhaltertext ersetzen. Markieren Sie Text außerhalb des Inhaltssteuerelements, oder geben Sie zuerst Text darin ein."
   },
   "equationPopup": {
     "apply": "Übernehmen",

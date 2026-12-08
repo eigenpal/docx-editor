@@ -7,6 +7,7 @@ import { paragraphTextOf } from '../../store/store/tree-ops.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { STALE_INSERT_TARGET_REASON } from '../editor-point-target.ts';
 import { partOfNodeId } from '../surface-scope.ts';
+import { INSERT_PROMPT_REASON } from '../image-byte-command-gates.ts';
 import { cellAddressAt, cellSelectionBetween } from '../../layout/semantic-cell-selection.ts';
 import { deferredDecodePort } from './image-decode-harness.ts';
 import { PNG_B, decodePort, docx, drawingsOf, picture, text } from './embedded-object-fixtures.ts';
@@ -302,6 +303,30 @@ describe('insertImage over a range in other stories and prompts', () => {
     expect(xml.indexOf('<w:drawing')).toBeLessThan(xml.indexOf('<w:sdt>'));
     expect(sdt).not.toContain('<w:drawing');
     expect(sdt).toContain('<w:showingPlcHdr/>');
+  });
+
+  test('a range that reaches into or over placeholder text is refused, and nothing changes', async () => {
+    const prompt =
+      '<w:p><w:r><w:t xml:space="preserve">A </w:t></w:r><w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr>' +
+      '<w:sdtContent><w:r><w:t>Click here</w:t></w:r></w:sdtContent></w:sdt>' +
+      '<w:r><w:t xml:space="preserve"> tail</w:t></w:r></w:p>';
+    for (const [start, end] of [
+      [4, 7],
+      [5, 14],
+      [2, 12],
+    ] as const) {
+      const editor = mountEditor(docx([], { paragraphs: prompt }));
+      const paragraphId = paragraphWithText(editor, 'A Click here tail');
+      editor.surface!.setSelection({
+        anchor: { paragraphId, offset: start },
+        head: { paragraphId, offset: end },
+      });
+      const before = serializeOoxmlPart(editor.surface!.session.part());
+      const judged = editor.canExecuteImageCommand(insertCommand);
+      expect(judged).toEqual({ ok: false, code: 'unsupported', reason: INSERT_PROMPT_REASON });
+      expect(await editor.executeImageCommand(insertCommand)).toEqual(judged);
+      expect(serializeOoxmlPart(editor.surface!.session.part())).toBe(before);
+    }
   });
 
   test('a range in a header is replaced, and one undo restores it', async () => {

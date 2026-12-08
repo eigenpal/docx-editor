@@ -35,6 +35,7 @@ import { refreshMeasuredFaces } from '../layout/measured-face-refresh-port.ts';
 import { UNEXPLAINED_WRITE_REFUSAL, writeBlockReason } from './refresh-write-guard.ts';
 import { createLegacyDropdownInteraction } from './surface-legacy-dropdown.ts';
 import { listSeparatorEnter } from './list-separator-enter.ts';
+import { rangeReachesPrompt } from './surface-prompt-deletion.ts';
 import { browserInputPending } from './surface-input-pending.ts';
 export { setPaginatedSurfaceScale } from './surface-scale.ts';
 import { REPLICABLE_REVIEW_WRITES } from './surface-review-writes.ts';
@@ -5536,6 +5537,16 @@ export function mountPaginatedSurface(
         const plan = typingSelectionPlan();
         if (plan.ops.length === 0) return null;
         const at = plan.replaceAt ?? plan.collapseTo;
+        // Typing fills a prompt the range reaches; a picture cannot, so the insert refuses.
+        const { from, to } = orderedRange();
+        const partOf = (id: string) => partOfNodeId(session, id) ?? null;
+        if (
+          editingMode !== 'suggest' &&
+          !cellSelection &&
+          plan.outsidePromptId === undefined &&
+          rangeReachesPrompt(partOf, from, to)
+        )
+          return { ops: [], at, refusal: 'replaces-prompt' };
         // A range that ends in a prompt keeps the picture before the content control.
         const bias = plan.outsidePromptId !== undefined ? ('left' as const) : undefined;
         return { ops: trackedOps(plan.ops, date), at, ...(bias ? { bias } : {}) };
