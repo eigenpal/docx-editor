@@ -4761,17 +4761,9 @@ export function mountPaginatedSurface(
         selectionSync.selectionLineId()
       );
       if (!moved) return;
-      if (
-        extend &&
-        command === 'lineEnd' &&
-        moved.position.offset === textOf(moved.position.paragraphId).length
-      ) {
-        const part = partOfNodeId(session, moved.position.paragraphId);
-        const edge = part && lineEndSelection(part, layout, selection.anchor, moved.position);
-        if (edge?.kind === 'cells') {
-          setCellSelection(edge.cells);
-          return;
-        }
+      if (extend && command === 'lineEnd') {
+        const edge = lineEndSelection(session, layout, selection.anchor, moved.position, textOf);
+        if (edge?.kind === 'cells') return setCellSelection(edge.cells);
         if (edge?.kind === 'text') moved = { ...moved, position: edge.head, caret: undefined };
       }
       // The paint-only placeholder of an empty TOC takes no caret: the motion steps past it.

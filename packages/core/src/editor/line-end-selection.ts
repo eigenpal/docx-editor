@@ -1,5 +1,7 @@
-import { parentNodeOf, type OoxmlPart } from '@docx-editor.dev/core/store';
+import { parentNodeOf } from '@docx-editor.dev/core/store';
 import type { SemanticLayout, SemanticPosition } from '@docx-editor.dev/core/layout';
+import { partOfNodeId } from './surface-scope.ts';
+import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { cellAddressAt, cellSelectionBetween } from '../layout/semantic-cell-selection.ts';
 
 /** A final visual line includes the mark of its w:p (CT_P, ECMA-376 Part 1 §17.3.1.22).
@@ -7,16 +9,20 @@ import { cellAddressAt, cellSelectionBetween } from '../layout/semantic-cell-sel
  * (CT_Tc, §17.4.65), Word selects the cell instead. Neither case crosses a table.
  */
 export function lineEndSelection(
-  part: OoxmlPart,
+  session: Parameters<typeof partOfNodeId>[0],
   layout: SemanticLayout,
   anchor: SemanticPosition,
-  end: SemanticPosition
+  end: SemanticPosition,
+  textOf: (id: string) => string
 ) {
+  if (end.offset !== textOf(end.paragraphId).length) return null;
+  const part = partOfNodeId(session, end.paragraphId);
+  if (!part) return null;
   const parent = parentNodeOf(part, end.paragraphId);
   if (!parent) return null;
   const index = parent.children.findIndex((child) => child.id === end.paragraphId);
   const next = parent.children[index + 1];
-  if (next?.kind === 'paragraph') {
+  if (next?.kind === 'paragraph' && paragraphLinesFor(layout, next.id)?.length) {
     return { kind: 'text' as const, head: { paragraphId: next.id, offset: 0 } };
   }
   if (next || parent.kind !== 'tableCell') return null;
