@@ -71,8 +71,9 @@ function struckAt(part: OoxmlPart, nodeId: string): boolean {
 
 /**
  * Whether the ordered range `[from, to)` reaches an editable prompt (`w:showingPlcHdr`, ECMA-376
- * Part 1, 17.5.2.39) in its first or last paragraph, other than `except`. A struck prompt is
- * already proposed for deletion, so it does not count.
+ * Part 1, 17.5.2.39) in its first or last paragraph. `except` names the prompt the range ends in
+ * from outside, which is exempt only in the last paragraph. A struck prompt is already proposed
+ * for deletion, and a prompt with locked content (`w:lock`, 17.5.2.23) keeps the lock's refusal.
  */
 export function rangeReachesPrompt(
   partOf: (paragraphId: string) => OoxmlPart | null,
@@ -80,20 +81,41 @@ export function rangeReachesPrompt(
   to: { readonly paragraphId: string; readonly offset: number },
   except?: string
 ): boolean {
-  const reaches = (paragraphId: string, low: number, high: number) => {
+  const reaches = (paragraphId: string, low: number, high: number, exempt?: string) => {
     const part = partOf(paragraphId);
     return (
       part !== null &&
-      promptsIn(part, paragraphId).some(
-        (prompt) =>
-          !prompt.struck && prompt.control.id !== except && prompt.end > low && prompt.start < high
-      )
+      promptsIn(part, paragraphId).some((prompt) => {
+        const lock = contentControlPropertiesOf(prompt.control).lock;
+        return (
+          !prompt.struck &&
+          lock !== 'contentLocked' &&
+          lock !== 'sdtContentLocked' &&
+          prompt.control.id !== exempt &&
+          prompt.end > low &&
+          prompt.start < high
+        );
+      })
     );
   };
-  if (from.paragraphId === to.paragraphId) return reaches(from.paragraphId, from.offset, to.offset);
+  if (from.paragraphId === to.paragraphId)
+    return reaches(from.paragraphId, from.offset, to.offset, except);
   return (
     reaches(from.paragraphId, from.offset, Number.POSITIVE_INFINITY) ||
-    reaches(to.paragraphId, Number.NEGATIVE_INFINITY, to.offset)
+    reaches(to.paragraphId, Number.NEGATIVE_INFINITY, to.offset, except)
+  );
+}
+
+/** Whether an editable prompt starts at `position`, so content placed there goes before it. */
+export function promptStartsAt(
+  part: OoxmlPart | null,
+  position: { readonly paragraphId: string; readonly offset: number }
+): boolean {
+  return (
+    part !== null &&
+    promptsIn(part, position.paragraphId).some(
+      (prompt) => !prompt.struck && !prompt.block && prompt.start === position.offset
+    )
   );
 }
 
