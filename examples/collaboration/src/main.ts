@@ -2,7 +2,13 @@ import '@docx-editor.dev/core/styles/editor.css';
 import './style.css';
 
 import { exampleText as t } from '../../shared/example-text';
-import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
+import {
+  composeFontOrigins,
+  createDocxEditor,
+  type DocxEditorInstance,
+} from '@docx-editor.dev/core/editor';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { collaborationModule } from '@docx-editor.dev/pro';
 import {
   createCollaborationRoomId,
@@ -36,6 +42,9 @@ const strings = {
   retry: t('collaborationDemo.retry'),
   backToLobby: t('collaborationDemo.backToLobby'),
 };
+// Create the font sources once and reuse them for each font request.
+const FONT_SOURCES = [packagedFonts(), googleFonts()];
+
 const appElement = document.querySelector<HTMLElement>('#app');
 if (!appElement) throw new Error('missing app root');
 const app: HTMLElement = appElement;
@@ -268,6 +277,8 @@ async function startRoom(roomId: string): Promise<void> {
   try {
     const editor = createDocxEditor({
       document: room.document,
+      // Font files give the same line and page breaks for every participant.
+      fonts: (request) => composeFontOrigins(FONT_SOURCES, request),
       modules: [collaborationModule({ session: room.session })],
     });
     const cleanup = renderRoom(roomId, room, editor);

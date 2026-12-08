@@ -24,11 +24,11 @@
 
 ## Quick start
 
-Install the adapter for your framework and its required engine peer:
+Install the adapter for your framework, its required engine peer, and the font package:
 
 ```bash
-npm install @docx-editor.dev/react @docx-editor.dev/core   # React
-npm install @docx-editor.dev/vue @docx-editor.dev/core     # Vue
+npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts   # React
+npm install @docx-editor.dev/vue @docx-editor.dev/core @docx-editor.dev/fonts     # Vue
 ```
 
 See the [React](#react) or [Vue](#vue) quick start.
@@ -80,14 +80,17 @@ For Node.js, use `^20.16.0 || >=22.3.0`. Browser applications can use the packag
 
 ## React
 
-Import the stylesheet once and pass the selected file to the editor:
+Import the stylesheet once and pass the selected file to the editor. The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
 
 ```tsx
 import { useState } from 'react';
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import '@docx-editor.dev/core/styles/editor.css';
 
 export function App() {
+  const fonts = useFonts(packagedFonts(), googleFonts());
   const [doc, setDoc] = useState<Uint8Array>();
 
   return (
@@ -101,7 +104,7 @@ export function App() {
         }}
       />
       <div style={{ flex: 1, minHeight: 0 }}>
-        {doc && <DocxEditor document={doc} mode="edit" />}
+        {doc && <DocxEditor document={doc} fonts={fonts} mode="edit" />}
       </div>
     </div>
   );
@@ -114,14 +117,17 @@ Full docs: [React adapter](https://www.docx-editor.dev/docs/2.x/react) · [Props
 
 ## Vue
 
-Import the stylesheet once and pass the selected file to the editor:
+Import the stylesheet once and pass the selected file to the editor. The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
 
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue';
-import { DocxEditor } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
 import '@docx-editor.dev/vue/styles.css';
 
+const fonts = useFonts(packagedFonts(), googleFonts());
 const doc = ref<Uint8Array>();
 
 async function onPick(event: Event) {
@@ -134,7 +140,7 @@ async function onPick(event: Event) {
   <div style="height: 100vh; display: flex; flex-direction: column">
     <input type="file" accept=".docx" @change="onPick" />
     <div style="flex: 1; min-height: 0">
-      <DocxEditor v-if="doc" :document="doc" mode="edit" />
+      <DocxEditor v-if="doc" :document="doc" :fonts="fonts" mode="edit" />
     </div>
   </div>
 </template>

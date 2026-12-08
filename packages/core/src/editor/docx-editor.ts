@@ -244,7 +244,7 @@ import {
   type LocalFontsMode,
 } from './local-fonts.ts';
 import { renderedAndUnmappedSymbolFaces } from './unmapped-symbol-faces.ts';
-import { createFontSetupWarning, packagedFontsOnly } from './font-setup-warning.ts';
+import * as fontSetup from './font-setup-warning.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
 import {
   fontFaceEnvironmentOf,
@@ -480,7 +480,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   let loadSeq = 0;
   let fontRequestSeq = 0;
   const fontLifetime = createFontResolutionLifetime();
-  let configuredFonts = config.fonts;
+  let configuredFonts = fontSetup.configuredFontsOf(config.fonts);
+  let fontsChoice = fontSetup.fontsChoiceOf(config.fonts); // `[]`: no font files on purpose
   // Retain catalog metadata separately from byte admission and shaping.
   let resolvedFontConfiguration: FontConfigurationBase | undefined;
   const fontConfiguration = (): FontConfigurationBase | undefined =>
@@ -599,18 +600,18 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
           resolves,
           documentSubstitutedFamilies
         ).filter((family) => !fontHold.loading(family));
-  const checkFontSetup = createFontSetupWarning({
+  const fontGaps = () => fontSetup.fontGapsOf(substitutedFamilies, localFonts.noticeInstalled);
+  const checkFontSetup = fontSetup.createFontSetupWarning({
     read: () =>
       destroyed || stillOpening() || localFonts.reading()
         ? null
         : {
-            families: substitutedFamilies(() => false),
-            substituted: documentSubstitutedFamilies,
-            configured: configuredFonts !== undefined,
-            packagedOnly: packagedFontsOnly(fontConfiguration()),
+            ...fontGaps(),
+            choice: fontsChoice,
+            packagedOnly: fontSetup.packagedFontsOnly(fontConfiguration()),
             canvas: !!container && !!tryCreateBrowserCanvasContext(container.ownerDocument),
           },
-    report: () => diagnostics.fontFailed('missingFont'),
+    report: (code) => diagnostics.fontFailed(code),
     handled: () => events.hasDiagnosticHandlers() || modules.wantsDiagnostic('font.failed'),
   });
 
@@ -1157,11 +1158,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     fontsResolving = true;
     bump();
     try {
-      // On-demand configurations resolve HERE rather than at construction, which is the
-      // whole point of the function form: the document is parsed and mounted by now, so
-      // the resolver is told what the file actually asks for and can skip everything
-      // else. A resolver that throws lands in this function's catch and degrades to the
-      // fixed measurer, exactly like a failed byte source.
+      // On-demand configurations resolve here, after the parse, for the families it names.
       const { plan: documentFonts, request: documentRequest } = documentFontResolutionRequest(
         mounted.session,
         asked,
@@ -1439,6 +1436,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
 
   function deriveSnapshot(): EditorSnapshot {
     const state = surface?.state() ?? null;
+    const gaps = fontGaps();
     const scope = surface?.activeScope?.() ?? SCOPE_BODY;
     return {
       scope,
@@ -1494,7 +1492,8 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       editingMode,
       // A standing configuration refusal must not be hidden by an older surface refusal.
       lastRejection: facadeRejection ?? state?.lastRejection ?? null,
-      fontSubstitutions: substitutedFamilies(localFonts.noticeInstalled),
+      fontSubstitutions: gaps.missing,
+      installedFontFamilies: gaps.installed,
       // Reference-stable, or a frozen constant without a surface: the cache compares with `===`.
       formatPainter: state?.formatPainter ?? FORMAT_PAINTER_OFF,
       activeNote: activeNoteOf(),
@@ -1869,13 +1868,14 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       const lifetime = fontLifetime.advance();
       const live = () => !destroyed && lifetime.current();
       try {
-        configuredFonts = fonts;
+        configuredFonts = fontSetup.configuredFontsOf(fonts);
+        fontsChoice = fontSetup.fontsChoiceOf(fonts);
         resolvedFontConfiguration = undefined;
         fontsResolving = false;
         lateFonts.clear();
         // Removal drops the host faces now. A replacement keeps the current faces painted
         // until the new ones install, so the pages lay out once, not twice.
-        if (!fonts) fallBackToDefaultFonts();
+        if (!configuredFonts) fallBackToDefaultFonts();
       } finally {
         lifetime.cancelPrevious();
       }

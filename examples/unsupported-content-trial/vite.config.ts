@@ -12,6 +12,11 @@ export default defineConfig({
     alias: [
       { find: /^@docx-editor\.dev\/react$/, replacement: root + 'packages/react/dist/index.mjs' },
       { find: /^@docx-editor\.dev\/vue$/, replacement: root + 'packages/vue/dist/index.js' },
+      { find: /^@docx-editor\.dev\/fonts$/, replacement: root + 'packages/fonts/dist/index.js' },
+      {
+        find: /^@docx-editor\.dev\/fonts\/google$/,
+        replacement: root + 'packages/fonts/dist/google.js',
+      },
       {
         find: '@docx-editor.dev/react/styles.css',
         replacement: root + 'packages/react/src/styles/editor.css',

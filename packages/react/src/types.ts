@@ -77,13 +77,15 @@ export interface DocxEditorProps {
    * Font sources for layout and paint. A new value replaces the fonts in place, keeping the
    * document, selection and undo history; keep the reference stable across renders.
    *
-   * Optional, but it decides layout FIDELITY. With it, the engine shapes text through
-   * HarfBuzz and measures line and page breaks from real font metrics. Without it, layout
-   * runs on a fixed monospace approximation: glyphs still paint in their true faces, so the
-   * page looks right, but wrap points and pagination are estimated rather than
-   * measured. Omit it to mount in one line; supply it when break positions matter.
+   * It decides layout FIDELITY. With font files, the engine shapes text through HarfBuzz
+   * and measures line and page breaks from real font metrics. Without them, text uses browser
+   * measurement, so line and page breaks can differ from the original and from one reader to
+   * the next. Pass `useFonts(packagedFonts(), googleFonts())`, or your own font files.
+   *
+   * Omitted, the editor prints a console error for text without a font file. Pass `[]` to use
+   * no font files on purpose.
    */
-  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
   /** Explicit shaping byte ceiling. A changed maxFontBytes value remounts; equal values keep the instance. */
   fontShaping?: FontShapingOptions;
   /**

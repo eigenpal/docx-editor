@@ -7928,7 +7928,7 @@ export interface DocxEditorProps {
     fieldResults?: FieldResultsMode;
     fieldUpdateNotice?: boolean | DocxEditorFieldUpdateNoticeProps;
     fontNotice?: boolean | DocxEditorFontNoticeProps;
-    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
     fontShaping?: FontShapingOptions;
     // (undocumented)
     hyperlinkPopup?: boolean;
@@ -8359,7 +8359,7 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
     fieldDate: Date;
     fieldResults: FieldResultsMode;
     fontShaping: _docx_editor_dev_core.FontShapingOptions | undefined;
-    fonts: _docx_editor_dev_core.FontConfiguration | _docx_editor_dev_core.FontConfigurationFragment | _docx_editor_dev_core.FontResolver | undefined;
+    fonts: _docx_editor_dev_core.FontConfiguration | _docx_editor_dev_core.FontConfigurationFragment | _docx_editor_dev_core.FontResolver | readonly [] | undefined;
     imageDecodePort: ImageDecodePort;
     limits: OoxmlPackageLimits;
     localFonts: _docx_editor_dev_core.LocalFontsMode | undefined;
@@ -8397,7 +8397,7 @@ export interface DocxEditorRootProps {
     document?: DocumentSource;
     fieldDate?: Date;
     fieldResults?: FieldResultsMode;
-    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
     fontShaping?: FontShapingOptions;
     // (undocumented)
     imageDecodePort?: ImageDecodePort;

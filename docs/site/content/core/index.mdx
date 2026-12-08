@@ -11,18 +11,25 @@ Core is the DOCX engine: OOXML read and write, layout, and paint. It has no fram
 
 ## Create an editor
 
-Install Core. The React and Vue adapters require it as a peer dependency.
+Install Core and the font package. The React and Vue adapters require Core as a peer dependency.
 
 ```bash
-npm install @docx-editor.dev/core
+npm install @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
-The following example creates an editor, mounts it, runs a command, and cleans up:
+The following example creates an editor, mounts it, runs a command, and cleans up. The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 
 ```ts
-import { createDocxEditor } from '@docx-editor.dev/core';
+import { composeFontOrigins, createDocxEditor } from '@docx-editor.dev/core';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 
-const editor = createDocxEditor({ document: bytes, author: 'Reviewer' });
+const sources = [packagedFonts(), googleFonts()];
+const editor = createDocxEditor({
+  document: bytes,
+  author: 'Reviewer',
+  fonts: (request) => composeFontOrigins(sources, request),
+});
 editor.attach(element);
 
 const bold = { type: 'toggleMark', mark: 'bold' } as const;

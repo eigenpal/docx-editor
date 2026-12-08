@@ -7,7 +7,7 @@ seoTitle: 'Fonts and text measurement'
 
 ## Recommended setup
 
-Exact line and page breaks require the font files your document uses. Configure `packagedFonts()` and `googleFonts()` together. The first supplies substitutes for common DOCX fonts. The second loads additional families from the Google Fonts catalog. The editor uses embedded font files automatically.
+Exact line and page breaks require the font files your document uses. Every editor needs a `fonts` option. Configure `packagedFonts()` and `googleFonts()` together. The first supplies substitutes for common DOCX fonts. The second loads additional families from the Google Fonts catalog. The editor uses embedded font files automatically.
 
 Use `googleFonts({ source: '/fonts' })` with a [self-hosted catalog](#serve-fonts-from-your-own-server) to avoid third-party font requests. Add `customFonts()` for [licensed brand fonts](#load-your-own-fonts).
 
@@ -54,7 +54,21 @@ const fonts = useFonts(packagedFonts(), googleFonts());
 
 ## Troubleshoot missing fonts
 
-A browser warning that starts with `[docx-editor] No font file for:` names families used in the document. The editor warns again only when it finds another family without a file.
+The editor prints a console message when document text uses a family without a font file. The editor names each family once.
+
+| Message | Level | Cause |
+| --- | --- | --- |
+| `[docx-editor] No fonts option` | Error | You did not pass `fonts`. The editor prints this when the document opens, also before text renders, and also when you listen for diagnostics. Add the [recommended setup](#recommended-setup). |
+| `[docx-editor] No font file for:` | Warning | Your `fonts` option has no file for a family that the document uses. |
+| `[docx-editor] fonts: the editor ignores this list` | Error | You passed a list of font sources. Merge them with `useFonts()` instead. |
+
+To use no font files on purpose, pass an empty list: `fonts={[]}` in React, `:fonts="[]"` in Vue, or `fonts: []` in `createDocxEditor`. Layout is the same as without the option, and the console stays quiet. The diagnostics still report.
+
+The message says how the editor measures each family:
+
+- **The fonts installed on this computer.** The browser draws and measures the installed face, so line and page breaks can differ from one reader to the next.
+- **A fallback font.** Nothing supplies the family, so line and page breaks differ from the original.
+- **Fallback metrics.** An editor mounted in a DOM without a canvas, such as a jsdom or happy-dom test, measures text with fixed metrics. Page numbers, line counts, and page fits are approximate. There, the missing `fonts` message is a warning, not an error.
 
 A CSS font declaration or a font picker entry does not supply a file to the editor. With `packagedFonts()` alone, families outside its coverage can use a fallback face or browser measurement. Browser measurement depends on the fonts on each reader’s computer, so page breaks can differ.
 
@@ -64,7 +78,7 @@ A CSS font declaration or a font picker entry does not supply a file to the edit
 | The family is a licensed brand font | Supply its regular, bold, and italic files as needed with `customFonts()`. |
 | Breaks differ with a packaged substitute | Supply the original files. A substitute can have different kerning. |
 
-To handle the warning in your app, register an `onDiagnostic` listener when you create the editor. Listen for events with kind `font.failed` and code `font.missing`. The listener suppresses the built-in console warning. See [Capture diagnostics](/docs/2.x/guides/diagnostics#capture-diagnostics) and [Log missing font families](#log-missing-font-families).
+To handle the message in your app, register an `onDiagnostic` listener when you create the editor. Listen for events with kind `font.failed` and code `font.missing` or `font.installed`. The listener suppresses the built-in console warning. The error for a missing `fonts` option still prints. See [Capture diagnostics](/docs/2.x/guides/diagnostics#capture-diagnostics) and [Log missing font families](#log-missing-font-families).
 
 ## Serve fonts from your own server
 
@@ -162,7 +176,7 @@ The editor never asks the reader for font access. Do not add a font permission p
 </Framework>
 </FrameworkTabs>
 
-Installed fonts can differ across computers. For details, see [Read installed font files](/docs/2.x/guides/font-resolution#read-installed-font-files).
+Installed fonts can differ across computers. When document text uses an installed family that has no font file, the editor reports the `font.installed` diagnostic and lists the family in `editor.snapshot().installedFontFamilies`. For details, see [Read installed font files](/docs/2.x/guides/font-resolution#read-installed-font-files).
 
 ## Configure a headless editor
 
@@ -182,19 +196,25 @@ const editor = createDocxEditor({
 
 ### Log missing font families
 
-The `font.missing` diagnostic tells you that document text uses a family with no font file. The diagnostic does not name the family, so that you can send it to telemetry as is. To get the family names, read `fontSubstitutions` from the editor snapshot when the diagnostic arrives:
+The `font.missing` diagnostic tells you that document text uses a family with no font file, and that the text uses a fallback font. The `font.installed` diagnostic tells you that the reader's computer supplies such a family, so the browser measures it. The diagnostics do not name the family, so that you can send them to telemetry as is. To get the family names, read the editor snapshot when a diagnostic arrives:
 
 ```ts
 const off = editor.on('diagnostic', (event) => {
-  if (event.kind !== 'font.failed' || event.code !== 'font.missing') return;
-  const families = editor.snapshot().fontSubstitutions ?? [];
-  logger.warn('No font file for document families', { families });
+  if (event.kind !== 'font.failed') return;
+  const snapshot = editor.snapshot();
+  if (event.code === 'font.missing') {
+    logger.warn('No font file for document families', { families: snapshot.fontSubstitutions });
+  } else if (event.code === 'font.installed') {
+    logger.warn('Installed fonts measure document families', {
+      families: snapshot.installedFontFamilies,
+    });
+  }
 });
 ```
 
 The list has each family that document text uses with no font file, one time each, in a stable order. Each later `font.missing` event comes with the full list again, so compare it with the families you logged before. The list works in a browser and in an environment without a canvas, such as a server DOM. Without a canvas, the editor also shows the font notice.
 
-- With a canvas, the list leaves out families installed on the reader's computer. It never holds other installed fonts.
+- With a canvas, `fontSubstitutions` leaves out families installed on the reader's computer, and `installedFontFamilies` lists them. Neither list holds other installed fonts. Without a canvas, `installedFontFamilies` is empty.
 - The list leaves out a family name longer than 64 characters, or one with characters other than letters, digits, spaces, and `- . + _ , ;`. The diagnostic still reports such a family.
 - Family names come from the document, so treat them as document content.
 
@@ -325,7 +345,7 @@ In an editor, `editor.snapshot().fontSubstitutions` names the families that rend
 
 ### Rule for agents
 
-When a `font-substitution` diagnostic or `fontSubstitutions` names a family, treat page numbers, page counts, and line counts as approximate. Do not report them as exact, and do not edit text only to move a page or line break.
+When a `font-substitution` diagnostic names a family, a `font.missing` or `font.installed` diagnostic arrives, or `fontSubstitutions` or `installedFontFamilies` lists a family, treat page numbers, page counts, and line counts as approximate. Do not report them as exact, and do not edit text only to move a page or line break.
 
 ## Load fonts before or after the document opens
 

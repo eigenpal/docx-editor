@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@docx-editor.dev/core": "workspace:*",
+    "@docx-editor.dev/fonts": "workspace:*",
     "@docx-editor.dev/nuxt": "workspace:*",
     "@docx-editor.dev/vue": "workspace:*",
     "vue": "^3.5.0",

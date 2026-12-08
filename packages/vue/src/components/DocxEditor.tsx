@@ -349,7 +349,7 @@ const docxEditorFrameProps = {
     default: undefined,
   },
   fonts: {
-    type: [Object, Function] as PropType<DocxEditorProps['fonts']>,
+    type: [Object, Function, Array] as PropType<DocxEditorProps['fonts']>,
     default: undefined,
   },
   fontShaping: {

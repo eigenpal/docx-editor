@@ -100,15 +100,17 @@ export interface DocxEditorRootProps {
   /** Pass DOCX bytes or `'blank'`. Omit this prop while waiting for bytes. */
   document?: DocumentSource;
   /**
-   * Font bytes for layout-accurate (HarfBuzz-shaped) wrap and pagination. Omitted, layout
-   * uses a fixed-width estimate; fonts embedded in the document are wired automatically
-   * either way. Pass `await loadDefaultFonts()` from `@docx-editor.dev/fonts` for
-   * the standard default faces — a bare fragment is accepted — or compose several origins
-   * with `composeFontConfiguration`. An identity change replaces the fonts in place
-   * (`setFonts`), keeping the document, selection and undo history; keep the reference stable
-   * across renders. Failures degrade to the fixed measurer and report through `onFontError`.
+   * Font bytes for layout-accurate (HarfBuzz-shaped) wrap and pagination. Pass
+   * `useFonts(packagedFonts(), googleFonts())`, or your own font files. Fonts embedded in the
+   * document are wired automatically either way. An identity change replaces the fonts in
+   * place (`setFonts`), keeping the document, selection and undo history; keep the reference
+   * stable across renders. Failures degrade to the fixed measurer and report through
+   * `onFontError`.
+   *
+   * Omitted, the editor prints a console error for text without a font file. Pass `[]` to use
+   * no font files on purpose: every empty list counts as the same value.
    */
-  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
   /** Explicit shaping byte ceiling; a changed maxFontBytes value remounts. */
   fontShaping?: FontShapingOptions;
   /**
@@ -313,6 +315,9 @@ function useProvidedDocxEditor(options: DocxEditorRootProps): ProvideDocxEditorR
 
 export { useProvidedDocxEditor as provideDocxEditor };
 
+/** Whether `value` is an empty list: the `fonts` value that chooses no font files. */
+const isEmptyList = (value: unknown): boolean => Array.isArray(value) && value.length === 0;
+
 /**
  * Creates and owns a `DocxEditorInstance` and provides it to the subtree. Renders no
  * DOM — compose it with `DocxEditor.Viewport` + `DocxEditor.Content` for the painted
@@ -448,7 +453,10 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
   // A new `fonts` value replaces the instance's fonts in place. The instance a remount just
   // created already has them, so only a change after creation reaches `setFonts`.
   useEffect(() => {
-    if (!editor || createdFonts.current === fonts) return;
+    // Every `[]` is the same choice, so an inline `fonts={[]}` does not replace the fonts.
+    const same =
+      createdFonts.current === fonts || (isEmptyList(createdFonts.current) && isEmptyList(fonts));
+    if (!editor || same) return;
     createdFonts.current = fonts;
     // Rejects only after destroy; font failures report through `onFontError`.
     editor.setFonts(fonts).catch(() => {});

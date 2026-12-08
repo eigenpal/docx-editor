@@ -152,6 +152,12 @@ async function resolveEagerOrigin(origin: DocxFontOrigin): Promise<DocxFontsInpu
 }
 
 /**
+ * The fonts of an eager load that delivered no face: a configuration with no sources. The
+ * editor then reports the families without a file, not a missing `fonts` option.
+ */
+const NO_LOADED_FONTS: FontConfiguration = composeFontConfiguration({ sources: [] });
+
+/**
  * Load a document (and optionally fonts) for `DocxEditor`.
  *
  * ```tsx
@@ -291,6 +297,11 @@ export function useDocxSource(
               ...(resolved.slice(1) as readonly FontConfigurationFragment[])
             )
           );
+        } else if (live) {
+          // The host asked for fonts, and none arrived. An empty configuration keeps that
+          // fact, so the editor names the families without a file instead of reporting a
+          // missing `fonts` option.
+          setFonts(NO_LOADED_FONTS);
         }
       } catch (cause) {
         // Never fatal — the engine measures on its fixed fallback, which is a
@@ -299,6 +310,7 @@ export function useDocxSource(
         // and the one that used to reach this catch unannounced was an unmarked resolver
         // being called as a loader, which loses every font with no diagnostic at all.
         console.warn('[fonts] font loading failed; the fixed measurer stays in effect', cause);
+        if (live) setFonts(NO_LOADED_FONTS);
       } finally {
         // `finally`, so a font failure releases the document instead of holding it forever.
         if (live) setFontsSettled(true);

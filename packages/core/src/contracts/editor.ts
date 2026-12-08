@@ -1651,6 +1651,19 @@ export interface EditorSnapshot {
    */
   readonly fontSubstitutions?: readonly string[];
   /**
+   * Document font families that have no font file, but that the reader's computer supplies
+   * (`localFonts: 'detect'` or `'read'`). The browser draws and measures the installed face, so
+   * line and page breaks can differ from one reader to the next. The font notice does not list
+   * them. Read it when a `font.failed` diagnostic with code `font.installed` arrives.
+   *
+   * Without a canvas (a headless editor), the list is empty: every family without a file is in
+   * {@link EditorSnapshot.fontSubstitutions}. The list holds only family names from the
+   * document, never other fonts installed on the computer.
+   *
+   * Optional and additive like `fontSubstitutions`.
+   */
+  readonly installedFontFamilies?: readonly string[];
+  /**
    * Format painter arming, and the level of what it holds. Here for the same reason
    * `lastRejection` is: it moves no revision and no caret, so a mode the snapshot does not
    * carry is a mode no toolbar can reflect. Optional and additive.

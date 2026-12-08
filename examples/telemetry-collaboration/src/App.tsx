@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import { reviewModule } from '@docx-editor.dev/pro';
 import { DocxEditorCollaboration, DocxEditorCollaborationRoot } from '@docx-editor.dev/pro/react';
 import { useHocuspocusCollaboration } from '@docx-editor.dev/pro/react/hocuspocus';
@@ -40,6 +42,8 @@ export function App() {
     []
   );
   const collaboration = useHocuspocusCollaboration({ room, modules });
+  // Font files give the same line and page breaks for every reader.
+  const fonts = useFonts(packagedFonts(), googleFonts());
 
   const invite = `${location.origin}${location.pathname}?room=${encodeURIComponent(ROOM)}`;
   return (
@@ -71,6 +75,7 @@ export function App() {
           ) : (
             <DocxEditorCollaborationRoot
               collaboration={collaboration}
+              fonts={fonts}
               fallback={<p>Connecting…</p>}
             >
               <DocxEditor.Toolbar />
