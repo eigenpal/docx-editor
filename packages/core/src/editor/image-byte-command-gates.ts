@@ -197,7 +197,7 @@ export const INSERT_TABLE_REASON =
   'a picture cannot be inserted inside text in a table cell; move the caret to the start or end of the cell text';
 /**
  * A picture over a range that reaches placeholder text (`w:showingPlcHdr`, ECMA-376 Part 1,
- * 17.5.2.39). Typed text takes the placeholder's place; a picture cannot yet, so it is refused.
+ * 17.5.2.39). A picture cannot take the placeholder's place, so the insert is refused.
  */
 export const INSERT_PROMPT_REASON =
   'a picture cannot replace placeholder text; select text outside the content control, or type into it first';

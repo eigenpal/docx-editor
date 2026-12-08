@@ -329,6 +329,39 @@ describe('insertImage over a range in other stories and prompts', () => {
     }
   });
 
+  test('a refused range covers lock-only prompts and a prompt the range starts in', async () => {
+    const sdt = (lock: string, value: string) =>
+      `<w:sdt><w:sdtPr>${lock}<w:showingPlcHdr/></w:sdtPr><w:sdtContent><w:r><w:t>${value}</w:t></w:r></w:sdtContent></w:sdt>`;
+    const cases = [
+      {
+        body:
+          `<w:p><w:r><w:t xml:space="preserve">A </w:t></w:r>${sdt('<w:lock w:val="sdtLocked"/>', 'Click here')}` +
+          '<w:r><w:t xml:space="preserve"> tail</w:t></w:r></w:p>',
+        from: ['A Click here tail', 4],
+        to: ['A Click here tail', 14],
+      },
+      {
+        body:
+          `<w:p><w:r><w:t xml:space="preserve">one </w:t></w:r>${sdt('', 'Click')}</w:p>` +
+          `<w:p><w:r><w:t xml:space="preserve">ab </w:t></w:r>${sdt('', 'Here')}</w:p>`,
+        from: ['one Click', 6],
+        to: ['ab Here', 5],
+      },
+    ] as const;
+    for (const { body, from, to } of cases) {
+      const editor = mountEditor(docx([], { paragraphs: body }));
+      editor.surface!.setSelection({
+        anchor: { paragraphId: paragraphWithText(editor, from[0]), offset: from[1] },
+        head: { paragraphId: paragraphWithText(editor, to[0]), offset: to[1] },
+      });
+      const before = serializeOoxmlPart(editor.surface!.session.part());
+      const judged = editor.canExecuteImageCommand(insertCommand);
+      expect(judged).toEqual({ ok: false, code: 'unsupported', reason: INSERT_PROMPT_REASON });
+      expect(await editor.executeImageCommand(insertCommand)).toEqual(judged);
+      expect(serializeOoxmlPart(editor.surface!.session.part())).toBe(before);
+    }
+  });
+
   test('a range in a header is replaced, and one undo restores it', async () => {
     const editor = mountEditor(docx([], { header: [text('Header words')] }));
     const surface = editor.surface!;

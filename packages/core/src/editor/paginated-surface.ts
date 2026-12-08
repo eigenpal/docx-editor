@@ -5537,14 +5537,14 @@ export function mountPaginatedSurface(
         const plan = typingSelectionPlan();
         if (plan.ops.length === 0) return null;
         const at = plan.replaceAt ?? plan.collapseTo;
-        // Typing fills a prompt the range reaches; a picture cannot, so the insert refuses.
+        // A picture cannot take a prompt's place, so a range that reaches one refuses. A prompt
+        // the range ends in from outside keeps the picture before it, as typing does.
         const { from, to } = orderedRange();
         const partOf = (id: string) => partOfNodeId(session, id) ?? null;
         if (
           editingMode !== 'suggest' &&
           !cellSelection &&
-          plan.outsidePromptId === undefined &&
-          rangeReachesPrompt(partOf, from, to)
+          rangeReachesPrompt(partOf, from, to, plan.outsidePromptId)
         )
           return { ops: [], at, refusal: 'replaces-prompt' };
         // A range that ends in a prompt keeps the picture before the content control.
