@@ -185,6 +185,30 @@ export class TextDeletions {
     }
   }
 
+  /**
+   * Take `released` out of this replica's own records, so a copy of them shows: a paste moves
+   * the text that this replica's cut deleted (`paragraph-text-carry.ts`). Another client's
+   * records are left alone, so a peer's deletion of the same text still hides every copy. The
+   * rewrite is part of the paste, and the undo of the paste puts the records back.
+   */
+  release(released: readonly DeletedRun[]): void {
+    if (released.length === 0) return;
+    const own = `d${this.doc.clientID}:`;
+    for (const [key, runs] of [...this.byKey]) {
+      if (!key.startsWith(own)) continue;
+      const kept = subtractRuns(runs, released);
+      if (kept.length === runs.length && kept.every((run, at) => sameRun(run, runs[at]!))) continue;
+      if (kept.length === 0) {
+        this.map.delete(key);
+        this.refresh(key, undefined);
+        continue;
+      }
+      const value = kept.map((run) => `${run.client}:${run.from}:${run.to - run.from}`).join(';');
+      this.map.set(key, value);
+      this.refresh(key, value);
+    }
+  }
+
   /** Read the keys a transaction changed again, and tell listeners what they record. */
   refreshKeys(keys: Iterable<string | null>): void {
     const changed: DeletedRun[] = [];
@@ -249,6 +273,28 @@ export class TextDeletions {
     }
     this.characters.set(client, Coverage.of(ranges));
   }
+}
+
+const sameRun = (left: DeletedRun, right: DeletedRun): boolean =>
+  left.client === right.client && left.from === right.from && left.to === right.to;
+
+/** `runs` without the identities of `taken`. */
+function subtractRuns(runs: readonly DeletedRun[], taken: readonly DeletedRun[]): DeletedRun[] {
+  const kept: DeletedRun[] = [];
+  for (const run of runs) {
+    let pieces: DeletedRun[] = [run];
+    for (const cut of taken) {
+      if (cut.client !== run.client) continue;
+      pieces = pieces.flatMap((piece) => {
+        if (cut.to <= piece.from || cut.from >= piece.to) return [piece];
+        const left = { client: piece.client, from: piece.from, to: cut.from };
+        const right = { client: piece.client, from: cut.to, to: piece.to };
+        return [left, right].filter((part) => part.to > part.from);
+      });
+    }
+    kept.push(...pieces);
+  }
+  return kept;
 }
 
 const deletionsByDoc = new WeakMap<Y.Doc, TextDeletions>();

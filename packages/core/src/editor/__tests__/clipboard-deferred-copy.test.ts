@@ -101,6 +101,12 @@ function copyEvent(target: EventTarget) {
   return { event, data };
 }
 
+/** Cut HTML with its cut id checked and taken out (`clipboard-cut-link.ts`). */
+function withoutCutId(html: string): string {
+  expect(html).toMatch(/^<div data-docx-cut="[0-9a-f]{32}" /);
+  return html.replace(/^<div data-docx-cut="[0-9a-f]{32}" /, '<div ');
+}
+
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
 /** The next task, where a copy event starts its write of both flavours. */
 const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -156,7 +162,7 @@ describe('a large copy', () => {
     expect(surface.session.paragraphIds().length).toBeLessThan(10);
     await nextTask();
     const flavours = await stub.written[0]!.result;
-    expect(flavours['text/html']).toBe(sync.html!);
+    expect(withoutCutId(flavours['text/html']!)).toBe(sync.html!);
   });
 
   test('a newer copy in the window cancels the pending write', async () => {
@@ -288,7 +294,7 @@ describe('the copy command over a large selection', () => {
     expect(editor.surface!.selectedText()).toBe('');
     expect(stub.plain).toEqual([sync.text]);
     const flavours = await stub.written[0]!.result;
-    expect(flavours['text/html']).toBe(sync.html!);
+    expect(withoutCutId(flavours['text/html']!)).toBe(sync.html!);
   });
 });
 
@@ -385,7 +391,7 @@ describe('a cut of many whole table rows', () => {
     expect(editor.surface!.session.paragraphIds().length).toBeLessThan(5);
     expect(stub.plain).toEqual([sync.text]);
     const flavours = await stub.written[0]!.result;
-    expect(flavours['text/html']).toBe(sync.html!);
+    expect(withoutCutId(flavours['text/html']!)).toBe(sync.html!);
   });
 
   test('a refused cut writes nothing', async () => {
