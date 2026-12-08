@@ -751,7 +751,9 @@
     "previewContent": "Pratinjau perubahan yang diusulkan",
     "documentViewport": "Halaman dokumen",
     "grammarIssueCount": "{count, plural, =0 {Tidak ada kesalahan tata bahasa.} other {# kesalahan tata bahasa.}}",
-    "spellingIssueCount": "{count, plural, =0 {Tidak ada kesalahan ejaan.} other {# kesalahan ejaan.}}"
+    "spellingIssueCount": "{count, plural, =0 {Tidak ada kesalahan ejaan.} other {# kesalahan ejaan.}}",
+    "fontAccessAllow": null,
+    "fontAccessNotice": null
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Teks yang ditampilkan",

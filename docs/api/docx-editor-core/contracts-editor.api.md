@@ -1833,6 +1833,7 @@ export interface EditorSnapshot {
     readonly isLoading: boolean;
     readonly isOpening?: boolean;
     readonly lastRejection?: string | null;
+    readonly localFontAccess?: LocalFontAccess;
     readonly openFailure?: DocumentOpenFailure | null;
     // (undocumented)
     readonly page: {
@@ -2338,6 +2339,9 @@ export interface ListNumberingValue extends ListMarkerFormat {
     readonly refusal: string | null;
     readonly value: number;
 }
+
+// @public
+export type LocalFontAccess = 'granted' | 'prompt' | 'denied' | 'unsupported' | 'blocked' | 'disabled';
 
 // @public
 export interface NavigateHighlightCommand {

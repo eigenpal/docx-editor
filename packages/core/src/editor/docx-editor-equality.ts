@@ -274,6 +274,7 @@ const SNAPSHOT_FIELDS = {
   writeLock: 'compared',
   fontSubstitutions: 'compared',
   installedFontFamilies: 'compared',
+  localFontAccess: 'compared',
   formatPainter: 'compared',
   // Reference-stable in `createActiveNoteRead` while the note and its mark hold.
   activeNote: 'compared',

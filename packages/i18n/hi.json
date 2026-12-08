@@ -697,7 +697,9 @@
     "previewContent": "प्रस्तावित परिवर्तनों का पूर्वावलोकन",
     "documentViewport": "दस्तावेज़ पृष्ठ",
     "grammarIssueCount": "{count, plural, =0 {व्याकरण की कोई त्रुटि नहीं।} one {व्याकरण की # त्रुटि।} other {व्याकरण की # त्रुटियाँ।}}",
-    "spellingIssueCount": "{count, plural, =0 {वर्तनी की कोई त्रुटि नहीं।} one {वर्तनी की # त्रुटि।} other {वर्तनी की # त्रुटियाँ।}}"
+    "spellingIssueCount": "{count, plural, =0 {वर्तनी की कोई त्रुटि नहीं।} one {वर्तनी की # त्रुटि।} other {वर्तनी की # त्रुटियाँ।}}",
+    "fontAccessAllow": null,
+    "fontAccessNotice": null
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "दिखाया जाने वाला टेक्स्ट",

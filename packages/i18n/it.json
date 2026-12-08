@@ -1079,7 +1079,9 @@
     "linkCopied": "Collegamento copiato negli appunti",
     "fontSubstitutionNotice": "Alcuni caratteri di questo documento non sono disponibili, quindi vengono mostrati sostituti: {fonts}",
     "spellingIssueCount": "{count, plural, =0 {Nessun errore di ortografia.} one {# errore di ortografia.} other {# errori di ortografia.}}",
-    "grammarIssueCount": "{count, plural, =0 {Nessun errore grammaticale.} one {# errore grammaticale.} other {# errori grammaticali.}}"
+    "grammarIssueCount": "{count, plural, =0 {Nessun errore grammaticale.} one {# errore grammaticale.} other {# errori grammaticali.}}",
+    "fontAccessAllow": null,
+    "fontAccessNotice": null
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Testo da visualizzare",

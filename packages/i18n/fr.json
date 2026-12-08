@@ -697,7 +697,9 @@
     "previewContent": "Aperçu des modifications proposées",
     "documentViewport": "Pages du document",
     "grammarIssueCount": "{count, plural, =0 {Aucune faute de grammaire.} one {# faute de grammaire.} other {# fautes de grammaire.}}",
-    "spellingIssueCount": "{count, plural, =0 {Aucune faute d'orthographe.} one {# faute d'orthographe.} other {# fautes d'orthographe.}}"
+    "spellingIssueCount": "{count, plural, =0 {Aucune faute d'orthographe.} one {# faute d'orthographe.} other {# fautes d'orthographe.}}",
+    "fontAccessAllow": null,
+    "fontAccessNotice": null
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Texte à afficher",
