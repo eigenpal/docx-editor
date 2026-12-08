@@ -114,6 +114,8 @@ export function createImageOps(deps: {
   selectionReplacement?: (date: string) => {
     readonly ops: readonly TreeDocOp[];
     readonly at: { readonly paragraphId: string; readonly offset: number };
+    /** `left` when the range ends in a content-control prompt: the picture goes before it. */
+    readonly bias?: 'left';
   } | null;
   /** End a cell rectangle selection after a picture replaced its first cell. */
   clearCellSelection?: () => void;
@@ -145,11 +147,11 @@ export function createImageOps(deps: {
     replacement: NonNullable<ReturnType<NonNullable<typeof deps.selectionReplacement>>>,
     author: string | undefined
   ): string | null {
-    const { at, ops } = replacement;
+    const { at, ops, bias } = replacement;
     const part = partOfNodeId(deps.session, at.paragraphId) ?? deps.session.part();
     const gate = deps.collaborationGate?.(ops, deps.storyScope());
     if (gate) return gate;
-    const key = JSON.stringify([ops, at, author ?? '', currentFieldResultsMode()]);
+    const key = JSON.stringify([ops, at, bias ?? '', author ?? '', currentFieldResultsMode()]);
     if (lastRangeDryRun?.part === part && lastRangeDryRun.key === key)
       return lastRangeDryRun.result;
     let working = part;
@@ -165,7 +167,7 @@ export function createImageOps(deps: {
     result ??= insertImageRefusal(working, {
       paragraphId: at.paragraphId,
       offset: at.offset,
-      ...(deps.outsidePromptAt?.(at.paragraphId, at.offset) ? { bias: 'left' as const } : {}),
+      ...(bias ? { bias } : {}),
       ...(author ? { revision: { author, date: DRY_RUN_DATE } } : {}),
     });
     lastRangeDryRun = { part, key, result };
@@ -344,7 +346,8 @@ export function createImageOps(deps: {
       return deps.session
         .insertImage(deps.storyScope(), {
           ...target,
-          ...(deps.outsidePromptAt?.(target.paragraphId, target.offset)
+          ...(replacement?.bias ||
+          (!replacement && deps.outsidePromptAt?.(target.paragraphId, target.offset))
             ? { bias: 'left' as const }
             : {}),
           decodePort: deps.decodePort(),

@@ -6,9 +6,10 @@ import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { paragraphTextOf } from '../../store/store/tree-ops.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { STALE_INSERT_TARGET_REASON } from '../editor-point-target.ts';
+import { partOfNodeId } from '../surface-scope.ts';
 import { cellAddressAt, cellSelectionBetween } from '../../layout/semantic-cell-selection.ts';
 import { deferredDecodePort } from './image-decode-harness.ts';
-import { PNG_B, decodePort, docx, drawingsOf, picture } from './embedded-object-fixtures.ts';
+import { PNG_B, decodePort, docx, drawingsOf, picture, text } from './embedded-object-fixtures.ts';
 import { stubReviewModule } from './review-test-module.ts';
 
 const insertCommand = {
@@ -280,5 +281,45 @@ describe('insertImage over table cells and locked content', () => {
     expect(result.ok).toBe(false);
     if (!judged.ok && !result.ok) expect(result.reason).toBe(judged.reason);
     expect(paragraphTextOf(editor.surface!.session.part(), paragraphId)).toBe('xxLOCKyy');
+  });
+});
+
+describe('insertImage over a range in other stories and prompts', () => {
+  test('a range that ends in a placeholder prompt keeps the picture before the control', async () => {
+    const prompt =
+      '<w:p><w:r><w:t xml:space="preserve">A </w:t></w:r><w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr>' +
+      '<w:sdtContent><w:r><w:t>Click here</w:t></w:r></w:sdtContent></w:sdt></w:p>';
+    const editor = mountEditor(docx([], { paragraphs: prompt }));
+    const paragraphId = paragraphWithText(editor, 'A Click here');
+    editor.surface!.setSelection({
+      anchor: { paragraphId, offset: 0 },
+      head: { paragraphId, offset: 5 },
+    });
+    expect(editor.canExecuteImageCommand(insertCommand)).toEqual({ ok: true });
+    expect(await editor.executeImageCommand(insertCommand)).toEqual({ ok: true, changed: true });
+    const xml = serializeOoxmlPart(editor.surface!.session.part());
+    const sdt = xml.slice(xml.indexOf('<w:sdt>'));
+    expect(xml.indexOf('<w:drawing')).toBeLessThan(xml.indexOf('<w:sdt>'));
+    expect(sdt).not.toContain('<w:drawing');
+    expect(sdt).toContain('<w:showingPlcHdr/>');
+  });
+
+  test('a range in a header is replaced, and one undo restores it', async () => {
+    const editor = mountEditor(docx([], { header: [text('Header words')] }));
+    const surface = editor.surface!;
+    expect(surface.enterHeaderFooter({ rId: 'rHdr' })).toBe(true);
+    const paragraphId = surface.state().selection.head.paragraphId;
+    const headerText = () =>
+      paragraphTextOf(partOfNodeId(surface.session, paragraphId)!, paragraphId);
+    expect(headerText()).toBe('Header words');
+    surface.setSelection({
+      anchor: { paragraphId, offset: 0 },
+      head: { paragraphId, offset: 7 },
+    });
+    expect(editor.canExecuteImageCommand(insertCommand)).toEqual({ ok: true });
+    expect(await editor.executeImageCommand(insertCommand)).toEqual({ ok: true, changed: true });
+    expect(headerText()).toBe('\uFFFCwords');
+    expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    expect(headerText()).toBe('Header words');
   });
 });

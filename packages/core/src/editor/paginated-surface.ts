@@ -5528,10 +5528,17 @@ export function mountPaginatedSurface(
       inFieldScope: fieldScope.run,
       ...pictureInsertHooks(() => surface, documentSelectionHistory),
       // As typing: a cell rectangle replaces its first cell, and suggesting strikes the range.
+      // A collapsed caret builds no plan, so a toolbar dry run never flushes queued typing.
       selectionReplacement: (date) => {
+        const { anchor, head } = selection;
+        const collapsed = anchor.paragraphId === head.paragraphId && anchor.offset === head.offset;
+        if (collapsed && !cellSelection) return null;
         const plan = typingSelectionPlan();
         if (plan.ops.length === 0) return null;
-        return { ops: trackedOps(plan.ops, date), at: plan.replaceAt ?? plan.collapseTo };
+        const at = plan.replaceAt ?? plan.collapseTo;
+        // A range that ends in a prompt keeps the picture before the content control.
+        const bias = plan.outsidePromptId !== undefined ? ('left' as const) : undefined;
+        return { ops: trackedOps(plan.ops, date), at, ...(bias ? { bias } : {}) };
       },
       clearCellSelection: () => {
         if (cellSelection) setCellSelection(null);
