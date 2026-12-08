@@ -1323,10 +1323,10 @@
     "textDragBodyOnly": "Sie können Text nur im Haupttext des Dokuments ziehen.",
     "textDragTooLarge": "Die Auswahl ist zu groß zum Ziehen. Schneiden Sie sie aus und fügen Sie sie ein.",
     "textDragUnsupported": "Diese Auswahl kann nicht gezogen werden. Schneiden Sie sie aus und fügen Sie sie ein.",
-    "bodyRowsAboveHeader": null,
-    "headerRowsStayOnTop": null,
-    "rowsIntoHeaderMerge": null,
-    "suggestingBelowHeader": null
+    "bodyRowsAboveHeader": "Textzeilen können nicht über die Überschriftenzeilen verschoben werden",
+    "headerRowsStayOnTop": "Überschriftenzeilen bleiben oben in der Tabelle. Deaktivieren Sie „Als Überschriftenzeile wiederholen“, um sie zu verschieben",
+    "rowsIntoHeaderMerge": "Eine verbundene Zelle reicht über die Überschriftenzeilen der nächsten Tabelle, daher können Zeilen nicht darunter eingefügt werden",
+    "suggestingBelowHeader": "Im Vorschlagsmodus können diese Zeilen nicht unter die Überschriftenzeilen der nächsten Tabelle verschoben werden. Beenden Sie das Vorschlagen, um sie zu verschieben"
   },
   "equationPopup": {
     "apply": "Übernehmen",

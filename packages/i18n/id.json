@@ -1323,10 +1323,10 @@
     "textDragBodyOnly": "Anda hanya dapat menyeret teks di teks utama dokumen.",
     "textDragTooLarge": "Pilihan terlalu besar untuk diseret. Potong dan tempelkan.",
     "textDragUnsupported": "Pilihan ini tidak dapat diseret. Potong dan tempelkan.",
-    "bodyRowsAboveHeader": null,
-    "headerRowsStayOnTop": null,
-    "rowsIntoHeaderMerge": null,
-    "suggestingBelowHeader": null
+    "bodyRowsAboveHeader": "Baris isi tidak dapat dipindahkan ke atas baris header",
+    "headerRowsStayOnTop": "Baris header tetap di bagian atas tabel. Nonaktifkan Ulangi sebagai baris header untuk memindahkannya",
+    "rowsIntoHeaderMerge": "Sel gabungan melintasi baris header tabel berikutnya, sehingga baris tidak dapat ditempatkan di bawahnya",
+    "suggestingBelowHeader": "Mode saran tidak dapat memindahkan baris ini ke bawah baris header tabel berikutnya. Berhenti menyarankan untuk memindahkannya"
   },
   "equationPopup": {
     "apply": "Terapkan",

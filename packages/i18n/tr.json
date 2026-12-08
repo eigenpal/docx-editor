@@ -1323,10 +1323,10 @@
     "textDragBodyOnly": "Metni yalnızca belgenin ana metninde sürükleyebilirsiniz.",
     "textDragTooLarge": "Seçim sürüklemek için çok büyük. Kesip yapıştırın.",
     "textDragUnsupported": "Bu seçim sürüklenemez. Kesip yapıştırın.",
-    "bodyRowsAboveHeader": null,
-    "headerRowsStayOnTop": null,
-    "rowsIntoHeaderMerge": null,
-    "suggestingBelowHeader": null
+    "bodyRowsAboveHeader": "Gövde satırları başlık satırlarının üstüne taşınamaz",
+    "headerRowsStayOnTop": "Başlık satırları tablonun en üstünde kalır. Taşımak için Başlık satırı olarak yinele seçeneğini kapatın",
+    "rowsIntoHeaderMerge": "Birleştirilmiş bir hücre sonraki tablonun başlık satırlarını kesiyor, bu yüzden satırlar onların altına yerleştirilemez",
+    "suggestingBelowHeader": "Öneri modu bu satırları sonraki tablonun başlık satırlarının altına taşıyamaz. Taşımak için öneri yapmayı durdurun"
   },
   "equationPopup": {
     "apply": "Uygula",

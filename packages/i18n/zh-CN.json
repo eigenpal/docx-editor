@@ -1323,10 +1323,10 @@
     "textDragBodyOnly": "只能在文档正文中拖动文本。",
     "textDragTooLarge": "所选内容太大，无法拖动。请改用剪切和粘贴。",
     "textDragUnsupported": "无法拖动此选择内容。请改用剪切和粘贴。",
-    "bodyRowsAboveHeader": null,
-    "headerRowsStayOnTop": null,
-    "rowsIntoHeaderMerge": null,
-    "suggestingBelowHeader": null
+    "bodyRowsAboveHeader": "正文行不能移到标题行上方",
+    "headerRowsStayOnTop": "标题行保留在表格顶部。请关闭“重复标题行”后再移动",
+    "rowsIntoHeaderMerge": "合并单元格跨越了下一个表格的标题行，因此行无法放到标题行下方",
+    "suggestingBelowHeader": "建议模式无法将这些行移到下一个表格的标题行下方。请停止建议后再移动"
   },
   "equationPopup": {
     "apply": "应用",

@@ -193,10 +193,10 @@
     "textDragBodyOnly": "Puoi trascinare il testo solo nel testo principale del documento.",
     "textDragTooLarge": "La selezione è troppo grande da trascinare. Tagliala e incollala.",
     "textDragUnsupported": "Questa selezione non può essere trascinata. Tagliala e incollala.",
-    "bodyRowsAboveHeader": null,
-    "headerRowsStayOnTop": null,
-    "rowsIntoHeaderMerge": null,
-    "suggestingBelowHeader": null
+    "bodyRowsAboveHeader": "Le righe del corpo non possono spostarsi sopra le righe di intestazione",
+    "headerRowsStayOnTop": "Le righe di intestazione restano in cima alla tabella. Disattiva Ripeti come riga di intestazione per spostarle",
+    "rowsIntoHeaderMerge": "Una cella unita attraversa le righe di intestazione della tabella successiva, quindi le righe non possono finire sotto di esse",
+    "suggestingBelowHeader": "La modalità suggerimenti non può spostare queste righe sotto le righe di intestazione della tabella successiva. Smetti di suggerire per spostarle"
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

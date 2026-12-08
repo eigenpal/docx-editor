@@ -193,10 +193,10 @@
     "textDragBodyOnly": "لا يمكنك سحب النص إلا في نص المستند الرئيسي.",
     "textDragTooLarge": "التحديد كبير جدًا للسحب. قصّه والصقه بدلًا من ذلك.",
     "textDragUnsupported": "لا يمكن سحب هذا التحديد. قصّه والصقه بدلًا من ذلك.",
-    "bodyRowsAboveHeader": null,
-    "headerRowsStayOnTop": null,
-    "rowsIntoHeaderMerge": null,
-    "suggestingBelowHeader": null
+    "bodyRowsAboveHeader": "لا يمكن نقل صفوف النص فوق صفوف الرأس",
+    "headerRowsStayOnTop": "تبقى صفوف الرأس في أعلى الجدول. أوقف «تكرار كصف رأس» لنقلها",
+    "rowsIntoHeaderMerge": "تعبر خلية مدمجة صفوف الرأس في الجدول التالي، لذلك لا يمكن وضع الصفوف أسفلها",
+    "suggestingBelowHeader": "لا يمكن لوضع الاقتراح نقل هذه الصفوف أسفل صفوف الرأس في الجدول التالي. أوقف الاقتراح لنقلها"
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",
