@@ -117,6 +117,16 @@ export const wordFeatures: WordFeature[] = [
   },
   // --- Text & formatting -----------------------------------------------
   {
+    id: 'text.line-selection',
+    name: 'Select to the line end',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'community',
+    notes: 'Select through a paragraph mark when another paragraph follows in the same container. At the cell end, select the cell.',
+  },
+  {
     id: 'text.basic-formatting',
     name: 'Bold, italic, underline, strikethrough',
     category: 'text',
