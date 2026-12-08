@@ -358,8 +358,10 @@ const CORE_TOC_TITLES_PATH = join(
 );
 
 function tsString(value) {
-  if (!value.includes("'")) return `'${value.replace(/\\/g, '\\\\')}'`;
-  return JSON.stringify(value);
+  // JSON escapes backslashes, double quotes, and control characters such as a newline.
+  const json = JSON.stringify(value);
+  if (value.includes("'")) return json;
+  return `'${json.slice(1, -1).replace(/\\"/g, '"')}'`;
 }
 
 function tsKey(code) {
@@ -448,7 +450,7 @@ function reportIntegrityViolations(en, localeFiles, fix) {
     hasViolations = true;
     const suffix = fix ? ' — manual fix required' : '';
     console.error(
-      `✗ ${file} — ${violations.length} placeholder/ICU violation${violations.length === 1 ? '' : 's'}${suffix}:`,
+      `✗ ${file} — ${violations.length} placeholder/ICU violation${violations.length === 1 ? '' : 's'}${suffix}:`
     );
     for (const v of violations) {
       console.error(`    ${v.key} [${v.code}] ${v.message}`);
@@ -499,7 +501,7 @@ function cmdValidate(fix) {
       for (const path of extra) deleteNestedValue(locale, path);
       writeFileSync(filePath, serializeLocaleJson(locale), 'utf-8');
       console.log(
-        `✓ ${file} — fixed: added ${missing.length} missing keys as null, removed ${extra.length} extra keys`,
+        `✓ ${file} — fixed: added ${missing.length} missing keys as null, removed ${extra.length} extra keys`
       );
     } else {
       hasErrors = true;
@@ -588,7 +590,7 @@ function cmdValidate(fix) {
     }
     if (hasIntegrityViolations) {
       console.error(
-        '\nPlaceholder/ICU integrity violations above require manual fixes — `i18n:fix` cannot repair them.',
+        '\nPlaceholder/ICU integrity violations above require manual fixes — `i18n:fix` cannot repair them.'
       );
     }
     process.exit(1);
@@ -606,7 +608,7 @@ function cmdNew(lang) {
   // Validate lang tag (BCP 47: language, language-Script, language-Region, language-Script-Region)
   if (!/^[a-z]{2,3}(-[a-zA-Z0-9]{2,8})*$/.test(lang)) {
     console.error(
-      `Invalid language tag: "${lang}". Use BCP 47 format (e.g., de, fr, pt-BR, zh-Hans, zh-Hant-TW).`,
+      `Invalid language tag: "${lang}". Use BCP 47 format (e.g., de, fr, pt-BR, zh-Hans, zh-Hant-TW).`
     );
     process.exit(1);
   }
@@ -632,9 +634,12 @@ function cmdNew(lang) {
   regenerateLocaleExports();
   regenerateLocaleSourceFiles();
   regenerateLocalePackageJsonExports();
+  regenerateCoreTocTitles();
 
   console.log(`Created ${lang}.json with ${leafCount} keys (all set to null).`);
-  console.log(`Wired \`${lang}\` into packages/i18n/src/index.ts, src/${lang}.ts, and package.json exports.`);
+  console.log(
+    `Wired \`${lang}\` into packages/i18n/src/index.ts, src/${lang}.ts, package.json exports, and packages/core/src/editor/toc-title-labels.ts.`
+  );
   console.log('');
   console.log('Next steps:');
   console.log(`  1. Open packages/i18n/${lang}.json`);
@@ -665,7 +670,7 @@ function cmdStatus() {
     'Locale'.padEnd(langCol) +
       'Translated'.padEnd(numCol) +
       'Untranslated'.padEnd(numCol) +
-      'Coverage',
+      'Coverage'
   );
   console.log('-'.repeat(langCol + numCol * 2 + 8));
 
