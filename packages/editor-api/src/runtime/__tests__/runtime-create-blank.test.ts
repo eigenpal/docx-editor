@@ -6,7 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // `createServer('blank')` opens the standard blank template, the same document the editor
 // adapters open for `document="blank"`. It is a host creation value, not an Office.js member.
 import { expect, test } from 'bun:test';
-import { blankDocumentBytes } from '@docx-editor.dev/core/store';
+import { blankDocumentBytes } from '@docx-editor.dev/core/automation';
 import { DocxEditor } from '../../index.ts';
 
 test("createServer('blank') opens an empty document that edits and saves", async () => {

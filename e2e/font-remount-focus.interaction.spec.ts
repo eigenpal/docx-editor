@@ -24,7 +24,7 @@ for (const target of ['textarea', 'input', 'button', 'button-empty-selection', '
           `${root}/packages/core/src/editor/docx-editor.ts`
         );
         const { blankDocumentBytes } = await import(
-          `${root}/packages/core/src/editor/blank-document.ts`
+          `${root}/packages/core/src/store/package/blank-document.ts`
         );
         const { sha256FontBytes } = await import(`${root}/packages/core/src/layout/index.ts`);
         const bytes = new Uint8Array(

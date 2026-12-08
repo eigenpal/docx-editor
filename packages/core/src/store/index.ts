@@ -38,9 +38,6 @@ export * from './package/index.ts';
 // Semantic document store: TreeDocumentStore + TreeDocOps over the canonical tree.
 export * from './store/index.ts';
 
-// The standard blank template. DOM-free, so a server runtime can open it as the adapters do.
-export { blankDocumentBytes, type BlankDocumentOptions } from './package/blank-document.ts';
-
 // Narrow read capability shared by browser layout and server exporters.
 export * from './headless-document-view.ts';
 

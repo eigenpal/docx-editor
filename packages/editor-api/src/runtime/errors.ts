@@ -153,7 +153,7 @@ const REMOVED_OBJECT_MESSAGE =
  */
 const CONFLICT_MESSAGES: Readonly<Partial<Record<DiagnosticCode, string>>> = Object.freeze({
   'edit.tracked-paragraph-conflict':
-    'two tracked edits in one paragraph need separate context.sync() calls, so nothing was applied.',
+    'a tracked edit and another edit in one paragraph need separate context.sync() calls, so nothing was applied.',
   'edit.paragraph-conflict':
     'two edits in this batch change the same paragraph, so nothing was applied. Split them ' +
     'across separate context.sync() calls.',

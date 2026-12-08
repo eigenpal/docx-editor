@@ -538,7 +538,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       isPlainTextTarget(plan.reads.part, at.paragraphId, at.offset)
     )
       return planPlainText(plan, { start: at, end: at }, text, prepend);
-    const conflict = claim(plan, at.paragraphId);
+    const conflict = claim(plan, at.paragraphId, tracked);
     if (conflict) return conflict;
     const ops = insertTextOps(at.paragraphId, at.offset, text);
     // A split follows the text to where suggesting mode lands it.
@@ -598,7 +598,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
     )
       return planPlainText(plan, range, text);
     if (ids.length === 1) {
-      const conflict = claim(plan, first);
+      const conflict = claim(plan, first, landing != null);
       if (conflict) return conflict;
       if (landing == null) return planSingleTextReplacement(reads.part, range, text, handles);
       if (range.end.offset > range.start.offset) {
@@ -638,7 +638,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
           : null);
       if (fieldCode && !fieldOps) return fieldCode;
       for (const paragraphId of ids) {
-        const conflict = claim(plan, paragraphId);
+        const conflict = claim(plan, paragraphId, landing != null);
         if (conflict) return conflict;
       }
       const last = range.end.paragraphId;
