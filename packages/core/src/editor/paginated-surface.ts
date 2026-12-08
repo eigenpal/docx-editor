@@ -219,7 +219,7 @@ import {
 } from '@docx-editor.dev/core/layout';
 import { attachListResolveChangeEvidence, sessionListItems } from '../layout/list-resolve.ts';
 import { rangesOnPages } from '../layout/selection-rects.ts';
-import { activeWordCut } from './clipboard-cut-link.ts';
+import { spacedCutRemoval } from './clipboard-cut-link.ts';
 import { cellSelectionForRange } from '../layout/semantic-cell-selection.ts';
 import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
 import { keyedRangeRectsWithTextboxes } from './textbox-presence-layout.ts';
@@ -440,7 +440,7 @@ import { resolveNotesPart } from '../store/package/note-references.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { contentLockedOrBound, removalLocked, treeLockRefusal } from './content-control-locks.ts';
 import { forwardJoinAt } from './surface-table-join.ts';
-import { cutControlRemovalOps } from './cut-control-removal.ts';
+import { cutControlRemovalOps, deletesLockedControl } from './cut-control-removal.ts';
 import { overlaySheet, sizeOverlaySheets } from './surface-overlay-sheet.ts';
 import type { SurfaceOverlayFrame, SurfaceOverlayPainter } from './surface-overlay-sheet.ts';
 
@@ -4363,12 +4363,7 @@ export function mountPaginatedSurface(
     // (`ST_Lock`, ECMA-376 Part 1 §17.18.49); a joining plan keeps its lock refusal. Then the
     // cut deletes as Delete does: the locked control goes, and the control around it stays.
     const deleting = deleteSelectionPlan(undefined, true);
-    const lockedGoesWhole = deleting.ops.some((op) => {
-      if (op.op !== 'removeContentControl') return false;
-      const control = findControl(op.controlId);
-      return control !== null && treeLockRefusal(control, 'edit') !== null;
-    });
-    if (removals.length === 0 || lockedGoesWhole) return deleting;
+    if (removals.length === 0 || deletesLockedControl(deleting.ops, findControl)) return deleting;
     const plan = deleteSelectionPlan(undefined, false);
     return { ops: [...plan.ops, ...removals], collapseTo: plan.collapseTo };
   }
@@ -5431,21 +5426,8 @@ export function mountPaginatedSurface(
       // A range that covers a content-locked control removes it, for every deleting lane.
       const ranged = !selectionsEqual(selection, collapsedAt(selection.head));
       if (ranged && deleteAtomicControl('backward')) return true;
-      let plan = rangeRemoval(!!options?.cut && ranged);
-      const word = options?.cut ? activeWordCut(session) : null;
-      const deletion = plan.ops.length === 1 ? plan.ops[0] : null;
-      if (
-        word &&
-        deletion?.op === 'deleteText' &&
-        deletion.paragraphId === word.paragraphId &&
-        deletion.start === word.start &&
-        deletion.end === word.end
-      ) {
-        plan = {
-          ops: [{ ...deletion, start: word.from, end: word.to }],
-          collapseTo: { paragraphId: word.paragraphId, offset: word.from },
-        };
-      }
+      const removal = rangeRemoval(!!options?.cut && ranged);
+      const plan = options?.cut ? spacedCutRemoval(session, removal) : removal;
       if (plan.ops.length === 0) return false;
       let removed = false;
       commit(

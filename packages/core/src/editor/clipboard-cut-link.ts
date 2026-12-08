@@ -21,6 +21,8 @@ import {
   runAsCut,
   runAsPasteOfCut,
 } from '../store/package/canonical-primitive-capture.ts';
+import type { TreeDocOp } from '@docx-editor.dev/core/store';
+import type { SemanticPosition } from '@docx-editor.dev/core/layout';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { wordCutRange } from './clipboard-word-spacing.ts';
 import type { CopyFlavours } from './clipboard-copy-payload.ts';
@@ -39,8 +41,27 @@ type WordCut = NonNullable<ReturnType<typeof wordCutRange>>;
 const activeWordCuts = new WeakMap<object, WordCut>();
 const wordCutIds = new WeakMap<object, string>();
 
-export function activeWordCut(session: object) {
-  return activeWordCuts.get(session);
+interface CutRemoval {
+  readonly ops: readonly TreeDocOp[];
+  readonly collapseTo: SemanticPosition;
+}
+
+/** Expand only the exact text deletion that produced the clipboard fragment. */
+export function spacedCutRemoval(session: object, plan: CutRemoval): CutRemoval {
+  const word = activeWordCuts.get(session);
+  const deletion = plan.ops.length === 1 ? plan.ops[0] : null;
+  if (
+    !word ||
+    deletion?.op !== 'deleteText' ||
+    deletion.paragraphId !== word.paragraphId ||
+    deletion.start !== word.start ||
+    deletion.end !== word.end
+  )
+    return plan;
+  return {
+    ops: [{ ...deletion, start: word.from, end: word.to }],
+    collapseTo: { paragraphId: word.paragraphId, offset: word.from },
+  };
 }
 
 export function isWordPaste(session: object, html: string | null): boolean {
