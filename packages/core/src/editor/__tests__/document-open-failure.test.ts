@@ -5,7 +5,7 @@ import { describe, expect, test } from 'bun:test';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import type { DocumentOpenDiagnosticCode } from '../../automation/diagnostic-vocabulary.ts';
 import { createDocxEditor } from '../docx-editor.ts';
-import { blankDocumentBytes } from '../blank-document.ts';
+import { blankDocumentBytes } from '../../store/package/blank-document.ts';
 import { createDocumentOpenFailureState, documentOpenFailure } from '../document-open-failure.ts';
 import { createEditorDiagnostics } from '../editor-diagnostics.ts';
 import { resolveEditorModules } from '../../contracts/modules.ts';
