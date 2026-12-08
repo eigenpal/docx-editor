@@ -35,6 +35,7 @@ import { refreshMeasuredFaces } from '../layout/measured-face-refresh-port.ts';
 import { UNEXPLAINED_WRITE_REFUSAL, writeBlockReason } from './refresh-write-guard.ts';
 import { createLegacyDropdownInteraction } from './surface-legacy-dropdown.ts';
 import { listSeparatorEnter } from './list-separator-enter.ts';
+import { pictureSelectionReplacement } from './surface-picture-replacement.ts';
 import { browserInputPending } from './surface-input-pending.ts';
 export { setPaginatedSurfaceScale } from './surface-scale.ts';
 import { REPLICABLE_REVIEW_WRITES } from './surface-review-writes.ts';
@@ -5633,6 +5634,17 @@ export function mountPaginatedSurface(
       historyGroup: () => commitHistoryGroup.value,
       inFieldScope: fieldScope.run,
       ...pictureInsertHooks(() => surface, documentSelectionHistory),
+      ...pictureSelectionReplacement({
+        selection: () => selection,
+        cellSelected: () => cellSelection !== null,
+        clearCellSelection: () => setCellSelection(null),
+        editingMode: () => editingMode,
+        typingSelectionPlan,
+        orderedRange,
+        trackedOps,
+        partOf: (id) => partOfNodeId(session, id) ?? null,
+        collaborationGate: (ops, scope) => collaborationSession?.gateOperations(ops, scope) ?? null,
+      }),
     }),
     ...createChartOps({
       session,

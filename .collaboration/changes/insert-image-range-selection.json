@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "executeImageCommand refused insertImage without an explicit point whenever the local selection was a range, because the shared precondition guard required a collapsed selection.",
+  "after": "insertImage without a point replaces a selected range: the range deletion ops (tracked in suggesting mode) and the insertDrawing op commit in one transaction, after the collaboration gate accepts the deletion ops. The commit guard refuses the insert if the selection or the package revision changes during the decode.",
+  "reason": "The replacement uses existing range deletion and insertDrawing tree ops in one existing transaction. Operation payloads, shared state shape, and the stored document format do not change.",
+  "tests": [
+    "packages/core/src/editor/__tests__/insert-image-range-selection.test.ts",
+    "packages/core/src/editor/__tests__/docx-editor-images.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-image-range-replace-editors.test.ts"
+  ],
+  "changeset": "insert-image-range-selection",
+  "migration": null
+}
