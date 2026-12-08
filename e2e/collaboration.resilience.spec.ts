@@ -401,6 +401,11 @@ test('simultaneous edits to the same paragraph converge without loss or duplicat
     for (const mark of [...aMarks, ...bMarks]) {
       expect(countOccurrences(local, mark)).toBe(1);
     }
+    // The two participants' tokens can interleave, but each participant's stay in typing order.
+    for (const marks of [aMarks, bMarks]) {
+      const at = marks.map((mark) => local.indexOf(mark));
+      expect(at).toEqual([...at].sort((left, right) => left - right));
+    }
   }).toPass({ timeout: 30_000 });
   await expectHealthySession(creator);
   await expectHealthySession(bob.page);

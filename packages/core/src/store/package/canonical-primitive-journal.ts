@@ -223,6 +223,76 @@ export function splitCutsOfJournal(
   return journalSplitCuts.get(journal) ?? [];
 }
 
+/**
+ * A cut, or the paste of that cut, by the local id that links the two. The editor that cuts
+ * puts the id on the clipboard, and its own paste of that clipboard names the same id, so a
+ * collaboration writer can write the pasted characters as moved copies of the cut ones.
+ * Local metadata beside the journal: the id never reaches shared state. @internal
+ */
+export interface CanonicalClipboardMove {
+  /** `cut` for the transaction that removed the content, `paste` for its paste. */
+  readonly kind: 'cut' | 'paste';
+  /** The local id the cut put on the clipboard. */
+  readonly id: string;
+  /**
+   * True for the removal and the landing of one text drag. A writer keeps the link of a drag
+   * apart from the last clipboard cut, so a drag never ends the link of that cut.
+   */
+  readonly drag?: true;
+}
+
+const journalClipboardMoves = new WeakMap<CanonicalPrimitiveJournal, CanonicalClipboardMove>();
+
+/** The cut or paste the transaction behind `journal` made, if any. @internal */
+export function clipboardMoveOfJournal(
+  journal: CanonicalPrimitiveJournal
+): CanonicalClipboardMove | undefined {
+  return journalClipboardMoves.get(journal);
+}
+
+/**
+ * A cut, as the transaction that removed its content knows it: the id the clipboard copy of
+ * the cut carries (`data-docx-cut`), and every paragraph (`w:p`, CT_P, ECMA-376 Part 1
+ * §17.3.1.22) the copied range touches, in document order. The copy holds one paragraph for
+ * each, in the same order. @internal
+ */
+export interface CanonicalCutSource {
+  readonly cutId: string;
+  readonly paragraphIds: readonly string[];
+}
+
+/** Where one paragraph of a pasted fragment landed: its paragraph and its first offset. @internal */
+export interface CanonicalLandedParagraph {
+  readonly paragraphId: string;
+  readonly offset: number;
+}
+
+/**
+ * A paste of the clipboard copy that a cut of this editor wrote: the cut's id, and where each
+ * paragraph of the copy landed, in the copy's order. @internal
+ */
+export interface CanonicalCutPaste {
+  readonly cutId: string;
+  readonly landed: readonly CanonicalLandedParagraph[];
+}
+
+/** What links one journal to a cut and its paste. Local metadata beside the journal. @internal */
+export interface CanonicalCutLinks {
+  readonly cut?: CanonicalCutSource;
+  readonly paste?: CanonicalCutPaste;
+}
+
+const journalCutLinks = new WeakMap<CanonicalPrimitiveJournal, CanonicalCutLinks>();
+
+/**
+ * The cut the transaction behind `journal` made, or the paste of a cut it landed, when an
+ * editor's clipboard entry points named it. Local metadata beside the journal, as the split
+ * record is: a copied journal has none, and nothing links it to a cut. @internal
+ */
+export function cutLinksOfJournal(journal: CanonicalPrimitiveJournal): CanonicalCutLinks {
+  return journalCutLinks.get(journal) ?? {};
+}
+
 /** Freeze one effect and any nested arrays it owns. */
 export function freezeCanonicalPrimitiveEffect(
   effect: CanonicalPrimitiveEffect
@@ -282,7 +352,9 @@ export function freezeCanonicalPrimitiveJournal(
   effects: readonly CanonicalPrimitiveEffect[],
   historyGroup?: HistoryGroup,
   outsideUndo = false,
-  splitCuts: readonly CanonicalSplitCut[] = []
+  splitCuts: readonly CanonicalSplitCut[] = [],
+  cutLinks: CanonicalCutLinks = {},
+  clipboardMove?: CanonicalClipboardMove
 ): CanonicalPrimitiveJournal {
   const journal: CanonicalPrimitiveJournal = Object.freeze({
     effects: Object.freeze(effects.map(freezeCanonicalPrimitiveEffect)),
@@ -290,5 +362,7 @@ export function freezeCanonicalPrimitiveJournal(
   if (historyGroup !== undefined) journalHistoryGroups.set(journal, historyGroup);
   if (outsideUndo) journalsOutsideUndo.add(journal);
   if (splitCuts.length > 0) journalSplitCuts.set(journal, Object.freeze([...splitCuts]));
+  if (cutLinks.cut || cutLinks.paste) journalCutLinks.set(journal, Object.freeze({ ...cutLinks }));
+  if (clipboardMove) journalClipboardMoves.set(journal, Object.freeze({ ...clipboardMove }));
   return journal;
 }

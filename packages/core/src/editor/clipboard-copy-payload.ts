@@ -7,16 +7,24 @@
 // plus a fragment of one table of its cells; elsewhere it copies as grid text plus a
 // flattened HTML table, with no fragment (design D8).
 
+import type { FragmentCoverage, OoxmlPackage } from '@docx-editor.dev/core/store';
 import {
-  extractFragmentPackage,
-  type FragmentCoverage,
-  type OoxmlPackage,
-} from '@docx-editor.dev/core/store';
+  finishFragmentExtraction,
+  prepareFragmentExtraction,
+  type FragmentExtractResult,
+  type PreparedFragment,
+} from '../store/store/clipboard-fragment-extract.ts';
 import { interopHtmlFromFragmentPackage } from './clipboard-html-write.ts';
-import { wrapInteropHtml } from './clipboard-fragment-codec.ts';
+import { wrapInteropHtml, type FragmentRows } from './clipboard-fragment-codec.ts';
 
 /** Fragment zips above this stay off the clipboard attribute (base64 grows them 4/3). */
 export const MAX_COPY_FRAGMENT_BYTES = 12 * 1024 * 1024;
+
+/**
+ * From this many paragraphs, a copy that may defer builds its HTML flavor after the copy event
+ * (`deferHtml`). Below it, building both flavors in the event takes a few tens of milliseconds.
+ */
+export const DEFERRED_COPY_PARAGRAPHS = 400;
 
 export interface CopyFlavourInput {
   /** The plain-text flavour, exactly as `selectedText()` reports it. */
@@ -27,10 +35,10 @@ export interface CopyFlavourInput {
   readonly coverage: FragmentCoverage | null;
   readonly pkg: OoxmlPackage | null;
   /**
-   * True when the cell rectangle holds whole table rows. The HTML wrapper then marks the
-   * fragment, so a paste at a caret in a cell inserts the rows (`clipboard-fragment-codec.ts`).
+   * For a cell rectangle: what it holds ({@link FragmentRows}). The HTML wrapper marks the
+   * fragment with it, and a paste reads it back. Absent for a range.
    */
-  readonly wholeRows?: boolean;
+  readonly rows?: FragmentRows;
   /** Test hook: overrides {@link MAX_COPY_FRAGMENT_BYTES}. */
   readonly maxFragmentBytes?: number;
   /**
@@ -40,6 +48,24 @@ export interface CopyFlavourInput {
   readonly requireFullFragment?: boolean;
   /** Replace the rendered interop HTML, the clipboard's HTML flavor. */
   readonly interopHtml?: (rendered: string) => string;
+  /**
+   * Waits for the next task. When present, a selection of at least
+   * {@link DEFERRED_COPY_PARAGRAPHS} paragraphs answers `html: null` and `pendingHtml`, which
+   * builds the HTML in later tasks. The object check still runs now, so a refusal is the same.
+   */
+  readonly deferHtml?: () => Promise<void>;
+  /**
+   * Answer the fragment itself in `fragment`, with no HTML flavor. A text drag lands the
+   * fragment in memory, so it skips the HTML rendering and the clipboard encoding.
+   */
+  readonly fragmentOnly?: boolean;
+}
+
+/** A copied fragment package in memory, as a paste lands it. */
+export interface CopiedFragment {
+  readonly bytes: Uint8Array;
+  /** Whether the copy holds the last paragraph mark of its range. */
+  readonly lastMarkCovered: boolean;
 }
 
 export interface CopyFlavours {
@@ -56,6 +82,18 @@ export interface CopyFlavours {
   readonly drawingNodeId?: string;
   /** True when the fragment was over budget and `requireFullFragment` dropped the HTML. */
   readonly oversized?: boolean;
+  /**
+   * The HTML flavor of a large copy, built after the copy event (`deferHtml`), or null when it
+   * has none. `html` is then null.
+   */
+  readonly pendingHtml?: Promise<string | null>;
+  /** The whole fragment, for a copy made with `fragmentOnly`. `html` is then null. */
+  readonly fragment?: CopiedFragment;
+  /**
+   * The paragraphs the copied range touches, in document order, when the copy holds a
+   * fragment of them: one fragment paragraph each. A cut names them (`clipboard-cut-link.ts`).
+   */
+  readonly sourceParagraphIds?: readonly string[];
 }
 
 export function escapeHtml(value: string): string {
@@ -107,21 +145,72 @@ export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
   if (input.cellRectangle) return { text: input.text, html: gridHtmlOf(input.text) };
   if (!input.coverage || !input.pkg) return { text: input.text, html: null };
 
-  const full = extractFragmentPackage(input.pkg, input.coverage);
-  if (!full.ok)
+  const prepared = prepareFragmentExtraction(input.pkg, input.coverage);
+  if (!prepared.ok)
     return {
       text: input.text,
       html: null,
-      ...(full.reason === 'unsupported-content' ? { reason: full.reason } : {}),
+      ...(prepared.reason === 'unsupported-content' ? { reason: prepared.reason } : {}),
     };
+  if (input.fragmentOnly) {
+    const full = finishFragmentExtraction(prepared.fragment);
+    if (!full.ok) return { text: input.text, html: null };
+    if (full.bytes.byteLength > (input.maxFragmentBytes ?? MAX_COPY_FRAGMENT_BYTES)) {
+      return { text: input.text, html: null, oversized: true };
+    }
+    const fragment = { bytes: full.bytes, lastMarkCovered: full.lastMarkCovered };
+    return { text: input.text, html: null, fragment };
+  }
+  // Link complete paragraphs (w:p, CT_P, §17.3.1.22). A range can also end at
+  // offset zero of the next paragraph without taking any of that paragraph.
+  const sourceParagraphIds =
+    input.coverage.startOffset === 0 &&
+    (input.coverage.lastMarkCovered || input.coverage.endOffset === 0)
+      ? input.coverage.paragraphIds
+      : undefined;
+  const defer = input.deferHtml;
+  if (defer && input.coverage.paragraphIds.length >= DEFERRED_COPY_PARAGRAPHS) {
+    const fragment = prepared.fragment;
+    const pendingHtml = (async () => {
+      await defer();
+      const full = finishFragmentExtraction(fragment);
+      if (!full.ok) return null;
+      await defer();
+      return htmlOf(input, fragment, full).html;
+    })().catch((error: unknown) => {
+      // A newer clipboard action stopped the build (`clipboard-deferred-write.ts`).
+      if ((error as { name?: unknown } | null)?.name !== 'CancelledCopyError')
+        console.error('docx-editor: copy HTML flavour failed to build', error);
+      return null;
+    });
+    return {
+      text: input.text,
+      html: null,
+      pendingHtml,
+      sourceParagraphIds,
+    };
+  }
+  const full = finishFragmentExtraction(prepared.fragment);
+  if (!full.ok) return { text: input.text, html: null };
+  const built = htmlOf(input, prepared.fragment, full);
+  return built.oversized
+    ? { text: input.text, html: null, oversized: true }
+    : { text: input.text, html: built.html, sourceParagraphIds };
+}
 
+/** The HTML flavour of an extracted fragment, with the size degrade tiers. */
+function htmlOf(
+  input: CopyFlavourInput,
+  fragment: PreparedFragment,
+  full: Extract<FragmentExtractResult, { ok: true }>
+): { readonly html: string | null; readonly oversized?: true } {
   const budget = input.maxFragmentBytes ?? MAX_COPY_FRAGMENT_BYTES;
   let fragmentBytes: Uint8Array | null = full.bytes;
   if (full.bytes.byteLength > budget && input.requireFullFragment)
-    return { text: input.text, html: null, oversized: true };
+    return { html: null, oversized: true };
   if (full.bytes.byteLength > budget) {
     // Tier 1: media stays home. Tier 2: no fragment at all; the interop HTML still ships.
-    const lean = extractFragmentPackage(input.pkg, input.coverage, { omitMedia: true });
+    const lean = finishFragmentExtraction(fragment, { omitMedia: true });
     fragmentBytes = lean.ok && lean.bytes.byteLength <= budget ? lean.bytes : null;
   }
 
@@ -144,9 +233,9 @@ export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
       ? {
           bytes: fragmentBytes,
           lastMarkCovered: full.lastMarkCovered,
-          ...(input.wholeRows ? { wholeRows: true } : {}),
+          ...(input.rows !== undefined ? { rows: input.rows } : {}),
         }
       : null
   );
-  return { text: input.text, html };
+  return { html };
 }

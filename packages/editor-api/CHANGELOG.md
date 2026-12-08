@@ -1,5 +1,19 @@
 # @docx-editor.dev/editor-api
 
+## 2.44.0
+
+### Minor Changes
+
+- c76444f: `DocxEditor.createServer('blank')` opens the standard blank template, which `@docx-editor.dev/core/automation` also exports as `blankDocumentBytes()`. `ConflictingChanges` refusals for two edits in one paragraph carry `edit.tracked-paragraph-conflict` or `edit.paragraph-conflict` in `debugInfo.innerError.code`, and errors print as `DocxEditorError` in Node without empty optional fields.
+- 810eaa0: Add `document.tablesOfContents` to the automation API. You can read the switches of each table of contents, get its range, delete it, and update its page numbers from measured pagination; `add()`, `markTocEntry()`, and property writes fail with `NotSupported`. Fixes #2612
+
+### Patch Changes
+
+- 526df98: `Range.delete()` and `Range.clear()` across paragraphs keep the first and last paragraphs apart, each with its own formatting, when the range starts inside a paragraph. A range from the start of a paragraph removes the covered paragraphs, so the last paragraph keeps its formatting. Fixes #2410
+- be49a92: New table rows and columns take the run formatting of the first character in each source cell, so text typed or written into them matches the row or column they come from. An empty source cell gives its own paragraph mark formatting, and a first character in a link, field, or note reference gives none. Fixes #2312
+- 9b17dfb: The core and editor-api bundles break minified code into short lines, so an uncaught error in Node prints one short source line instead of the whole bundle.
+- Updated dependencies: @docx-editor.dev/core@2.44.0
+
 ## 2.43.0
 
 ### Patch Changes

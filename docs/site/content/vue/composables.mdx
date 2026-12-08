@@ -230,6 +230,8 @@ For font origins, see [Fonts](/docs/2.x/guides/fonts). For refused opens, see [O
 | `useContextMenuTarget()` | `HTMLElement \| null` that received the last context-menu action |
 | `useContextMenuAnchor()` | `ComputedRef` with `{ x, y, trigger }` where the open context menu is anchored, or `null`; `trigger` is `'pointer'` or `'keyboard'` |
 | `useContextMenuHighlights(name?)` | `Readonly<ShallowRef>` with the highlights at the opening right-click, or at the caret for a keyboard open. See [Read highlights in the context menu](/docs/2.x/recipes/highlight-ranges#read-highlights-in-the-context-menu). |
+| `useTableMenu({ kinds?, enabled? })` | `{ session, close }`, where `session` is a `ShallowRef` with the open table menu, for a menu you build yourself. See [Table menus](/docs/2.x/customization/table-menus). |
+| `useTableMenuSession()` | `ComputedRef` with the open `TableMenuSession` inside `DocxEditor.TableMenu`, or `null` |
 | `useTableBorderTargetLabel()` | `ComputedRef<string>` label of the table-border target |
 | `useToolbarContext()` | `ComputedRef<{ t, onSave }>` |
 | `useToolbarLabel()` | `(key) => string` for the active scope |
@@ -253,6 +255,7 @@ Call these composables in a child of the matching dialog. Each returns `values`,
 | `useWatermarkDialog()` | `WatermarkDialogFields` | `kind`, `imageData`, `imageName`, `scale`, `washout`, `text`, `fontFamily`, `fontSizePt`, `bold`, `italic`, `transparency`, `color`, `layout` |
 | `useBookmarkDialog()` | `BookmarkDialogFields` | `name`, `sortBy`, `showHidden` |
 | `useSplitCellDialog()` | `SplitCellDialogFields` | `columns`, `rows` (strings) |
+| `useNumberingValueDialog()` | `NumberingValueDialogFields` | `mode` (`restart` or `continue`), `value` (string) |
 | `usePageNumbersDialog()` | `PageNumbersDialogFields` | `format`, `numbering` (`continue` or `start`), `start` (string), `scope` |
 
 Most custom `Field` names match draft keys, with two exceptions:
@@ -267,6 +270,7 @@ Most custom `Field` names match draft keys, with two exceptions:
 | `useParagraphDialog()` | `mixed` |
 | `useRevisionMarkupDialog()` | `reset()` restores default draft values. Call `apply()` to apply them. |
 | `useSplitCellDialog()` | `limits`: the selected cell's maximum row and column counts, or `null` |
+| `useNumberingValueDialog()` | `numbering`: the number, format, and continue value of the item at the caret, or `null`. `preview`: the typed value as the item draws it, or `null` while the value is not a number or the editor cannot draw the marker. `unchanged`: whether OK only closes, because the draft keeps the item's own number. `fixed`: whether the value is fixed at the next number of an earlier list that counts past 9999; show the field read-only then. |
 
 Page sizes, margins, and indents use twips (1,440 per inch). Paragraph spacing uses points, except `lineValue` with `lineRule: 'multiple'`, which is a line multiple. For the compare dialog's progress and cancel state, see [Compare documents](/docs/2.x/pro/compare-documents).
 

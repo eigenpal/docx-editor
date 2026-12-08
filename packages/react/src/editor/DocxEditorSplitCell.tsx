@@ -221,7 +221,7 @@ function OpenSplitCellDialog({
               </button>
               <button
                 type="button"
-                className="docx-dialog__button"
+                className="docx-dialog__button docx-dialog__cancel"
                 data-docx-part="cancel"
                 onClick={onClose}
               >

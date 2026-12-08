@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import { reviewModule } from '@docx-editor.dev/pro';
 import { EventLogPanel } from '../../telemetry-stack/client/event-log';
 import { consent, eventLog, telemetry } from './telemetry';
@@ -12,6 +14,8 @@ export function App() {
   const [document, setDocument] = useState<Uint8Array | null>(null);
   const [opened, setOpened] = useState(0);
   const [shareDiagnostics, setShareDiagnostics] = useState(consent.analytics);
+  // Font files give the same line and page breaks for every reader.
+  const fonts = useFonts(packagedFonts(), googleFonts());
 
   useEffect(() => {
     void fetch('/sample.docx')
@@ -57,7 +61,13 @@ export function App() {
       <main className="example-main">
         <section className="example-editor">
           {document ? (
-            <DocxEditor key={opened} document={document} modules={MODULES} author="Example user" />
+            <DocxEditor
+              key={opened}
+              document={document}
+              fonts={fonts}
+              modules={MODULES}
+              author="Example user"
+            />
           ) : (
             <p>Loading…</p>
           )}

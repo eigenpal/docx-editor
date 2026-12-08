@@ -163,6 +163,17 @@ test('many fields inside one field with a long instruction stay linear', () => {
   expect(growth(make, 300)).toBeLessThan(8);
 }, 120_000);
 
+test('a paragraph of repeated words removed beside a changed word compares quickly', () => {
+  // Each cut of the removed run can move along all the repeated words. The cuts share a
+  // bounded number of steps, so the time does not grow as the square of the paragraph.
+  const words = 'a '.repeat(40_000).trim();
+  const removed = docx(p(`The first ${words}.`) + p(`${words}.`));
+  const kept = docx(p(`The second ${words}.`));
+  timed(removed, kept);
+  expect(timed(removed, kept)).toBeLessThan(2000);
+  expect(timed(kept, removed)).toBeLessThan(2000);
+}, 120_000);
+
 test('a word renamed in every paragraph shows each change, not one replacement of the text', () => {
   // 2,000 paragraphs, one word changed in each: more edits than one diff takes, and no
   // unchanged paragraph between them to split the work.

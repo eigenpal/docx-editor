@@ -134,7 +134,7 @@ describe('reads in the task of an outside change', () => {
   });
 
   test('the pass that ends after a published read notifies, even when no key moved', async () => {
-    for (const readFirst of [false, true]) {
+    for (const read of ['none', 'host', 'layout probe'] as const) {
       const editor = open(p('First paragraph') + p('Second paragraph'));
       const [first, second] = editor.surface!.session.paragraphIds();
       const caret = (blockId: string) =>
@@ -150,7 +150,12 @@ describe('reads in the task of an outside change', () => {
       // An outside undo of the first paragraph's edit: the page count and the caret stay.
       editor.surface!.session.undo();
       expect(pending(editor)).toBe(true);
-      if (readFirst) editor.isActive({ type: 'toggleList', kind: 'bullet' });
+      if (read === 'host') editor.isActive({ type: 'toggleList', kind: 'bullet' });
+      if (read === 'layout probe') {
+        const surface = editor.surface!;
+        surface.readPublished(() => surface.layout(), 'onLayoutRead');
+        expect(pending(editor)).toBe(true);
+      }
       let notified = 0;
       const off = editor.on('selectionChange', () => {
         notified += 1;
@@ -159,7 +164,7 @@ describe('reads in the task of an outside change', () => {
       await tick();
       off();
       expect(pending(editor)).toBe(false);
-      expect(notified > 0).toBe(readFirst);
+      expect(notified > 0).toBe(read !== 'none');
     }
   });
 });

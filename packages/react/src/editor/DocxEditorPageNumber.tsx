@@ -64,9 +64,13 @@ export function DocxEditorPageNumber({ className, style }: DocxEditorPageNumberP
   useEffect(() => {
     setVisible(false);
     if (!editor || !viewport || total <= 1) return undefined;
-    setCurrent(editor.getCurrentPage('viewport'));
     // The viewport's own window: a hidden opener throttles its timers.
     const win = hostWindowOf(viewport);
+    // No read here: `getCurrentPage` would finish a pending layout pass, and a new page total
+    // often arrives while one is pending, for example when a collaboration room installs its
+    // document. The label keeps the page the last scroll read, within the new total, and the
+    // chip stays hidden until a scroll reads the page in view again.
+    setCurrent((page) => Math.min(page, total));
     let hideTimer: number | null = null;
     const onScroll = () => {
       setCurrent(editor.getCurrentPage('viewport'));

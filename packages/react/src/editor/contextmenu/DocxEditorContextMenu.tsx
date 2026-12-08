@@ -97,6 +97,7 @@ import {
   ContextMenuParagraph,
   ContextMenuRestartNumbering,
   ContextMenuContinueNumbering,
+  ContextMenuSetNumberingValue,
   ContextMenuRefreshToc,
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,
@@ -375,6 +376,11 @@ function listContextEntries(): readonly DefaultEntry[] {
       id: ContextMenuContinueNumbering.docxRow,
       render: () => <ContextMenuContinueNumbering />,
     },
+    {
+      kind: 'row',
+      id: ContextMenuSetNumberingValue.docxRow,
+      render: () => <ContextMenuSetNumberingValue />,
+    },
   ];
 }
 
@@ -436,7 +442,8 @@ function splitTableSubmenuOverrides(children: readonly ReactNode[]): {
   return { rest, overrides: overrides.size ? overrides : NO_SUBMENU_OVERRIDES };
 }
 
-function rowOfChild(child: ReactNode): string | null {
+/** The packaged row a host child names, or null for its own content. @internal */
+export function rowOfChild(child: ReactNode): string | null {
   if (!isValidElement(child)) return null;
   const unwrapped = unwrapFragment(child, rowOfChild);
   if (unwrapped !== null) return unwrapped;
@@ -808,6 +815,8 @@ export interface DocxEditorContextMenuNamespace {
   readonly Paragraph: typeof ContextMenuParagraph;
   readonly RestartNumbering: typeof ContextMenuRestartNumbering;
   readonly ContinueNumbering: typeof ContextMenuContinueNumbering;
+  /** Opens the Set numbering value dialog. */
+  readonly SetNumberingValue: typeof ContextMenuSetNumberingValue;
   readonly SelectTable: typeof ContextMenuSelectTable;
   readonly SelectCell: typeof ContextMenuSelectCell;
   readonly SelectColumn: typeof ContextMenuSelectColumn;
@@ -867,6 +876,7 @@ export const ContextMenu: DocxEditorContextMenuNamespace = Object.assign(DocxEdi
   Paragraph: ContextMenuParagraph,
   RestartNumbering: ContextMenuRestartNumbering,
   ContinueNumbering: ContextMenuContinueNumbering,
+  SetNumberingValue: ContextMenuSetNumberingValue,
   SelectTable: ContextMenuSelectTable,
   SelectCell: ContextMenuSelectCell,
   SelectColumn: ContextMenuSelectColumn,

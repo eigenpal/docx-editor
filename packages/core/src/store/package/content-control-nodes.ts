@@ -433,6 +433,7 @@ function dateOf(typeElement: OoxmlElement): ContentControlDateFormat {
  * absent property means, so no caller has to branch on the container's existence.
  */
 export function contentControlPropertiesOf(control: OoxmlNode): ContentControlProperties {
+  if (propertyReads) propertyReads.count += 1;
   const sdtPr = contentControlPropertiesContainerOf(control);
   const alias = wmlAttribute(namedChild(sdtPr, WML_NAMESPACE_URI, 'alias') ?? EMPTY, 'val');
   const tag = wmlAttribute(namedChild(sdtPr, WML_NAMESPACE_URI, 'tag') ?? EMPTY, 'val');
@@ -666,6 +667,19 @@ export function carryEmptyContentControlsAcrossRunPropertyEdit(
 }
 
 let controlScans: { count: number } | null = null;
+let propertyReads: { count: number } | null = null;
+
+/** @internal Counts `contentControlPropertiesOf` reads while `run` executes, for scaling tests. */
+export function countContentControlPropertyReadsForTest(run: () => void): number {
+  const observer = { count: 0 };
+  propertyReads = observer;
+  try {
+    run();
+  } finally {
+    propertyReads = null;
+  }
+  return observer.count;
+}
 
 /** @internal Counts whole-subtree control scans while `run` executes, for scaling tests. */
 export function countContentControlScansForTest(run: () => void): number {

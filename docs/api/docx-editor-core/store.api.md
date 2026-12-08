@@ -64,6 +64,12 @@ export interface AnchorSnapshot {
     readonly story: string;
 }
 
+// @internal
+export const APPLICATION_PARAGRAPH_PROPERTIES: readonly OoxmlProperty[];
+
+// @internal
+export const APPLICATION_RUN_PROPERTIES: readonly OoxmlProperty[];
+
 // @public
 export function applyEdits(part: OoxmlPart, edits: readonly ((current: OoxmlPart) => OoxmlEditResult)[], options?: EditOptions): OoxmlEditResult;
 
@@ -700,6 +706,9 @@ export interface ComparisonResult {
 }
 
 // @public
+export const COMPOUND_FILE_DETAIL = "compound-file";
+
+// @public
 export interface ConformanceFixture {
     // (undocumented)
     readonly documentId: string;
@@ -1209,6 +1218,9 @@ export const DEPENDENCY_KEY_IDS: {
 
 // @public
 export function deriveOoxmlIndexes(pkg: OoxmlPackage, revision: number): OoxmlIndexes;
+
+// @public
+export function describeDocumentRejection(reason: string, detail?: string, limit?: string): string;
 
 // @public
 export function detectBodyTocs(part: OoxmlPart): readonly DetectedToc[];
@@ -1924,6 +1936,12 @@ export type FontStyleKey = 'regular' | 'bold' | 'italic' | 'boldItalic';
 // @public
 export type FootnotePosition = 'pageBottom' | 'beneathText' | 'sectEnd' | 'docEnd';
 
+// @internal
+export const FORMAT_DEFAULT_EAST_ASIAN_FAMILY = "SimSun";
+
+// @internal
+export const FORMAT_DEFAULT_LATIN_FAMILY = "Times New Roman";
+
 // @public
 export function formatNoteScopeId(noteKind: NoteKind, noteId: number): string;
 
@@ -1992,6 +2010,13 @@ export type FragmentExtractResult = {
     readonly reason: FragmentExtractRejection;
 };
 
+// @internal
+export interface FragmentLanding {
+    readonly offset: number;
+    readonly ops: readonly TreeDocOp[];
+    readonly paragraphId: string;
+}
+
 // @public (undocumented)
 export type FragmentMergeRejection = 'no-fragment-document' | 'no-target-part' | 'merge-refused' | 'unsupported-content';
 
@@ -2019,6 +2044,8 @@ export interface FragmentPasteInput {
     readonly fragmentBytes: Uint8Array;
     // @internal
     readonly historyGroup?: HistoryGroup;
+    // @internal
+    readonly landing?: (story: OoxmlPart) => FragmentLanding | null;
     // (undocumented)
     readonly lastMarkCovered: boolean;
     // (undocumented)
@@ -3422,6 +3449,17 @@ export interface OffsetSpan {
     readonly start: number;
 }
 
+// @internal
+export interface OmittedDocDefaults {
+    // (undocumented)
+    readonly paragraph: boolean;
+    // (undocumented)
+    readonly run: boolean;
+}
+
+// @internal
+export function omittedDocDefaults(stylesRoot: OoxmlElement | null): OmittedDocDefaults;
+
 // @public (undocumented)
 export interface OmmlEquationProjection {
     // (undocumented)
@@ -3904,7 +3942,7 @@ export interface OoxmlPackageLimits {
 }
 
 // @public
-export type OoxmlPackageRejection = ZipRejection | OoxmlReadRejection | 'no-content-types' | 'bad-content-types' | 'no-main-document' | 'bad-relationship-target' | 'duplicate-relationship-id' | 'too-many-relationships' | 'too-many-xml-parts' | 'not-wordprocessingml';
+export type OoxmlPackageRejection = ZipRejection | OoxmlReadRejection | 'no-content-types' | 'bad-content-types' | 'no-main-document' | 'bad-relationship-target' | 'duplicate-relationship-id' | 'too-many-relationships' | 'too-many-xml-parts' | 'not-wordprocessingml' | 'legacy-binary-format' | 'password-protected';
 
 // @public
 export type OoxmlPackageResult = {

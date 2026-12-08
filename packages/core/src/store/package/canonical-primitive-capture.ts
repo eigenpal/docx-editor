@@ -9,6 +9,10 @@
 import type {
   CanonicalAttributeName,
   CanonicalBinaryDescriptor,
+  CanonicalClipboardMove,
+  CanonicalCutLinks,
+  CanonicalCutSource,
+  CanonicalLandedParagraph,
   CanonicalNodeDescriptor,
   CanonicalPrimitiveEffect,
   CanonicalPrimitiveJournal,
@@ -36,6 +40,14 @@ interface CaptureFrame {
   readonly historyGroup: HistoryGroup | undefined;
   /** Opened inside `runOutsideSharedUndo`: the journal is marked to stay out of undo. */
   readonly outsideUndo: boolean;
+  /** The cut or paste `runAsClipboardMove` named, carried onto the journal it publishes. */
+  readonly clipboardMove: CanonicalClipboardMove | undefined;
+  /** The cut this transaction makes, when it runs inside {@link runAsCut}. */
+  readonly cut: CanonicalCutSource | null;
+  /** The cut whose copy this transaction pastes, inside {@link runAsPasteOfCut}. */
+  readonly pasteOf: string | null;
+  /** Where the pasted copy landed; `false` once a second fragment makes it unknown. */
+  landed: readonly CanonicalLandedParagraph[] | false | null;
   suppressDepth: number;
   /** What the transaction knows of its paragraph splits (`split-cut-tracker.ts`), if any. */
   splitCuts: SplitCutSource | null;
@@ -71,6 +83,83 @@ export function runOutsideSharedUndo<T>(body: () => T): T {
     return body();
   } finally {
     outsideUndoArmed = previous;
+  }
+}
+
+/** The cut that the transactions running now make (`runAsCut`). */
+let cutInScope: CanonicalCutSource | null = null;
+/** The id of the cut whose copy the transactions running now paste (`runAsPasteOfCut`). */
+let pasteInScope: string | null = null;
+
+/**
+ * Run `body`, the delete of a cut, so that each journal it publishes names the cut: its id,
+ * which the clipboard copy carries, and the paragraphs of the copied range. A collaboration
+ * writer then knows which removal a later paste of that copy moves. @internal
+ */
+export function runAsCut<T>(cut: CanonicalCutSource, body: () => T): T {
+  const previous = cutInScope;
+  cutInScope = cut;
+  try {
+    return body();
+  } finally {
+    cutInScope = previous;
+  }
+}
+
+/**
+ * Run `body`, a paste of the clipboard copy that names cut `cutId`, so that the journal of
+ * the transaction that lands the copy names the cut and where each paragraph of it landed
+ * (`notePastedFragment`). @internal
+ */
+export function runAsPasteOfCut<T>(cutId: string, body: () => T): T {
+  const previous = pasteInScope;
+  pasteInScope = cutId;
+  try {
+    return body();
+  } finally {
+    pasteInScope = previous;
+  }
+}
+
+/**
+ * Note where the paragraphs of a fragment the running transaction inserts landed, when it
+ * pastes a cut's copy. A second fragment in one transaction leaves the landing unknown, so the
+ * journal names no paste. @internal
+ */
+export function notePastedFragment(
+  landing: () => readonly CanonicalLandedParagraph[] | null
+): void {
+  const frame = topFrame();
+  if (!frame || !frame.observed || frame.suppressDepth !== 0 || frame.pasteOf === null) return;
+  const landed = frame.landed === null ? landing() : null;
+  frame.landed = landed ? Object.freeze([...landed]) : false;
+}
+
+/** What links a finished frame's journal to a cut, or to the paste of one. */
+function cutLinksOf(frame: CaptureFrame): CanonicalCutLinks {
+  return {
+    ...(frame.cut ? { cut: frame.cut } : {}),
+    ...(frame.pasteOf !== null && frame.landed
+      ? { paste: { cutId: frame.pasteOf, landed: frame.landed } }
+      : {}),
+  };
+}
+
+let clipboardMoveArmed: CanonicalClipboardMove | undefined;
+
+/**
+ * Run `body` so that the first journal published inside it carries `move`
+ * (`clipboardMoveOfJournal`). Only the first observed transaction takes it: a cut or a paste
+ * is one store transaction, and a transaction that a subscriber opens while it publishes is
+ * an ordinary one. Without a collaboration observer the mark goes nowhere.
+ */
+export function runAsClipboardMove<T>(move: CanonicalClipboardMove, body: () => T): T {
+  const previous = clipboardMoveArmed;
+  clipboardMoveArmed = move;
+  try {
+    return body();
+  } finally {
+    clipboardMoveArmed = previous;
   }
 }
 
@@ -196,11 +285,17 @@ function pushFrame(observed: boolean, historyGroup: HistoryGroup | undefined): v
   if (observed) allocationCount += 1;
   const outsideUndo = outsideUndoArmed;
   outsideUndoArmed = false;
+  const clipboardMove = observed ? clipboardMoveArmed : undefined;
+  if (observed) clipboardMoveArmed = undefined;
   frames.push({
     observed,
     effects,
     historyGroup,
     outsideUndo,
+    clipboardMove,
+    cut: clipboardMove?.kind === 'cut' ? cutInScope : null,
+    pasteOf: clipboardMove?.kind === 'paste' ? pasteInScope : null,
+    landed: null,
     suppressDepth: 0,
     splitCuts: null,
     retired: null,
@@ -226,23 +321,105 @@ export function runObservedStoreTransaction<T>(
 ): T {
   const observed = storeObserverCount(store) > 0;
   pushFrame(observed, historyGroup);
+  const parentStore = activeStore;
+  activeStore = store;
+  let completed = false;
   try {
-    const result = run();
-    const frame = popFrame();
+    let result: T;
+    let frame: CaptureFrame | undefined;
+    try {
+      result = run();
+    } finally {
+      frame = popFrame();
+    }
     if (observed && frame?.effects && committed(result)) {
       publishCanonicalPrimitiveJournal(
         store,
         frame.effects,
         frame.historyGroup,
         frame.outsideUndo,
-        frame.splitCuts?.cuts() ?? []
+        frame.splitCuts?.cuts() ?? [],
+        cutLinksOf(frame),
+        frame.clipboardMove
       );
     }
+    completed = true;
     return result;
-  } catch (error) {
-    popFrame();
-    throw error;
+  } finally {
+    activeStore = parentStore;
+    if (!parentStore) runAfterTransactions(store, completed);
   }
+}
+
+/** Store of the current transaction, including synchronous journal publication. */
+let activeStore: object | undefined;
+
+interface StoreCallback {
+  readonly store: object | undefined;
+  readonly run: () => void;
+}
+/** Callbacks that read a finished transaction. */
+const reads: StoreCallback[] = [];
+/** Callbacks that hand a read result to code that can open another transaction. */
+const deliveries: StoreCallback[] = [];
+let delivering = false;
+
+/**
+ * Run `read` after the outermost store transaction, with the journal that it publishes, ends,
+ * and then `deliver`. Outside a transaction, run both now. A store subscriber reads its commit
+ * here: while the journal publishes, a collaboration session gives the new nodes their shared
+ * ids in a nested transaction, so a read inside the subscriber saw the temporary ids.
+ *
+ * A `read` runs when its transaction ends, before any delivery that follows it. Deliveries run
+ * in order, one at a time: a delivery that edits the document (a host listener) never moves
+ * the document that a later `read` describes.
+ */
+export function afterStoreTransactions(read: () => void, deliver?: () => void): void {
+  if (activeStore) {
+    reads.push({ store: activeStore, run: read });
+    if (deliver) deliveries.push({ store: activeStore, run: deliver });
+    return;
+  }
+  read();
+  if (!deliver) return;
+  if (delivering) deliveries.push({ store: undefined, run: deliver });
+  else deliver();
+}
+
+/** Run all callbacks and propagate the first error belonging to the caller’s store. */
+function runAfterTransactions(store: object, completed: boolean): void {
+  let first: { readonly value: unknown } | undefined;
+  const run = (callback: StoreCallback) => {
+    try {
+      callback.run();
+    } catch (value) {
+      // Synchronous delivery can apply an edit to another store on this call stack.
+      // Its listener error has no caller here. The sender must finish its own commit.
+      if (callback.store === store) first ??= { value };
+      else reportUncaught(value);
+    }
+  };
+  while (reads.length > 0) run(reads.shift()!);
+  // A transaction that a delivery opened queues its delivery behind the running ones.
+  if (!delivering) {
+    delivering = true;
+    try {
+      while (deliveries.length > 0) run(deliveries.shift()!);
+    } finally {
+      delivering = false;
+    }
+  }
+  if (!first) return;
+  const { value } = first;
+  if (completed) throw value;
+  // Preserve the transaction’s own failure.
+  reportUncaught(value);
+}
+
+function reportUncaught(value: unknown): void {
+  queueMicrotask(() => {
+    throw value;
+  });
 }
 
 /** Whether a package transact result published a change. */

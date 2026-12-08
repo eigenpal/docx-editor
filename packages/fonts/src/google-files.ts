@@ -84,7 +84,7 @@ export function googleFontFileOf(face: GoogleFontFace): GoogleFontFile {
  * ```ts
  * import { googleFontFiles } from '@docx-editor.dev/fonts/google';
  *
- * const keys = googleFontFiles({ families: ['Carlito', 'Caladea'] }).map((file) => file.key);
+ * const keys = googleFontFiles({ families: ['Carlito', 'Tinos'] }).map((file) => file.key);
  * ```
  *
  * @public

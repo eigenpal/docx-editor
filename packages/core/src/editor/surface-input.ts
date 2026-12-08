@@ -11,9 +11,14 @@ import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { paragraphTextOf } from '@docx-editor.dev/core/store';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 
-type CopyFlavours = ReturnType<PaginatedSurface['copyFlavours']>;
+import type { CopyFlavours } from './clipboard-copy-payload.ts';
 import { plainTextFromTransfer } from './clipboard-plain-text.ts';
 import { rememberEditorCopy } from './clipboard-editor-copy.ts';
+import {
+  copyFlavoursForClipboard,
+  cancelDeferredClipboardWrite,
+  writeDeferredClipboardHtml,
+} from './clipboard-deferred-write.ts';
 import { hostWindowOf, isDomNode } from './host-realm.ts';
 import { selectionsEqual, spanSearchRoots } from './dom-selection.ts';
 import { partOfNodeId } from './surface-scope.ts';
@@ -24,6 +29,7 @@ import { historyShortcutOf } from './history-shortcut.ts';
 import { caretKeyCommand } from './caret-key-command.ts';
 import { surfaceCrossNoteRefusal } from './surface-note-story.ts';
 import { selectionCutsRows } from './surface-cut-rows.ts';
+import { linkCut } from './clipboard-cut-link.ts';
 import {
   moveByTabInTable,
   isRowMoveChord,
@@ -495,21 +501,28 @@ export function createClipboardHandlers(surface: PaginatedSurface): {
 } {
   /** The flavours to write, or null when there is nothing to copy or the copy refused. */
   const flavoursFor = (event: ClipboardEvent): CopyFlavours | null => {
-    const flavours = surface.copyFlavours();
+    const flavours = copyFlavoursForClipboard(surface, windowOf(event));
     if (flavours.reason) {
       event.preventDefault();
       return null;
     }
     // A selected drawing copies no text; its HTML flavour carries the copy.
-    if ((!flavours.text && !flavours.drawingNodeId) || !event.clipboardData) return null;
+    if ((!flavours.text && !flavours.drawingNodeId) || !event.clipboardData) {
+      // Nothing writes this copy, so its HTML build stops.
+      if (flavours.pendingHtml) cancelDeferredClipboardWrite(windowOf(event));
+      return null;
+    }
     return flavours;
   };
   const write = (event: ClipboardEvent, flavours: CopyFlavours): void => {
     event.clipboardData?.setData('text/plain', flavours.text);
     if (flavours.html) event.clipboardData?.setData('text/html', flavours.html);
     // A menu Paste uses this copy when the browser refuses its clipboard read.
-    const target = event.target;
-    rememberEditorCopy(isDomNode(target) ? hostWindowOf(target) : undefined, flavours);
+    const view = windowOf(event);
+    rememberEditorCopy(view, flavours);
+    // A large copy writes its HTML later; until then a paste gets the plain text.
+    if (flavours.pendingHtml && view)
+      writeDeferredClipboardHtml(view, flavours.text, flavours.pendingHtml, { afterEvent: true });
   };
 
   const onCopy = (event: ClipboardEvent): void => {
@@ -536,17 +549,22 @@ export function createClipboardHandlers(surface: PaginatedSurface): {
     event.preventDefault();
     // A cut of one selected drawing deletes that drawing; there is no text range to delete.
     // The clipboard is written only when the delete lands, so a refused cut is not a copy.
+    // A refused cut also stops a deferred HTML build (`clipboard-deferred-write.ts`).
     if (flavours.drawingNodeId) {
       if (surface.deleteImage(flavours.drawingNodeId).ok) write(event, flavours);
+      else cancelDeferredClipboardWrite(windowOf(event));
       return;
     }
+    // The fragment names the cut, so a paste of it moves the cut content.
+    const cut = linkCut(surface.session, flavours);
     // A cut of whole rows removes them, and is a copy only when they go.
     if (selectionCutsRows(surface)) {
-      if (surface.deleteSelection({ cut: true })) write(event, flavours);
+      if (cut.remove(() => surface.deleteSelection({ cut: true }))) write(event, cut.flavours);
+      else cancelDeferredClipboardWrite(windowOf(event));
       return;
     }
-    write(event, flavours);
-    surface.deleteSelection({ cut: true });
+    write(event, cut.flavours);
+    cut.remove(() => surface.deleteSelection({ cut: true }));
   };
 
   const onPaste = (event: ClipboardEvent): void => {
@@ -558,6 +576,12 @@ export function createClipboardHandlers(surface: PaginatedSurface): {
   };
 
   return { onCopy, onCut, onPaste };
+}
+
+/** The window of a clipboard event's target. */
+function windowOf(event: ClipboardEvent): Window | undefined {
+  const target = event.target;
+  return isDomNode(target) ? hostWindowOf(target) : undefined;
 }
 
 /** Plain text from an input event's data transfer, if it carries any. */

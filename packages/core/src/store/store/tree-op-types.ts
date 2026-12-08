@@ -82,7 +82,6 @@ export type TableBorderTarget =
 export type TableBorderEdgeTarget = Exclude<TableBorderTarget, 'none'>;
 
 /** Complete border spec for non-`none` selected-cell border scopes. Size is in eighths of a point. */
-/** A complete border spec: style, width and colour. Ops carry all three, never a partial edit. */
 export interface TableBorderSpecInput {
   readonly style: TableBorderStyle;
   readonly size: number;
@@ -537,10 +536,7 @@ export type TreeDocOp =
        * `w:type` already means a new page. Only the two kinds layout paginates are accepted.
        */
       readonly breakType?: 'nextPage' | 'continuous';
-      /**
-       * `w:pgNumType/@w:fmt` (§17.6.12, `ST_NumberFormat` §17.18.59): the format of the PAGE
-       * field in the section. `null` removes it, so the section numbers in decimal.
-       */
+      /** PAGE field format, `w:pgNumType/@w:fmt` (§17.6.12, §17.18.59); `null` is decimal. */
       readonly pageNumberFormat?: PageNumberFormat | null;
       /**
        * `w:pgNumType/@w:start` (§17.6.12), 0 to 9999: the number of the first page of the

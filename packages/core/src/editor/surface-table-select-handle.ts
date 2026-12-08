@@ -1,6 +1,7 @@
 // The grip outside a table's top-right corner: a press selects the whole table, and a drag
-// moves it. The row and column handles share its sheet. A table is a `w:tbl` (`CT_Tbl`,
-// ECMA-376 Part 1, 17.4.37).
+// moves it. When the host registered a table menu renderer (`setTableMenuChrome`), the press
+// also opens the table menu. The row and column handles share its sheet. A table is a `w:tbl`
+// (`CT_Tbl`, ECMA-376 Part 1, 17.4.37).
 //
 // Its own sheet, not the table furniture's: that layer is cleared on every hover change, and
 // this handle has to outlive those while the caret is in the table. A visually right-to-left
@@ -31,21 +32,24 @@ import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import { historyShortcutOf } from './history-shortcut.ts';
 import { hostTimers } from './host-realm.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
-import { createTableDrag } from './surface-table-drag.ts';
+import { createTableDrag, TABLE_DRAG_THRESHOLD_PX } from './surface-table-drag.ts';
 import { tableStepPlan } from './surface-table-keyboard-move.ts';
 import { createTableColumnHandle } from './surface-table-column-handle.ts';
 import { createTableRowHandle } from './surface-table-row-handle.ts';
 import { icon } from './surface-table-handle-menu.ts';
+import { createTableGripMenu } from './surface-table-grip-menu.ts';
+import type { TableMenuRequests } from './table-menu-chrome.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import { sameStoryPart } from './surface-scope.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
 import type { TableHandleCommand, TableInsertHit } from './surface-table-hover-plans.ts';
-import { applyForKey, type ReportTableKeyRefusal } from './surface-table-tab.ts';
 
 const HOVER_HIDE_MS = 120;
 /** CSS pixels, not points, so the gap to the table stays the same at every zoom. */
 const HANDLE_SIZE_PX = 16;
 const HANDLE_GAP_PX = 2;
+/** A press that travels farther than this is a drag, not a click that opens the menu. */
+const CLICK_SLOP_PX = TABLE_DRAG_THRESHOLD_PX;
 
 export interface SurfaceTableSelectHandleHost {
   readonly pagesLayer: HTMLElement;
@@ -64,14 +68,14 @@ export interface SurfaceTableSelectHandleHost {
   setCellSelection(cells: CellSelection): void;
   session(): TreeDocxSessionView;
   applyTableCommandPlan(plan: TableCommandPlan): ExecResult;
-  /** Where a refused key step of the handle reports its reason. */
-  readonly reportKeyRefusal?: ReportTableKeyRefusal;
   /** The plan of a row or column handle command, read only. */
   handlePlan(hit: TableInsertHit, command: TableHandleCommand): TableCommandPlan | null;
   /** An engine refusal reason in the reader's language. */
   explainRefusal(reason: string): string;
   /** Undo or redo, for a history shortcut pressed while a handle has the focus. */
   history(kind: 'undo' | 'redo'): void;
+  /** The host's table menu renderers, asked when a grip opens its menu. */
+  readonly tableMenus?: TableMenuRequests | undefined;
 }
 
 export interface SurfaceTableSelectHandle {
@@ -157,8 +161,22 @@ export function createSurfaceTableSelectHandle(
     event.preventDefault();
     event.stopPropagation();
   };
+  const menu = createTableGripMenu({
+    layer,
+    listeners: host.listeners,
+    requests: host.tableMenus,
+    explain: host.explainRefusal,
+    onClose: () => update(),
+    home: () => host.pagesLayer.focus({ preventScroll: true }),
+  });
+  // Where the last press started: a click that ends far from it was a drag.
+  let pressAt: { readonly x: number; readonly y: number } | null = null;
+  // Whether the last press dragged the table: its click then neither selects nor opens.
+  let pressDragged = false;
   button.addEventListener('pointerdown', (event) => {
     guard(event);
+    pressAt = { x: event.clientX, y: event.clientY };
+    pressDragged = false;
     const mode = host.read().editingMode;
     if (!shownTableId || shownFloating || mode === 'view') return;
     clearHideTimer();
@@ -171,11 +189,33 @@ export function createSurfaceTableSelectHandle(
     );
   });
   button.addEventListener('mousedown', guard);
+  // A press without a drag, Enter, or Space: select the table, and open its menu when the host
+  // renders one. A second press closes the menu.
   button.addEventListener('click', (event) => {
     guard(event);
-    const cells = shownTableId ? wholeTableCellSelection(host.read().layout, shownTableId) : null;
-    if (!cells) return;
+    const start = pressAt;
+    pressAt = null;
+    if (pressDragged && event.detail > 0) return;
+    if (start && event.detail > 0) {
+      const travel = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+      if (travel > CLICK_SLOP_PX) return;
+    }
+    const trigger = event.detail === 0 ? 'keyboard' : 'pointer';
+    if (menu.isOpen()) {
+      // The focus was in the menu, and the press does not move it: it goes back to the grip.
+      menu.close(true);
+      return;
+    }
+    const tableId = shownTableId;
+    const cells = tableId ? wholeTableCellSelection(host.read().layout, tableId) : null;
+    if (!tableId || !cells) return;
     host.setCellSelection(cells);
+    const label = host.label('table.tableOptions');
+    if (
+      host.read().editingMode !== 'view' &&
+      menu.open(button, { kind: 'table', tableId, trigger, label }, null)
+    )
+      return;
     host.pagesLayer.focus({ preventScroll: true });
   });
   button.addEventListener('pointerenter', () => clearHideTimer());
@@ -188,8 +228,9 @@ export function createSurfaceTableSelectHandle(
     if (!tableId || shownFloating || host.read().editingMode === 'view') return;
     const direction = event.key === 'ArrowUp' ? 'up' : 'down';
     const plan = tableStepPlan(partOfTableIn(host.session(), tableId), tableId, direction);
-    // A refusal, such as a step past locked content or a move in suggesting mode, says why.
-    applyForKey(host, plan, host.reportKeyRefusal);
+    // A refusal, such as a step past locked content or a move in suggesting mode, says why:
+    // `applyTableCommandPlan` is the chrome path, which publishes and reports it once.
+    host.applyTableCommandPlan(plan);
     // The table keeps its node id, so the handle follows it and keeps focus.
     button.focus({ preventScroll: true });
   });
@@ -211,6 +252,7 @@ export function createSurfaceTableSelectHandle(
     rowHandle.update();
     columnHandle.update();
     const { layout, selection, editingMode } = host.read();
+    if (menu.isOpen() && editingMode === 'view') menu.close(false);
     const caretParagraphId = selection.head.paragraphId;
     // A hover names a table on a page. After an edit moves that table (a drag to another
     // page, a page break above it, a collaborator's edit), the hover names nothing; the
@@ -234,6 +276,7 @@ export function createSurfaceTableSelectHandle(
       : useHover
         ? hoveredFound
         : outermostTableOnPage(layout, target.tableId, target.pageIndex);
+    if (menu.isOpen() && found?.table.tableId !== shownTableId) menu.close(false);
     if (!target || !found) {
       shownTableId = null;
       shownCorner = null;
@@ -249,9 +292,17 @@ export function createSurfaceTableSelectHandle(
     shownFloating = table.floatingWrap !== undefined;
     button.dataset.tableId = table.tableId;
     button.dataset.draggable = String(!shownFloating && editingMode === 'edit');
-    // Enter and Space select, so the name says select; the tooltip also names the drag.
-    button.setAttribute('aria-label', host.label('table.selectTable'));
-    button.title = `${host.label('table.dragTable')}. ${host.label('table.selectTable')}`;
+    // A press, Enter, or Space selects the table; with a host menu for tables it also opens
+    // the menu. The tooltip also names the drag.
+    const hasMenu = menu.available('table');
+    if (hasMenu) button.setAttribute('aria-haspopup', 'menu');
+    else button.removeAttribute('aria-haspopup');
+    if (hasMenu && !menu.isOpen()) button.setAttribute('aria-expanded', 'false');
+    if (!hasMenu) button.removeAttribute('aria-expanded');
+    // With a menu, a press opens the table options, so the name says so.
+    const name = host.label(hasMenu ? 'table.tableOptions' : 'table.selectTable');
+    button.setAttribute('aria-label', name);
+    button.title = `${host.label('table.dragTable')}. ${name}`;
     shownCorner = { x: origin.x + table.box.x + offsetX, y: origin.y + table.box.y };
     // Outside the corner where the first row ends, so it never covers the first column's
     // handle: top-right, or top-left in a visually right-to-left table.
@@ -270,7 +321,10 @@ export function createSurfaceTableSelectHandle(
     // Read from the event, not from enter/leave state: a button moved or removed under a
     // still pointer gets no `pointerleave`.
     const over = button.contains(event.target as Node | null);
-    if (over || drag.dragging()) return;
+    // A drag of the table closes its menu, as a drag of a row or a column closes theirs.
+    if (drag.dragging()) pressDragged = true;
+    if (drag.dragging() && menu.isOpen()) menu.close(false);
+    if (over || drag.dragging() || menu.isOpen()) return;
     const { layout } = host.read();
     const rect = host.pagesLayer.getBoundingClientRect();
     const scale = host.scale();
@@ -320,6 +374,7 @@ export function createSurfaceTableSelectHandle(
     update,
     destroy() {
       clearHideTimer();
+      menu.destroy();
       drag.destroy();
       rowHandle.destroy();
       columnHandle.destroy();

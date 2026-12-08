@@ -31,7 +31,11 @@ import {
   MIN_TABLE_BORDER_SIZE_EIGHTHS,
   MIN_TABLE_COLUMN_WIDTH_TWIPS,
 } from '../store/store/table-constraints.ts';
-import { rowCellAtGridColumn, tableAnchorAt } from '../layout/semantic-cell-selection.ts';
+import {
+  rowCellAtGridColumn,
+  tableAnchorAt,
+  tableHeaderRowIds,
+} from '../layout/semantic-cell-selection.ts';
 import { findNode } from '../store/index.ts';
 import { paragraphIdsWithin } from '../store/store/tree-op-blocks.ts';
 import type { CellSelection } from '../layout/semantic-cell-selection.ts';
@@ -704,6 +708,7 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
       const moveInput = {
         part,
         visualRtl: isVisualRtlTable(input.layout, anchor.tableId),
+        headerRowIds: (tableId: string) => tableHeaderRowIds(input.layout, tableId),
         ...(input.suggestingAuthor ? { suggestingAuthor: input.suggestingAuthor } : {}),
       };
       // A text range across cells moves every row or column it covers, as a cell selection.

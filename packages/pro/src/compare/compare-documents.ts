@@ -13,9 +13,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import {
   applyTreeOp,
   collectSectionPropertyNodes,
+  describeDocumentRejection,
   ooxmlTreesEqual,
   readOoxmlPackage,
   revisionItemsOf,
+  serializeOoxmlPart,
   type OoxmlNode,
   type OoxmlPackage,
   type OoxmlPart,
@@ -33,7 +35,7 @@ export type ComparePackagesResult =
     }
   | Extract<CompareDocumentsResult, { ok: false }>;
 import { CompareState, EmitContext, NOTE_PLACEHOLDER, sectPrXml, type NoteKind } from './emit.ts';
-import { fromPlaceholder } from './units.ts';
+import { fromPlaceholder, MARK } from './units.ts';
 import { assemblePackage } from './package-assemble.ts';
 import { mergeDefinitions } from './definitions.ts';
 import { mergeComments } from './comments.ts';
@@ -43,11 +45,12 @@ import {
   compareFurniture,
   compareNotes,
   furnitureOutputIds,
+  furnitureSources,
   storyXml,
   type StoryOutput,
 } from './stories.ts';
 import { compareContainer } from './story-compare.ts';
-import { SideContext, unitsOf } from './units.ts';
+import { CompareInputError, SideContext, unitsOf } from './units.ts';
 import {
   attributeOf,
   escapeAttribute,
@@ -59,6 +62,7 @@ import {
 } from './xml-fragments.ts';
 import { pushAll } from './arrays.ts';
 import { relatedPart } from './related-parts.ts';
+import { keepDeletedMarkers } from './deleted-markers.ts';
 
 /** Inputs larger than this many blocks (paragraphs, tables, rows, cells) are refused. */
 /**
@@ -109,21 +113,9 @@ export function compareDocuments(
   options: CompareDocumentsOptions = {}
 ): CompareDocumentsResult {
   const baseRead = readOoxmlPackage(original);
-  if (!baseRead.ok) {
-    return {
-      ok: false,
-      code: 'invalidOriginal',
-      message: `The original document cannot be read (${baseRead.reason}).`,
-    };
-  }
+  if (!baseRead.ok) return unreadable('original', baseRead);
   const revisedRead = readOoxmlPackage(revised);
-  if (!revisedRead.ok) {
-    return {
-      ok: false,
-      code: 'invalidRevised',
-      message: `The revised document cannot be read (${revisedRead.reason}).`,
-    };
-  }
+  if (!revisedRead.ok) return unreadable('revised', revisedRead);
   const result = comparePackages(baseRead.package, revisedRead.package, options);
   if (!result.ok) return result;
   return {
@@ -132,6 +124,22 @@ export function compareDocuments(
     bytes: result.changed ? result.bytes : original,
     revisionCount: result.revisionCount,
     changed: result.changed,
+  };
+}
+
+/**
+ * The refusal for a document that cannot be read, with the cause in plain words: for example
+ * `The original document cannot be read: XML nesting exceeds the depth limit of 256 levels
+ * (too-deep): /word/document.xml.`
+ */
+export function unreadable(
+  side: 'original' | 'revised',
+  read: { readonly reason: string; readonly detail?: string; readonly limit?: string }
+): Extract<CompareDocumentsResult, { ok: false }> {
+  return {
+    ok: false,
+    code: side === 'original' ? 'invalidOriginal' : 'invalidRevised',
+    message: `The ${side} document cannot be read: ${describeDocumentRejection(read.reason, read.detail, read.limit)}.`,
   };
 }
 
@@ -157,16 +165,94 @@ export function comparePackages(
   } catch (error) {
     // Below the size limits, a crafted document can still make a string or a call stack
     // larger than the engine allows. The caller gets a refusal, not an exception.
-    if (error instanceof RangeError) return TOO_LARGE;
+    if (error instanceof RangeError) return ENGINE_LIMIT;
+    // A part the compare cannot write back as XML is input it cannot read: a typed refusal
+    // that names the document. Other errors are defects and stay visible.
+    if (error instanceof CompareInputError) return unreadable(error.side, error);
+    if (isReadError(error)) {
+      let input: ReturnType<typeof unwritableInput> = null;
+      try {
+        input = unwritableInput(original, revised);
+      } catch (scan) {
+        // The scan writes every part again, so a large part can exceed an engine limit there.
+        // Any other scan error leaves the read error as the cause, without a document name.
+        if (scan instanceof RangeError) return ENGINE_LIMIT;
+      }
+      if (input) return unreadable(input.side, input);
+      // Neither input fails as a whole: the fragment the compare built cannot be written, and
+      // no document can be named.
+      return {
+        ok: false,
+        code: 'unsupportedContent',
+        reason: 'unverified',
+        message: `The documents cannot be compared: ${describeDocumentRejection(error.reason)}.`,
+      };
+    }
     throw error;
   }
 }
 
-const TOO_LARGE: ComparePackagesResult = {
+/**
+ * A refusal the package reader raises while a compare writes a fragment back as XML, such as
+ * `undeclared-prefix`. The reader's codes describe the input, never the caller.
+ */
+function isReadError(error: unknown): error is Error & { readonly reason: string } {
+  if (!(error instanceof Error)) return false;
+  const reason: unknown = (error as Error & { reason?: unknown }).reason;
+  return typeof reason === 'string' && READ_ERRORS.has(reason);
+}
+
+/**
+ * The first input with a part that cannot be written back as XML, and the reader's code for
+ * it. Only a caller-built package can hold such a part: the reader refuses one in a file.
+ */
+function unwritableInput(
+  original: OoxmlPackage,
+  revised: OoxmlPackage
+): { side: 'original' | 'revised'; reason: string; detail: string } | null {
+  for (const [side, pkg] of [
+    ['original', original],
+    ['revised', revised],
+  ] as const) {
+    for (const part of pkg.parts.values()) {
+      try {
+        serializeOoxmlPart(part);
+      } catch (error) {
+        if (isReadError(error)) return { side, reason: error.reason, detail: part.name };
+        throw error;
+      }
+    }
+  }
+  return null;
+}
+
+const READ_ERRORS = new Set([
+  'undeclared-prefix',
+  'invalid-namespace',
+  'invalid-name',
+  'duplicate-expanded-attribute',
+  'parse-error',
+  'too-deep',
+  'too-many-elements',
+]);
+
+const ENGINE_LIMIT: ComparePackagesResult = {
   ok: false,
   code: 'tooLarge',
-  message: 'The documents are too large to compare.',
+  message:
+    'The documents are too large to compare: they exceed the engine limit on string length or nesting depth.',
 };
+
+function tooLarge(blocks: number, text: number): ComparePackagesResult {
+  return {
+    ok: false,
+    code: 'tooLarge',
+    message:
+      blocks > MAX_BLOCKS
+        ? `The documents are too large to compare: together they hold ${blocks} blocks (paragraphs, tables, rows, cells, content controls, and definitions), and the limit is ${MAX_BLOCKS}.`
+        : `The documents are too large to compare: together they hold ${text} text units, and the limit is ${MAX_TEXT_UNITS}.`,
+  };
+}
 
 function compareChecked(
   original: OoxmlPackage,
@@ -210,12 +296,9 @@ function compareOnce(
   // Before any work that scales with the documents, accepting their revisions included.
   const baseSize = storySize(original);
   const revisedSize = storySize(revised);
-  if (
-    baseSize.blocks + revisedSize.blocks > MAX_BLOCKS ||
-    baseSize.text + revisedSize.text > MAX_TEXT_UNITS
-  ) {
-    return TOO_LARGE;
-  }
+  const blocks = baseSize.blocks + revisedSize.blocks;
+  const text = baseSize.text + revisedSize.text;
+  if (blocks > MAX_BLOCKS || text > MAX_TEXT_UNITS) return tooLarge(blocks, text);
   progress?.('comparing', COMPARING_FRACTION);
   const basePkg = acceptAll(original);
   const revisedPkg = acceptAll(revised);
@@ -240,8 +323,6 @@ function compareOnce(
     };
   }
 
-  // Before any revised content is serialized: it registers the revised list id map.
-  const definitions = mergeDefinitions(basePkg, revisedPkg);
   const state = new CompareState();
   for (const [revisedId, outputId] of furnitureOutputIds(basePkg, revisedPkg))
     state.furnitureIds.set(revisedId, outputId);
@@ -259,6 +340,13 @@ function compareOnce(
     options.detectFormatChanges ?? true,
     base,
     next
+  );
+  // Before any revised content is serialized: it registers the revised list id map. A change
+  // of the default look is a tracked formatting change, so detection decides it.
+  const definitions = mergeDefinitions(
+    basePkg,
+    revisedPkg,
+    ctx.detectFormatChanges ? () => ctx.attrs() : null
   );
   const baseSect = childNamed(baseBody, 'sectPr');
   const revisedSect = childNamed(revisedBody, 'sectPr');
@@ -284,7 +372,11 @@ function compareOnce(
 
   const stories: StoryOutput[] = [
     { partName: baseDoc.name, contentType: baseDoc.contentType, xml: documentXml, isNew: false },
-    ...furniture.outputs,
+    // A new header or footer part that no section break names would be an orphan part, and
+    // its revisions would count without anyone seeing them.
+    ...furniture.outputs.filter(
+      (output) => !output.isNew || documentXml.includes(`${MARK}NEW:${output.partName}§`)
+    ),
     ...definitions,
   ];
   for (const kind of ['footnote', 'endnote'] as const) {
@@ -301,13 +393,13 @@ function compareOnce(
         'The documents differ in block content that has no tracked-change form, such as an embedded file chunk.',
     };
   }
-  if (furniture.unpaired) {
+  if (ctx.state.unplacedReferences > 0) {
     return {
       ok: false,
       code: 'unsupportedContent',
-      reason: 'headerFooter',
+      reason: 'untrackedContent',
       message:
-        'A header or footer of an earlier section differs, and that section has no matching section in the other document that uses the same headers and footers.',
+        'A header, footer, or note ends in a table, and a row that only one document has holds a comment reference with no row after it in both documents. No paragraph after the table can keep that reference in both documents.',
     };
   }
   if (ctx.state.unrecordedProperties > 0) {
@@ -326,6 +418,9 @@ function compareOnce(
     mergeComments(basePkg, revisedPkg, stories)
   );
   if (!assembled.ok) {
+    // An input part the writer refuses names its document.
+    const input = unwritableInput(original, revised);
+    if (input) return unreadable(input.side, input);
     return {
       ok: false,
       code: 'unsupportedContent',
@@ -333,7 +428,12 @@ function compareOnce(
       message: assembled.message,
     };
   }
-  const check = selfCheck(assembled.pkg, basePkg, revisedPkg);
+  const check = selfCheck(
+    assembled.pkg,
+    basePkg,
+    revisedPkg,
+    furniture.unpaired ? furnitureSources(basePkg, revisedPkg) : undefined
+  );
   // A revision that cannot be decided fails the compare even when the text matches: a
   // formatting record in a locked control, say, leaves no way back to the original.
   const locked = /\b(?:locked|bound)\b/.test(check.guard ?? '');
@@ -345,6 +445,17 @@ function compareOnce(
       message:
         'The documents differ inside a content control that is locked or bound to data. ' +
         'Changes there cannot be accepted or rejected.',
+    };
+  }
+  // Sections that do not pair keep the original's earlier headers and footers. When a section
+  // then shows other ones than its document, no tracked form of the difference exists here.
+  if (!unchecked && furniture.unpaired && check.furniture === false) {
+    return {
+      ok: false,
+      code: 'unsupportedContent',
+      reason: 'headerFooter',
+      message:
+        'A header or footer of an earlier section differs, and that section has no matching section in the other document that uses the same headers and footers.',
     };
   }
   if (!unchecked && (!check.accept || !check.reject || check.guard)) {
@@ -368,15 +479,17 @@ function compareOnce(
 const REVIEW_ROOTS = new Set(['document', 'hdr', 'ftr', 'footnotes', 'endnotes']);
 
 /**
- * Tracked changes as a reviewer sees them: one per decision, as `document.revisions` and the
- * editor's review queue list them, summed over every story.
+ * Tracked changes as a reviewer sees them: one per decision, as the editor's review queue lists
+ * them, summed over every story and the styles part, which holds the default style records.
  */
 function reviewItemCount(pkg: OoxmlPackage): number {
   let count = 0;
+  const styles = relatedPart(pkg, 'styles');
   for (const part of pkg.parts.values()) {
     const root = part.root as ElementNode;
     const story = REVIEW_ROOTS.has(root.localName) && root.namespaceUri === W_NS;
-    if (story || part.name === pkg.mainDocumentPart) count += revisionItemsOf(part).length;
+    if (story || part === styles || part.name === pkg.mainDocumentPart)
+      count += revisionItemsOf(part).length;
   }
   return count;
 }
@@ -516,7 +629,7 @@ function acceptAll(pkg: OoxmlPackage): OoxmlPackage | null {
   let parts: Map<string, OoxmlPart> | null = null;
   for (const [name, part] of pkg.parts) {
     if (!hasRevision(part.root)) continue;
-    const result = applyTreeOp(part, { op: 'acceptAllRevisions' });
+    const result = applyTreeOp(keepDeletedMarkers(part), { op: 'acceptAllRevisions' });
     if (!result.ok) {
       // A part that only names revision elements without holding one has nothing to accept.
       if (result.reason === 'unknown-revision') continue;

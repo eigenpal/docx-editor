@@ -8,7 +8,9 @@
  */
 
 import { useCallback, useState } from 'react';
-import { DocxEditor, useDocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useDocxEditor, useFonts } from '@docx-editor.dev/react';
 import { customNodesModule, insertCustomNode, updateCustomNode } from '@docx-editor.dev/pro';
 import { CustomNodeChrome, CustomNodeContextMenu } from '@docx-editor.dev/pro/react';
 import { Citation } from './citation.ts';
@@ -32,6 +34,8 @@ type FormState =
 export function App() {
   const [bytes, setBytes] = useState<Uint8Array>();
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
+  // Font files give the same line and page breaks for every reader.
+  const fonts = useFonts(packagedFonts(), googleFonts());
 
   const open = useCallback(async (file: File) => {
     setBytes(new Uint8Array(await file.arrayBuffer()));
@@ -57,7 +61,7 @@ export function App() {
       </header>
 
       {bytes ? (
-        <DocxEditor.Root document={bytes} modules={MODULES}>
+        <DocxEditor.Root document={bytes} fonts={fonts} modules={MODULES}>
           <Toolbar onInsert={() => setForm({ mode: 'insert' })} />
           <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
             <DocxEditor.Viewport>

@@ -4,7 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { ExportResourceError } from '@docx-editor.dev/core/export';
-import { Work, PdfWorkLimitError } from './context.ts';
+import { Work, PdfWorkLimitError, timeLimitMessage } from './context.ts';
 import { validateOptions } from './options.ts';
 import {
   PdfDocumentOpenError,
@@ -27,10 +27,10 @@ export async function withPdfWork<T>(
   if (signal?.aborted) abort();
   signal?.addEventListener('abort', abort, { once: true });
   const timer = setTimeout(
-    () => controller.abort(new ExportResourceError('timedOut', 'PDF conversion timed out')),
+    () => controller.abort(new ExportResourceError('timedOut', timeLimitMessage(timeoutMs))),
     timeoutMs
   );
-  const work = new Work(controller.signal, Date.now() + timeoutMs);
+  const work = new Work(controller.signal, Date.now() + timeoutMs, timeoutMs);
   const started = performance.now();
   try {
     work.check();

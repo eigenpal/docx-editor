@@ -7,6 +7,15 @@
  * and 120 tables over about 240 pages. It measures load, reload, save, and an update applied as an
  * edit (`bun run bench:lifecycle:browser`).
  *
+ * The same run also writes `synthetic-long-proposal-controls.docx`: the same content inside the
+ * content controls a template-generated proposal carries. Each section is a block control with
+ * `w:lock w:val="sdtLocked"`, the table of contents is a `w:docPartObj` control, and plain text
+ * controls hold the insured name in body paragraphs and in table notes (`w:sdt`, §17.5.2.29 and
+ * §17.5.2.31; `w:sdtPr`, `CT_SdtPr`, §17.5.2.38; `w:lock`, §17.5.2.23; `ST_Lock`, §17.18.49;
+ * `w:text`, §17.5.2.44; `w:docPartObj`, §17.5.2.13). No control locks its content, so a
+ * whole-document format change applies everywhere. Whole-document formatting is measured on it
+ * (`bun run bench:format:browser`), and `scripts/bench/whole-document-format-gates.test.ts` gates it.
+ *
  * Usage:
  *   bun scripts/create-synthetic-long-proposal-fixture.mjs
  *   bun scripts/create-synthetic-long-proposal-fixture.mjs --check
@@ -18,8 +27,12 @@ import { deflateSync } from 'node:zlib';
 import JSZip from 'jszip';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const out = resolve(root, 'e2e/fixtures/synthetic-long-proposal.docx');
+const outputs = [
+  { file: resolve(root, 'e2e/fixtures/synthetic-long-proposal.docx'), controls: false },
+  { file: resolve(root, 'e2e/fixtures/synthetic-long-proposal-controls.docx'), controls: true },
+];
 const fixedDate = new Date(Date.UTC(2020, 0, 1));
+/** Sections in the committed fixtures. A test can build fewer with the same shape. */
 const SECTIONS = 60;
 const TABLES_PER_SECTION = 2;
 const ROWS_PER_TABLE = 14;
@@ -140,6 +153,25 @@ function text(value) {
   return `<w:r><w:t xml:space="preserve">${value}</w:t></w:r>`;
 }
 
+/** Ids for `w:id` (§17.5.2.18), unique within one document build. */
+let nextControlId = 1000;
+
+/** A block control around `content` (§17.5.2.29): the control cannot be deleted, its content can. */
+function blockControl(alias, tag, content) {
+  return (
+    `<w:sdt><w:sdtPr><w:alias w:val="${alias}"/><w:tag w:val="${tag}"/><w:id w:val="${nextControlId++}"/>` +
+    `<w:lock w:val="sdtLocked"/></w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`
+  );
+}
+
+/** An inline plain text control (§17.5.2.31, §17.5.2.44) that holds the insured name. */
+function insuredControl(tag) {
+  return (
+    `<w:sdt><w:sdtPr><w:alias w:val="Insured name"/><w:tag w:val="${tag}"/><w:id w:val="${nextControlId++}"/>` +
+    `<w:text/></w:sdtPr><w:sdtContent>${text('Example Insured LLC')}</w:sdtContent></w:sdt>`
+  );
+}
+
 function sentence(seed, count) {
   return Array.from({ length: count }, (_, i) => words[(seed * 7 + i * 3) % words.length]).join(
     ' '
@@ -154,7 +186,7 @@ function heading(section) {
   );
 }
 
-function table(section, index) {
+function table(section, index, controls) {
   const cell = (row, column) =>
     `<w:tc><w:tcPr><w:tcW w:w="2340" w:type="dxa"/></w:tcPr><w:p>` +
     (row === 0
@@ -169,16 +201,17 @@ function table(section, index) {
   return (
     '<w:tbl><w:tblPr><w:tblStyle w:val="TableGrid"/><w:tblW w:w="9360" w:type="dxa"/></w:tblPr>' +
     `<w:tblGrid>${'<w:gridCol w:w="2340"/>'.repeat(4)}</w:tblGrid>${rows}</w:tbl>` +
-    `<w:p>${text(`Table ${section}.${index + 1} notes: ${sentence(section + index, 10)}.`)}</w:p>`
+    `<w:p>${controls ? insuredControl(`table-${section}-${index + 1}`) : ''}` +
+    `${text(`${controls ? ' ' : ''}Table ${section}.${index + 1} notes: ${sentence(section + index, 10)}.`)}</w:p>`
   );
 }
 
-function tableOfContents() {
-  const entries = Array.from({ length: SECTIONS }, (_, i) => {
+function tableOfContents(controls, sections) {
+  const entries = Array.from({ length: sections }, (_, i) => {
     const section = i + 1;
     const anchor = `_Toc${String(section).padStart(6, '0')}`;
     const first = i === 0;
-    const last = i === SECTIONS - 1;
+    const last = i === sections - 1;
     const begin = first
       ? '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
         '<w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r>' +
@@ -192,27 +225,42 @@ function tableOfContents() {
       `${text(String(2 + i * 5))}</w:hyperlink>${end}</w:p>`
     );
   });
-  return `<w:p><w:pPr><w:pStyle w:val="TOCHeading"/></w:pPr>${text('Table of Contents')}</w:p>${entries.join('')}`;
+  const toc = `<w:p><w:pPr><w:pStyle w:val="TOCHeading"/></w:pPr>${text('Table of Contents')}</w:p>${entries.join('')}`;
+  if (!controls) return toc;
+  // A generated table of contents sits in a `w:docPartObj` control (§17.5.2.13).
+  return (
+    `<w:sdt><w:sdtPr><w:id w:val="${nextControlId++}"/><w:docPartObj>` +
+    '<w:docPartGallery w:val="Table of Contents"/><w:docPartUnique/></w:docPartObj></w:sdtPr>' +
+    `<w:sdtContent>${toc}</w:sdtContent></w:sdt>`
+  );
 }
 
-function documentXml() {
+function documentXml(controls, sections) {
+  nextControlId = 1000;
   const body = [
     `<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${inlinePicture('rIdLogo', 3 * EMU_PER_INCH, EMU_PER_INCH, 100)}</w:p>`,
     `<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr>${text('Synthetic Proposal')}</w:p>`,
-    tableOfContents(),
+    tableOfContents(controls, sections),
   ];
   let pictureId = 200;
-  for (let section = 1; section <= SECTIONS; section += 1) {
-    body.push(heading(section));
+  for (let section = 1; section <= sections; section += 1) {
+    const blocks = [heading(section)];
     for (let p = 0; p < PARAGRAPHS_PER_SECTION; p += 1) {
-      body.push(`<w:p>${text(`${sentence(section * 13 + p, 40)}.`)}</w:p>`);
+      const insured =
+        controls && p % 2 === 0 ? `${insuredControl(`insured-${section}-${p}`)}${text(' ')}` : '';
+      blocks.push(`<w:p>${insured}${text(`${sentence(section * 13 + p, 40)}.`)}</w:p>`);
       if (p === 2 && section % 3 === 0) {
-        body.push(
+        blocks.push(
           `<w:p>${inlinePicture('rIdChart', 4 * EMU_PER_INCH, 2 * EMU_PER_INCH, pictureId++)}</w:p>`
         );
       }
-      if (p === 5 || p === 14) body.push(table(section, p === 5 ? 0 : 1));
+      if (p === 5 || p === 14) blocks.push(table(section, p === 5 ? 0 : 1, controls));
     }
+    body.push(
+      controls
+        ? blockControl(`Section ${section}`, `section-${section}`, blocks.join(''))
+        : blocks.join('')
+    );
   }
   const sectPr =
     '<w:sectPr><w:headerReference w:type="default" r:id="rIdHeader"/>' +
@@ -276,7 +324,11 @@ const relationships = (entries) =>
     )
     .join('')}</Relationships>`;
 
-async function build() {
+/**
+ * The proposal package as bytes. `controls` adds the content controls of a template-generated
+ * proposal; `sections` sets the length, about four pages each.
+ */
+export async function buildSyntheticProposal({ controls = false, sections = SECTIONS } = {}) {
   const zip = new JSZip();
   const add = (name, content) => zip.file(name, content, { date: fixedDate, createFolders: false });
   add('[Content_Types].xml', contentTypes);
@@ -302,7 +354,7 @@ async function build() {
   add('word/_rels/footer1.xml.rels', relationships([['rIdLogo', 'image', 'media/logo.png']]));
   add('word/styles.xml', styles);
   add('word/settings.xml', settings);
-  add('word/document.xml', documentXml());
+  add('word/document.xml', documentXml(controls, sections));
   add('word/header1.xml', headerXml);
   add('word/footer1.xml', footerXml);
   add('word/media/page.png', png(850, 1100, 1));
@@ -315,14 +367,16 @@ async function build() {
   });
 }
 
-const bytes = await build();
-if (process.argv.includes('--check')) {
-  const committed = readFileSync(out);
-  if (Buffer.compare(committed, bytes) !== 0) {
-    throw new Error('synthetic long proposal fixture differs from deterministic regeneration');
+for (const { file, controls } of import.meta.main ? outputs : []) {
+  const bytes = await buildSyntheticProposal({ controls });
+  if (process.argv.includes('--check')) {
+    const committed = readFileSync(file);
+    if (Buffer.compare(committed, bytes) !== 0) {
+      throw new Error(`${file} differs from deterministic regeneration`);
+    }
+    console.log(`fixture matches: ${file} (${bytes.length} bytes)`);
+  } else {
+    writeFileSync(file, bytes);
+    console.log(`wrote ${file} (${bytes.length} bytes)`);
   }
-  console.log(`fixture matches (${bytes.length} bytes)`);
-} else {
-  writeFileSync(out, bytes);
-  console.log(`wrote ${out} (${bytes.length} bytes)`);
 }

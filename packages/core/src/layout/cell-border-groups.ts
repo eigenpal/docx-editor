@@ -11,7 +11,9 @@
 // `WeakMap` on the node itself: an edit replaces the node, which retires the entry with it.
 // `placeCellParagraph` seeds the entry from the cascade it already ran, so an UNBORDERED
 // paragraph — nearly every paragraph in a document — costs one map write and no extra work,
-// and only a paragraph that actually carries `w:pBdr` ever makes a neighbour resolve.
+// and only a paragraph that actually carries `w:pBdr` or `w:shd` ever makes a neighbour
+// resolve. The fill key rides the same memo: shading runs through the spacing between two
+// paragraphs that paint the same fill (§17.3.1.31).
 
 import type { OoxmlElement, OoxmlProperty } from '@docx-editor.dev/core/store';
 import { paragraphBoxOutdent } from './paragraph-indent.ts';
@@ -23,6 +25,7 @@ import {
   type TableCellStyleFormatting,
 } from './style-cascade.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
+import type { PreparedBlock } from './section-prepass-types.ts';
 
 /** Everything that can change what a paragraph's borders and indent resolve to. */
 export interface CellBorderGroupContext {
@@ -35,7 +38,13 @@ interface CellBorderGroupMemo {
   readonly styleCascade: StyleCascadeTable | undefined;
   readonly tableCellStyle: TableCellStyleFormatting | undefined;
   readonly listItem: ResolvedListItem | undefined;
-  readonly key: string;
+  readonly keys: CellGroupKeys;
+}
+
+/** A cell paragraph's border group key and fill group key. */
+export interface CellGroupKeys {
+  readonly border: string;
+  readonly fill: string;
 }
 
 const memos = new WeakMap<OoxmlElement, CellBorderGroupMemo>();
@@ -75,35 +84,97 @@ export function paragraphBorderGroupKey(inputs: {
   // The box edges, not the text indents: a hanging paragraph whose first line starts at the
   // margin shares a box with a flush one, and two paragraphs with equal `w:left` whose first
   // lines start apart do not.
-  const outdent = paragraphBoxOutdent(inputs.indent, paragraphIsRtl(inputs.props));
-  const { left, right } = inputs.indent;
-  return `${token}@${left - outdent.left},${right - outdent.right}`;
+  return `${token}@${paragraphBoxInsetsKey(inputs.indent, inputs.props)}`;
 }
 
-/** Record the key a caller already resolved, so a neighbour lookup is a map read. */
+/**
+ * The box insets of a paragraph (its edges, measured past a hanging first line), in whole
+ * twips. Indents are authored in twips, so rounding back to them is exact. Comparing the
+ * point values instead split `left="113"` from `left="473" hanging="360"`: 23.65 − 18 is
+ * 5.649999… in floating point, not 5.65, so two paragraphs with the same box never grouped.
+ */
+function paragraphBoxInsetsKey(
+  indent: {
+    readonly left: number;
+    readonly right: number;
+    readonly hanging: number;
+    readonly firstLine: number;
+  },
+  props: readonly OoxmlProperty[]
+): string {
+  const outdent = paragraphBoxOutdent(indent, paragraphIsRtl(props));
+  const twips = (points: number): number => Math.round(points * 20);
+  return `${twips(indent.left - outdent.left)},${twips(indent.right - outdent.right)}`;
+}
+
+/**
+ * The fill identity of one paragraph: its shading (`w:shd`, §17.3.1.31), its border set, and
+ * its box insets. Two adjacent paragraphs with EQUAL keys paint one continuous fill, through
+ * the space after the first and the space before the second. A paragraph that carries no
+ * fill answers the empty string, which matches nothing.
+ */
+export function paragraphFillGroupKey(inputs: {
+  readonly shading: string | undefined;
+  readonly borders: ParagraphBorders;
+  readonly indent: {
+    readonly left: number;
+    readonly right: number;
+    readonly hanging: number;
+    readonly firstLine: number;
+  };
+  readonly props: readonly OoxmlProperty[];
+}): string {
+  if (inputs.shading === undefined) return '';
+  const borders = paragraphBordersFingerprint(inputs.borders);
+  return `${inputs.shading}|${borders}@${paragraphBoxInsetsKey(inputs.indent, inputs.props)}`;
+}
+
+/**
+ * Whether the fill of `before` runs on into `after`, through the spacing between them.
+ *
+ * Both paragraphs paint the same fill (`paragraphFillGroupKey`). A bordered pair must also be
+ * in one border group (`bordersJoin`): a paragraph that leaves the group opens its own box,
+ * and its fill starts at its own top rule. A positioned frame never shares a fill.
+ */
+export function fillGroupJoins(
+  before: PreparedBlock | undefined,
+  after: PreparedBlock | undefined,
+  bordersJoin: boolean
+): boolean {
+  if (before?.kind !== 'paragraph' || after?.kind !== 'paragraph') return false;
+  if (before.fillGroupKey === '' || before.fillGroupKey !== after.fillGroupKey) return false;
+  return before.borderGroupKey === '' ? !before.frame && !after.frame : bordersJoin;
+}
+
+/** Record the keys a caller already resolved, so a neighbour lookup is a map read. */
 export function rememberCellBorderGroupKey(
   paragraph: OoxmlElement,
   context: CellBorderGroupContext,
-  key: string
+  keys: CellGroupKeys
 ): void {
   memos.set(paragraph, {
     styleCascade: context.styleCascade,
     tableCellStyle: context.tableCellStyle,
     listItem: context.listItems?.get(paragraph.id),
-    key,
+    keys,
   });
 }
 
+/** Both group keys of resolved layout inputs. */
+export function cellGroupKeys(inputs: Parameters<typeof paragraphFillGroupKey>[0]): CellGroupKeys {
+  return { border: paragraphBorderGroupKey(inputs), fill: paragraphFillGroupKey(inputs) };
+}
+
 /**
- * The group identity of a cell paragraph, resolving its cascade only on a memo miss.
+ * The group keys of a cell paragraph, resolving its cascade only on a memo miss.
  *
- * Asked with a content width of 1: the key reads the resolved borders and `w:ind` left/right,
- * and neither depends on the width the paragraph is laid out at.
+ * Asked with a content width of 1: the keys read the resolved borders, shading and `w:ind`
+ * left/right, and none of them depends on the width the paragraph is laid out at.
  */
-export function cellBorderGroupKey(
+function cellParagraphGroupKeys(
   paragraph: OoxmlElement,
   context: CellBorderGroupContext
-): string {
+): CellGroupKeys {
   const listItem = context.listItems?.get(paragraph.id);
   const cached = memos.get(paragraph);
   if (
@@ -112,9 +183,9 @@ export function cellBorderGroupKey(
     cached.tableCellStyle === context.tableCellStyle &&
     cached.listItem === listItem
   ) {
-    return cached.key;
+    return cached.keys;
   }
-  const key = paragraphBorderGroupKey(
+  const keys = cellGroupKeys(
     resolveParagraphLayoutInputs(
       paragraph,
       1,
@@ -124,33 +195,57 @@ export function cellBorderGroupKey(
       true
     )
   );
-  rememberCellBorderGroupKey(paragraph, context, key);
-  return key;
+  rememberCellBorderGroupKey(paragraph, context, keys);
+  return keys;
 }
 
-/** The neighbour's key, or the empty string when there is no paragraph on that side. */
-export function neighbourBorderGroupKey(
-  block: OoxmlElement | undefined,
+/** The border group identity of a cell paragraph (`paragraphBorderGroupKey`). */
+export function cellBorderGroupKey(
+  paragraph: OoxmlElement,
   context: CellBorderGroupContext
 ): string {
-  return block && block.kind === 'paragraph' ? cellBorderGroupKey(block, context) : '';
+  return cellParagraphGroupKeys(paragraph, context).border;
 }
 
-/** Reuse the current paragraph's resolution when checking its cell neighbours. */
+/** The neighbour's keys, or empty keys when there is no paragraph on that side. */
+function neighbourGroupKeys(
+  block: OoxmlElement | undefined,
+  context: CellBorderGroupContext
+): CellGroupKeys {
+  return block && block.kind === 'paragraph'
+    ? cellParagraphGroupKeys(block, context)
+    : { border: '', fill: '' };
+}
+
+/**
+ * Reuse the current paragraph's resolution when checking its cell neighbours: whether the
+ * border group (`w:between`) and the fill (`w:shd`) run on above and below. The rules are the
+ * body flow's (`fillGroupJoins`). A neighbour resolves only when this paragraph has borders
+ * or shading, which most cell paragraphs do not.
+ */
 export function cellBorderContinuation(
   paragraph: OoxmlElement,
-  key: string,
+  keys: CellGroupKeys,
   context: CellBorderGroupContext,
   neighbours?: {
     readonly previous: OoxmlElement | undefined;
     readonly next: OoxmlElement | undefined;
   }
-): { readonly continuesAbove: boolean; readonly continuesBelow: boolean } {
-  rememberCellBorderGroupKey(paragraph, context, key);
-  const matches = (block: OoxmlElement | undefined): boolean =>
-    key !== '' && neighbourBorderGroupKey(block, context) === key;
-  return {
-    continuesAbove: matches(neighbours?.previous),
-    continuesBelow: matches(neighbours?.next),
+): {
+  readonly continuesAbove: boolean;
+  readonly continuesBelow: boolean;
+  readonly fillContinuesAbove: boolean;
+  readonly fillContinuesBelow: boolean;
+} {
+  rememberCellBorderGroupKey(paragraph, context, keys);
+  const side = (block: OoxmlElement | undefined): readonly [boolean, boolean] => {
+    if ((keys.border === '' && keys.fill === '') || !block) return [false, false];
+    const other = neighbourGroupKeys(block, context);
+    const borders = keys.border !== '' && other.border === keys.border;
+    const fill = keys.fill !== '' && other.fill === keys.fill && (keys.border === '' || borders);
+    return [borders, fill];
   };
+  const [continuesAbove, fillContinuesAbove] = side(neighbours?.previous);
+  const [continuesBelow, fillContinuesBelow] = side(neighbours?.next);
+  return { continuesAbove, continuesBelow, fillContinuesAbove, fillContinuesBelow };
 }

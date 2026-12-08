@@ -95,6 +95,7 @@ import {
   ContextMenuParagraph,
   ContextMenuRestartNumbering,
   ContextMenuContinueNumbering,
+  ContextMenuSetNumberingValue,
   ContextMenuRefreshToc,
   ContextMenuRefreshTocPageNumbers,
   ContextMenuRemoveToc,
@@ -359,6 +360,11 @@ function listContextEntries(): readonly DefaultEntry[] {
       id: ContextMenuContinueNumbering.docxRow,
       render: () => <ContextMenuContinueNumbering />,
     },
+    {
+      kind: 'row',
+      id: ContextMenuSetNumberingValue.docxRow,
+      render: () => <ContextMenuSetNumberingValue />,
+    },
   ];
 }
 
@@ -397,7 +403,8 @@ function isVNodeElement(value: unknown): value is VNode {
   return value != null && typeof value === 'object' && 'type' in (value as object);
 }
 
-function rowOfChild(child: unknown): string | null {
+/** The packaged row a host child names, or null for its own content. @internal */
+export function rowOfChild(child: unknown): string | null {
   if (!isVNodeElement(child)) return null;
   if (child.type === Fragment) {
     const inner = flattenChildren((child.children ?? []) as VNode[]);
@@ -777,6 +784,8 @@ export interface DocxEditorContextMenuNamespace {
   readonly Paragraph: typeof ContextMenuParagraph;
   readonly RestartNumbering: typeof ContextMenuRestartNumbering;
   readonly ContinueNumbering: typeof ContextMenuContinueNumbering;
+  /** Opens the Set numbering value dialog. */
+  readonly SetNumberingValue: typeof ContextMenuSetNumberingValue;
   readonly SelectTable: typeof ContextMenuSelectTable;
   readonly SelectCell: typeof ContextMenuSelectCell;
   readonly SelectColumn: typeof ContextMenuSelectColumn;
@@ -833,6 +842,7 @@ export const ContextMenu = Object.assign(DocxEditorContextMenu, {
   Paragraph: ContextMenuParagraph,
   RestartNumbering: ContextMenuRestartNumbering,
   ContinueNumbering: ContextMenuContinueNumbering,
+  SetNumberingValue: ContextMenuSetNumberingValue,
   SelectTable: ContextMenuSelectTable,
   SelectCell: ContextMenuSelectCell,
   SelectColumn: ContextMenuSelectColumn,

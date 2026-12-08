@@ -2164,7 +2164,7 @@ export type DocumentOpenDiagnostic = DiagnosticBase & {
 }));
 
 // @public
-export type DocumentOpenDiagnosticCode = 'open.unsupported-source' | 'open.zip-corrupt' | 'open.zip-invalid-entry-name' | 'open.zip-entry-limit' | 'open.zip-size-limit' | 'open.zip-ratio-limit' | 'open.xml-malformed' | 'open.xml-dtd-forbidden' | 'open.xml-part-size-limit' | 'open.xml-depth-limit' | 'open.xml-element-limit' | 'open.invalid-limits' | 'open.content-types-invalid' | 'open.missing-main-document' | 'open.relationships-invalid' | 'open.relationship-limit' | 'open.part-limit' | 'open.failed';
+export type DocumentOpenDiagnosticCode = 'open.unsupported-source' | 'open.zip-corrupt' | 'open.legacy-binary-format' | 'open.password-protected' | 'open.zip-invalid-entry-name' | 'open.zip-entry-limit' | 'open.zip-size-limit' | 'open.zip-ratio-limit' | 'open.xml-malformed' | 'open.xml-dtd-forbidden' | 'open.xml-part-size-limit' | 'open.xml-depth-limit' | 'open.xml-element-limit' | 'open.invalid-limits' | 'open.content-types-invalid' | 'open.missing-main-document' | 'open.relationships-invalid' | 'open.relationship-limit' | 'open.part-limit' | 'open.failed';
 
 // @public
 export interface DocumentOpenFailure {
@@ -2173,7 +2173,7 @@ export interface DocumentOpenFailure {
 }
 
 // @public
-export type DocumentOpenFailureReason = 'damaged' | 'not-docx' | 'too-large' | 'blocked' | 'unknown';
+export type DocumentOpenFailureReason = 'damaged' | 'not-docx' | 'legacy-format' | 'password-protected' | 'too-large' | 'blocked' | 'unknown';
 
 // @public
 export type DocumentPartKind = 'package' | 'content-types' | 'relationships' | 'main-document' | 'glossary' | 'styles' | 'numbering' | 'settings' | 'web-settings' | 'font-table' | 'theme' | 'header' | 'footer' | 'footnotes' | 'endnotes' | 'comments' | 'people' | 'custom-xml' | 'document-properties' | 'media' | 'embedding' | 'other';
@@ -2246,7 +2246,7 @@ export interface DocxEditorConfig {
     document?: DocumentSource;
     fieldDate?: Date;
     fieldResults?: FieldResultsMode;
-    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
     limits?: OoxmlPackageLimits;
@@ -2283,6 +2283,7 @@ export interface DocxEditorInstance extends Editor {
     localFontAccess(): Promise<LocalFontAccess>;
     readonly mountGeneration: number;
     presenceColorFor(name: string): string;
+    requestLocalFontAccess(): Promise<LocalFontAccess>;
     setAllReviewAuthorsVisible(visible: boolean): void;
     setAuthor(author: string | undefined): void;
     setBookmarkChrome(handlers: BookmarkChromeHandlers): Unsubscribe;
@@ -2306,6 +2307,7 @@ export interface DocxEditorInstance extends Editor {
     setRevisionMarkup(options: RevisionMarkupOptions): void;
     setRevisionMarkupChrome(handlers: RevisionMarkupChromeHandlers | null, options?: PopupChromeRegistrationOptions): Unsubscribe;
     setRevisionStyles(styles: RevisionStyles): void;
+    setTableMenuChrome(handlers: TableMenuChromeHandlers, options?: PopupChromeRegistrationOptions): Unsubscribe;
     setTextFormFieldChrome(handlers: TextFormFieldChromeHandlers, options?: PopupChromeRegistrationOptions): Unsubscribe;
     setTranslate(translate: ((key: string, params?: Record<string, string | number>) => string) | undefined): void;
     setUnsupportedElementRules(rules: readonly UnsupportedElementRule[]): void;
@@ -2349,7 +2351,7 @@ export interface DrawingPositionInput {
 export type DrawingVerticalReferenceFrame = 'bottomMargin' | 'insideMargin' | 'line' | 'margin' | 'outsideMargin' | 'page' | 'paragraph' | 'topMargin';
 
 // @public
-export type EditDiagnosticCode = 'edit.read-only' | 'edit.protected-content' | 'edit.suggesting-needs-author' | 'edit.review-module-required' | 'edit.tracked-drawing-delete-unsupported' | 'edit.tracked-structure-unsupported' | 'edit.tracked-operation-unsupported' | 'edit.tracking-mode-unsupported' | 'edit.tracking-author-required' | 'edit.comment-author-required' | 'edit.comment-author-mismatch' | 'edit.tracking-unsupported-host' | 'edit.revision-unsupported' | 'edit.tracking-required' | 'edit.tracked-image-replace-unsupported' | 'edit.tracked-deleted-text-only' | 'edit.tracked-foreign-revision-unsupported' | 'edit.tracked-own-pending-change' | 'edit.picture-selected' | 'edit.cross-structure-join' | 'edit.indivisible-content' | 'edit.field-structure' | 'edit.field-unsupported' | 'edit.field-result-unsupported' | 'edit.ooxml-unsupported' | 'edit.style-not-defined' | 'edit.no-styles-defined' | 'edit.section-mark' | 'edit.content-required' | 'edit.table-structure-unsupported' | 'edit.table-merge-not-rectangle' | 'edit.table-split-unsupported' | 'edit.table-insert-refused' | 'edit.table-of-contents-refused' | 'edit.unsupported-content' | 'edit.operation-unsupported' | 'edit.unsupported-story' | 'edit.unmapped-change' | 'edit.stale-target' | 'edit.invalid-argument' | 'edit.resource-limit' | 'edit.refresh-in-progress' | 'edit.preview-active' | 'edit.preview-unsupported' | 'edit.preview-composing' | 'edit.preview-diverged' | 'edit.read-after-commit' | 'edit.collaboration-not-ready' | 'edit.collaboration-text-limit' | 'edit.internal-invariant' | 'edit.refused';
+export type EditDiagnosticCode = 'edit.read-only' | 'edit.protected-content' | 'edit.suggesting-needs-author' | 'edit.review-module-required' | 'edit.tracked-drawing-delete-unsupported' | 'edit.tracked-structure-unsupported' | 'edit.tracked-operation-unsupported' | 'edit.tracking-mode-unsupported' | 'edit.tracking-author-required' | 'edit.comment-author-required' | 'edit.comment-author-mismatch' | 'edit.tracking-unsupported-host' | 'edit.revision-unsupported' | 'edit.tracking-required' | 'edit.tracked-image-replace-unsupported' | 'edit.tracked-deleted-text-only' | 'edit.tracked-foreign-revision-unsupported' | 'edit.tracked-own-pending-change' | 'edit.picture-selected' | 'edit.cross-structure-join' | 'edit.indivisible-content' | 'edit.field-structure' | 'edit.field-unsupported' | 'edit.field-result-unsupported' | 'edit.ooxml-unsupported' | 'edit.style-not-defined' | 'edit.no-styles-defined' | 'edit.section-mark' | 'edit.content-required' | 'edit.table-structure-unsupported' | 'edit.table-merge-not-rectangle' | 'edit.table-split-unsupported' | 'edit.table-insert-refused' | 'edit.table-of-contents-refused' | 'edit.unsupported-content' | 'edit.operation-unsupported' | 'edit.unsupported-story' | 'edit.unmapped-change' | 'edit.stale-target' | 'edit.paragraph-conflict' | 'edit.tracked-paragraph-conflict' | 'edit.invalid-argument' | 'edit.resource-limit' | 'edit.refresh-in-progress' | 'edit.preview-active' | 'edit.preview-unsupported' | 'edit.preview-composing' | 'edit.preview-diverged' | 'edit.read-after-commit' | 'edit.collaboration-not-ready' | 'edit.collaboration-text-limit' | 'edit.internal-invariant' | 'edit.refused';
 
 // @public
 export interface Editor extends EditorAnchorNavigation, EditorHighlights, EditorNoteReads, EditorParagraphText, EditorReviewHits, EditorSelectionReads {
@@ -2597,7 +2599,7 @@ export type EditorCommand = {
 }[keyof EditorCommands];
 
 // @public
-export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHeaderFooterCommands, EditorNoteCommands, EditorFormatPainterCommands, EditorTableMoveCommands, EditorSectionCommands, EditorBookmarkCommands, EditorChartCommands, EditorEmbeddedObjectCommands {
+export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHeaderFooterCommands, EditorNoteCommands, EditorFormatPainterCommands, EditorTableMoveCommands, EditorSectionCommands, EditorListNumberingCommands, EditorFieldCommands, EditorBookmarkCommands, EditorChartCommands, EditorEmbeddedObjectCommands {
     clearFormatting: Record<never, never>;
     commitTableColumnDividerResize: {
         layoutWidthsTwips?: readonly number[];
@@ -2612,7 +2614,6 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
         target: TableRightEdgeResizeTarget;
     };
     compareDocuments: CompareDocumentsRequest;
-    continueListNumbering: Record<never, never>;
     copy: Record<never, never>;
     cut: Record<never, never>;
     decreaseFontSize: Record<never, never>;
@@ -2659,7 +2660,6 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
         where: 'above' | 'below';
     };
     insertTextBox: Record<never, never>;
-    insertToc: Record<never, never>;
     // (undocumented)
     mergeCells: Record<never, never>;
     navigateHighlight: NavigateHighlightCommand;
@@ -2677,16 +2677,8 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
     };
     // (undocumented)
     redo: Record<never, never>;
-    // (undocumented)
-    refreshToc: {
-        mode?: 'entire' | 'pageNumbers';
-        tocId?: string;
-    };
     removeTabMark: {
         positionTwips: number;
-    };
-    removeToc: {
-        tocId?: string;
     };
     replaceAcceptedText: ReplaceAcceptedTextCommand;
     replaceAllMatches: {
@@ -2707,9 +2699,6 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
         text: string;
     };
     resolveAllReviewChanges: ResolveReviewChangesOptions;
-    restartListNumbering: {
-        startAt?: number;
-    };
     selectAll: Record<never, never>;
     selectTableRegion: {
         region: 'table' | 'row' | 'column' | 'cell';
@@ -2837,9 +2826,6 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
     };
     // (undocumented)
     undo: Record<never, never>;
-    updateFields: {
-        scope?: 'selection' | 'document';
-    };
 }
 
 // @public
@@ -2933,6 +2919,22 @@ export interface EditorExecOptions extends HistoryGroupOptions {
 }
 
 // @public
+export interface EditorFieldCommands {
+    insertToc: Record<never, never>;
+    // (undocumented)
+    refreshToc: {
+        mode?: 'entire' | 'pageNumbers';
+        tocId?: string;
+    };
+    removeToc: {
+        tocId?: string;
+    };
+    updateFields: {
+        scope?: 'selection' | 'document';
+    };
+}
+
+// @public
 export class EditorFontError extends Error {
     constructor(code: EditorFontErrorCode, message: string, details?: {
         readonly cause?: unknown;
@@ -3008,6 +3010,16 @@ export type EditorHostDragEvent = typeof globalThis extends {
         readonly prototype: infer E;
     };
 } ? E : object;
+
+// @public
+export interface EditorListNumberingCommands {
+    continueListNumbering: {
+        startAt?: number;
+    };
+    restartListNumbering: {
+        startAt?: number;
+    };
+}
 
 // @public
 export interface EditorModule {
@@ -3096,6 +3108,7 @@ export interface EditorQueries extends DocQueries, EditorChartQueries, EditorEmb
     isInsideToc: {
         pos: number;
     };
+    listNumberingValue: Record<never, never>;
     // (undocumented)
     selectedText: Record<never, never>;
     // (undocumented)
@@ -3129,6 +3142,7 @@ export interface EditorQueryResults extends DocQueryResults, EditorChartQueryRes
     hyperlinkAt: HyperlinkInfo | null;
     // (undocumented)
     isInsideToc: boolean;
+    listNumberingValue: ListNumberingValue | null;
     // (undocumented)
     selectedText: string;
     // (undocumented)
@@ -3267,9 +3281,11 @@ export interface EditorSnapshot {
     readonly hiddenReviewAuthors?: readonly string[];
     // (undocumented)
     readonly image: ImageContext | null;
+    readonly installedFontFamilies?: readonly string[];
     readonly isLoading: boolean;
     readonly isOpening?: boolean;
     readonly lastRejection?: string | null;
+    readonly localFontAccess?: LocalFontAccess;
     readonly openFailure?: DocumentOpenFailure | null;
     // (undocumented)
     readonly page: {
@@ -3626,7 +3642,7 @@ export interface FontDefinition {
 }
 
 // @public
-export type FontDiagnosticCode = 'font.shaper-unavailable' | 'font.load-failed' | 'font.missing' | 'font.integrity-mismatch' | 'font.malformed' | 'font.size-limit' | 'font.unsupported-face' | 'font.browser-measured';
+export type FontDiagnosticCode = 'font.shaper-unavailable' | 'font.load-failed' | 'font.missing' | 'font.integrity-mismatch' | 'font.malformed' | 'font.size-limit' | 'font.unsupported-face' | 'font.browser-measured' | 'font.installed';
 
 // @public
 export interface FontFaceRequest {
@@ -4101,6 +4117,23 @@ export function isChromePrintShortcut(event: KeyboardEvent): boolean;
 
 // @public
 export function isFontResolver(value: unknown): value is MarkedFontResolver;
+
+// @public
+export interface ListMarkerFormat {
+    readonly markerPrefix: string;
+    readonly markerSuffix: string;
+    readonly numFmt: string;
+}
+
+// @public
+export interface ListNumberingValue extends ListMarkerFormat {
+    readonly continueFormat: ListMarkerFormat | null;
+    readonly continueRefusal: string | null;
+    readonly continueValue: number | null;
+    readonly paragraphId: string;
+    readonly refusal: string | null;
+    readonly value: number;
+}
 
 // @public
 export function loadFonts(request: LoadFontsRequest): Promise<LoadFontsResult>;
@@ -5536,7 +5569,35 @@ export interface TableContext {
 }
 
 // @public
-export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow' | 'table.dragColumn' | 'table.dragTable' | 'table.rowOptions' | 'table.columnOptions' | 'table.insertRowAbove' | 'table.insertColumnLeft' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'table.selectRow' | 'table.selectColumn';
+export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow' | 'table.dragColumn' | 'table.dragTable' | 'table.rowOptions' | 'table.columnOptions' | 'table.rowGrip' | 'table.columnGrip' | 'table.tableOptions' | 'table.insertRowAbove' | 'table.insertColumnLeft' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'table.selectRow' | 'table.selectColumn';
+
+// @public
+export interface TableMenuAnchor {
+    readonly bottom: number;
+    readonly left: number;
+    readonly right: number;
+    readonly top: number;
+}
+
+// @public
+export interface TableMenuChromeHandlers {
+    readonly kinds?: readonly TableMenuKind[];
+    readonly onRequest?: (session: TableMenuSession) => void;
+}
+
+// @public
+export type TableMenuKind = 'row' | 'column' | 'table';
+
+// @public
+export interface TableMenuSession {
+    readonly anchor: TableMenuAnchor;
+    cancel(): void;
+    close(restoreFocus?: boolean): void;
+    readonly kind: TableMenuKind;
+    readonly signal: AbortSignal;
+    readonly tableId: string;
+    readonly trigger: 'pointer' | 'keyboard';
+}
 
 // @public
 export interface TableRightEdgeResizeTarget {

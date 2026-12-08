@@ -476,6 +476,17 @@
       "startAt": "Başlangıç",
       "title": "Sayfa numaraları",
       "formatOther": "Diğer (geçerli biçimi koru)"
+    },
+    "numberingValue": {
+      "title": "Numaralandırma değerini ayarla",
+      "startNewList": "Yeni liste başlat",
+      "continueList": "Önceki listeden devam et",
+      "value": "Değeri şuna ayarla",
+      "preview": "Önizleme: {value}",
+      "range": "{min} ile {max} arasında bir tam sayı girin",
+      "failed": "Numara ayarlanamadı",
+      "submit": "Tamam",
+      "mode": "Öğenin numaralandırılma biçimi"
     }
   },
   "units": {
@@ -531,7 +542,8 @@
     "updateField": "Alanı güncelle",
     "updateFieldShortcut": "F9",
     "continueNumbering": "Numaralandırmaya devam et",
-    "restartNumbering": "1'den yeniden başlat"
+    "restartNumbering": "1'den yeniden başlat",
+    "setNumberingValue": "Numaralandırma değerini ayarla…"
   },
   "documentOutline": {
     "ariaLabel": "Belge ana hattı",
@@ -574,6 +586,9 @@
     "dragTable": "Tabloyu taşımak için sürükleyin",
     "rowOptions": "Satır seçenekleri",
     "columnOptions": "Sütun seçenekleri",
+    "rowGrip": "Satırı taşımak için sürükleyin. Satır seçenekleri için tıklayın.",
+    "columnGrip": "Sütunu taşımak için sürükleyin. Sütun seçenekleri için tıklayın.",
+    "tableOptions": "Tablo seçenekleri",
     "deleteTable": "Tabloyu sil",
     "mergeCells": "Hücreleri birleştir",
     "splitCell": "Hücreyi böl",
@@ -682,7 +697,9 @@
     "previewContent": "Önerilen değişikliklerin önizlemesi",
     "documentViewport": "Belge sayfaları",
     "grammarIssueCount": "{count, plural, =0 {Dil bilgisi hatası yok.} one {# dil bilgisi hatası.} other {# dil bilgisi hatası.}}",
-    "spellingIssueCount": "{count, plural, =0 {Yazım hatası yok.} one {# yazım hatası.} other {# yazım hatası.}}"
+    "spellingIssueCount": "{count, plural, =0 {Yazım hatası yok.} one {# yazım hatası.} other {# yazım hatası.}}",
+    "fontAccessAllow": "Yazı tipi erişimine izin ver",
+    "fontAccessNotice": "Bu belgenin satır ve sayfa sonlarını korumak için bu cihazdaki yazı tiplerine erişime izin verin."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Görüntülenen metin",
@@ -776,7 +793,9 @@
       "notDocx": "Bu dosya bir .docx belgesi değil. Bir .docx dosyası seçin veya bu dosyayı bir masaüstü kelime işlemcide .docx olarak kaydedip tekrar deneyin.",
       "tooLarge": "Bu dosya burada açılamayacak kadar büyük veya karmaşık. Daha küçük bir kopya deneyin; örneğin daha az sayfa veya görsel içeren bir kopya.",
       "blocked": "Bu dosya, düzenleyicinin güvenlik nedeniyle açmadığı içerik barındırıyor. Bir masaüstü kelime işlemcide yeniden .docx olarak kaydedin ve tekrar deneyin.",
-      "unknown": "Bu dosya açılırken bir sorun oluştu. Tekrar deneyin. Sorun devam ederse dosyanın başka bir kopyasını deneyin."
+      "unknown": "Bu dosya açılırken bir sorun oluştu. Tekrar deneyin. Sorun devam ederse dosyanın başka bir kopyasını deneyin.",
+      "legacyFormat": "Bu dosya, düzenleyicinin desteklemediği eski .doc biçimini kullanıyor. Açmadan önce dosyayı .docx biçimine dönüştürün.",
+      "passwordProtected": "Bu belge parolayla korunuyor. Açmadan önce parolayı kaldırın ve belgeyi yeniden kaydedin."
     },
     "code": "Hata kodu: {code}"
   },
@@ -855,7 +874,8 @@
     "refreshPageNumbers": "Yalnızca sayfa numaralarını güncelle",
     "remove": "İçindekiler tablosunu kaldır",
     "tabLabel": "İçindekiler",
-    "tabRefresh": "Güncelle"
+    "tabRefresh": "Güncelle",
+    "emptyHint": "İçindekiler tablosu boş."
   },
   "reviewers": {
     "label": "Gözden geçirenler",
@@ -1058,7 +1078,8 @@
     "trackedChange": "İzlenen değişiklik",
     "changeAnnouncement": "{author} tarafından {change}: {text}",
     "replyTargetResolved": "Değişiklik çözümlendiği için yanıt gönderilmedi.",
-    "compareDocuments": "Belgeleri karşılaştır"
+    "compareDocuments": "Belgeleri karşılaştır",
+    "emptyInBalloons": "Bu bölmede hiçbir öğe görünmüyor. Görünür durumdaki izlenen değişiklikler balonlarda açılır."
   },
   "imageAltText": {
     "description": "Açıklama",
@@ -1069,7 +1090,9 @@
     "errors": {
       "readOnly": "Bu belge salt okunurdur.",
       "noTarget": "Düzenlenebilir metnin üzerine bırakın.",
-      "unsupported": "PNG, JPEG, GIF görseli veya metin bırakın."
+      "unsupported": "PNG, JPEG, GIF görseli veya metin bırakın.",
+      "locked": "Metin kilitli içeriğe bırakılamaz.",
+      "otherStory": "Metni belgenin ana metnine bırakın."
     }
   },
   "imageInsert": {
@@ -1293,7 +1316,19 @@
     "listRestartNoOp": "Liste burada zaten bu numarayla başlıyor",
     "listRestartValue": "Başlangıç değeri 0 ile 9999 arasında bir tam sayı olmalıdır",
     "listOneItem": "Numaralandırmasını değiştirmek için bir liste öğesi seçin",
-    "listItemLocked": "Listenin sonraki bir öğesi kilitli"
+    "listItemLocked": "Listenin sonraki bir öğesi kilitli",
+    "listContinueValue": "Numara, önceki listenin sonraki numarasından küçük olamaz",
+    "listContinueUnknown": "Önceki listenin sonraki numarası burada bilinmiyor",
+    "listContinueNextOnly": "9999'un üzerinde liste yalnızca önceki listenin sonraki numarasından devam eder",
+    "textDragOtherStory": "Metni geldiği belge bölümüne bırakın.",
+    "textDragStale": "Sürüklenen metin bırakılmadan önce değişti. Yeniden sürükleyin.",
+    "textDragBodyOnly": "Metni yalnızca belgenin ana metninde sürükleyebilirsiniz.",
+    "textDragTooLarge": "Seçim sürüklemek için çok büyük. Kesip yapıştırın.",
+    "textDragUnsupported": "Bu seçim sürüklenemez. Kesip yapıştırın.",
+    "bodyRowsAboveHeader": "Gövde satırları başlık satırlarının üstüne taşınamaz",
+    "headerRowsStayOnTop": "Başlık satırları tablonun en üstünde kalır. Taşımak için Başlık satırı olarak yinele seçeneğini kapatın",
+    "rowsIntoHeaderMerge": "Birleştirilmiş bir hücre sonraki tablonun başlık satırlarını kesiyor, bu yüzden satırlar onların altına yerleştirilemez",
+    "suggestingBelowHeader": "Öneri modu bu satırları sonraki tablonun başlık satırlarının altına taşıyamaz. Taşımak için öneri yapmayı durdurun"
   },
   "equationPopup": {
     "apply": "Uygula",
@@ -1668,7 +1703,7 @@
     "protected": "Bu belge korumalı. Yalnızca bazı değişikliklere izin verilir.",
     "readOnly": "Bu belge salt okunur.",
     "refresh": "Belge yenilenirken düzenleme duraklatılır.",
-    "tableOfContents": "İçindekiler tablosu otomatik oluşturulur. Düzenlemek için tabloyu yenileyin veya imleci tablonun dışına taşıyın.",
+    "tableOfContents": "İçindekiler tablosu otomatik olarak oluşturulur. Tabloyu yenileyin veya metni düzenlemek için imleci tablonun dışına taşıyın.",
     "viewing": "Bu belgeyi görüntülüyorsunuz. Değişiklik yapmak için Düzenleme veya Öneri moduna geçin."
   },
   "fieldUpdate": {

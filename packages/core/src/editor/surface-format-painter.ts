@@ -76,14 +76,17 @@ export interface SurfaceFormatPainterDeps {
     run: () => TreeApplyResult | boolean,
     nextSelection?: () => SemanticSelection | null,
     options?: { readonly keepCellSelection?: boolean }
-  ): void;
+  ): string | null;
   orderedRange(): { from: SemanticPosition; to: SemanticPosition };
   selectionMark(): { paragraphId: string; start: number; end: number } | null;
   textOf(paragraphId: string): string;
   paragraphOrder(): readonly string[];
   /** The cells a rectangular table selection covers, when one is live. */
   selectedCells?(): readonly string[] | undefined;
-  /** Arm run formatting for the next characters typed — the collapsed-caret lane. */
+  /**
+   * Arm run formatting for the next characters typed — the collapsed-caret lane. It records
+   * no undo step: the click armed the caret, and a caret move discards the format again.
+   */
   armPendingFormats(properties: readonly SurfaceProperty[]): void;
   /** Monotonic clock, for the double-press window. */
   now(): number;
@@ -355,7 +358,8 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
   /**
    * The paint, and the two different things a caller wants to know about it.
    *
-   * `wrote` is whether the DOCUMENT moved — the only honest answer to "did it work". `armed`
+   * `wrote` is whether the DOCUMENT took the paint — it moved, or it already carried the
+   * captured format — the only honest answer to "did it work". `armed`
    * is the collapsed-caret consolation: no text to paint, so the character half went to the
    * stored-marks lane instead. The public `apply` reports either; the armed painter stands
    * down only for `wrote`, because a click that painted no text is the FIRST half of the
@@ -450,14 +454,18 @@ export function createSurfaceFormatPainter(deps: SurfaceFormatPainterDeps): Surf
     // pressing the chord have already landed and moved the revision. Sampled earlier, this
     // would read their transaction as the paint's own and call a refused paint a success.
     const before = session.packageRevision();
+    let refusal: string | null = null;
     if (ops.length > 0) {
-      deps.commit(
+      refusal = deps.commit(
         () => session.applyTreeOps(ops, deps.selectionMark(), undefined, deps.storyScope()),
         undefined,
         { keepCellSelection: rectangular }
       );
     }
-    const wrote = session.packageRevision() !== before;
+    // A write the document took but that changed nothing — the target already carries the
+    // captured format — still paints: the target now looks like the source. The store records
+    // no undo step for it, so the revision stands still and the refusal is what tells them apart.
+    const wrote = session.packageRevision() !== before || (ops.length > 0 && refusal === null);
     // At a collapsed caret there is no text to paint, so the character half of the capture
     // arms for the next characters typed instead — the stored-marks lane, and the same
     // thing picking a font with nothing selected does. AFTER the commit, because a commit

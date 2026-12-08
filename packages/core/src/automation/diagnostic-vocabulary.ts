@@ -9,6 +9,8 @@ import type { CollaborationFailureCode } from '../collaboration/index.ts';
 export type DocumentOpenDiagnosticCode =
   | 'open.unsupported-source'
   | 'open.zip-corrupt'
+  | 'open.legacy-binary-format'
+  | 'open.password-protected'
   | 'open.zip-invalid-entry-name'
   | 'open.zip-entry-limit'
   | 'open.zip-size-limit'
@@ -76,6 +78,8 @@ export type EditDiagnosticCode =
   | 'edit.unsupported-story'
   | 'edit.unmapped-change'
   | 'edit.stale-target'
+  | 'edit.paragraph-conflict'
+  | 'edit.tracked-paragraph-conflict'
   | 'edit.invalid-argument'
   | 'edit.resource-limit'
   | 'edit.refresh-in-progress'
@@ -99,8 +103,10 @@ export type ReviewDiagnosticCode =
   | 'review.stale-revision';
 
 /**
- * Why a font did not load, or, for `font.browser-measured`, a notice that a loaded face is
- * measured by the browser. The family name is never reported. @public
+ * Why a font did not load, or a notice about how text is measured. `font.browser-measured`: a
+ * loaded face is measured by the browser. `font.installed`: text uses a family with no font
+ * file that the reader's computer supplies, so the browser draws and measures it. The family
+ * name is never reported. @public
  */
 export type FontDiagnosticCode =
   | 'font.shaper-unavailable'
@@ -110,7 +116,8 @@ export type FontDiagnosticCode =
   | 'font.malformed'
   | 'font.size-limit'
   | 'font.unsupported-face'
-  | 'font.browser-measured';
+  | 'font.browser-measured'
+  | 'font.installed';
 
 /**
  * Why the undo history did not group edits as one step. Informational: nothing was refused.

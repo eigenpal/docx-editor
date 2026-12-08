@@ -24,7 +24,11 @@ import { execSelectionEdit, runFormatRefusal } from './docx-editor-selection-edi
 
 import type { EditorCommand, ExecResult } from '../contracts/editor.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
-import { writeClipboardRich } from './clipboard-write.ts';
+import { writeClipboardFlavours } from './clipboard-write.ts';
+import {
+  cancelDeferredClipboardWrite,
+  copyFlavoursForClipboard,
+} from './clipboard-deferred-write.ts';
 import { hostElementOfEditor, hostWindowOf } from './host-realm.ts';
 import { MARKS, resolveMarkAttr, textSelectionOf } from './docx-editor-support.ts';
 import { NOTHING_TO_COPY_FORMATTING, NOTHING_TO_PAINT } from './surface-format-painter-contract.ts';
@@ -63,6 +67,7 @@ import { lineSpacingAttributes, spacingSideAttributes } from './paragraph-format
 import { execShapeFormatCommand, isShapeFormatCommand } from './shape-format-commands.ts';
 import { NO_SECTION_BREAK_REFUSAL } from './section-break-edits.ts';
 import { selectionCutsRows } from './surface-cut-rows.ts';
+import { linkCut } from './clipboard-cut-link.ts';
 
 /**
  * Run one admitted command against the surface.
@@ -342,7 +347,7 @@ export function execEditorCommand(
       }
       break;
     case 'continueListNumbering':
-      if (!mounted.continueListNumbering()) {
+      if (!mounted.continueListNumbering(command.startAt)) {
         return {
           ok: false,
           code: 'invalidArgs',
@@ -534,7 +539,8 @@ export function execEditorCommand(
     case 'updateFields': {
       const scope = command.scope ?? 'selection';
       if (!mounted.updateFields(scope)) {
-        // A refused update writes nothing, so the gate gives the same code again.
+        // A failed update changed nothing (an update that wrote a part succeeds and keeps the
+        // reason of the refused part in `lastRejection`), so the gate gives the same code again.
         const refusal = mounted.fieldUpdateRefusal(scope);
         return {
           ok: false,
@@ -652,38 +658,45 @@ export function execEditorCommand(
     case 'copy': {
       // The gate already refused a collapsed selection that holds no drawing.
       const before = mounted.refusalCount();
-      const flavours = mounted.copyFlavours();
+      const flavours = copyFlavoursForClipboard(mounted, clipboardWindow(options?.editor));
       if (flavours.reason) return clipboardRefusal(flavours.reason, mounted, before);
-      writeClipboardRich(flavours.text, flavours.html, clipboardWindow(options?.editor));
+      writeClipboardFlavours(flavours, clipboardWindow(options?.editor));
       return { ok: true, changed: false };
     }
     case 'cut': {
       // Read BEFORE the delete: `copyFlavours` answers from the selection, and the delete
       // is what removes it.
       const before = mounted.refusalCount();
-      const flavours = mounted.copyFlavours();
+      const view = clipboardWindow(options?.editor);
+      const flavours = copyFlavoursForClipboard(mounted, view);
       if (flavours.reason) return clipboardRefusal(flavours.reason, mounted, before);
       // One selected drawing: the cut deletes that drawing, as Delete does. The clipboard is
       // written only when the delete lands, so a refused cut is not a copy.
       if (flavours.drawingNodeId) {
         const removed = mounted.deleteImage(flavours.drawingNodeId);
-        if (!removed.ok)
+        if (!removed.ok) {
+          cancelDeferredClipboardWrite(view);
           return {
             ok: false,
             code: 'unsupported',
             reason: removed.detail ?? removed.reason ?? 'the drawing was not deleted',
           };
-        writeClipboardRich(flavours.text, flavours.html, clipboardWindow(options?.editor));
+        }
+        writeClipboardFlavours(flavours, view);
       } else if (selectionCutsRows(mounted)) {
         // Whole rows go as Delete row removes them; a refused cut is not a copy.
-        if (!mounted.deleteSelection({ cut: true })) {
+        const cut = linkCut(mounted.session, flavours);
+        if (!cut.remove(() => mounted.deleteSelection({ cut: true }))) {
+          cancelDeferredClipboardWrite(view);
           const reason = mounted.state().lastRejection ?? 'the rows were not cut';
           return { ok: false, code: 'unsupported', reason };
         }
-        writeClipboardRich(flavours.text, flavours.html, clipboardWindow(options?.editor));
+        writeClipboardFlavours(cut.flavours, view);
       } else {
-        writeClipboardRich(flavours.text, flavours.html, clipboardWindow(options?.editor));
-        mounted.deleteSelection({ cut: true });
+        // The fragment names the cut, so a paste of it moves the cut content.
+        const cut = linkCut(mounted.session, flavours);
+        writeClipboardFlavours(cut.flavours, view);
+        cut.remove(() => mounted.deleteSelection({ cut: true }));
       }
       break;
     }

@@ -1,8 +1,10 @@
 // Where the caret may stand in and around a generated table of contents (TOC field; ECMA-376
 // Part 1, 17.16.5.68). Rows take the caret but refuse writes; the paint-only placeholder of an
 // empty TOC takes no caret at all.
+import { en } from '@docx-editor.dev/i18n';
 import {
   emptyTocPlaceholderParagraphIds,
+  type SemanticLayout,
   type SemanticPosition,
   type SemanticSelection,
 } from '@docx-editor.dev/core/layout';
@@ -13,6 +15,8 @@ import {
   type SelectionMark,
 } from '@docx-editor.dev/core/store';
 import type { NavigationCommand } from '../layout/semantic-interaction.ts';
+import { findNode } from '../store/package/ooxml-edit.ts';
+import { paragraphLength } from '../store/store/tree-op-segments.ts';
 import { collapsedAt } from './surface-selection-ops.ts';
 import {
   selectionTouchesTocRange,
@@ -45,6 +49,20 @@ export function tocAtSelectionEnd(
 }
 
 /**
+ * Whether either end of `selection` is in the rows of `toc`. A rebuild replaces those rows,
+ * so an end there would be left in a removed paragraph.
+ */
+export function selectionEndInToc(
+  part: OoxmlPart,
+  selection: SemanticSelection,
+  toc: DetectedToc
+): boolean {
+  return [selection.anchor, selection.head].some(
+    (end) => tocAtSelectionEnd(part, collapsedAt(end))?.id === toc.id
+  );
+}
+
+/**
  * The first caret position inside a TOC's rows. The edge before a field that begins in its
  * first row is outside it, so the caret goes one step in, where a write is refused.
  */
@@ -63,6 +81,30 @@ export function firstTocRowCaret(part: OoxmlPart, toc: DetectedToc): SemanticPos
       return at;
   }
   return undefined;
+}
+
+/**
+ * A caret next to a TOC that has no row to take it: the start of the next body paragraph after
+ * the table; at the end of the body, the end of the paragraph before it; when the table is the
+ * whole body, the end of its own closing paragraph, after the field end.
+ */
+export function caretBesideToc(
+  part: OoxmlPart,
+  paragraphIds: readonly string[],
+  toc: DetectedToc
+): SemanticPosition | undefined {
+  const endOf = (paragraphId: string): SemanticPosition | undefined => {
+    const paragraph = findNode(part, paragraphId);
+    return paragraph?.kind === 'paragraph'
+      ? { paragraphId, offset: paragraphLength(paragraph) }
+      : undefined;
+  };
+  const end = paragraphIds.indexOf(toc.endParagraphId);
+  const after = end < 0 ? undefined : paragraphIds[end + 1];
+  if (after !== undefined) return { paragraphId: after, offset: 0 };
+  const begin = paragraphIds.indexOf(toc.beginParagraphId);
+  const before = begin <= 0 ? undefined : paragraphIds[begin - 1];
+  return before !== undefined ? endOf(before) : endOf(toc.endParagraphId);
 }
 
 /** Motions toward the start of the story. */
@@ -152,6 +194,28 @@ export function menuUndoMark(
     : undefined;
 }
 
+const startPages = new WeakMap<SemanticLayout, Map<string, number | null>>();
+
+/**
+ * The page where the content control `controlId` starts, or null when no page lists it. A
+ * table of contents shows its label tab only there: on a page it continues to, a tab on top
+ * of the region would cover that page's header.
+ */
+export function controlStartPage(layout: SemanticLayout, controlId: string): number | null {
+  let cache = startPages.get(layout);
+  if (!cache) startPages.set(layout, (cache = new Map()));
+  if (cache.has(controlId)) return cache.get(controlId)!;
+  let start: number | null = null;
+  for (const [index, page] of layout.pages.entries()) {
+    if (page.contentControls?.some((control) => control.id === controlId)) {
+      start = index;
+      break;
+    }
+  }
+  cache.set(controlId, start);
+  return start;
+}
+
 /** The TOC whose label tab chrome carries the id `controlId`. */
 export function tocOfTabControl(part: OoxmlPart, controlId: string): DetectedToc | undefined {
   return detectBodyTocs(part).find((candidate) => tocControlId(candidate, part) === controlId);
@@ -159,17 +223,23 @@ export function tocOfTabControl(part: OoxmlPart, controlId: string): DetectedToc
 
 /**
  * Gives the Refresh button of the caret's TOC label tab the state the context menu row has:
- * disabled, with the reason as its tooltip, when the refresh command is refused.
+ * disabled, with the reason as its tooltip, when the refresh command is refused. Otherwise the
+ * tooltip is the command's whole name, as a button in a narrow margin shows only its short
+ * word, or the start of it.
  */
-export function markTocTabRefresh(chrome: HTMLElement, refusal: string | null): void {
+export function markTocTabRefresh(
+  chrome: HTMLElement,
+  refusal: string | null,
+  translate?: (key: string) => string
+): void {
   const button = chrome.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh');
-  if (!button || (button.dataset.disabledReason ?? null) === refusal) return;
+  if (!button) return;
+  const translated = translate?.('toc.refresh');
+  const title =
+    refusal ?? (translated && translated !== 'toc.refresh' ? translated : en.toc.refresh);
+  if (button.title !== title) button.title = title;
+  if ((button.dataset.disabledReason ?? null) === refusal) return;
   button.disabled = refusal !== null;
-  if (refusal === null) {
-    delete button.dataset.disabledReason;
-    button.removeAttribute('title');
-  } else {
-    button.dataset.disabledReason = refusal;
-    button.title = refusal;
-  }
+  if (refusal === null) delete button.dataset.disabledReason;
+  else button.dataset.disabledReason = refusal;
 }

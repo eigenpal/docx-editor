@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "customFonts() downloaded every listed face each time the editor resolved fonts.",
+  "after": "customFonts() downloads only the listed faces that laid-out text uses, and lists every configured family in the font picker.",
+  "reason": "Font loading is local to each editor. Shared nodes, operations, review items, and package serialization remain unchanged. A remote edit that uses a listed family makes the other editor download that face.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/custom-fonts-peers.test.ts",
+    "packages/core/src/editor/__tests__/custom-fonts.test.ts"
+  ],
+  "changeset": "custom-fonts-on-demand",
+  "migration": null
+}

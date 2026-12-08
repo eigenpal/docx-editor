@@ -54,6 +54,7 @@ import { DocxEditorParagraphDialog } from '../editor/DocxEditorParagraphDialog';
 import { DocxEditorWatermarkDialog } from '../editor/DocxEditorWatermark';
 import { DocxEditorBookmarkDialog } from '../editor/DocxEditorBookmark';
 import { DocxEditorSplitCellDialog } from '../editor/DocxEditorSplitCell';
+import { DocxEditorNumberingValueDialog } from '../editor/DocxEditorNumberingValue';
 import { DocxEditorPageNumbersDialog } from '../editor/DocxEditorPageNumbers';
 import { DocxEditorDeleteCellsDialog } from '../editor/DocxEditorDeleteCellsDialog';
 import { DocxEditorPageNumber, PageNumberTranslationContext } from '../editor/DocxEditorPageNumber';
@@ -88,7 +89,12 @@ import {
   DocxEditorNotesContextMenu,
   DocxEditorNotePreview,
 } from '../editor/DocxEditorNotes';
-import { DocxEditorContextMenu, ContextMenu } from '../editor/contextmenu';
+import {
+  DocxEditorContextMenu,
+  ContextMenu,
+  TableMenu,
+  type DocxEditorTableMenuNamespace,
+} from '../editor/contextmenu';
 import { DocxEditorContentControl } from '../editor/DocxEditorContentControl';
 import {
   DocxEditorAuthorStyle,
@@ -301,6 +307,8 @@ export interface DocxEditorNamespace {
   readonly BookmarkDialog: typeof DocxEditorBookmarkDialog;
   /** Split cells dialog — split the cell at the selection into columns and rows. */
   readonly SplitCellDialog: typeof DocxEditorSplitCellDialog;
+  /** Set numbering value dialog — restart or continue the list at the caret at a number. */
+  readonly NumberingValueDialog: typeof DocxEditorNumberingValueDialog;
   /** Page Numbers dialog — the format and first page number of a section, as one undo step. */
   readonly PageNumbersDialog: typeof DocxEditorPageNumbersDialog;
   /** Delete cells dialog — Backspace over selected cells deletes their rows or columns. */
@@ -320,6 +328,11 @@ export interface DocxEditorNamespace {
   readonly Equation: typeof DocxEditorEquation;
   readonly HyperLink: typeof DocxEditorHyperLink;
   readonly ContextMenu: typeof ContextMenu;
+  /**
+   * The menu that a table row, column, or table grip opens, with its rows as statics.
+   * Mounted by default through `popups.tableMenu`.
+   */
+  readonly TableMenu: DocxEditorTableMenuNamespace;
   readonly ContentControl: typeof DocxEditorContentControl;
   readonly RevisionMarkup: typeof DocxEditorRevisionMarkup;
   readonly RevisionMarkupDialog: typeof DocxEditorRevisionMarkupDialog;
@@ -336,7 +349,7 @@ const docxEditorFrameProps = {
     default: undefined,
   },
   fonts: {
-    type: [Object, Function] as PropType<DocxEditorProps['fonts']>,
+    type: [Object, Function, Array] as PropType<DocxEditorProps['fonts']>,
     default: undefined,
   },
   fontShaping: {
@@ -869,6 +882,7 @@ export const DocxEditor = Object.assign(DocxEditorImpl, {
   WatermarkDialog: DocxEditorWatermarkDialog,
   BookmarkDialog: DocxEditorBookmarkDialog,
   SplitCellDialog: DocxEditorSplitCellDialog,
+  NumberingValueDialog: DocxEditorNumberingValueDialog,
   PageNumbersDialog: DocxEditorPageNumbersDialog,
   DeleteCellsDialog: DocxEditorDeleteCellsDialog,
   PageNumber: DocxEditorPageNumber,
@@ -882,6 +896,7 @@ export const DocxEditor = Object.assign(DocxEditorImpl, {
   Equation: DocxEditorEquation,
   HyperLink: DocxEditorHyperLink,
   ContextMenu: DocxEditorContextMenu,
+  TableMenu,
   ContentControl: DocxEditorContentControl,
   RevisionMarkup: DocxEditorRevisionMarkup,
   RevisionMarkupDialog: DocxEditorRevisionMarkupDialog,

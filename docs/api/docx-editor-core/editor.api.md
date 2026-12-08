@@ -2278,7 +2278,7 @@ export interface DocumentHandle {
 }
 
 // @public
-export type DocumentOpenDiagnosticCode = 'open.unsupported-source' | 'open.zip-corrupt' | 'open.zip-invalid-entry-name' | 'open.zip-entry-limit' | 'open.zip-size-limit' | 'open.zip-ratio-limit' | 'open.xml-malformed' | 'open.xml-dtd-forbidden' | 'open.xml-part-size-limit' | 'open.xml-depth-limit' | 'open.xml-element-limit' | 'open.invalid-limits' | 'open.content-types-invalid' | 'open.missing-main-document' | 'open.relationships-invalid' | 'open.relationship-limit' | 'open.part-limit' | 'open.failed';
+export type DocumentOpenDiagnosticCode = 'open.unsupported-source' | 'open.zip-corrupt' | 'open.legacy-binary-format' | 'open.password-protected' | 'open.zip-invalid-entry-name' | 'open.zip-entry-limit' | 'open.zip-size-limit' | 'open.zip-ratio-limit' | 'open.xml-malformed' | 'open.xml-dtd-forbidden' | 'open.xml-part-size-limit' | 'open.xml-depth-limit' | 'open.xml-element-limit' | 'open.invalid-limits' | 'open.content-types-invalid' | 'open.missing-main-document' | 'open.relationships-invalid' | 'open.relationship-limit' | 'open.part-limit' | 'open.failed';
 
 // @public
 export interface DocumentOpenFailure {
@@ -2287,7 +2287,7 @@ export interface DocumentOpenFailure {
 }
 
 // @public
-export type DocumentOpenFailureReason = 'damaged' | 'not-docx' | 'too-large' | 'blocked' | 'unknown';
+export type DocumentOpenFailureReason = 'damaged' | 'not-docx' | 'legacy-format' | 'password-protected' | 'too-large' | 'blocked' | 'unknown';
 
 // @public
 export interface DocumentRefresh {
@@ -2393,7 +2393,7 @@ export interface DocxEditorConfig {
     document?: DocumentSource;
     fieldDate?: Date;
     fieldResults?: FieldResultsMode;
-    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
     limits?: OoxmlPackageLimits;
@@ -2430,6 +2430,7 @@ export interface DocxEditorInstance extends Editor {
     localFontAccess(): Promise<LocalFontAccess>;
     readonly mountGeneration: number;
     presenceColorFor(name: string): string;
+    requestLocalFontAccess(): Promise<LocalFontAccess>;
     setAllReviewAuthorsVisible(visible: boolean): void;
     setAuthor(author: string | undefined): void;
     setBookmarkChrome(handlers: BookmarkChromeHandlers): Unsubscribe;
@@ -2453,6 +2454,7 @@ export interface DocxEditorInstance extends Editor {
     setRevisionMarkup(options: RevisionMarkupOptions): void;
     setRevisionMarkupChrome(handlers: RevisionMarkupChromeHandlers | null, options?: PopupChromeRegistrationOptions): Unsubscribe;
     setRevisionStyles(styles: RevisionStyles): void;
+    setTableMenuChrome(handlers: TableMenuChromeHandlers, options?: PopupChromeRegistrationOptions): Unsubscribe;
     setTextFormFieldChrome(handlers: TextFormFieldChromeHandlers, options?: PopupChromeRegistrationOptions): Unsubscribe;
     setTranslate(translate: ((key: string, params?: Record<string, string | number>) => string) | undefined): void;
     setUnsupportedElementRules(rules: readonly UnsupportedElementRule[]): void;
@@ -3489,6 +3491,9 @@ export const inchesToTwips: (inches: number) => number;
 export function initialChromePrintSettings(snapshot: Pick<EditorSnapshot, 'reviewDisplayMode'> | null | undefined): ResolvedChromePrintSettings;
 
 // @public
+export function initialNumberingValueDraft(read: ListNumberingValue): NumberingValueDraft;
+
+// @public
 export function initialSplitCellCounts(limits: SplitCellLimits | null, can: (command: Extract<EditorCommand, {
     type: 'splitCell';
 }>) => CanResult): {
@@ -3588,6 +3593,9 @@ export function isTableChromeSlot(slot: ChromeSlotId): slot is TableChromeSlotId
 // @public
 export function isTextNode(value: unknown): value is Text;
 
+// @public
+export function isUnchangedNumberingValueDraft(read: ListNumberingValue, draft: NumberingValueDraft): boolean;
+
 // @internal
 export function keepScrollAtInlineEnd(scroller: HTMLElement): () => void;
 
@@ -3644,6 +3652,23 @@ export function listenForPopupFocusLeave(options: PopupFocusLeaveOptions): () =>
 
 // @public
 export function listenPaneRequests(editor: Editor, listener: (request: PaneRequest) => void, options?: PaneRequestListenerOptions): () => void;
+
+// @public
+export interface ListMarkerFormat {
+    readonly markerPrefix: string;
+    readonly markerSuffix: string;
+    readonly numFmt: string;
+}
+
+// @public
+export interface ListNumberingValue extends ListMarkerFormat {
+    readonly continueFormat: ListMarkerFormat | null;
+    readonly continueRefusal: string | null;
+    readonly continueValue: number | null;
+    readonly paragraphId: string;
+    readonly refusal: string | null;
+    readonly value: number;
+}
 
 // @public
 export function loadFonts(request: LoadFontsRequest): Promise<LoadFontsResult>;
@@ -3764,6 +3789,56 @@ export function noteMenuScopeOf(target: EventTarget | null, activeScope: ViewSco
 
 // @internal
 export function noteOpenHintShown(viewing: boolean, activeNoteId: string | null, scopeId: string): boolean;
+
+// @public
+export const NUMBERING_VALUE_MAX = 9999;
+
+// @public
+export interface NumberingValueDraft {
+    readonly mode: NumberingValueMode;
+    readonly unchanged?: boolean;
+    readonly value: string;
+}
+
+// @public
+export function numberingValueDraftForMode(read: ListNumberingValue, mode: NumberingValueMode): NumberingValueDraft;
+
+// @public
+export type NumberingValueEditorCommand = Extract<EditorCommand, {
+    type: 'restartListNumbering' | 'continueListNumbering';
+}>;
+
+// @public
+export function numberingValueFixed(read: ListNumberingValue | null, mode: NumberingValueMode): boolean;
+
+// @public
+export const numberingValueFixedReason: string;
+
+// @public
+export type NumberingValueMode = 'restart' | 'continue';
+
+// @public
+export interface NumberingValueOutcome {
+    readonly command: NumberingValueEditorCommand | null;
+    readonly enabled: boolean;
+    readonly range: {
+        readonly max: number;
+        readonly min: number;
+    } | null;
+    readonly refusal: string | null;
+}
+
+// @public
+export function numberingValueOutcome(read: ListNumberingValue | null, draft: NumberingValueDraft, can: (command: NumberingValueEditorCommand) => CanResult): NumberingValueOutcome;
+
+// @public
+export function numberingValuePreview(read: ListNumberingValue, value: string, mode?: NumberingValueMode): string | null;
+
+// @public
+export function numberingValueReadKey(read: ListNumberingValue | null): string;
+
+// @public
+export function numberingValueRefusal(read: ListNumberingValue | null): string | null;
 
 // @public
 export function objectSlotOptions<K extends keyof ObjectSlotValueMap>(id: K): readonly ObjectSlotValueMap[K][];
@@ -4260,6 +4335,7 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
         readonly pageWidthTwips?: number;
     }): boolean;
     setSelection(next: SemanticSelection, options?: {
+        readonly flushPendingInput?: boolean;
         readonly preventScroll?: boolean;
     }): void;
     setShowParagraphMarks(show: boolean): void;
@@ -4339,6 +4415,7 @@ export interface PaginatedSurfaceOptions {
     readonly showBookmarks?: boolean;
     readonly showParagraphMarks?: boolean;
     readonly tableInteractionLabel?: (key: TableInteractionLabelKey) => string;
+    readonly tableMenus?: TableMenuRequests;
     readonly tocLabels?: {
         readonly title: string;
     };
@@ -5989,12 +6066,13 @@ export interface SurfaceHyperlink {
 export interface SurfaceIndentAndListOps {
     adjustIndent(direction: 'increase' | 'decrease'): boolean;
     canAdjustIndent(direction: 'increase' | 'decrease'): boolean;
-    continueListNumbering(): boolean;
-    continueListNumberingRefusal(): string | null;
+    continueListNumbering(startAt?: number): boolean;
+    continueListNumberingRefusal(startAt?: number): string | null;
     exitListOnEmptyItem(): boolean;
     indentWithTab(direction: 'increase' | 'decrease'): boolean;
     isListActive(kind: 'bullet' | 'ordered'): boolean;
     isListParagraph(): boolean;
+    listNumberingValue(): ListNumberingValue | null;
     removeListNumber(paragraphId: string): boolean;
     removeParagraphIndent(paragraphId: string): boolean;
     restartListNumbering(startAt?: number): boolean;
@@ -6021,7 +6099,7 @@ export interface SurfaceLayoutReads {
     paragraphPlaced(paragraphId: string): boolean;
     publishedLayout(): SemanticLayout;
     // @internal
-    readPublished<T>(read: () => T): T;
+    readPublished<T>(read: () => T, notify?: 'always' | 'onLayoutRead'): T;
     // @internal
     takeSettledPublishedRead(): boolean;
 }
@@ -6220,7 +6298,42 @@ export function tableCommandState(command: EditorCommand, surface: PaginatedSurf
 export function tableCommandToolbarState(surface: PaginatedSurface | null, command: EditorCommand): Pick<ToolbarCommandState, 'enabled' | 'disabledReason'>;
 
 // @public
-export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow' | 'table.dragColumn' | 'table.dragTable' | 'table.rowOptions' | 'table.columnOptions' | 'table.insertRowAbove' | 'table.insertColumnLeft' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'table.selectRow' | 'table.selectColumn';
+export type TableInteractionLabelKey = 'table.insertRowBelow' | 'table.insertColumnRight' | 'table.deleteRow' | 'table.deleteColumn' | 'table.selectTable' | 'table.dragRow' | 'table.dragColumn' | 'table.dragTable' | 'table.rowOptions' | 'table.columnOptions' | 'table.rowGrip' | 'table.columnGrip' | 'table.tableOptions' | 'table.insertRowAbove' | 'table.insertColumnLeft' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'table.selectRow' | 'table.selectColumn';
+
+// @public
+export interface TableMenuAnchor {
+    readonly bottom: number;
+    readonly left: number;
+    readonly right: number;
+    readonly top: number;
+}
+
+// @public
+export interface TableMenuChromeHandlers {
+    readonly kinds?: readonly TableMenuKind[];
+    readonly onRequest?: (session: TableMenuSession) => void;
+}
+
+// @public
+export type TableMenuKind = 'row' | 'column' | 'table';
+
+// @public
+export interface TableMenuRequests {
+    cancelOpen(): void;
+    request(session: TableMenuSession): boolean;
+    takes(kind: TableMenuKind): boolean;
+}
+
+// @public
+export interface TableMenuSession {
+    readonly anchor: TableMenuAnchor;
+    cancel(): void;
+    close(restoreFocus?: boolean): void;
+    readonly kind: TableMenuKind;
+    readonly signal: AbortSignal;
+    readonly tableId: string;
+    readonly trigger: 'pointer' | 'keyboard';
+}
 
 // @public
 export function takePaneRequest(editor: Editor): PaneRequest | null;
@@ -6556,7 +6669,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
     ensureHyperlinkRelationship(url: string, scope?: StoryScope): string | null;
     ensureListDefinition(kind: ListKind, geometry?: ListDefinitionGeometry): string | null;
     ensureNumberingLevel(numId: string, level: number, kind: ListKind): boolean;
-    ensureRestartedListInstance(numId: string, level: number, startAt: number): string | null;
+    ensureRestartedListInstance(numId: string, level: number, startAt: number, onlyLevel?: boolean): string | null;
     findText(query: string, options?: DocumentSearchOptions_2): DocumentSearchResult;
     findText(queries: readonly string[], options?: DocumentSearchOptions_2): readonly DocumentSearchResult[];
     hasReviewContent(): boolean;

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The column pill sat centered on the table's top border and covered part of the first row.",
+  "after": "The column pill sits a small gap above the table's top border. At a page top with a narrow margin, it moves down to stay on the page.",
+  "reason": "The pill is local editor chrome. Only its painted position and pointer reach change. Column moves and inserts use the same table operations as before. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-column-handle.test.ts",
+    "packages/core/src/editor/__tests__/surface-table-column-handle.test.ts"
+  ],
+  "changeset": "table-column-pill-above",
+  "migration": null
+}

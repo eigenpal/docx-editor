@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@docx-editor.dev/core": "workspace:*",
+    "@docx-editor.dev/fonts": "workspace:*",
     "@docx-editor.dev/react": "workspace:*",
     "next": "^16.2.7",
     "react": "^19.0.0",

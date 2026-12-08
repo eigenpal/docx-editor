@@ -53,6 +53,14 @@ export default defineConfig({
         replacement: path.join(monorepoRoot, 'packages/core/src/index.ts'),
       },
       {
+        find: /^@docx-editor\.dev\/fonts\/google$/,
+        replacement: path.join(monorepoRoot, 'packages/fonts/src/google-fonts.ts'),
+      },
+      {
+        find: /^@docx-editor\.dev\/fonts$/,
+        replacement: path.join(monorepoRoot, 'packages/fonts/src/index.ts'),
+      },
+      {
         find: '@docx-editor.dev/i18n',
         replacement: path.join(monorepoRoot, 'packages/i18n/src/index.ts'),
       },

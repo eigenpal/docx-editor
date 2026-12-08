@@ -1080,6 +1080,42 @@
         "package-lock.json": "742ef8767df124d0ced2f22b01d88a2f6b20c4574e9ff123d1282d78a10f0ad7",
         "fixture.json": "efb6d4010b85ec289757b937fa31e3fe89ba1feedae352f23d2859703547b8d3"
       }
+    },
+    {
+      "version": "2.44.0",
+      "commit": "443637370de70470ca2da6689163e62b223b9a1d",
+      "sourceLockHash": "8ba3fcb503b3dfed3b64f645373db9cce260a20a97f755ae1b7a777e4b32b652",
+      "format": "docx-collaboration:1.5.5.1",
+      "versions": {
+        "protocolVersion": 1,
+        "sharedSchemaVersion": 5,
+        "repairVersion": 5,
+        "canonicalModelVersion": 1
+      },
+      "directory": ".collaboration/releases/2.44.0",
+      "packages": {
+        "@docx-editor.dev/i18n": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/i18n/-/i18n-2.44.0.tgz",
+          "integrity": "sha512-cs8ccIGr7W8XhyL1kgRdnFdr3UgjJltF8GwSRE6z2a4vvVQ6oqiyq5MLk3QxKKV/9WWGDLrfPtUGnRxpQtrOLQ=="
+        },
+        "@docx-editor.dev/core": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/core/-/core-2.44.0.tgz",
+          "integrity": "sha512-30icqU6Yw8oxnhz8zuKi8q3p44BBbEYdAPW5DmljBfC5Fh9/xgvgNkOMzJBUnbNV1V47OLupSWTGVtuCLyi/TA=="
+        },
+        "@docx-editor.dev/editor-api": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/editor-api/-/editor-api-2.44.0.tgz",
+          "integrity": "sha512-MZIpG+OtW9SIhDwUOv0eTRilrJml5dUtfuG4nn0sz2lSulSYZ1zjNz7QmoHjwE7reLgXPercyUQsbKnyEM035g=="
+        },
+        "@docx-editor.dev/pro": {
+          "tarball": "https://registry.npmjs.org/@docx-editor.dev/pro/-/pro-2.44.0.tgz",
+          "integrity": "sha512-hotAJIJ0bLRIqoCF/OR/1ozH9jQtXbbPzFH8F84YaIdPvqean4YlWornkTArVygfrnvifYlLFgvtyIYL1ayoRA=="
+        }
+      },
+      "hashes": {
+        "package.json": "dcd0a756728fd643ed9006d67890d444e7e1244dce0963d4475dd30e72352326",
+        "package-lock.json": "a238b80bad2eb9abcd8db01786faa94db841235a034dcc3ce64b261004398837",
+        "fixture.json": "9521de43102324405246828525c0f1249c1ddc051ee83bb263d80619cdc27b25"
+      }
     }
   ]
 }

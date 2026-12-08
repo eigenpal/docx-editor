@@ -20,12 +20,12 @@ import { fileURLToPath } from 'node:url';
 import postcss from 'postcss';
 import tailwindcss from 'tailwindcss';
 import autoprefixer from 'autoprefixer';
-// cssnano 9 declares `engines.node ^22.22.3 || ^24.15.0 || >=26.0`, and its plugins
+// cssnano 10 declares `engines.node ^22.22.3 || ^24.15.0 || >=26.0`, and its plugins
 // call `Set.prototype.difference`, which lands in Node 22. bun does not enforce
-// `engines`, so an older Node installs it and then throws
-// `trustedFunctions.difference is not a function` at build time. Every CI and
+// `engines`, so an older Node installs it and then throws a TypeError at build time. Every CI and
 // release job that builds runs setup-node with Node 24, which satisfies it.
 import cssnano from 'cssnano';
+import defaultPreset from 'cssnano/presets/default';
 import { coreCssProblems } from './core-css-assertions.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', 'packages', 'core');
@@ -97,11 +97,11 @@ const prefixKeyframes = {
 //   zindex         renumbers a stacking order this file shares with inline styles
 //                  the engine sets at runtime, which no stylesheet pass can see.
 //
-// Naming them as `false` here does NOT hold that line: cssnano validates nothing,
-// so an option for a plugin the preset does not load is silently ignored. The
+// They cannot be named as `false` here: cssnano 10 refuses a plugin name that
+// the selected preset does not run, so `default` has no switch for them. The
 // post-minify `coreCssProblems` run below is the real guard — it fails on a
 // keyframe name that lost its prefix, whatever produced it.
-const minify = cssnano({ preset: ['default'] });
+const minify = cssnano({ preset: defaultPreset });
 
 const compiled = await postcss([
   tailwindcss({ config: join(root, 'tailwind.dist.config.cjs') }),

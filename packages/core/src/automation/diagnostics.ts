@@ -62,6 +62,9 @@ const OPEN_CODES: Readonly<
   'too-many-xml-parts': 'open.part-limit',
   // The main part is not a WordprocessingML document, such as a renamed workbook.
   'not-wordprocessingml': 'open.missing-main-document',
+  // A compound file: a legacy binary document, or a password-protected package.
+  'legacy-binary-format': 'open.legacy-binary-format',
+  'password-protected': 'open.password-protected',
 };
 
 /**
@@ -103,6 +106,9 @@ type HostRejectionToken =
   | 'collaboration-session-not-attached'
   | 'collaboration-session-destroyed'
   | 'collaboration-text-limit'
+  // Two operations in one batch claim one paragraph. See `plan-paragraph-claims.ts`.
+  | 'paragraph-claimed'
+  | 'tracked-paragraph-claimed'
   // Automation handles whose object an edit removed. See `target-removed.ts`.
   | typeof TARGET_REMOVED
   | 'paragraph-not-in-body'
@@ -174,6 +180,9 @@ const STORE_EDIT_CODES: Readonly<
   'not-a-list-paragraph': 'edit.invalid-argument',
   typeMismatch: 'edit.invalid-argument',
   invalidArgs: 'edit.invalid-argument',
+  // Two operations in one batch claim one paragraph (`conflicting-operations`).
+  'paragraph-claimed': 'edit.paragraph-conflict',
+  'tracked-paragraph-claimed': 'edit.tracked-paragraph-conflict',
   'unknown-paragraph': 'edit.stale-target',
   // A handle the document no longer resolves: an edit, a peer, or an undo removed or merged
   // its object. A handle that never named a valid target keeps its own reason, or none.

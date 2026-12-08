@@ -112,11 +112,18 @@ test('two editors move the first TOC row page number with a peer page break', as
       strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
     expect(await xmlOf(left)).toBe(await xmlOf(right));
 
+    // The save wrote the painted page, 2, into every row's stored result. A field shows its
+    // stored text when that text changed since the latch was set, unless the new text is the
+    // number the field already shows. So the rows keep their latch, whether or not an editor
+    // lays out between the save and the undo.
     // Bob's undo takes the break back: every row, the first included, returns to page 1.
     expect(right.exec({ type: 'undo' }).ok).toBe(true);
     await until(() =>
       [left, right].every((editor) => rowTexts(editor).join() === onPage('1').join())
     );
+    const undone = await xmlOf(left);
+    expect(undone).toBe(await xmlOf(right));
+    expect(undone.match(/fldCharType="separate"\/><\/w:r><w:r><w:t>1<\/w:t>/g)?.length).toBe(3);
     expect(left.surface!.session.bodyText()).toContain('Head3!');
   } finally {
     for (const { editor, container } of opened) {

@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A row move could pass repeating header rows, or join a following table above its header rows.",
+  "after": "The planner refuses moves across the line between header rows and body rows. A row that moves down into a table with header rows joins it and then moves below those header rows in the same edit. The first body row moving up goes to the top of its table and then out of it in the same edit.",
+  "reason": "The decision is made locally before the operations run. The edit uses the existing row-out and row move operations in one transaction. Peers receive the resulting tree, which released readers already understand.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-move-table-rows-out.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-suggested-row-move.test.ts",
+    "packages/core/src/editor/__tests__/table-move-header-rows.test.ts",
+    "packages/core/src/editor/__tests__/surface-table-row-handle.test.ts"
+  ],
+  "changeset": "row-moves-keep-header-rows",
+  "migration": null
+}

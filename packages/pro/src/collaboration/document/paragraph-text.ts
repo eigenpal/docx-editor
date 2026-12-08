@@ -375,9 +375,50 @@ function runPropertiesShell(id: string): ElementShell {
   return emptyWmlElement(id, 'runProperties', 'rPr');
 }
 
-/** Decoded attribute sets, per limits: a decode under one session's limits is not another's. */
-const decodedAttributes = new WeakMap<DocumentLimits, Map<string, LinearAttributes>>();
-const MAX_DECODED_CACHE = 4096;
+/**
+ * Decoded attribute sets, per limits: a decode under one session's limits is not another's.
+ * Keyed by paragraph, then by attribute signature: IDs are relative to the paragraph, so one
+ * attribute set reads differently in each.
+ *
+ * A whole-document format change reads every run of the document several times in one edit:
+ * the change observers, the projection, and the materializer each decode them. A cache
+ * smaller than the document's run count, cleared when full, missed on every read of such
+ * an edit. This one holds two generations: when the newer one is full it becomes the older
+ * one, and a hit there moves the entry back. Entries the document still uses survive.
+ */
+interface DecodedGeneration {
+  readonly byParagraph: Map<string, Map<string, LinearAttributes>>;
+  size: number;
+}
+
+interface DecodedCache {
+  young: DecodedGeneration;
+  old: DecodedGeneration;
+}
+
+const decodedAttributes = new WeakMap<DocumentLimits, DecodedCache>();
+/** Entries per generation. Two generations bound the cache at twice this. */
+const MAX_DECODED_GENERATION = 32_768;
+
+function emptyGeneration(): DecodedGeneration {
+  return { byParagraph: new Map(), size: 0 };
+}
+
+function remember(
+  cache: DecodedCache,
+  paragraphId: string,
+  signature: string,
+  decoded: LinearAttributes
+): void {
+  if (cache.young.size >= MAX_DECODED_GENERATION) {
+    cache.old = cache.young;
+    cache.young = emptyGeneration();
+  }
+  let entries = cache.young.byParagraph.get(paragraphId);
+  if (!entries) cache.young.byParagraph.set(paragraphId, (entries = new Map()));
+  if (!entries.has(signature)) cache.young.size += 1;
+  entries.set(signature, decoded);
+}
 
 /**
  * One item's attributes from shared form. Unknown or untrusted parts are dropped, so a bad
@@ -388,18 +429,21 @@ export function decodeAttributes(
   limits: DocumentLimits,
   paragraphId: string
 ): LinearAttributes {
-  // IDs are relative to the paragraph, so one attribute set reads differently in each.
-  const signature = JSON.stringify([
-    paragraphId,
-    attributeSignature(attributes as InlineAttributes | undefined),
-  ]);
+  const signature = attributeSignature(attributes as InlineAttributes | undefined);
   let cache = decodedAttributes.get(limits);
-  if (!cache) decodedAttributes.set(limits, (cache = new Map()));
-  const cached = cache.get(signature);
-  if (cached) return cached;
+  if (!cache) {
+    cache = { young: emptyGeneration(), old: emptyGeneration() };
+    decodedAttributes.set(limits, cache);
+  }
+  const young = cache.young.byParagraph.get(paragraphId)?.get(signature);
+  if (young) return young;
+  const old = cache.old.byParagraph.get(paragraphId)?.get(signature);
+  if (old) {
+    remember(cache, paragraphId, signature, old);
+    return old;
+  }
   const decoded = decodeUncached(attributes ?? {}, limits, paragraphId);
-  if (cache.size >= MAX_DECODED_CACHE) cache.clear();
-  cache.set(signature, decoded);
+  remember(cache, paragraphId, signature, decoded);
   return decoded;
 }
 

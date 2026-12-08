@@ -10,6 +10,11 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+import {
+  tableColumnOccurrenceTargetFrom,
+  tableRowOccurrenceTargetFrom,
+  visitTableOccurrences,
+} from '../../layout/table-interaction-targets.ts';
 import { TABLE_LOCKED_REASON } from '../table-command-plan.ts';
 import { stubReviewModule } from './review-test-module.ts';
 
@@ -80,8 +85,12 @@ function mount(body: string, cell: string, suggesting = false): DocxEditorInstan
   return editor;
 }
 
+async function documentXml(editor: DocxEditorInstance): Promise<string> {
+  return strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+}
+
 async function cells(editor: DocxEditorInstance): Promise<string> {
-  const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+  const xml = await documentXml(editor);
   const table = xml.slice(xml.indexOf('<w:tbl>'), xml.indexOf('</w:tbl>'));
   return [...table.matchAll(/<w:tr[ >].*?<\/w:tr>/g)]
     .map((row) =>
@@ -94,11 +103,19 @@ async function cells(editor: DocxEditorInstance): Promise<string> {
     .join(' / ');
 }
 
+function firstTableOccurrence(editor: DocxEditorInstance, rowIndex: number) {
+  let found: Parameters<Parameters<typeof visitTableOccurrences>[1]>[0] | null = null;
+  visitTableOccurrences(editor.surface!.layout(), (occurrence) => {
+    if (occurrence.rowIndex === rowIndex && !found) found = occurrence;
+  });
+  return found!;
+}
+
 const OK = { ok: true, changed: true };
 const REFUSED = { ok: false, code: 'locked', reason: TABLE_LOCKED_REASON };
 const LOCKS = ['contentLocked', 'sdtLocked', 'sdtContentLocked'] as const;
 
-describe('rows away from a locked control', () => {
+describe('rows beside or holding a locked control', () => {
   for (const lock of LOCKS) {
     for (const [name, body] of [
       ['block', block(lock)],
@@ -118,21 +135,59 @@ describe('rows away from a locked control', () => {
         expect(await cells(removed)).toMatch(/ \/ A3\|B3$/);
       });
 
-      test(`${lock} ${name}: the control's row refuses with a lock reason`, async () => {
+      test(`${lock} ${name}: inserting beside the control's row succeeds and keeps the control intact`, async () => {
+        const editor = mount(body, 'A1');
+        expect(editor.can({ type: 'insertRow', where: 'below' })).toEqual({ ok: true });
+        expect(editor.exec({ type: 'insertRow', where: 'below' })).toEqual(OK);
+        const expectedB1 = name === 'inline' ? 'x Locked' : 'Locked';
+        expect(await cells(editor)).toBe(`A1|${expectedB1} / | / A2|B2 / A3|B3`);
+
+        const above = mount(body, 'A1');
+        expect(above.can({ type: 'insertRow', where: 'above' })).toEqual({ ok: true });
+        expect(above.exec({ type: 'insertRow', where: 'above' })).toEqual(OK);
+        expect(await cells(above)).toBe(`| / A1|${expectedB1} / A2|B2 / A3|B3`);
+        const xml = await documentXml(above);
+        expect(xml).toContain(`w:val="${lock}"`);
+        expect(xml).toContain('<w:t>Locked</w:t>');
+      });
+
+      test(`${lock} ${name}: deleting the control's row refuses with a lock reason`, async () => {
         const editor = mount(body, 'A1');
         const before = await cells(editor);
-        for (const command of [
-          { type: 'insertRow', where: 'below' },
-          { type: 'insertRow', where: 'above' },
-          { type: 'deleteRow' },
-        ] as const) {
-          expect(editor.can(command)).toEqual(REFUSED);
-          expect(editor.exec(command)).toEqual(REFUSED);
-        }
+        expect(editor.can({ type: 'deleteRow' })).toEqual(REFUSED);
+        expect(editor.exec({ type: 'deleteRow' })).toEqual(REFUSED);
         expect(await cells(editor)).toBe(before);
       });
     }
   }
+
+  test('explicit hover insert targets succeed on a row holding an inline contentLocked control', async () => {
+    const editor = mount(inline('contentLocked'), 'A2');
+    const revision = editor.surface!.session.packageRevision();
+    const row0 = firstTableOccurrence(editor, 0);
+    const rowTarget = tableRowOccurrenceTargetFrom(revision, row0);
+    expect(editor.can({ type: 'insertRow', where: 'below', target: rowTarget })).toEqual({
+      ok: true,
+    });
+    expect(editor.exec({ type: 'insertRow', where: 'below', target: rowTarget })).toEqual(OK);
+    expect(await cells(editor)).toBe('A1|x Locked / | / A2|B2 / A3|B3');
+
+    const colRevision = editor.surface!.session.packageRevision();
+    const updatedRow0 = firstTableOccurrence(editor, 0);
+    const colTarget = tableColumnOccurrenceTargetFrom(
+      colRevision,
+      updatedRow0,
+      updatedRow0.row.cells[1]!
+    );
+    expect(editor.can({ type: 'insertColumn', where: 'right', target: colTarget })).toEqual({
+      ok: true,
+    });
+    expect(editor.exec({ type: 'insertColumn', where: 'right', target: colTarget })).toEqual(OK);
+    expect(await cells(editor)).toBe('A1|x Locked| / || / A2|B2| / A3|B3|');
+    const xml = await documentXml(editor);
+    expect(xml).toContain('w:val="contentLocked"');
+    expect(xml).toContain('<w:t>Locked</w:t>');
+  });
 });
 
 describe('columns beside a locked control', () => {
@@ -148,17 +203,24 @@ describe('columns beside a locked control', () => {
   });
 
   for (const lock of ['sdtLocked', 'sdtContentLocked'] as const) {
-    test(`${lock}: a column insert and a delete of the control's column refuse`, async () => {
+    test(`${lock}: columns insert beside the control, while deleting its column refuses`, async () => {
+      const inserted = mount(block(lock), 'B2');
+      expect(inserted.can({ type: 'insertColumn', where: 'right' })).toEqual({ ok: true });
+      expect(inserted.exec({ type: 'insertColumn', where: 'right' })).toEqual(OK);
+      expect(await cells(inserted)).toBe('A1|Locked| / A2|B2| / A3|B3|');
+      const xml = await documentXml(inserted);
+      expect(xml).toContain(`w:val="${lock}"`);
+      expect(xml).toContain('<w:t>Locked</w:t>');
+
+      const insertedLeft = mount(block(lock), 'B2');
+      expect(insertedLeft.can({ type: 'insertColumn', where: 'left' })).toEqual({ ok: true });
+      expect(insertedLeft.exec({ type: 'insertColumn', where: 'left' })).toEqual(OK);
+      expect(await cells(insertedLeft)).toBe('A1||Locked / A2||B2 / A3||B3');
+
       const editor = mount(block(lock), 'B2');
       const before = await cells(editor);
-      for (const command of [
-        { type: 'insertColumn', where: 'right' },
-        { type: 'insertColumn', where: 'left' },
-        { type: 'deleteColumn' },
-      ] as const) {
-        expect(editor.can(command)).toEqual(REFUSED);
-        expect(editor.exec(command)).toEqual(REFUSED);
-      }
+      expect(editor.can({ type: 'deleteColumn' })).toEqual(REFUSED);
+      expect(editor.exec({ type: 'deleteColumn' })).toEqual(REFUSED);
       expect(await cells(editor)).toBe(before);
     });
 
@@ -193,19 +255,24 @@ describe('a table inside a locked control', () => {
         { type: 'deleteColumn' },
       ] as const) {
         expect(editor.can(command)).toEqual(REFUSED);
+        expect(editor.exec(command)).toEqual(REFUSED);
       }
     }
   });
 
-  test('sdtLocked around the table lets its rows change', () => {
+  test('sdtLocked around the table lets its rows and columns change', () => {
     const editor = mount(wrapped('sdtLocked'), 'A2');
     expect(editor.exec({ type: 'insertRow', where: 'below' })).toEqual(OK);
+    expect(editor.exec({ type: 'insertColumn', where: 'right' })).toEqual(OK);
   });
 });
 
-test('a suggested row insert away from the control is allowed, and in its row refused', () => {
+test('a suggested row insert succeeds both away from and beside a locked control', async () => {
   const away = mount(block('contentLocked'), 'A2', true);
   expect(away.exec({ type: 'insertRow', where: 'below' })).toEqual(OK);
   const beside = mount(block('contentLocked'), 'A1', true);
-  expect(beside.exec({ type: 'insertRow', where: 'below' })).toEqual(REFUSED);
+  expect(beside.exec({ type: 'insertRow', where: 'below' })).toEqual(OK);
+  const xml = await documentXml(beside);
+  expect(xml).toContain('w:val="contentLocked"');
+  expect(xml).toContain('<w:t>Locked</w:t>');
 });

@@ -98,7 +98,7 @@ describe('typing history groups', () => {
     expect(undoTrail(surface, 1)).toEqual(['']);
   });
 
-  test('each Backspace is its own step, and typing after it starts a new one', async () => {
+  test('consecutive Backspaces undo together between two typing runs', async () => {
     const { surface, container } = mount(paragraph(''));
     await typeSlowly(container, 'Hello there');
     surface.deleteBackward();
@@ -106,23 +106,28 @@ describe('typing history groups', () => {
     surface.deleteBackward();
     await typeSlowly(container, 'ir');
     expect(surface.session.bodyText()).toBe('Hello thir');
-    expect(undoTrail(surface, 5)).toEqual([
-      'Hello th',
-      'Hello the',
-      'Hello ther',
-      'Hello there',
-      '',
-    ]);
+    expect(undoTrail(surface, 3)).toEqual(['Hello th', 'Hello there', '']);
   });
 
-  test('each forward Delete is its own step', async () => {
+  test('consecutive forward Deletes undo together', async () => {
     const { surface, container } = mount(paragraph(''));
     await typeSlowly(container, 'Hello there');
     putCaret(surface, 8);
     surface.deleteForward();
     surface.deleteForward();
     expect(surface.session.bodyText()).toBe('Hello the');
-    expect(undoTrail(surface, 3)).toEqual(['Hello thre', 'Hello there', '']);
+    expect(undoTrail(surface, 2)).toEqual(['Hello there', '']);
+  });
+
+  test('changing the direction starts a separate deletion step', () => {
+    const { surface } = mount(paragraph('abcdef'));
+    putCaret(surface, 3);
+    surface.deleteBackward();
+    surface.deleteBackward();
+    surface.deleteForward();
+    surface.deleteForward();
+    expect(surface.session.bodyText()).toBe('af');
+    expect(undoTrail(surface, 2)).toEqual(['adef', 'abcdef']);
   });
 
   test('a quick run with spaces and punctuation stays one step', async () => {

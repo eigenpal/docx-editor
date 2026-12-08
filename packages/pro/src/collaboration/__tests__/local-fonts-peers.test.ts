@@ -124,7 +124,13 @@ function select(editor: Editor, from: number, to = from) {
 }
 
 /** Text that would tell a peer about the other peer's installed fonts. */
-const PRIVATE_MARKERS = ['local-font', 'localFonts', 'installed', STUB_HASH.slice(7)];
+const PRIVATE_MARKERS = [
+  'local-font',
+  'localFonts',
+  'localFontAccess',
+  'installed',
+  STUB_HASH.slice(7),
+];
 /** A run of the stub file's bytes from the middle of its glyph data. */
 const STUB_SAMPLE = STUB_FACE.subarray(4096, 4096 + 64);
 
@@ -324,5 +330,110 @@ describe('localFonts across peers', () => {
     converged();
     expect(alice.fontMeasurement().measurer).toBe('fixed');
     expect(alice.snapshot().fontSubstitutions ?? []).toEqual(['Baskerville', 'Garamond']);
+  });
+
+  test('a grant from the Allow button mid-session changes one peer, and the peers converge', async () => {
+    // The permission starts at 'prompt'; the request shows the prompt and the reader allows.
+    let state: 'prompt' | 'granted' = 'prompt';
+    const listeners = new Set<() => void>();
+    const status = {
+      get state() {
+        return state;
+      },
+      addEventListener: (_type: string, listener: () => void) => listeners.add(listener),
+      removeEventListener: (_type: string, listener: () => void) => listeners.delete(listener),
+    };
+    const permissions = Object.getOwnPropertyDescriptor(window.navigator, 'permissions')!;
+    const query = Object.getOwnPropertyDescriptor(window, 'queryLocalFonts')!;
+    Object.defineProperty(window.navigator, 'permissions', {
+      configurable: true,
+      value: { query: async () => status },
+    });
+    Object.defineProperty(window, 'queryLocalFonts', {
+      configurable: true,
+      value: async () => {
+        if (state === 'prompt') {
+          state = 'granted';
+          for (const listener of [...listeners]) listener();
+        }
+        return (query.value as () => Promise<unknown[]>)();
+      },
+    });
+    try {
+      const peers = await harness.pair(zipDocument(BODY));
+      const updates: Uint8Array[] = [];
+      peers.alice.ydoc.on('update', (update: Uint8Array) => updates.push(update));
+      peers.bob.ydoc.on('update', (update: Uint8Array) => updates.push(update));
+      const [alice, bob] = (
+        [
+          [peers.alice, 'read'],
+          [peers.bob, 'detect'],
+        ] as const
+      ).map(([peer, localFonts]) => {
+        peer.detach();
+        const editor = createDocxEditor({
+          container: document.createElement('div'),
+          document: peer.room.document,
+          localFonts,
+          modules: [collaborationModule({ session: peer.room.session })],
+        });
+        editors.push(editor);
+        return editor;
+      }) as [Editor, Editor];
+      const converged = () => {
+        peers.alice.room.session.flushPendingJournals();
+        peers.bob.room.session.flushPendingJournals();
+        const a = alice.surface!.session.currentPackage();
+        const b = bob.surface!.session.currentPackage();
+        expect(packageFingerprint(a)).toBe(packageFingerprint(b));
+        expect(saveReopenDigest(a)).toEqual(saveReopenDigest(b));
+      };
+      await settleFonts();
+      expect(alice.snapshot().localFontAccess).toBe('prompt');
+      expect(alice.fontMeasurement().measurer).toBe('fixed');
+      expect(bob.snapshot().localFontAccess).toBe('disabled');
+
+      // Bob types while Alice grants access; Alice's pages lay out again with the read file.
+      peers.pause();
+      const granting = alice.requestLocalFontAccess();
+      select(bob, 3);
+      expect(bob.exec({ type: 'insertText', text: 'X' }).ok).toBe(true);
+      expect(await granting).toBe('granted');
+      peers.bob.room.session.flushPendingJournals();
+      peers.resume();
+      await settleFonts();
+      expect(alice.snapshot().localFontAccess).toBe('granted');
+      expect(alice.fontMeasurement().measurer).toBe('shaped');
+      expect(bob.fontMeasurement().measurer).toBe('fixed');
+      converged();
+
+      // A remote caret lands on the same offset after the relayout.
+      select(alice, 17);
+      applyAwarenessUpdate(
+        peers.bob.awareness,
+        encodeAwarenessUpdate(peers.alice.awareness, [peers.alice.ydoc.clientID]),
+        'relay'
+      );
+      expect(peers.bob.room.session.remoteSelections()[0]!.head.offset).toBe(17);
+
+      // Undo and redo still work on both sides.
+      expect(bob.exec({ type: 'undo' }).ok).toBe(true);
+      converged();
+      select(alice, 6);
+      expect(alice.exec({ type: 'insertText', text: 'ALICE ' }).ok).toBe(true);
+      expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+      converged();
+      expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+      converged();
+
+      // The permission state stays on Alice's computer.
+      for (const awareness of [peers.alice.awareness, peers.bob.awareness]) {
+        expectNoFontState(JSON.stringify([...awareness.getStates().values()]));
+      }
+      for (const update of updates) expectNoFontState(update);
+    } finally {
+      Object.defineProperty(window.navigator, 'permissions', permissions);
+      Object.defineProperty(window, 'queryLocalFonts', query);
+    }
   });
 });

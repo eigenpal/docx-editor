@@ -188,7 +188,7 @@ function applyRunRecolor(xml: string, part: string): string {
  * The gap between paragraphs, at the standard blank-template value: 8pt after.
  *
  * The standard template pairs that with `w:line="259" w:lineRule="auto"` (1.08 lines),
- * which `packages/core/src/editor/blank-document.ts` ships for a New document.
+ * which `packages/core/src/store/package/blank-document.ts` ships for a New document.
  * Not here: the defaults are the bottom of the cascade, so a line rule set there
  * reaches every heading, table cell and TOC entry in an already-authored
  * document and restyles text nobody asked to restyle. The gap is the thing this

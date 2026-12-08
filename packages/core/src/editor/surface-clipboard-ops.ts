@@ -6,7 +6,7 @@ import {
   selectionContainsClipboardChart,
   selectionContainsClipboardObject,
 } from './clipboard-object-selection.ts';
-import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
+import { fragmentFromHtml, type FragmentRows } from './clipboard-fragment-codec.ts';
 import { chartCopyFlavours, pasteCopiedChart } from './surface-chart-clipboard.ts';
 import { chartClipboardToken } from './chart-clipboard.ts';
 import {
@@ -70,15 +70,18 @@ import { clampTextFormPaste } from './text-form-field-paste.ts';
 import {
   caretRowsTarget,
   ROWS_IN_CONTROL_REASON,
+  rowsOfCellCopy,
   selectedRowsTarget,
   type SelectedRowsTarget,
 } from './cell-selection-rows.ts';
 import {
   cellRectanglePasteOps,
-  fragmentCellShape,
+  fragmentCellLayout,
+  pastedTextColumns,
   pastedTextGrid,
 } from './cell-rectangle-paste.ts';
 import type { CellLanding } from './surface-range-edit.ts';
+import { asPasteOfCut, pastedCutOf } from './clipboard-cut-link.ts';
 import {
   collapsedAt,
   fragmentCoverageOf,
@@ -104,6 +107,9 @@ function markDeletedIn(part: OoxmlPart, paragraphId: string): boolean {
 }
 
 export interface SurfaceClipboardDeps {
+  /** The selection grown over the prompts it holds part of, or null when it holds none. */
+  selectionOverPrompts(): SemanticSelection | null;
+  setSelection(selection: SemanticSelection): void;
   session: TreeDocxSessionView;
   textFormFieldId?(): string | null;
   /** The control that owns text inserted at the caret, as `type()` names it. */
@@ -213,8 +219,14 @@ export interface SurfaceClipboardDeps {
 export interface SurfaceClipboardOps {
   /** Insert text, turning newlines into real paragraph splits rather than literal characters. */
   insertPlainText(text: string): void;
-  /** Every clipboard flavour for the current selection — see clipboard-copy-payload.ts. */
-  copyFlavoursNow(): CopyFlavours;
+  /**
+   * Every clipboard flavour for the current selection — see clipboard-copy-payload.ts. With
+   * `deferHtml`, a large selection answers its HTML later (`CopyFlavours.pendingHtml`).
+   */
+  copyFlavoursNow(
+    deferHtml?: () => Promise<void>,
+    options?: { readonly requireFullFragment?: boolean; readonly fragmentOnly?: boolean }
+  ): CopyFlavours;
   /** The paste router entry — fidelity order with continuous degrade to plain. */
   pasteRichNow(text: string, html: string | null): boolean;
   /** Arm Cmd+Shift+V: the next paste inside the deadline routes plain. */
@@ -234,6 +246,10 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   let forcePlainPasteArmedAt: number | null = null;
   /** Set when a rich paste refused at field codes, so the plain fallback can say so. */
   let pasteKeptOnlyText = false;
+  /** The plain text flavour of the paste the router runs, for the cell grid check. */
+  let routedPlainText = '';
+  /** The cut that the paste the router runs pastes, or null (`clipboard-cut-link.ts`). */
+  let pastingCut: string | null = null;
 
   const refuse = (reason: string): void =>
     deps.commit(
@@ -417,7 +433,13 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   }
 
   /** Every clipboard flavour for the current selection — see clipboard-copy-payload.ts. */
-  function copyFlavoursNow(): CopyFlavours {
+  function copyFlavoursNow(
+    deferHtml?: () => Promise<void>,
+    options?: { readonly requireFullFragment?: boolean; readonly fragmentOnly?: boolean }
+  ): CopyFlavours {
+    // Copy and cut hold the whole prompt the selection holds part of.
+    const grown = deps.selectionOverPrompts();
+    if (grown) deps.setSelection(grown);
     deps.flushPendingInputAndLayout();
     // One selected chart copies whole, through the in-memory chart clipboard.
     const chartCopy = chartCopyFlavours(deps);
@@ -486,7 +508,8 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
         cellRectangle: coverage === null,
         coverage,
         pkg: coverage ? session.currentPackage() : null,
-        wholeRows: bodyPart !== null && selectedRowsTarget(bodyPart, rectangle) !== null,
+        ...(bodyPart ? { rows: rowsOfCellCopy(bodyPart, rectangle) } : {}),
+        ...(deferHtml ? { deferHtml } : {}),
       });
     }
     const { from, to } = deps.orderedRange();
@@ -524,6 +547,9 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       cellRectangle: false,
       coverage,
       pkg: session.currentPackage(),
+      ...(deferHtml ? { deferHtml } : {}),
+      ...(options?.requireFullFragment ? { requireFullFragment: true } : {}),
+      ...(options?.fragmentOnly ? { fragmentOnly: true } : {}),
     });
   }
 
@@ -535,7 +561,8 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   function pasteFragmentBytes(
     bytes: Uint8Array,
     lastMarkCovered: boolean,
-    wholeRows = false
+    fragmentRows?: FragmentRows,
+    ownCopy = false
   ): boolean | 'unsupported-content' | 'refused' {
     const suggestion = deps.editingMode() === 'suggest' ? deps.suggestion?.() : undefined;
     if (deps.editingMode() !== 'edit' && suggestion === undefined) return false;
@@ -543,7 +570,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // Copied whole rows at a caret in a table cell go above the caret's row, and the caret
     // stays. Text selected in that row counts as the caret: the rows go above, and the text
     // stays. A refusal stops the paste: the rows do not land as a nested table instead.
-    if (wholeRows && !deps.cellSelection()) {
+    if ((fragmentRows === 'rows' || fragmentRows === 'row-cells') && !deps.cellSelection()) {
       deps.flushPendingInputAndLayout();
       const { from, to } = deps.orderedRange();
       const start = caretRowsTarget(session.part(), from.paragraphId);
@@ -559,16 +586,27 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
         refuse(ROWS_IN_CONTROL_REASON);
         return 'refused';
       }
-      const atCaret = rows ? pasteTableOverRows(bytes, rows, suggestion, from) : 'not-a-table';
+      const atCaret = rows
+        ? pasteTableOverRows(bytes, rows, suggestion, ownCopy, from)
+        : 'not-a-table';
       if (atCaret !== 'not-a-table') return atCaret === 'landed' ? true : 'refused';
     }
-    // A table pasted over whole selected rows lands above them (`pasteTableOverRows`).
-    // Paragraphs fill the cells instead, in the cell lane below, as over any rectangle.
+    // Rows (`w:tr`, `CT_Row`, ECMA-376 Part 1 §17.4.78) pasted over rows selected as rows
+    // (`CellSelection.selectedAsRows`) land above them (`pasteTableOverRows`). The copy must
+    // carry its row ends: rows copied from a row selection (`rows`), or a table copied with
+    // text or from another application (no `rows`). Everything else fills the cells in the
+    // cell lane below, cell by cell, and each target cell keeps its `w:tcPr` (§17.4.69):
+    // cells copied without row ends, any paste over cells selected by a drag, and paragraphs.
     const selectedCells = deps.cellSelection();
-    if (selectedCells && fragmentCellShape(bytes) !== 'paragraphs') {
+    const cellLayout = selectedCells ? fragmentCellLayout(bytes) : null;
+    if (
+      selectedCells?.selectedAsRows === true &&
+      (fragmentRows === 'rows' || fragmentRows === undefined) &&
+      cellLayout?.shape !== 'paragraphs'
+    ) {
       deps.flushPendingInputAndLayout();
       const rows = selectedRowsTarget(session.part(), selectedCells);
-      const overRows = rows ? pasteTableOverRows(bytes, rows, suggestion) : 'not-a-table';
+      const overRows = rows ? pasteTableOverRows(bytes, rows, suggestion, ownCopy) : 'not-a-table';
       if (overRows !== 'not-a-table') return overRows === 'landed';
       // The attempt committed nothing, but a commit clears the rectangle: put it back.
       if (rows) deps.setCellSelection?.(selectedCells);
@@ -578,9 +616,21 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // runs (`FragmentPasteInput.cells`), as plain text fills the cells line by line. A table
     // with a plain grid fills cell by cell, with each source cell's formatting.
     const rectangle = deps.cellSelection();
-    const shape = rectangle ? fragmentCellShape(bytes) : null;
+    const shape = rectangle ? (cellLayout?.shape ?? null) : null;
     // Another block over cells pastes as text, through the next lane.
     if (rectangle && !shape) return false;
+    // HTML white space can turn the tabs of the copied text into spaces. When the plain text
+    // is a tab grid and the pasted paragraphs hold no tab, the plain text fills the cells.
+    // This editor's own copy keeps its tabs, and a tab inside a field splits nothing.
+    if (
+      !ownCopy &&
+      rectangle &&
+      cellLayout?.shape === 'paragraphs' &&
+      cellLayout.columns === 1 &&
+      pastedTextColumns(insertableText(routedPlainText)) > 1
+    ) {
+      return false;
+    }
     const plan: RangeDeletionPlan & {
       readonly outsidePromptId?: string;
       readonly cellLandings?: readonly CellLanding[];
@@ -619,19 +669,23 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
         }
         const actorId = deps.actorId();
         const historyGroup = deps.historyGroup();
-        const result = session.applyFragmentPaste(
-          { kind: 'body' },
-          {
-            paragraphId: target.paragraphId,
-            offset: target.offset,
-            fragmentBytes: bytes,
-            lastMarkCovered,
-            priorOps: priorOps as unknown as TreeDocOp[],
-            ...(actorId !== undefined ? { actorId } : {}),
-            ...(suggestion ? { revision: suggestion } : {}),
-            ...(historyGroup !== undefined ? { historyGroup } : {}),
-            ...(cells ? { cells } : {}),
-          }
+        // Only the fragment the cut embedded is that cut's content. A suggested paste moves
+        // nothing: the cut text shows struck through until a reviewer accepts the deletion.
+        const result = asPasteOfCut(ownCopy && !suggestion ? pastingCut : null, () =>
+          session.applyFragmentPaste(
+            { kind: 'body' },
+            {
+              paragraphId: target.paragraphId,
+              offset: target.offset,
+              fragmentBytes: bytes,
+              lastMarkCovered,
+              priorOps: priorOps as unknown as TreeDocOp[],
+              ...(actorId !== undefined ? { actorId } : {}),
+              ...(suggestion ? { revision: suggestion } : {}),
+              ...(historyGroup !== undefined ? { historyGroup } : {}),
+              ...(cells ? { cells } : {}),
+            }
+          )
         );
         landed = result.ok;
         if (result.ok) end = result.end;
@@ -699,6 +753,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     bytes: Uint8Array,
     rows: SelectedRowsTarget,
     suggestion: ReturnType<NonNullable<SurfaceClipboardDeps['suggestion']>> | undefined,
+    ownCopy: boolean,
     caret: SemanticPosition = { paragraphId: rows.caretParagraphId, offset: 0 }
   ): 'landed' | 'refused' | 'not-a-table' {
     let landed = false;
@@ -724,18 +779,22 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
         }
         const actorId = deps.actorId();
         const historyGroup = deps.historyGroup();
-        const result = session.applyFragmentPaste(
-          { kind: 'body' },
-          {
-            paragraphId: caret.paragraphId,
-            offset: caret.offset,
-            fragmentBytes: bytes,
-            lastMarkCovered: false,
-            tableRows: { tableId: rows.tableId, rowId: rows.rowId },
-            ...(actorId !== undefined ? { actorId } : {}),
-            ...(suggestion ? { revision: suggestion } : {}),
-            ...(historyGroup !== undefined ? { historyGroup } : {}),
-          }
+        // Rows pasted from the session's last cut are a move of the cut rows, as any other
+        // paste of that cut is (`clipboard-cut-link.ts`): a peer's typing in them follows.
+        const result = asPasteOfCut(ownCopy && !suggestion ? pastingCut : null, () =>
+          session.applyFragmentPaste(
+            { kind: 'body' },
+            {
+              paragraphId: caret.paragraphId,
+              offset: caret.offset,
+              fragmentBytes: bytes,
+              lastMarkCovered: false,
+              tableRows: { tableId: rows.tableId, rowId: rows.rowId },
+              ...(actorId !== undefined ? { actorId } : {}),
+              ...(suggestion ? { revision: suggestion } : {}),
+              ...(historyGroup !== undefined ? { historyGroup } : {}),
+            }
+          )
         );
         landed = result.ok;
         if (landed && suggestion) deps.trackedChangeLanded?.();
@@ -811,14 +870,17 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // Read again: a paste into a text box takes the text box's plain lane.
     const richStory = (deps.richPasteAllowed?.() ?? true) && deps.storyScope().kind === 'body';
     pasteKeptOnlyText = false;
+    routedPlainText = text;
+    // A paste of this session's last cut moves the cut content (`clipboard-cut-link.ts`).
+    pastingCut = forcePlain ? null : pastedCutOf(session, html);
     const lane = routePaste(
       {
         richLaneOpen:
           richStory &&
           (deps.editingMode() === 'edit' ||
             (deps.editingMode() === 'suggest' && deps.suggestion?.() !== undefined)),
-        pasteFragment: (fragmentBytes, lastMarkCovered, wholeRows) =>
-          pasteFragmentBytes(fragmentBytes, lastMarkCovered, wholeRows),
+        pasteFragment: (fragmentBytes, lastMarkCovered, rows, ownCopy) =>
+          pasteFragmentBytes(fragmentBytes, lastMarkCovered, rows, ownCopy),
         insertPlainText,
       },
       { html, text, forcePlain }

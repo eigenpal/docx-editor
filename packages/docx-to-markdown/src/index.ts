@@ -46,7 +46,10 @@ import {
   type LayoutFontConfiguration,
   type PreparedLayoutFontConfiguration,
 } from '@docx-editor.dev/core/layout';
-import type { HeadlessDocumentRejection } from '@docx-editor.dev/core/store';
+import {
+  describeDocumentRejection,
+  type HeadlessDocumentRejection,
+} from '@docx-editor.dev/core/store';
 import { defineFontResolver } from '@docx-editor.dev/core/editor';
 import { FONT_ASSET_ROOT, loadDefaultFonts, packagedFonts } from '@docx-editor.dev/fonts';
 import { exportMarkdownLayout as translateMarkdownLayout } from './markdown.ts';
@@ -179,7 +182,13 @@ export class DocumentOpenError extends Error {
     readonly reason: HeadlessDocumentRejection | 'aborted',
     readonly detail?: string
   ) {
-    super(`Unable to open DOCX for export: ${reason}${detail ? ` (${detail})` : ''}`);
+    super(
+      `Unable to open DOCX for export: ${
+        reason === 'aborted'
+          ? `the caller aborted the conversion (aborted)${detail ? `: ${detail}` : ''}`
+          : describeDocumentRejection(reason, detail)
+      }`
+    );
     this.name = 'DocumentOpenError';
   }
 }

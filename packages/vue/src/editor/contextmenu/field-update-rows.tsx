@@ -1,5 +1,6 @@
 // Field update rows, the Vue twin of the React parts: shown when the right-click lands on a
-// REF, NOTEREF, or PAGEREF field. `snapshot().fieldUpdate.atSelection` says whether the
+// REF, NOTEREF, or PAGEREF field, or on a PAGE, NUMPAGES, or SECTIONPAGES field of the open
+// header or footer. `snapshot().fieldUpdate.atSelection` says whether the
 // selection touches such a field; away from a field the rows render nothing.
 
 import { defineComponent, type PropType, type VNode } from 'vue';

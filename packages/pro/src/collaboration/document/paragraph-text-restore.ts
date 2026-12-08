@@ -38,6 +38,8 @@ export function markRestoredText(doc: Y.Doc, from: number): void {
         if (!item.redone) continue;
         const key = `${item.redone.client}:${item.redone.clock}`;
         if (!keys.has(key)) continue;
+        // The step's first deletion marked it already (`markingRestoresFirst`).
+        if (marks.origin('restore', item.redone.client, item.redone.clock) !== null) continue;
         // The new item starts at the clock the old one names, and is as long: Yjs puts each
         // deleted item back whole. A neighbor it merged with later does not change that.
         const restored = structAt(doc, item.redone);
@@ -52,4 +54,61 @@ export function markRestoredText(doc: Y.Doc, from: number): void {
       }
     }
   }, RESTORE_ORIGIN);
+}
+
+/** The clock this client's undo or redo in progress started from, by document. */
+const stepping = new WeakMap<Y.Doc, { owner: Y.UndoManager; from?: number }>();
+
+/**
+ * Run an undo or redo that started at this client's clock `from`. Its first deletion marks
+ * the characters it put back (`markingRestoresFirst`), in the step's own transaction, so a
+ * peer receives the characters and their marks in one update. A peer that read the
+ * characters first would show them as typed text until the marks arrived: a field result
+ * that the undo put back would keep its computed page number on that peer, and a save there
+ * would write it.
+ */
+export function whileMarkingRestores<Result>(
+  owner: Y.UndoManager,
+  from: number,
+  run: () => Result
+): Result {
+  const previous = stepping.get(owner.doc);
+  stepping.set(owner.doc, { owner, from });
+  try {
+    return run();
+  } finally {
+    if (previous) stepping.set(owner.doc, previous);
+    else stepping.delete(owner.doc);
+  }
+}
+
+/**
+ * Repairing restored text can change a paragraph (w:p, CT_P, ECMA-376 Part 1 §17.3.1.22)
+ * after the undo manager publishes. Both transactions belong to the participant taking the step.
+ */
+export function ownsHistoryChange(owner: Y.UndoManager, transaction: Y.Transaction): boolean {
+  return (
+    transaction.origin === owner ||
+    (transaction.origin === RESTORE_ORIGIN && stepping.get(owner.doc)?.owner === owner)
+  );
+}
+
+/**
+ * `filter`, which Yjs calls inside an undo or redo before each deletion, marking first what
+ * the running step put back. A step that deletes nothing writes its marks afterwards, in
+ * `repairRestored`.
+ */
+export function markingRestoresFirst(
+  doc: Y.Doc,
+  filter: (item: Y.Item) => boolean
+): (item: Y.Item) => boolean {
+  return (item) => {
+    const step = stepping.get(doc);
+    if (step?.from !== undefined) {
+      const from = step.from;
+      delete step.from;
+      markRestoredText(doc, from);
+    }
+    return filter(item);
+  };
 }

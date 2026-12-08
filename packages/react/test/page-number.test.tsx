@@ -116,6 +116,33 @@ describe('DocxEditor.PageNumber', () => {
     expect(view.queryByRole('status')).toBeNull();
   });
 
+  test('mounts without a layout read, and a scroll reads the page in view', async () => {
+    // `getCurrentPage` finishes a pending layout pass, so mounting the chip must not call it:
+    // on a long document that pass would run inside the mount task. A scroll still reads it.
+    const calls: number[] = [];
+    const countReads = (instance: Editor) => {
+      const read = instance.getCurrentPage.bind(instance);
+      instance.getCurrentPage = (mode) => {
+        calls.push(1);
+        return read(mode);
+      };
+    };
+    const tree = (
+      <DocxEditorRoot document={THREE_PAGES} onReady={countReads}>
+        <DocxEditorViewport>
+          <DocxEditorContent />
+        </DocxEditorViewport>
+        <DocxEditorPageNumber />
+      </DocxEditorRoot>
+    );
+    const view = render(tree);
+    expect(view.getByRole('status').textContent).toBe('1 of 3');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(calls).toHaveLength(0);
+    act(() => view.getByTestId('docx-editor-scroll').dispatchEvent(new Event('scroll')));
+    expect(calls.length).toBeGreaterThan(0);
+  });
+
   test('reports the viewport page while scrolling, then fades after 600ms idle', async () => {
     let editor: Editor | null = null;
     const view = render(

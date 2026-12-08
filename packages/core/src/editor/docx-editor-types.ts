@@ -17,6 +17,7 @@ import type {
   DeleteCellsChromeHandlers,
 } from './popup-sessions.ts';
 import type { TextFormFieldChromeHandlers } from './text-form-field-session.ts';
+import type { TableMenuChromeHandlers } from './table-menu-chrome.ts';
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
 import type { OoxmlPackageLimits } from '../store/package/ooxml-package.ts';
 import type { LockedControlNavigation } from './paginated-surface-options.ts';
@@ -77,13 +78,18 @@ export interface DocxEditorConfig {
    */
   document?: DocumentSource;
   /**
-   * Font bytes for accurate (HarfBuzz-shaped) line wrap and pagination. Omitted,
-   * layout falls back to a fixed-width estimate; fonts embedded in the document are
-   * wired in automatically either way. For the common default faces (Calibri, Times New
-   * Roman, …) pass `await loadDefaultFonts()` from `@docx-editor.dev/fonts` — a bare
-   * fragment (`{ sources, substitutions }`) is accepted and composed with defaults, or
-   * merge several origins yourself with `composeFontConfiguration`. Sampled per load;
-   * failures degrade to the fixed measurer and report through `onFontError`.
+   * Font bytes for accurate (HarfBuzz-shaped) line wrap and pagination. Every editor needs
+   * them: pass `packagedFonts()` and `googleFonts()` from `@docx-editor.dev/fonts`, or your own
+   * font files. Fonts embedded in the document are wired in automatically either way. A bare
+   * fragment (`{ sources, substitutions }`) is accepted and composed with defaults, or merge
+   * several origins yourself with `composeFontConfiguration`. Sampled per load; failures
+   * degrade to the fixed measurer and report through `onFontError`.
+   *
+   * The type lets you omit it, but each editor needs a font choice. Omitted, text without a
+   * font file uses browser measurement or fallback metrics, and the editor prints a setup error
+   * to the console at run time, also for a blank document. Pass `[]` to use no font files on
+   * purpose: layout is the same, and the console stays quiet. The `font.missing` and
+   * `font.installed` diagnostics report in each case.
    *
    * Pass a {@link FontResolver} instead to resolve ON DEMAND: the function is called once
    * per load, after the document is parsed, with the families it actually declares, and
@@ -91,7 +97,7 @@ export interface DocxEditorConfig {
    * nothing. Note that a fetching resolver makes opening a document perform network
    * requests — the engine never supplies one, so that stays your call.
    */
-  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
   /** Explicit shaping execution limits. Omitted, the per-face byte ceiling remains 16 MiB. */
   fontShaping?: FontShapingOptions;
   /**
@@ -102,9 +108,10 @@ export interface DocxEditorConfig {
    * - `'off'`: never draw or measure the declared family from the computer. The family renders
    *   in its fallback face and the font notice lists it. The fallback stacks can still name
    *   installed faces: for the same line breaks on every computer, also supply font sources.
-   * - `'read'`: as `'detect'`, and read the font file when the browser has already granted
-   *   `local-fonts` to the origin, so that HarfBuzz measures it. The editor never shows a
-   *   permission prompt; see {@link DocxEditorInstance.localFontAccess}.
+   * - `'read'`: as `'detect'`, and read the font file when the browser grants `local-fonts` to
+   *   the origin, so that HarfBuzz measures it. The editor never prompts by itself. While the
+   *   permission can still be granted, the font notice offers an Allow button; see
+   *   {@link DocxEditorInstance.requestLocalFontAccess}. Chromium desktop browsers only.
    *
    * It never changes document fonts, app fonts, or metric-compatible substitutes. Change it
    * later with {@link DocxEditorInstance.setLocalFonts}.
@@ -421,6 +428,22 @@ export interface DocxEditorInstance extends Editor {
    * @public
    */
   localFontAccess(): Promise<LocalFontAccess>;
+  /**
+   * Ask the reader for the `local-fonts` permission, so that `localFonts: 'read'` can read the
+   * files of installed fonts. Call it from a click or a key press: the browser shows its
+   * prompt only during a user activation. The font notice calls it from its Allow button.
+   *
+   * On a grant, the editor reads the families that have no font file, and the pages lay out
+   * again once. Resolves to the state after the prompt. Resolves to `'disabled'` outside
+   * `'read'` mode and after `destroy()`, and to `'unsupported'` or `'blocked'` where no prompt
+   * can show. A second call while the prompt is open joins the first. It resolves when the
+   * reader answers, before the files are read. When the editor moves to another window or
+   * loads another document while the prompt is open, it resolves to the answer of the first
+   * window, and `snapshot().localFontAccess` follows the window the editor is in. It never
+   * changes the mode.
+   * @public
+   */
+  requestLocalFontAccess(): Promise<LocalFontAccess>;
 
   /** Bumps on mount, detach, destroy, and document reload — guards async image intents. */
   readonly mountGeneration: number;
@@ -501,6 +524,17 @@ export interface DocxEditorInstance extends Editor {
   /** Register invalid protected-field acknowledgement chrome. */
   setInvalidTextFormFieldChrome(
     handlers: InvalidTextFormFieldChromeHandlers,
+    options?: PopupChromeRegistrationOptions
+  ): Unsubscribe;
+  /**
+   * Register the menu that the grip of a table row, column, or table opens. Before each
+   * request the engine selects that row, column, or table, so menu rows act on the selection.
+   * Returns an unsubscribe. A manual registration takes priority over a `fallback` one, and
+   * the most recent one of each wins. With no registration for a kind, the engine paints its
+   * own menu for rows and columns, and a table grip press only selects the table.
+   */
+  setTableMenuChrome(
+    handlers: TableMenuChromeHandlers,
     options?: PopupChromeRegistrationOptions
   ): Unsubscribe;
   /** Wire the host equation popover to painted equation clicks. */

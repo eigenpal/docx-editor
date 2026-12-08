@@ -273,6 +273,8 @@ const SNAPSHOT_FIELDS = {
   // Reference-stable in `write-lock.ts` while the code and the reason hold.
   writeLock: 'compared',
   fontSubstitutions: 'compared',
+  installedFontFamilies: 'compared',
+  localFontAccess: 'compared',
   formatPainter: 'compared',
   // Reference-stable in `createActiveNoteRead` while the note and its mark hold.
   activeNote: 'compared',
@@ -289,6 +291,16 @@ export function snapshotsEqual(a: EditorSnapshot, b: EditorSnapshot): boolean {
   return SNAPSHOT_KEYS.every((key) => a[key] === b[key]);
 }
 
+/** Whether two family lists hold the same names in the same order. */
+function sameFamilies(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  return (
+    a !== undefined &&
+    b !== undefined &&
+    a.length === b.length &&
+    b.every((family, i) => a[i] === family)
+  );
+}
+
 /**
  * `fresh`, with each field that did not move since `previous` kept as the previous reference,
  * so a host that reads one field by reference re-renders only when that field moves.
@@ -296,7 +308,6 @@ export function snapshotsEqual(a: EditorSnapshot, b: EditorSnapshot): boolean {
 export function withUnmovedFields(fresh: EditorSnapshot, previous: EditorSnapshot): EditorSnapshot {
   const kept = <K extends keyof EditorSnapshot>(key: K, equal: boolean) =>
     equal ? previous[key] : fresh[key];
-  const families = previous.fontSubstitutions;
   return {
     ...fresh,
     formatting: kept('formatting', formattingEqual(fresh.formatting, previous.formatting)),
@@ -310,10 +321,11 @@ export function withUnmovedFields(fresh: EditorSnapshot, previous: EditorSnapsho
     table: kept('table', tableContextEqual(fresh.table, previous.table)),
     fontSubstitutions: kept(
       'fontSubstitutions',
-      families !== undefined &&
-        fresh.fontSubstitutions !== undefined &&
-        families.length === fresh.fontSubstitutions.length &&
-        fresh.fontSubstitutions.every((family, i) => families[i] === family)
+      sameFamilies(previous.fontSubstitutions, fresh.fontSubstitutions)
+    ),
+    installedFontFamilies: kept(
+      'installedFontFamilies',
+      sameFamilies(previous.installedFontFamilies, fresh.installedFontFamilies)
     ),
   };
 }

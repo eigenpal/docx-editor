@@ -476,6 +476,17 @@
       "startAt": "Zacznij od",
       "title": "Numery stron",
       "formatOther": "Inny (zachowaj bieżący format)"
+    },
+    "numberingValue": {
+      "title": "Ustaw wartość numeracji",
+      "startNewList": "Rozpocznij nową listę",
+      "continueList": "Kontynuuj poprzednią listę",
+      "value": "Ustaw wartość na",
+      "preview": "Podgląd: {value}",
+      "range": "Wpisz liczbę całkowitą od {min} do {max}",
+      "failed": "Nie można ustawić numeru",
+      "submit": "OK",
+      "mode": "Sposób numerowania elementu"
     }
   },
   "units": {
@@ -531,7 +542,8 @@
     "updateField": "Aktualizuj pole",
     "updateFieldShortcut": "F9",
     "continueNumbering": "Kontynuuj numerowanie",
-    "restartNumbering": "Rozpocznij od 1"
+    "restartNumbering": "Rozpocznij od 1",
+    "setNumberingValue": "Ustaw wartość numeracji…"
   },
   "documentOutline": {
     "ariaLabel": "Konspekt dokumentu",
@@ -571,6 +583,9 @@
     "dragTable": "Przeciągnij, aby przenieść tabelę",
     "rowOptions": "Opcje wiersza",
     "columnOptions": "Opcje kolumny",
+    "rowGrip": "Przeciągnij, aby przenieść wiersz. Kliknij, aby wyświetlić opcje wiersza.",
+    "columnGrip": "Przeciągnij, aby przenieść kolumnę. Kliknij, aby wyświetlić opcje kolumny.",
+    "tableOptions": "Opcje tabeli",
     "deleteTable": "Usuń tabelę",
     "mergeCells": "Scal komórki",
     "splitCell": "Podziel komórkę",
@@ -679,7 +694,9 @@
     "previewContent": "Podgląd proponowanych zmian",
     "documentViewport": "Strony dokumentu",
     "grammarIssueCount": "{count, plural, =0 {Brak błędów gramatycznych.} one {# błąd gramatyczny.} few {# błędy gramatyczne.} many {# błędów gramatycznych.} other {# błędu gramatycznego.}}",
-    "spellingIssueCount": "{count, plural, =0 {Brak błędów pisowni.} one {# błąd pisowni.} few {# błędy pisowni.} many {# błędów pisowni.} other {# błędu pisowni.}}"
+    "spellingIssueCount": "{count, plural, =0 {Brak błędów pisowni.} one {# błąd pisowni.} few {# błędy pisowni.} many {# błędów pisowni.} other {# błędu pisowni.}}",
+    "fontAccessAllow": "Zezwól na dostęp do czcionek",
+    "fontAccessNotice": "Zezwól na dostęp do czcionek na tym urządzeniu, aby zachować podziały wierszy i stron tego dokumentu."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Tekst wyświetlany",
@@ -773,7 +790,9 @@
       "notDocx": "Ten plik nie jest dokumentem .docx. Wybierz plik .docx albo zapisz ten plik jako .docx w edytorze tekstu na komputerze i spróbuj ponownie.",
       "tooLarge": "Ten plik jest zbyt duży lub zbyt złożony, aby go tu otworzyć. Spróbuj mniejszej kopii, na przykład z mniejszą liczbą stron lub obrazów.",
       "blocked": "Ten plik zawiera treść, której edytor nie otwiera ze względów bezpieczeństwa. Zapisz go ponownie jako .docx w edytorze tekstu na komputerze i spróbuj ponownie.",
-      "unknown": "Podczas otwierania tego pliku wystąpił błąd. Spróbuj ponownie. Jeśli problem nie ustąpi, spróbuj innej kopii pliku."
+      "unknown": "Podczas otwierania tego pliku wystąpił błąd. Spróbuj ponownie. Jeśli problem nie ustąpi, spróbuj innej kopii pliku.",
+      "legacyFormat": "Ten plik używa starszego formatu .doc, którego edytor nie obsługuje. Przed otwarciem przekonwertuj plik na format .docx.",
+      "passwordProtected": "Ten dokument jest chroniony hasłem. Przed otwarciem usuń hasło i zapisz dokument ponownie."
     },
     "code": "Kod błędu: {code}"
   },
@@ -855,7 +874,8 @@
     "refreshPageNumbers": "Aktualizuj tylko numery stron",
     "remove": "Usuń spis treści",
     "tabLabel": "Spis treści",
-    "tabRefresh": "Aktualizuj"
+    "tabRefresh": "Aktualizuj",
+    "emptyHint": "Spis treści jest pusty."
   },
   "reviewers": {
     "label": "Recenzenci",
@@ -1058,7 +1078,8 @@
     "trackedChange": "Śledzona zmiana",
     "changeAnnouncement": "{change} – {author}: {text}",
     "replyTargetResolved": "Zmiana została rozwiązana, więc odpowiedź nie została opublikowana.",
-    "compareDocuments": "Porównaj dokumenty"
+    "compareDocuments": "Porównaj dokumenty",
+    "emptyInBalloons": "W tym okienku nie ma elementów do wyświetlenia. Widoczne śledzone zmiany otwierają się w dymkach."
   },
   "imageAltText": {
     "description": "Opis",
@@ -1069,7 +1090,9 @@
     "errors": {
       "readOnly": "Ten dokument jest tylko do odczytu.",
       "noTarget": "Upuść element na edytowalny tekst.",
-      "unsupported": "Upuść obraz PNG, JPEG, GIF lub tekst."
+      "unsupported": "Upuść obraz PNG, JPEG, GIF lub tekst.",
+      "locked": "Nie można upuścić tekstu w zablokowanej zawartości.",
+      "otherStory": "Upuść tekst w głównym tekście dokumentu."
     }
   },
   "imageInsert": {
@@ -1293,7 +1316,19 @@
     "listRestartNoOp": "Lista już zaczyna się tutaj od tego numeru",
     "listRestartValue": "Wartość początkowa musi być liczbą całkowitą od 0 do 9999",
     "listOneItem": "Zaznacz jeden element listy, aby zmienić jego numerowanie",
-    "listItemLocked": "Późniejszy element listy jest zablokowany"
+    "listItemLocked": "Późniejszy element listy jest zablokowany",
+    "listContinueValue": "Numer nie może być mniejszy niż następny numer poprzedniej listy",
+    "listContinueUnknown": "Następny numer poprzedniej listy nie jest tu znany",
+    "listContinueNextOnly": "Powyżej 9999 lista jest kontynuowana tylko od następnego numeru poprzedniej listy",
+    "textDragOtherStory": "Upuść tekst w tej samej części dokumentu, z której pochodzi.",
+    "textDragStale": "Przeciągany tekst zmienił się przed upuszczeniem. Przeciągnij go ponownie.",
+    "textDragBodyOnly": "Tekst można przeciągać tylko w głównym tekście dokumentu.",
+    "textDragTooLarge": "Zaznaczenie jest za duże, aby je przeciągnąć. Wytnij je i wklej.",
+    "textDragUnsupported": "Tego zaznaczenia nie można przeciągnąć. Wytnij je i wklej.",
+    "bodyRowsAboveHeader": "Wierszy treści nie można przenieść nad wiersze nagłówka",
+    "headerRowsStayOnTop": "Wiersze nagłówka pozostają na górze tabeli. Wyłącz Powtarzaj jako wiersz nagłówka, aby je przenieść",
+    "rowsIntoHeaderMerge": "Scalona komórka przecina wiersze nagłówka następnej tabeli, więc wiersze nie mogą trafić pod nie",
+    "suggestingBelowHeader": "Tryb sugestii nie może przenieść tych wierszy pod wiersze nagłówka następnej tabeli. Zakończ sugerowanie, aby je przenieść"
   },
   "equationPopup": {
     "apply": "Zastosuj",
@@ -1668,7 +1703,7 @@
     "protected": "Ten dokument jest chroniony. Dozwolone są tylko niektóre zmiany.",
     "readOnly": "Ten dokument jest tylko do odczytu.",
     "refresh": "Edytowanie jest wstrzymane podczas odświeżania dokumentu.",
-    "tableOfContents": "Spis treści jest generowany. Odśwież go lub przenieś kursor poza niego, aby edytować.",
+    "tableOfContents": "Spis treści jest generowany automatycznie. Odśwież go lub przenieś kursor poza spis, aby edytować tekst.",
     "viewing": "Przeglądasz ten dokument. Przełącz na Edytowanie lub Sugerowanie, aby wprowadzić zmiany."
   },
   "fieldUpdate": {

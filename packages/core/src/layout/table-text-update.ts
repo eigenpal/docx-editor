@@ -22,6 +22,7 @@ import { isOutOfFlowFragment } from './fragment-flow.ts';
 import { updateTableWidths, type TablePageBand } from './table-width-update.ts';
 import { finalizedWithHeadroom, withBudgetProof } from './table-budget-proof.ts';
 import { registerEditedTableCellBreakKeys } from './table-cell-break-keys.ts';
+import { keptOpeningLastRow } from './table-row-keeps.ts';
 import type {
   BlockFragmentRecord,
   PageRecord,
@@ -36,7 +37,12 @@ export function updateTableText(
   width: number,
   deps: TableFlowDeps,
   /** The paginator's body band per page; a width change may grow a row only within it. */
-  pageBand?: TablePageBand
+  pageBand?: TablePageBand,
+  /**
+   * A keep chain before the table reads its opening, so the update must leave the column
+   * widths and every row of that opening as they were.
+   */
+  keptOpening = false
 ): {
   pages: readonly PageRecord[];
   lineDelta: number;
@@ -61,7 +67,10 @@ export function updateTableText(
   const structure = structureOf(after);
   if (!oldStructure || !structure || structure.float) return null;
   if (oldStructure.rows.length !== structure.rows.length) return null;
-  if (JSON.stringify(oldStructure.columnWidthsPt) !== JSON.stringify(structure.columnWidthsPt)) {
+  const widthsChanged =
+    JSON.stringify(oldStructure.columnWidthsPt) !== JSON.stringify(structure.columnWidthsPt);
+  if (keptOpening && widthsChanged) return null;
+  if (widthsChanged) {
     const update = updateTableWidths(after, oldStructure, structure, pages, width, deps, pageBand);
     // Carry attribution metadata only when existing text values changed. New revision
     // wrappers require fresh metadata even when the row keeps its page.
@@ -76,6 +85,10 @@ export function updateTableText(
   const changed = structure.rows.filter((row, i) => row !== oldStructure.rows[i]);
   if (changed.length !== 1) return null;
   const source = changed[0]!;
+  if (keptOpening) {
+    const last = keptOpeningLastRow(structure.rows, deps.styleCascade);
+    if (last === null || structure.rows.indexOf(source) <= last) return null;
+  }
   const oldSource = oldStructure.rows[structure.rows.indexOf(source)]!;
   // A continued merge cell holds no content and keeps its finalized record. A merge head is
   // placed here like any cell: one row's placement lets its content raise the row, so a head

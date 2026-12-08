@@ -224,8 +224,8 @@ describe('a collaborator removes a break whose next section inherits the furnitu
     expect(await savedSections(bob)).toEqual([sections!]);
   });
 
-  // Each participant adds the body's own `w:sectPr`, and the replicas keep both inserts, as any
-  // two concurrent writes to a missing body `w:sectPr` do (#2573). The references survive once.
+  // Each participant adds the body's own `w:sectPr`, and both replicas keep both. A save writes
+  // the first, with the references (#2573, `body-section-properties-peers.test.ts`).
   test('both participants removing the break of a body with no section properties converge', async () => {
     const { alice, bob, sync, pause, resume } = await pair('');
     pause();
@@ -239,9 +239,9 @@ describe('a collaborator removes a break whose next section inherits the furnitu
       return xml.match(/<w:sectPr\b(?:[^>]*\/>|[\s\S]*?<\/w:sectPr>)/g) ?? [];
     };
     const own = await sections(alice);
+    expect(own).toHaveLength(1);
     expect(await sections(bob)).toEqual(own);
-    expect(own.filter((section) => section.includes('Reference'))).toHaveLength(1);
-    expect(await savedSections(alice)).toContain('header:Head footer:Foot');
+    expect(await savedSections(alice)).toEqual(['header:Head footer:Foot']);
   });
 
   test('the section properties made for a body without them hold only the references', async () => {

@@ -460,16 +460,17 @@ describe("localFonts: 'read' lifecycle", () => {
     installLocalFontAccess();
     using mounted = mount('read');
     await until(() => shaped(mounted.editor), 'first document shaped');
-    // No tier 3 family: nothing to read, so the zero-config path does no font work at all.
+    // A missing family is looked up once, since the computer can have it under another name.
+    // The list has no face for it, so the document stays on canvas measurement.
     mounted.editor.load(docx(runIn('Missing Face', 'second')));
     await until(() => fixedSettled(mounted.editor), 'second document on canvas measurement');
     await settledRead(mounted.editor);
     expect(mounted.editor.fontMeasurement().measurer).toBe('fixed');
-    expect(queryCalls).toEqual(['queryLocalFonts']);
+    expect(queryCalls).toEqual(['queryLocalFonts', 'queryLocalFonts']);
     // The family comes back in a third document: it is read again for that document.
     mounted.editor.load(docx(runIn('Garamond', 'third')));
     await until(() => shaped(mounted.editor), 'third document shaped');
-    expect(queryCalls).toEqual(['queryLocalFonts', 'queryLocalFonts']);
+    expect(queryCalls).toEqual(['queryLocalFonts', 'queryLocalFonts', 'queryLocalFonts']);
   });
 
   test('a revoke keeps the app faces installed and drops only the read faces', async () => {

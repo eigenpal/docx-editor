@@ -1,9 +1,5 @@
-// Pure helpers behind the `createDocxEditor` facade (docx-editor.ts).
-//
-// Everything here is a function of its arguments — no surface, no session, no DOM.
-// The facade closure stays in docx-editor.ts; this module owns command classification,
-// source normalization, and the value-equality rules the cached snapshot uses to keep
-// sub-object references stable across re-derivations.
+// Pure helpers for command classification, source normalization, and snapshot equality.
+// The editor facade owns the session and preserves references to equal snapshot values.
 
 import { watermarkRefusal } from './docx-editor-watermark.ts';
 import { pageNumberingSupport } from './page-numbering-command.ts';
@@ -28,7 +24,6 @@ import { replaceAcceptedTextArgumentRefusal } from './docx-editor-replace-accept
 import { navigateHighlightArgumentRefusal } from './highlight-navigation.ts';
 import { replaceAllMatchesArgumentRefusal } from './docx-editor-replace-all.ts';
 import { classifySelectionEdit } from './docx-editor-selection-edits.ts';
-
 import { NOT_A_TEXT_SELECTION, textSelectionOf } from './docx-editor-text-selection.ts';
 export { textSelectionOf, type TextSelectionInput } from './docx-editor-text-selection.ts';
 export { normalizeSource, unloadableSourceReason } from './docx-editor-document-source.ts';
@@ -283,9 +278,8 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
     case 'pasteFormatting':
       return { supported: true, mutating: true };
     case 'setLineSpacing': {
-      // Bounds are `w:spacing/@w:line`'s own (ST_SignedTwipsMeasure in practice, but other applications
-      // rejects a non-positive line height outright). Checked here so a malformed pick is
-      // refused with a typed reason rather than writing a `w:spacing` other applications will not open.
+      // Bounds are `w:spacing/@w:line`'s own. A non-positive line height is refused here with a
+      // typed reason, not written as a `w:spacing` that other applications will not open.
       const rules = ['multiple', 'exact', 'atLeast'];
       if (!rules.includes(command.rule)) {
         return {
@@ -521,6 +515,7 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
     }
     case 'toggleList':
     case 'restartListNumbering':
+    case 'continueListNumbering':
       return listCommandSupport(command);
     case 'adjustIndent':
       return command.direction === 'increase' || command.direction === 'decrease'
@@ -725,7 +720,6 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
       }
       return { supported: true, mutating: true };
     case 'removeSectionBreak':
-    case 'continueListNumbering':
       return { supported: true, mutating: true };
     case 'setSectionBreakType':
       if (command.breakType !== 'nextPage' && command.breakType !== 'continuous') {

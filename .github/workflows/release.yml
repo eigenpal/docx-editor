@@ -134,11 +134,42 @@ jobs:
           REF: ${{ github.ref }}
         run: echo "::warning::Stable releases run only from main. This run on $REF stops after mode detection."
 
+  # Every test shard must split the suite with the same durations, or shards overlap
+  # and skip files. This job reads the newest durations cache, which CI saves on main,
+  # once and hands that one copy to all shards. On a miss every shard splits without
+  # durations, which is the same split everywhere.
+  test-plan:
+    name: Prepublish test plan
+    needs: mode
+    if: ${{ github.ref == 'refs/heads/main' && needs.mode.outputs.mode == 'publish' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      planned: ${{ steps.restore.outputs.cache-matched-key != '' }}
+    steps:
+      - name: Restore test durations
+        id: restore
+        uses: actions/cache/restore@v6
+        with:
+          path: test-durations.json
+          key: test-durations-${{ github.run_id }}
+          restore-keys: test-durations-
+      - name: Hand the durations to the shards
+        if: steps.restore.outputs.cache-matched-key != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-durations-plan
+          path: test-durations.json
+          if-no-files-found: error
+          retention-days: 3
+
   # Independent checks run concurrently. Publish path only — contributor PRs
   # already run the same checks, and the PR-update path only rewrites versions.
   checks:
     name: Prepublish ${{ matrix.label }}
-    needs: mode
+    needs: [mode, test-plan]
     if: ${{ github.ref == 'refs/heads/main' && needs.mode.outputs.mode == 'publish' }}
     strategy:
       fail-fast: true
@@ -153,17 +184,17 @@ jobs:
           - label: typecheck
             command: bun run typecheck
           - label: tests (1/6)
-            command: bun run test --shard 1/6 --fail-fast --retry-failed
+            command: bun run test --shard 1/6 --fail-fast --retry-failed --balance
           - label: tests (2/6)
-            command: bun run test --shard 2/6 --fail-fast --retry-failed
+            command: bun run test --shard 2/6 --fail-fast --retry-failed --balance
           - label: tests (3/6)
-            command: bun run test --shard 3/6 --fail-fast --retry-failed
+            command: bun run test --shard 3/6 --fail-fast --retry-failed --balance
           - label: tests (4/6)
-            command: bun run test --shard 4/6 --fail-fast --retry-failed
+            command: bun run test --shard 4/6 --fail-fast --retry-failed --balance
           - label: tests (5/6)
-            command: bun run test --shard 5/6 --fail-fast --retry-failed
+            command: bun run test --shard 5/6 --fail-fast --retry-failed --balance
           - label: tests (6/6)
-            command: bun run test --shard 6/6 --fail-fast --retry-failed
+            command: bun run test --shard 6/6 --fail-fast --retry-failed --balance
           - label: parity
             command: bun run check:parity
           - label: documentation
@@ -173,7 +204,9 @@ jobs:
           - label: i18n
             command: bun run i18n:validate
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # The test shards include the collaboration scenarios and replays, 150 to 550 seconds
+    # per file, so they get the same time as the CI unit shards on main.
+    timeout-minutes: ${{ startsWith(matrix.label, 'tests') && 30 || 20 }}
     permissions:
       contents: read
     steps:
@@ -194,6 +227,14 @@ jobs:
 
       - name: Install dependencies
         run: bash scripts/ci/install-dependencies.sh
+
+      # Required when planned: a shard that lost the file would split differently.
+      - name: Download test durations
+        if: ${{ startsWith(matrix.label, 'tests') && needs.test-plan.outputs.planned == 'true' }}
+        uses: actions/download-artifact@v8
+        with:
+          name: test-durations-plan
+          path: node_modules/.cache/docx-editor
 
       - name: Run check
         run: ${{ matrix.command }}

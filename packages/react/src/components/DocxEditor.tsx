@@ -42,6 +42,7 @@ import { DocxEditorPageSetupDialog } from '../editor/DocxEditorPageSetup';
 import { DocxEditorWatermarkDialog } from '../editor/DocxEditorWatermark';
 import { DocxEditorBookmarkDialog } from '../editor/DocxEditorBookmark';
 import { DocxEditorSplitCellDialog } from '../editor/DocxEditorSplitCell';
+import { DocxEditorNumberingValueDialog } from '../editor/DocxEditorNumberingValue';
 import { DocxEditorPageNumbersDialog } from '../editor/DocxEditorPageNumbers';
 import { DocxEditorDeleteCellsDialog } from '../editor/DocxEditorDeleteCellsDialog';
 import { DocxEditorParagraphDialog } from '../editor/DocxEditorParagraphDialog';
@@ -55,7 +56,11 @@ import { DocxEditorHeaderFooterChrome } from '../editor/DocxEditorHeaderFooter';
 import { DocxEditorHyperLink } from '../editor/DocxEditorHyperLink';
 import { DocxEditorEquation } from '../editor/DocxEditorEquation';
 import { DocxEditorNotesChrome } from '../editor/DocxEditorNotes';
-import { ContextMenu as DocxEditorContextMenuCompound } from '../editor/contextmenu';
+import {
+  ContextMenu as DocxEditorContextMenuCompound,
+  TableMenu as DocxEditorTableMenuCompound,
+  type DocxEditorTableMenuNamespace,
+} from '../editor/contextmenu';
 import { DocxEditorContentControl } from '../editor/DocxEditorContentControl';
 import { LocaleProvider, useChromeDir, useTranslation } from '../i18n';
 import type { TranslationKey } from '../i18n';
@@ -667,6 +672,8 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
   readonly BookmarkDialog: typeof DocxEditorBookmarkDialog;
   /** Split cells dialog — split the cell at the selection into columns and rows. */
   readonly SplitCellDialog: typeof DocxEditorSplitCellDialog;
+  /** Set numbering value dialog — restart or continue the list at the caret at a number. */
+  readonly NumberingValueDialog: typeof DocxEditorNumberingValueDialog;
   /** Page Numbers dialog — the format and first page number of a section, as one undo step. */
   readonly PageNumbersDialog: typeof DocxEditorPageNumbersDialog;
   /** Delete cells dialog — Backspace over selected cells deletes their rows or columns. */
@@ -706,6 +713,12 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
    * browser's own menu through.
    */
   readonly ContextMenu: typeof DocxEditorContextMenuCompound;
+  /**
+   * The menu that a table row, column, or table grip opens, with its rows as statics
+   * (`.InsertRowAbove`, `.DeleteTableColumn`, `.Item`, …). Mounted by default through
+   * `popups.tableMenu`.
+   */
+  readonly TableMenu: DocxEditorTableMenuNamespace;
   /**
    * The content-control inspector — alias, tag, type, lock, placeholder, bound — and
    * remove-keeping-content. Mounted by default inside the viewport; opens from the
@@ -766,6 +779,7 @@ export const DocxEditor: DocxEditorNamespace = Object.assign(DocxEditorImpl, {
   WatermarkDialog: DocxEditorWatermarkDialog,
   BookmarkDialog: DocxEditorBookmarkDialog,
   SplitCellDialog: DocxEditorSplitCellDialog,
+  NumberingValueDialog: DocxEditorNumberingValueDialog,
   PageNumbersDialog: DocxEditorPageNumbersDialog,
   DeleteCellsDialog: DocxEditorDeleteCellsDialog,
   ParagraphDialog: DocxEditorParagraphDialog,
@@ -781,6 +795,7 @@ export const DocxEditor: DocxEditorNamespace = Object.assign(DocxEditorImpl, {
   Equation: DocxEditorEquation,
   HyperLink: DocxEditorHyperLink,
   ContextMenu: DocxEditorContextMenuCompound,
+  TableMenu: DocxEditorTableMenuCompound,
   ContentControlWidget: DocxEditorContentControlWidget,
   InvalidTextFormFieldDialog: DocxEditorInvalidTextFormFieldDialog,
   ImageAltTextPopup: DocxEditorImageAltTextPopup,

@@ -51,8 +51,13 @@ export type EditorMode = 'edit' | 'view' | 'suggesting';
 /** Props for the Vue `DocxEditor` sugar host. @public */
 export interface DocxEditorProps {
   popups?: import('./editor/popup-config').DocxEditorPopups;
-  /** Font sources. A new value replaces them in place, keeping edits, selection and history. */
-  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+  /**
+   * Font sources. A new value replaces them in place, keeping edits, selection and history.
+   * The type lets you omit it, but each editor needs a font choice. Omitted, the editor prints
+   * a setup error to the console at run time, also for a blank document, and text without a
+   * font file uses browser measurement. Pass `[]` to use no font files on purpose.
+   */
+  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
   /** Explicit shaping byte ceiling. A changed maxFontBytes value remounts; equal values keep the instance. */
   fontShaping?: FontShapingOptions;
   /**
@@ -100,7 +105,7 @@ export interface DocxEditorProps {
   /**
    * The bar that offers to update fields when the document asks for it, on by default with
    * the packaged chrome. It shows only for a document that sets `w:updateFields` or marks a
-   * REF, NOTEREF, or PAGEREF field dirty. The editor never updates fields by itself. `false`
+   * REF, NOTEREF, PAGEREF, or TOC field dirty. The editor never updates fields by itself. `false`
    * removes it. An object is `DocxEditorFieldUpdateNoticeProps`, passed straight through.
    * Requires `chrome`; without it, compose `DocxEditorFieldUpdateNotice` yourself.
    */

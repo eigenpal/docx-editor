@@ -184,7 +184,19 @@
     "listRestartNoOp": "リストはここで既にこの番号から始まっています",
     "listRestartValue": "開始値は 0 から 9999 までの整数である必要があります",
     "listOneItem": "番号を変更するリスト項目を 1 つ選択してください",
-    "listItemLocked": "リストの後の項目がロックされています"
+    "listItemLocked": "リストの後の項目がロックされています",
+    "listContinueValue": "番号を前のリストの次の番号より小さくすることはできません",
+    "listContinueUnknown": "前のリストの次の番号はここではわかりません",
+    "listContinueNextOnly": "9999 を超えると、リストは前のリストの次の番号からのみ継続します",
+    "textDragOtherStory": "テキストは元と同じ文書の部分にドロップしてください。",
+    "textDragStale": "ドロップ前にドラッグしたテキストが変更されました。もう一度ドラッグしてください。",
+    "textDragBodyOnly": "テキストをドラッグできるのは文書の本文だけです。",
+    "textDragTooLarge": "選択範囲が大きすぎてドラッグできません。切り取って貼り付けてください。",
+    "textDragUnsupported": "この選択範囲はドラッグできません。切り取って貼り付けてください。",
+    "bodyRowsAboveHeader": "本文の行を見出し行より上に移動できません",
+    "headerRowsStayOnTop": "見出し行は表の先頭に残ります。移動するには「タイトル行の繰り返し」をオフにしてください",
+    "rowsIntoHeaderMerge": "結合されたセルが次の表の見出し行にまたがっているため、行をその下に移動できません",
+    "suggestingBelowHeader": "提案モードでは、これらの行を次の表の見出し行の下に移動できません。移動するには提案を終了してください"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -263,7 +275,8 @@
     "refreshPageNumbers": "ページ番号の更新",
     "remove": "目次の削除",
     "tabLabel": "目次",
-    "tabRefresh": "更新"
+    "tabRefresh": "更新",
+    "emptyHint": "目次は空です。"
   },
   "formattingBar": {
     "label": "書式設定",
@@ -662,6 +675,17 @@
       "startAt": "開始番号",
       "title": "ページ番号",
       "formatOther": "その他 (現在の書式を維持)"
+    },
+    "numberingValue": {
+      "title": "番号の値を設定",
+      "startNewList": "新しくリストを開始する",
+      "continueList": "前のリストから継続する",
+      "value": "開始番号",
+      "preview": "プレビュー: {value}",
+      "range": "{min} から {max} までの整数を入力してください",
+      "failed": "番号を設定できませんでした",
+      "submit": "OK",
+      "mode": "項目の番号の付け方"
     }
   },
   "units": {
@@ -771,7 +795,8 @@
     "updateField": "フィールドを更新",
     "updateFieldShortcut": "F9",
     "continueNumbering": "番号の継続",
-    "restartNumbering": "1 から再開"
+    "restartNumbering": "1 から再開",
+    "setNumberingValue": "番号の値を設定…"
   },
   "documentOutline": {
     "ariaLabel": "文書のアウトライン",
@@ -889,6 +914,9 @@
     "dragTable": "ドラッグして表を移動",
     "rowOptions": "行のオプション",
     "columnOptions": "列のオプション",
+    "rowGrip": "ドラッグして行を移動。クリックで行のオプション。",
+    "columnGrip": "ドラッグして列を移動。クリックで列のオプション。",
+    "tableOptions": "表のオプション",
     "deleteTable": "表の削除",
     "selectTable": "表全体を選択",
     "select": "選択",
@@ -993,7 +1021,9 @@
     "errors": {
       "readOnly": "この文書は読み取り専用です。",
       "noTarget": "編集可能なテキスト上にドロップしてください。",
-      "unsupported": "PNG、JPEG、GIF画像、またはテキストをドロップしてください。"
+      "unsupported": "PNG、JPEG、GIF画像、またはテキストをドロップしてください。",
+      "locked": "ロックされたコンテンツにはテキストをドロップできません。",
+      "otherStory": "テキストは文書の本文にドロップしてください。"
     }
   },
   "imageInsert": {
@@ -1053,7 +1083,9 @@
     "linkCopied": "リンクをクリップボードにコピーしました",
     "fontSubstitutionNotice": "この文書の一部のフォントが使用できないため、代替フォントで表示しています: {fonts}",
     "grammarIssueCount": "{count, plural, =0 {文法の問題はありません。} other {文法の問題が # 件あります。}}",
-    "spellingIssueCount": "{count, plural, =0 {スペルの問題はありません。} other {スペルの問題が # 件あります。}}"
+    "spellingIssueCount": "{count, plural, =0 {スペルの問題はありません。} other {スペルの問題が # 件あります。}}",
+    "fontAccessAllow": "フォントへのアクセスを許可",
+    "fontAccessNotice": "この文書の改行と改ページを保つため、このデバイスのフォントへのアクセスを許可してください。"
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "表示文字列",
@@ -1219,7 +1251,9 @@
       "notDocx": "このファイルは .docx 文書ではありません。.docx ファイルを選択するか、デスクトップのワープロでこのファイルを .docx として保存してから、もう一度お試しください。",
       "tooLarge": "このファイルは大きすぎるか複雑すぎるため、ここでは開けません。ページや画像を減らしたものなど、より小さいコピーをお試しください。",
       "blocked": "このファイルには、セキュリティ上の理由でエディターが開かない内容が含まれています。デスクトップのワープロで .docx として保存し直してから、もう一度お試しください。",
-      "unknown": "このファイルを開くときに問題が発生しました。もう一度お試しください。問題が続く場合は、ファイルの別のコピーをお試しください。"
+      "unknown": "このファイルを開くときに問題が発生しました。もう一度お試しください。問題が続く場合は、ファイルの別のコピーをお試しください。",
+      "legacyFormat": "このファイルは古い .doc 形式を使用しています。この形式はエディターでサポートされていません。開く前に .docx に変換してください。",
+      "passwordProtected": "このドキュメントはパスワードで保護されています。開く前にパスワードを解除して、もう一度保存してください。"
     },
     "code": "エラーコード: {code}"
   },
@@ -1318,7 +1352,8 @@
     "trackedChange": "変更履歴",
     "changeAnnouncement": "{author} による{change}: {text}",
     "replyTargetResolved": "変更は解決済みのため、返信は投稿されませんでした。",
-    "compareDocuments": "文書の比較"
+    "compareDocuments": "文書の比較",
+    "emptyInBalloons": "このウィンドウに表示する項目はありません。表示されている変更履歴は吹き出しで開きます。"
   },
   "textFormField": {
     "title": "テキスト フォーム フィールドのオプション",
@@ -1668,7 +1703,7 @@
     "protected": "このドキュメントは保護されています。一部の変更のみ許可されています。",
     "readOnly": "このドキュメントは読み取り専用です。",
     "refresh": "ドキュメントの更新中は編集が一時停止します。",
-    "tableOfContents": "目次は自動生成されます。編集するには、目次を更新するか、カーソルを目次の外に移動してください。",
+    "tableOfContents": "目次は自動生成されます。目次を更新するか、カーソルを目次の外に移動して本文を編集してください。",
     "viewing": "このドキュメントを表示しています。変更するには「編集」または「提案」に切り替えてください。"
   },
   "fieldUpdate": {

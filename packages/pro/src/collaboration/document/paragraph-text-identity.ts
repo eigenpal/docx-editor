@@ -414,29 +414,38 @@ export function textIdentities(text: Y.Text): TextIdentities {
     }
     // Out of a deleted paragraph, a copy goes where the typing it copies went as one insert.
     const after = isCopy ? copiedAfterOf(marks, insertFollow, walk) : null;
+    // Most inserts carry no copy or restore mark. Their characters are then their own
+    // identities, so the per-clock mark reads below would all answer null.
+    const { client: itemClient, clock: itemClock } = item.id;
+    const unmarked =
+      !isText ||
+      (!marks.maybeMarked('move', itemClient, itemClock, itemClock + item.length) &&
+        !marks.maybeMarked('restore', itemClient, itemClock, itemClock + item.length));
+    let previous: string | null = item.origin ? `${item.origin.client}:${item.origin.clock}` : null;
     for (let offset = 0; offset < item.length; offset += 1) {
-      items.push(`${item.id.client}:${item.id.clock + offset}`);
-      origins.push(
-        offset > 0
-          ? `${item.id.client}:${item.id.clock + offset - 1}`
-          : item.origin
-            ? `${item.origin.client}:${item.origin.clock}`
-            : null
-      );
-      if (isText) {
-        const [client, clock] = identityParts(marks, item.id.client, item.id.clock + offset);
-        ids.push(`${client}:${clock}`);
-        clients.push(client);
-        clocks.push(clock);
-      } else {
+      const clockAt = itemClock + offset;
+      const own = `${itemClient}:${clockAt}`;
+      items.push(own);
+      // Inside an insert, a character was typed after the one before it.
+      origins.push(previous);
+      previous = own;
+      if (!isText) {
         ids.push(null);
         clients.push(-1);
         clocks.push(-1);
+      } else if (unmarked) {
+        ids.push(own);
+        clients.push(itemClient);
+        clocks.push(clockAt);
+      } else {
+        const [client, clock] = identityParts(marks, itemClient, clockAt);
+        ids.push(client === itemClient && clock === clockAt ? own : `${client}:${clock}`);
+        clients.push(client);
+        clocks.push(clock);
       }
       // Each mark is read once per clock: a redo of a long paste reads every character.
-      const isMoved = movedAt(item.id.clock + offset);
-      const isPutBack =
-        isText && marks.origin('restore', item.id.client, item.id.clock + offset) !== null;
+      const isMoved = !unmarked && movedAt(clockAt);
+      const isPutBack = !unmarked && marks.origin('restore', itemClient, clockAt) !== null;
       moved.push(isMoved);
       restored.push(!isMoved && isPutBack);
       reput.push(isMoved && isPutBack);

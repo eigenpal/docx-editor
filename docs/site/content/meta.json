@@ -11,6 +11,7 @@
     "customization/layout",
     "customization/toolbar",
     "customization/menus",
+    "customization/table-menus",
     "customization/dialogs",
     "customization/tracked-changes",
     "customization/review-cards",

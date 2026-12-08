@@ -18,7 +18,7 @@ import { FONT_ASSET_MANIFEST } from '../manifest.generated.ts';
 
 const KEY = /^[0-9a-f]{64}\.(?:ttf|otf)$/;
 
-/** Real bytes by digest: the catalog's Carlito and Caladea files are packaged assets too. */
+/** Real bytes by digest: the catalog's Carlito files are packaged assets too. */
 const realBytes = new Map(
   FONT_ASSET_MANIFEST.map((entry) => [
     entry.hash.slice('sha256:'.length),

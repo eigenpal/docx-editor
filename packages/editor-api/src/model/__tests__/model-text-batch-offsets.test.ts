@@ -178,7 +178,10 @@ test('browser suggesting mode refuses multiple replacements without changing the
         context.document.body.search('{{date}}').getFirst().insertText('Today', 'Replace');
         await context.sync();
       })
-    ).rejects.toMatchObject({ code: 'ConflictingChanges' });
+    ).rejects.toMatchObject({
+      code: 'ConflictingChanges',
+      debugInfo: { innerError: { code: 'edit.tracked-paragraph-conflict' } },
+    });
     expect(new Uint8Array(await editor.save())).toEqual(before);
   } finally {
     runtime.dispose();

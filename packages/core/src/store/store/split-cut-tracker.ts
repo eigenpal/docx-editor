@@ -53,7 +53,12 @@ import type {
   CanonicalOldText,
   CanonicalSplitCut,
 } from '../package/canonical-primitive-journal.ts';
-import { splitCutSlot, type SplitCutSource } from '../package/canonical-primitive-capture.ts';
+import {
+  notePastedFragment,
+  splitCutSlot,
+  type SplitCutSource,
+} from '../package/canonical-primitive-capture.ts';
+import { fragmentLanding } from './fragment-landing.ts';
 import { isParagraph, segmentsOf } from './tree-op-segments.ts';
 import { changedParagraphs } from './split-cut-package-edit.ts';
 import { parentOf } from './tree-op-nodes.ts';
@@ -735,6 +740,10 @@ export function applySplitTrackedOp(
   tracker?.prepare(partName, op, part);
   const result = apply();
   if (result.ok) tracker?.note(partName, op, result.part, result.effect);
+  // A paste of a cut's copy names where each copied paragraph landed (`runAsPasteOfCut`).
+  if (result.ok && op.op === 'insertFragment') {
+    notePastedFragment(() => fragmentLanding(op, result.part, result.effect));
+  }
   return result;
 }
 

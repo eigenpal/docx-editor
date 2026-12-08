@@ -72,10 +72,13 @@ function outline(xml: string): string[] {
   return blocks;
 }
 
+/** Selected as rows, as the row grip and Select row do. */
+const ROWS = { asRows: true };
+
 describe('a table pasted over selected rows', () => {
   test('goes above the first selected row, in the same table, and keeps the caret there', async () => {
     const { surface, saved } = mount();
-    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 }, ROWS);
     surface.pasteRich('ha\thb\nhc\thd', TWO_BY_TWO);
     surface.type('X');
     const xml = await saved();
@@ -84,7 +87,7 @@ describe('a table pasted over selected rows', () => {
 
   test('a table copied from a browser page, with its wrapper markup, lands as rows', async () => {
     const { surface, saved } = mount();
-    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 }, ROWS);
     surface.pasteRich(
       'ha\thb\nhc\thd\n',
       `<meta charset='utf-8'><table border="1" style="color: rgb(0, 0, 0); font-family: Times;">` +
@@ -110,14 +113,14 @@ describe('a table pasted over selected rows', () => {
 
   test('over the whole table goes above its first row', async () => {
     const { surface, saved } = mount();
-    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 }, ROWS);
     surface.pasteRich('ha\thb\nhc\thd', TWO_BY_TWO);
     expect(outline(await saved())).toEqual(['before', 'T[ha|hb / hc|hd / a1|a2 / b1|b2]', 'after']);
   });
 
   test('takes the pasted table properties, and the old rows keep theirs as row exceptions', async () => {
     const { surface, saved } = mount();
-    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 }, ROWS);
     surface.pasteRich('ha\thb\nhc\thd', TWO_BY_TWO);
     const xml = await saved();
     const rows = [...xml.matchAll(/<w:tr[ >].*?<\/w:tr>/gs)].map((m) => m[0]);
@@ -130,7 +133,7 @@ describe('a table pasted over selected rows', () => {
 
   test('a wider table shares one grid with the selected rows', async () => {
     const { surface, saved } = mount();
-    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 }, ROWS);
     surface.pasteRich(
       'wa\twb\twc',
       html('<tr><td>wa</td><td>wb</td><td>wc</td></tr><tr><td>wd</td><td>we</td><td>wf</td></tr>')
@@ -142,7 +145,7 @@ describe('a table pasted over selected rows', () => {
 
   test('splits a table with another style, and the pasted table goes between the parts', async () => {
     const { surface, saved } = mount(body('<w:tblPr><w:tblStyle w:val="TableGrid"/></w:tblPr>'));
-    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 }, ROWS);
     surface.pasteRich('ha\thb\nhc\thd', TWO_BY_TWO);
     surface.type('X');
     const xml = await saved();
@@ -152,7 +155,7 @@ describe('a table pasted over selected rows', () => {
 
   test('a table with one cell pastes its content between the parts', async () => {
     const { surface, saved } = mount();
-    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 }, ROWS);
     surface.pasteRich('x1', html('<tr><td><b>x1</b></td></tr>'));
     const xml = await saved();
     expect(outline(xml)).toEqual(['before', 'T[a1|a2]', 'x1', 'T[b1|b2]', 'after']);
@@ -161,7 +164,7 @@ describe('a table pasted over selected rows', () => {
 
   test('one undo step removes the paste', async () => {
     const { editor, surface, saved } = mount();
-    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 }, ROWS);
     surface.pasteRich('ha\thb\nhc\thd', TWO_BY_TWO);
     expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
     expect(outline(await saved())).toEqual(['before', 'T[a1|a2 / b1|b2]', 'after']);
@@ -171,7 +174,7 @@ describe('a table pasted over selected rows', () => {
 
   test('in suggesting mode the pasted rows are proposed insertions', async () => {
     const { surface, saved } = mount(body(), 'suggesting');
-    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 }, ROWS);
     // The line break a browser copy adds after the table is proposed too, and still ignored.
     surface.pasteRich('ha\thb\nhc\thd', TWO_BY_TWO + '<br class="Apple-interchange-newline">');
     const xml = await saved();
@@ -190,10 +193,10 @@ describe('a table pasted over selected rows', () => {
         (m) => ({ a1: 'c1', a2: 'c2', b1: 'd1', b2: 'd2' })[m]!
       ) + '<w:p/>'
     );
-    selectCellRectangle(source.surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+    selectCellRectangle(source.surface, { row: 0, column: 0 }, { row: 1, column: 1 }, ROWS);
     const flavours = source.surface.copyFlavours();
     const { surface, saved } = mount();
-    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 }, ROWS);
     surface.pasteRich(flavours.text, flavours.html);
     expect(outline(await saved())).toEqual(['before', 'T[a1|a2 / c1|c2 / d1|d2 / b1|b2]', 'after']);
   });
@@ -214,7 +217,7 @@ describe('a table pasted over selected rows', () => {
       '<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc>' +
       `${cell('b2')}</w:tr></w:tbl><w:p/>`;
     const { surface, saved } = mount(merged);
-    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 }, ROWS);
     surface.pasteRich('ha\thb\nhc\thd', TWO_BY_TWO);
     const xml = await saved();
     // The selection holds the merged cell, which starts one row up, so nothing splits the merge.
@@ -224,7 +227,7 @@ describe('a table pasted over selected rows', () => {
 
   test('pasted paragraphs over whole rows add no rows', async () => {
     const { surface, saved } = mount();
-    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 });
+    selectCellRectangle(surface, { row: 1, column: 0 }, { row: 1, column: 1 }, ROWS);
     surface.pasteRich('para', '<html><body><p><b>para</b></p></body></html>');
     const xml = await saved();
     expect(xml.match(/<w:tr[ >]/g)).toHaveLength(2);

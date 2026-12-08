@@ -150,6 +150,18 @@ export const wordFeatures: WordFeature[] = [
       'Copy character formatting, plus paragraph formatting when your selection includes the paragraph mark. The target keeps its paragraph borders and character styles.',
   },
   {
+    id: 'text.drag-move',
+    name: 'Drag selected text to move or copy it',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'community',
+    docsLink: '/docs/2.x/guides/navigation#move-or-copy-selected-text-with-the-pointer',
+    notes:
+      'Drag body text to move or copy it in one step, with single spaces between whole words. Suggesting mode tracks the move. A prohibited cursor marks unsupported targets, including headers, footers, notes, and text boxes.',
+  },
+  {
     id: 'text.sub-superscript',
     name: 'Subscript & superscript',
     notes:
@@ -468,7 +480,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      "Lists that share a numbering definition count together, and a start override restarts the count. Restart or continue a list from the context menu, or set an item's number through the command API. Headers and footers count apart from the body.",
+      'Lists that share a numbering definition count together, and a start override restarts the count. The context menu restarts or continues a list, or sets the number of an item. Headers and footers count apart from the body.',
   },
   {
     id: 'lists.picture-bullets',
@@ -503,7 +515,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Existing right-to-left tables display and support cell editing, including merged cells and repeated headers. Selection and column controls follow the displayed cell order. You cannot change table direction or resize the outer right edge.',
+      'Existing right-to-left tables display and support cell editing, including merged cells and repeated headers. Selection and column controls follow the displayed cell order, and pasted rows take the table direction. You cannot change table direction or resize the outer right edge.',
   },
   {
     id: 'tables.rows-columns',
@@ -513,8 +525,9 @@ export const wordFeatures: WordFeature[] = [
     rendering: 'full',
     roundTrip: 'full',
     tier: 'community',
+    docsLink: '/docs/2.x/customization/table-menus',
     notes:
-      'Both adapters insert, delete, move, and resize rows and columns, and delete cells with a shift left or up. Pasted rows go above selected rows or the caret row, cutting rows removes them, and moving edge rows takes them out. Merged cells limit resizing, shifting, and row moves; suggesting mode cannot shift cells, move columns, or move or delete tables.',
+      'Insert, delete, move, or resize rows and columns. Merged cells and repeating header rows can limit row moves, and merged cells can limit resizing and cell shifts. Suggesting mode prevents cell shifts, column moves, and whole-table moves or deletions.',
   },
   {
     id: 'tables.borders-shading',
@@ -828,7 +841,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert manual page breaks in a paragraph of their own, and display their formatting marks. In a table cell, the break splits the table before the current row. Existing page breaks inside table cells stay saved but do not start new pages.',
+      'Insert manual page breaks in a paragraph of their own, and display their formatting marks. A click or right-click on the caret after a break keeps it after the break. In a table cell, the break splits the table before the current row; existing cell breaks start no page.',
   },
   {
     id: 'layout.sections',
@@ -874,7 +887,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Both adapters let you insert, edit, delete, and convert notes, and select across notes of one kind. Notes continue across pages according to their placement and paragraph settings. Automation cannot create notes, and notes in headers and footers are unsupported.',
+      'Insert, edit, delete, or convert notes, select words, update fields, and select across notes of one kind. Notes continue across pages according to their placement and paragraph settings. Automation cannot create notes, and notes in headers and footers are unsupported.',
     docsLink: '/docs/2.x/guides/footnotes-and-endnotes',
   },
   {
@@ -964,7 +977,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      'Suggest and review text, formatting, and supported table edits with the EigenPal Pro License. Unsupported edits and some collaborative replacements are refused. Compare documents records differences as tracked changes outside collaboration.',
+      'Use the review pane to review text, formatting, and supported table suggestions with the EigenPal Pro License. Unsupported edits and some collaborative replacements are refused. Compare documents records differences as tracked changes outside collaboration.',
     docsLink: '/docs/2.x/pro/tracked-changes',
   },
   {
@@ -1061,7 +1074,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Page fields, and `=` formulas with arithmetic over them, calculate page numbers and totals in the body, headers, and footers. Supported number formats follow section settings or field switches. Unsupported switches and formula terms keep saved results, and wider values do not move following text.',
+      'Page fields and arithmetic formulas calculate page numbers and totals in body text, headers, and footers. Update field uses the clicked header or footer page, with section or field number formats. Unsupported switches and formula terms keep saved results, and wider values preserve the position of following text.',
   },
   {
     id: 'fields.toc',
@@ -1071,8 +1084,9 @@ export const wordFeatures: WordFeature[] = [
     rendering: 'full',
     roundTrip: 'full',
     tier: 'community',
+    docsLink: '/docs/2.x/guides/fields#refresh-a-table-of-contents',
     notes:
-      'Insert one table of contents, and refresh complex or simple TOC fields from the Insert menu or a right-click. Generated entries stay read-only links. Unsupported source switches prevent refresh, and suggesting mode prevents refresh and removal.',
+      'Insert one table of contents or refresh an existing TOC field. Editing a generated entry shows how to refresh it or move the cursor outside it. Unsupported source switches prevent refresh, and suggesting mode prevents refresh and removal.',
   },
   {
     id: 'fields.cross-references',
@@ -1083,7 +1097,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'REF and NOTEREF resolve supported bookmark text, paragraph numbers, and note numbers in the body and notes. Update field, Update all fields, and F9 update stale REF, NOTEREF, and body PAGEREF results as one undo step. Unsupported switches and header, footer, and text-box references keep saved results.',
+      'REF and NOTEREF resolve supported bookmark text, paragraph numbers, and note numbers in the body and notes. You can right-click a field in a body text box or note to update its saved result. Unsupported switches and header and footer references keep saved results.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {
@@ -1226,7 +1240,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'The editor opens and edits documents saved in the Strict conformance class. Saving writes the Transitional class with the same content.',
+      'The editor, PDF export, and document comparison open documents saved in the Strict conformance class. A saved document or a comparison redline uses the Transitional class with the same content. A comparison with no changes returns the original document.',
   },
   {
     id: 'structure.misplaced-breaks',
@@ -1296,7 +1310,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     docsLink: '/docs/2.x/pro/collaboration',
     notes:
-      'Yjs synchronizes supported document edits, participant cursors, and selections, with separate undo history for each participant. Offline edits merge after reconnection. Formatting can be lost when another participant moves the same text to another paragraph.',
+      'Yjs synchronizes supported edits, cursors, and selections, with separate undo history. Concurrent typing follows cut tables and rows to their rich paste, and dragged paragraphs to their drop point. Moving text to another paragraph can lose concurrent formatting.',
   },
   {
     id: 'collab.find-replace',
@@ -1306,7 +1320,7 @@ export const wordFeatures: WordFeature[] = [
     rendering: 'full',
     roundTrip: 'full',
     tier: 'community',
-    docsLink: '/docs/2.x/guides/navigation#open-find-with-ctrlf',
+    docsLink: '/docs/2.x/guides/navigation#search-and-replace-text',
     notes:
       'Find searches the body, tables, headers, footers, notes, text boxes, and saved field results. Replace writes plain text, tracked in suggesting mode, and skips text boxes, field results, deleted text, and locked content. Search highlights stay local and do not appear in saved files.',
   },
@@ -1342,7 +1356,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Undo and redo restore edits and their selections. Typing groups end after a 1-second pause or 2 seconds of continuous input. Caret movement and other edits start separate steps, including during collaboration.',
+      'Undo and redo restore edits and their selections. Typing and consecutive character deletions group separately by direction, up to 2 seconds or a 1-second pause. Caret movement and other edits start separate steps, including during collaboration.',
   },
   {
     id: 'collab.mount-modes',

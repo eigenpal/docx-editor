@@ -98,30 +98,22 @@ const texts = (surface: PaginatedSurface) =>
   surface.session.paragraphIds().map((id) => paragraphTextOf(surface.session.part(), id));
 
 describe('table hover controls', () => {
-  test('the row controls hold the grip, the options button, and the "+"', () => {
+  test('the row controls hold the grip, which opens the menu, and the "+"', () => {
     const mounted = mount();
     const { bar, insert } = revealRow(mounted, 0);
     expect(bar.dataset.rowId).toBe(table(mounted.surface).rows[0]!.id);
     const buttons = [...bar.querySelectorAll('button')].map((button) => button.className);
-    expect(buttons).toEqual([
-      'docx-table-row-handle',
-      'docx-table-row-options',
-      'docx-table-insert-row',
-    ]);
+    expect(buttons).toEqual(['docx-table-row-handle', 'docx-table-insert-row']);
     expect(insert.getAttribute('aria-label')).toBe('Insert row below');
     expect(mounted.container.querySelector('.docx-table-delete-row')).toBeNull();
   });
 
-  test('the column controls hold the grip, the options button, and the "+"', () => {
+  test('the column controls hold the grip, which opens the menu, and the "+"', () => {
     const mounted = mount();
     const { pill, insert } = revealColumn(mounted, 1);
     expect(pill.dataset.hover).toBe('true');
     const buttons = [...pill.querySelectorAll('button')].map((button) => button.className);
-    expect(buttons).toEqual([
-      'docx-table-column-handle',
-      'docx-table-column-options',
-      'docx-table-insert-column',
-    ]);
+    expect(buttons).toEqual(['docx-table-column-handle', 'docx-table-insert-column']);
     expect(insert.getAttribute('aria-label')).toBe('Insert column right');
     expect(mounted.container.querySelector('.docx-table-delete-column')).toBeNull();
     expect(
@@ -175,22 +167,24 @@ describe('table hover controls', () => {
     expect(pill === null || pill.dataset.hover === 'false').toBe(true);
   });
 
-  test('a pill over the cells lets a press through; outside the table edge it takes the pointer', () => {
+  test('the column pill over the cells lets a press through; the row pill sits outside', () => {
     const mounted = mount();
     const laid = table(mounted.surface);
     const first = laid.rows[0]!;
-    // Inside the first row, under the inner half of the column pill and the row pill.
+    // Inside the first row, under the inner half of the column pill.
     hover(mounted, laid.box.x + 8, first.box.y + 8);
     const pill = mounted.container.querySelector<HTMLElement>('.docx-table-column-controls')!;
     const bar = mounted.container.querySelector<HTMLElement>('.docx-table-row-controls')!;
     expect(pill.dataset.hover).toBe('true');
     expect(pill.dataset.armed).toBe('false');
+    // The row pill hangs outside the table edge and covers no cell, so once seen it takes the
+    // pointer.
     expect(bar.dataset.hover).toBe('true');
-    expect(bar.dataset.armed).toBe('false');
+    expect(bar.dataset.armed).toBe('true');
     // Above the top edge: the column pill takes the pointer.
     hover(mounted, laid.box.x + 8, laid.box.y - 4);
     expect(pill.dataset.armed).toBe('true');
-    // On the edge line itself, where the buttons are centered, it does too.
+    // On the edge line itself, on the way up to the pill above it, it does too.
     hover(mounted, laid.box.x + 8, laid.box.y + 1);
     expect(pill.dataset.armed).toBe('true');
     // Left of the table edge: the row pill takes the pointer.

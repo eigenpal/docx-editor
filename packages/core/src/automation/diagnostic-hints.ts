@@ -35,6 +35,10 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
     "The editor was given something that is not DOCX bytes. Pass a Uint8Array or an ArrayBuffer of a .docx file, or 'blank'.",
   'open.zip-corrupt':
     'The file is not a valid ZIP archive, or a compressed entry is damaged. Ask for a fresh copy of the file.',
+  'open.legacy-binary-format':
+    'The file is a compound file, such as a legacy binary .doc, not a .docx package. The editor does not read this format. Convert the file to .docx first.',
+  'open.password-protected':
+    'The file is a password-protected .docx, stored as an encrypted compound file. The editor does not decrypt documents. Remove the password and save the file again.',
   'open.zip-invalid-entry-name':
     'The archive contains an entry with an unsafe path, such as ".." or a leading "/". The editor refuses it for safety.',
   'open.zip-entry-limit':
@@ -152,6 +156,10 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
     'The browser changed the page in a way the editor could not express as a document edit, so the change was undone.',
   'edit.stale-target':
     'The operation addresses content that no longer exists, usually after a remote or undone change. Read the document again and retry.',
+  'edit.paragraph-conflict':
+    'Two edits in one sync change the same paragraph in ways that cannot both apply, so nothing was applied. Sync after the first edit, read the range again, then make the second edit.',
+  'edit.tracked-paragraph-conflict':
+    'Each tracked text edit claims its whole paragraph for one sync, so a second edit in that paragraph in the same sync was refused and nothing was applied. Sync after each tracked edit in a paragraph, then search again before the next edit.',
   'edit.invalid-argument':
     'The arguments are not valid for this target, such as text with a character the call does not take, a value out of range, or a range that spans more than the call allows. Check each argument against the method or editor command you called.',
   'edit.resource-limit':
@@ -195,7 +203,9 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'font.load-failed':
     'A font face could not be loaded. The editor uses a substitute. Check the font source URL and its CORS headers.',
   'font.missing':
-    'A font the document asks for is not available. The editor uses a substitute. Add the face to the fonts option.',
+    'A font the document asks for has no font file, so the editor uses a fallback font. Layout is approximate: page numbers, line counts, and page fits can differ from the original. Add packagedFonts() and googleFonts(), or your own font files, to the fonts option. For document text, read the families from snapshot().fontSubstitutions.',
+  'font.installed':
+    'Document text uses a font family with no font file, and the computer of the reader supplies it, so the browser draws and measures it. Layout can differ for each reader. Add font files for the families in snapshot().installedFontFamilies to get the same pages for every reader.',
   'font.integrity-mismatch':
     'A font face does not match its declared hash or metadata, so the editor refused it and used a substitute.',
   'font.malformed':

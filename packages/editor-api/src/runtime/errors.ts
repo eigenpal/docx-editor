@@ -147,11 +147,25 @@ const REMOVED_OBJECT_MESSAGE =
   'the object no longer exists in the document. An edit removed or merged it. Read the ' +
   'document again to get a fresh object.';
 
+/**
+ * The messages for `ConflictingChanges` when the engine names the paragraph rule. Fixed, like
+ * every other message, so they name no document content.
+ */
+const CONFLICT_MESSAGES: Readonly<Partial<Record<DiagnosticCode, string>>> = Object.freeze({
+  'edit.tracked-paragraph-conflict':
+    'a tracked edit and another edit in one paragraph need separate context.sync() calls, so nothing was applied.',
+  'edit.paragraph-conflict':
+    'two edits in this batch change the same paragraph, so nothing was applied. Split them ' +
+    'across separate context.sync() calls.',
+});
+
 /** The fixed message for an error, from its code and the diagnostic the engine gave. */
 function messageOf(code: DocxEditorErrorCode, diagnostic: DiagnosticCode | undefined): string {
-  return code === 'InvalidObjectPath' && diagnostic === 'edit.stale-target'
-    ? REMOVED_OBJECT_MESSAGE
-    : MESSAGES[code];
+  if (code === 'InvalidObjectPath' && diagnostic === 'edit.stale-target')
+    return REMOVED_OBJECT_MESSAGE;
+  if (code === 'ConflictingChanges' && diagnostic !== undefined)
+    return CONFLICT_MESSAGES[diagnostic] ?? MESSAGES[code];
+  return MESSAGES[code];
 }
 
 /**
@@ -250,9 +264,9 @@ export class DocxEditorError extends Error {
   /** Which refusal this is. Stable across versions; the thing to branch on. */
   readonly code: DocxEditorErrorCode;
   /** For `ResourceLimitExceeded`: the resource limit that prevented opening. */
-  readonly limit?: DocxEditorErrorInit['limit'];
+  declare readonly limit?: DocxEditorErrorInit['limit'];
   /** Consumer-facing path of the object or property involved, when there is one to name. */
-  readonly target?: string;
+  declare readonly target?: string;
   /**
    * For `StaleDocument`: the revision the context had last read at, when the refused batch
    * wrote. Absent for a batch that only read, on every host.
@@ -263,9 +277,9 @@ export class DocxEditorError extends Error {
    * differ, another writer changed the document after this context's last read. Read again
    * before you decide.
    */
-  readonly expectedRevision?: number;
+  declare readonly expectedRevision?: number;
   /** For `StaleDocument`: the revision the document was actually at. */
-  readonly actualRevision?: number;
+  declare readonly actualRevision?: number;
   /**
    * Debug details, as Office.js `OfficeExtension.Error.debugInfo` has them. `innerError` names
    * the engine's reason with a stable diagnostic code and a fixed hint, when there is one.
@@ -281,6 +295,8 @@ export class DocxEditorError extends Error {
    */
   readonly debugInfo: DocxEditorDebugInfo;
 
+  // The optional fields are `declare`d: a class field initializer would set each one to
+  // `undefined`, and Node would print those empty fields with every uncaught error.
   constructor(init: DocxEditorErrorInit) {
     const base = messageOf(init.code, init.diagnostic);
     const message = init.target ? `${base} (${init.target})` : base;

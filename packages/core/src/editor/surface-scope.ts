@@ -41,6 +41,8 @@ import {
 import { parseNoteScopeId } from '../store/package/note-nodes.ts';
 import { sameNoteStory } from './surface-note-story.ts';
 import { noteScopeIndexOf } from './layout-paragraph-indexes.ts';
+import { locateHeaderFooterPart } from '../store/store/tree-package-gates.ts';
+import { resolveNotesPart } from '../store/package/note-references.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { logicalLineSegments } from '../layout/line-segments.ts';
 import {
@@ -83,6 +85,15 @@ export type StoryScopeLookup = Pick<
   TreeDocxSessionView,
   'part' | 'headerFooterResolutionBySection' | 'partFor' | 'currentPackage' | 'storyParts'
 >;
+
+/** Read the current story without opening an editable story store. */
+export function readStoryPart(session: TreeDocxSessionView, scope: StoryScope): OoxmlPart | null {
+  if (scope.kind === 'body') return session.part();
+  const pkg = session.currentPackage();
+  if (scope.kind === 'notesPart') return resolveNotesPart(pkg, scope.noteKind) ?? null;
+  const located = locateHeaderFooterPart(pkg, scope.rId);
+  return located.ok ? located.part : null;
+}
 
 /**
  * The story a NODE lives in, which is what a write about that node must target.

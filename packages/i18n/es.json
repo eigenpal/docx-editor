@@ -184,7 +184,19 @@
     "listRestartNoOp": "La lista ya empieza en este número aquí",
     "listRestartValue": "El valor inicial debe ser un número entero de 0 a 9999",
     "listOneItem": "Selecciona un elemento de lista para cambiar su numeración",
-    "listItemLocked": "Un elemento posterior de la lista está bloqueado"
+    "listItemLocked": "Un elemento posterior de la lista está bloqueado",
+    "listContinueValue": "El número no puede ser menor que el siguiente número de la lista anterior",
+    "listContinueUnknown": "Aquí no se conoce el siguiente número de la lista anterior",
+    "listContinueNextOnly": "Por encima de 9999, la lista solo continúa en el siguiente número de la lista anterior",
+    "textDragOtherStory": "Suelta el texto en la misma parte del documento de la que procede.",
+    "textDragStale": "El texto arrastrado cambió antes de soltarlo. Vuelve a arrastrarlo.",
+    "textDragBodyOnly": "Solo puedes arrastrar texto en el texto principal del documento.",
+    "textDragTooLarge": "La selección es demasiado grande para arrastrarla. Córtala y pégala.",
+    "textDragUnsupported": "Esta selección no se puede arrastrar. Córtala y pégala.",
+    "bodyRowsAboveHeader": "Las filas del cuerpo no pueden moverse encima de las filas de encabezado",
+    "headerRowsStayOnTop": "Las filas de encabezado permanecen en la parte superior de la tabla. Desactive Repetir como fila de encabezado para moverlas",
+    "rowsIntoHeaderMerge": "Una celda combinada cruza las filas de encabezado de la tabla siguiente, por lo que las filas no pueden quedar debajo de ellas",
+    "suggestingBelowHeader": "El modo de sugerencias no puede mover estas filas debajo de las filas de encabezado de la tabla siguiente. Deje de sugerir para moverlas"
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -263,7 +275,8 @@
     "refreshPageNumbers": "Actualizar números de página",
     "remove": "Quitar tabla de contenido",
     "tabLabel": "Tabla de contenido",
-    "tabRefresh": "Actualizar"
+    "tabRefresh": "Actualizar",
+    "emptyHint": "La tabla de contenido está vacía."
   },
   "formattingBar": {
     "label": "Controles de formato",
@@ -662,6 +675,17 @@
       "startAt": "Iniciar en",
       "title": "Números de página",
       "formatOther": "Otro (mantener el formato actual)"
+    },
+    "numberingValue": {
+      "title": "Establecer valor de numeración",
+      "startNewList": "Iniciar nueva lista",
+      "continueList": "Continuar desde la lista anterior",
+      "value": "Establecer valor en",
+      "preview": "Vista previa: {value}",
+      "range": "Escribe un número entero de {min} a {max}",
+      "failed": "No se pudo establecer el número",
+      "submit": "Aceptar",
+      "mode": "Cómo numerar el elemento"
     }
   },
   "units": {
@@ -771,7 +795,8 @@
     "updateField": "Actualizar campo",
     "updateFieldShortcut": "F9",
     "continueNumbering": "Continuar numeración",
-    "restartNumbering": "Reiniciar en 1"
+    "restartNumbering": "Reiniciar en 1",
+    "setNumberingValue": "Establecer valor de numeración…"
   },
   "documentOutline": {
     "ariaLabel": "Esquema del documento",
@@ -889,6 +914,9 @@
     "dragTable": "Arrastra para mover la tabla",
     "rowOptions": "Opciones de fila",
     "columnOptions": "Opciones de columna",
+    "rowGrip": "Arrastre para mover la fila. Haga clic para ver las opciones de fila.",
+    "columnGrip": "Arrastre para mover la columna. Haga clic para ver las opciones de columna.",
+    "tableOptions": "Opciones de tabla",
     "deleteTable": "Eliminar tabla",
     "selectTable": "Seleccionar toda la tabla",
     "select": "Seleccionar",
@@ -993,7 +1021,9 @@
     "errors": {
       "readOnly": "Este documento es de solo lectura.",
       "noTarget": "Suelta el elemento sobre texto editable.",
-      "unsupported": "Suelta una imagen PNG, JPEG, GIF o texto."
+      "unsupported": "Suelta una imagen PNG, JPEG, GIF o texto.",
+      "locked": "No se puede soltar texto en contenido bloqueado.",
+      "otherStory": "Suelta el texto en el texto principal del documento."
     }
   },
   "imageInsert": {
@@ -1053,7 +1083,9 @@
     "linkCopied": "Vínculo copiado al portapapeles",
     "fontSubstitutionNotice": "Algunas fuentes de este documento no están disponibles y se muestran sustitutas: {fonts}",
     "grammarIssueCount": "{count, plural, =0 {No hay errores gramaticales.} one {# error gramatical.} other {# errores gramaticales.}}",
-    "spellingIssueCount": "{count, plural, =0 {No hay errores ortográficos.} one {# error ortográfico.} other {# errores ortográficos.}}"
+    "spellingIssueCount": "{count, plural, =0 {No hay errores ortográficos.} one {# error ortográfico.} other {# errores ortográficos.}}",
+    "fontAccessAllow": "Permitir acceso a las fuentes",
+    "fontAccessNotice": "Permitir el acceso a las fuentes de este dispositivo conserva los saltos de línea y de página de este documento."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Texto que se mostrará",
@@ -1219,7 +1251,9 @@
       "notDocx": "Este archivo no es un documento .docx. Elige un archivo .docx, o guarda este archivo como .docx en un procesador de textos de escritorio y vuelve a intentarlo.",
       "tooLarge": "Este archivo es demasiado grande o complejo para abrirlo aquí. Prueba con una copia más pequeña, por ejemplo con menos páginas o imágenes.",
       "blocked": "Este archivo tiene contenido que el editor no abre por motivos de seguridad. Guárdalo de nuevo como .docx en un procesador de textos de escritorio y vuelve a intentarlo.",
-      "unknown": "Algo salió mal al abrir este archivo. Vuelve a intentarlo. Si el problema continúa, prueba con otra copia del archivo."
+      "unknown": "Algo salió mal al abrir este archivo. Vuelve a intentarlo. Si el problema continúa, prueba con otra copia del archivo.",
+      "legacyFormat": "Este archivo usa el formato .doc heredado, que el editor no admite. Convierta el archivo a .docx antes de abrirlo.",
+      "passwordProtected": "Este documento está protegido con contraseña. Quite la contraseña y vuelva a guardarlo antes de abrirlo."
     },
     "code": "Código de error: {code}"
   },
@@ -1318,7 +1352,8 @@
     "trackedChange": "Cambio con seguimiento",
     "changeAnnouncement": "{change} de {author}: {text}",
     "replyTargetResolved": "El cambio se resolvió, por lo que la respuesta no se publicó.",
-    "compareDocuments": "Comparar documentos"
+    "compareDocuments": "Comparar documentos",
+    "emptyInBalloons": "No se muestran elementos en este panel. Los cambios visibles se abren en globos."
   },
   "textFormField": {
     "title": "Opciones del campo de formulario de texto",
@@ -1668,7 +1703,7 @@
     "protected": "Este documento está protegido. Solo se permiten algunos cambios.",
     "readOnly": "Este documento es de solo lectura.",
     "refresh": "La edición está en pausa mientras se actualiza el documento.",
-    "tableOfContents": "La tabla de contenido se genera automáticamente. Actualízala o mueve el cursor fuera de ella para editar.",
+    "tableOfContents": "La tabla de contenido se genera automáticamente. Actualícela o coloque el cursor fuera de ella para editar el texto.",
     "viewing": "Estás viendo este documento. Cambia a Edición o Sugerencias para hacer cambios."
   },
   "fieldUpdate": {

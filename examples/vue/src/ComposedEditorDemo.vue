@@ -63,6 +63,8 @@
                 <DocxEditorContextMenu>
                   <CustomNodeContextMenu :on-edit-node="editCitation" />
                 </DocxEditorContextMenu>
+                <!-- The menu that a row, column, or table grip opens, from the same parts. -->
+                <DocxEditorTableMenu />
                 <DocxEditorHyperLink />
                 <DocxEditorEquation />
                 <DocxEditorReview :card="{ className: 'demo-review-card' }" />
@@ -120,6 +122,7 @@ import {
   DocxEditorHeaderFooterChrome,
   DocxEditorNotesChrome,
   DocxEditorContextMenu,
+  DocxEditorTableMenu,
   DocxEditorHyperLink,
   DocxEditorEquation,
   DocxEditorPageNumber,
@@ -165,7 +168,7 @@ const showAdapterSwitcher =
 const proModules = [
   drawingModule(),
   // The review settings panel's saved choice, or the example's start: initials markers for
-  // comments and tracked change balloons, as in the React example.
+  // comments and a manually opened pane for tracked changes.
   reviewModule({ pane: storedReviewPane() }),
   customNodesModule({
     nodes: [DEMO_CITATION],

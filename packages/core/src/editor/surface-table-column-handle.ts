@@ -1,19 +1,22 @@
-// The column controls: one rounded pill centered on the top border of the hovered column, with
-// a grip, an options button, and a "+". A column is a `w:gridCol` (`CT_TblGridCol`, ECMA-376
+// The column controls: one small pill above the top border of the hovered column, centered on
+// it, with a grip and a "+". A column is a `w:gridCol` (`CT_TblGridCol`, ECMA-376
 // Part 1, 17.4.16) and the `w:tc` cells (`CT_Tc`, 17.4.65) that cover it.
 //
 // Drag the grip left or right to move the column. A line shows the grid boundary the drop
 // lands at. Columns that a spanning cell (`w:gridSpan`, 17.4.17) joins move as one group, and
-// a drop inside a span is refused with a reason. A press without movement selects the column.
-// With the grip focused, Left and Right move the column one step, mirrored in a right-to-left
-// table (`w:bidiVisual`, 17.4.1). Each move is one `moveTableColumns` edit, so one undo
-// restores the order. The options button opens a menu with insert, move, select, and delete;
-// the "+" inserts a column to the right. No button deletes with one press.
+// a drop inside a span is refused with a reason. A press without movement selects the column
+// and opens the column menu: the host's menu (`setTableMenuChrome`), or the engine's own with
+// insert, move, select, and delete. With the grip focused, Enter, Space, or Down opens the
+// menu, and Left and Right move the column one step, mirrored in a right-to-left table
+// (`w:bidiVisual`, 17.4.1). Each move is one `moveTableColumns` edit, so one undo restores the
+// order. The "+" inserts a column to the right. No button deletes with one press.
 //
 // The pill shows while the pointer is over the column, on the table fragment under the
-// pointer, so a table split across pages shows it on each page. It stays while one of its
-// buttons has focus or its menu is open. It lives on the table select handle's sheet, which
-// outlives hover repaints of the table furniture.
+// pointer, so a table split across pages shows it on each page. It sits fully above the
+// table's top border, so it leaves the cell text clear. At a page top with a margin narrower
+// than the pill, it moves down onto the first row to stay on the page. It stays while one of
+// its buttons has focus or its menu is open. It lives on the table select handle's sheet,
+// which outlives hover repaints of the table furniture.
 
 import type { SemanticLayout, SemanticSelection } from '@docx-editor.dev/core/layout';
 import type { TableInteractionLabelKey } from '@docx-editor.dev/core/contracts/editor';
@@ -34,8 +37,11 @@ import type { HostTimers } from './host-realm.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { markTableChromeControl } from './surface-table-chrome-refusal.ts';
-import { createTableHandleMenu, icon } from './surface-table-handle-menu.ts';
+import { icon, type HandleMenuRow } from './surface-table-handle-menu.ts';
+import { createTableGripMenu } from './surface-table-grip-menu.ts';
+import type { TableMenuRequests } from './table-menu-chrome.ts';
 import type { TableHandleCommand, TableInsertHit } from './surface-table-hover-plans.ts';
+import { rowPillIn, rowPillInnerX } from './surface-table-row-handle.ts';
 import { partOfTableIn } from './surface-table-story.ts';
 import type { TableCommandPlan } from './table-command-plan.ts';
 import {
@@ -47,17 +53,20 @@ import {
   type MovePlan,
 } from './table-move-plan.ts';
 
-/** A press that travels less than this is a click: it selects the column. */
+/** A press that travels less than this is a click: it opens the column menu. */
 const DRAG_THRESHOLD_PX = 6;
 /** CSS pixels above the table where the pointer first picks a column. */
 const COLUMN_BAND_PX = 16;
-/** CSS pixels above the table where the pointer keeps the hovered column: the pill and air. */
-const COLUMN_REACH_PX = 28;
-/** CSS pixels inside the table edge where the pill still takes the pointer: its buttons' centers. */
+/**
+ * CSS pixels above the table where the pointer keeps the hovered column: the gap, the pill (a
+ * 20px button in a 2px padded, 1px bordered pill), and some air.
+ */
+export const COLUMN_REACH_PX = 40;
+/** CSS pixels inside the table's top edge where the pointer still arms the pill above it. */
 const EDGE_GRACE_PX = 4;
+/** CSS pixels between the table's top border and the column pill above it. */
+export const COLUMN_PILL_GAP_PX = 4;
 const HOVER_HIDE_MS = 120;
-/** CSS pixels of the row pill on each side of the table's side edge (half its width). */
-const ROW_PILL_HALF_PX = 13;
 /** CSS pixels between the table's side edge and the table grip outside its top corner. */
 const TABLE_GRIP_GAP_PX = 2;
 /** CSS pixels kept clear between the column pill and its neighbors. */
@@ -86,6 +95,8 @@ export interface TableColumnHandleHost {
   handlePlan(hit: TableInsertHit, command: TableHandleCommand): TableCommandPlan | null;
   /** An engine refusal reason in the reader's language. */
   explainRefusal(reason: string): string;
+  /** The host's table menu renderers, asked before the engine paints a menu of its own. */
+  readonly tableMenus?: TableMenuRequests | undefined;
 }
 
 export interface TableColumnHandle {
@@ -180,10 +191,11 @@ function fragmentsOnPage(
 /** `target`'s column where it is painted now: on its page, or on another page of its table. */
 function place(layout: SemanticLayout, target: Target): Placed | null {
   let other: Placed | null = null;
-  const seen = new Set<TableFragmentRecord>();
+  // A header or footer story can paint one fragment record on many pages: each page counts.
+  const seen = new Map<TableFragmentRecord, number>();
   for (const occ of tableInteractionIndex(layout).occurrences) {
-    if (occ.table.tableId !== target.tableId || seen.has(occ.table)) continue;
-    seen.add(occ.table);
+    if (occ.table.tableId !== target.tableId || seen.get(occ.table) === occ.pageIndex) continue;
+    seen.set(occ.table, occ.pageIndex);
     const found = columnOf(occ.table, target.gridColumnId);
     if (!found) continue;
     const placed = { occ, table: occ.table, ...found, origin: occ.pageContentBox };
@@ -193,6 +205,39 @@ function place(layout: SemanticLayout, target: Target): Placed | null {
   return other;
 }
 
+/**
+ * The y of the column pill's bottom side in the layer, in CSS pixels: a small gap above the
+ * table's top border. The pill stays on the page: for a table at the top of a page with a
+ * margin narrower than the pill, it moves down and stays below the page's top edge.
+ */
+export function columnPillBottomY(tableTop: number, pageTop: number, pillHeight: number): number {
+  return Math.max(tableTop - COLUMN_PILL_GAP_PX, pageTop + COLUMN_PILL_GAP_PX + pillHeight);
+}
+
+/** A table fragment's box, in the coordinates of its story `origin`. */
+export interface PlacedTableBox {
+  readonly origin: { readonly x: number; readonly y: number };
+  readonly box: LayoutBox;
+}
+
+/**
+ * Whether `inner` lies inside `outer` on the same page: a table nested in one of its cells.
+ * A table of another story, such as a page header table (`w:hdr`, ECMA-376 §17.10.4), only
+ * touches the body table, so it is not inside it.
+ */
+export function tableFragmentWithin(inner: PlacedTableBox, outer: PlacedTableBox): boolean {
+  const left = outer.origin.x + outer.box.x;
+  const top = outer.origin.y + outer.box.y;
+  const x = inner.origin.x + inner.box.x;
+  const y = inner.origin.y + inner.box.y;
+  return (
+    x >= left &&
+    y >= top &&
+    x + inner.box.width <= left + outer.box.width &&
+    y + inner.box.height <= top + outer.box.height
+  );
+}
+
 export function createTableColumnHandle(host: TableColumnHandleHost): TableColumnHandle {
   const { layer } = host;
   const doc = layer.ownerDocument;
@@ -200,6 +245,12 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
   // The pointer is outside the table edge, where the hovered pill takes it.
   let armed = false;
   let hoveredDepth = 0;
+  // The painted pill's height, and how far it reaches down past the table's top border, in
+  // CSS pixels. It reaches past the border only when it moves down to stay on the page.
+  let pillHeight = 0;
+  let pillOverlap = 0;
+  // The last press on the grip became a drag: its `click` must not open the menu.
+  let dragged = false;
   let shown: Shown | null = null;
   let hideTimer: number | null = null;
   let press: {
@@ -212,7 +263,7 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     plan: MovePlan | null;
   } | null = null;
 
-  const pillButton = (className: string, name: 'drag_indicator' | 'more_vert' | 'add') => {
+  const pillButton = (className: string, name: 'drag_indicator' | 'add') => {
     const button = doc.createElement('button');
     button.type = 'button';
     button.className = className;
@@ -220,15 +271,14 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     return button;
   };
   const grip = pillButton('docx-table-column-handle', 'drag_indicator');
-  grip.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight');
-  const options = pillButton('docx-table-column-options', 'more_vert');
-  options.setAttribute('aria-haspopup', 'menu');
-  options.setAttribute('aria-expanded', 'false');
+  grip.setAttribute('aria-keyshortcuts', 'Enter Space ArrowDown ArrowLeft ArrowRight');
+  grip.setAttribute('aria-haspopup', 'menu');
+  grip.setAttribute('aria-expanded', 'false');
   const insert = pillButton('docx-table-insert-column', 'add');
   const pill = doc.createElement('div');
   pill.className = 'docx-table-column-controls';
   pill.style.position = 'absolute';
-  pill.append(grip, options, insert);
+  pill.append(grip, insert);
   // A press on the pill's padding must not take the focus or the caret from the page.
   for (const type of ['pointerdown', 'mousedown', 'click'] as const) {
     pill.addEventListener(type, (event) => event.preventDefault());
@@ -239,9 +289,10 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
   indicator.style.position = 'absolute';
   indicator.style.pointerEvents = 'none';
 
-  const menu = createTableHandleMenu({
+  const menu = createTableGripMenu({
     layer,
     listeners: host.listeners,
+    requests: host.tableMenus,
     explain: host.explainRefusal,
     onClose: () => {
       if (!pill.contains(pill.ownerDocument.activeElement)) scheduleHide();
@@ -308,8 +359,11 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     if (plan) host.applyTableCommandPlan(plan);
   }
 
-  /** The whole column, as a cell rectangle from its first row to its last. */
-  function selectColumn(target: Target): void {
+  /**
+   * The whole column, as a cell rectangle from its first row to its last. The focus goes to the
+   * page, unless a menu is about to take it.
+   */
+  function selectColumn(target: Target, focusPage = true): void {
     const { layout } = host.read();
     type End = { occ: TableInteractionOccurrence; cell: TableCellFragmentRecord };
     let first: End | null = null as End | null;
@@ -334,7 +388,7 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     });
     const selection = cellSelectionBetween(layout, address(first), address(last));
     if (selection) host.setCellSelection(selection);
-    host.pagesLayer.focus({ preventScroll: true });
+    if (focusPage) host.pagesLayer.focus({ preventScroll: true });
   }
 
   // ── Drag ────────────────────────────────────────────────────────────────────────────────
@@ -409,18 +463,18 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
       if (Math.abs(event.clientX - press.startX) < DRAG_THRESHOLD_PX) return;
       press.slots = dropSlots(press.target);
       grip.dataset.dragging = 'true';
+      dragged = true;
+      menu.close(false);
     }
     track();
   }
 
   function onUp(event: PointerEvent): void {
     if (!press || event.pointerId !== press.pointerId) return;
-    const { slots, plan, target } = press;
+    const { slots, plan } = press;
     finish();
-    if (slots === null) {
-      selectColumn(target);
-      return;
-    }
+    // A press without a drag is a click: the grip's `click` opens the menu.
+    if (slots === null) return;
     // No open boundary to offer: the painted grid is not the stored one, or the grid is
     // irregular. The drop says why instead of doing nothing.
     const dropped: MovePlan | null =
@@ -457,6 +511,7 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
 
   grip.addEventListener('pointerdown', (event) => {
     guard(event);
+    dragged = false;
     if (event.button !== 0 || !shown || host.read().editingMode === 'view') return;
     clearHideTimer();
     finish();
@@ -483,24 +538,35 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     }
   });
   grip.addEventListener('mousedown', guard);
-  grip.addEventListener('click', guard);
-  // In suggesting mode a column move has no tracked form: the grip says so.
-  const markGrip = () =>
-    markTableChromeControl(
-      grip,
+  // A press without a drag, or a script's `click()`: open or close the column menu.
+  grip.addEventListener('click', (event) => {
+    guard(event);
+    if (dragged) {
+      dragged = false;
+      return;
+    }
+    toggleMenu('pointer');
+  });
+  // In suggesting mode a column move has no tracked form: the grip says so. The grip stays
+  // available, because it also opens the menu.
+  const markGrip = () => {
+    const label = host.label('table.columnGrip');
+    const reason =
       host.read().editingMode === 'suggest'
-        ? { ok: false, code: 'unsupported', reason: SUGGESTING_COLUMN_MOVE_REFUSAL }
-        : null,
-      host.explainRefusal
-    );
+        ? host.explainRefusal(SUGGESTING_COLUMN_MOVE_REFUSAL)
+        : null;
+    if (reason) grip.setAttribute('aria-description', reason);
+    else grip.removeAttribute('aria-description');
+    grip.dataset.tooltip = reason ? `${label} ${reason}` : label;
+  };
   grip.addEventListener('pointerenter', markGrip);
   grip.addEventListener('focus', markGrip);
-  // The keyboard path: Left or Right moves the column one step; Enter or Space selects it.
+  // The keyboard path: Enter, Space, or Down opens the menu; Left or Right moves the column.
   grip.addEventListener('keydown', (event) => {
     if (!shown) return;
-    if (event.key === 'Enter' || event.key === ' ') {
+    if (event.key === 'Enter' || event.key === ' ' || event.key === 'ArrowDown') {
       guard(event);
-      selectColumn(shown);
+      if (event.key !== 'ArrowDown' || !menu.isOpen()) toggleMenu('keyboard');
       return;
     }
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
@@ -520,14 +586,12 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     grip.focus({ preventScroll: true });
   });
 
-  for (const button of [options, insert]) {
-    button.addEventListener('pointerdown', (event) => {
-      guard(event);
-      // An open menu's capture-phase close schedules a hide; this press keeps the pill.
-      clearHideTimer();
-    });
-    button.addEventListener('mousedown', guard);
-  }
+  insert.addEventListener('pointerdown', (event) => {
+    guard(event);
+    // An open menu's capture-phase close schedules a hide; this press keeps the pill.
+    clearHideTimer();
+  });
+  insert.addEventListener('mousedown', guard);
   const markInsert = () =>
     markTableChromeControl(
       insert,
@@ -541,25 +605,34 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     guard(event);
     run({ type: 'insertColumn', where: 'right' });
   });
-  options.addEventListener('click', (event) => {
-    guard(event);
+  pill.addEventListener('pointerenter', () => clearHideTimer());
+
+  /** Open the column menu over the shown column, or close it when it is open. */
+  function toggleMenu(trigger: 'pointer' | 'keyboard'): void {
     if (menu.isOpen()) {
+      // The focus was in the menu, and the press does not move it: it goes back to the grip.
       menu.close(true);
       return;
     }
-    openMenu();
-  });
-  options.addEventListener('keydown', (event) => {
-    if (event.key !== 'ArrowDown' || menu.isOpen()) return;
-    guard(event);
-    openMenu();
-  });
-  pill.addEventListener('pointerenter', () => clearHideTimer());
-
-  function openMenu(): void {
     const target = shown;
     if (!target || host.read().editingMode === 'view') return;
     clearHideTimer();
+    // The column is the selection while its menu is open, so the menu rows act on it.
+    selectColumn(target, false);
+    menu.open(
+      grip,
+      {
+        kind: 'column',
+        tableId: target.tableId,
+        trigger,
+        label: host.label('table.columnOptions'),
+      },
+      () => menuRows(target)
+    );
+  }
+
+  /** The engine's own column menu, for a host that renders none. */
+  function menuRows(target: Shown): HandleMenuRow[] {
     const plan = (command: TableHandleCommand) => () => host.handlePlan(hitOf(target), command);
     const item = (
       id: string,
@@ -577,36 +650,38 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     });
     const left = { type: 'moveColumn', direction: 'left' } as const;
     const right = { type: 'moveColumn', direction: 'right' } as const;
-    menu.open(options, host.label('table.columnOptions'), [
-      item('insertLeft', 'table.insertColumnLeft', 'view_column', {
+    return [
+      item('table.insertColumnLeft', 'table.insertColumnLeft', 'view_column', {
         type: 'insertColumn',
         where: 'left',
       }),
-      item('insertRight', 'table.insertColumnRight', 'view_column', {
+      item('table.insertColumnRight', 'table.insertColumnRight', 'view_column', {
         type: 'insertColumn',
         where: 'right',
       }),
-      item('moveLeft', 'table.moveColumnLeft', 'arrow_back', left, { separatorBefore: true }),
-      item('moveRight', 'table.moveColumnRight', 'arrow_forward', right),
+      item('table.moveColumnLeft', 'table.moveColumnLeft', 'arrow_back', left, {
+        separatorBefore: true,
+      }),
+      item('table.moveColumnRight', 'table.moveColumnRight', 'arrow_forward', right),
       {
-        id: 'select',
+        id: 'table.selectColumn',
         label: host.label('table.selectColumn'),
-        icon: 'select_all',
+        icon: 'view_column',
         separatorBefore: true,
         plan: () => null,
         run: () => selectColumn(target),
       },
       item(
-        'delete',
         'table.deleteColumn',
-        'delete',
+        'table.deleteColumn',
+        'view_column',
         { type: 'deleteColumn' },
         {
           destructive: true,
           separatorBefore: true,
         }
       ),
-    ]);
+    ];
   }
 
   // ── Hover and paint ─────────────────────────────────────────────────────────────────────
@@ -669,7 +744,7 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     paint(placed);
   }
 
-  /** Center the pill on the column's top border. */
+  /** Stand the pill above the column's top border, centered on the column. */
   function paint(placed: Placed): void {
     const scale = host.scale();
     const offsetX = host.pageOffsetX(placed.occ.pageIndex);
@@ -678,19 +753,17 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     const right = table.columnEdges[column + 1] ?? table.box.width;
     pill.dataset.tableId = placed.table.tableId;
     pill.dataset.gridColumnId = shown!.gridColumnId;
-    for (const button of [grip, options, insert]) {
+    for (const button of [grip, insert]) {
       button.dataset.tableId = placed.table.tableId;
       button.dataset.gridColumnId = shown!.gridColumnId;
     }
     const names: [HTMLButtonElement, TableInteractionLabelKey][] = [
-      [grip, 'table.dragColumn'],
-      [options, 'table.columnOptions'],
+      [grip, 'table.columnGrip'],
       [insert, 'table.insertColumnRight'],
     ];
     for (const [button, key] of names) {
       button.setAttribute('aria-label', host.label(key));
       button.dataset.tooltip = host.label(key);
-      if (!button.hasAttribute('aria-disabled')) button.title = host.label(key);
     }
     // The availability follows the shown column and the mode, not the last pointer visit.
     markGrip();
@@ -702,25 +775,37 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     if (pill.parentNode !== layer) layer.append(pill);
     const tableLeft = (placed.origin.x + table.box.x + offsetX) * scale;
     const tableRight = tableLeft + table.box.width * scale;
-    // Centered on the column, but never over the row pill on the side edge or the table grip
-    // outside the other top corner: a narrow edge column moves the pill inward.
+    // Centered on the column, but inside the table's side edges: the row pill hangs outside
+    // one side edge and the table grip outside the other top corner, so a narrow edge column
+    // moves the pill inward and it never meets either.
     const half = pill.offsetWidth / 2;
+    // A row pill moved inward at a narrow page margin reaches past the table edge: keep clear
+    // of its inner side too.
+    const rowPill = rowPillIn(layer);
+    const rowPillX = rowPill
+      ? rowPillInnerX(tableLeft, tableRight, shown!.rtl, rowPill.offsetWidth, layer.clientWidth)
+      : null;
     const [rowSide, gripSide] = shown!.rtl
-      ? [tableRight - ROW_PILL_HALF_PX, tableLeft - TABLE_GRIP_GAP_PX]
-      : [tableLeft + ROW_PILL_HALF_PX, tableRight + TABLE_GRIP_GAP_PX];
+      ? [Math.min(tableRight, rowPillX ?? tableRight), tableLeft - TABLE_GRIP_GAP_PX]
+      : [Math.max(tableLeft, rowPillX ?? tableLeft), tableRight + TABLE_GRIP_GAP_PX];
     const low = (shown!.rtl ? gripSide : rowSide) + PILL_GAP_PX + half;
     const high = (shown!.rtl ? rowSide : gripSide) - PILL_GAP_PX - half;
     const center = tableLeft + ((left + right) / 2) * scale;
     const centerX = high >= low ? Math.min(Math.max(center, low), high) : center;
-    const topY = (placed.origin.y + table.box.y) * scale;
+    const tableTop = (placed.origin.y + table.box.y) * scale;
+    const pageTop = (host.read().layout.pages[placed.occ.pageIndex]?.box.y ?? 0) * scale;
     pill.style.left = `${centerX}px`;
-    pill.style.top = `${topY}px`;
+    pillHeight = pill.offsetHeight;
+    const bottomY = columnPillBottomY(tableTop, pageTop, pillHeight);
+    pillOverlap = Math.max(0, bottomY - tableTop);
+    pill.style.top = `${bottomY}px`;
   }
 
   /**
    * The pointer is over the seen pill while it lets presses through. The pill keeps its
    * column, so it never moves away from a pointer on its way to a button. It takes the pointer
-   * from its upper half, down to the button centers on the table's top edge.
+   * above the table's top edge. A pill moved down onto the first row lets presses on the text
+   * under it through.
    */
   function overSeenPill(event: PointerEvent): boolean {
     if (!hovered || pill.dataset.hover !== 'true' || !pill.isConnected) return false;
@@ -732,11 +817,21 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
       event.clientY <= box.bottom;
     if (!inside || box.width === 0) return false;
     clearHideTimer();
-    if (event.clientY <= (box.top + box.bottom) / 2 + EDGE_GRACE_PX && !armed) {
+    if (!armed && event.clientY <= box.bottom - pillOverlap + EDGE_GRACE_PX) {
       armed = true;
       update();
     }
     return true;
+  }
+
+  /** Whether the fragment of `occ` lies inside the hovered table's fragment on its page. */
+  function insideHovered(layout: SemanticLayout, occ: TableInteractionOccurrence): boolean {
+    const outer = hovered ? place(layout, hovered) : null;
+    if (!outer || outer.occ.pageIndex !== occ.pageIndex) return false;
+    return tableFragmentWithin(
+      { origin: occ.pageContentBox, box: occ.table.box },
+      { origin: outer.origin, box: outer.table.box }
+    );
   }
 
   function onPointerMove(event: PointerEvent): void {
@@ -763,7 +858,9 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
         const localY = y - occ.pageContentBox.y - table.box.y;
         if (localX < 0 || localX > table.box.width || localY > table.box.height) continue;
         const keeps = hovered?.tableId === table.tableId && hovered.pageIndex === pageIndex;
-        if (localY < -(keeps ? COLUMN_REACH_PX : COLUMN_BAND_PX) / scale) continue;
+        // A host style that makes the pill taller keeps it in reach.
+        const reach = Math.max(COLUMN_REACH_PX, COLUMN_PILL_GAP_PX + pillHeight + EDGE_GRACE_PX);
+        if (localY < -(keeps ? reach : COLUMN_BAND_PX) / scale) continue;
         let column = -1;
         for (let index = 0; index < table.columnEdges.length - 1; index += 1) {
           if (localX >= table.columnEdges[index]! && localX <= table.columnEdges[index + 1]!) {
@@ -777,8 +874,11 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
       }
     }
     // A pill keeps its column under the pointer, unless the pointer is in a table nested
-    // deeper, whose own pill is under this one.
-    if ((!best || best.occ.nestingDepth <= hoveredDepth) && overSeenPill(event)) return;
+    // deeper inside the hovered one, whose own pill is under this one. Another table under
+    // the pill, such as a page header table above a continued fragment, does not take it.
+    const nestedUnder =
+      best !== null && best.occ.nestingDepth > hoveredDepth && insideHovered(layout, best.occ);
+    if (!nestedUnder && overSeenPill(event)) return;
     const found = best ? columnAt(best.table, best.column) : null;
     if (best && found) {
       clearHideTimer();
@@ -789,9 +889,8 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
         armed === best.outside
       )
         return;
-      // Deeper over the cells the pill is seen but lets a press through, so the first row's
-      // text under its lower half stays reachable. Near or above the top edge, where its
-      // buttons are centered, it takes the pointer.
+      // Deeper over the cells the pill is seen but lets a press through, so text under it stays
+      // reachable. Near or above the top edge, on the way up to the pill, it takes the pointer.
       armed = best.outside;
       hoveredDepth = best.occ.nestingDepth;
       hovered = {

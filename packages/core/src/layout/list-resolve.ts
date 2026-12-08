@@ -702,6 +702,17 @@ export function withResolvedListItemsForSession<T extends WithResolvedListItemsO
   return resolved;
 }
 
+/**
+ * The list items the last body layout of `session` counted, in story order, or undefined. It
+ * holds the paragraphs a hidden mark takes out of the flow, which still count.
+ * @internal
+ */
+export function sessionListItems(
+  session: LayoutSession
+): ReadonlyMap<string, ResolvedListItem> | undefined {
+  return resolvedListItemsMemosBySession.get(session)?.listItems;
+}
+
 /** Numbered paragraphs of one top-level block, memoized per (immutable block, cascade). */
 interface NumberedBlockMemo {
   readonly styleCascade: StyleCascadeTable | undefined;

@@ -9,6 +9,11 @@
   },
   "disabledReason": {
     "selectedCellsChanged": "A collaborator changed the selected cells. Select them again.",
+    "textDragOtherStory": "Drop the text in the same part of the document that it came from.",
+    "textDragStale": "The dragged text changed before the drop. Drag it again.",
+    "textDragBodyOnly": "You can drag text only in the main document text.",
+    "textDragTooLarge": "The selection is too large to drag. Cut and paste it instead.",
+    "textDragUnsupported": "This selection cannot be dragged. Cut and paste it instead.",
     "noReviewChanges": "There are no changes to review.",
     "reviewHiddenChanges": "These changes would also resolve changes the filter hides. Clear the filter to review them first.",
     "reviewOtherChanges": "These changes would also resolve changes you did not select. Decide each change on its own.",
@@ -56,6 +61,10 @@
     "headerRowsMerged": "A merged cell from a header row keeps these rows in the header rows",
     "headerRowSuggesting": "Header rows cannot change while you suggest. Stop suggesting to change them.",
     "rowsAtBottom": "Nothing is below the table for the rows to move past",
+    "bodyRowsAboveHeader": "Body rows cannot move above the header rows",
+    "rowsIntoHeaderMerge": "A merged cell crosses the header rows of the next table, so rows cannot land below them",
+    "suggestingBelowHeader": "Suggesting cannot move these rows below the header rows of the next table. Stop suggesting to move them",
+    "headerRowsStayOnTop": "Header rows stay at the top of the table. Turn off Repeat as header row to move them",
     "columnsAtLeft": "The columns are already at the left edge of the table",
     "columnsAtRight": "The columns are already at the right edge of the table",
     "columnsMergedToEdge": "A merged cell joins these columns to the table edge, so they can't move this way",
@@ -184,7 +193,10 @@
     "listRestartHeading": "Heading numbering can't restart at one heading",
     "listRestartValue": "The start value must be a whole number from 0 to 9999",
     "listContinueNone": "There's no earlier numbered list to continue",
-    "listContinueFirstItem": "Only the first item of a list can continue an earlier list"
+    "listContinueFirstItem": "Only the first item of a list can continue an earlier list",
+    "listContinueValue": "The number can't be lower than the next number of the earlier list",
+    "listContinueUnknown": "The next number of the earlier list isn't known here",
+    "listContinueNextOnly": "Past 9999, the list continues only at the next number of the earlier list"
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",
@@ -263,7 +275,8 @@
     "refreshPageNumbers": "Refresh page numbers",
     "remove": "Remove table of contents",
     "tabLabel": "Table of contents",
-    "tabRefresh": "Refresh"
+    "tabRefresh": "Refresh",
+    "emptyHint": "Table of contents is empty."
   },
   "formattingBar": {
     "label": "Formatting controls",
@@ -662,6 +675,17 @@
       "deleteRows": "Delete entire row",
       "deleteColumns": "Delete entire column",
       "ok": "OK"
+    },
+    "numberingValue": {
+      "title": "Set numbering value",
+      "mode": "How to number the item",
+      "startNewList": "Start new list",
+      "continueList": "Continue from previous list",
+      "value": "Set value to",
+      "preview": "Preview: {value}",
+      "range": "Enter a whole number from {min} to {max}",
+      "failed": "The number could not be set",
+      "submit": "OK"
     }
   },
   "units": {
@@ -771,7 +795,8 @@
     "updateFieldShortcut": "F9",
     "updateAllFields": "Update all fields",
     "restartNumbering": "Restart at 1",
-    "continueNumbering": "Continue numbering"
+    "continueNumbering": "Continue numbering",
+    "setNumberingValue": "Set numbering value…"
   },
   "documentOutline": {
     "ariaLabel": "Document outline",
@@ -891,6 +916,9 @@
     "dragTable": "Drag to move the table",
     "rowOptions": "Row options",
     "columnOptions": "Column options",
+    "rowGrip": "Drag to move the row. Click for row options.",
+    "columnGrip": "Drag to move the column. Click for column options.",
+    "tableOptions": "Table options",
     "deleteTable": "Delete table",
     "selectTable": "Select entire table",
     "select": "Select",
@@ -993,7 +1021,9 @@
     "errors": {
       "readOnly": "This document is read-only.",
       "noTarget": "Drop onto editable text.",
-      "unsupported": "Drop a PNG, JPEG, GIF, or text."
+      "unsupported": "Drop a PNG, JPEG, GIF, or text.",
+      "locked": "Text cannot be dropped in locked content.",
+      "otherStory": "Drop the text in the main document text."
     }
   },
   "imageInsert": {
@@ -1053,7 +1083,9 @@
     "linkCopied": "Link copied to clipboard",
     "fontSubstitutionNotice": "Some fonts in this document aren't available, so substitutes are shown: {fonts}",
     "spellingIssueCount": "{count, plural, =0 {No spelling issues.} one {# spelling issue.} other {# spelling issues.}}",
-    "grammarIssueCount": "{count, plural, =0 {No grammar issues.} one {# grammar issue.} other {# grammar issues.}}"
+    "grammarIssueCount": "{count, plural, =0 {No grammar issues.} one {# grammar issue.} other {# grammar issues.}}",
+    "fontAccessAllow": "Allow font access",
+    "fontAccessNotice": "Allow access to the fonts on this device to keep this document's line and page breaks."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Display text",
@@ -1229,6 +1261,8 @@
     "reasons": {
       "damaged": "The file could not be read. It may be damaged, or it may be another type of file. Open it in a desktop word processor, save it as .docx, and then try again.",
       "notDocx": "This file is not a .docx document. Choose a .docx file, or save this file as .docx in a desktop word processor and then try again.",
+      "legacyFormat": "This file uses the legacy .doc format, which the editor does not support. Convert the file to .docx before you open it.",
+      "passwordProtected": "This document is password-protected. Remove the password and save it again before you open it.",
       "tooLarge": "This file is too large or too complex to open here. Try a smaller copy, for example one with fewer pages or images.",
       "blocked": "This file contains content that the editor does not open, for security reasons. Save it again as .docx in a desktop word processor, and then try again.",
       "unknown": "Something went wrong while opening this file. Try again. If the problem continues, try another copy of the file."
@@ -1298,6 +1332,7 @@
     "compareDocuments": "Compare documents",
     "ariaLabel": "Review",
     "empty": "No changes or comments",
+    "emptyInBalloons": "No items appear in this pane. Visible tracked changes open in balloons.",
     "accept": "Accept",
     "reject": "Reject",
     "deleteComment": "Delete comment",

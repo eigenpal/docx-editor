@@ -1,4 +1,3 @@
- 
 // The Vue twin of `packages/react/test/font-origins.test.tsx`.
 //
 // Same two paths, same promises: an eager origin holds the document until it settles, an
@@ -87,6 +86,8 @@ describe('useDocxSource: the eager path still holds the document', () => {
       async (result) => {
         await flush();
         expect(result.document.value).toBe(BYTES);
+        // Fonts were asked for: an empty configuration, not a missing `fonts` option.
+        expect((result.fonts.value as unknown as { sources: FontSource[] }).sources).toEqual([]);
       }
     );
   });

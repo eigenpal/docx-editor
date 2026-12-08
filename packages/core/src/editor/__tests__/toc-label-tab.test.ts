@@ -152,6 +152,20 @@ test('Refresh rebuilds the table, keeps the caret in its first row, and undoes i
   expect(surface.state().selection.head.paragraphId).toBe(paragraph('Old entry'));
 });
 
+test('the button names the whole command in its tooltip, in the interface language', () => {
+  const english = mount();
+  english.caretIn('Old entry', 2);
+  const button = english.chrome()!.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh')!;
+  expect(button.disabled).toBe(false);
+  expect(button.title).toBe('Refresh table of contents');
+  const polish = mount({
+    translate: (key) => (key === 'toc.refresh' ? 'Odśwież spis treści' : key),
+  });
+  polish.caretIn('Old entry', 2);
+  const translated = polish.chrome()!.querySelector<HTMLButtonElement>('.docx-toc-tab__refresh')!;
+  expect(translated.title).toBe('Odśwież spis treści');
+});
+
 test('the button takes the disabled state and reason of the refresh command', () => {
   const settings = '<w:documentProtection w:edit="forms" w:enforcement="1"/>';
   const { editor, paragraph, caretIn, chrome } = mount({ settings });
@@ -275,15 +289,17 @@ test('a refresh of another table by id leaves the caret in this table', () => {
   expect(paragraph('Second old')).toBeDefined();
 });
 
-test('each page of a long table has its own tab, so Refresh is in reach on every page', () => {
+test('a long table shows its tab only on top of the region where it starts', () => {
   const rows = Array.from({ length: 80 }, (_, i) => p(`Row ${i}`)).join('');
   const long = TOC.replace('<w:p><w:r><w:fldChar w:fldCharType="end"/>', `${rows}$&`);
   const { pages, caretIn } = mount({ body: p('Before') + long + p('After') });
   caretIn('Row 70');
   const fragments = [...pages.querySelectorAll('.docx-content-control-chrome[data-docx-toc]')];
   expect(fragments.length).toBeGreaterThan(1);
-  for (const fragment of fragments) {
-    expect(fragment.querySelectorAll('.docx-toc-tab')).toHaveLength(1);
-    expect(fragment.hasAttribute('data-active')).toBe(true);
-  }
+  // The stylesheet hides the tab of a page the table continues to, where it would cover the
+  // header. The first page keeps it.
+  const [first, ...rest] = fragments;
+  expect(first!.hasAttribute('data-toc-continued')).toBe(false);
+  for (const fragment of fragments) expect(fragment.hasAttribute('data-active')).toBe(true);
+  for (const fragment of rest) expect(fragment.hasAttribute('data-toc-continued')).toBe(true);
 });

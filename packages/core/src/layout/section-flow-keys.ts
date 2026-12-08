@@ -9,7 +9,7 @@ import { withFlowKeyIntern, type FlowKeyIntern } from './flow-key-intern.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
 import { listAutoSpacingFlowKeys } from './list-auto-spacing.ts';
 import { markerFlowToken } from './list-marker-reuse.ts';
-import { composeFlowKeys } from './pagination-keeps.ts';
+import { composeFlowKeyFolds } from './pagination-keeps.ts';
 import { paragraphFrameFlowKeys } from './paragraph-frame-flow.ts';
 import { paragraphSectionNode } from './section-properties.ts';
 import type { PreparedBlock } from './section-prepass-types.ts';
@@ -39,6 +39,8 @@ export interface SectionFlowKeyInputs {
 /** The flow keys, plus the per-block keep-with-next flags and marker texts they read. */
 export function sectionFlowKeys(input: SectionFlowKeyInputs): {
   readonly flowKeys: string[];
+  /** The flow keys before the keep-chain fold (`composeFlowKeyFolds`). */
+  readonly keepBaseKeys: string[];
   readonly keepsNext: boolean[];
   readonly markerTexts: (string | undefined)[];
   readonly flowKeyIntern: FlowKeyIntern;
@@ -53,6 +55,10 @@ export function sectionFlowKeys(input: SectionFlowKeyInputs): {
   const borderGroupKeys = prepared.map((entry) =>
     entry.kind === 'paragraph' ? entry.borderGroupKey : ''
   );
+  // A paragraph's shading runs on through the spacing into a neighbour with the same fill.
+  const fillGroupKeys = prepared.map((entry) =>
+    entry.kind === 'paragraph' ? entry.fillGroupKey : ''
+  );
   // Which lines a TOC field's paragraphs emit at all, decided by the OTHER paragraphs of
   // the same field. A part with no TOC skips the scan outright rather than asking three
   // empty sets about every block it holds.
@@ -64,8 +70,8 @@ export function sectionFlowKeys(input: SectionFlowKeyInputs): {
         );
 
   const lastBlock = prepared.at(-1);
-  const { result: flowKeys, intern } = withFlowKeyIntern(input.flowKeyIntern, () =>
-    composeFlowKeys(
+  const { result, intern } = withFlowKeyIntern(input.flowKeyIntern, () =>
+    composeFlowKeyFolds(
       input.leadingBreakFlowKeys(
         listAutoSpacingFlowKeys(
           paragraphFrameFlowKeys(
@@ -80,6 +86,7 @@ export function sectionFlowKeys(input: SectionFlowKeyInputs): {
         terminalTableGroup: input.terminalTextTables,
         ...contextualFlowInputs(prepared, styleCascade),
         borderGroupKeyAt: (index) => borderGroupKeys[index]!,
+        fillGroupKeyAt: (index) => fillGroupKeys[index]!,
         tocVerdicts,
         markerTextAt: (index) => markerTexts[index],
         keepsNextAt: (index) => keepsNext[index]! || input.keptTables.endsKept(prepared[index]),
@@ -90,5 +97,5 @@ export function sectionFlowKeys(input: SectionFlowKeyInputs): {
       }
     )
   );
-  return { flowKeys, keepsNext, markerTexts, flowKeyIntern: intern };
+  return { ...result, keepsNext, markerTexts, flowKeyIntern: intern };
 }

@@ -714,7 +714,8 @@ export function contextualSpacingFlowKeys(
  */
 export function borderGroupFlowKeys(
   keys: string[],
-  groupKeyAt: (index: number) => string
+  groupKeyAt: (index: number) => string,
+  tag = '~bg~'
 ): string[] {
   let flow = keys;
   for (let index = 0; index < keys.length; index += 1) {
@@ -723,7 +724,7 @@ export function borderGroupFlowKeys(
     const above = index > 0 && groupKeyAt(index - 1) === group;
     const below = index + 1 < keys.length && groupKeyAt(index + 1) === group;
     if (flow === keys) flow = [...keys];
-    flow[index] = extendedFlowKey(flow[index]!, '~bg~', `${above ? 1 : 0}${below ? 1 : 0}`);
+    flow[index] = extendedFlowKey(flow[index]!, tag, `${above ? 1 : 0}${below ? 1 : 0}`);
   }
   return flow;
 }
@@ -879,6 +880,11 @@ export interface FlowKeyFoldInputs {
   readonly neighbourStyleAt?: (index: number, side: -1 | 1) => string | null;
   /** `''` for a block outside every border group. */
   readonly borderGroupKeyAt: (index: number) => string;
+  /**
+   * `''` for a block with no paragraph shading. A fill runs through the spacing into a
+   * neighbour with the same key, so the neighbour changes this block's shading geometry.
+   */
+  readonly fillGroupKeyAt?: (index: number) => string;
   /** Empty when the part has no TOC; the fold is then skipped outright. */
   readonly tocVerdicts: readonly string[];
   readonly markerTextAt: (index: number) => string | undefined;
@@ -914,6 +920,17 @@ export interface FlowKeyFoldInputs {
  * `pagination-keeps.test.ts`.
  */
 export function composeFlowKeys(keys: string[], at: FlowKeyFoldInputs): string[] {
+  return composeFlowKeyFolds(keys, at).flowKeys;
+}
+
+/**
+ * {@link composeFlowKeys}, with the keys as they stood before the keep-chain fold. A kept head
+ * whose key before that fold is unchanged differs only in what it reads from its chain.
+ */
+export function composeFlowKeyFolds(
+  keys: string[],
+  at: FlowKeyFoldInputs
+): { readonly flowKeys: string[]; readonly keepBaseKeys: string[] } {
   const group = at.terminalTableGroup;
   const grouped = group
     ? keys.map((key, index) =>
@@ -929,10 +946,13 @@ export function composeFlowKeys(keys: string[], at: FlowKeyFoldInputs): string[]
     at.neighbourStyleAt
   );
   flow = borderGroupFlowKeys(flow, at.borderGroupKeyAt);
+  if (at.fillGroupKeyAt) flow = borderGroupFlowKeys(flow, at.fillGroupKeyAt, '~fg~');
   if (at.tocVerdicts.length > 0) flow = tocFieldFlowKeys(flow, (index) => at.tocVerdicts[index]!);
   flow = listMarkerFlowKeys(flow, at.markerTextAt);
   flow = sectionMarkFlowKeys(flow, at.endsWithSectionMark === true);
   // LAST — see the doc comment above.
-  flow = keepNextFlowKeys(flow, at.keepsNextAt, at.skipKeepNextAt, at.tableAt);
-  return flow;
+  return {
+    flowKeys: keepNextFlowKeys(flow, at.keepsNextAt, at.skipKeepNextAt, at.tableAt),
+    keepBaseKeys: flow,
+  };
 }

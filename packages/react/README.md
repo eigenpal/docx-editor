@@ -22,10 +22,10 @@ A visual `.docx` editor for React. Open a DOCX document, edit its paginated layo
 
 Saving preserves untouched content, unsupported OOXML, and package payloads. Continuous integration (CI) checks document structure and save-and-reopen behavior.
 
-Install the adapter and its required engine peer:
+Install the adapter, its required engine peer, and the font package:
 
 ```bash
-npm install @docx-editor.dev/react @docx-editor.dev/core
+npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 ## Features
@@ -37,16 +37,17 @@ npm install @docx-editor.dev/react @docx-editor.dev/core
 
 ## Quick start
 
-For consistent pagination, supply files for the families your documents use. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
-
-Import the stylesheet once and give the editor a container with a defined height:
+Import the stylesheet once and give the editor a container with a defined height. `@docx-editor.dev/react/styles.css` is an alias of the same core stylesheet. The `fonts` option supplies font files for accurate line and page breaks. Omitted, the editor prints a setup error to the console; pass `fonts={[]}` to use no font files on purpose. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
 
 ```tsx
 import { useState } from 'react';
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import '@docx-editor.dev/core/styles/editor.css';
 
 export function App() {
+  const fonts = useFonts(packagedFonts(), googleFonts());
   const [doc, setDoc] = useState<Uint8Array>();
 
   return (
@@ -60,7 +61,7 @@ export function App() {
         }}
       />
       <div style={{ flex: 1, minHeight: 0 }}>
-        {doc && <DocxEditor document={doc} mode="edit" />}
+        {doc && <DocxEditor document={doc} fonts={fonts} mode="edit" />}
       </div>
     </div>
   );

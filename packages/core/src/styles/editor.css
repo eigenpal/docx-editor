@@ -933,18 +933,54 @@ a.docx-hyperlink:focus-visible {
 }
 
 /*
- * Empty TOC furniture — the ONE box an empty region gets; paint-only, never model text.
+ * Empty TOC furniture: the box on the one line that layout keeps for a TOC field with no
+ * cached result. Paint-only, never model text. It stays on at rest, so the region stays
+ * identifiable and right-clickable. No minimum height: the box is exactly the line layout
+ * reserved, so it cannot double up against the flow.
  *
- * The control-boundary rectangle is suppressed for these regions (see the surface's
- * `suppressedIds`), so this is the whole affordance: subtle enough to read as a slot,
- * always on so the region stays identifiable and right-clickable. No minimum height —
- * the box is exactly the line layout reserved, so it cannot double up against the flow.
+ * The hint is a `::before` string in the interface language (`--docx-toc-empty-hint` on
+ * the pages layer); with no string set, the box stays empty. Generated content is not document
+ * text: it is not selected, copied, saved, or measured, and it fits inside the reserved
+ * line, so it never moves the pagination. `--docx-toc-empty-size` comes from the painter.
  */
 .docx-toc-empty-placeholder {
   box-sizing: border-box;
-  border: 1px solid color-mix(in srgb, var(--doc-primary) 28%, var(--doc-page-bg-rendered));
+  /* Light-page values: the dark theme inverts the page content that holds this box. */
+  border: 1px solid color-mix(in srgb, var(--doc-primary) 28%, var(--doc-page-bg));
   border-radius: 3px;
-  background: color-mix(in srgb, var(--doc-primary) 6%, var(--doc-page-bg-rendered));
+  background: color-mix(in srgb, var(--doc-primary) 6%, var(--doc-page-bg));
+}
+
+.docx-toc-empty-placeholder::before {
+  content: var(--docx-toc-empty-hint, none);
+  position: absolute;
+  inset-inline: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  overflow: hidden;
+  /* A light-page colour, from the page text token that stays dark in both themes. */
+  color: color-mix(in srgb, var(--doc-page-text, #000000) 62%, transparent);
+  font:
+    italic var(--docx-toc-empty-size, 11px) / 1.2 ui-sans-serif,
+    system-ui,
+    sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+/* The box and its hint are screen furniture: a page on paper shows the empty line only. */
+@media print {
+  .docx-toc-empty-placeholder {
+    border-color: transparent;
+    background: none;
+  }
+
+  .docx-toc-empty-placeholder::before {
+    content: none;
+  }
 }
 
 /* Bookmark marks: a bracket at a bookmark's start and end, an I-beam at a point bookmark.
@@ -1121,12 +1157,19 @@ a.docx-hyperlink:focus-visible {
 /* The table of contents label tab: the region's name and a Refresh button, in the label tab
    style, while the caret is in the table. The words come from the interface language through
    `--docx-toc-tab-*` on the pages layer; the English text is the fallback. */
-.docx-content-control-chrome[data-active] .docx-toc-tab {
+/* An empty table of contents has no row for the caret, so the tab also shows on hover. */
+.docx-content-control-chrome[data-active] .docx-toc-tab,
+.docx-content-control-chrome[data-toc-empty][data-hover] .docx-toc-tab {
   display: flex;
   align-items: center;
   gap: 6px;
   max-width: none;
   overflow: visible;
+}
+
+/* One tab per table of contents, where it starts: a page it continues to has none. */
+.docx-content-control-chrome[data-toc-continued] .docx-toc-tab {
+  display: none;
 }
 
 .docx-toc-tab__name::before {
@@ -1755,11 +1798,12 @@ a.docx-hyperlink:focus-visible {
   background-color: var(--doc-primary);
 }
 
-/* The row and column controls: one small rounded pill centered on the table's border, with a
- * grip, an options button, and a "+" as quiet icon buttons. A row's pill is vertical on the
- * table's left edge (right edge in a right-to-left table); a column's is horizontal on its
- * top border. Seen while the pointer is over the row or column, a button has focus, or its
- * menu is open. */
+/* The row and column controls: one small horizontal rounded pill with a grip and a "+" as
+ * quiet icon buttons. A press on the grip opens the row or column menu, and a drag moves the
+ * row or column. A row's pill hangs fully outside the table's left edge (right edge in a
+ * right-to-left table), centered on the row; a column's sits fully above its top border,
+ * centered on the column. Seen while the pointer is over the row or column, a button has
+ * focus, or its menu is open. */
 .docx-table-row-controls,
 .docx-table-column-controls {
   display: flex;
@@ -1778,12 +1822,25 @@ a.docx-hyperlink:focus-visible {
   transition: opacity 0.12s ease;
 }
 
-.docx-table-row-controls {
-  flex-direction: column;
+/* The column pill stands on its bottom side: the script sets `top` a small gap above the
+ * table's top border. */
+.docx-table-column-controls {
+  transform: translate(-50%, -100%);
 }
 
-/* A hovered pill is seen. It takes the pointer only once the pointer is outside the table
-   edge, or while it is in use, so a press on the cell text under its inner half reaches it. */
+/* The row pill hangs from its inner side: the script sets `left` a small gap outside the
+ * table edge. */
+.docx-table-row-controls[data-side='left'] {
+  transform: translate(-100%, -50%);
+}
+
+.docx-table-row-controls[data-side='right'] {
+  transform: translate(0, -50%);
+}
+
+/* A hovered pill is seen. The row pill is beside the table, so once seen it takes the
+   pointer. The column pill lies over the text above the table, so it takes the pointer only
+   while it is in use or once the pointer reaches the table's top edge or the pill. */
 .docx-table-row-controls[data-hover='true'],
 .docx-table-column-controls[data-hover='true'] {
   opacity: 1;
@@ -1843,9 +1900,9 @@ a.docx-hyperlink:focus-visible {
   fill: currentColor;
 }
 
-/* The column pill's grip and options icon lie on their side, along the border. */
-.docx-table-column-controls > .docx-table-column-handle svg,
-.docx-table-column-controls > .docx-table-column-options svg {
+/* Both grips show six dots laid horizontally, along the pill. */
+.docx-table-row-controls > .docx-table-row-handle svg,
+.docx-table-column-controls > .docx-table-column-handle svg {
   transform: rotate(90deg);
 }
 
@@ -1871,9 +1928,8 @@ a.docx-hyperlink:focus-visible {
   opacity: 0.5;
 }
 
-/* A button's name, and its reason when unavailable, after a short delay, out over the margin
- * for a row and above the table for a column: a native tooltip opens below the pointer and
- * covers the cells. */
+/* A button's name, and its reason when unavailable, after a short delay, above the pill: a
+ * native tooltip opens below the pointer and covers the cells. */
 .docx-table-row-controls > button::after,
 .docx-table-column-controls > button::after {
   content: attr(data-tooltip);
@@ -1895,12 +1951,17 @@ a.docx-hyperlink:focus-visible {
   transition: opacity 0.1s ease;
 }
 
+.docx-table-row-controls > button::after {
+  bottom: calc(100% + 6px);
+}
+
+/* Toward the margin, so a long name does not run over the cells. */
 .docx-table-row-controls[data-side='left'] > button::after {
-  right: calc(100% + 6px);
+  right: 0;
 }
 
 .docx-table-row-controls[data-side='right'] > button::after {
-  left: calc(100% + 6px);
+  left: 0;
 }
 
 .docx-table-column-controls > button::after {
@@ -1939,7 +2000,7 @@ a.docx-hyperlink:focus-visible {
   background-color: var(--doc-error);
 }
 
-/* The options menu of a row or column handle. */
+/* The engine's own menu of a row or column grip, for a host that renders no table menu. */
 .docx-table-handle-menu {
   z-index: 1;
   display: flex;
@@ -2738,6 +2799,22 @@ a.docx-hyperlink:focus-visible {
 /* A caret that is being moved or dragged should not blink. */
 .docx-editor-one-surface__caret--steady {
   animation: none;
+}
+
+/* A drag of selected text: the arrow moves the text, the copy cursor copies it, and the
+   not-allowed cursor marks a point where the drop refuses. */
+.docx-pages[data-docx-text-drag='move'] {
+  cursor: default;
+}
+
+.docx-pages[data-docx-text-drag='copy'] {
+  cursor: copy;
+}
+
+.docx-pages[data-docx-text-drag='refused'],
+.docx-pages[data-docx-text-drag='refused'] * {
+  /* Painted text and field links set their own cursor while idle. */
+  cursor: not-allowed !important;
 }
 
 .docx-drop-rejection {
@@ -7514,7 +7591,8 @@ a.docx-hyperlink:focus-visible {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 12px;
-  flex: none;
+  flex: 0 1 auto;
+  min-width: 0;
   padding-inline: 2px;
 }
 
@@ -7527,9 +7605,12 @@ a.docx-hyperlink:focus-visible {
   cursor: pointer;
 }
 
-/* Replace: the toggle ends the options row; the field and its buttons follow it. */
+/* Replace: the toggle ends the options row; the field and its buttons follow it. In a narrow
+   panel the row wraps, and the toggle moves to the end of the next line instead of past the
+   panel's edge. */
 .docx-editor .docx-nav__options-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px 12px;
   flex: none;
@@ -7541,6 +7622,7 @@ a.docx-hyperlink:focus-visible {
   gap: 2px;
   margin-inline-start: auto;
   padding: 0 4px;
+  white-space: nowrap;
   border: none;
   border-radius: 4px;
   background: none;
@@ -9315,7 +9397,8 @@ p.docx-review__refused {
   min-width: 0;
 }
 
-.docx-font-notice__dismiss {
+.docx-font-notice__dismiss,
+.docx-font-notice__allow {
   flex: none;
   height: 24px;
   padding: 0 10px;
@@ -9337,9 +9420,22 @@ p.docx-review__refused {
   background: var(--doc-bg-hover);
 }
 
-.docx-font-notice__dismiss:focus-visible {
+.docx-font-notice__dismiss:focus-visible,
+.docx-font-notice__allow:focus-visible {
   outline: 2px solid var(--doc-primary);
   outline-offset: 1px;
+}
+
+/* The one action that fixes the notice: the primary button, before Dismiss. */
+.docx-font-notice__allow {
+  border-color: var(--doc-primary);
+  background: var(--doc-primary);
+  color: var(--doc-on-primary);
+}
+
+.docx-font-notice__allow:hover:not(:disabled) {
+  border-color: var(--doc-primary-hover);
+  background: var(--doc-primary-hover);
 }
 
 /* Why edits are refused at the selection (`snapshot().writeLock`), and why the reader's last
@@ -9581,6 +9677,10 @@ p.docx-review__refused {
 .docx-editor.docx-dialog:where([data-docx-dialog='deleteCells']) {
   max-width: 320px;
 }
+.docx-editor .docx-dialog:where([data-docx-dialog='numberingValue']),
+.docx-editor.docx-dialog:where([data-docx-dialog='numberingValue']) {
+  max-width: 360px;
+}
 /* Watermark: each choice's controls sit indented under its radio. */
 .docx-editor .docx-dialog__section--indented {
   padding-inline-start: 24px;
@@ -9602,11 +9702,13 @@ p.docx-review__refused {
   padding: 0;
   border: 0;
 }
-/* Delete cells and page numbers: a short list of choices, sized to its rows. */
+/* Delete cells, page numbers, and numbering value: a short list of choices, sized to its rows. */
 .docx-editor :where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset,
 .docx-editor:where([data-docx-dialog='deleteCells']) .docx-dialog__fieldset,
 .docx-editor :where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset,
-.docx-editor:where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset {
+.docx-editor:where([data-docx-dialog='pageNumbers']) .docx-dialog__fieldset,
+.docx-editor :where([data-docx-dialog='numberingValue']) .docx-dialog__fieldset,
+.docx-editor:where([data-docx-dialog='numberingValue']) .docx-dialog__fieldset {
   flex: none;
 }
 /* A fieldset legend heads its choices, so it sizes to its text. */
@@ -9811,6 +9913,29 @@ p.docx-review__refused {
   font-size: 0.92em;
   line-height: 1.4;
   color: var(--doc-text-muted);
+}
+/* A hint that shows only while the user points at or moves the focus through its group. It
+   keeps its space, and opacity keeps it in the accessibility tree for aria-describedby. */
+.docx-editor .docx-dialog__hint--on-focus {
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.docx-editor .docx-dialog__fieldset:hover .docx-dialog__hint--on-focus {
+  opacity: 1;
+}
+.docx-editor .docx-dialog__fieldset:has(:focus-visible) .docx-dialog__hint--on-focus {
+  opacity: 1;
+}
+/* A touch screen has no hover to reveal it, so the hint stays shown there. */
+@media (hover: none) {
+  .docx-editor .docx-dialog__hint--on-focus {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .docx-editor .docx-dialog__hint--on-focus {
+    transition: none;
+  }
 }
 
 /* Inputs, selects and text areas */

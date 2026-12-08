@@ -1,6 +1,7 @@
 import { applySplitTrackedOp, forgetChangedParts } from './split-cut-tracker.ts';
 import { createFormsTextReplacementContext } from './forms-text-replacement.ts';
 import { restoreHistoryPackage } from './history-package-index.ts';
+import { unchangedPackage } from './ooxml-node-equality.ts';
 import { reportHistoryGroup, type HistoryGroup } from './history-group.ts';
 import { withFieldResultsMode } from '../package/field-result-mode.ts';
 import type { TransactOptions, TreeDocumentStoreOptions } from './tree-store-options.ts';
@@ -25,7 +26,12 @@ import { applyProtectedTextFormEdit } from './tree-op-field-results.ts';
 
 import { runWithTransactionActor } from '../package/actor-scoped-ids.ts';
 import { validateOoxmlPartDelta, type OoxmlPart } from '../package/ooxml-tree.ts';
-import { singlePartPackage, withPart, type OoxmlPackage } from '../package/ooxml-package.ts';
+import {
+  createStagedPackageWriter,
+  singlePartPackage,
+  withPart,
+  type OoxmlPackage,
+} from '../package/ooxml-package.ts';
 import { validatePackageInvariants } from '../package/package-edit.ts';
 import { settingsPartOf } from '../package/note-properties.ts';
 import { placeholderTextOf } from '../package/building-blocks.ts';
@@ -547,6 +553,8 @@ export class TreeDocumentStore {
       return writes ? revisionIdsFor(part) : null;
     };
 
+    // One copy of the parts map for the whole transaction, not one per op.
+    const stagePart = createStagedPackageWriter();
     const retainFormControl = createFormsTextReplacementContext();
     let fillingField: { partName: string; paragraphId: string; fieldNodeId: string } | null = null;
     const applyToPart = (partName: string, op: TreeDocOp): boolean => {
@@ -556,15 +564,17 @@ export class TreeDocumentStore {
         failure = { reason: 'unknown-part', detail: partName };
         return false;
       }
-      op = retainFormControl(target, this.settingsPartOverride?.() ?? settingsPartOf(working), op);
+      // Resolved once per op: the op has not run yet, so every gate below reads the same part.
+      const settings = this.settingsPartOverride?.() ?? settingsPartOf(working);
+      op = retainFormControl(target, settings, op);
       // Forms protection lives in `settings.xml`, one part up from the op, so it is resolved
       // HERE rather than in the per-part applier: a part alone cannot see whether the document
       // it belongs to is protected.
       const protection =
-        documentProtectionRefusal(this.settingsPartOverride?.() ?? settingsPartOf(working), op) ??
+        documentProtectionRefusal(settings, op) ??
         formsProtectionRefusal(
           target,
-          this.settingsPartOverride?.() ?? settingsPartOf(working),
+          settings,
           op,
           fillingField?.partName === partName &&
             'paragraphId' in op &&
@@ -582,7 +592,6 @@ export class TreeDocumentStore {
       // inside `applyTreeOp` before any tree work.
       const revisionIds = sharedRevisionIds(op, target);
       const trackedRevisionIds = trackedRevisionIdsFor(op, target);
-      const settings = this.settingsPartOverride?.() ?? settingsPartOf(working);
       const formField =
         enforcesFormsProtection(settings) &&
         'paragraphId' in op &&
@@ -622,7 +631,7 @@ export class TreeDocumentStore {
       // own content arrived. Left standing, the next op would mint from a walk that never saw
       // the ids that came in with it.
       if (IMPORTS_REVISION_IDS.has(op.op)) resetRevisionCounters();
-      working = withPart(working, result.part);
+      working = stagePart(working, result.part);
       const identityNoOp =
         result.part === target &&
         result.effect.dirty.length === 0 &&
@@ -720,7 +729,8 @@ export class TreeDocumentStore {
         ...(rejection.detail ? { detail: rejection.detail } : {}),
       };
     }
-    if (applied === 0) return { ok: true, change: null };
+    // Ops that left every part as it was change nothing: no revision, no undo step, no update.
+    if (applied === 0 || unchangedPackage(before, working)) return { ok: true, change: null };
 
     const selectionAfter = selectionAfterExplicit ? explicitSelectionAfter : opCaret;
 

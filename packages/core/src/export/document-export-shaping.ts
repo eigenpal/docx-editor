@@ -191,7 +191,7 @@ function createDocumentFontByteLease(onChange?: (activeBytes: number) => void): 
     if (activeDocumentFontBytes + byteLength > HARD_MAX_AGGREGATE_FONT_BYTES) {
       throw new ExportResourceError(
         'layoutFailed',
-        `Active document export font bytes are limited to ${HARD_MAX_AGGREGATE_FONT_BYTES}; ` +
+        `Active document export font bytes exceed the limit of ${HARD_MAX_AGGREGATE_FONT_BYTES} bytes; ` +
           `requested ${byteLength} bytes with ${activeDocumentFontBytes} bytes already active`
       );
     }
@@ -545,7 +545,9 @@ function exportAbortError(signal: AbortSignal): ExportResourceError {
   const timedOut = signal.reason === FONT_RESOLUTION_TIMEOUT;
   return new ExportResourceError(
     timedOut ? 'timedOut' : 'aborted',
-    timedOut ? 'Font resolution timed out' : 'Font resolution was aborted',
+    timedOut
+      ? 'Font resolution exceeds the time limit (fontResolutionTimeoutMs)'
+      : 'Font resolution was aborted',
     timedOut ? undefined : { cause: signal.reason }
   );
 }

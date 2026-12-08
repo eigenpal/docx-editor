@@ -31,7 +31,13 @@ export interface EditorEvents {
   drop: (event: EditorDropEvent) => void;
   /** Local viewer preferences changed through the API or review dialog. */
   revisionMarkupChange: (settings: ResolvedRevisionMarkup) => void;
-  /** A document mutation committed, with the ids it touched. */
+  /**
+   * A document mutation committed, with the ids it touched. A local handler runs after the edit
+   * completes. If it throws, the edit stays committed. A command that flushes buffered typing
+   * and then commits receives a typing listener's error after both edits finish. A command
+   * that makes no edit can leave the error to report as uncaught. If a listener throws while
+   * handling a peer's update, the receiver reports that error as uncaught and stays editable.
+   */
   change: (change: DocumentChange) => void;
   /**
    * A committed change added, changed, or deleted paragraphs. The ids are the `blockId`s that
@@ -137,8 +143,8 @@ export interface EditorEvents {
    */
   hostChange: (event: EditorHostChange) => void;
   /**
-   * The editor refused a reader's action and changed nothing: a key, typing, or a clipboard
-   * action in the pages, or an `exec()` call outside an editing API batch. The packaged chrome
+   * The editor refused a reader's action and changed nothing: a key, typing, a clipboard
+   * action, or a table control in the pages, or an `exec()` call outside an editing API batch. The packaged chrome
    * shows it in `DocxEditor.RefusalNotice`, and the editor announces it through its own polite
    * live region.
    *
@@ -169,8 +175,8 @@ export interface EditorRefusalEvent {
    */
   readonly reason: string;
   /**
-   * `'input'` for a key, typing, or a clipboard action in the pages. `'command'` for an
-   * `exec()` call, such as a toolbar button.
+   * `'input'` for a key, typing, a clipboard action, or a table control in the pages, such as
+   * a row grip drag. `'command'` for an `exec()` call, such as a toolbar button.
    */
   readonly source: 'input' | 'command';
 }

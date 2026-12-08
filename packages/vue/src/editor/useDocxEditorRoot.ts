@@ -74,12 +74,19 @@ import {
   RevisionStyleRegistryContext,
 } from './revision-style-registry';
 
+/** Whether `value` is an empty list: the `fonts` value that chooses no font files. */
+const isEmptyList = (value: unknown): boolean => Array.isArray(value) && value.length === 0;
+
 /** @public */
 export interface DocxEditorRootProps {
   popups?: import('./popup-config').DocxEditorPopups;
   document?: DocumentSource;
-  /** Font sources. A new value replaces them in place (`setFonts`), keeping edits and history. */
-  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+  /**
+   * Font sources. A new value replaces them in place (`setFonts`), keeping edits and history.
+   * Omitted, the editor prints a console error for text without a font file. Pass `[]` to use
+   * no font files on purpose: every empty list counts as the same value.
+   */
+  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
   /** Explicit shaping byte ceiling; a changed maxFontBytes value remounts. */
   fontShaping?: FontShapingOptions;
   /**
@@ -464,7 +471,9 @@ export function useDocxEditorRootOwner(
   watch(
     () => [editorRef.value, toValue(props).fonts] as const,
     ([editor, fonts]) => {
-      if (!editor || createdFonts === fonts) return;
+      // Every `[]` is the same choice, so an inline `:fonts="[]"` does not replace the fonts.
+      const same = createdFonts === fonts || (isEmptyList(createdFonts) && isEmptyList(fonts));
+      if (!editor || same) return;
       createdFonts = fonts;
       // Rejects only after destroy; font failures report through `fontError`.
       editor.setFonts(fonts).catch(() => {});

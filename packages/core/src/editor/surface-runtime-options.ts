@@ -46,4 +46,10 @@ export type PaginatedSurfaceRuntimeOptions = PaginatedSurfaceOptions & {
   };
   /** The editor's pictures across loads; see `editor-picture-cache.ts`. */
   readonly pictureCache?: EditorPictureCache;
+  /**
+   * Runs a commit, undo, or redo, and delivers the editor's host listeners after it. A
+   * listener that throws then fails the call only after the commit installed its caret and
+   * published its collaboration journal: the error never leaves a half-applied edit.
+   */
+  readonly deferHostNotifications?: <T>(run: () => T) => T;
 };

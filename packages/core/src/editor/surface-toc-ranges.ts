@@ -455,6 +455,60 @@ export function tocOwningParagraph(part: OoxmlPart, paragraphId: string): Detect
 }
 
 /**
+ * The TOC whose chrome (hover, label tab, right-click) a paragraph outside the field takes:
+ * {@link tocOwningParagraph}, when the chrome boxes that control. When the field fills only
+ * part of a line, the chrome boxes the field alone ({@link tocControlId}), so the rest of the
+ * control gets none. The paragraph stays editable either way.
+ */
+export function tocChromeOwningParagraph(
+  part: OoxmlPart,
+  paragraphId: string
+): DetectedToc | undefined {
+  const owner = tocOwningParagraph(part, paragraphId);
+  return owner && tocControlId(owner, part) === owner.contentControlId ? owner : undefined;
+}
+
+/**
+ * The TOC whose label tab the caret shows: the TOC at a refused write, or the one whose
+ * control holds a paragraph with no field text, such as its heading (see
+ * {@link tocChromeOwningParagraph}). The edge before the field begin, in a field paragraph,
+ * is outside, as the write-lock notice says.
+ */
+export function tocAtCaret(part: OoxmlPart, head: SemanticPosition): DetectedToc | undefined {
+  const caret = { anchor: head, head };
+  if (selectionTouchesTocRange(part, caret)) return tocAtPosition(part, head);
+  if (tocParagraphIdSet(part).has(head.paragraphId)) return undefined;
+  return tocChromeOwningParagraph(part, head.paragraphId);
+}
+
+/**
+ * The TOC a command addresses: the one named by `tocId`; else the right-click target, since a
+ * menu row carries no id and, with two tables of contents, the caret is inside neither; else
+ * the one holding `paragraphId`; else the only one.
+ */
+export function targetTocIn(
+  part: OoxmlPart,
+  tocId: string | undefined,
+  contextTocId: string | null,
+  paragraphId: string
+): DetectedToc | null {
+  const tocs = detectBodyTocs(part);
+  if (tocId) return tocs.find((toc) => toc.id === tocId) ?? null;
+  const pointed = contextTocId ? tocs.find((toc) => toc.id === contextTocId) : undefined;
+  if (pointed) return pointed;
+  return (
+    tocs.find(
+      (toc) =>
+        toc.beginParagraphId === paragraphId ||
+        toc.endParagraphId === paragraphId ||
+        toc.resultParagraphIds.includes(paragraphId)
+    ) ??
+    tocOwningParagraph(part, paragraphId) ??
+    (tocs.length === 1 ? tocs[0]! : null)
+  );
+}
+
+/**
  * The TOC a pointer gesture on `target` in `paragraphId` addresses.
  *
  * A gesture on field text (a `[data-start]` run) addresses the TOC whose field result
@@ -468,7 +522,7 @@ export function tocForElement(
   target: Element | null
 ): DetectedToc | undefined {
   if (!paragraphId) return undefined;
-  const owner = tocOwningParagraph(part, paragraphId);
+  const owner = tocChromeOwningParagraph(part, paragraphId);
   if (owner) return owner;
   const run = target?.closest<HTMLElement>('[data-start]');
   return tocParagraphRanges(part).find(

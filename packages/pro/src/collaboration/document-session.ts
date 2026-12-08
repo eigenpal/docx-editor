@@ -19,8 +19,14 @@ import { editWaits } from './document/journal.ts';
 import { awaitingUpdates } from './document/yjs-items.ts';
 import { viewRenamesPlan } from './document/paragraph-text-drift.ts';
 import { repairRestored, stepHistory } from './document/history-undone.ts';
+import {
+  markingRestoresFirst,
+  ownsHistoryChange,
+  whileMarkingRestores,
+} from './document/paragraph-text-restore.ts';
 import { HistoryGroupCapture } from './document/history-group-capture.ts';
 import * as Y from 'yjs';
+import { sharedClipboardMove } from './document/paragraph-text-cut-moves.ts';
 import type { Awareness } from 'y-protocols/awareness';
 import {
   ORIGIN_IDS,
@@ -157,7 +163,7 @@ class DocumentSession implements DocumentCollaborationSession {
     this.undoManager = new Y.UndoManager([...registry.trackedTypes()], {
       trackedOrigins: new Set([this.localOrigin]),
       captureTimeout: UNDO_CAPTURE_TIMEOUT_MS,
-      deleteFilter: registry.undoDeleteFilter(),
+      deleteFilter: markingRestoresFirst(ydoc, registry.undoDeleteFilter()),
     });
     this.historyGroups = new HistoryGroupCapture(this.undoManager, this);
     this.undoGroups = new UndoGroups(this.historyGroups, () => this.flushPendingJournals());
@@ -445,8 +451,10 @@ class DocumentSession implements DocumentCollaborationSession {
     this.historySelections.startPop();
     const from = Y.getState(this.ydoc.store, this.ydoc.clientID);
     this.registry.takeUnlisted();
-    stepHistory(this.registry, this.undoManager, direction, () =>
-      repairRestored(this.registry, this.ydoc, from)
+    whileMarkingRestores(this.undoManager, from, () =>
+      stepHistory(this.registry, this.undoManager, direction, () =>
+        repairRestored(this.registry, this.ydoc, from)
+      )
     );
     return true;
   }
@@ -656,7 +664,8 @@ class DocumentSession implements DocumentCollaborationSession {
           shared,
           projected.plan,
           projected.typed,
-          cuts
+          cuts,
+          sharedClipboardMove(journal, resolve)
         );
         if (!result.ok) {
           transient = result.transient === true;
@@ -753,11 +762,8 @@ class DocumentSession implements DocumentCollaborationSession {
     // transaction committed, and its `spliceText` / `spliceChildren` positions are absolute.
     // This update has already integrated, so applying a journal now would address the wrong
     // offset or the wrong sibling — inside bounds, so admitted, so agreed on by every replica.
-    // Journals reach shared state in the frame that commits them instead, which is why there
-    // is nothing left to publish at this point. This replica's own undo or redo publishes
-    // under its actor, as the drift and realign publishes of its own edits do, so the editor
-    // can tell them from a peer's change.
-    this.publishSharedToPort(false, transaction.origin === this.undoManager);
+    // Each commit publishes its own journal. Undo and redo publish under their participant.
+    this.publishSharedToPort(false, ownsHistoryChange(this.undoManager, transaction));
   };
 
   private publishSharedToPort(full = false, ownChange = false): void {

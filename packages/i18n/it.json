@@ -184,7 +184,19 @@
     "listRestartNoOp": "L'elenco inizia già da questo numero qui",
     "listRestartValue": "Il valore iniziale deve essere un numero intero da 0 a 9999",
     "listOneItem": "Seleziona un elemento dell'elenco per modificarne la numerazione",
-    "listItemLocked": "Un elemento successivo dell'elenco è bloccato"
+    "listItemLocked": "Un elemento successivo dell'elenco è bloccato",
+    "listContinueValue": "Il numero non può essere inferiore al numero successivo dell'elenco precedente",
+    "listContinueUnknown": "Il numero successivo dell'elenco precedente non è noto qui",
+    "listContinueNextOnly": "Oltre 9999, l'elenco continua solo dal numero successivo dell'elenco precedente",
+    "textDragOtherStory": "Rilascia il testo nella stessa parte del documento da cui proviene.",
+    "textDragStale": "Il testo trascinato è cambiato prima del rilascio. Trascinalo di nuovo.",
+    "textDragBodyOnly": "Puoi trascinare il testo solo nel testo principale del documento.",
+    "textDragTooLarge": "La selezione è troppo grande da trascinare. Tagliala e incollala.",
+    "textDragUnsupported": "Questa selezione non può essere trascinata. Tagliala e incollala.",
+    "bodyRowsAboveHeader": "Le righe del corpo non possono spostarsi sopra le righe di intestazione",
+    "headerRowsStayOnTop": "Le righe di intestazione restano in cima alla tabella. Disattiva Ripeti come riga di intestazione per spostarle",
+    "rowsIntoHeaderMerge": "Una cella unita attraversa le righe di intestazione della tabella successiva, quindi le righe non possono finire sotto di esse",
+    "suggestingBelowHeader": "La modalità suggerimenti non può spostare queste righe sotto le righe di intestazione della tabella successiva. Smetti di suggerire per spostarle"
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -263,7 +275,8 @@
     "refreshPageNumbers": "Aggiorna numeri di pagina",
     "remove": "Rimuovi sommario",
     "tabLabel": "Sommario",
-    "tabRefresh": "Aggiorna"
+    "tabRefresh": "Aggiorna",
+    "emptyHint": "Il sommario è vuoto."
   },
   "formattingBar": {
     "label": "Controlli di formattazione",
@@ -662,6 +675,17 @@
       "startAt": "Inizia da",
       "title": "Numeri di pagina",
       "formatOther": "Altro (mantieni il formato attuale)"
+    },
+    "numberingValue": {
+      "title": "Imposta valore di numerazione",
+      "startNewList": "Inizia nuovo elenco",
+      "continueList": "Continua dall'elenco precedente",
+      "value": "Imposta valore su",
+      "preview": "Anteprima: {value}",
+      "range": "Inserisci un numero intero da {min} a {max}",
+      "failed": "Impossibile impostare il numero",
+      "submit": "OK",
+      "mode": "Numerazione dell'elemento"
     }
   },
   "units": {
@@ -771,7 +795,8 @@
     "updateField": "Aggiorna campo",
     "updateFieldShortcut": "F9",
     "continueNumbering": "Continua numerazione",
-    "restartNumbering": "Ricomincia da 1"
+    "restartNumbering": "Ricomincia da 1",
+    "setNumberingValue": "Imposta valore di numerazione…"
   },
   "documentOutline": {
     "ariaLabel": "Struttura del documento",
@@ -889,6 +914,9 @@
     "dragTable": "Trascina per spostare la tabella",
     "rowOptions": "Opzioni riga",
     "columnOptions": "Opzioni colonna",
+    "rowGrip": "Trascina per spostare la riga. Fai clic per le opzioni della riga.",
+    "columnGrip": "Trascina per spostare la colonna. Fai clic per le opzioni della colonna.",
+    "tableOptions": "Opzioni tabella",
     "deleteTable": "Elimina tabella",
     "selectTable": "Seleziona l’intera tabella",
     "select": "Seleziona",
@@ -993,7 +1021,9 @@
     "errors": {
       "readOnly": "Questo documento è di sola lettura.",
       "noTarget": "Rilascia su un testo modificabile.",
-      "unsupported": "Rilascia un file PNG, JPEG, GIF o di testo."
+      "unsupported": "Rilascia un file PNG, JPEG, GIF o di testo.",
+      "locked": "Impossibile rilasciare testo in un contenuto bloccato.",
+      "otherStory": "Rilascia il testo nel testo principale del documento."
     }
   },
   "imageInsert": {
@@ -1053,7 +1083,9 @@
     "linkCopied": "Collegamento copiato negli appunti",
     "fontSubstitutionNotice": "Alcuni caratteri di questo documento non sono disponibili, quindi vengono mostrati sostituti: {fonts}",
     "spellingIssueCount": "{count, plural, =0 {Nessun errore di ortografia.} one {# errore di ortografia.} other {# errori di ortografia.}}",
-    "grammarIssueCount": "{count, plural, =0 {Nessun errore grammaticale.} one {# errore grammaticale.} other {# errori grammaticali.}}"
+    "grammarIssueCount": "{count, plural, =0 {Nessun errore grammaticale.} one {# errore grammaticale.} other {# errori grammaticali.}}",
+    "fontAccessAllow": "Consenti accesso ai caratteri",
+    "fontAccessNotice": "Consenti l’accesso ai caratteri di questo dispositivo per mantenere le interruzioni di riga e di pagina di questo documento."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Testo da visualizzare",
@@ -1231,7 +1263,9 @@
       "notDocx": "Questo file non è un documento .docx. Scegli un file .docx, oppure salva questo file come .docx in un elaboratore di testi desktop e poi riprova.",
       "tooLarge": "Questo file è troppo grande o troppo complesso per essere aperto qui. Prova con una copia più piccola, ad esempio con meno pagine o immagini.",
       "blocked": "Questo file contiene contenuti che l’editor non apre, per motivi di sicurezza. Salvalo di nuovo come .docx in un elaboratore di testi desktop, poi riprova.",
-      "unknown": "Si è verificato un errore durante l’apertura di questo file. Riprova. Se il problema continua, prova un’altra copia del file."
+      "unknown": "Si è verificato un errore durante l’apertura di questo file. Riprova. Se il problema continua, prova un’altra copia del file.",
+      "legacyFormat": "Questo file usa il formato .doc legacy, che l’editor non supporta. Converti il file in .docx prima di aprirlo.",
+      "passwordProtected": "Questo documento è protetto da password. Rimuovi la password e salvalo di nuovo prima di aprirlo."
     },
     "code": "Codice errore: {code}"
   },
@@ -1330,7 +1364,8 @@
     "replyCount": "Risposte: {count}",
     "trackedChange": "Modifica tracciata",
     "changeAnnouncement": "{change} di {author}: {text}",
-    "replyTargetResolved": "La modifica è stata risolta, quindi la risposta non è stata pubblicata."
+    "replyTargetResolved": "La modifica è stata risolta, quindi la risposta non è stata pubblicata.",
+    "emptyInBalloons": "In questo riquadro non sono visualizzati elementi. Le revisioni visibili si aprono nei fumetti."
   },
   "textFormField": {
     "title": "Opzioni campo di testo del modulo",
@@ -1668,7 +1703,7 @@
     "protected": "Questo documento è protetto. Sono consentite solo alcune modifiche.",
     "readOnly": "Questo documento è di sola lettura.",
     "refresh": "La modifica è sospesa durante l’aggiornamento del documento.",
-    "tableOfContents": "Il sommario viene generato. Aggiornalo, oppure sposta il cursore fuori dal sommario per modificare.",
+    "tableOfContents": "Il sommario viene generato automaticamente. Aggiornalo oppure sposta il cursore fuori dal sommario per modificare il testo.",
     "viewing": "Stai visualizzando questo documento. Passa a Modifica o Suggerimenti per apportare modifiche."
   },
   "fieldUpdate": {

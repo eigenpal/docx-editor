@@ -14,6 +14,9 @@ import type { DocumentOpenDiagnosticCode } from './diagnostics.ts';
  * - `damaged`: the archive or its XML is broken. Saving the file again in a desktop editor
  *   can repair it.
  * - `not-docx`: the bytes are not a `.docx` document, or hold no main document.
+ * - `legacy-format`: the file is a compound file, such as a legacy binary `.doc`. Converting it
+ *   to `.docx` lets it open.
+ * - `password-protected`: the file is an encrypted `.docx`. Removing the password lets it open.
  * - `too-large`: the file crosses a size, count or depth limit.
  * - `blocked`: the file uses XML features that the editor refuses for security.
  * - `unknown`: any other failure.
@@ -21,7 +24,13 @@ import type { DocumentOpenDiagnosticCode } from './diagnostics.ts';
  * @public
  */
 export type DocumentOpenFailureReason =
-  'damaged' | 'not-docx' | 'too-large' | 'blocked' | 'unknown';
+  | 'damaged'
+  | 'not-docx'
+  | 'legacy-format'
+  | 'password-protected'
+  | 'too-large'
+  | 'blocked'
+  | 'unknown';
 
 /**
  * A document the editor refused to open. It carries a stable code only, never the file's

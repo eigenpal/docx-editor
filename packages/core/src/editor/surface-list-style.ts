@@ -92,6 +92,21 @@ export function listParagraphStyleId(
   return byId;
 }
 
+/**
+ * The list paragraph style that a list separator paragraph takes: the document's own, or a
+ * free `ListParagraph` id for a style to add. `existing` is the document's style id, or null.
+ */
+export function separatorStyleOf(
+  styles: readonly { type: string; name: string; styleId: string }[]
+): { readonly existing: string | null; readonly styleId: string } {
+  const existing = listParagraphStyleId(styles);
+  if (existing !== null) return { existing, styleId: existing };
+  const used = new Set(styles.map((style) => style.styleId));
+  let styleId = LIST_PARAGRAPH_STYLE_ID;
+  for (let suffix = 1; used.has(styleId); suffix++) styleId = `${LIST_PARAGRAPH_STYLE_ID}${suffix}`;
+  return { existing: null, styleId };
+}
+
 /** The two writes a list gesture may need, resolved against one document's styles. */
 export interface ListStyleWrites {
   /**

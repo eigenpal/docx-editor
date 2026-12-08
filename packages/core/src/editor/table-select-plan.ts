@@ -40,8 +40,17 @@ export function planSelectTableRegion(
   if (region !== 'cell' && region !== 'row' && region !== 'column')
     return { ok: false, code: 'invalidArgs', reason: `unknown table region ${region}` };
   const cells =
-    region === 'cell' ? current : tableBandCellSelection(input.layout, tableId, current, region);
+    region === 'cell'
+      ? withoutRowEnds(current)
+      : tableBandCellSelection(input.layout, tableId, current, region);
   return cells ? { ok: true, ops: [], selection: { kind: 'selectCells', cells } } : outside;
+}
+
+/** The same cells, selected as cells, without their row ends. */
+function withoutRowEnds(cells: CellSelection): CellSelection {
+  if (!cells.selectedAsRows) return cells;
+  const { selectedAsRows: _rowEnds, ...rest } = cells;
+  return rest;
 }
 
 /**

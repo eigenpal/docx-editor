@@ -120,8 +120,9 @@ const PLACEMENT: readonly EditorCommand[] = [
   },
 ];
 
+// PLACEMENT already centers the paragraph, and an unchanged write reports no change.
 const ALIGNMENT: readonly EditorCommand[] = [
-  { type: 'setAlignment', align: 'center' },
+  { type: 'setAlignment', align: 'justify' },
   { type: 'setParagraphFormat', alignment: 'right' },
 ];
 

@@ -25,6 +25,8 @@ import {
   checkReadOnlyBalloon,
   checkBalloonFollowsLayout,
   checkCommentClickOpensPane,
+  checkEmptyPaneNamesBalloons,
+  DRAG_SOURCE,
   checkRevealOpensPane,
   checkRevealReopensBalloon,
   checkReplyCards,
@@ -151,6 +153,19 @@ describe('React review layout preferences', () => {
     const { view, editor } = mount({ revisionsIn: 'balloons' }, <DocxEditorReview />, ROW_SOURCE);
     try {
       await checkStructuralCaret(view.container, editor(), change);
+    } finally {
+      view.unmount();
+    }
+  });
+
+  test('after a tracked drag, the empty pane says that balloons show the changes', async () => {
+    const { view, editor } = mount(
+      { revisionsIn: 'balloons', opening: 'manual' },
+      <DocxEditorReview />,
+      DRAG_SOURCE
+    );
+    try {
+      await checkEmptyPaneNamesBalloons(view.container, editor(), change);
     } finally {
       view.unmount();
     }

@@ -110,6 +110,28 @@ describe('atomic publication (task 5.2)', () => {
     expect(s.revision).toBe(0);
     expect(s.canUndo).toBe(false);
   });
+
+  test('ops that leave the tree as it was publish nothing and record no undo step', () => {
+    const { store: s, id } = store('<w:p><w:r><w:rPr><w:b/></w:rPr><w:t>Hello</w:t></w:r></w:p>');
+    const changes: TreeModelChange[] = [];
+    s.subscribe((change) => changes.push(change));
+    const before = s.part;
+    const result = s.transact((ctx) => {
+      ctx.apply({
+        op: 'setRunProperties',
+        paragraphId: id,
+        start: 0,
+        end: 5,
+        properties: [{ localName: 'b' }],
+      });
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.change).toBeNull();
+    expect(s.part).toBe(before);
+    expect(s.revision).toBe(0);
+    expect(s.canUndo).toBe(false);
+    expect(changes).toHaveLength(0);
+  });
 });
 
 describe('one history entry per intent (task 5.4)', () => {

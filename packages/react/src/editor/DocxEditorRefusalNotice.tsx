@@ -64,7 +64,7 @@ function CustomRefusalNotice({
  * Refusal notice.
  *
  * Says why the editor refused the reader's last action (the `refusal` event): a key, typing,
- * or a paste in the pages, or a command such as Undo. It shows for a few seconds, and hides
+ * a paste, or a table control in the pages, or a command such as Undo. It shows for a few seconds, and hides
  * at the next document change. It never shows while the write-lock notice shows: that notice
  * already says why edits stop at the selection. The editor announces each refusal through
  * its own live region, so this element is not a live region.

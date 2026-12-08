@@ -20,6 +20,22 @@ describe('server-first defaults', () => {
     expect(error).toMatchObject({ reason: 'inflate-error' });
   });
 
+  test('an open refusal states its cause in plain words and keeps its code', async () => {
+    const error = await exportMarkdown(new Uint8Array([1, 2, 3])).catch((caught) => caught);
+    expect(error.message).toBe(
+      'Unable to open DOCX for export: the ZIP data is invalid or corrupt (inflate-error)'
+    );
+    const header = new Uint8Array(512);
+    header.set([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
+    const compound = await exportMarkdown(header).catch((caught) => caught);
+    expect(compound).toBeInstanceOf(DocumentOpenError);
+    expect(compound).toMatchObject({ reason: 'legacy-binary-format' });
+    expect(compound.message).toContain('compound file (CFB) in a legacy binary format');
+    expect(new DocumentOpenError('aborted', 'stopped').message).toBe(
+      'Unable to open DOCX for export: the caller aborted the conversion (aborted): stopped'
+    );
+  });
+
   test('one-shot conversion exposes layout invariants through the shared typed error', async () => {
     // The measurer raises the fail-closed layout invariant, independent of one document shape.
     const fallback = createFixedMeasurer();
@@ -41,7 +57,7 @@ describe('server-first defaults', () => {
     const fingerprint = createHash('sha256')
       .update(JSON.stringify(FONT_ASSET_MANIFEST))
       .digest('hex');
-    expect(fingerprint).toBe('72bb25197cc0fe7828ce5b8037461e4a2d16314a66095601ae49080e27568098');
+    expect(fingerprint).toBe('fcf26559edbae5df196e03357496df1ec18ea1db5d73ac0b02bfe6167b750af2');
   });
 
   test('uses the shaped path without a DOM and produces a pinned pagination golden', async () => {

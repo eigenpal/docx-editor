@@ -15,9 +15,12 @@ export interface EditorTableMoveCommands {
    *
    * A step passes one row, or one whole group of rows that a vertical merge (`w:vMerge`)
    * joins; the selection widens to whole merge groups the same way. Each row keeps its own
-   * properties, so a header row (`w:tblHeader`) moved below a body row stops repeating. In
-   * suggesting mode the moved rows become a tracked row insertion and a copy stays at the
-   * source as a tracked row deletion.
+   * properties. Header rows (`w:tblHeader`, `CT_OnOff`, ECMA-376 Part 1 §17.4.49) repeat only
+   * as a run from the first row, so a body row never moves above them, header rows move only
+   * among themselves, and a row that moves down into another table lands below its header
+   * rows. The first body row moves up out of its table past the header rows, when a block is
+   * above the table to pass. In suggesting mode the moved rows become a tracked row
+   * insertion and a copy stays at the source as a tracked row deletion.
    */
   moveRow: { direction: 'up' | 'down'; target?: TableRowOccurrenceTarget };
   /**

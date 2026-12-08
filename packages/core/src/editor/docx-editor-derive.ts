@@ -6,6 +6,7 @@ import { pageBreakSplitsTable } from '../store/store/tree-op-page-break-table.ts
 import { NO_SECTION_BREAK_REFUSAL } from './section-break-edits.ts';
 import { textboxInsertionRefusal } from './textbox-commands.ts';
 import { tocAtPosition } from './surface-toc-ranges.ts';
+import { LIST_VALUE_REFUSALS } from './surface-list-restart.ts';
 import { replacesSelection, surfaceCrossNoteRefusal } from './surface-note-story.ts';
 import { formsProtectionRefusal } from '../store/store/tree-op-content-controls.ts';
 import { settingsPartOf } from '../store/package/note-properties.ts';
@@ -435,10 +436,12 @@ export function gateCommand(
     command.type === 'restartListNumbering'
       ? surface.restartListNumberingRefusal(command.startAt)
       : command.type === 'continueListNumbering'
-        ? surface.continueListNumberingRefusal()
+        ? surface.continueListNumberingRefusal(command.startAt)
         : null;
   if (listRefusal) {
-    return { ok: false, refusal: { ok: false, code: 'unsupported', reason: listRefusal } };
+    // A value out of range is the caller's argument; anything else is the list at the caret.
+    const code = LIST_VALUE_REFUSALS.has(listRefusal) ? 'invalidArgs' : 'unsupported';
+    return { ok: false, refusal: { ok: false, code, reason: listRefusal } };
   }
   // History commands are gated on the HISTORY, not just the mode: `can` drives the
   // toolbar's enabled state, and an undo button that stays live over an empty stack

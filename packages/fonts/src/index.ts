@@ -35,7 +35,7 @@
 // need a suitable native or app-supplied font:
 //
 //   Calibri         → Carlito            (SIL OFL)
-//   Cambria         → Caladea            (SIL OFL)
+//   Cambria         → Caladea 1.002      (Apache-2.0)
 //   Times New Roman → Liberation Serif   (SIL OFL)
 //   Arial           → Liberation Sans    (SIL OFL)
 //   Courier New     → Liberation Mono    (SIL OFL)

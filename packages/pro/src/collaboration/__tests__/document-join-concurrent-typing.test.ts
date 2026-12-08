@@ -182,6 +182,29 @@ for (const order of [
       });
     }
 
+    test('the peer replaces the start of the joined paragraph while it is joined', async () => {
+      const { pair, alice, bob, flush, expectBoth } = await peers(p('Alpha') + p('Omega'));
+      later();
+      pair.pause();
+      select(alice, [1, 0], [1, 0]);
+      alice.surface!.deleteBackward();
+      select(bob, [1, 0], [1, 2]);
+      bob.surface!.type('!');
+      flush();
+      pair.resume();
+      expectBoth(['Alpha!ega']);
+      later();
+      expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+      expectBoth(['Alpha', '!ega']);
+      expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+      expectBoth(['Alpha!ega']);
+      expect(bob.exec({ type: 'undo' }).ok).toBe(true);
+      expectBoth(['AlphaOmega']);
+      expect(bob.exec({ type: 'redo' }).ok).toBe(true);
+      expectBoth(['Alpha!ega']);
+      expect(reopened(alice.surface!.session.currentPackage())).toEqual(['Alpha!ega']);
+    });
+
     test('the peer deletes the text the joined paragraph keeps while it is joined', async () => {
       const { pair, alice, bob, flush, expectBoth } = await peers(p('Alpha') + p('Omega'));
       later();

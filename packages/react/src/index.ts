@@ -176,6 +176,13 @@ export {
   type UseSplitCellDialogReturn,
 } from './editor/DocxEditorSplitCell';
 export {
+  DocxEditorNumberingValueDialog,
+  useNumberingValueDialog,
+  type DocxEditorNumberingValueDialogProps,
+  type NumberingValueDialogFields,
+  type UseNumberingValueDialogReturn,
+} from './editor/DocxEditorNumberingValue';
+export {
   DocxEditorPageNumbersDialog,
   usePageNumbersDialog,
   type DocxEditorPageNumbersDialogProps,
@@ -340,6 +347,7 @@ export {
   ContextMenuParagraph,
   ContextMenuRestartNumbering,
   ContextMenuContinueNumbering,
+  ContextMenuSetNumberingValue,
   ContextMenuDeleteTable,
   ContextMenuDeleteTableColumn,
   ContextMenuDeleteTableRow,
@@ -380,6 +388,17 @@ export {
   type ContextMenuTableRowProps,
   type DocxEditorContextMenuNamespace,
   type DocxEditorContextMenuProps,
+} from './editor/contextmenu';
+// The menu a table grip opens (also reachable as `DocxEditor.TableMenu`). Its rows are the
+// right-click menu's table rows.
+export {
+  DocxEditorTableMenu,
+  useTableMenu,
+  useTableMenuSession,
+  type DocxEditorTableMenuNamespace,
+  type DocxEditorTableMenuProps,
+  type UseTableMenuOptions,
+  type UseTableMenuResult,
 } from './editor/contextmenu';
 export {
   useHyperlinkPopup,

@@ -19,32 +19,55 @@ import type { OoxmlNode, OoxmlPart } from './ooxml-tree.ts';
 /** The first node id `part` holds twice, given a fully unique `previous`, or null. */
 export function duplicateIdAgainstPrevious(previous: OoxmlPart, part: OoxmlPart): string | null {
   const unchanged = new Set<OoxmlNode>();
-  const changedIds = new Set<string>();
+  // Each changed id with the node the previous part holds under it, read once here.
+  const changed = new Map<string, OoxmlNode | null>();
   const pending: OoxmlNode[] = [part.root];
   while (pending.length > 0) {
     const node = pending.pop()!;
-    if (findNode(previous, node.id) === node) {
+    const before = findNode(previous, node.id);
+    if (before === node) {
       // The same unchanged subtree twice holds each of its ids twice.
       if (unchanged.has(node)) return node.id;
       unchanged.add(node);
       continue;
     }
-    if (changedIds.has(node.id)) return node.id;
-    changedIds.add(node.id);
+    if (changed.has(node.id)) return node.id;
+    changed.set(node.id, before);
     if (node.kind !== 'textValue') for (const child of node.children) pending.push(child);
   }
+  // With no unchanged subtree, every node was visited above, so the changed ids already
+  // proved unique. A package that replaces a whole part, such as the room's document
+  // installed when an editor joins it, takes this exit instead of an ancestor walk per node.
+  if (unchanged.size === 0) return null;
   // A node's previous holder is still in the part when it, or a previous ancestor, is an
   // unchanged subtree. For a changed node that holder is a different element under the same
   // id. For an unchanged subtree the walk reached it under a changed parent, so an unchanged
   // previous ancestor holds the same subtree a second time.
+  //
+  // Changed nodes share their previous ancestors: every run of a reformatted paragraph walks
+  // up through that paragraph and the body. Each answer is kept by id, so a walk stops at
+  // the first ancestor another walk already answered.
+  const held = new Map<string, boolean>();
   const heldByUnchanged = (from: OoxmlNode | null): boolean => {
+    const path: string[] = [];
+    let answer = false;
     for (let at = from; at; at = parentNodeOf(previous, at.id)) {
-      if (unchanged.has(at)) return true;
+      const known = held.get(at.id);
+      if (known !== undefined) {
+        answer = known;
+        break;
+      }
+      if (unchanged.has(at)) {
+        answer = true;
+        break;
+      }
+      path.push(at.id);
     }
-    return false;
+    for (const id of path) held.set(id, answer);
+    return answer;
   };
-  for (const id of changedIds) {
-    if (heldByUnchanged(findNode(previous, id))) return id;
+  for (const [id, before] of changed) {
+    if (heldByUnchanged(before)) return id;
   }
   for (const node of unchanged) {
     if (heldByUnchanged(parentNodeOf(previous, node.id))) return node.id;
