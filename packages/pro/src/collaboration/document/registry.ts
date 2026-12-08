@@ -91,7 +91,7 @@ import {
   type ChildListings,
 } from './registry-listings.ts';
 import { AdoptionIndex } from './registry-adoption.ts';
-import { InlineIndex } from './paragraph-inline-index.ts';
+import { InlineIndex, isOutOfDocument } from './paragraph-inline-index.ts';
 import { INLINE_FIELD } from './paragraph-text.ts';
 import {
   readBinaries,
@@ -171,7 +171,8 @@ export class DocumentRegistry {
           a,
           b
         ),
-      (id) => this.splitSiblings.textChanged(id)
+      (id) => this.splitSiblings.textChanged(id),
+      (id) => isOutOfDocument(this, id, (at) => this.parentIndex.get(at) ?? null)
     );
     this.adoption = new AdoptionIndex(this.schema.nodes, {
       kindOf: (id) => this.kindOf(id),
@@ -874,8 +875,10 @@ export class DocumentRegistry {
         const id = keyId(event.path[0]!);
         this.adoption.sync(id);
         this.adoption.recomputeListerSurvivors(id);
-        // A delete or restore changes which lister can place this node's children.
+        // A delete or restore changes which lister can place this node's children, and whether
+        // the paragraphs under it are in the document.
         for (const child of this.childrenSnapshot.get(id) ?? []) changed.add(child);
+        this.inline.subtreeChanged(id, (at) => this.childrenSnapshot.get(at) ?? []);
       }
     }
     // A contested child goes to the lister first in document order. A sibling moving, or a

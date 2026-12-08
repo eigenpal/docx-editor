@@ -61,6 +61,8 @@ export interface TextIdentities {
   readonly anchors: readonly (readonly FollowAnchor[] | null)[];
   /** Whether any position has anchors. */
   readonly hasAnchors: boolean;
+  /** Whether any position has an anchor it was typed in front of (`FollowAnchor.before`). */
+  readonly hasLeadingAnchors: boolean;
   /** Whether each position is the first character of its Yjs item. */
   readonly starts: readonly boolean[];
   /**
@@ -291,6 +293,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
   const lefts: (Identity | null)[] = [];
   const copiedAfter: (readonly Identity[] | null)[] = [];
   let hasAnchors = false;
+  let hasLeadingAnchors = false;
   const doc = text.doc;
   const identityAt = (item: Y.Item, clock: number): Identity | null =>
     offeredIdentity(marks, item, clock);
@@ -338,10 +341,16 @@ export function textIdentities(text: Y.Text): TextIdentities {
     // Text typed at the start of a paragraph was typed after nothing, or after formatting
     // markers that never have copies, so it can also follow what it was typed in front of:
     // only out of a paragraph that is gone, as a peer's join into the paragraph before it
-    // leaves it. A live paragraph never reads these anchors, so they do not make it a source.
-    if (placed && !isCopy && !stored && walk.live === null && doc) {
-      const right = typedInFrontOf(doc, item, identityAt);
-      if (right) anchor = [...(anchor ?? []), { identity: right, before: true }];
+    // leaves it, or a deletion of the table that holds it (`isOutOfDocument`). A paragraph in
+    // the document never reads these anchors, so they do not make it a source. An undo or redo
+    // writes the typing again; its copy was typed in front of what the typing was.
+    if (placed && (!isCopy || retyped !== null) && !stored && walk.live === null && doc) {
+      const original = retyped ? structAt(doc, { client: retyped[0], clock: retyped[1] }) : null;
+      const right = typedInFrontOf(doc, original instanceof Y.Item ? original : item, identityAt);
+      if (right) {
+        anchor = [...(anchor ?? []), { identity: right, before: true }];
+        hasLeadingAnchors = true;
+      }
     }
     // Out of a deleted paragraph, a copy goes where the typing it copies went as one insert.
     const after = isCopy ? copiedAfterOf(marks, insertFollow, walk) : null;
@@ -388,6 +397,7 @@ export function textIdentities(text: Y.Text): TextIdentities {
     deleted,
     anchors,
     hasAnchors,
+    hasLeadingAnchors,
     starts,
     lefts,
     copiedAfter,

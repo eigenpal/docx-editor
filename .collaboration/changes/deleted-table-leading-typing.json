@@ -1,0 +1,12 @@
+{
+  "impact": "migration-required",
+  "fields": ["repairVersion"],
+  "before": "One participant moved text out of a nonempty cell (w:tc), then deleted the table (w:tbl). A peer concurrently typed before the first character in that cell. After synchronization, all participants showed the moved text without the peer's typing. Undo and redo did not restore the typing at the moved character.",
+  "after": "A paragraph whose table, or another node that holds it, is deleted counts as out of the document for text typed in front of a character. That text shows in front of the moved copy of the character, on every replica, in any arrival order, and on reconnect. A deletion or restore of a node reads the paragraphs under it again. A copy that an undo or redo writes of such typing follows the same character. Typing that the deleting participant saw before the deletion stays deleted. Typing into an empty cell has no character to follow and shows nowhere.",
+  "reason": "The rule reads shared state and writes nothing, but it changes which paragraph shows a character for the same shared state, so it is repair semantics. A replica with the earlier rule shows the typing nowhere. The pending format on this branch already increases repairVersion to 6 (format docx-collaboration:1.6.6.1), so this change joins that increment, and the two versions refuse to share a room before any update applies. No stored field or identity changes, and sharedSchemaVersion does not change for this rule.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-deleted-table-leading-typing.test.ts"
+  ],
+  "changeset": "deleted-table-leading-typing",
+  "migration": "upgrade-rooms-to-format-1661"
+}

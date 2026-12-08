@@ -329,6 +329,8 @@ When one participant deletes a comment while another resolves it or adds its fir
 
 If a section has no properties, two participants can add different properties and keep both changes. If a section has no margins, concurrent edits to different sides or header and footer distances also survive. If both participants create the same side with different values, the first copy in shared order wins. The same rule selects the visible header when both participants add the same header type. Earlier format 1.5.5.1 can lose a section change and save duplicate section properties.
 
+When you type at the start of a table cell while another participant moves the cell's text out of the table and deletes the table, your text stays in front of the moved text. Format `docx-collaboration:1.5.5.1` participants show that text nowhere. Text typed into an empty cell of a deleted table shows nowhere in both formats.
+
 Undo can leave a section setting in place after concurrent edits. For example, you set landscape orientation while another participant sets a margin in a section without settings. If they then enable a different first-page header, your undo can leave the section in landscape. To restore portrait orientation, select it in Page Setup.
 
 The shared schema version increases to 6, because the format stores records under other names. Format `docx-collaboration:1.5.5.1` participants and format `docx-collaboration:1.6.6.1` participants refuse each other's rooms.
