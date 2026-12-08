@@ -18,13 +18,15 @@ Vite renders on the client, so you do not need a server-rendering boundary. Moun
 ```tsx
 // src/main.tsx
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
+import App from './App';
 
 const container = document.getElementById('root');
 if (container) {
   createRoot(container).render(<App />);
 }
 ```
+
+The Vite template's `src/index.css` gives `#root` a fixed width and centered text, which constrain the editor. Replace its rules with `body { margin: 0; }`. If you delete `src/index.css` instead, remove its import from `src/main.tsx` and add `body { margin: 0; }` elsewhere, or the page shows a second scroll bar.
 
 The app imports the stylesheet and fills a container with a height:
 
@@ -35,7 +37,7 @@ import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import '@docx-editor.dev/core/styles/editor.css';
 
-export function App() {
+export default function App() {
   const fonts = useFonts(packagedFonts(), googleFonts());
   return (
     <div style={{ height: '100vh' }}>
@@ -48,6 +50,44 @@ export function App() {
 The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 
 To open and download files, use the component from the [quickstart](/docs/2.x/quickstart).
+
+## Load the editor on demand
+
+The editor is a large dependency. To keep it out of your app's entry chunk, move the editor and its stylesheet into a separate module:
+
+```tsx
+// src/Editor.tsx
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
+import '@docx-editor.dev/core/styles/editor.css';
+
+export default function Editor() {
+  const fonts = useFonts(packagedFonts(), googleFonts());
+  return <DocxEditor document="blank" fonts={fonts} />;
+}
+```
+
+Then load that module with `lazy()` and show a fallback in `Suspense`:
+
+```tsx
+// src/App.tsx
+import { lazy, Suspense } from 'react';
+
+const Editor = lazy(() => import('./Editor'));
+
+export default function App() {
+  return (
+    <div style={{ height: '100vh' }}>
+      <Suspense fallback={<p>Loading the editor…</p>}>
+        <Editor />
+      </Suspense>
+    </div>
+  );
+}
+```
+
+The browser downloads the editor chunk the first time `Editor` renders. Do not import `@docx-editor.dev/react` from other modules in the entry chunk, or the editor moves back into it. For Next.js, use [`dynamic()` with `ssr: false`](/docs/2.x/frameworks/nextjs).
 
 ## Limits
 

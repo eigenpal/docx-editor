@@ -24,6 +24,8 @@ import App from './App.vue';
 createApp(App).mount('#app');
 ```
 
+The Vite template's `src/style.css` gives `#app` a fixed width and centered text, which constrain the editor. Replace its rules with `body { margin: 0; }`. If you delete the file instead, remove its import from `src/main.ts` and add `body { margin: 0; }` elsewhere, or the page shows a second scroll bar.
+
 Render the editor in a container with a height:
 
 ```vue
@@ -46,6 +48,48 @@ const fonts = useFonts(packagedFonts(), googleFonts());
 The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 
 To open and download files, use the Vue component from the [quickstart](/docs/2.x/quickstart).
+
+## Load the editor on demand
+
+The editor is a large dependency. To keep it out of your app's entry chunk, move the editor and its stylesheet into a separate component. Remove the `@docx-editor.dev/vue/styles.css` import from `src/main.ts`:
+
+```vue
+<!-- src/Editor.vue -->
+<script setup lang="ts">
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
+import '@docx-editor.dev/vue/styles.css';
+
+const fonts = useFonts(packagedFonts(), googleFonts());
+</script>
+
+<template>
+  <DocxEditor document="blank" :fonts="fonts" />
+</template>
+```
+
+Then load that component with `defineAsyncComponent`:
+
+```vue
+<!-- src/App.vue -->
+<script setup lang="ts">
+import { defineAsyncComponent, h } from 'vue';
+
+const Editor = defineAsyncComponent({
+  loader: () => import('./Editor.vue'),
+  loadingComponent: { render: () => h('p', 'Loading the editor…') },
+});
+</script>
+
+<template>
+  <div style="height: 100vh">
+    <Editor />
+  </div>
+</template>
+```
+
+The browser downloads the editor chunk the first time `Editor` renders, and shows `loadingComponent` until it arrives. Do not import `@docx-editor.dev/vue` from other modules in the entry chunk, or the editor moves back into it. For Nuxt, see [Nuxt](/docs/2.x/frameworks/nuxt).
 
 ## Limits
 

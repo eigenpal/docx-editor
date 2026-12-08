@@ -77,7 +77,15 @@ export default function App() {
         <button onClick={download}>Download .docx</button>
       </div>
       <div style={{ flex: 1, minHeight: 0 }}>
-        {bytes && <DocxEditor ref={editorRef} document={bytes} fonts={fonts} mode="edit" />}
+        {bytes && (
+          <DocxEditor
+            ref={editorRef}
+            document={bytes}
+            title={file?.name}
+            fonts={fonts}
+            mode="edit"
+          />
+        )}
       </div>
     </div>
   );
@@ -129,7 +137,14 @@ async function download() {
       <button type="button" @click="download">Download .docx</button>
     </div>
     <div style="flex: 1; min-height: 0">
-      <DocxEditor v-if="bytes" ref="editorRef" :document="bytes" :fonts="fonts" mode="edit" />
+      <DocxEditor
+        v-if="bytes"
+        ref="editorRef"
+        :document="bytes"
+        :title="fileName"
+        :fonts="fonts"
+        mode="edit"
+      />
     </div>
   </div>
 </template>
@@ -138,7 +153,7 @@ async function download() {
 </Framework>
 </FrameworkTabs>
 
-The document stays in the browser. By default, `googleFonts()` requests missing catalog fonts from a third party. To keep font requests on your domain, [serve the catalog from your own server](/docs/2.x/guides/fonts#serve-fonts-from-your-own-server).
+`title` shows the file name in the title bar. The document stays in the browser. Without a `source`, `googleFonts()` downloads missing catalog fonts from the public jsDelivr CDN. `useFonts(packagedFonts())` alone makes no third-party requests. To keep font requests on your domain, [serve the catalog from your own server](/docs/2.x/guides/fonts#serve-fonts-from-your-own-server).
 
 ## Configure the editor
 
