@@ -180,7 +180,7 @@ test('browser suggesting mode refuses multiple replacements without changing the
       })
     ).rejects.toMatchObject({
       code: 'ConflictingChanges',
-      innerError: { code: 'edit.tracked-paragraph-conflict' },
+      debugInfo: { innerError: { code: 'edit.tracked-paragraph-conflict' } },
     });
     expect(new Uint8Array(await editor.save())).toEqual(before);
   } finally {
