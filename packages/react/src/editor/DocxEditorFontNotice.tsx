@@ -35,7 +35,10 @@ export interface DocxEditorFontNoticeContext {
   readonly installedFonts: readonly string[];
   /** The packaged message, already translated, with the families in it. */
   readonly message: string;
-  /** Hides the notice for this set of families. A different set shows it again. */
+  /**
+   * Hides the notice until its message changes: another set of substituted families, or the
+   * request for font access when no family is substituted.
+   */
   readonly dismiss: () => void;
   /**
    * The `local-fonts` permission state (`snapshot().localFontAccess`). `'prompt'` means the
@@ -146,9 +149,10 @@ function keepFocusAfterRequest(
   const bar = button.closest('.docx-font-notice');
   void request.then(() =>
     owner.defaultView?.setTimeout(() => {
-      if (button.isConnected) return;
+      // Only focus that fell to the page body moves: the reader may have moved on meanwhile.
+      if (button.isConnected || (owner.activeElement && owner.activeElement !== owner.body)) return;
       const dismiss = bar?.isConnected
-        ? bar.querySelector<HTMLElement>('.docx-font-notice__dismiss:not(.docx-font-notice__allow)')
+        ? bar.querySelector<HTMLElement>('.docx-font-notice__dismiss')
         : null;
       if (dismiss) dismiss.focus();
       else focusEditor();
@@ -239,10 +243,10 @@ export function DocxEditorFontNotice({
       {...(style ? { style } : {})}
     >
       <span className="docx-font-notice__text">{message}</span>
-      {fontAccess === 'prompt' && fontAccessButton ? (
+      {askable.length > 0 ? (
         <button
           type="button"
-          className="docx-font-notice__dismiss docx-font-notice__allow"
+          className="docx-font-notice__allow"
           onMouseDown={keepCaret}
           // The click is the user activation that lets the browser show its prompt.
           onClick={(event) =>

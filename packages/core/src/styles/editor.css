@@ -9397,7 +9397,8 @@ p.docx-review__refused {
   min-width: 0;
 }
 
-.docx-font-notice__dismiss {
+.docx-font-notice__dismiss,
+.docx-font-notice__allow {
   flex: none;
   height: 24px;
   padding: 0 10px;
@@ -9419,7 +9420,8 @@ p.docx-review__refused {
   background: var(--doc-bg-hover);
 }
 
-.docx-font-notice__dismiss:focus-visible {
+.docx-font-notice__dismiss:focus-visible,
+.docx-font-notice__allow:focus-visible {
   outline: 2px solid var(--doc-primary);
   outline-offset: 1px;
 }

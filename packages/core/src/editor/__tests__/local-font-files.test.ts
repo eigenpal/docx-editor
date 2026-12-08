@@ -804,4 +804,50 @@ describe('asking for font access', () => {
     expect(reader.sources()).toEqual([]);
     expect(changes()).toBe(0);
   });
+
+  test('a new document keeps watching the permission of the same window', async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    const { reader } = files(fake.win);
+    reader.resume();
+    reader.reset(); // in the same tick: the answer of the first query is dropped
+    await settle();
+    expect(reader.knownAccess()).toBe('prompt');
+    reader.reset();
+    await settle();
+    // A grant made elsewhere still reaches the state with no family to read.
+    fake.setState('granted');
+    await settle();
+    expect(reader.knownAccess()).toBe('granted');
+  });
+
+  test('after a move while the prompt is open, a click in the new window asks there', async () => {
+    let answerFirst: (() => void) | undefined;
+    const first = fakeWindow({ state: 'prompt' });
+    const held: LocalFontWindow = {
+      ...first.win,
+      queryLocalFonts: () =>
+        new Promise((resolve) => {
+          answerFirst = () => resolve([]);
+        }),
+    };
+    const second = fakeWindow({ state: 'prompt', faces: garamond });
+    const asked = prompting(second, 'granted');
+    let current: LocalFontWindow = held;
+    const reader = createLocalFontFiles({
+      enabled: true,
+      hostWindow: () => current,
+      maxFontBytes: 16 * 1024 * 1024,
+      changed: () => {},
+    });
+    const stale = reader.request();
+    reader.detach();
+    current = asked.win;
+    const fresh = reader.request();
+    expect(fresh).not.toBe(stale);
+    expect(await fresh).toBe('granted');
+    expect(asked.prompts()).toBe(1);
+    answerFirst!();
+    await stale;
+    expect(reader.knownAccess()).toBe('granted');
+  });
 });

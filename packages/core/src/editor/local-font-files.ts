@@ -460,8 +460,9 @@ export function createLocalFontFiles(options: {
         if (!enabled()) return 'disabled';
         win = options.hostWindow();
       }
+      const started = epoch;
       const access = win ? (await permissionOf(win)).access : 'unsupported';
-      if (enabled() && !disposed) note(access);
+      if (win && stillCurrent(win, started)) note(access);
       return access;
     },
     knownAccess: () => (enabled() ? known : 'disabled'),
@@ -480,7 +481,7 @@ export function createLocalFontFiles(options: {
         () => undefined,
         () => undefined
       );
-      requesting = (async (): Promise<LocalFontAccess> => {
+      const mine: Promise<LocalFontAccess> = (async (): Promise<LocalFontAccess> => {
         await query;
         if (disposed || !enabled()) return 'disabled';
         const { access, status } = await permissionOf(win);
@@ -497,12 +498,15 @@ export function createLocalFontFiles(options: {
         }
         return access;
       })().finally(() => {
-        requesting = null;
+        if (requesting === mine) requesting = null;
       });
-      return requesting;
+      requesting = mine;
+      return mine;
     },
     detach() {
       epoch += 1;
+      // A click in the next window asks there, so it must not join a request of this one.
+      requesting = null;
       retry?.(true);
       unwatch();
     },
@@ -515,8 +519,11 @@ export function createLocalFontFiles(options: {
     reset() {
       generation += 1;
       epoch += 1;
-      // Out of the read mode, the state is not watched any more: a return learns it again.
+      // Out of the read mode, the state is not watched any more: a return learns it again. In
+      // the read mode, a new document keeps the window: watch it again at once, so that a grant
+      // or a revoke still reaches the snapshot when the document offers no family to read.
       if (!enabled()) known = undefined;
+      else void learnAccess();
       retry?.(true);
       unwatch();
       wanted.clear();

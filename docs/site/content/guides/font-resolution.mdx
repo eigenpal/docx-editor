@@ -107,10 +107,12 @@ The editor never shows a permission prompt by itself. It uses permission from a 
 
 ### Ask the reader for font access
 
-In `'read'` mode, while the reader can still allow access, the font notice shows an **Allow font access** button:
+In `'read'` mode, while the reader can still allow access, the font notice shows an **Allow font access** button. It shows when document families without a font file come from the reader's computer, because access lets the editor measure them exactly:
 
-- When the notice lists substituted families, the button shows next to **Dismiss**.
-- When the only families without a file come from the reader's computer, the notice shows for them too: "Allow access to the fonts on this device for this document."
+- If the notice lists substituted families, the button shows next to **Dismiss**.
+- If no family is substituted, the notice shows for the installed families: "Allow access to the fonts on this device for this document."
+
+A notice that lists only substituted families has no button, because access rarely helps them.
 
 When the reader selects the button, the browser shows its permission prompt. After the reader allows access, the following happens:
 

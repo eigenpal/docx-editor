@@ -21,6 +21,8 @@ const run = (family: string) =>
   '<w:t>text</w:t></w:r></w:p>';
 /** Georgia has no font file, and this computer has it installed. */
 const INSTALLED = docx(run('Georgia'));
+/** One family that nothing supplies. */
+const MISSING_ONLY = docx(run('Definitely Missing Typeface'));
 /** One family that nothing supplies, and Georgia. */
 const MIXED = docx(run('Definitely Missing Typeface') + run('Georgia'));
 const BAR = '.docx-font-notice';
@@ -236,5 +238,44 @@ describe('Allow font access button', () => {
     );
     await settle();
     expect(calls).toBe(0);
+  });
+
+  test('no button when only missing families are listed: access would not help', async () => {
+    const { container } = render(
+      <DocxEditor document={MISSING_ONLY} fonts={[]} localFonts="read" />
+    );
+    await settle();
+    expect(container.querySelector(BAR)?.textContent).toContain('Definitely Missing Typeface');
+    expect(container.querySelector(ALLOW)).toBeNull();
+  });
+
+  test('focus that the reader moved during the request stays where it is', async () => {
+    answer = 'denied';
+    const { container } = render(<DocxEditor document={MIXED} fonts={[]} localFonts="read" />);
+    await settle();
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    try {
+      const allow = container.querySelector<HTMLElement>(ALLOW)!;
+      allow.focus();
+      fireEvent.click(allow);
+      elsewhere.focus();
+      await settle();
+      expect(document.activeElement).toBe(elsewhere);
+    } finally {
+      elsewhere.remove();
+    }
+  });
+
+  test('focus goes to the editor when a grant closes the bar', async () => {
+    const { container } = render(<DocxEditor document={INSTALLED} fonts={[]} localFonts="read" />);
+    await settle();
+    const allow = container.querySelector<HTMLElement>(ALLOW)!;
+    allow.focus();
+    fireEvent.click(allow);
+    await settle();
+    expect(container.querySelector(BAR)).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(container.contains(document.activeElement)).toBe(true);
   });
 });

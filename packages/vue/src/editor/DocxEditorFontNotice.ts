@@ -43,7 +43,10 @@ export interface DocxEditorFontNoticeContext {
   readonly installedFonts: readonly string[];
   /** The packaged message, already translated, with the families in it. */
   readonly message: string;
-  /** Hides the notice for this set of families. A different set shows it again. */
+  /**
+   * Hides the notice until its message changes: another set of substituted families, or the
+   * request for font access when no family is substituted.
+   */
   readonly dismiss: () => void;
   /**
    * The `local-fonts` permission state (`snapshot().localFontAccess`). `'prompt'` means the
@@ -202,12 +205,12 @@ export const DocxEditorFontNotice = defineComponent({
         }),
         [
           h('span', { class: 'docx-font-notice__text' }, message),
-          fontAccess === 'prompt' && props.fontAccessButton
+          askable.length > 0
             ? h(
                 'button',
                 {
                   type: 'button',
-                  class: 'docx-font-notice__dismiss docx-font-notice__allow',
+                  class: 'docx-font-notice__allow',
                   onMousedown: keepCaret,
                   // The click is the user activation that lets the browser show its prompt.
                   // After a keyboard press, a grant or a denial removes the button. Focus then
@@ -221,11 +224,12 @@ export const DocxEditorFontNotice = defineComponent({
                     void requestFontAccess().then(() => {
                       if (!focused) return;
                       owner.defaultView?.setTimeout(() => {
-                        if (button.isConnected) return;
+                        // Only focus that fell to the page body moves: the reader may have
+                        // moved on meanwhile.
+                        const moved = owner.activeElement && owner.activeElement !== owner.body;
+                        if (button.isConnected || moved) return;
                         const dismiss = bar?.isConnected
-                          ? bar.querySelector<HTMLElement>(
-                              '.docx-font-notice__dismiss:not(.docx-font-notice__allow)'
-                            )
+                          ? bar.querySelector<HTMLElement>('.docx-font-notice__dismiss')
                           : null;
                         if (dismiss) dismiss.focus();
                         else void editorRef.value?.focus();

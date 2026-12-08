@@ -17,6 +17,8 @@ const run = (family: string) =>
   '<w:t>text</w:t></w:r></w:p>';
 /** Georgia has no font file, and this computer has it installed. */
 const INSTALLED = docx(run('Georgia'));
+/** One family that nothing supplies. */
+const MISSING_ONLY = docx(run('Definitely Missing Typeface'));
 /** One family that nothing supplies, and Georgia. */
 const MIXED = docx(run('Definitely Missing Typeface') + run('Georgia'));
 const BAR = '.docx-font-notice';
@@ -233,5 +235,40 @@ describe('Allow font access button', () => {
     });
     await settle();
     expect(calls).toBe(0);
+  });
+
+  test('no button when only missing families are listed: access would not help', async () => {
+    const view = await mountSugarAsync({ document: MISSING_ONLY, fonts: [], localFonts: 'read' });
+    await settle();
+    expect(view.container.querySelector(BAR)?.textContent).toContain('Definitely Missing Typeface');
+    expect(view.container.querySelector(ALLOW)).toBeNull();
+  });
+
+  test('focus that the reader moved during the request stays where it is', async () => {
+    answer = 'denied';
+    const view = await mountSugarAsync({ document: MIXED, fonts: [], localFonts: 'read' });
+    await settle();
+    const elsewhere = document.createElement('input');
+    document.body.append(elsewhere);
+    const allow = view.container.querySelector<HTMLElement>(ALLOW)!;
+    allow.focus();
+    allow.click();
+    elsewhere.focus();
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(document.activeElement).toBe(elsewhere);
+  });
+
+  test('focus goes to the editor when a grant closes the bar', async () => {
+    const view = await mountSugarAsync({ document: INSTALLED, fonts: [], localFonts: 'read' });
+    await settle();
+    const allow = view.container.querySelector<HTMLElement>(ALLOW)!;
+    allow.focus();
+    allow.click();
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(view.container.querySelector(BAR)).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    expect(view.container.contains(document.activeElement)).toBe(true);
   });
 });
