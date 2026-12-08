@@ -6,8 +6,14 @@
 // table (`w:tbl`, CT_Tbl, ECMA-376 Part 1, 17.4.37), which can run across several pages.
 
 import { fragmentParagraphs } from '../layout/line-segments.ts';
-import type { SemanticSelection } from '../layout/semantic-interaction.ts';
-import type { BlockFragmentRecord, SemanticLayout } from '../layout/semantic-records.ts';
+import { caretAt, type SemanticSelection } from '../layout/semantic-interaction.ts';
+import type {
+  BlockFragmentRecord,
+  SemanticLayout,
+  TextMeasurer,
+} from '../layout/semantic-records.ts';
+import { clampedToDocument } from './surface-selection-ops.ts';
+import { storyContentBox } from './surface-story-geometry.ts';
 import { findNode } from '../store/index.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 
@@ -152,4 +158,62 @@ export function bandsOnScreen(
     const top = band.top * scale + offsetTop;
     return top < viewBottom && top + band.height * scale > viewTop;
   });
+}
+
+/** The selection mark a history step records: a range in one paragraph, or a selection. */
+export type HistoryMark =
+  | { readonly paragraphId: string; readonly start: number; readonly end: number }
+  | SemanticSelection;
+
+/**
+ * The selection a history step restores in the story being edited, whose paragraphs are
+ * `order`. `inStory` is false when the mark names no paragraph of that story, such as a header
+ * edit undone from the body. The reader's own selection then stays, clamped to the restored
+ * tree, instead of a fallback at the start of the story, and the view does not move. A shared
+ * session, or a mark that leaves the story at one end, clamps the mark to the story.
+ */
+export function historySelectionIn(
+  layout: SemanticLayout,
+  order: readonly string[],
+  mark: HistoryMark | null,
+  current: SemanticSelection,
+  shared: boolean
+): { readonly selection: SemanticSelection; readonly inStory: boolean } {
+  const restored: SemanticSelection | null =
+    mark === null || 'anchor' in mark
+      ? mark
+      : {
+          anchor: { paragraphId: mark.paragraphId, offset: mark.start },
+          head: { paragraphId: mark.paragraphId, offset: mark.end },
+        };
+  // Commands without selection metadata still need a caret within the restored tree.
+  if (!restored) return { selection: clampedToDocument(layout, order, current), inStory: true };
+  const ends = [restored.anchor.paragraphId, restored.head.paragraphId];
+  if (!ends.some((id) => order.includes(id)))
+    return { selection: clampedToDocument(layout, order, current), inStory: false };
+  const local = !shared && ends.every((id) => order.includes(id));
+  return {
+    selection: local ? restored : clampedToDocument(layout, order, restored),
+    inStory: true,
+  };
+}
+
+/**
+ * The band of the caret at `head` in an open header, footer, or note, in content space, on the
+ * page `preferredPageIndex` names when the story repeats on several pages. Null when layout
+ * does not place the head.
+ */
+export function storyCaretBand(
+  layout: SemanticLayout,
+  head: SemanticSelection['head'],
+  preferredPageIndex: number | undefined,
+  measurer: TextMeasurer
+): ContentBand | null {
+  const caret = caretAt(layout, head, {
+    measurer,
+    ...(preferredPageIndex !== undefined ? { preferredPageIndex } : {}),
+  });
+  const page = caret && layout.pages.find((entry) => entry.index === caret.pageIndex);
+  if (!caret || !page) return null;
+  return { top: storyContentBox(page, head.paragraphId).y + caret.y, height: caret.height };
 }

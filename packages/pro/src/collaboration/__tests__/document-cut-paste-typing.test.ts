@@ -186,6 +186,27 @@ for (const order of [
       );
     });
 
+    for (const [first, last, start, end, expected] of [
+      ['Hello foo world', 'Hello foo world', 6, 9, 'Hello  world\nfooEnd.'],
+      ['Alpha one', 'Beta two', 6, 4, 'Alpha \n two\none\nBetaEnd.'],
+    ] as const) {
+      test(`a partial cut from ${first} leaves the unselected text in place`, async () => {
+        const { alice, bob, converge } = await peers(
+          p(first) + (first === last ? '' : p(last)) + p('End.')
+        );
+        alice.surface!.setSelection({
+          anchor: { paragraphId: paragraphIn(alice, first), offset: start },
+          head: { paragraphId: paragraphIn(alice, last), offset: end },
+        });
+        const clipboard = clipboardEvent(alice, 'cut');
+        pasteAt(alice, clipboard, 'End.');
+        converge();
+        expect(text(alice)).toBe(expected);
+        expect(text(bob)).toBe(expected);
+        await reopenMatches(bob);
+      });
+    }
+
     test('typing that arrives before the paste shows in the pasted table on both peers', async () => {
       const { alice, bob } = await racedMove();
       expect(text(alice)).toBe(MOVED);

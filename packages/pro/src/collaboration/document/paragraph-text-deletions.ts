@@ -186,21 +186,33 @@ export class TextDeletions {
   }
 
   /**
-   * Take `released` out of this replica's own records, so a copy of them shows: a paste moves
-   * the text that this replica's cut deleted (`paragraph-text-carry.ts`). Another client's
-   * records are left alone, so a peer's deletion of the same text still hides every copy. The
-   * rewrite is part of the paste, and the undo of the paste puts the records back.
+   * Take identities out of records this replica wrote, by key: a paste of a cut copies them,
+   * and the copies must show (`paragraph-text-cut-moves.ts`). A record that keeps no run is
+   * withdrawn. An undo of the step that calls this puts the records back as they were.
    */
-  release(released: readonly DeletedRun[]): void {
-    if (released.length === 0) return;
+  release(keys: readonly string[], released: ReadonlySet<string>): void {
     const own = `d${this.doc.clientID}:`;
-    for (const [key, runs] of [...this.byKey]) {
-      if (!key.startsWith(own)) continue;
-      const kept = subtractRuns(runs, released);
-      if (kept.length === runs.length && kept.every((run, at) => sameRun(run, runs[at]!))) continue;
+    for (const key of keys) {
+      const runs = key.startsWith(own) && this.map.has(key) ? this.byKey.get(key) : undefined;
+      if (!runs) continue;
+      const kept: DeletedRun[] = [];
+      for (const run of runs) {
+        let from = run.from;
+        for (let clock = run.from; clock < run.to; clock += 1) {
+          if (!released.has(`${run.client}:${clock}`)) continue;
+          if (clock > from) kept.push({ client: run.client, from, to: clock });
+          from = clock + 1;
+        }
+        if (from < run.to) kept.push({ client: run.client, from, to: run.to });
+      }
+      const same = (run: DeletedRun, at: number): boolean =>
+        run.from === runs[at]!.from && run.to === runs[at]!.to;
+      // Unchanged, or too many runs for one record: the record stays as it is.
+      if ((kept.length === runs.length && kept.every(same)) || kept.length > MAX_DELETION_RUNS)
+        continue;
       if (kept.length === 0) {
+        // The transaction's observer reads the key again and tells listeners.
         this.map.delete(key);
-        this.refresh(key, undefined);
         continue;
       }
       const value = kept.map((run) => `${run.client}:${run.from}:${run.to - run.from}`).join(';');
@@ -273,28 +285,6 @@ export class TextDeletions {
     }
     this.characters.set(client, Coverage.of(ranges));
   }
-}
-
-const sameRun = (left: DeletedRun, right: DeletedRun): boolean =>
-  left.client === right.client && left.from === right.from && left.to === right.to;
-
-/** `runs` without the identities of `taken`. */
-function subtractRuns(runs: readonly DeletedRun[], taken: readonly DeletedRun[]): DeletedRun[] {
-  const kept: DeletedRun[] = [];
-  for (const run of runs) {
-    let pieces: DeletedRun[] = [run];
-    for (const cut of taken) {
-      if (cut.client !== run.client) continue;
-      pieces = pieces.flatMap((piece) => {
-        if (cut.to <= piece.from || cut.from >= piece.to) return [piece];
-        const left = { client: piece.client, from: piece.from, to: cut.from };
-        const right = { client: piece.client, from: cut.to, to: piece.to };
-        return [left, right].filter((part) => part.to > part.from);
-      });
-    }
-    kept.push(...pieces);
-  }
-  return kept;
 }
 
 const deletionsByDoc = new WeakMap<Y.Doc, TextDeletions>();

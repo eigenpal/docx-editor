@@ -142,9 +142,11 @@ export {
 } from './document-port.ts';
 export {
   cutLinksOfJournal,
+  clipboardMoveOfJournal,
   historyGroupOfJournal,
   isJournalOutsideUndo,
   splitCutsOfJournal,
+  type CanonicalClipboardMove,
   type CanonicalCutLinks,
   type CanonicalCutPaste,
   type CanonicalCutSource,
@@ -169,3 +171,5 @@ export type {
 export { reportHistoryGroup } from '../store/store/history-group.ts';
 
 export { registerUndoHistoryPosition } from '../store/store/undo-history-position.ts';
+
+export { noteRestoredText } from '../store/package/restored-text.ts';

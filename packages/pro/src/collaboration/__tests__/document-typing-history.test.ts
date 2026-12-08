@@ -295,7 +295,7 @@ test('new caret formatting discards shared redo without publishing a document ch
   expect(text(bob)).toBe('one\ntwo');
 });
 
-test('each shared Backspace is a separate undo step', async () => {
+test('consecutive shared Backspaces undo together', async () => {
   const { alice, bob, text, converge } = await pair();
   caret(alice.editor, 0, 3);
   alice.editor.surface!.deleteBackward();
@@ -304,11 +304,8 @@ test('each shared Backspace is a separate undo step', async () => {
   expect(text(bob)).toBe('o\ntwo');
   alice.editor.exec({ type: 'undo' });
   converge();
-  expect(text(bob)).toBe('on\ntwo');
-  expect(alice.editor.surface!.state().selection.head.offset).toBe(2);
-  alice.editor.exec({ type: 'undo' });
-  converge();
   expect(text(bob)).toBe('one\ntwo');
+  expect(alice.editor.surface!.state().selection.head.offset).toBe(3);
 });
 
 test('shared range formatting commands have separate undo steps', async () => {
@@ -356,8 +353,8 @@ test('deletion undo restores the caret while retaining a concurrent edit through
   converge();
   alice.editor.exec({ type: 'undo' });
   converge();
-  expect(text(bob)).toBe('on\ntwo!');
-  expect(alice.editor.surface!.state().selection.head.offset).toBe(2);
+  expect(text(bob)).toBe('one\ntwo!');
+  expect(alice.editor.surface!.state().selection.head.offset).toBe(3);
   alice.editor.exec({ type: 'redo' });
   converge();
   expect(text(bob)).toBe('o\ntwo!');

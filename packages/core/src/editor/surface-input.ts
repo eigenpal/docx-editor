@@ -555,16 +555,16 @@ export function createClipboardHandlers(surface: PaginatedSurface): {
       else cancelDeferredClipboardWrite(windowOf(event));
       return;
     }
-    // The copy and the delete name one cut, so a paste of the copy moves what it removed.
-    const cut = linkCut(flavours);
+    // The fragment names the cut, so a paste of it moves the cut content.
+    const cut = linkCut(surface.session, flavours);
     // A cut of whole rows removes them, and is a copy only when they go.
     if (selectionCutsRows(surface)) {
-      if (cut.run(() => surface.deleteSelection({ cut: true }))) write(event, cut.flavours);
+      if (cut.remove(() => surface.deleteSelection({ cut: true }))) write(event, cut.flavours);
       else cancelDeferredClipboardWrite(windowOf(event));
       return;
     }
     write(event, cut.flavours);
-    cut.run(() => surface.deleteSelection({ cut: true }));
+    cut.remove(() => surface.deleteSelection({ cut: true }));
   };
 
   const onPaste = (event: ClipboardEvent): void => {

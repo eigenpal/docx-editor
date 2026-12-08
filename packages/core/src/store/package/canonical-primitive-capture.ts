@@ -9,11 +9,12 @@
 import type {
   CanonicalAttributeName,
   CanonicalBinaryDescriptor,
-  CanonicalNodeDescriptor,
-  CanonicalPrimitiveEffect,
+  CanonicalClipboardMove,
   CanonicalCutLinks,
   CanonicalCutSource,
   CanonicalLandedParagraph,
+  CanonicalNodeDescriptor,
+  CanonicalPrimitiveEffect,
   CanonicalPrimitiveJournal,
   CanonicalSplitCut,
 } from './canonical-primitive-journal.ts';
@@ -39,17 +40,19 @@ interface CaptureFrame {
   readonly historyGroup: HistoryGroup | undefined;
   /** Opened inside `runOutsideSharedUndo`: the journal is marked to stay out of undo. */
   readonly outsideUndo: boolean;
-  suppressDepth: number;
-  /** What the transaction knows of its paragraph splits (`split-cut-tracker.ts`), if any. */
-  splitCuts: SplitCutSource | null;
-  /** Nodes an earlier edit of this transaction removed, by id (`reassigned-node-ids.ts`). */
-  retired: Map<string, RetiredNode> | null;
+  /** The cut or paste `runAsClipboardMove` named, carried onto the journal it publishes. */
+  readonly clipboardMove: CanonicalClipboardMove | undefined;
   /** The cut this transaction makes, when it runs inside {@link runAsCut}. */
   readonly cut: CanonicalCutSource | null;
   /** The cut whose copy this transaction pastes, inside {@link runAsPasteOfCut}. */
   readonly pasteOf: string | null;
   /** Where the pasted copy landed; `false` once a second fragment makes it unknown. */
   landed: readonly CanonicalLandedParagraph[] | false | null;
+  suppressDepth: number;
+  /** What the transaction knows of its paragraph splits (`split-cut-tracker.ts`), if any. */
+  splitCuts: SplitCutSource | null;
+  /** Nodes an earlier edit of this transaction removed, by id (`reassigned-node-ids.ts`). */
+  retired: Map<string, RetiredNode> | null;
 }
 
 /** A node an edit of the running transaction removed, and the id of the node that held it. */
@@ -66,6 +69,22 @@ export interface SplitCutSource {
 }
 
 let outsideUndoArmed = false;
+
+/**
+ * Run `body`, one store transaction, so that the journal it publishes is marked outside
+ * shared undo (`isJournalOutsideUndo`). Only that transaction's frame takes the mark: a
+ * transaction a subscriber opens while it publishes is an ordinary one. Local history is the
+ * caller's own choice; this marks only the published journal.
+ */
+export function runOutsideSharedUndo<T>(body: () => T): T {
+  const previous = outsideUndoArmed;
+  outsideUndoArmed = true;
+  try {
+    return body();
+  } finally {
+    outsideUndoArmed = previous;
+  }
+}
 
 /** The cut that the transactions running now make (`runAsCut`). */
 let cutInScope: CanonicalCutSource | null = null;
@@ -126,19 +145,21 @@ function cutLinksOf(frame: CaptureFrame): CanonicalCutLinks {
   };
 }
 
+let clipboardMoveArmed: CanonicalClipboardMove | undefined;
+
 /**
- * Run `body`, one store transaction, so that the journal it publishes is marked outside
- * shared undo (`isJournalOutsideUndo`). Only that transaction's frame takes the mark: a
- * transaction a subscriber opens while it publishes is an ordinary one. Local history is the
- * caller's own choice; this marks only the published journal.
+ * Run `body` so that the first journal published inside it carries `move`
+ * (`clipboardMoveOfJournal`). Only the first observed transaction takes it: a cut or a paste
+ * is one store transaction, and a transaction that a subscriber opens while it publishes is
+ * an ordinary one. Without a collaboration observer the mark goes nowhere.
  */
-export function runOutsideSharedUndo<T>(body: () => T): T {
-  const previous = outsideUndoArmed;
-  outsideUndoArmed = true;
+export function runAsClipboardMove<T>(move: CanonicalClipboardMove, body: () => T): T {
+  const previous = clipboardMoveArmed;
+  clipboardMoveArmed = move;
   try {
     return body();
   } finally {
-    outsideUndoArmed = previous;
+    clipboardMoveArmed = previous;
   }
 }
 
@@ -264,17 +285,20 @@ function pushFrame(observed: boolean, historyGroup: HistoryGroup | undefined): v
   if (observed) allocationCount += 1;
   const outsideUndo = outsideUndoArmed;
   outsideUndoArmed = false;
+  const clipboardMove = observed ? clipboardMoveArmed : undefined;
+  if (observed) clipboardMoveArmed = undefined;
   frames.push({
     observed,
     effects,
     historyGroup,
     outsideUndo,
+    clipboardMove,
+    cut: clipboardMove?.kind === 'cut' ? cutInScope : null,
+    pasteOf: clipboardMove?.kind === 'paste' ? pasteInScope : null,
+    landed: null,
     suppressDepth: 0,
     splitCuts: null,
     retired: null,
-    cut: observed ? cutInScope : null,
-    pasteOf: observed ? pasteInScope : null,
-    landed: null,
   });
 }
 
@@ -315,7 +339,8 @@ export function runObservedStoreTransaction<T>(
         frame.historyGroup,
         frame.outsideUndo,
         frame.splitCuts?.cuts() ?? [],
-        cutLinksOf(frame)
+        cutLinksOf(frame),
+        frame.clipboardMove
       );
     }
     completed = true;

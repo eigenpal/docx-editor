@@ -11,6 +11,7 @@ import { paragraphTextFromLayout } from '../../layout/semantic-interaction.ts';
 import { tableInteractionIndex } from '../../layout/semantic-table-interaction.ts';
 import {
   nearestRowDropSlot,
+  rowDropSlots,
   rowPillInnerX,
   ROW_PILL_GAP_PX,
   type RowDropSlot,
@@ -297,6 +298,52 @@ describe('Alt+Shift+Up and Alt+Shift+Down', () => {
     caretIn('B1');
     press('ArrowUp');
     expect(surface.session.packageRevision()).toBe(revision);
+  });
+});
+
+describe('the row grip on a table split across pages', () => {
+  // A table (`w:tbl`, `CT_Tbl`, ECMA-376 §17.4.37) that flows onto a second page.
+  const LONG = `<w:tbl>${GRID}${Array.from({ length: 70 }, (_, i) =>
+    tr(tc(`R${i + 1}a`) + tc(`R${i + 1}b`))
+  ).join('')}</w:tbl>`;
+
+  /** The last row painted on the first page, and the sheet y of its bottom edge. */
+  function lastRowOnFirstPage(surface: PaginatedSurface) {
+    const occ = tableInteractionIndex(surface.layout())
+      .occurrences.filter((candidate) => candidate.pageIndex === 0)
+      .at(-1)!;
+    return { occ, bottom: occ.pageContentBox.y + occ.row.box.y + occ.row.box.height };
+  }
+
+  test('offers the boundary below the last row of a page, on that page', () => {
+    const { surface } = mount(p('before') + LONG + p('after'));
+    const { occ, bottom } = lastRowOnFirstPage(surface);
+    expect(occ.row.hasContinuation ?? false).toBe(false);
+    const open = Array.from({ length: 71 }, () => true);
+    const slots = rowDropSlots(surface.layout(), occ.table.tableId, open);
+    const below = slots.filter((slot) => slot.boundary === occ.row.rowIndex + 1);
+    // The same boundary is painted twice: below the row, and at the top of the next page.
+    expect(below.map((slot) => slot.pageIndex).sort()).toEqual([0, 1]);
+    const nearest = nearestRowDropSlot(slots, 80, bottom - 2, () => 0);
+    expect(nearest?.boundary).toBe(occ.row.rowIndex + 1);
+    expect(nearest?.pageIndex).toBe(0);
+  });
+
+  test('a drop near the bottom of a page lands below the last row there', () => {
+    const { surface, caretIn, grip, indicator } = mount(p('before') + LONG + p('after'));
+    const { occ, bottom } = lastRowOnFirstPage(surface);
+    const last = `R${occ.row.rowIndex + 1}b`;
+    caretIn('R1b');
+    pointer(grip()!, 'pointerdown', 300);
+    pointer(grip()!, 'pointermove', 320);
+    // Inside the last row, nearer its bottom edge than its top edge.
+    pointer(grip()!, 'pointermove', bottom - occ.row.box.height * 0.3);
+    expect(parseFloat(indicator()!.style.top)).toBeCloseTo(bottom - 1);
+    pointer(grip()!, 'pointerup', bottom - occ.row.box.height * 0.3);
+    const order = rowOrder(surface);
+    expect(order[order.indexOf('R1b') - 1]).toBe(last);
+    surface.undo();
+    expect(rowOrder(surface)[0]).toBe('R1b');
   });
 });
 

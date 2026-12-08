@@ -1,53 +1,140 @@
-// The link between a cut and a paste of its clipboard copy.
+// The link between a cut and the paste of that cut, for collaboration.
 //
-// A cut copies a range and deletes it. A paste of that copy moves the content. A
-// collaboration writer can keep text that a peer typed into the cut paragraphs (`w:p`, CT_P,
-// ECMA-376 Part 1 §17.3.1.22) only if it knows which paste moves which removal. Text alone
-// does not tell it: two cells can hold the same label, and other text can equal the cut.
+// A cut removes content, and a later paste of the cut writes new content from the clipboard.
+// In a collaboration session a peer can type into the content while the cut travels. The cut
+// fragment cannot hold that typing, so the paste showed the content without it. A paste of
+// the cut is a move of the cut content, and a collaboration writer that knows the link can
+// write the pasted characters as moved copies of the cut ones: text a peer typed into the cut
+// content then shows in the pasted content (`clipboardMoveOfJournal`).
 //
-// So a cut mints a random id. The HTML flavor of its copy carries the id on the fragment
-// wrapper (`data-docx-cut`), and the journal of the delete names the id and the copied
-// paragraphs (`runAsCut`). A paste whose HTML carries an id names it and where each copied
-// paragraph landed (`runAsPasteOfCut`). The id is local metadata. Shared state never holds it,
-// and a writer that knows no cut with that id does nothing with it.
+// The link is never read from content. The cut puts a random id on the clipboard fragment and
+// remembers it for its session. A paste of a fragment that carries the session's last cut id
+// is a paste of that cut. Content with the same text, copied from somewhere else, carries no
+// id or another one. The id is local: it is never written to the document or shared state,
+// and a forged id from another application matches only by chance.
+//
+// A text drag that moves text is a cut and a paste in one step (`linkDrag`). Its fragment
+// never reaches the clipboard, and its id matches only while its own landing runs.
 
-import { runAsCut, runAsPasteOfCut } from '../store/package/canonical-primitive-capture.ts';
+import {
+  runAsClipboardMove,
+  runAsCut,
+  runAsPasteOfCut,
+} from '../store/package/canonical-primitive-capture.ts';
 import type { CopyFlavours } from './clipboard-copy-payload.ts';
 import { cutIdFromHtml, withCutId } from './clipboard-fragment-codec.ts';
 
-/** A cut ready to run: its flavors carry its id, and `run` makes its delete name it. */
-export interface LinkedCut {
-  readonly flavours: CopyFlavours;
-  run<T>(body: () => T): T;
-}
+/** The last cut id of each session, keyed by the session object. */
+const lastCutOf = new WeakMap<object, string>();
 
-function randomCutId(): string {
+/** The id of the drag whose landing a session runs now (`linkDrag`). */
+const landingDragOf = new WeakMap<object, string>();
+
+/** The ids of the drags whose landings run now. */
+const landingDrags = new Set<string>();
+
+function newCutId(): string {
   const bytes = new Uint8Array(16);
   globalThis.crypto.getRandomValues(bytes);
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
-
-/**
- * The cut of `flavours`: the same flavors with a new cut id, and a runner for the delete. A
- * copy without a fragment or without its paragraphs gets no id, and its delete names no cut.
- */
-export function linkCut(flavours: CopyFlavours): LinkedCut {
-  const paragraphIds = flavours.sourceParagraphIds;
-  if (!paragraphIds || paragraphIds.length === 0 || (!flavours.html && !flavours.pendingHtml)) {
-    return { flavours, run: (body) => body() };
-  }
-  const cutId = randomCutId();
-  const stamp = (html: string | null): string | null => (html ? withCutId(html, cutId) : html);
-  const linked: CopyFlavours = {
-    ...flavours,
-    html: stamp(flavours.html),
-    ...(flavours.pendingHtml ? { pendingHtml: flavours.pendingHtml.then(stamp) } : {}),
-  };
-  return { flavours: linked, run: (body) => runAsCut({ cutId, paragraphIds }, body) };
+/** A cut whose clipboard flavours carry its id, and the run that removes the selection. */
+export interface LinkedCut {
+  /** The flavours to write: the fragment names the cut. */
+  readonly flavours: CopyFlavours;
+  /**
+   * Run the removal of the selection as this cut. When it removes anything, the session
+   * remembers the cut, so that a paste of its fragment moves the cut content.
+   */
+  readonly remove: (removal: () => boolean) => boolean;
 }
 
-/** Run `paste` so that the journal of the paste names the cut that `html` names, if any. */
-export function pasteOfCut<T>(html: string | null, paste: () => T): T {
-  const cutId = html ? cutIdFromHtml(html) : null;
-  return cutId === null ? paste() : runAsPasteOfCut(cutId, paste);
+/**
+ * Mark the flavours of a text cut with a new cut id. A copy of one drawing has no text
+ * fragment to link, and its flavours return unchanged.
+ */
+export function linkCut(session: object, flavours: CopyFlavours): LinkedCut {
+  if (
+    !flavours.sourceParagraphIds?.length ||
+    flavours.drawingNodeId ||
+    (!flavours.html && !flavours.pendingHtml)
+  ) {
+    return { flavours, remove: (removal) => removal() };
+  }
+  const paragraphIds = flavours.sourceParagraphIds;
+  const id = newCutId();
+  const marked: CopyFlavours = {
+    ...flavours,
+    html: flavours.html ? withCutId(flavours.html, id) : flavours.html,
+    ...(flavours.pendingHtml
+      ? {
+          pendingHtml: flavours.pendingHtml.then((html) => (html ? withCutId(html, id) : html)),
+        }
+      : {}),
+  };
+  return {
+    flavours: marked,
+    remove: (removal) => {
+      const remove = () => runAsClipboardMove({ kind: 'cut', id }, removal);
+      const removed = runAsCut({ cutId: id, paragraphIds }, remove);
+      if (removed) lastCutOf.set(session, id);
+      return removed;
+    },
+  };
+}
+
+/** The id of the session's last cut, when `html` is the fragment that cut wrote; else null. */
+export function pastedCutOf(session: object, html: string | null): string | null {
+  if (!html) return null;
+  const id = cutIdFromHtml(html);
+  if (id === null) return null;
+  return lastCutOf.get(session) === id || landingDragOf.get(session) === id ? id : null;
+}
+
+/** Run one fragment paste as the paste of the cut `id`, or as an ordinary paste for null. */
+export function asPasteOfCut<T>(id: string | null, paste: () => T): T {
+  if (id === null) return paste();
+  if (landingDrags.has(id)) return runAsClipboardMove({ kind: 'paste', id, drag: true }, paste);
+  return runAsPasteOfCut(id, () => runAsClipboardMove({ kind: 'paste', id }, paste));
+}
+
+/** A text drag whose removal and landing are linked as a cut and the paste of it. */
+export interface LinkedDrag {
+  /** The fragment HTML to land: it names the drag. */
+  readonly html: string;
+  /** Run the removal of the dragged text as the cut of this drag. */
+  readonly remove: <T>(removal: () => T) => T;
+  /** Run the landing of the HTML, so that its paste moves the removed text. */
+  readonly land: <T>(landing: () => T) => T;
+}
+
+/**
+ * Link the removal and the landing of a text drag as a cut and the paste of that cut
+ * (`surface-text-move.ts`). The drag is a move, so a collaboration writer writes the landed
+ * characters as moved copies of the removed ones, and text a peer typed into the dragged text
+ * follows it. The session's last clipboard cut stays linked: the drag id lives only while the
+ * landing runs, and its journals say `drag`.
+ */
+export function linkDrag(session: object, html: string): LinkedDrag {
+  const id = newCutId();
+  const marked = withCutId(html, id);
+  if (cutIdFromHtml(marked) !== id) {
+    return { html, remove: (removal) => removal(), land: (landing) => landing() };
+  }
+  return {
+    html: marked,
+    remove: (removal) => runAsClipboardMove({ kind: 'cut', id, drag: true }, removal),
+    land: (landing) => {
+      const before = landingDragOf.get(session);
+      landingDragOf.set(session, id);
+      landingDrags.add(id);
+      try {
+        return landing();
+      } finally {
+        if (before === undefined) landingDragOf.delete(session);
+        else landingDragOf.set(session, before);
+        landingDrags.delete(id);
+      }
+    },
+  };
 }

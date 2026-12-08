@@ -27,6 +27,13 @@ export interface CanonicalBinaryDescriptor {
 }
 
 // @internal
+export interface CanonicalClipboardMove {
+    readonly drag?: true;
+    readonly id: string;
+    readonly kind: 'cut' | 'paste';
+}
+
+// @internal
 export interface CanonicalCutLinks {
     // (undocumented)
     readonly cut?: CanonicalCutSource;
@@ -187,6 +194,9 @@ export interface CanonicalTextNodeDescriptor {
     readonly logicalId: string;
 }
 
+// @internal
+export function clipboardMoveOfJournal(journal: CanonicalPrimitiveJournal): CanonicalClipboardMove | undefined;
+
 // @public
 export type CollaborationApplyResult = {
     readonly changed: boolean;
@@ -272,6 +282,9 @@ export function isJournalOutsideUndo(journal: CanonicalPrimitiveJournal): boolea
 
 // @public
 export function mapOffsetAcrossText(offset: number, before: string, after: string): number;
+
+// @internal
+export function noteRestoredText(node: OoxmlElement): void;
 
 // @internal
 export function registerUndoHistoryPosition(owner: object, position: UndoHistoryPosition): void;

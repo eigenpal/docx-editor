@@ -224,6 +224,33 @@ export function splitCutsOfJournal(
 }
 
 /**
+ * A cut, or the paste of that cut, by the local id that links the two. The editor that cuts
+ * puts the id on the clipboard, and its own paste of that clipboard names the same id, so a
+ * collaboration writer can write the pasted characters as moved copies of the cut ones.
+ * Local metadata beside the journal: the id never reaches shared state. @internal
+ */
+export interface CanonicalClipboardMove {
+  /** `cut` for the transaction that removed the content, `paste` for its paste. */
+  readonly kind: 'cut' | 'paste';
+  /** The local id the cut put on the clipboard. */
+  readonly id: string;
+  /**
+   * True for the removal and the landing of one text drag. A writer keeps the link of a drag
+   * apart from the last clipboard cut, so a drag never ends the link of that cut.
+   */
+  readonly drag?: true;
+}
+
+const journalClipboardMoves = new WeakMap<CanonicalPrimitiveJournal, CanonicalClipboardMove>();
+
+/** The cut or paste the transaction behind `journal` made, if any. @internal */
+export function clipboardMoveOfJournal(
+  journal: CanonicalPrimitiveJournal
+): CanonicalClipboardMove | undefined {
+  return journalClipboardMoves.get(journal);
+}
+
+/**
  * A cut, as the transaction that removed its content knows it: the id the clipboard copy of
  * the cut carries (`data-docx-cut`), and every paragraph (`w:p`, CT_P, ECMA-376 Part 1
  * §17.3.1.22) the copied range touches, in document order. The copy holds one paragraph for
@@ -326,7 +353,8 @@ export function freezeCanonicalPrimitiveJournal(
   historyGroup?: HistoryGroup,
   outsideUndo = false,
   splitCuts: readonly CanonicalSplitCut[] = [],
-  cutLinks: CanonicalCutLinks = {}
+  cutLinks: CanonicalCutLinks = {},
+  clipboardMove?: CanonicalClipboardMove
 ): CanonicalPrimitiveJournal {
   const journal: CanonicalPrimitiveJournal = Object.freeze({
     effects: Object.freeze(effects.map(freezeCanonicalPrimitiveEffect)),
@@ -335,5 +363,6 @@ export function freezeCanonicalPrimitiveJournal(
   if (outsideUndo) journalsOutsideUndo.add(journal);
   if (splitCuts.length > 0) journalSplitCuts.set(journal, Object.freeze([...splitCuts]));
   if (cutLinks.cut || cutLinks.paste) journalCutLinks.set(journal, Object.freeze({ ...cutLinks }));
+  if (clipboardMove) journalClipboardMoves.set(journal, Object.freeze({ ...clipboardMove }));
   return journal;
 }

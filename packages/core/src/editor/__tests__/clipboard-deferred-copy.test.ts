@@ -16,7 +16,7 @@ import {
 import { DEFERRED_COPY_PARAGRAPHS } from '../clipboard-copy-payload.ts';
 import { rememberedEditorCopy } from '../clipboard-editor-copy.ts';
 import { writeClipboardFlavours } from '../clipboard-write.ts';
-import { fragmentFromHtml } from '../clipboard-fragment-codec.ts';
+import { cutIdFromHtml, fragmentFromHtml } from '../clipboard-fragment-codec.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { docx as docxOf } from './paginated-surface-fixtures.ts';
 import { paragraphTextFromLayout } from '../../layout/semantic-interaction.ts';
@@ -45,6 +45,9 @@ function docx(paragraphs: number): Uint8Array {
     ),
   });
 }
+
+/** A cut's HTML without the id that links it to its paste (`clipboard-cut-link.ts`). */
+const withoutCutId = (html: string): string => html.replace(/ ?data-docx-cut="[^"]*" ?/, ' ');
 
 /** One clipboard write the stub received: its flavours, once they resolve. */
 interface Written {
@@ -99,12 +102,6 @@ function copyEvent(target: EventTarget) {
   });
   Object.defineProperty(event, 'target', { value: target });
   return { event, data };
-}
-
-/** Cut HTML with its cut id checked and taken out (`clipboard-cut-link.ts`). */
-function withoutCutId(html: string): string {
-  expect(html).toMatch(/^<div data-docx-cut="[0-9a-f]{32}" /);
-  return html.replace(/^<div data-docx-cut="[0-9a-f]{32}" /, '<div ');
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
@@ -162,6 +159,7 @@ describe('a large copy', () => {
     expect(surface.session.paragraphIds().length).toBeLessThan(10);
     await nextTask();
     const flavours = await stub.written[0]!.result;
+    expect(cutIdFromHtml(flavours['text/html']!)).not.toBeNull();
     expect(withoutCutId(flavours['text/html']!)).toBe(sync.html!);
   });
 
@@ -294,6 +292,7 @@ describe('the copy command over a large selection', () => {
     expect(editor.surface!.selectedText()).toBe('');
     expect(stub.plain).toEqual([sync.text]);
     const flavours = await stub.written[0]!.result;
+    expect(cutIdFromHtml(flavours['text/html']!)).not.toBeNull();
     expect(withoutCutId(flavours['text/html']!)).toBe(sync.html!);
   });
 });
@@ -391,6 +390,7 @@ describe('a cut of many whole table rows', () => {
     expect(editor.surface!.session.paragraphIds().length).toBeLessThan(5);
     expect(stub.plain).toEqual([sync.text]);
     const flavours = await stub.written[0]!.result;
+    expect(cutIdFromHtml(flavours['text/html']!)).not.toBeNull();
     expect(withoutCutId(flavours['text/html']!)).toBe(sync.html!);
   });
 

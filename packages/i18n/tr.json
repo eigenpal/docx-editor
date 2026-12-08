@@ -1697,7 +1697,7 @@
     "protected": "Bu belge korumalı. Yalnızca bazı değişikliklere izin verilir.",
     "readOnly": "Bu belge salt okunur.",
     "refresh": "Belge yenilenirken düzenleme duraklatılır.",
-    "tableOfContents": "İçindekiler tablosu düzenlenemez.",
+    "tableOfContents": "İçindekiler tablosu otomatik olarak oluşturulur. Tabloyu yenileyin veya metni düzenlemek için imleci tablonun dışına taşıyın.",
     "viewing": "Bu belgeyi görüntülüyorsunuz. Değişiklik yapmak için Düzenleme veya Öneri moduna geçin."
   },
   "fieldUpdate": {

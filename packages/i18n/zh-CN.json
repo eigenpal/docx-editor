@@ -1697,7 +1697,7 @@
     "protected": "此文档受保护。仅允许部分更改。",
     "readOnly": "此文档为只读。",
     "refresh": "文档刷新期间暂停编辑。",
-    "tableOfContents": "目录无法编辑。",
+    "tableOfContents": "目录由系统自动生成。请刷新目录，或将光标移到目录外以编辑文本。",
     "viewing": "你正在查看此文档。切换到“编辑”或“建议”以进行更改。"
   },
   "fieldUpdate": {

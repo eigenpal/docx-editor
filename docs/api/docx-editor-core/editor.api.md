@@ -6098,7 +6098,7 @@ export interface SurfaceLayoutReads {
     paragraphPlaced(paragraphId: string): boolean;
     publishedLayout(): SemanticLayout;
     // @internal
-    readPublished<T>(read: () => T): T;
+    readPublished<T>(read: () => T, notify?: 'always' | 'onLayoutRead'): T;
     // @internal
     takeSettledPublishedRead(): boolean;
 }

@@ -61,6 +61,7 @@ import { splitMarkMoves, splitSiblingChanges } from './split-mark-moves.ts';
 import { AdoptionTracker } from './materialize-adoption.ts';
 import { UnwrappedContent } from './materialize-unwrapped-content.ts';
 import { inlineChildren, reuseEqualNodes } from './paragraph-text-view.ts';
+import { noteRestoredResultText } from './restored-result-text.ts';
 import { dropRelsOfRemovedParts } from './removed-part-relationships.ts';
 import {
   addShownAncestors,
@@ -576,9 +577,9 @@ export class PackageMaterializer {
       const view = this.registry.inline.viewOf(logicalId);
       const built = inlineChildren(logicalId, inlineText, embedOf, this.registry.limits, view);
       const cached = this.cache.get(logicalId);
-      children.push(
-        ...reuseEqualNodes(cached?.kind === 'textValue' ? [] : (cached?.children ?? []), built)
-      );
+      const prior = cached?.kind === 'textValue' ? [] : (cached?.children ?? []);
+      const shown = reuseEqualNodes(prior, built);
+      children.push(...noteRestoredResultText(logicalId, inlineText, shown, this.registry.limits));
     }
     path.delete(logicalId);
     const previous = this.cache.get(logicalId);

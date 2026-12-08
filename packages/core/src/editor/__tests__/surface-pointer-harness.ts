@@ -46,12 +46,15 @@ export interface Mounted {
   readonly pages: HTMLElement;
 }
 
-export function mount(body: string, options: { pointer?: 'engine' | 'native' } = {}): Mounted {
+export function mount(
+  body: string,
+  options: { pointer?: 'engine' | 'native'; onInputRefusal?: (reason: string) => void } = {}
+): Mounted {
   const container = document.createElement('div');
   document.body.append(container);
   const result = mountPaginatedSurface(container, docx(body), {
     scale: 1,
-    ...(options.pointer ? { pointer: options.pointer } : {}),
+    ...options,
   });
   if (!result.ok) throw new Error(`${result.reason}: ${result.detail ?? ''}`);
   const pages = container.querySelector<HTMLElement>('.docx-pages')!;

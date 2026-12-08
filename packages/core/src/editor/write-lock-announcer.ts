@@ -48,8 +48,15 @@ export function announceWriteLocks(
       if (!stopped) check();
     });
   };
+  // A published read, as `snapshot().writeLock` is: the check describes the last finished
+  // layout and never runs a pending pass. A range probe reads the layout's reading order, so a
+  // plain read finished the whole background pass in this microtask, before the edit's first
+  // frame. Only a probe that actually asks for layout needs a follow-up notification.
   const check = (): void => {
-    const lock = lockOf(inputs());
+    const current = inputs();
+    const lock = current.surface
+      ? current.surface.readPublished(() => lockOf(current), 'onLayoutRead')
+      : lockOf(current);
     const code = lock?.code ?? null;
     if (code === announced) return;
     announced = code;

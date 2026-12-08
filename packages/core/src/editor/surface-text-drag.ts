@@ -100,26 +100,27 @@ export function createTextDrag(host: TextDragHost) {
     const pointerId = event.pointerId;
     let dragging = false;
     let copying = false;
-    let refused = false;
     let last = { x: startX, y: startY };
     // The copy modifier changes where whole paragraphs land, so a change repaints the preview.
     const remark = (copy: boolean) => {
-      refused = false;
-      mark(copy);
+      copying = copy;
       previewSurfaceDrop(surface, last.x, last.y, adjust);
     };
-    const mark = (copy: boolean) => {
-      copying = copy;
-      pagesLayer.dataset.docxTextDrag = refused ? 'refused' : copy ? 'copy' : 'move';
-    };
-    const adjust = (point: SurfacePointHit): SurfacePointHit | DropRejectionReason => {
+    const adjust = (
+      point: SurfacePointHit | null
+    ): SurfacePointHit | DropRejectionReason | null => {
+      // Generated TOC entries (§17.16.5.68) and headers (w:hdr, CT_HdrFtr, ECMA-376
+      // Part 1 §17.10.4) can have visible text without an editable body drop position.
+      if (!point) {
+        pagesLayer.dataset.docxTextDrag = 'refused';
+        return null;
+      }
       const preview = previewTextDrop(
         { surface, paragraphOrder: host.paragraphOrder },
         point.hit.position,
         copying
       );
-      refused = preview.reason !== null;
-      mark(copying);
+      pagesLayer.dataset.docxTextDrag = preview.reason ? 'refused' : copying ? 'copy' : 'move';
       if (preview.reason) return rejection(preview.reason);
       return landingPoint(point, preview.drop);
     };
@@ -131,10 +132,7 @@ export function createTextDrag(host: TextDragHost) {
       if (!host.writable()) return cancel();
       dragging = true;
       last = { x: move.clientX, y: move.clientY };
-      // A point with no drop target runs no preview check, so it is not a refused point.
-      refused = false;
-      mark(isCopyDrag(move));
-      previewSurfaceDrop(surface, move.clientX, move.clientY, adjust);
+      remark(isCopyDrag(move));
     };
     const onUp = (up: PointerEvent) => {
       if (up.pointerId !== pointerId) return;
@@ -149,7 +147,11 @@ export function createTextDrag(host: TextDragHost) {
         if (point) host.placeCaret(point.hit);
         return;
       }
-      if (!host.writable() || !point) return;
+      if (!host.writable()) return;
+      if (!point) {
+        host.refused('the drop target is not editable');
+        return;
+      }
       const result = moveSelectedText(
         { surface, paragraphOrder: host.paragraphOrder, copy: host.copy },
         point.hit.position,

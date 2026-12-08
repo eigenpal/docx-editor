@@ -17,43 +17,50 @@ const WML = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
 const note = (id: number, text: string) =>
   `<w:footnote w:id="${id}"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> ${text}</w:t></w:r></w:p></w:footnote>`;
 
-const SOURCE = zipSync({
-  '[Content_Types].xml': strToU8(
-    `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
-      `<Override PartName="/word/document.xml" ContentType="${WML}.document.main+xml"/>` +
-      `<Override PartName="/word/footnotes.xml" ContentType="${WML}.footnotes+xml"/></Types>`
-  ),
-  '_rels/.rels': strToU8(
-    `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
-  ),
-  'word/_rels/document.xml.rels': strToU8(
-    `<Relationships xmlns="${REL}"><Relationship Id="rIdFn" Type="${R}/footnotes" Target="footnotes.xml"/></Relationships>`
-  ),
-  'word/document.xml': strToU8(
-    `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body><w:p><w:r><w:t>Body</w:t></w:r>` +
-      `<w:r><w:footnoteReference w:id="1"/></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p>` +
-      `<w:sectPr/></w:body></w:document>`
-  ),
-  'word/footnotes.xml': strToU8(
-    `<w:footnotes xmlns:w="${W}">` +
-      `<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>` +
-      `${note(1, 'First note.')}${note(2, 'Second note.')}</w:footnotes>`
-  ),
-});
+const FIELD_NOTE =
+  `<w:footnote w:id="2"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> Name: </w:t></w:r>` +
+  `<w:fldSimple w:instr=" REF Target "><w:r><w:t>OLD NAME</w:t></w:r></w:fldSimple></w:p></w:footnote>`;
+
+const source = (secondNote: string) =>
+  zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+        `<Override PartName="/word/document.xml" ContentType="${WML}.document.main+xml"/>` +
+        `<Override PartName="/word/footnotes.xml" ContentType="${WML}.footnotes+xml"/></Types>`
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
+    ),
+    'word/_rels/document.xml.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rIdFn" Type="${R}/footnotes" Target="footnotes.xml"/></Relationships>`
+    ),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body><w:p><w:bookmarkStart w:id="1" w:name="Target"/>` +
+        `<w:r><w:t>Body</w:t></w:r><w:bookmarkEnd w:id="1"/>` +
+        `<w:r><w:footnoteReference w:id="1"/></w:r><w:r><w:footnoteReference w:id="2"/></w:r></w:p>` +
+        `<w:sectPr/></w:body></w:document>`
+    ),
+    'word/footnotes.xml': strToU8(
+      `<w:footnotes xmlns:w="${W}">` +
+        `<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>` +
+        `${note(1, 'First note.')}${secondNote}</w:footnotes>`
+    ),
+  });
+const SOURCE = source(note(2, 'Second note.'));
 
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
-async function mount() {
-  const container = document.createElement('div');
-  document.body.append(container);
+async function mount(document = SOURCE) {
+  const container = globalThis.document.createElement('div');
+  globalThis.document.body.append(container);
   let instance: DocxEditorInstance | null = null;
   const app = createApp({
     render: () =>
       h(DocxEditor, {
-        document: SOURCE,
+        document,
         onReady: (editor: unknown) => {
           instance = editor as DocxEditorInstance;
         },
@@ -280,4 +287,37 @@ test('a touch pointer shows no preview', async () => {
   await new Promise((resolve) => setTimeout(resolve, 450));
   await flush();
   expect(container.ownerDocument.querySelector('[data-testid="docx-notes-preview"]')).toBeNull();
+});
+
+test('a right-click on a field in a note that is not being edited opens the document menu', async () => {
+  const { container, editor } = await mount(source(FIELD_NOTE));
+  const surface = editor().surface!;
+  const page = surface.layout().pages.find((entry) => entry.footnotes?.notes.length)!;
+  const record = page.footnotes!.notes.find((entry) => entry.scopeId === 'footnote:2')!;
+  const line = record.fragments.flatMap((block) =>
+    block.kind === 'paragraph' ? block.lines : []
+  )[0]!;
+  const span = line.spans.find((candidate) => candidate.fieldAtom)!;
+  // happy-dom has no layout: the pages layer sits at the client origin.
+  const scale = editor().getZoom() * (96 / 72);
+  const point = {
+    clientX: (record.box.x + span.box.x + span.box.width / 2) * scale,
+    clientY: (record.box.y + line.box.y + line.box.height / 2) * scale,
+  };
+  const area = noteArea(container, 'footnote:2');
+  area.dispatchEvent(
+    new PointerEvent('pointerdown', {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+      buttons: 2,
+      pointerId: 1,
+      ...point,
+    })
+  );
+  area.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, ...point }));
+  await flush();
+  expect(noteMenu(container)).toBeNull();
+  expect(editor().getActiveScope()).toEqual({ kind: 'note', id: 'footnote:2' });
+  expect(documentMenu(container)?.textContent).toContain('Update field');
 });

@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Each character deletion created a separate undo step.",
+  "after": "Consecutive deletions in the same direction share an undo step within the typing time limits.",
+  "reason": "Only the local undo grouping changes. Each deletion uses the existing operation and publication path.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-typing-history.test.ts",
+    "packages/core/src/editor/__tests__/typing-history-groups.test.ts"
+  ],
+  "changeset": "undo-deletion-runs",
+  "migration": null
+}

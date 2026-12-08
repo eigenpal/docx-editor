@@ -17,9 +17,16 @@
 // body table of contents through the refresh command, then writes the other fields, so a
 // PAGEREF reads the pagination after the new rows. A TOC with `w:fldLock` keeps its rows.
 //
-// An update writes the body and the notes only. The PAGE fields (§17.16.5.44) of the header
-// and footer parts (§11.3.9, §11.3.6; `w:hdr` and `w:ftr`, `CT_HdrFtr`, §17.10.4, §17.10.3)
-// are painted per page, not written. The update is one surface commit, so the selection stays
+// A selection or document update writes the body, notes, and body text boxes
+// (`w:txbxContent`, `CT_TxbxContent`, §20.4.2.38). Text boxes paint the cached result.
+// Header and footer text boxes keep their saved values.
+//
+// The header and footer parts (§11.3.9, §11.3.6) can serve many pages (`w:hdr` and `w:ftr`,
+// `CT_HdrFtr`, §17.10.4, §17.10.3). Each page paints PAGE (§17.16.5.44), NUMPAGES
+// (§17.16.5.42), and SECTIONPAGES (§17.16.5.55) from its layout. Updating one of these
+// live fields keeps the caret on the clicked page and adds no undo step.
+//
+// An update that writes field results uses one surface commit. The selection stays
 // where the user had it, the repaint writes that selection back into the pages, and undo
 // returns it. The caret does not move into another story. It moves only from the rows of a
 // table of contents that the update rebuilds, to the first new row.
@@ -35,8 +42,10 @@ import {
   type RefFieldRefreshOptions,
 } from '../layout/field-ref-refresh.ts';
 import { parseRefInstruction } from '../layout/field-ref-parse.ts';
+import { matchAllowlistedPageField } from '../layout/field-instruction.ts';
 import { fieldOnOffAttribute } from '../store/package/field-nodes.ts';
 import { storyParagraphs, storyRootsOf } from '../store/package/story-blocks.ts';
+import { textboxStoriesInPart } from '../store/package/textbox-stories.ts';
 import { readStoryPart } from './surface-scope.ts';
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
@@ -57,7 +66,10 @@ export interface FieldUpdateRefusal {
 
 /** What chrome shows about field updates. */
 export interface FieldUpdateState {
-  /** The selection touches a REF, NOTEREF, or PAGEREF field. */
+  /**
+   * The selection touches a REF, NOTEREF, or PAGEREF field, or a page-number field of the open
+   * header or footer.
+   */
   readonly atSelection: boolean;
   /**
    * The document asks for a field update on open (also through a dirty table of contents),
@@ -150,8 +162,13 @@ interface FieldsInRange {
   readonly locked: number;
   /** REF-family fields the update cannot compute: other switches, or another story. */
   readonly unsupported: number;
+  /**
+   * Page-number fields of a header or footer that paint their value live on each page. An
+   * update has nothing to write for them, and it succeeds.
+   */
+  readonly live: number;
 }
-const NO_FIELDS: FieldsInRange = { fields: new Map(), locked: 0, unsupported: 0 };
+const NO_FIELDS: FieldsInRange = { fields: new Map(), locked: 0, unsupported: 0, live: 0 };
 
 /** Whether the begin field character (or simple field) of a TOC has `attribute` on. */
 function tocFieldFlag(part: OoxmlPart, toc: DetectedToc, attribute: 'dirty' | 'fldLock'): boolean {
@@ -170,22 +187,27 @@ function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
   const ids =
     start.paragraphId === end.paragraphId
       ? [start.paragraphId]
-      : scope.kind === 'body'
-        ? deps.session.paragraphIds()
-        : storyRootsOf(part).flatMap(({ root }) => storyParagraphs(root).map(({ id }) => id));
+      : (textboxStoryParagraphIds(part, start.paragraphId) ??
+        (scope.kind === 'body'
+          ? deps.session.paragraphIds()
+          : storyRootsOf(part).flatMap(({ root }) => storyParagraphs(root).map(({ id }) => id))));
   const from = ids.indexOf(start.paragraphId);
   const to = ids.indexOf(end.paragraphId);
   if (from < 0 || to < from) return NO_FIELDS;
   const found = new Map<string, Set<string>>();
   let locked = 0;
   let unsupported = 0;
+  let live = 0;
   for (const paragraphId of ids.slice(from, to + 1)) {
     if (scope.kind === 'body' && inBodyToc(part, paragraphId)) continue;
     for (const field of fieldsInParagraph(part, paragraphId)) {
-      if (!REF_FAMILY.test(field.code)) continue;
       // A caret inside a field or at one of its edges names it; a range names what it overlaps.
       if (paragraphId === start.paragraphId && field.end < start.offset) continue;
       if (paragraphId === end.paragraphId && field.start > end.offset) continue;
+      if (!REF_FAMILY.test(field.code)) {
+        if (scope.kind === 'headerFooter' && matchAllowlistedPageField(field.code)) live += 1;
+        continue;
+      }
       if (!computable || !supported(field.code)) unsupported += 1;
       else if (field.locked) locked += 1;
       else {
@@ -195,7 +217,7 @@ function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
       }
     }
   }
-  return { fields: found, locked, unsupported };
+  return { fields: found, locked, unsupported, live };
 }
 
 /** What the body and note stories hold, memoized per story revisions. */
@@ -240,6 +262,7 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
     const pkg = session.currentPackage();
     const stories: [OoxmlPart, readonly string[], boolean][] = [
       [part, session.paragraphIds(), true],
+      [part, textboxParagraphIds(part), false],
     ];
     for (const kind of ['footnote', 'endnote'] as const) {
       const notesPart = resolveNotesPart(pkg, kind);
@@ -280,7 +303,10 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
       return (requested = documentFieldsOf().supported || tocs.length > 0);
     if (tocs.some((toc) => tocFieldFlag(part, toc, 'dirty'))) return (requested = true);
     const pkg = session.currentPackage();
-    const stories: [OoxmlPart, readonly string[]][] = [[session.part(), session.paragraphIds()]];
+    const stories: [OoxmlPart, readonly string[]][] = [
+      [part, session.paragraphIds()],
+      [part, textboxParagraphIds(part)],
+    ];
     for (const kind of ['footnote', 'endnote'] as const) {
       const notesPart = resolveNotesPart(pkg, kind);
       if (notesPart) stories.push([notesPart, paragraphIdsOf(notesPart)]);
@@ -307,6 +333,8 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
     if (scope === 'selection') {
       const inRange = fieldsInRange(deps);
       if (inRange.fields.size === 0) {
+        // Only live page-number fields: each page already shows its value.
+        if (inRange.live > 0) return null;
         if (inRange.unsupported > 0) return { code: 'unsupported', reason: FIELD_NOT_COMPUTABLE };
         if (inRange.locked > 0) return { code: 'locked', reason: FIELD_LOCKED };
         return { code: 'notFound', reason: NO_FIELD_AT_SELECTION };
@@ -391,6 +419,9 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
       deps.refuse(refusal.reason);
       return false;
     }
+    // Only live page-number fields of a header or footer: nothing to write, no undo step, and
+    // no repaint, so the caret stays on the page where the user opened the footer.
+    if (scope === 'selection' && fieldsInRange(deps).fields.size === 0) return true;
     deps.completeOpen(); // PAGEREF results read the whole pagination.
     const tocIds = scope === 'document' && deps.tocs ? documentTocs().refreshable : [];
     // Undo returns the selection the user had, for every write of the update.
@@ -458,12 +489,31 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
 
   function fieldUpdateState(): FieldUpdateState {
     const inRange = fieldsInRange(deps);
-    const at = inRange.fields.size > 0 || inRange.locked > 0 || inRange.unsupported > 0;
+    const at =
+      inRange.fields.size > 0 || inRange.locked > 0 || inRange.unsupported > 0 || inRange.live > 0;
     const asks = !handled && requestedOnOpen();
     return at ? (asks ? STATE_BOTH : STATE_AT) : asks ? STATE_REQUESTED : STATE_NONE;
   }
 
   return { updateFields, fieldUpdateRefusal, fieldUpdateState };
+}
+
+/**
+ * The paragraph ids of the laid-out text-box stories of a part (`w:txbxContent`,
+ * `CT_TxbxContent`, ECMA-376 Part 1, §20.4.2.38), in document order. The body paragraph list
+ * leaves them out, but they are part of the body part and an update writes them.
+ */
+function textboxParagraphIds(part: OoxmlPart): readonly string[] {
+  return textboxStoriesInPart(part).flatMap((box) => storyParagraphs(box.root).map(({ id }) => id));
+}
+
+/** The paragraph ids of the text-box story that holds `paragraphId`, or null. */
+function textboxStoryParagraphIds(part: OoxmlPart, paragraphId: string): string[] | null {
+  for (const box of textboxStoriesInPart(part)) {
+    const ids = storyParagraphs(box.root).map(({ id }) => id);
+    if (ids.includes(paragraphId)) return ids;
+  }
+  return null;
 }
 
 /** Most nodes walked to list the paragraphs of one notes part. */

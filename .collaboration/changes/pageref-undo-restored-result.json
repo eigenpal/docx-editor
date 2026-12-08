@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Undo of a page reference field update showed the restored stored result only in editors where that result had failed calibration. A participant that joined after the update kept the computed page number, and its save replaced the restored result for everyone. A field whose stored result had matched its page kept the computed page number after undo on every participant.",
+  "after": "An undo or redo that puts a stored page reference result back ends the computed page number for that field on every participant, also on a participant that joined after the update or opened the stored room. The field shows and saves the stored result until the next field update. The undoing participant writes the restore marks of the characters it puts back in the same transaction as the undo, so a participant receives them in one update. Save refreshes, merges of equal refreshes, and reconnects that skip a layout pass keep the computed page number.",
+  "reason": "Shared nodes, text offsets, operations, conflict resolution, and package serialization stay unchanged. The restore marks keep their keys, values, and meaning. Only their transaction changes: the undo's first deletion writes them, and released participants read marks from any transaction, as they read marks that arrive late. Each participant reads the marks to choose locally between the computed page number and the stored result. A participant on an earlier release still shows and saves the computed page number after the undo of an update of a field it saw match its page, so the two releases can save different results until the next field update or save refresh.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-field-update.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-toc-leading-page-break.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-field-result-save-refresh.test.ts",
+    "packages/core/src/editor/__tests__/field-update-command.test.ts",
+    "packages/core/src/layout/__tests__/field-pageref-layout.test.ts"
+  ],
+  "changeset": "pageref-undo-restored-result",
+  "migration": null
+}

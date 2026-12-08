@@ -3,6 +3,8 @@ import type { SemanticSelection } from '@docx-editor.dev/core/layout';
 import type { ArmedFormat } from './caret-format-state.ts';
 
 export interface SurfaceCommitOptions {
+  /** Consecutive single-character deletions of w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31). */
+  readonly deleteDirection?: 'backward' | 'forward';
   readonly keepCellSelection?: boolean;
   readonly automation?: boolean;
   /**

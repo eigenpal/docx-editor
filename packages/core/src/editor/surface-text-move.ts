@@ -54,6 +54,7 @@ import { paragraphTextOf } from '../store/store/paragraph-model-text.ts';
 import type { PaginatedSurface, ScaleMutableSurface } from './paginated-surface-contract.ts';
 import type { CopyFlavours } from './clipboard-copy-payload.ts';
 import { runWithHistoryGroup } from './history-group-scope.ts';
+import { linkDrag } from './clipboard-cut-link.ts';
 import { fragmentFromHtml, withOpenFragmentEnd } from './clipboard-fragment-codec.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { createWriteLockRead } from './write-lock.ts';
@@ -304,7 +305,15 @@ function moveThroughLanes(
   if (plan === 'inside') return { ok: true, outcome: 'inside' };
   const { start, end, split } = plan;
   let drop = plan.drop;
-  const html = plan.openEnd ? withOpenFragmentEnd(flavours.html!) : flavours.html!;
+  const open = plan.openEnd ? withOpenFragmentEnd(flavours.html!) : flavours.html!;
+  // A move of whole paragraphs (`w:p`, CT_P, §17.3.1.22) links its removal and its landing as
+  // a cut and the paste of it. In a collaboration session the landed characters are then moved
+  // copies of the removed ones, and text a peer types into the removed paragraphs follows them.
+  // A move of part of a paragraph stays unlinked: there, text beside the moved characters
+  // stays where it is, and a linked copy would take it along.
+  const wholeParagraphs = plan.previous !== null || plan.next !== null;
+  const link = copy || !wholeParagraphs ? null : linkDrag(surface.session, open);
+  const html = link?.html ?? open;
 
   const group = Symbol('textDrag');
   // Whether a write landed. The writes share one history group, so one undo takes them back.
@@ -334,7 +343,8 @@ function moveThroughLanes(
     const following = (textOf(surface, drop.paragraphId) ?? '').slice(drop.offset);
     const endText = textOf(surface, end.paragraphId);
     surface.setSelection({ anchor: start, head: end }, { preventScroll: true });
-    if (!write(() => surface.deleteSelection({ cut: true }))) return failed();
+    const removal = () => surface.deleteSelection({ cut: true });
+    if (!write(() => (link ? link.remove(removal) : removal()))) return failed();
     const mark = leftoverMark(surface, host.paragraphOrder(), plan);
     if (mark) {
       surface.setSelection(mark, { preventScroll: true });
@@ -366,7 +376,8 @@ function moveThroughLanes(
   }
   if (spaces.before) drop = { ...drop, offset: drop.offset + 1 };
   surface.setSelection(at(drop), { preventScroll: true });
-  if (!write(() => surface.pasteRich(flavours.text, html))) return failed();
+  const paste = () => surface.pasteRich(flavours.text, html);
+  if (!write(() => (link ? link.land(paste) : paste()))) return failed();
   surface.setSelection(
     { anchor: drop, head: surface.state().selection.head },
     { preventScroll: true }

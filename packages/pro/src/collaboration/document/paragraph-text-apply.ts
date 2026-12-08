@@ -24,6 +24,11 @@ import {
   type ItemId,
 } from './yjs-items.ts';
 import { textMarksOf } from './paragraph-text-marks.ts';
+import {
+  deletePastedOriginals,
+  markPastedCut,
+  type SharedClipboardMove,
+} from './paragraph-text-cut-moves.ts';
 import { deletedRunsOf, textDeletionsOf } from './paragraph-text-deletions.ts';
 import { asLogicalId, isNextClock, type LogicalId } from './identity.ts';
 import { rejectDangerousKey } from './limits.ts';
@@ -51,7 +56,6 @@ import {
   goes,
   hiddenCopiesInPlan,
 } from './paragraph-text-hidden-copies.ts';
-import { carryCutText, releaseCarried, type SharedCutPaste } from './paragraph-text-carry.ts';
 import {
   insertCopy,
   markMoves,
@@ -303,15 +307,22 @@ function writeParagraphText(
       continue;
     }
     // Insert first, then delete: a replacement stands where the text it replaces stood.
-    const deleted = block.steps
-      .filter((step): step is Extract<Step, { op: 'del' }> => step.op === 'del')
-      .map((step) => before[step.before]!.position!);
+    const deletions = block.steps.filter((step) => step.op === 'del');
+    const deleted = deletions.map((step) => before[step.before]!.position!);
     const inserted = block.steps
       .filter((step): step is Extract<Step, { op: 'ins' }> => step.op === 'ins')
       .map((step) => after[step.after]!);
     let position = deleted.length > 0 ? deleted[0]! : block.after;
     // Typing next to a copy names it, in case an undo of the move takes the copy's markers.
     let follow = followAnchorAt(identities, position);
+    // At the start of w:p (CT_P, ECMA-376 Part 1 §17.3.1.22), a replacement in front
+    // of surviving text belongs before that text if a concurrent edit moves the paragraph.
+    // Publish the existing before-character mark. A reader can also use it on redo.
+    if (deletions[0]?.before === 0 && inserted.length > 0) {
+      const next = before[deletions[deletions.length - 1]!.before + 1];
+      const survivor = next?.position === undefined ? null : identities?.ids[next.position];
+      if (survivor) follow = `^${survivor}`;
+    }
     // Characters with equal attributes are one insert; each embed is its own.
     let embeds = 0;
     let left = leftOf(position);
@@ -733,11 +744,11 @@ export function recordDeletions(
   registry: DocumentRegistry,
   written: InlineWritten,
   removedShown: ReadonlyMap<LogicalId, readonly string[]>
-): void {
+): readonly string[] {
   const deleted = new Set(written.deleted);
   for (const identities of removedShown.values()) for (const id of identities) deleted.add(id);
   const runs = deletedRunsOf([...deleted].filter((id) => !written.copied.has(id)));
-  if (runs.length > 0) textDeletionsOf(registry.doc).record(runs);
+  return runs.length > 0 ? textDeletionsOf(registry.doc).record(runs) : [];
 }
 
 /** What one plan's writes did: the identities they copied and deleted, the records they embed. */
@@ -745,6 +756,8 @@ export interface InlineWritten {
   readonly copied: ReadonlySet<string>;
   readonly deleted: ReadonlySet<string>;
   readonly embedded: ReadonlySet<string>;
+  /** The characters of an earlier cut that a paste of it copied (`markPastedCut`). */
+  readonly pastedCut?: ReadonlySet<string>;
 }
 
 /**
@@ -789,8 +802,8 @@ export function applyInlinePlan(
   removedHere: ReadonlySet<LogicalId> = new Set(),
   /** Where the edit split paragraphs (`diffSplits`). */
   cuts: readonly SplitCut[] = [],
-  /** The cut whose copy this edit pastes, linked by the editor (`paragraph-text-carry.ts`). */
-  paste?: SharedCutPaste
+  /** The id of the cut this edit pastes (`paragraph-text-cut-moves.ts`). */
+  pastedCut?: SharedClipboardMove
 ): InlineWritten {
   const typed = plan.typed;
   const embedsAfter = new Set<string>();
@@ -857,8 +870,6 @@ export function applyInlinePlan(
   const holderOf = (token: Token, paragraph: number): string =>
     decodeAttributes(token.attributes, registry.limits, writes[paragraph]!.id).text?.id ?? '';
   const scopeOf = (paragraph: number): string => storyRootOf(registry, writes[paragraph]!.id);
-  // A paste of this participant's cut moves the cut text, so text a peer typed follows it.
-  const carried = carryCutText(registry, writes, paste);
   const split = diffSplits(registry, writes, cuts, (index, steps) => {
     writes[index] = { ...writes[index]!, steps };
   });
@@ -872,10 +883,15 @@ export function applyInlinePlan(
     },
     holderOf,
     scopeOf,
-    [...carried.pairs, ...split.pairs],
+    split.pairs,
     split.deleted
   );
-  releaseCarried(registry, carried, copied);
+  // A paste of a cut moves the cut text: what this edit did not move otherwise.
+  const pastedCopies =
+    pastedCut === undefined
+      ? null
+      : markPastedCut(registry, pastedCut.id, writes, pastedCut.landed);
+  if (pastedCopies && pastedCopies.copied.size > 0) registry.inline.noteDrift();
   recordSplitPoints(writes);
   for (const write of writes) {
     const text = write.text ?? writeInlineText(write.record, []);
@@ -900,6 +916,7 @@ export function applyInlinePlan(
     registry.inline.noteDrift();
   }
   deleteHiddenCopies(registry, writes, copied);
+  if (pastedCopies) deletePastedOriginals(registry, pastedCopies);
   // An embedded object no paragraph holds any more is deleted, as a removed child is.
   // The inline index updates when the transaction ends, so it still names the paragraphs this
   // plan rewrote; only another paragraph's text keeps an object alive.
@@ -914,7 +931,12 @@ export function applyInlinePlan(
   const deleted = new Set<string>();
   for (const write of writes)
     for (const identity of deletedIdentities(write)) deleted.add(identity);
-  return { copied, deleted, embedded: embedsAfter };
+  return {
+    copied,
+    deleted,
+    embedded: embedsAfter,
+    ...(pastedCopies && pastedCopies.copied.size > 0 ? { pastedCut: pastedCopies.copied } : {}),
+  };
 }
 
 /**

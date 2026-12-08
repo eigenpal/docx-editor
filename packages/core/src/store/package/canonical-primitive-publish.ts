@@ -19,6 +19,7 @@ import {
   freezeCanonicalPrimitiveJournal,
   type CanonicalPrimitiveEffect,
   type CanonicalPrimitiveJournal,
+  type CanonicalClipboardMove,
   type CanonicalCutLinks,
   type CanonicalSplitCut,
 } from './canonical-primitive-journal.ts';
@@ -31,6 +32,7 @@ interface PendingJournal {
   readonly outsideUndo: boolean;
   readonly splitCuts: readonly CanonicalSplitCut[];
   readonly cutLinks: CanonicalCutLinks;
+  readonly clipboardMove: CanonicalClipboardMove | undefined;
 }
 
 type JournalListener = (journal: CanonicalPrimitiveJournal) => void;
@@ -133,7 +135,8 @@ function publishStore(store: object): void {
             item.historyGroup,
             item.outsideUndo,
             item.splitCuts,
-            item.cutLinks
+            item.cutLinks,
+            item.clipboardMove
           )
         );
       }
@@ -156,8 +159,9 @@ export function publishCanonicalPrimitiveJournal(
   historyGroup?: HistoryGroup,
   outsideUndo = false,
   splitCuts: readonly CanonicalSplitCut[] = [],
-  cutLinks: CanonicalCutLinks = {}
+  cutLinks: CanonicalCutLinks = {},
+  clipboardMove?: CanonicalClipboardMove
 ): void {
-  pending.push({ store, effects, historyGroup, outsideUndo, splitCuts, cutLinks });
+  pending.push({ store, effects, historyGroup, outsideUndo, splitCuts, cutLinks, clipboardMove });
   publishStore(store);
 }

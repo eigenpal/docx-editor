@@ -66,6 +66,9 @@ import {
 import { autoScrollDelta } from './surface-drag-autoscroll.ts';
 import { hitNoteStoryAtSheetPoint, sameNoteStory } from './surface-note-story.ts';
 import { isContextClick } from './pointer-context-click.ts';
+import { placeCaretAtNoteField, withinSelection } from './surface-pointer-note-field.ts';
+import { placeCaretAtTextboxField } from './surface-pointer-textbox-field.ts';
+import { placeCaretForSecondaryPress as secondaryPressCaret } from './surface-pointer-secondary-press.ts';
 
 /** Active header/footer scope as seen by the pointer layer. */
 export interface ActiveHeaderFooterPointerState {
@@ -105,6 +108,12 @@ export interface PointerHost {
    */
   pageOffsetX(pageIndex: number): number;
   layout(): SemanticLayout;
+  /** The pages with every story, also while a text box is being edited. */
+  pageLayout?(): SemanticLayout;
+  /** Enter the body text box of a drawing. False when it takes no caret. */
+  enterTextbox?(drawingNodeId: string): boolean;
+  /** Leave the text box being edited, if any. */
+  leaveTextbox?(): void;
   measurer(): TextMeasurer | undefined;
   selection(): SemanticSelection;
   setSelection(next: SemanticSelection, caret?: CaretGeometry): void;
@@ -564,57 +573,16 @@ export function createPointerController(
 
   const GRANULARITIES: readonly Granularity[] = ['character', 'word', 'paragraph'];
 
-  /** Targets whose own selection a right-click must keep: furniture, widgets and pictures. */
-  const SECONDARY_PRESS_KEEPS_SELECTION =
-    '[data-docx-hf], [data-docx-cc-widget], [data-docx-note-ref], [data-drawing-paragraph-id], ' +
-    '.docx-image-selection-overlay, .docx-drawing-textbox, input, textarea, select';
-
-  /**
-   * A secondary press in body text outside the selection moves the caret to the press, so the
-   * context menu acts on the text under the pointer and not on a selection the user cannot
-   * see. A press inside a range keeps it, so Cut and Copy act on it. A press on a table of
-   * contents row moves the caret into the row: writes there are refused, but the menu then acts
-   * on that table. The press is never prevented, so the menu opens.
-   */
-  function placeCaretForSecondaryPress(event: PointerEvent): void {
-    if (event.pointerType === 'touch') return;
-    if (event.button !== 2 && !isContextClick(event)) return;
-    if (host.activeHeaderFooter?.() || host.activeNote?.()) return;
-    const target = event.target as Element | null;
-    // The text box being edited is the story the press lands in, so it moves the caret there
-    // as body text does: a row command from the menu then acts on the cell under the pointer.
-    const inEditedBox = !!target?.closest?.(
-      '.docx-drawing-textbox[data-docx-textbox-active="true"]'
-    );
-    if (!inEditedBox && target?.closest?.(SECONDARY_PRESS_KEEPS_SELECTION)) return;
-    const layout = host.layout();
-    if (
-      !inEditedBox &&
-      !isBodyContentPoint(layout, sheetPoint(event.clientX, event.clientY), host.pageOffsetX)
-    ) {
-      return;
-    }
-    const hit = resolveBody(event.clientX, event.clientY);
-    if (!hit) return;
-    const current = host.selection();
-    const reversed = isBefore(layout, current.head, current.anchor);
-    const from = reversed ? current.head : current.anchor;
-    const to = reversed ? current.anchor : current.head;
-    if (!isBefore(layout, hit.position, from) && !isBefore(layout, to, hit.position)) return;
-    if (host.refusesCaret?.(hit.position)) return;
-    host.focus();
-    // A placeholder prompt is selected whole, as a primary press selects it.
-    const placeholder = placeholderAtHit(layout, hit);
-    if (placeholder) {
-      if (host.selectContentControl?.(placeholder.id)) return;
-      const unit = placeholderSelectionRange(layout, placeholder);
-      if (unit) {
-        host.setSelection({ anchor: unit.from, head: unit.to });
-        return;
-      }
-    }
-    host.setSelection({ anchor: hit.position, head: hit.position }, hit.caret);
-  }
+  const pressGeometry = {
+    sheetPoint,
+    resolve,
+    resolveBody,
+    scopeBinding,
+    insideSelection: (position: SemanticPosition): boolean =>
+      withinSelection((a, b) => isBefore(host.layout(), a, b), host.selection(), position),
+  };
+  const placeCaretForSecondaryPress = (event: PointerEvent): void =>
+    secondaryPressCaret(event, host, pressGeometry);
 
   // `drag`: the replay of a held press on the open note's reference that moved past the slop.
   const onPointerDown = (event: PointerEvent, drag = false): void => {
@@ -726,6 +694,8 @@ export function createPointerController(
         (event.shiftKey || activeNote.pageIndex === noteHit.pageIndex);
       if (!sameStory) {
         event.preventDefault();
+        // Counted, so the next press of a double click selects a word in the note just opened.
+        clicks();
         host.focus();
         host.enterNote?.(
           noteHit.scopeId,
@@ -1055,7 +1025,17 @@ export function createPointerController(
 
   // Note numbers: double presses, taps, clicks from assistive technology, and slow double clicks.
   const noteLane = bindNoteClicks(pagesLayer, host);
-  if (options.mode !== 'native') pagesLayer.addEventListener('pointerdown', onPointerDown);
+  // A right-click on a field in note text, or in a body text box that is not being edited,
+  // opens that story at `contextmenu`, not at the press.
+  const onContextMenu = (event: MouseEvent): void => {
+    if (event.defaultPrevented) return;
+    if (!placeCaretAtNoteField(event, host, pressGeometry))
+      placeCaretAtTextboxField(event, host, pressGeometry);
+  };
+  if (options.mode !== 'native') {
+    pagesLayer.addEventListener('pointerdown', onPointerDown);
+    pagesLayer.addEventListener('contextmenu', onContextMenu);
+  }
   // Anything that can move the layer under a live pointer invalidates the cached origin: the
   // scroller this surface sits in, an ancestor or the window can scroll, and a resize
   // re-centres the page stack. Capture phase on the window, because a scroll on an inner
@@ -1073,6 +1053,7 @@ export function createPointerController(
     destroy() {
       endGesture();
       pagesLayer.removeEventListener('pointerdown', onPointerDown);
+      pagesLayer.removeEventListener('contextmenu', onContextMenu);
       noteLane.destroy();
       for (const remove of unlisten) remove();
     },

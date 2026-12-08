@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Replacing the first characters of a paragraph could lose the replacement during a concurrent move.",
+  "after": "The replacement records its position before the first surviving character.",
+  "reason": "The writer uses the existing before-character follow mark. Existing readers resolve that mark during moves, undo, and redo.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-cut-paste-peer-typing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-join-concurrent-typing.test.ts"
+  ],
+  "changeset": "cut-paste-peer-replaced-start",
+  "migration": null
+}
