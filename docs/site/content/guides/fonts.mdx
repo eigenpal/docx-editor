@@ -58,7 +58,7 @@ The editor prints a console message when document text uses a family without a f
 
 | Message | Level | Cause |
 | --- | --- | --- |
-| `[docx-editor] The editor has no fonts option` | Error | You did not pass `fonts`. The editor prints this when the document opens, also before text renders, and also when you listen for diagnostics. Add the [recommended setup](#recommended-setup). |
+| `[docx-editor] No fonts option` | Error | You did not pass `fonts`. The editor prints this when the document opens, also before text renders, and also when you listen for diagnostics. Add the [recommended setup](#recommended-setup). |
 | `[docx-editor] No font file for:` | Warning | Your `fonts` option has no file for a family that the document uses. |
 | `[docx-editor] fonts: the editor ignores this list` | Error | You passed a list of font sources. Merge them with `useFonts()` instead. |
 

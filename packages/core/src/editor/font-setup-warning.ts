@@ -76,10 +76,8 @@ export function fontsChoiceOf(fonts: unknown): FontsChoice {
   if (printedRefusal) return 'invalid'; // an inline list prints once, not on each render
   printedRefusal = true;
   console.error(
-    '[docx-editor] fonts: the editor ignores this list. Pass [] to use no font files, or ' +
-      'merge font sources into one value: useFonts(packagedFonts(), googleFonts()) in React ' +
-      'or Vue, or (request) => composeFontOrigins(sources, request) for createDocxEditor. ' +
-      FONT_SETUP_GUIDE_URL
+    '[docx-editor] fonts: the editor ignores this list. Merge the sources with useFonts() or ' +
+      `composeFontOrigins(), or pass [] for no font files. ${FONT_SETUP_GUIDE_URL}`
   );
   return 'invalid';
 }
@@ -198,59 +196,37 @@ function listOf(families: readonly string[]): string {
 
 /** What the families without a file do to layout. */
 function effectOf(state: FontSetupState): string {
-  if (!state.canvas) {
-    return (
-      'Text in these fonts uses fallback metrics, so page numbers, line counts, and page ' +
-      'fits are approximate.'
-    );
-  }
-  const { installed } = state;
-  const readerBreaks = 'so line and page breaks can differ from one reader to the next.';
-  if (installed.length === state.families.length) {
-    return `The browser measures them with the fonts installed on this computer, ${readerBreaks}`;
-  }
-  const fallback = 'Text in these fonts uses a fallback font, so line and page breaks differ';
-  if (installed.length === 0) return `${fallback} from the original.`;
-  return (
-    `${fallback} from the original. This computer supplies ${listOf(installed)}, ` + readerBreaks
-  );
+  if (!state.canvas) return 'Page numbers and line counts are approximate.';
+  const { installed, families } = state;
+  if (installed.length === families.length)
+    return 'Line and page breaks can differ between readers.';
+  if (installed.length === 0) return 'Line and page breaks differ from the original.';
+  return 'Line and page breaks differ from the original and between readers.';
 }
+
+/** The fix for a missing `fonts` option. */
+const OMITTED_FIX =
+  'Fix: pass fonts, such as useFonts(packagedFonts(), googleFonts()) from ' +
+  `@docx-editor.dev/fonts, or fonts: [] for no font files. ${FONT_SETUP_GUIDE_URL}`;
 
 /** The console message for one set of families. */
 export function fontSetupMessage(state: FontSetupState): FontSetupMessage {
+  // Without a canvas, the editor runs in a test or a server DOM, where an error can fail a
+  // strict test run. A warning carries the same text there.
+  const omitted = state.canvas ? 'error' : 'warn';
   if (state.families.length === 0) {
     // A missing `fonts` option before any text renders, such as in a blank document.
-    return {
-      level: state.canvas ? 'error' : 'warn',
-      text:
-        '[docx-editor] The editor has no fonts option. Text without a font file uses browser ' +
-        'measurement or fallback metrics, so line and page breaks can differ from the original ' +
-        'and from one reader to the next. Pass fonts with packagedFonts() and googleFonts() ' +
-        'from @docx-editor.dev/fonts, ' +
-        `or your own font files. To use no font files on purpose, pass fonts: []. ${FONT_SETUP_GUIDE_URL}`,
-    };
+    return { level: omitted, text: `[docx-editor] No fonts option. ${OMITTED_FIX}` };
   }
-  const effect = effectOf(state);
+  const gap = `No font file for: ${listOf(state.families)}. ${effectOf(state)}`;
   if (state.choice === 'omitted') {
-    return {
-      // Without a canvas, the editor runs in a test or a server DOM, where an error can fail
-      // a strict test run. A warning carries the same text there.
-      level: state.canvas ? 'error' : 'warn',
-      text:
-        `[docx-editor] The editor has no fonts option, and no font file for: ` +
-        `${listOf(state.families)}. ${effect} Pass fonts with packagedFonts() and ` +
-        `googleFonts() from @docx-editor.dev/fonts, or your own font files. To use no font files on purpose, pass ` +
-        `fonts: []. ${FONT_SETUP_GUIDE_URL}`,
-    };
+    return { level: omitted, text: `[docx-editor] No fonts option. ${gap} ${OMITTED_FIX}` };
   }
   // The fix names only sources that the host does not have yet.
   const fix = state.packagedOnly
-    ? `packagedFonts() covers only ${PACKAGED_FAMILY_COUNT} families. Add googleFonts() or your own font files`
-    : 'Add font files for these families';
-  return {
-    level: 'warn',
-    text: `[docx-editor] No font file for: ${listOf(state.families)}. ${effect} ${fix}: ${FONT_SETUP_GUIDE_URL}`,
-  };
+    ? `packagedFonts() covers ${PACKAGED_FAMILY_COUNT} families. Add googleFonts() or your own files`
+    : 'Add their font files';
+  return { level: 'warn', text: `[docx-editor] ${gap} ${fix}: ${FONT_SETUP_GUIDE_URL}` };
 }
 
 /** The diagnostic codes of the check, in the editor's internal font codes. */

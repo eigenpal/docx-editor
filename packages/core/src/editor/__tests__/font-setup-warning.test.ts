@@ -103,11 +103,10 @@ describe('font setup message', () => {
     expect(fontSetupMessage(state({ choice: 'omitted' }))).toEqual({
       level: 'error',
       text:
-        '[docx-editor] The editor has no fonts option, and no font file for: Aptos, Georgia. ' +
-        'Text in these fonts uses a fallback font, so line and page breaks differ from the ' +
-        'original. Pass fonts with packagedFonts() and googleFonts() from @docx-editor.dev/fonts, ' +
-        'or your own font files. ' +
-        `To use no font files on purpose, pass fonts: []. ${FONT_SETUP_GUIDE_URL}`,
+        '[docx-editor] No fonts option. No font file for: Aptos, Georgia. Line and page ' +
+        'breaks differ from the original. Fix: pass fonts, such as useFonts(packagedFonts(), ' +
+        'googleFonts()) from @docx-editor.dev/fonts, or fonts: [] for no font files. ' +
+        FONT_SETUP_GUIDE_URL,
     });
   });
 
@@ -120,29 +119,30 @@ describe('font setup message', () => {
   test('a configured host gets a warning, and no source it can already have', () => {
     const message = fontSetupMessage(state({}));
     expect(message.level).toBe('warn');
-    expect(message.text).toContain('from the original. Add font files for these families: ');
+    expect(message.text).toBe(
+      '[docx-editor] No font file for: Aptos, Georgia. Line and page breaks differ from the ' +
+        `original. Add their font files: ${FONT_SETUP_GUIDE_URL}`
+    );
     expect(message.text).not.toContain('googleFonts()');
   });
 
   test('says that the installed fonts of this computer measure the text', () => {
     const message = fontSetupMessage(state({ installed: ['Aptos', 'Georgia'] }));
     expect(message.text).toContain(
-      'No font file for: Aptos, Georgia. The browser measures them with the fonts installed ' +
-        'on this computer, so line and page breaks can differ from one reader to the next.'
+      'No font file for: Aptos, Georgia. Line and page breaks can differ between readers.'
     );
   });
 
   test('names the installed families of a mixed set', () => {
     const message = fontSetupMessage(state({ installed: ['Georgia'] }));
     expect(message.text).toContain(
-      'uses a fallback font, so line and page breaks differ from the original. This computer ' +
-        'supplies Georgia, so line and page breaks can differ from one reader to the next.'
+      'Line and page breaks differ from the original and between readers.'
     );
   });
 
   test('says that layout is approximate where no canvas measures text', () => {
     expect(fontSetupMessage(state({ canvas: false })).text).toContain(
-      'uses fallback metrics, so page numbers, line counts, and page fits are approximate.'
+      'Page numbers and line counts are approximate.'
     );
   });
 
@@ -156,8 +156,8 @@ describe('font setup message', () => {
   test('says how few families packaged fonts cover', () => {
     expect(PACKAGED_FAMILY_COUNT).toBe(7);
     expect(fontSetupMessage(state({ packagedOnly: true })).text).toContain(
-      'from the original. packagedFonts() covers only 7 families. Add googleFonts() or your ' +
-        'own font files: '
+      'from the original. packagedFonts() covers 7 families. Add googleFonts() or your own ' +
+        'files: '
     );
   });
 
@@ -185,8 +185,8 @@ describe('fonts option', () => {
     expect(error).toHaveBeenCalledTimes(1);
     expect(configuredFontsOf([{ sources: [] }] as unknown as readonly [])).toBeUndefined();
     expect(String(error.mock.calls[0]?.[0])).toContain(
-      '[docx-editor] fonts: the editor ignores this list. Pass [] to use no font files, or ' +
-        'merge font sources into one value: useFonts(packagedFonts(), googleFonts())'
+      '[docx-editor] fonts: the editor ignores this list. Merge the sources with useFonts() ' +
+        'or composeFontOrigins(), or pass [] for no font files.'
     );
   });
 });
@@ -351,7 +351,7 @@ describe('font setup check', () => {
     checker(() => state({ families: [], choice: 'omitted' })).check();
     expect(first.printed).toHaveLength(1);
     expect(first.printed[0]?.level).toBe('error');
-    expect(first.printed[0]?.text).toStartWith('[docx-editor] The editor has no fonts option. ');
+    expect(first.printed[0]?.text).toStartWith('[docx-editor] No fonts option. Fix: ');
     expect(first.reports).toEqual([]);
     // A configured editor hears nothing. A listener does not hide a missing option.
     resetFontSetupWarningForTests();
@@ -393,10 +393,10 @@ describe('font setup warning in the editor', () => {
       const errors = setupErrors();
       expect(errors).toHaveLength(1);
       expect(errors[0]).toStartWith(
-        '[docx-editor] The editor has no fonts option, and no font file for: Aptos, Georgia. '
+        '[docx-editor] No fonts option. No font file for: Aptos, Georgia. '
       );
-      expect(errors[0]).toContain('This computer supplies Georgia');
-      expect(errors[0]).toContain('To use no font files on purpose, pass fonts: [].');
+      expect(errors[0]).toContain('differ from the original and between readers.');
+      expect(errors[0]).toContain('or fonts: [] for no font files.');
       // A message with a format directive in a family name prints as text.
       expect(error.mock.calls[0]?.[0]).toBe('%s');
       expect(editor.snapshot().fontSubstitutions).toEqual(['Aptos']);
@@ -503,7 +503,7 @@ describe('font setup warning in the editor', () => {
     try {
       await settle(editor);
       expect(setupWarnings()).toEqual([
-        expect.stringContaining('packagedFonts() covers only 7 families. Add googleFonts()'),
+        expect.stringContaining('packagedFonts() covers 7 families. Add googleFonts()'),
       ]);
     } finally {
       editor.destroy();
