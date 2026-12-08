@@ -34,6 +34,17 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'no document is open': 'disabledReason.noDocument',
   // Keyed on `CELLS_CHANGED_REASON` in the engine's `delete-cells-chrome.ts`.
   'the selected cells changed': 'disabledReason.selectedCellsChanged',
+  // Keyed on the `TEXT_DRAG_*_REASON` constants in the engine's `surface-text-move.ts`; the
+  // sentences must stay the same.
+  'dragged text can be dropped only in the part of the document it came from':
+    'disabledReason.textDragOtherStory',
+  'the dragged text changed before the drop; drag it again': 'disabledReason.textDragStale',
+  'the drop target is not editable': 'drop.errors.noTarget',
+  'dragged text can move only in the main document text': 'disabledReason.textDragBodyOnly',
+  'the selection is too large to move by dragging; cut and paste it instead':
+    'disabledReason.textDragTooLarge',
+  'this selection cannot move by dragging; cut and paste it instead':
+    'disabledReason.textDragUnsupported',
   // Keyed on `CELLS_CANNOT_SHIFT_REASON` in the engine's `table-delete-cells-plan.ts` and
   // `SUGGESTING_CELL_SHIFT_REFUSAL` in `surface-suggesting-structure.ts`; keep the sentences.
   'these cells cannot shift, because a merged cell or an uneven row is in the way':
@@ -93,6 +104,11 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'no earlier numbered list to continue': 'disabledReason.listContinueNone',
   'only the first item of a list can continue an earlier list':
     'disabledReason.listContinueFirstItem',
+  'a continued list cannot number the item below the next number of the earlier list':
+    'disabledReason.listContinueValue',
+  'the next number of the earlier list is not known here': 'disabledReason.listContinueUnknown',
+  'past 9999, the list continues only at the next number of the earlier list':
+    'disabledReason.listContinueNextOnly',
   // Sentences earlier releases gave; hosts that override their keys keep working.
   // Earlier releases refused paragraph formatting inside a data-bound control with this one.
   'this content is bound to data and cannot change': 'disabledReason.boundParagraphFormat',
@@ -133,6 +149,13 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'suggesting cannot change header rows; stop suggesting to change them':
     'disabledReason.headerRowSuggesting',
   'nothing is below the table for the rows to move past': 'disabledReason.rowsAtBottom',
+  'body rows cannot move above the header rows': 'disabledReason.bodyRowsAboveHeader',
+  'suggesting cannot move these rows below the header rows of the next table; stop suggesting to move them':
+    'disabledReason.suggestingBelowHeader',
+  'a merged cell crosses the header rows of the next table, so rows cannot land below them':
+    'disabledReason.rowsIntoHeaderMerge',
+  'header rows stay at the top of the table; turn off Repeat as header row to move them':
+    'disabledReason.headerRowsStayOnTop',
   'the columns are already at the left edge of the table': 'disabledReason.columnsAtLeft',
   'the columns are already at the right edge of the table': 'disabledReason.columnsAtRight',
   'a merged cell joins these columns to the table edge, so they cannot move this way':

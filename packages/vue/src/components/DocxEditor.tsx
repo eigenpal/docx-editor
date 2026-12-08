@@ -54,6 +54,7 @@ import { DocxEditorParagraphDialog } from '../editor/DocxEditorParagraphDialog';
 import { DocxEditorWatermarkDialog } from '../editor/DocxEditorWatermark';
 import { DocxEditorBookmarkDialog } from '../editor/DocxEditorBookmark';
 import { DocxEditorSplitCellDialog } from '../editor/DocxEditorSplitCell';
+import { DocxEditorNumberingValueDialog } from '../editor/DocxEditorNumberingValue';
 import { DocxEditorPageNumbersDialog } from '../editor/DocxEditorPageNumbers';
 import { DocxEditorDeleteCellsDialog } from '../editor/DocxEditorDeleteCellsDialog';
 import { DocxEditorPageNumber, PageNumberTranslationContext } from '../editor/DocxEditorPageNumber';
@@ -306,6 +307,8 @@ export interface DocxEditorNamespace {
   readonly BookmarkDialog: typeof DocxEditorBookmarkDialog;
   /** Split cells dialog — split the cell at the selection into columns and rows. */
   readonly SplitCellDialog: typeof DocxEditorSplitCellDialog;
+  /** Set numbering value dialog — restart or continue the list at the caret at a number. */
+  readonly NumberingValueDialog: typeof DocxEditorNumberingValueDialog;
   /** Page Numbers dialog — the format and first page number of a section, as one undo step. */
   readonly PageNumbersDialog: typeof DocxEditorPageNumbersDialog;
   /** Delete cells dialog — Backspace over selected cells deletes their rows or columns. */
@@ -346,7 +349,7 @@ const docxEditorFrameProps = {
     default: undefined,
   },
   fonts: {
-    type: [Object, Function] as PropType<DocxEditorProps['fonts']>,
+    type: [Object, Function, Array] as PropType<DocxEditorProps['fonts']>,
     default: undefined,
   },
   fontShaping: {
@@ -879,6 +882,7 @@ export const DocxEditor = Object.assign(DocxEditorImpl, {
   WatermarkDialog: DocxEditorWatermarkDialog,
   BookmarkDialog: DocxEditorBookmarkDialog,
   SplitCellDialog: DocxEditorSplitCellDialog,
+  NumberingValueDialog: DocxEditorNumberingValueDialog,
   PageNumbersDialog: DocxEditorPageNumbersDialog,
   DeleteCellsDialog: DocxEditorDeleteCellsDialog,
   PageNumber: DocxEditorPageNumber,

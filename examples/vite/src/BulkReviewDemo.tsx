@@ -1,5 +1,13 @@
 import { useState } from 'react';
-import { DocxEditor, useDocxEditor, useDocxSource, useEditorState } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import {
+  DocxEditor,
+  useDocxEditor,
+  useDocxSource,
+  useEditorState,
+  useFonts,
+} from '@docx-editor.dev/react';
 import { reviewModule } from '@docx-editor.dev/pro';
 import { DocxEditorReview } from '@docx-editor.dev/pro/react';
 import { DocxEditor as Automation } from '@docx-editor.dev/editor-api/browser';
@@ -171,10 +179,18 @@ function Controls() {
 /** A runnable integration example using public editor and automation APIs. */
 export function BulkReviewDemo({ fixtureUrl }: { fixtureUrl: string }) {
   const { document, error } = useDocxSource(fixtureUrl);
+  // Font files give the same line and page breaks for every reader.
+  const fonts = useFonts(packagedFonts(), googleFonts());
   if (error) return <p role="alert">{error.message}</p>;
   if (!document) return <p>Loading review document…</p>;
   return (
-    <DocxEditor.Root document={document} modules={modules} author="Demo reviewer" mode="edit">
+    <DocxEditor.Root
+      document={document}
+      fonts={fonts}
+      modules={modules}
+      author="Demo reviewer"
+      mode="edit"
+    >
       <Controls />
       <ReviewWritesE2eBridge />
       <DocxEditor.Viewport style={{ flex: 1 }}>

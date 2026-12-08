@@ -477,6 +477,17 @@
       "startAt": "התחל ב-",
       "title": "מספרי עמודים",
       "formatOther": "אחר (שמור את התבנית הנוכחית)"
+    },
+    "numberingValue": {
+      "title": "הגדרת ערך מספור",
+      "startNewList": "התחלת רשימה חדשה",
+      "continueList": "המשך מהרשימה הקודמת",
+      "value": "הגדרת הערך ל",
+      "preview": "תצוגה מקדימה: {value}",
+      "range": "יש להזין מספר שלם מ-{min} עד {max}",
+      "failed": "לא ניתן היה להגדיר את המספר",
+      "submit": "אישור",
+      "mode": "אופן מספור הפריט"
     }
   },
   "units": {
@@ -532,7 +543,8 @@
     "updateField": "עדכון שדה",
     "updateFieldShortcut": "F9",
     "continueNumbering": "המשך מספור",
-    "restartNumbering": "התחל מחדש מ-1"
+    "restartNumbering": "התחל מחדש מ-1",
+    "setNumberingValue": "הגדרת ערך מספור…"
   },
   "documentOutline": {
     "ariaLabel": "מתווה המסמך",
@@ -683,7 +695,9 @@
     "previewContent": "תצוגה מקדימה של השינויים המוצעים",
     "documentViewport": "עמודי המסמך",
     "grammarIssueCount": "{count, plural, =0 {אין שגיאות דקדוק.} one {שגיאת דקדוק אחת.} other {# שגיאות דקדוק.}}",
-    "spellingIssueCount": "{count, plural, =0 {אין שגיאות כתיב.} one {שגיאת כתיב אחת.} other {# שגיאות כתיב.}}"
+    "spellingIssueCount": "{count, plural, =0 {אין שגיאות כתיב.} one {שגיאת כתיב אחת.} other {# שגיאות כתיב.}}",
+    "fontAccessAllow": "אישור גישה לגופנים",
+    "fontAccessNotice": "יש לאשר גישה לגופנים במכשיר זה כדי לשמור על מעברי השורות והעמודים של מסמך זה."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "טקסט לתצוגה",
@@ -861,7 +875,8 @@
     "refreshPageNumbers": "עדכון מספרי עמודים בלבד",
     "remove": "הסרת תוכן העניינים",
     "tabLabel": "תוכן העניינים",
-    "tabRefresh": "עדכון"
+    "tabRefresh": "עדכון",
+    "emptyHint": "תוכן העניינים ריק."
   },
   "reviewers": {
     "label": "סוקרים",
@@ -1064,7 +1079,8 @@
     "trackedChange": "שינוי במעקב",
     "changeAnnouncement": "{change} מאת {author}: {text}",
     "replyTargetResolved": "השינוי נפתר, ולכן התשובה לא פורסמה.",
-    "compareDocuments": "השוואת מסמכים"
+    "compareDocuments": "השוואת מסמכים",
+    "emptyInBalloons": "אין פריטים להצגה בחלונית זו. שינויים מסומנים גלויים נפתחים בבלונים."
   },
   "imageAltText": {
     "description": "תיאור",
@@ -1075,7 +1091,9 @@
     "errors": {
       "readOnly": "המסמך הזה הוא לקריאה בלבד.",
       "noTarget": "שחררו על טקסט שניתן לעריכה.",
-      "unsupported": "שחררו תמונת PNG, JPEG, GIF או טקסט."
+      "unsupported": "שחררו תמונת PNG, JPEG, GIF או טקסט.",
+      "locked": "לא ניתן לשחרר טקסט בתוכן נעול.",
+      "otherStory": "שחררו את הטקסט בטקסט הראשי של המסמך."
     }
   },
   "imageInsert": {
@@ -1300,6 +1318,18 @@
     "listRestartValue": "ערך ההתחלה חייב להיות מספר שלם מ-0 עד 9999",
     "listOneItem": "בחר פריט רשימה אחד כדי לשנות את המספור שלו",
     "listItemLocked": "פריט מאוחר יותר ברשימה נעול",
+    "listContinueValue": "המספר לא יכול להיות קטן מהמספר הבא ברשימה הקודמת",
+    "listContinueUnknown": "המספר הבא ברשימה הקודמת אינו ידוע כאן",
+    "listContinueNextOnly": "מעל 9999, הרשימה ממשיכה רק במספר הבא של הרשימה הקודמת",
+    "textDragOtherStory": "שחררו את הטקסט באותו חלק של המסמך שממנו הוא הגיע.",
+    "textDragStale": "הטקסט שנגרר השתנה לפני השחרור. גררו אותו שוב.",
+    "textDragBodyOnly": "ניתן לגרור טקסט רק בטקסט הראשי של המסמך.",
+    "textDragTooLarge": "הבחירה גדולה מדי לגרירה. גזרו והדביקו אותה במקום זאת.",
+    "textDragUnsupported": "לא ניתן לגרור בחירה זו. גזרו והדביקו אותה במקום זאת.",
+    "bodyRowsAboveHeader": "לא ניתן להעביר שורות גוף מעל שורות הכותרת",
+    "headerRowsStayOnTop": "שורות הכותרת נשארות בראש הטבלה. בטל את \"חזור כשורת כותרת\" כדי להעביר אותן",
+    "rowsIntoHeaderMerge": "תא ממוזג חוצה את שורות הכותרת של הטבלה הבאה, ולכן לא ניתן למקם שורות מתחתיהן",
+    "suggestingBelowHeader": "מצב הצעות לא יכול להעביר שורות אלה אל מתחת לשורות הכותרת של הטבלה הבאה. הפסק להציע כדי להעביר אותן",
     "pictureInsertPlaceholder": "תמונה לא יכולה להחליף טקסט מציין מיקום. בחרו טקסט מחוץ לפקד התוכן, או הקלידו בו קודם."
   },
   "equationPopup": {
@@ -1675,7 +1705,7 @@
     "protected": "מסמך זה מוגן. רק שינויים מסוימים מותרים.",
     "readOnly": "מסמך זה לקריאה בלבד.",
     "refresh": "העריכה מושהית בזמן שהמסמך מתרענן.",
-    "tableOfContents": "תוכן העניינים נוצר אוטומטית. רענן אותו, או הזז את הסמן אל מחוצה לו כדי לערוך.",
+    "tableOfContents": "תוכן העניינים נוצר באופן אוטומטי. אפשר לרענן אותו או להעביר את הסמן אל מחוץ לתוכן העניינים כדי לערוך את הטקסט.",
     "viewing": "אתה צופה במסמך זה. עבור ל\"עריכה\" או ל\"הצעות\" כדי לבצע שינויים."
   },
   "fieldUpdate": {

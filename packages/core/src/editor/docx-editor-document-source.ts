@@ -1,7 +1,7 @@
 // What `createDocxEditor` and `load` accept as a document, turned into bytes or a reason.
 
 import type { DocumentSource } from '@docx-editor.dev/core/contracts/editor';
-import { blankDocumentBytes } from './blank-document.ts';
+import { blankDocumentBytes } from '../store/package/blank-document.ts';
 
 export function normalizeSource(source: DocumentSource): Uint8Array | null {
   // `'blank'` is the standard blank template, minted here rather than by every host: omitting

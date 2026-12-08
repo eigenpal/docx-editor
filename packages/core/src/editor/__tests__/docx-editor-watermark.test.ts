@@ -8,7 +8,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { unzipSync, strFromU8 } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
-import { blankDocumentBytes } from '../blank-document.ts';
+import { blankDocumentBytes } from '../../store/package/blank-document.ts';
 import { PNG_1X1 } from './image-decode-harness.ts';
 import { docx, PNG } from '../../export/__tests__/header-picture-watermark-fixture.ts';
 

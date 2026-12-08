@@ -1,4 +1,9 @@
-import { behindDrawingAt, repeatedPressOnObject, surfacePointAt } from './surface-point.ts';
+import {
+  behindDrawingAt,
+  placeholderAtHit,
+  repeatedPressOnObject,
+  surfacePointAt,
+} from './surface-point.ts';
 // Pointer gestures over the painted pages.
 //
 // The surface owns this rather than each host, so React, Vue and a plain page get identical
@@ -22,7 +27,6 @@ import { cellSelectionBetween, type CellSelection } from '../layout/semantic-cel
 import { pressTakenByTextbox } from './surface-drawing-gestures.ts';
 import { MULTI_CLICK_MS, MULTI_CLICK_SLOP_PX } from './surface-multi-click.ts';
 import {
-  contentControlAtPoint,
   hitTestFragments,
   hitTestPage,
   pageAtY,
@@ -44,11 +48,7 @@ import {
   placeholderSelectionRange,
   type PositionRange,
 } from './surface-atomic-controls.ts';
-import type {
-  ContentControlBoundaryRecord,
-  SemanticLayout,
-  TextMeasurer,
-} from '../layout/semantic-records.ts';
+import type { SemanticLayout, TextMeasurer } from '../layout/semantic-records.ts';
 import { hostTimers, isHTMLElementNode } from './host-realm.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import {
@@ -66,6 +66,9 @@ import {
 import { autoScrollDelta } from './surface-drag-autoscroll.ts';
 import { hitNoteStoryAtSheetPoint, sameNoteStory } from './surface-note-story.ts';
 import { isContextClick } from './pointer-context-click.ts';
+import { placeCaretAtNoteField, withinSelection } from './surface-pointer-note-field.ts';
+import { placeCaretAtTextboxField } from './surface-pointer-textbox-field.ts';
+import { placeCaretForSecondaryPress as secondaryPressCaret } from './surface-pointer-secondary-press.ts';
 
 /** Active header/footer scope as seen by the pointer layer. */
 export interface ActiveHeaderFooterPointerState {
@@ -105,6 +108,12 @@ export interface PointerHost {
    */
   pageOffsetX(pageIndex: number): number;
   layout(): SemanticLayout;
+  /** The pages with every story, also while a text box is being edited. */
+  pageLayout?(): SemanticLayout;
+  /** Enter the body text box of a drawing. False when it takes no caret. */
+  enterTextbox?(drawingNodeId: string): boolean;
+  /** Leave the text box being edited, if any. */
+  leaveTextbox?(): void;
   measurer(): TextMeasurer | undefined;
   selection(): SemanticSelection;
   setSelection(next: SemanticSelection, caret?: CaretGeometry): void;
@@ -158,6 +167,10 @@ export interface PointerHost {
   onSelectionSettled?(settle: SelectionSettle): void;
   /** A selection press began; `continues` when it is a further click of a multi-click. */
   onSelectionPress?(continues: boolean): void;
+  /** Take a single press inside a text selection for a text drag (`surface-text-drag.ts`). */
+  beginSelectionDrag?(event: PointerEvent, hit: SemanticHit): boolean;
+  /** True while a press taken by {@link PointerHost.beginSelectionDrag} is held. */
+  selectionDragActive?(): boolean;
   /** Generated text, such as table of contents rows, that takes no drop and no point target. */
   isReadOnlyPosition?(position: SemanticPosition): boolean;
   /**
@@ -235,29 +248,6 @@ interface Gesture {
   /** Last client point, so autoscroll can keep extending while the pointer is still. */
   clientX: number;
   clientY: number;
-}
-
-function controlById(
-  layout: SemanticLayout,
-  controlId: string
-): ContentControlBoundaryRecord | null {
-  return (layout.contentControls ?? []).find((control) => control.id === controlId) ?? null;
-}
-
-function placeholderAtHit(
-  layout: SemanticLayout,
-  hit: SemanticHit
-): ContentControlBoundaryRecord | null {
-  const id = hit.contentControlId;
-  if (!id) {
-    // Hit records may omit the id when resolved through a scoped story path — fall back to
-    // geometry so placeholder expansion still works inside headers/notes.
-    const point = { x: hit.caret.x, y: hit.caret.y + hit.caret.height / 2 };
-    const control = contentControlAtPoint(layout, hit.pageIndex, point);
-    return control?.placeholder ? control : null;
-  }
-  const control = controlById(layout, id);
-  return control?.placeholder ? control : null;
 }
 
 /** Prompts a single press opens the value menu for, beside selecting them. */
@@ -583,57 +573,16 @@ export function createPointerController(
 
   const GRANULARITIES: readonly Granularity[] = ['character', 'word', 'paragraph'];
 
-  /** Targets whose own selection a right-click must keep: furniture, widgets and pictures. */
-  const SECONDARY_PRESS_KEEPS_SELECTION =
-    '[data-docx-hf], [data-docx-cc-widget], [data-docx-note-ref], [data-drawing-paragraph-id], ' +
-    '.docx-image-selection-overlay, .docx-drawing-textbox, input, textarea, select';
-
-  /**
-   * A secondary press in body text outside the selection moves the caret to the press, so the
-   * context menu acts on the text under the pointer and not on a selection the user cannot
-   * see. A press inside a range keeps it, so Cut and Copy act on it. A press on a table of
-   * contents row moves the caret into the row: writes there are refused, but the menu then acts
-   * on that table. The press is never prevented, so the menu opens.
-   */
-  function placeCaretForSecondaryPress(event: PointerEvent): void {
-    if (event.pointerType === 'touch') return;
-    if (event.button !== 2 && !isContextClick(event)) return;
-    if (host.activeHeaderFooter?.() || host.activeNote?.()) return;
-    const target = event.target as Element | null;
-    // The text box being edited is the story the press lands in, so it moves the caret there
-    // as body text does: a row command from the menu then acts on the cell under the pointer.
-    const inEditedBox = !!target?.closest?.(
-      '.docx-drawing-textbox[data-docx-textbox-active="true"]'
-    );
-    if (!inEditedBox && target?.closest?.(SECONDARY_PRESS_KEEPS_SELECTION)) return;
-    const layout = host.layout();
-    if (
-      !inEditedBox &&
-      !isBodyContentPoint(layout, sheetPoint(event.clientX, event.clientY), host.pageOffsetX)
-    ) {
-      return;
-    }
-    const hit = resolveBody(event.clientX, event.clientY);
-    if (!hit) return;
-    const current = host.selection();
-    const reversed = isBefore(layout, current.head, current.anchor);
-    const from = reversed ? current.head : current.anchor;
-    const to = reversed ? current.anchor : current.head;
-    if (!isBefore(layout, hit.position, from) && !isBefore(layout, to, hit.position)) return;
-    if (host.refusesCaret?.(hit.position)) return;
-    host.focus();
-    // A placeholder prompt is selected whole, as a primary press selects it.
-    const placeholder = placeholderAtHit(layout, hit);
-    if (placeholder) {
-      if (host.selectContentControl?.(placeholder.id)) return;
-      const unit = placeholderSelectionRange(layout, placeholder);
-      if (unit) {
-        host.setSelection({ anchor: unit.from, head: unit.to });
-        return;
-      }
-    }
-    host.setSelection({ anchor: hit.position, head: hit.position }, hit.caret);
-  }
+  const pressGeometry = {
+    sheetPoint,
+    resolve,
+    resolveBody,
+    scopeBinding,
+    insideSelection: (position: SemanticPosition): boolean =>
+      withinSelection((a, b) => isBefore(host.layout(), a, b), host.selection(), position),
+  };
+  const placeCaretForSecondaryPress = (event: PointerEvent): void =>
+    secondaryPressCaret(event, host, pressGeometry);
 
   // `drag`: the replay of a held press on the open note's reference that moved past the slop.
   const onPointerDown = (event: PointerEvent, drag = false): void => {
@@ -745,6 +694,8 @@ export function createPointerController(
         (event.shiftKey || activeNote.pageIndex === noteHit.pageIndex);
       if (!sameStory) {
         event.preventDefault();
+        // Counted, so the next press of a double click selects a word in the note just opened.
+        clicks();
         host.focus();
         host.enterNote?.(
           noteHit.scopeId,
@@ -867,6 +818,7 @@ export function createPointerController(
     // writes the caret into the DOM when it owns the selection — so focus has to be taken
     // explicitly, and BEFORE the selection is set.
     host.focus();
+    if (!event.shiftKey && clicks() === 1 && host.beginSelectionDrag?.(event, hit)) return;
 
     // Before the first `setSelection`: publishing a selection runs the host's own `onChange`,
     // and a host that throws there used to strand the gesture with no `pointerup` listener —
@@ -1073,7 +1025,17 @@ export function createPointerController(
 
   // Note numbers: double presses, taps, clicks from assistive technology, and slow double clicks.
   const noteLane = bindNoteClicks(pagesLayer, host);
-  if (options.mode !== 'native') pagesLayer.addEventListener('pointerdown', onPointerDown);
+  // A right-click on a field in note text, or in a body text box that is not being edited,
+  // opens that story at `contextmenu`, not at the press.
+  const onContextMenu = (event: MouseEvent): void => {
+    if (event.defaultPrevented) return;
+    if (!placeCaretAtNoteField(event, host, pressGeometry))
+      placeCaretAtTextboxField(event, host, pressGeometry);
+  };
+  if (options.mode !== 'native') {
+    pagesLayer.addEventListener('pointerdown', onPointerDown);
+    pagesLayer.addEventListener('contextmenu', onContextMenu);
+  }
   // Anything that can move the layer under a live pointer invalidates the cached origin: the
   // scroller this surface sits in, an ancestor or the window can scroll, and a resize
   // re-centres the page stack. Capture phase on the window, because a scroll on an inner
@@ -1086,11 +1048,12 @@ export function createPointerController(
   return {
     pointAt: (x, y) => surfacePointAt(host, x, y),
     behindDrawingAt: (x, y) => behindDrawingAt(host, x, y),
-    dragging: () => gesture !== null,
+    dragging: () => gesture !== null || host.selectionDragActive?.() === true,
     cancelGesture: endGesture,
     destroy() {
       endGesture();
       pagesLayer.removeEventListener('pointerdown', onPointerDown);
+      pagesLayer.removeEventListener('contextmenu', onContextMenu);
       noteLane.destroy();
       for (const remove of unlisten) remove();
     },

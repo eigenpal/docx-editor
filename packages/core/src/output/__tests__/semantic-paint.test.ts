@@ -659,7 +659,7 @@ describe('paragraph and character shading paint from validated fills', () => {
     expect(band.style.height).toBe(`${record.shadingBox!.height}px`);
     expect(Number.parseFloat(band.style.top)).toBe(record.shadingBox!.y - record.box.y);
     expect(Number.parseFloat(band.style.top)).toBe(10); // before=200 twips
-    expect(band.style.width).toBe(`${record.shadingBox!.width}px`);
+    expect(Number.parseFloat(band.style.width)).toBeCloseTo(record.shadingBox!.width, 6);
     // Outer fragment still carries spacing for flow; band does not.
     expect(fragment.style.height).toBe(`${record.box.height}px`);
     expect(record.box.height).toBe(10 + 14 + 6);

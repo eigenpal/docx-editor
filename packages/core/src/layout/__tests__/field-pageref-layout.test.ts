@@ -215,6 +215,107 @@ describe('the calibration latch is provisional within a revision, sticky across 
     expect(pageRefCalibrationVerdict(cell, '6', '6', 7)).toBe(true);
     expect(pageRefCalibrationVerdict(cell, '6', '9', 8)).toBe(true);
   });
+
+  // A stored text that failed calibration ends the latch when an undo restores it. Any other
+  // change of the stored text keeps the latch.
+  test('an undo that restores the old cache paints it, and the redo latches again', () => {
+    const cell = {};
+    expect(pageRefCalibrationVerdict(cell, '99', '26', 1)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '26', '26', 2)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '99', '26', 3)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '26', '26', 4)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '26', '27', 5)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '99', '27', 6)).toBe(false);
+  });
+
+  test('two updates in a row keep the field live on the next page move', () => {
+    const cell = {};
+    const verdicts = [
+      pageRefCalibrationVerdict(cell, '3', '2', 1),
+      pageRefCalibrationVerdict(cell, '2', '2', 2), // update writes 2
+      pageRefCalibrationVerdict(cell, '2', '3', 3), // a page break moves the target
+      pageRefCalibrationVerdict(cell, '3', '3', 4), // update writes 3
+      pageRefCalibrationVerdict(cell, '3', '4', 5), // another page break
+    ];
+    expect(verdicts).toEqual([false, true, true, true, true]);
+  });
+
+  test('a save that writes the shown number keeps the latch', () => {
+    const cell = {};
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 2)).toBe(true); // the target moves
+    expect(pageRefCalibrationVerdict(cell, '2', '2', 3)).toBe(true); // a save writes 2
+    expect(pageRefCalibrationVerdict(cell, '2', '1', 4)).toBe(true); // undo of the move
+  });
+
+  // A reconnecting editor gets the move, the saved 2, and the undo in one update. It never laid
+  // out page 2, and it keeps the latch as the editor that did.
+  test('an editor that skipped the pass after the move keeps the latch', () => {
+    const cell = {};
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '2', '1', 4)).toBe(true);
+  });
+
+  // Two concurrent saves that each write 2 merge into the stored text 22.
+  test('a merged cache that never failed keeps the latch', () => {
+    const cell = {};
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 2)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '22', '2', 3)).toBe(true);
+  });
+
+  test('a save-time verdict neither takes, ends, nor revokes the latch', () => {
+    const cell = {};
+    expect(pageRefCalibrationVerdict(cell, '9', '1', 1)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 2)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '9', '2', Number.NaN)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '1', '3', 3)).toBe(true);
+    const fresh = {};
+    expect(pageRefCalibrationVerdict(fresh, '4', '4', Number.NaN)).toBe(true);
+    expect(pageRefCalibrationVerdict(fresh, '4', '5', 1)).toBe(false);
+  });
+
+  test('a field remembers a bounded number of failed texts', () => {
+    const cell = {};
+    for (let page = 10; page < 30; page += 1) {
+      expect(pageRefCalibrationVerdict(cell, String(page), '1', page)).toBe(false);
+    }
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 30)).toBe(true);
+    // The oldest failed texts are gone; the newest still end the latch.
+    expect(pageRefCalibrationVerdict(cell, '10', '1', 31)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '29', '1', 32)).toBe(false);
+  });
+
+  // An undo or redo that puts a stored result back ends the latch, whatever the text: the field
+  // shows the stored result until the next update.
+  test('a result that an undo put back calibrates again', () => {
+    const cell = {};
+    const undone = {};
+    const redone = {};
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 2)).toBe(true); // the target moves
+    expect(pageRefCalibrationVerdict(cell, '2', '2', 3)).toBe(true); // an update writes 2
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 4, undone)).toBe(false); // undo
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 5, undone)).toBe(false); // other edits
+    expect(pageRefCalibrationVerdict(cell, '2', '2', 6, redone)).toBe(true); // redo
+    expect(pageRefCalibrationVerdict(cell, '2', '3', 7, redone)).toBe(true); // the target moves
+    // A second undo puts the same text element back: it still counts.
+    expect(pageRefCalibrationVerdict(cell, '1', '3', 8, undone)).toBe(false);
+  });
+
+  test('a field that first meets a restored result calibrates as on open', () => {
+    expect(pageRefCalibrationVerdict({}, '99', '2', 1, {})).toBe(false);
+    expect(pageRefCalibrationVerdict({}, '2', '2', 1, {})).toBe(true);
+  });
+
+  test('a save-time verdict reads a restored result and leaves the latch', () => {
+    const cell = {};
+    const undone = {};
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', Number.NaN, undone)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 2)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 3, undone)).toBe(false);
+  });
 });
 
 describe('a bookmark edit re-resolves the target in a warm session', () => {

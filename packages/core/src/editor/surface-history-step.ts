@@ -48,7 +48,8 @@ export interface SurfaceHistoryStepDeps {
   carriedSelection(direction: Direction): SemanticSelection | null;
   reportEdit(): void;
   withoutCaretView(run: () => void): void;
-  restoreSelection(mark: SemanticSelection | SelectionMark | null): void;
+  /** False when the mark is in another story, and the selection stayed where it was. */
+  restoreSelection(mark: SemanticSelection | SelectionMark | null): boolean;
   editingLayout(): SemanticLayout;
   paragraphOrder(): readonly string[];
   setCellSelection(cells: CellSelection): void;
@@ -57,6 +58,8 @@ export interface SurfaceHistoryStepDeps {
   selectDrawingMember(memberNodeId: string): void;
   collapsedAt(position: SemanticSelection['head']): SemanticSelection;
   followCaretIntoView(force: boolean): void;
+  /** Reveal the caret of an open header, footer, or note; false when none is open. */
+  revealStoryCaret(): boolean;
   scroller(): HTMLElement | null;
   scale(): number;
   offsetTop(): number;
@@ -95,8 +98,13 @@ export function createSurfaceHistoryStep(deps: SurfaceHistoryStepDeps) {
     const editError = errorOf(() => deps.reportEdit());
     // The restore below writes the selection without moving the view; `revealHistoryStep`
     // then decides whether the view moves.
-    deps.withoutCaretView(() => restoreHistorySelection(result, mark, member, direction));
-    revealHistoryStep(result.standsForEdit);
+    let inStory = true;
+    deps.withoutCaretView(() => {
+      inStory = restoreHistorySelection(result, mark, member, direction);
+    });
+    // A step in another story, such as a header edit undone from the body, leaves the view
+    // where the reader has it. The reader's selection did not move, so there is nothing to show.
+    if (inStory) revealHistoryStep(result.standsForEdit);
     if (editError) throw editError.value;
   }
 
@@ -105,11 +113,11 @@ export function createSurfaceHistoryStep(deps: SurfaceHistoryStepDeps) {
     mark: SelectionMark | null,
     member: DrawingMemberIntent | null,
     direction: Direction
-  ): void {
+  ): boolean {
     // A shared undo restores the selection its step was made from, carried across the text
     // peers changed since.
     const carried = result.standsForEdit ? null : deps.carriedSelection(direction);
-    deps.restoreSelection(carried ?? result.selection ?? mark);
+    const inStory = deps.restoreSelection(carried ?? result.selection ?? mark);
     // A step made from selected cells selects the same cells again (`w:tc`, CT_Tc, ECMA-376
     // Part 1 §17.4.65), also one cell, whose text range alone reads back as text in the cell.
     // Only in the story being edited: a step from another story leaves its cells alone.
@@ -126,6 +134,7 @@ export function createSurfaceHistoryStep(deps: SurfaceHistoryStepDeps) {
       if (member?.drawingNodeId === result.drawing && member.memberNodeId)
         deps.selectDrawingMember(member.memberNodeId);
     }
+    return inStory;
   }
 
   /**
@@ -135,6 +144,9 @@ export function createSurfaceHistoryStep(deps: SurfaceHistoryStepDeps) {
    * on screen, and otherwise shows the start of the block, not the far end of the selection.
    */
   function revealHistoryStep(standsForEdit: boolean): void {
+    // The caret follower sits out while a header, footer, or note is open; the story reveals
+    // its own caret, on the page the story is open on.
+    if (deps.revealStoryCaret()) return;
     const selection = deps.selection();
     const collapsed = selectionsEqual(selection, deps.collapsedAt(selection.head));
     if (collapsed && !standsForEdit) {

@@ -49,6 +49,7 @@ export {
   applyFragmentPaste,
   type FragmentPasteInput,
   type FragmentCellTarget,
+  type FragmentLanding,
   type FragmentPasteEnd,
   type FragmentPasteResult,
 } from './tree-package-fragment.ts';

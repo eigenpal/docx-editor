@@ -10,6 +10,7 @@ import type {
   PaginatedSurfacePerf,
   SurfaceEditingMode,
 } from '../../../../packages/core/src/editor/paginated-surface-contract.ts';
+import { moveSelectedText } from '../../../../packages/core/src/editor/surface-text-move.ts';
 import {
   findTableInteractionAt,
   tableInteractionIndex,
@@ -88,6 +89,14 @@ export interface DocxEditorE2EHook {
     startFraction: number,
     endFraction: number
   ): { readonly expectedText: string; readonly pageCount: number } | null;
+  /**
+   * Drop the selection at the start of the paragraph at `fraction`, as a text drag does: a move,
+   * or a copy with `copy`. Returns the outcome and how many writes the drop committed.
+   */
+  dropBenchmarkSelection(
+    fraction: number,
+    copy: boolean
+  ): { readonly ok: boolean; readonly outcome: string | null; readonly writes: number } | null;
   undoBenchmarkEdit(): boolean;
   innerTableId(): string | null;
   outerTableId(): string | null;
@@ -373,6 +382,29 @@ export function createDocxEditorE2EHook(getEditor: () => Editor | null): DocxEdi
       return {
         expectedText: currentSurface.selectedText(),
         pageCount: currentSurface.layout().pages.length,
+      };
+    },
+    dropBenchmarkSelection(fraction, copy) {
+      const currentSurface = surface(getEditor());
+      if (!currentSurface) return null;
+      const order = () => currentSurface.session.paragraphIds();
+      const ids = order();
+      const target = ids[Math.floor((ids.length - 1) * Math.min(1, Math.max(0, fraction)))];
+      if (!target) return null;
+      const revision = currentSurface.session.packageRevision();
+      const result = moveSelectedText(
+        {
+          surface: currentSurface,
+          paragraphOrder: order,
+          copy: () => currentSurface.copyFlavours(),
+        },
+        { paragraphId: target, offset: 0 },
+        copy
+      );
+      return {
+        ok: result.ok,
+        outcome: result.ok ? result.outcome : null,
+        writes: currentSurface.session.packageRevision() - revision,
       };
     },
     undoBenchmarkEdit() {

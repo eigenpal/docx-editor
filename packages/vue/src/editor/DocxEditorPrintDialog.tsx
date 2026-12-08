@@ -159,7 +159,11 @@ export const DocxEditorPrintDialog = defineComponent({
             )}
           </div>
           <footer class="docx-dialog__footer">
-            <button type="button" class="docx-dialog__button" onClick={props.onClose}>
+            <button
+              type="button"
+              class="docx-dialog__button docx-dialog__cancel"
+              onClick={props.onClose}
+            >
               {t('common.cancel')}
             </button>
             <button

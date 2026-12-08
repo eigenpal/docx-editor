@@ -199,11 +199,15 @@ describe('document.open', () => {
     try {
       // The wait for a container is not open time, for either field.
       await new Promise((resolve) => setTimeout(resolve, 50));
+      // Compare with the attach call itself, not a fixed bound: a busy runner slows the
+      // mount, but the open can never take longer than the call that performed it.
+      const attachStart = performance.now();
       editor.attach(mount());
+      const attachMs = performance.now() - attachStart;
       const open = events.find((event) => event.kind === 'document.open');
       if (open?.kind !== 'document.open' || open.outcome !== 'opened') throw new Error('no open');
       expect(open.firstPageMs).toBeLessThanOrEqual(open.durationMs);
-      expect(open.durationMs).toBeLessThan(50);
+      expect(open.durationMs).toBeLessThanOrEqual(Math.ceil(attachMs));
     } finally {
       editor.destroy();
     }

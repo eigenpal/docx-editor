@@ -85,17 +85,22 @@ describe('useDocxSource: the eager path still holds the document', () => {
 
   test('a failing loader releases the document instead of holding it forever', async () => {
     let document: Uint8Array | undefined;
+    let fonts: unknown;
 
     function Probe() {
-      document = useDocxSource(BYTES, {
+      const result = useDocxSource(BYTES, {
         fonts: () => Promise.reject(new Error('no faces today')),
-      }).document;
+      });
+      document = result.document;
+      fonts = result.fonts;
       return null;
     }
     render(<Probe />);
     await flush();
 
     expect(document).toBe(BYTES);
+    // Fonts were asked for: an empty configuration, not a missing `fonts` option.
+    expect((fonts as { sources: FontSource[] }).sources).toEqual([]);
   });
 
   test('a list of eager origins composes first-wins', async () => {

@@ -752,6 +752,8 @@ const section = (type = '') =>
   `<w:p><w:pPr><w:sectPr>${type ? `<w:type w:val="${type}"/>` : ''}` +
   '<w:pgSz w:w="7000" w:h="4200"/><w:pgMar w:top="400" w:bottom="400" w:left="400" ' +
   'w:right="400" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:pPr></w:p>';
+/** A heading that keeps with the table after it, so its placement reads the table's opening. */
+const KEPT_HEADING = '<w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:t>Heading</w:t></w:r></w:p>';
 const TEXT_SHAPES: Record<string, string> = {
   ...SHAPES,
   autofitPlain: autofit(SHAPES.plain!),
@@ -759,6 +761,9 @@ const TEXT_SHAPES: Record<string, string> = {
   autofitTracked: autofit(SHAPES.tracked!),
   sections: p('Small') + section() + SHAPES.split! + section('continuous') + p('Large'),
   autofitSections: autofit(p('Before') + section('continuous') + SHAPES.tracked!),
+  keptHeading: KEPT_HEADING + SHAPES.plain!,
+  keptHeadingRows: KEPT_HEADING + SHAPES.kept!,
+  keptHeadingAutofit: autofit(KEPT_HEADING + SHAPES.merged!),
 };
 
 /** Run `body` with the text shapes on offer as session shapes. */
@@ -834,6 +839,24 @@ test('typing in the first row of a table below other content keeps the in-place 
   // A row that opens a later page may have moved there, so the pagination places it again.
   expect(typeIn(rowStartingPage(run, 1))).toBe(0);
   expect(typeIn(rowStartingPage(run, 2))).toBe(0);
+});
+
+test('typing below the opening of a table that a heading keeps with keeps the in-place update', () => {
+  withTextShapes(() => {
+    const run = session('keptHeading');
+    const typeIn = (row: number) => {
+      const paragraphId = firstParagraph(cellsOf(rowsOf(run.part)[row]!)[1]!)!.id;
+      const updates = tableTextUpdateTestRecorder();
+      expect(run.apply({ op: 'insertText', paragraphId, offset: 0, text: 'x' }, `row ${row}`)).toBe(
+        true
+      );
+      updates.dispose();
+      return updates.updates;
+    };
+    // The heading reads the header row, the first body row, and the row after a kept group.
+    expect(typeIn(1)).toBe(0);
+    expect(typeIn(3)).toBe(1);
+  });
 });
 
 test('typing in the first rows of a table that opens the document keeps the in-place update', () => {

@@ -20,12 +20,12 @@ The mode is a `w:compatSetting` with `w:name="compatibilityMode"` and `w:uri="ht
 | 13 | Not defined | `unlisted`: no mode rule applies |
 | Duplicated, malformed, below 11, or above 9999 | Refused | `legacy` |
 
-[MS-DOCX] covers the 2007 through LTSC 2024 releases and defines no value above 15, and the `WdCompatibilityMode` enumeration ends at `wdWord2013 = 15`. A document without a declaration lays out exactly as one that declares 12, and a document that declares 16 exactly as one that declares 15. Declarations of 17, 99, and 9999 also lay out as 15. A document that declares 13 is reported as unreadable content, so no rule applies to 13.
+[MS-DOCX] defines the values 11 through 15 and no value above 15, and the `WdCompatibilityMode` enumeration ends at `wdWord2013 = 15`. A document without a declaration lays out exactly as one that declares 12, and a document that declares 16 exactly as one that declares 15. Declarations of 17, 99, and 9999 also lay out as 15. A document that declares 13 is reported as unreadable content, so no rule applies to 13.
 
 Sources:
 
 - [[MS-DOCX] 2.3.5 compatibilityMode](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-docx/90138c4d-eb18-4edc-aa6c-dfb799cb1d0d)
-- [WdCompatibilityMode enumeration (VBA reference)](https://learn.microsoft.com/en-us/office/vba/api/word.wdcompatibilitymode)
+- [`WdCompatibilityMode` enumeration](https://learn.microsoft.com/en-us/office/vba/api/word.wdcompatibilitymode)
 
 ## Read a rule
 

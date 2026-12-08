@@ -29,6 +29,7 @@ import { historyShortcutOf } from './history-shortcut.ts';
 import { caretKeyCommand } from './caret-key-command.ts';
 import { surfaceCrossNoteRefusal } from './surface-note-story.ts';
 import { selectionCutsRows } from './surface-cut-rows.ts';
+import { linkCut } from './clipboard-cut-link.ts';
 import {
   moveByTabInTable,
   isRowMoveChord,
@@ -554,14 +555,16 @@ export function createClipboardHandlers(surface: PaginatedSurface): {
       else cancelDeferredClipboardWrite(windowOf(event));
       return;
     }
+    // The fragment names the cut, so a paste of it moves the cut content.
+    const cut = linkCut(surface.session, flavours);
     // A cut of whole rows removes them, and is a copy only when they go.
     if (selectionCutsRows(surface)) {
-      if (surface.deleteSelection({ cut: true })) write(event, flavours);
+      if (cut.remove(() => surface.deleteSelection({ cut: true }))) write(event, cut.flavours);
       else cancelDeferredClipboardWrite(windowOf(event));
       return;
     }
-    write(event, flavours);
-    surface.deleteSelection({ cut: true });
+    write(event, cut.flavours);
+    cut.remove(() => surface.deleteSelection({ cut: true }));
   };
 
   const onPaste = (event: ClipboardEvent): void => {

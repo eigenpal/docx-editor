@@ -17,13 +17,20 @@ import { DocxEditorParagraphDialog } from './DocxEditorParagraphDialog';
 import { DocxEditorWatermarkDialog } from './DocxEditorWatermark';
 import { DocxEditorBookmarkDialog } from './DocxEditorBookmark';
 import { DocxEditorSplitCellDialog } from './DocxEditorSplitCell';
+import { DocxEditorNumberingValueDialog } from './DocxEditorNumberingValue';
 import { DocxEditorPageNumbersDialog } from './DocxEditorPageNumbers';
 import { DocxEditorDeleteCellsDialog } from './DocxEditorDeleteCellsDialog';
 import { DocxEditorTextFormFieldDialog } from './DocxEditorTextFormFieldDialog';
 import { useChromeDir } from '../i18n';
 
 type DialogKind =
-  'pageSetup' | 'paragraph' | 'watermark' | 'bookmark' | 'splitCell' | 'pageNumbers';
+  | 'pageSetup'
+  | 'paragraph'
+  | 'watermark'
+  | 'bookmark'
+  | 'splitCell'
+  | 'numberingValue'
+  | 'pageNumbers';
 interface DialogHost {
   readonly container: HTMLElement | null;
   readonly ownsPageSetup: boolean;
@@ -244,6 +251,12 @@ export function DialogProvider({
         renderPopup(popups.splitCell, props)
       ) : (
         <DocxEditorSplitCellDialog {...props} />
+      )
+    ) : active === 'numberingValue' && popups?.numberingValue !== false ? (
+      popups?.numberingValue ? (
+        renderPopup(popups.numberingValue, props)
+      ) : (
+        <DocxEditorNumberingValueDialog {...props} />
       )
     ) : active === 'pageNumbers' && popups?.pageNumbers !== false ? (
       popups?.pageNumbers ? (

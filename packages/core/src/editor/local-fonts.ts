@@ -6,7 +6,8 @@
 // 1. A font file from the document or the app: exact, the same on every computer.
 // 2. A metric-compatible substitute: silent, because line breaks match.
 // 3. A font installed on the computer: the browser draws it. The canvas measures it, or in
-//    `'read'` mode HarfBuzz measures its file (`local-font-files.ts`).
+//    `'read'` mode HarfBuzz measures its file (`local-font-files.ts`) once the reader allows
+//    font access.
 // 4. Missing: the family renders in its fallback face and the font notice lists it.
 //
 // `localFonts` changes only tier 3. Part 1, 17.8.2 (Font Substitution) leaves the choice of a
@@ -18,7 +19,7 @@ import { fontShapingPolicy } from '../layout/font-shaping-policy.ts';
 import type { FontShapingOptions } from '../layout/font-shaping-policy.ts';
 import { withoutInstalledFamilies } from '../layout/installed-font-policy.ts';
 import { tryCreateBrowserCanvasContext } from './browser-canvas-context.ts';
-import { createLocalFontProbe } from './font-availability.ts';
+import { createLocalFontProbe, probeableFontName } from './font-availability.ts';
 import { hostWindowOf } from './host-realm.ts';
 import {
   createLocalFontFiles,
@@ -38,9 +39,11 @@ export type { LocalFontAccess };
  *   sources, for example `packagedFonts()`, `googleFonts()`, or `loadFonts()`.
  * - `'detect'` (default): use the installed font. The browser draws it and the canvas measures
  *   it. No permission is needed.
- * - `'read'`: as `'detect'`, and read the font file when the browser has already granted the
- *   `local-fonts` permission to the origin, so that HarfBuzz measures it. The editor never
- *   shows a permission prompt.
+ * - `'read'`: as `'detect'`, and read the font file when the browser grants the `local-fonts`
+ *   permission to the origin, so that HarfBuzz measures it. The editor never prompts by
+ *   itself. While the reader can still grant it, the font notice offers an Allow button, and
+ *   the browser prompts when the reader clicks it (`editor.requestLocalFontAccess()`).
+ *   Chromium desktop browsers only; other browsers keep the `'detect'` behavior.
  *
  * @public
  */
@@ -93,6 +96,15 @@ export interface LocalFonts {
    */
   installed(family: string): boolean;
   /**
+   * Whether the font notice counts `family` as installed. With a canvas, as {@link installed}.
+   * A detached editor answers with the canvas of its last window. Without one (headless), layout gives each family with no font file its fallback face, so
+   * no family counts and the notice names the families of the `font.missing` diagnostic. A
+   * name that the probe never tests stays out, as with a canvas. Only document families are
+   * asked about, so no list of the fonts on the computer comes out. The families come from
+   * `w:rFonts` (`CT_Fonts`, Part 1, 17.3.2.26).
+   */
+  noticeInstalled(family: string): boolean;
+  /**
    * Drop the probe: it answers for the font set of one window. The permission watch moves to
    * the window of the container, when there is one.
    */
@@ -104,7 +116,10 @@ export interface LocalFonts {
    * already follow the mode. In `'off'` the stacks need the mark even without an alias.
    */
   bareAlias(): ((family: string) => string | undefined) | undefined;
-  /** `'read'` only: offer the rendered families; the tier 3 ones are read when permitted. */
+  /**
+   * `'read'` only: offer the rendered families with no font file. They are read when
+   * permitted: installed ones, and missing ones that the computer has under another name.
+   */
   consider(rendered: readonly string[], covered: (family: string) => boolean): void;
   /** The read of installed files in flight, or null. */
   reading(): Promise<void> | null;
@@ -119,6 +134,10 @@ export interface LocalFonts {
    */
   composer(compose: Compose): { compose: Compose; refused(source: FontSource): boolean };
   access(): Promise<LocalFontAccess>;
+  /** The last permission state seen, for the snapshot; `'disabled'` outside `'read'`. */
+  knownAccess(): LocalFontAccess | undefined;
+  /** Ask for the grant from a click ({@link LocalFontFiles.request}). */
+  request(): Promise<LocalFontAccess>;
   dispose(): void;
 }
 
@@ -155,10 +174,15 @@ export function createLocalFonts(
   options: {
     readonly fontShaping?: FontShapingOptions;
     readonly changed?: (dropped: boolean) => void;
+    readonly accessChanged?: () => void;
   } = {}
 ): LocalFonts {
   let mode = initialMode;
   let probe: ((family: string) => boolean) | null = null;
+  /** Whether `probe` measures with a canvas. Without one, it answers true for every family. */
+  let canvasProbe = false;
+  /** The last probe that measured with a canvas. A detached editor still answers with it. */
+  let lastCanvasProbe: ((family: string) => boolean) | null = null;
   /** The last window the editor was in: a detached editor still answers for it. */
   let lastWindow: LocalFontWindow | null = null;
   const files = createLocalFontFiles({
@@ -172,15 +196,18 @@ export function createLocalFonts(
     },
     maxFontBytes: fontShapingPolicy(options.fontShaping).maxFontBytes,
     changed: (dropped) => options.changed?.(dropped),
+    ...(options.accessChanged ? { accessChanged: options.accessChanged } : {}),
   });
-  const installed = (family: string): boolean => {
-    if (mode === 'off') return false;
+  const probeNow = (): ((family: string) => boolean) => {
+    if (probe) return probe;
     const element = container();
-    probe ??= createLocalFontProbe(
-      element ? tryCreateBrowserCanvasContext(element.ownerDocument) : null
-    );
-    return probe(family);
+    const context = element ? tryCreateBrowserCanvasContext(element.ownerDocument) : null;
+    canvasProbe = context !== null;
+    probe = createLocalFontProbe(context);
+    if (canvasProbe) lastCanvasProbe = probe;
+    return probe;
   };
+  const installed = (family: string): boolean => mode !== 'off' && probeNow()(family);
   return {
     get mode() {
       return mode;
@@ -188,10 +215,20 @@ export function createLocalFonts(
     setMode(next) {
       if (next === mode) return false;
       mode = next;
-      return next === 'read' ? false : files.reset();
+      if (next !== 'read') return files.reset();
+      if (container()) files.resume(); // learn the state, so the notice can offer the button
+      return false;
     },
     reset: files.reset,
     installed,
+    noticeInstalled: (family) => {
+      if (mode === 'off') return false;
+      const answer = probeNow();
+      if (canvasProbe) return answer(family);
+      // Detached from a window that had a canvas: that window's fonts still answer.
+      if (!container() && lastCanvasProbe) return lastCanvasProbe(family);
+      return !probeableFontName(family);
+    },
     forget() {
       probe = null;
       files.detach();
@@ -201,7 +238,7 @@ export function createLocalFonts(
     bareAlias: () => (mode === 'off' ? withoutInstalledFamilies(() => undefined) : undefined),
     consider(rendered, covered) {
       if (mode !== 'read') return;
-      files.consider(rendered.filter((family) => !covered(family) && installed(family)));
+      files.consider(rendered.filter((family) => !covered(family)));
     },
     sources: files.sources,
     reading: files.reading,
@@ -218,6 +255,8 @@ export function createLocalFonts(
       };
     },
     access: files.access,
+    knownAccess: files.knownAccess,
+    request: files.request,
     dispose: files.dispose,
   };
 }

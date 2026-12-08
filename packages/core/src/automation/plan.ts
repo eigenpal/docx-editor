@@ -20,6 +20,7 @@ import { planReplaceDocument } from './plan-replace-document.ts';
 import { planPackageOperation } from './plan-package-operations.ts';
 // The shared frozen refusal and query answer, under the names this planner has always used.
 import { answered as query, refused as refuse } from './plan-results.ts';
+import { paragraphConflict } from './plan-paragraph-claims.ts';
 import { referencedNoteIds } from './note-references.ts';
 import { settingsPartOf } from '../store/package/note-properties.ts';
 import { revisionProtectionRefusal } from './revision-protection.ts';
@@ -228,6 +229,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       created: [],
       restructured: new Set<string>(),
       touched: new Set<string>(),
+      trackedClaims: new Set<string>(),
       textEdits: new TextEditLedger(),
       formatted: new Set<string>(),
       selected: new Set<string>(),
@@ -379,17 +381,23 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         )
       : null;
 
-  /** Claim a paragraph for a structural command, or say why it cannot be claimed. */
-  const claim = (plan: StoryPlan, paragraphId: string): PlannedOperation | null => {
+  /** Claim a paragraph for a structural or tracked text command, or say why it cannot be. */
+  const claim = (
+    plan: StoryPlan,
+    paragraphId: string,
+    tracked = false
+  ): PlannedOperation | null => {
     const selection = selectionConflict(plan, paragraphId);
     if (selection) return selection;
     if (plan.restructured.has(paragraphId) || plan.touched.has(paragraphId)) {
-      return refuse(
-        'conflicting-operations',
+      return paragraphConflict(
+        plan,
+        paragraphId,
         'another operation in this batch already changes that paragraph',
-        paragraphId
+        tracked
       );
     }
+    if (tracked) plan.trackedClaims.add(paragraphId);
     plan.restructured.add(paragraphId);
     plan.touched.add(paragraphId);
     return null;
@@ -400,10 +408,10 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
     const selection = selectionConflict(plan, paragraphId);
     if (selection) return selection;
     if (plan.restructured.has(paragraphId) || plan.textEdits.has(paragraphId)) {
-      return refuse(
-        'conflicting-operations',
-        'another operation in this batch restructures that paragraph',
-        paragraphId
+      return paragraphConflict(
+        plan,
+        paragraphId,
+        'another operation in this batch restructures that paragraph'
       );
     }
     plan.touched.add(paragraphId);
@@ -418,10 +426,10 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
   ): PlannedOperation | null => {
     const claimed = `${container}:${paragraphId}`;
     if (plan.formatted.has(claimed)) {
-      return refuse(
-        'conflicting-operations',
-        'another operation in this batch already writes that formatting',
-        paragraphId
+      return paragraphConflict(
+        plan,
+        paragraphId,
+        'another operation in this batch already writes that formatting'
       );
     }
     const conflict = touch(plan, paragraphId);
@@ -497,10 +505,10 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
     const conflict = plan.textEdits.has(paragraphId)
       ? selectionConflict(plan, paragraphId)
       : plan.touched.has(paragraphId)
-        ? refuse(
-            'conflicting-operations',
-            'text edits cannot share a paragraph with other edits',
-            paragraphId
+        ? paragraphConflict(
+            plan,
+            paragraphId,
+            'text edits cannot share a paragraph with other edits'
           )
         : touch(plan, paragraphId);
     if (conflict) return conflict;
@@ -530,7 +538,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       isPlainTextTarget(plan.reads.part, at.paragraphId, at.offset)
     )
       return planPlainText(plan, { start: at, end: at }, text, prepend);
-    const conflict = claim(plan, at.paragraphId);
+    const conflict = claim(plan, at.paragraphId, tracked);
     if (conflict) return conflict;
     const ops = insertTextOps(at.paragraphId, at.offset, text);
     // A split follows the text to where suggesting mode lands it.
@@ -590,7 +598,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
     )
       return planPlainText(plan, range, text);
     if (ids.length === 1) {
-      const conflict = claim(plan, first);
+      const conflict = claim(plan, first, landing != null);
       if (conflict) return conflict;
       if (landing == null) return planSingleTextReplacement(reads.part, range, text, handles);
       if (range.end.offset > range.start.offset) {
@@ -630,7 +638,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
           : null);
       if (fieldCode && !fieldOps) return fieldCode;
       for (const paragraphId of ids) {
-        const conflict = claim(plan, paragraphId);
+        const conflict = claim(plan, paragraphId, landing != null);
         if (conflict) return conflict;
       }
       const last = range.end.paragraphId;
@@ -1740,7 +1748,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
           packageReads,
           (story, paragraphId) => {
             const storyPlan = planFor(story);
-            return pinWrite(storyPlan) ?? claim(storyPlan, paragraphId);
+            return pinWrite(storyPlan) ?? claim(storyPlan, paragraphId, tracked);
           },
           host.trackedRangeReplacement !== false,
           paragraphBreakWrite

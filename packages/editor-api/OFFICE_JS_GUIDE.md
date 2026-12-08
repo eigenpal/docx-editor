@@ -243,7 +243,7 @@ Use `isDocxEditorError(error)` and branch on `error.code`. `error.target` identi
 | `PropertyNotLoaded` | Load the named property and await sync before reading it. |
 | `InvalidObjectPath` | Sync before editing a newly returned proxy, or acquire a fresh proxy in a new run. `debugInfo.innerError.code` `edit.stale-target` means the document no longer holds the object; read again. |
 | `StaleDocument` | Search again, reconsider the model proposal, then write. |
-| `ConflictingChanges` | Separate edits that claim the same paragraph and reconsider anchors between commits. |
+| `ConflictingChanges` | Separate edits that claim the same paragraph and reconsider anchors between commits. `debugInfo.innerError.code` is `edit.tracked-paragraph-conflict` for a tracked text edit and `edit.paragraph-conflict` for other paragraph claims. |
 | `NotSupported` | The call is outside the supported subset for this host, mode, or content. Don't retry it. Read `debugInfo.innerError.code`, then check the host, tracking mode, author, and operation against the [tracking subset](#tracking-subset). |
 | `NotImplemented` | The API does not implement the call for this target, such as a tracked edit beside your own pending change. Don't retry it. Read `debugInfo.innerError.code`, reconsider the target, and do not disable tracking. |
 | `InvalidArgument` | Validate the argument and consult the member's JSDoc. |
@@ -345,6 +345,56 @@ await runtime.run(async (context) => {
 | Equations | `insertOoxml()` with one inline `m:oMath` in a Flat OPC package writes one tracked insertion; reject removes the whole equation |
 
 Tracked range edits refuse table and wrapper boundaries. In collaboration, a tracked replacement must remain within one paragraph. One refusal refuses the whole sync.
+
+### Make several tracked edits
+
+Each tracked text edit claims its whole paragraph for its sync, because a tracked deletion keeps the struck text in the paragraph.
+
+| Edits in one sync | Result |
+| --- | --- |
+| Tracked edits in different paragraphs | Share a sync and commit together or not at all |
+| Two tracked edits in one paragraph, including `insertText(text, 'Replace')` and `delete()` | Refuse with `ConflictingChanges` and `edit.tracked-paragraph-conflict`; nothing commits |
+| A tracked edit that spans paragraphs | Claims every paragraph that it covers |
+| A tracked text edit and a formatting edit in one paragraph | Refuse with `ConflictingChanges` and `edit.tracked-paragraph-conflict` |
+| Untracked edits that do not overlap, in a paragraph of plain text runs | Share a sync; result ranges are rebased |
+| Untracked edits in a paragraph that also holds tabs, breaks, fields, links, or bookmarks | Refuse with `ConflictingChanges` and `edit.paragraph-conflict`; use one edit per sync |
+| An untracked text edit and a formatting, link, or structural edit in one paragraph | Refuse with `ConflictingChanges` and `edit.paragraph-conflict` |
+
+Sync after each tracked edit, and search again before the next one. A range that you read before an earlier edit in its paragraph fails with `StaleDocument`. Each sync commits one separately reviewable suggestion, and a later refusal keeps the earlier suggestions:
+
+```ts
+const edits = [
+  ['within 7 days', 'within 30 days'],
+  ['Friday', 'Tuesday'],
+  ['Supplier', 'Vendor'],
+];
+
+await runtime.run(async (context) => {
+  context.document.changeTrackingMode = 'TrackMineOnly';
+  const body = context.document.body;
+
+  for (const [find, replacement] of edits) {
+    // Search after each sync. Earlier ranges in an edited paragraph are stale.
+    const matches = body.search(find, { matchCase: true });
+    matches.load('items');
+    await context.sync();
+    if (matches.items.length !== 1) throw new Error(`Expected one "${find}"`);
+
+    matches.items[0]!.insertText(replacement, 'Replace');
+    // Commit this suggestion before the next edit, which can be in the same paragraph.
+    await context.sync();
+  }
+
+  const paragraphs = body.paragraphs;
+  paragraphs.load('items');
+  await context.sync();
+  const proposed = paragraphs.items.map((paragraph) => paragraph.getReviewedText('Current'));
+  await context.sync();
+  console.log(proposed.map((result) => result.value));
+});
+```
+
+In the default `allMarkup` view, `text` and search show both your deleted text and your inserted text: a tracked replacement of `Friday` with `Tuesday` reads `FridayTuesday`. `getReviewedText('Current')` reads `Tuesday`. Search for text that your earlier edits did not delete. To replace every match of one phrase, read the matches once and edit them from the last match to the first, one sync each. An edit after a range keeps that range valid. Matches that touch, such as `$50k$50k`, refuse with `NotImplemented` (inner code `edit.tracked-own-pending-change`), because the earlier match borders your own pending deletion; replace them as one range.
 
 A tracked paragraph deletion fails with `NotSupported` for these paragraphs:
 

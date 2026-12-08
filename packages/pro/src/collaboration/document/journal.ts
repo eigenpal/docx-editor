@@ -24,6 +24,14 @@ import {
   splitProductsOf,
 } from './split-text-recording.ts';
 import type { CanonicalPrimitiveJournal } from '@docx-editor.dev/core/collaboration/replication';
+import {
+  type SharedClipboardMove,
+  cutRecordKeys,
+  readCutSource,
+  cutStructureText,
+  releasePastedCut,
+  rememberCut,
+} from './paragraph-text-cut-moves.ts';
 import type { SplitCut } from './paragraph-text-split-diff.ts';
 import type { LogicalId } from './identity.ts';
 import { sharedEffect, type SharedEffect, type SharedNodeDescriptor } from './shared-effect.ts';
@@ -573,7 +581,9 @@ export function applyPrimitiveJournal(
   /** Typing the projection found it can write straight to its paragraph's text. */
   typed?: TypedInsert,
   /** Where the edit split paragraphs, as the store recorded it (`splitCutsOfJournal`). */
-  cuts: readonly SplitCut[] = []
+  cuts: readonly SplitCut[] = [],
+  /** The cut, or the paste of it, the edit is (`clipboardMoveOfJournal`). */
+  move?: SharedClipboardMove
 ): ApplyJournalResult {
   if (typed) {
     let written = false;
@@ -641,7 +651,7 @@ export function applyPrimitiveJournal(
     return { ok: false, code: error.code, detail: error.detail };
   }
   try {
-    applyPlannedJournal(registry, effects, planned, plan, tokens, cuts);
+    applyPlannedJournal(registry, effects, planned, plan, tokens, cuts, move);
   } finally {
     endSplitPointEdit();
   }
@@ -654,8 +664,16 @@ function applyPlannedJournal(
   planned: Exclude<ReturnType<typeof planJournal>, { ok: unknown }>,
   plan: InlinePlan | null | undefined,
   tokens: ReadonlyMap<LogicalId, Token[]>,
-  cuts: readonly SplitCut[]
+  cuts: readonly SplitCut[],
+  move: SharedClipboardMove | undefined
 ): void {
+  // A cut is read before it writes: the paste of it pairs with what it removed.
+  const cutSource =
+    move?.kind === 'cut'
+      ? readCutSource(registry, planned.removed, plan?.paragraphs.map(({ id }) => id) ?? [])
+      : null;
+  const pasted = move?.kind === 'paste' ? move.id : undefined;
+  const pastedKeys = pasted === undefined ? [] : cutRecordKeys(registry, pasted);
   registry.doc.transact(() => {
     // Inside the transaction, so the flag is set before Yjs can deliver the events that clear
     // it. A flush that runs while a remote update is still being processed opens a DEFERRED
@@ -707,7 +725,14 @@ function applyPlannedJournal(
     const removed = deleteCopiesOfRemoved(registry, planned.removed);
     const nested = textOfRemovedContainers(registry, planned, formerChildren);
     const written: InlineWritten = plan
-      ? applyInlinePlan(registry, plan, tokens, new Set(planned.removed), cuts)
+      ? applyInlinePlan(
+          registry,
+          plan,
+          tokens,
+          new Set(planned.removed),
+          cuts,
+          move?.kind === 'paste' ? move : undefined
+        )
       : { copied: new Set<string>(), deleted: new Set<string>(), embedded: new Set<string>() };
     recordRelocatedMarkers(
       registry,
@@ -717,7 +742,24 @@ function applyPlannedJournal(
       plan?.paragraphs.map(({ after }) => after) ?? []
     );
     deleteHeldOriginals(registry, removed.held, written.copied);
-    recordDeletions(registry, written, new Map([...removed.shown, ...nested]));
+    const removedShown = new Map([...removed.shown, ...nested]);
+    const keys = recordDeletions(registry, written, removedShown);
+    if (move?.kind === 'cut') {
+      const gone = new Set(written.deleted);
+      for (const identities of removedShown.values()) for (const id of identities) gone.add(id);
+      // Rows and cells keep their text out of the deletion records; the cut still took it.
+      for (const id of cutStructureText(registry, cutSource, planned.reinserted)) gone.add(id);
+      rememberCut(
+        registry,
+        move.id,
+        cutSource,
+        gone,
+        keys,
+        move.drag === true,
+        move.sourceParagraphs
+      );
+    }
+    if (written.pastedCut) releasePastedCut(registry, pastedKeys, written.pastedCut);
     deleteEmbedsOfRemoved(registry, removed.embeds, planned.removed, written);
   }, JOURNAL_ORIGIN);
 }

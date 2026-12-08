@@ -82,10 +82,18 @@ import {
   createParagraphBreakRetention,
 } from './paragraph-break-request.ts';
 import { collapsingSpaceAfter, resolveParagraphLayoutInputs } from './style-cascade.ts';
-import { paragraphBorderGroupKey } from './cell-border-groups.ts';
+import {
+  fillGroupJoins,
+  paragraphBorderGroupKey,
+  paragraphFillGroupKey,
+} from './cell-border-groups.ts';
 import { paragraphBoxOutdent } from './paragraph-indent.ts';
-import { paragraphShadingBox } from './ooxml-shading.ts';
-import { paragraphFragmentBorders } from './paragraph-fragment-borders.ts';
+import {
+  groupOpeningEdge,
+  groupOpeningExtentPt,
+  groupOpeningGapPt,
+  paragraphFragmentBorders,
+} from './paragraph-fragment-borders.ts';
 import { holdsOnlyPageBreak } from './pending-line.ts';
 import { interimSectionAligner, publishLayoutPass } from './layout-pass-publish.ts';
 import { createLeadingBreakGroups } from './leading-break-border-group.ts';
@@ -869,6 +877,7 @@ function* layoutBlocksPass(
         // relationship between neighbours, and only the authored insets may decide it.
         borderGroupKey: paragraphBorderGroupKey({ borders, indent, props }),
         shading,
+        fillGroupKey: paragraphFillGroupKey({ shading, borders, indent, props }),
         inheritedRunProperties,
         markRunProperties,
         tabStops,
@@ -985,12 +994,8 @@ function* layoutBlocksPass(
       authorFilter,
       options.compatibilityMode
     );
-    const {
-      flowKeys: flow,
-      keepsNext,
-      markerTexts,
-      flowKeyIntern,
-    } = sectionFlowKeys({
+    // The flow keys and what they read: keep flags, marker texts, and the interned keys.
+    const flowFolds = sectionFlowKeys({
       prepared,
       keys,
       positioned,
@@ -1034,12 +1039,9 @@ function* layoutBlocksPass(
               authorFilter,
               options.compatibilityMode
             ),
-      keepsNext,
-      markerTexts,
+      ...flowFolds,
       tocToken,
       refToken: refFields?.valuesToken ?? '',
-      flowKeys: flow,
-      flowKeyIntern,
       terminalTextTables,
     };
   }
@@ -1517,8 +1519,7 @@ function* layoutBlocksPass(
         keepsBeforeAtPageStart(entryIndex, entry)
       );
       paragraphStartY +=
-        paragraphSpaceBefore +
-        paragraphBorderExtentPt(continuesBorder ? undefined : entry.borders.top);
+        paragraphSpaceBefore + groupOpeningExtentPt(continuesBorder, entry.borders);
     }
     const localPageZones = paragraphDrawingWrap.breakZones(
       entry,
@@ -2102,10 +2103,12 @@ function* layoutBlocksPass(
     // A paragraph that opens with a page break leaves the group: its text opens a new box.
     const continuesAbove = leadingBreakGroups.joins(previousEntry, entry);
     const continuesBelow = leadingBreakGroups.joins(entry, nextEntry);
-    const topEdge = continuesAbove ? undefined : borders.top;
-    // What closes the paragraph: the bottom rule, or the `between` rule when the block runs on.
-    const closingEdge = continuesBelow ? borders.between : borders.bottom;
-    const topExtent = paragraphBorderExtentPt(topEdge);
+    const fillContinuesAbove = fillGroupJoins(previousEntry, entry, continuesAbove);
+    const fillContinuesBelow = fillGroupJoins(entry, nextEntry, continuesBelow);
+    // Opens: the top rule, or `w:between` inside a group. Closes: the bottom rule, or nothing.
+    const topEdge = groupOpeningEdge(continuesAbove, borders);
+    const closingEdge = continuesBelow ? undefined : borders.bottom;
+    const topExtent = groupOpeningExtentPt(continuesAbove, borders);
     const borderExtent = paragraphBorderExtentPt(closingEdge);
 
     // A fresh section already starts on a new sheet. Only break when this sheet
@@ -2289,7 +2292,9 @@ function* layoutBlocksPass(
     // The top rule and its gap are flow height above the first line, exactly as the bottom
     // rule is flow height below the last — pagination has to see both or a boxed paragraph
     // overhangs the bottom margin by the height of its own frame.
-    if (topExtent > 0 && !breakLinesOnly) cursorY += topExtent;
+    // The space above a `w:between` rule drops at the top of a page, as a space before does.
+    const pageTopGap = atTopOfPage ? groupOpeningGapPt(continuesAbove, borders) : 0;
+    if (topExtent > 0 && !breakLinesOnly) cursorY += topExtent - pageTopGap;
     firstParagraphOfSection = false;
     keepTailAt = keepChains.tailBreak(index, lines.length, cursorY, contentHeight());
 
@@ -2304,7 +2309,7 @@ function* layoutBlocksPass(
     let fragmentBefore = appliedBefore;
     // Reserved above the FIRST fragment only: a paragraph continued onto the next page opens
     // once, the same way it closes once.
-    let fragmentTopExtent = breakLinesOnly ? 0 : topExtent;
+    let fragmentTopExtent = breakLinesOnly ? 0 : topExtent - pageTopGap;
     let endedWithPageBreak = false;
     /** The fragment is a leading page break's empty line, kept out of flow on a full page. */
     let keptBreakLine = false;
@@ -2367,10 +2372,7 @@ function* layoutBlocksPass(
       const {
         strokes,
         bottomBorder: bottomBorderRecord,
-        contentTop,
-        contentBottom,
-        boxLeft,
-        boxWidth,
+        fillBox,
         bottom,
         height,
       } = paragraphFragmentBorders({
@@ -2380,6 +2382,9 @@ function* layoutBlocksPass(
         closingEdge,
         continuesAbove,
         continuesBelow,
+        fillContinuesAbove,
+        fillContinuesBelow,
+        ...(frame ? {} : { flowBottomLimit: contentHeight() }),
         inFrame: Boolean(frame),
         isLast,
         fragmentIndex,
@@ -2449,23 +2454,11 @@ function* layoutBlocksPass(
           ? {}
           : {
               shading,
-              // A BORDERED paragraph is shaded across the whole frame, not just the text
-              // band: layout fills the box its borders draw, `w:space` padding included, so a
-              // fill that stopped at the line area left a pale stripe floating inside an
-              // empty rectangle. Unbordered shading keeps the line area, which is the expected
-              // fill there. Borders paint after this, so the frame is never covered.
-              // Gated on a real FRAME — a side rule is what makes the fill a box. A heading
-              // with only `w:bottom` is the common single-edge case, and widening its fill
-              // down to the rule would be a silent change in the opposite direction.
+              // Shading (§17.3.1.31) fills from rule to rule, `w:space` padding included,
+              // and through the spacing between paragraphs that paint the same fill
+              // (`paragraphFillBox`). Borders paint after it, so the frame is never covered.
               shadingBox: atKeptBreakY(
-                borders.left || borders.right
-                  ? {
-                      x: boxLeft,
-                      y: contentTop,
-                      width: boxWidth,
-                      height: Math.max(contentBottom - contentTop, 0),
-                    }
-                  : paragraphShadingBox(pending, regionX + indent.left, available)!,
+                fillBox,
                 keptBreakLine ? { y: keptBreakY, clip: pageContentClip() } : undefined
               ),
             }),

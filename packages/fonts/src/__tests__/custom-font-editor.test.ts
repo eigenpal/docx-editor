@@ -14,7 +14,7 @@ class TestFontFace {
   }
 }
 
-test('a blank editor offers company fonts and applies loaded regular and bold private faces', async () => {
+test('a blank editor lists company fonts without downloads and loads each face when text uses it', async () => {
   const fixtures = new URL('../../../core/src/layout/__tests__/fixtures/fonts/', import.meta.url);
   const regular = new Uint8Array(readFileSync(new URL('DejaVuSans.ttf', fixtures)));
   const bold = new Uint8Array(readFileSync(new URL('DejaVuSans-Bold.ttf', fixtures)));
@@ -50,13 +50,37 @@ test('a blank editor offers company fonts and applies loaded regular and bold pr
   try {
     editor = createDocxEditor({ document: 'blank', fonts });
     editor.attach(host);
-    const deadline = Date.now() + 8000;
-    while (editor.fontMeasurement().resolving && Date.now() < deadline)
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(editor.fontMeasurement().resolving).toBe(false);
-    expect(editor.fontMeasurement().measurer).toBe('shaped');
+    const settled = async (downloads: number): Promise<void> => {
+      const deadline = Date.now() + 8000;
+      while (
+        (editor!.fontMeasurement().resolving || requests.length < downloads) &&
+        Date.now() < deadline
+      )
+        await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(editor!.fontMeasurement().resolving).toBe(false);
+    };
+    await settled(0);
+    // The picker lists the family before any download.
     expect(editor.getDocumentFonts()).not.toContain('Company Sans');
     expect(editor.getAvailableFonts()).toContain('Company Sans');
+    expect(requests).toEqual([]);
+
+    expect(
+      editor.exec({
+        type: 'setMarkAttr',
+        mark: 'fontFamily',
+        attr: 'family',
+        value: 'Company Sans',
+      }).ok
+    ).toBe(true);
+    expect(editor.exec({ type: 'insertText', text: 'Regular' }).ok).toBe(true);
+    await settled(1);
+    expect(requests).toEqual(['/company/regular.ttf']);
+    expect(editor.fontMeasurement().measurer).toBe('shaped');
+
+    expect(editor.exec({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+    expect(editor.exec({ type: 'insertText', text: 'Bold' }).ok).toBe(true);
+    await settled(2);
     expect(requests).toEqual(['/company/regular.ttf', '/company/bold.ttf']);
 
     const companyFaces = [...fontSet].filter((face) => face !== hostFace);
@@ -71,17 +95,6 @@ test('a blank editor offers company fonts and applies loaded regular and bold pr
       new Uint8Array(companyFaces.find((face) => face.descriptors.weight === '700')!.source)
     ).toEqual(bold);
 
-    expect(
-      editor.exec({
-        type: 'setMarkAttr',
-        mark: 'fontFamily',
-        attr: 'family',
-        value: 'Company Sans',
-      }).ok
-    ).toBe(true);
-    expect(editor.exec({ type: 'insertText', text: 'Regular' }).ok).toBe(true);
-    expect(editor.exec({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
-    expect(editor.exec({ type: 'insertText', text: 'Bold' }).ok).toBe(true);
     const spans = [...host.querySelectorAll<HTMLElement>('span[style]')];
     const regularSpan = spans.find((span) => span.textContent === 'Regular');
     const boldSpan = spans.find((span) => span.textContent === 'Bold');

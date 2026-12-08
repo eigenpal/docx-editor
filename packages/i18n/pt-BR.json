@@ -476,6 +476,17 @@
       "startAt": "Iniciar em",
       "title": "Números de página",
       "formatOther": "Outro (manter o formato atual)"
+    },
+    "numberingValue": {
+      "title": "Definir valor de numeração",
+      "startNewList": "Iniciar nova lista",
+      "continueList": "Continuar da lista anterior",
+      "value": "Definir valor como",
+      "preview": "Visualização: {value}",
+      "range": "Digite um número inteiro de {min} a {max}",
+      "failed": "Não foi possível definir o número",
+      "submit": "OK",
+      "mode": "Como numerar o item"
     }
   },
   "units": {
@@ -531,7 +542,8 @@
     "updateField": "Atualizar campo",
     "updateFieldShortcut": "F9",
     "continueNumbering": "Continuar numeração",
-    "restartNumbering": "Reiniciar em 1"
+    "restartNumbering": "Reiniciar em 1",
+    "setNumberingValue": "Definir valor de numeração…"
   },
   "documentOutline": {
     "ariaLabel": "Estrutura do documento",
@@ -682,7 +694,9 @@
     "previewContent": "Pré-visualização das alterações propostas",
     "documentViewport": "Páginas do documento",
     "grammarIssueCount": "{count, plural, =0 {Nenhum erro gramatical.} one {# erro gramatical.} other {# erros gramaticais.}}",
-    "spellingIssueCount": "{count, plural, =0 {Nenhum erro de ortografia.} one {# erro de ortografia.} other {# erros de ortografia.}}"
+    "spellingIssueCount": "{count, plural, =0 {Nenhum erro de ortografia.} one {# erro de ortografia.} other {# erros de ortografia.}}",
+    "fontAccessAllow": "Permitir acesso às fontes",
+    "fontAccessNotice": "Permita o acesso às fontes deste dispositivo para manter as quebras de linha e de página deste documento."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Texto de exibição",
@@ -860,7 +874,8 @@
     "refreshPageNumbers": "Atualizar apenas números de página",
     "remove": "Remover sumário",
     "tabLabel": "Sumário",
-    "tabRefresh": "Atualizar"
+    "tabRefresh": "Atualizar",
+    "emptyHint": "O sumário está vazio."
   },
   "reviewers": {
     "label": "Revisores",
@@ -1063,7 +1078,8 @@
     "trackedChange": "Alteração controlada",
     "changeAnnouncement": "{change} por {author}: {text}",
     "replyTargetResolved": "A alteração foi resolvida, então a resposta não foi publicada.",
-    "compareDocuments": "Comparar documentos"
+    "compareDocuments": "Comparar documentos",
+    "emptyInBalloons": "Nenhum item aparece neste painel. As alterações controladas visíveis são abertas em balões."
   },
   "imageAltText": {
     "description": "Descrição",
@@ -1074,7 +1090,9 @@
     "errors": {
       "readOnly": "Este documento é somente leitura.",
       "noTarget": "Solte sobre um texto editável.",
-      "unsupported": "Solte uma imagem PNG, JPEG, GIF ou um texto."
+      "unsupported": "Solte uma imagem PNG, JPEG, GIF ou um texto.",
+      "locked": "Não é possível soltar texto em conteúdo bloqueado.",
+      "otherStory": "Solte o texto no texto principal do documento."
     }
   },
   "imageInsert": {
@@ -1299,6 +1317,18 @@
     "listRestartValue": "O valor inicial deve ser um número inteiro de 0 a 9999",
     "listOneItem": "Selecione um item de lista para alterar sua numeração",
     "listItemLocked": "Um item posterior da lista está bloqueado",
+    "listContinueValue": "O número não pode ser menor que o próximo número da lista anterior",
+    "listContinueUnknown": "O próximo número da lista anterior não é conhecido aqui",
+    "listContinueNextOnly": "Acima de 9999, a lista continua apenas no próximo número da lista anterior",
+    "textDragOtherStory": "Solte o texto na mesma parte do documento de onde ele veio.",
+    "textDragStale": "O texto arrastado mudou antes de ser solto. Arraste-o novamente.",
+    "textDragBodyOnly": "Você só pode arrastar texto no texto principal do documento.",
+    "textDragTooLarge": "A seleção é grande demais para arrastar. Recorte e cole.",
+    "textDragUnsupported": "Esta seleção não pode ser arrastada. Recorte e cole.",
+    "bodyRowsAboveHeader": "As linhas do corpo não podem ficar acima das linhas de cabeçalho",
+    "headerRowsStayOnTop": "As linhas de cabeçalho ficam no topo da tabela. Desative Repetir como linha de cabeçalho para movê-las",
+    "rowsIntoHeaderMerge": "Uma célula mesclada atravessa as linhas de cabeçalho da próxima tabela, então as linhas não podem ficar abaixo delas",
+    "suggestingBelowHeader": "O modo de sugestão não pode mover estas linhas para baixo das linhas de cabeçalho da próxima tabela. Pare de sugerir para movê-las",
     "pictureInsertPlaceholder": "Uma imagem não pode substituir o texto de espaço reservado. Selecione um texto fora do controle de conteúdo ou digite nele primeiro."
   },
   "equationPopup": {
@@ -1674,7 +1704,7 @@
     "protected": "Este documento está protegido. Apenas algumas alterações são permitidas.",
     "readOnly": "Este documento é somente leitura.",
     "refresh": "A edição está pausada enquanto o documento é atualizado.",
-    "tableOfContents": "O sumário é gerado automaticamente. Atualize-o ou mova o cursor para fora dele para editar.",
+    "tableOfContents": "O sumário é gerado automaticamente. Atualize-o ou mova o cursor para fora dele para editar o texto.",
     "viewing": "Você está visualizando este documento. Mude para Edição ou Sugestão para fazer alterações."
   },
   "fieldUpdate": {

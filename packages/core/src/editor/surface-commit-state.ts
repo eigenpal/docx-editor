@@ -3,6 +3,8 @@ import type { SemanticSelection } from '@docx-editor.dev/core/layout';
 import type { ArmedFormat } from './caret-format-state.ts';
 
 export interface SurfaceCommitOptions {
+  /** Consecutive single-character deletions of w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31). */
+  readonly deleteDirection?: 'backward' | 'forward';
   readonly keepCellSelection?: boolean;
   readonly automation?: boolean;
   /**
@@ -19,6 +21,11 @@ export interface SurfaceCommitOptions {
    * a proposed picture or object copy stays selected, also after undo and redo.
    */
   readonly selectsDrawing?: boolean;
+  /**
+   * The run sets `lastRejection` itself and the commit leaves it as the run left it, so a
+   * refusal of the run is published once, with the reason the run gave.
+   */
+  readonly runOwnsRejection?: boolean;
 }
 
 /**

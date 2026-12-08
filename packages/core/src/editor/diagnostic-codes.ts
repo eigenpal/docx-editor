@@ -241,7 +241,8 @@ const EXEC_CODES: Readonly<Record<ExecErrorCode, EditDiagnosticCode>> = {
   invalidArgs: 'edit.invalid-argument',
 };
 
-const FONT_CODES: Readonly<Record<EditorFontErrorCode, FontDiagnosticCode>> = {
+// `installedFont` is internal: only the font setup check reports it (`font-setup-warning.ts`).
+const FONT_CODES: Readonly<Record<EditorFontErrorCode | 'installedFont', FontDiagnosticCode>> = {
   wasmUnavailable: 'font.shaper-unavailable',
   initializationFailed: 'font.shaper-unavailable',
   missing: 'font.missing',
@@ -258,11 +259,12 @@ const FONT_CODES: Readonly<Record<EditorFontErrorCode, FontDiagnosticCode>> = {
   unsupportedFaceIndex: 'font.unsupported-face',
   unsupportedFace: 'font.unsupported-face',
   browserMeasuredFace: 'font.browser-measured',
+  installedFont: 'font.installed',
 };
 
 /** The public code for a font failure. Unknown codes count as a failed load. */
 export function fontDiagnosticCode(code: string | undefined): FontDiagnosticCode {
   return code !== undefined && Object.hasOwn(FONT_CODES, code)
-    ? FONT_CODES[code as EditorFontErrorCode]
+    ? FONT_CODES[code as keyof typeof FONT_CODES]
     : 'font.load-failed';
 }

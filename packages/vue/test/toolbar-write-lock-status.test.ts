@@ -118,9 +118,13 @@ describe('DocxEditor.Toolbar write-lock status', () => {
     expect(placed.container.querySelector(`[data-toolbar-fixed] ${STATUS}`)).toBeNull();
     const own = mountEditorTree(
       () =>
-        h(DocxEditorToolbar, { preset: false }, {
-          default: () => [h(DocxEditorToolbar.WriteLockStatus)],
-        }),
+        h(
+          DocxEditorToolbar,
+          { preset: false },
+          {
+            default: () => [h(DocxEditorToolbar.WriteLockStatus)],
+          }
+        ),
       DOC
     );
     await settle();

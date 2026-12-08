@@ -27,13 +27,20 @@ import { DocxEditorParagraphDialog } from './DocxEditorParagraphDialog';
 import { DocxEditorWatermarkDialog } from './DocxEditorWatermark';
 import { DocxEditorBookmarkDialog } from './DocxEditorBookmark';
 import { DocxEditorSplitCellDialog } from './DocxEditorSplitCell';
+import { DocxEditorNumberingValueDialog } from './DocxEditorNumberingValue';
 import { DocxEditorPageNumbersDialog } from './DocxEditorPageNumbers';
 import { DocxEditorTextFormFieldDialog } from './DocxEditorTextFormFieldDialog';
 import { DocxEditorRevisionMarkupDialog } from './DocxEditorRevisionMarkupDialog';
 import { DocxEditorCompareDocumentsDialog } from './DocxEditorCompareDocumentsDialog';
 import { DocxEditorDeleteCellsDialog } from './DocxEditorDeleteCellsDialog';
 type DialogKind =
-  'pageSetup' | 'paragraph' | 'watermark' | 'bookmark' | 'splitCell' | 'pageNumbers';
+  | 'pageSetup'
+  | 'paragraph'
+  | 'watermark'
+  | 'bookmark'
+  | 'splitCell'
+  | 'numberingValue'
+  | 'pageNumbers';
 const key: InjectionKey<ReturnType<typeof createHost>> = Symbol('docx.dialogs');
 function createHost(config: () => DocxEditorPopups | undefined) {
   const target = shallowRef<HTMLElement | null>(null);
@@ -297,6 +304,11 @@ export const DialogHost = defineComponent({
               ? p.popups?.splitCell
                 ? renderPopup(p.popups.splitCell, { open: true, onClose: host.close })
                 : h(DocxEditorSplitCellDialog, { open: true, onClose: host.close })
+              : null,
+            host.active.value === 'numberingValue' && p.popups?.numberingValue !== false
+              ? p.popups?.numberingValue
+                ? renderPopup(p.popups.numberingValue, { open: true, onClose: host.close })
+                : h(DocxEditorNumberingValueDialog, { open: true, onClose: host.close })
               : null,
             host.active.value === 'pageNumbers' && p.popups?.pageNumbers !== false
               ? p.popups?.pageNumbers

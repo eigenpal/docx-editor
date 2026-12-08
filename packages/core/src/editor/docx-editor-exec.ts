@@ -67,6 +67,7 @@ import { lineSpacingAttributes, spacingSideAttributes } from './paragraph-format
 import { execShapeFormatCommand, isShapeFormatCommand } from './shape-format-commands.ts';
 import { NO_SECTION_BREAK_REFUSAL } from './section-break-edits.ts';
 import { selectionCutsRows } from './surface-cut-rows.ts';
+import { linkCut } from './clipboard-cut-link.ts';
 
 /**
  * Run one admitted command against the surface.
@@ -346,7 +347,7 @@ export function execEditorCommand(
       }
       break;
     case 'continueListNumbering':
-      if (!mounted.continueListNumbering()) {
+      if (!mounted.continueListNumbering(command.startAt)) {
         return {
           ok: false,
           code: 'invalidArgs',
@@ -538,7 +539,8 @@ export function execEditorCommand(
     case 'updateFields': {
       const scope = command.scope ?? 'selection';
       if (!mounted.updateFields(scope)) {
-        // A refused update writes nothing, so the gate gives the same code again.
+        // A failed update changed nothing (an update that wrote a part succeeds and keeps the
+        // reason of the refused part in `lastRejection`), so the gate gives the same code again.
         const refusal = mounted.fieldUpdateRefusal(scope);
         return {
           ok: false,
@@ -683,15 +685,18 @@ export function execEditorCommand(
         writeClipboardFlavours(flavours, view);
       } else if (selectionCutsRows(mounted)) {
         // Whole rows go as Delete row removes them; a refused cut is not a copy.
-        if (!mounted.deleteSelection({ cut: true })) {
+        const cut = linkCut(mounted.session, flavours);
+        if (!cut.remove(() => mounted.deleteSelection({ cut: true }))) {
           cancelDeferredClipboardWrite(view);
           const reason = mounted.state().lastRejection ?? 'the rows were not cut';
           return { ok: false, code: 'unsupported', reason };
         }
-        writeClipboardFlavours(flavours, view);
+        writeClipboardFlavours(cut.flavours, view);
       } else {
-        writeClipboardFlavours(flavours, view);
-        mounted.deleteSelection({ cut: true });
+        // The fragment names the cut, so a paste of it moves the cut content.
+        const cut = linkCut(mounted.session, flavours);
+        writeClipboardFlavours(cut.flavours, view);
+        cut.remove(() => mounted.deleteSelection({ cut: true }));
       }
       break;
     }

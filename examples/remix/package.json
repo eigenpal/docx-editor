@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@docx-editor.dev/core": "workspace:*",
+    "@docx-editor.dev/fonts": "workspace:*",
     "@docx-editor.dev/react": "workspace:*",
     "@remix-run/node": "^2.16.0",
     "@remix-run/react": "^2.16.0",

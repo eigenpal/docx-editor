@@ -147,7 +147,7 @@ const MAX_COVERAGE_ENTRIES_PER_FONT = 4096;
  * Ceiling on a face's own ascent + descent, as a multiple of the size it is drawn at.
  *
  * Measured over the twenty faces this engine ships plus the test corpus, the largest face
- * box is Carlito's 1.2207 em; Caladea is 1.15, Liberation Mono 1.1328, Liberation Sans
+ * box is Carlito's 1.2207 em; Caladea is 1.172, Liberation Mono 1.1328, Liberation Sans
  * 1.1172, Liberation Serif 1.1074. Faces built for scripts with tall ascenders reach about
  * 2 em, so 4 clears every real face by a wide margin — it exists only so a font declaring a
  * huge `hhea.ascender` over a tiny `head.unitsPerEm` cannot make one run a page. With the

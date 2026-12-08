@@ -48,6 +48,8 @@ Start with [Runtime and setup](https://www.docx-editor.dev/docs/2.x/editor-api/r
 | Set page geometry and edit headers, footers, or notes | [Page layout and stories](https://www.docx-editor.dev/docs/2.x/editor-api/page-layout-and-stories) |
 | Fill template controls and edit their metadata | [Content controls](https://www.docx-editor.dev/docs/2.x/editor-api/content-controls) |
 | Discuss content and manage threads | [Comments](https://www.docx-editor.dev/docs/2.x/editor-api/comments) |
+| Refresh page numbers in an existing table of contents | [Tables of contents](https://www.docx-editor.dev/docs/2.x/editor-api/fields#read-and-update-tables-of-contents) |
+| Compare two DOCX files and save a redline | [Compare two documents](https://www.docx-editor.dev/docs/2.x/editor-api/revisions#compare-two-documents) |
 | Create, inspect, accept, or reject tracked changes | [Tracked changes](https://www.docx-editor.dev/docs/2.x/editor-api/revisions) |
 | Find any public object, method, property, or support type | [API member directory](https://www.docx-editor.dev/docs/2.x/editor-api/reference) |
 
@@ -79,7 +81,7 @@ try {
 }
 ```
 
-`createServer` parses the document before resolving and does not retain the input buffer. You can then reuse or transfer that buffer. Each `save()` returns an independent `Uint8Array`. Load the saved bytes into a live editor to display server edits.
+`createServer` parses the document before resolving and does not retain the input buffer. Pass `'blank'` instead of bytes to start from the standard blank template. You can then reuse or transfer that buffer. Each `save()` returns an independent `Uint8Array`. Load the saved bytes into a live editor to display server edits.
 
 ## Create tracked changes on a server
 
@@ -95,16 +97,16 @@ await runtime.run(async (context) => {
   if (matches.items.length !== 1) throw new Error('Choose a unique target');
 
   context.document.changeTrackingMode = 'TrackMineOnly';
-  const replacement = matches.items[0]!.insertText('within 30 days', 'Replace');
-  await context.sync();
-  replacement.load('text');
+  matches.items[0]!.insertText('within 30 days', 'Replace');
   await context.sync();
 });
 ```
 
-Use `range.insertText(text, 'Before' | 'After')` for insertions, and `range.delete()` or `range.clear()` for deletions. `insertText()` returns the inserted range. Mode assignments and edits commit together at `sync()`; failed batches preserve the previous mode and document. Load `document.changeTrackingMode` before reading it. `Off` is the initial mode.
+Use `range.insertText()` to insert or replace text. Use `range.delete()` to propose a deletion. Queue the tracking mode and edit together. Both take effect at `context.sync()`. If the batch fails, both keep their previous state.
 
-This is a supported Office.js subset. `TrackMineOnly` applies to this server host and persists across its `run()` calls. It does not change peers' tracking settings or save a document-wide tracking policy. `TrackAll` fails with `NotSupported`. Browser tracked writes require the Pro review module; the runtime setting does not change the editor UI mode. Tracked text edits support one paragraph, including table-cell text, and adjacent sibling paragraphs outside collaboration. Tracked `Paragraph.delete()` and `Range.delete()` over whole paragraphs record deleted text and deleted paragraph marks, also in collaboration. Font, paragraph-format, paragraph-style, and `readingOrder` changes record property revisions, and paragraph insertion records inserted text and paragraph marks. Tracked edits can go inside or beside another author's pending text insertion or deletion, and each author's change stays a separate decision. The runtime refuses edits that touch your own pending change, another author's paragraph mark, formatting, move, or structural change, and text inside a row with a pending insertion or deletion. Tracked paragraph splits through `insertText()` with `\n`, fields through `insertField()` with results through `Field.result`, and one equation at a time through `insertOoxml()` produce native revisions. Other structural changes refuse while tracking. For the complete list, see [Revisions](https://docx-editor.dev/docs/2.x/editor-api/revisions). Comments and revision decisions remain available. Set `Off` explicitly when permanent edits are intended.
+Tracking starts at `Off`. Once set, `TrackMineOnly` persists across runs on that runtime. Other participants control their own tracking mode. `TrackAll` fails with `NotSupported`.
+
+For supported edits and collaboration limits, see [Tracked changes](https://www.docx-editor.dev/docs/2.x/editor-api/revisions).
 
 See the [server-agent review example](../../examples/server-agent-review/README.md) for Hocuspocus, stale-read handling, and the review lifecycle.
 

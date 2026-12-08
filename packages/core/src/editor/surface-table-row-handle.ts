@@ -11,7 +11,7 @@
 // while its menu is open. It stays, transparent, on the caret's row, so the keyboard can still
 // reach it. It sits fully outside the left edge of the table, or the right edge of a visually
 // right-to-left one (`w:bidiVisual`, 17.4.1), so it covers no cell text and never meets the
-// column pill on the top border or the table grip outside the top corner.
+// column pill above the top border or the table grip outside the top corner.
 //
 // It lives on the table select handle's sheet, which outlives hover repaints of the table
 // furniture. A drag shows a line at the row boundary it would drop at; boundaries inside a
@@ -25,6 +25,7 @@ import type { ExecResult } from '../contracts/editor.ts';
 import {
   cellSelectionBetween,
   tableContextAt,
+  tableHeaderRowIds,
   type CellSelection,
 } from '../layout/semantic-cell-selection.ts';
 import { caretAt } from '../layout/semantic-interaction.ts';
@@ -141,8 +142,17 @@ export function rowDropSlots(
   const slots: RowDropSlot[] = [];
   const rowCount = open.length - 1;
   let end: RowDropSlot | null = null;
+  // The last whole row of each table fragment, with the slot below it.
+  let fragmentBottom: { readonly fragment: object; readonly slot: RowDropSlot | null } | null =
+    null;
+  const closeFragment = (fragment: object | null) => {
+    if (!fragmentBottom || fragmentBottom.fragment === fragment) return;
+    if (fragmentBottom.slot) slots.push(fragmentBottom.slot);
+    fragmentBottom = null;
+  };
   for (const occ of tableInteractionIndex(layout).occurrences) {
     if (occ.table.tableId !== tableId || occ.row.isHeaderRepeat) continue;
+    closeFragment(occ.table);
     const base = {
       pageIndex: occ.pageIndex,
       x: occ.table.box.x,
@@ -150,14 +160,26 @@ export function rowDropSlots(
       origin: occ.pageContentBox,
     };
     const index = occ.row.rowIndex;
+    const bottom = occ.row.box.y + occ.row.box.height;
     if (!occ.row.isContinuation && open[index]) {
       slots.push({ ...base, boundary: index, y: occ.row.box.y });
     }
     // The end of the table: below the last piece of its last row.
     if (index === rowCount - 1) {
-      end = { ...base, boundary: rowCount, y: occ.row.box.y + occ.row.box.height };
+      end = { ...base, boundary: rowCount, y: bottom };
     }
+    // A table split across pages (`w:tbl`, `CT_Tbl`, ECMA-376 §17.4.37) paints the boundary
+    // after a fragment's last row twice: below that row, and at the top of the next fragment.
+    // A drop at the bottom of a page must find the boundary there, not only on the next page.
+    fragmentBottom = {
+      fragment: occ.table,
+      slot:
+        !occ.row.hasContinuation && index < rowCount - 1 && open[index + 1]
+          ? { ...base, boundary: index + 1, y: bottom }
+          : null,
+    };
   }
+  closeFragment(null);
   if (end) slots.push(end);
   return slots;
 }
@@ -313,10 +335,11 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
   };
 
   function moveInput() {
-    const { editingMode, author } = host.read();
+    const { editingMode, author, layout } = host.read();
     const trimmed = author?.trim();
     return {
       visualRtl: false,
+      headerRowIds: (tableId: string) => tableHeaderRowIds(layout, tableId),
       ...(editingMode === 'suggest' && trimmed ? { suggestingAuthor: trimmed } : {}),
     };
   }
@@ -450,7 +473,8 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
       gridSpan: cell.gridSpan,
     });
     const selection = cellSelectionBetween(host.read().layout, address(first), address(last));
-    if (selection) host.setCellSelection(selection);
+    // Selected as a row, with its row end: a paste of copied rows goes above it.
+    if (selection) host.setCellSelection({ ...selection, selectedAsRows: true });
     if (focusPage) host.pagesLayer.focus({ preventScroll: true });
   }
 

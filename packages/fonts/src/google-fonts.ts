@@ -29,7 +29,8 @@
 // Two things can answer a name. Most come from the pinned Google catalog, over the
 // network. A short list comes from the package's OWN bundled assets
 // (`PACKAGED_ONLY_FAMILIES`) because no catalog family is metric-compatible with them —
-// Century Gothic is the one, answered by TeX Gyre Adventor. That path reads the package's
+// Cambria (the packaged Caladea 1.002), Century Gothic (TeX Gyre Adventor), and Segoe UI
+// (Selawik). That path reads the package's
 // own assets, so it makes no third-party request; it is not request-free.
 //
 // It is a `FontResolver`, so the editor calls it once per load with the families the file
@@ -53,8 +54,8 @@
 // That is inherent to fetching them, which is why nothing here is a default: an app opts
 // in by passing `googleFonts()`, and `defaultFonts()` stays the zero-network answer.
 //
-// Metric compatibility is the reason the substitution map is short. Carlito/Caladea/
-// Tinos/Cousine have the same advance widths as the faces they stand in for, so wrap
+// Metric compatibility is the reason the substitution map is short. Carlito/Tinos/
+// Cousine have the same advance widths as the faces they stand in for, so wrap
 // and pagination land as with the original faces. Century Gothic is answered from this package's
 // own bundled TeX Gyre Adventor, which is close rather than identical (within 1%).
 //
@@ -147,10 +148,12 @@ export const GOOGLE_FONT_FAMILIES: readonly string[] = Object.freeze([
  * Arial and Helvetica are absent on purpose. Their match is Arimo, which google/fonts now
  * ships variable-only, and the catalog lists static faces only (one file per weight).
  * `packagedFonts()` covers both from the bundle.
+ *
+ * Cambria is absent too. The catalog's Caladea is a later build with different advance
+ * widths and line height, so `googleFonts()` answers Cambria from the packaged Caladea 1.002.
  */
 export const GOOGLE_METRIC_SUBSTITUTES: Readonly<Record<string, string>> = Object.freeze({
   Calibri: 'Carlito',
-  Cambria: 'Caladea',
   'Times New Roman': 'Tinos',
   'Courier New': 'Cousine',
 });

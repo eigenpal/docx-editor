@@ -223,3 +223,6 @@ export type {
 // The editor's history group handle, by type only, so an automation runtime can name it
 // without depending on the editor lane.
 export type { HistoryGroup, HistoryGroupOutcome } from '../contracts/editor-scope.ts';
+
+// The standard blank template, so a server host opens the same document as the adapters.
+export { blankDocumentBytes, type BlankDocumentOptions } from '../store/package/blank-document.ts';

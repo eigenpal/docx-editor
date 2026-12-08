@@ -476,6 +476,17 @@
       "startAt": "Mulai dari",
       "title": "Nomor halaman",
       "formatOther": "Lainnya (pertahankan format saat ini)"
+    },
+    "numberingValue": {
+      "title": "Atur nilai penomoran",
+      "startNewList": "Mulai daftar baru",
+      "continueList": "Lanjutkan dari daftar sebelumnya",
+      "value": "Atur nilai ke",
+      "preview": "Pratinjau: {value}",
+      "range": "Masukkan bilangan bulat dari {min} hingga {max}",
+      "failed": "Nomor tidak dapat ditetapkan",
+      "submit": "OK",
+      "mode": "Cara menomori item"
     }
   },
   "units": {
@@ -585,7 +596,8 @@
     "updateField": "Perbarui bidang",
     "updateFieldShortcut": "F9",
     "continueNumbering": "Lanjutkan penomoran",
-    "restartNumbering": "Mulai ulang dari 1"
+    "restartNumbering": "Mulai ulang dari 1",
+    "setNumberingValue": "Atur nilai penomoran…"
   },
   "documentOutline": {
     "ariaLabel": "Struktur dokumen",
@@ -739,7 +751,9 @@
     "previewContent": "Pratinjau perubahan yang diusulkan",
     "documentViewport": "Halaman dokumen",
     "grammarIssueCount": "{count, plural, =0 {Tidak ada kesalahan tata bahasa.} other {# kesalahan tata bahasa.}}",
-    "spellingIssueCount": "{count, plural, =0 {Tidak ada kesalahan ejaan.} other {# kesalahan ejaan.}}"
+    "spellingIssueCount": "{count, plural, =0 {Tidak ada kesalahan ejaan.} other {# kesalahan ejaan.}}",
+    "fontAccessAllow": "Izinkan akses font",
+    "fontAccessNotice": "Izinkan akses ke font di perangkat ini agar jeda baris dan halaman dokumen ini tetap sama."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Teks yang ditampilkan",
@@ -860,7 +874,8 @@
     "refreshPageNumbers": "Perbarui nomor halaman saja",
     "remove": "Hapus daftar isi",
     "tabLabel": "Daftar isi",
-    "tabRefresh": "Perbarui"
+    "tabRefresh": "Perbarui",
+    "emptyHint": "Daftar isi kosong."
   },
   "reviewers": {
     "label": "Peninjau",
@@ -1063,7 +1078,8 @@
     "trackedChange": "Perubahan terlacak",
     "changeAnnouncement": "{change} oleh {author}: {text}",
     "replyTargetResolved": "Perubahan sudah diselesaikan, jadi balasan tidak dikirim.",
-    "compareDocuments": "Bandingkan dokumen"
+    "compareDocuments": "Bandingkan dokumen",
+    "emptyInBalloons": "Tidak ada item yang ditampilkan di panel ini. Perubahan terlacak yang terlihat terbuka dalam balon."
   },
   "imageAltText": {
     "description": "Deskripsi",
@@ -1074,7 +1090,9 @@
     "errors": {
       "readOnly": "Dokumen ini hanya bisa dibaca.",
       "noTarget": "Lepaskan pada teks yang dapat diedit.",
-      "unsupported": "Lepaskan gambar PNG, JPEG, GIF, atau teks."
+      "unsupported": "Lepaskan gambar PNG, JPEG, GIF, atau teks.",
+      "locked": "Teks tidak dapat dilepaskan di konten yang terkunci.",
+      "otherStory": "Lepaskan teks di teks utama dokumen."
     }
   },
   "imageInsert": {
@@ -1299,6 +1317,18 @@
     "listRestartValue": "Nilai awal harus berupa bilangan bulat dari 0 hingga 9999",
     "listOneItem": "Pilih satu item daftar untuk mengubah penomorannya",
     "listItemLocked": "Item berikutnya dalam daftar terkunci",
+    "listContinueValue": "Nomor tidak boleh lebih kecil dari nomor berikutnya pada daftar sebelumnya",
+    "listContinueUnknown": "Nomor berikutnya pada daftar sebelumnya tidak diketahui di sini",
+    "listContinueNextOnly": "Di atas 9999, daftar hanya berlanjut pada nomor berikutnya dari daftar sebelumnya",
+    "textDragOtherStory": "Letakkan teks di bagian dokumen yang sama dengan asalnya.",
+    "textDragStale": "Teks yang diseret berubah sebelum dilepas. Seret lagi.",
+    "textDragBodyOnly": "Anda hanya dapat menyeret teks di teks utama dokumen.",
+    "textDragTooLarge": "Pilihan terlalu besar untuk diseret. Potong dan tempelkan.",
+    "textDragUnsupported": "Pilihan ini tidak dapat diseret. Potong dan tempelkan.",
+    "bodyRowsAboveHeader": "Baris isi tidak dapat dipindahkan ke atas baris header",
+    "headerRowsStayOnTop": "Baris header tetap di bagian atas tabel. Nonaktifkan Ulangi sebagai baris header untuk memindahkannya",
+    "rowsIntoHeaderMerge": "Sel gabungan melintasi baris header tabel berikutnya, sehingga baris tidak dapat ditempatkan di bawahnya",
+    "suggestingBelowHeader": "Mode saran tidak dapat memindahkan baris ini ke bawah baris header tabel berikutnya. Berhenti menyarankan untuk memindahkannya",
     "pictureInsertPlaceholder": "Gambar tidak dapat menggantikan teks placeholder. Pilih teks di luar kontrol konten, atau ketik di dalamnya terlebih dahulu."
   },
   "equationPopup": {
@@ -1674,7 +1704,7 @@
     "protected": "Dokumen ini dilindungi. Hanya beberapa perubahan yang diizinkan.",
     "readOnly": "Dokumen ini hanya-baca.",
     "refresh": "Pengeditan dijeda selama dokumen diperbarui.",
-    "tableOfContents": "Daftar isi dibuat otomatis. Perbarui, atau pindahkan kursor keluar darinya untuk mengedit.",
+    "tableOfContents": "Daftar isi dibuat secara otomatis. Perbarui daftar isi atau pindahkan kursor ke luar daftar isi untuk mengedit teks.",
     "viewing": "Anda sedang melihat dokumen ini. Beralih ke Pengeditan atau Saran untuk membuat perubahan."
   },
   "fieldUpdate": {

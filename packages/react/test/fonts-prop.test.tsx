@@ -39,7 +39,7 @@ function tree(
   host: Host,
   props: {
     readonly document: Uint8Array;
-    readonly fonts?: FontResolver;
+    readonly fonts?: FontResolver | readonly [];
     readonly onReady: (editor: unknown) => void;
   }
 ) {
@@ -84,6 +84,40 @@ describe('fonts prop', () => {
       });
       await act(() => settle());
       expect(calls).toEqual(['first', 'second']);
+      mounted.unmount();
+    });
+  }
+
+  for (const host of ['root', 'sugar'] as const) {
+    test(`${host}: an inline empty list keeps the fonts, and a resolver replaces them`, async () => {
+      const calls: string[] = [];
+      const ready: DocxEditorInstance[] = [];
+      const onReady = (editor: unknown) => ready.push(editor as DocxEditorInstance);
+      let mounted!: ReturnType<typeof render>;
+      await act(async () => {
+        mounted = render(tree(host, { document: SOURCE, fonts: [], onReady }));
+      });
+      await act(() => settle());
+      const editor = ready[0]!;
+      const replaced: unknown[] = [];
+      const setFonts = editor.setFonts.bind(editor);
+      editor.setFonts = (fonts) => (replaced.push(fonts), setFonts(fonts));
+      // Each render passes a new `[]`. Every empty list is the same choice.
+      for (let render = 0; render < 3; render += 1) {
+        await act(async () => {
+          mounted.rerender(tree(host, { document: SOURCE, fonts: [], onReady }));
+        });
+      }
+      await act(() => settle());
+      expect(replaced).toEqual([]);
+      const next = resolver('next', calls);
+      await act(async () => {
+        mounted.rerender(tree(host, { document: SOURCE, fonts: next, onReady }));
+      });
+      await act(() => settle());
+      expect(replaced).toEqual([next]);
+      expect(calls).toEqual(['next']);
+      expect(ready).toHaveLength(1);
       mounted.unmount();
     });
   }

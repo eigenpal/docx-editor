@@ -80,3 +80,32 @@ describe('a split note tail keeps the space after its last paragraph', () => {
     expect(again.headHeight).toBe(LINE * 2 + AFTER);
   });
 });
+
+describe('a split note tail keeps the fill of its shading group', () => {
+  // Shading (ECMA-376 Part 1, §17.3.1.31) runs through the space after into the next
+  // paragraph with the same fill, so the tail's fill has to keep that bottom.
+  const shaded = (fragment: ParagraphFragmentRecord, fillBottom: number) =>
+    ({
+      ...fragment,
+      shading: 'FFF4CE',
+      shadingBox: { x: 0, y: fragment.box.y, width: 100, height: fillBottom - fragment.box.y },
+    }) as ParagraphFragmentRecord;
+
+  test('the tail fill reaches the next paragraph of the group', () => {
+    const first = shaded(paragraph('p1', 0, 5), LINE * 5 + AFTER);
+    const second = shaded(paragraph('p2', LINE * 5 + AFTER, 2), LINE * 7 + AFTER);
+    const split = splitNoteFragments(story(first, second), LINE * 3, {
+      fullContentHeight: FULL_COLUMN,
+    });
+    const tail = split.tail[0] as ParagraphFragmentRecord;
+    const next = split.tail[1] as ParagraphFragmentRecord;
+    expect(tail.shadingBox!.y + tail.shadingBox!.height).toBeCloseTo(next.shadingBox!.y, 6);
+  });
+
+  test('a tail whose fill ends at its lines keeps that bottom', () => {
+    const only = shaded(paragraph('p1', 0, 5), LINE * 5);
+    const split = splitNoteFragments(story(only), LINE * 3, { fullContentHeight: FULL_COLUMN });
+    const tail = split.tail[0] as ParagraphFragmentRecord;
+    expect(tail.shadingBox!.y + tail.shadingBox!.height).toBe(tail.lines.at(-1)!.box.y + LINE);
+  });
+});

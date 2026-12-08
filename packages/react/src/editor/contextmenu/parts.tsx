@@ -19,9 +19,12 @@ import type { EditorCommand, EditorSnapshot } from '@docx-editor.dev/core/contra
 import {
   clipboardCommandRefusal,
   hasEditorClipboardCopy,
+  numberingValueRefusal,
   readClipboardForPaste,
   tableChromeIconPaths,
 } from '@docx-editor.dev/core/editor';
+import { localizeDisabledReason } from '@docx-editor.dev/i18n';
+import { useTranslation } from '../../i18n';
 import { useDocxEditor } from '../context';
 import { useEditorCommand } from '../useEditorCommand';
 import { useEditorState } from '../useEditorState';
@@ -231,6 +234,47 @@ export const ContextMenuContinueNumbering = defineCommandRow(
     labelKey: 'contextMenu.continueNumbering',
     paths: chromeControlForSlot('list.numbered')?.paths ?? [],
   }
+);
+
+const selectSnapshot = (snapshot: EditorSnapshot): EditorSnapshot => snapshot;
+
+/**
+ * Open the Set numbering value dialog for the numbered list item at the caret: restart its
+ * list at a number (`w:startOverride`, §17.9.26), or continue the list before it and advance
+ * to a number. In the default set on a numbered list item. Disabled with the engine's reason
+ * on a heading numbered through its style, on a locked item, and in a mode that refuses it.
+ * @public
+ */
+export const ContextMenuSetNumberingValue = Object.assign(
+  ({ icon, labelKey, className, hidden }: ContextMenuCommandProps) => {
+    const { close } = useContextMenuContext();
+    const label = useMenuLabel();
+    const dialogs = useDialogHost();
+    const editor = useDocxEditor();
+    const { t } = useTranslation();
+    // Asked again on every editor change, as a command row's state is.
+    useEditorState(selectSnapshot);
+    if (hidden || !dialogs) return null;
+    const reason = numberingValueRefusal(editor?.query({ type: 'listNumberingValue' }) ?? null);
+    const disabledReason = reason ? (localizeDisabledReason(reason, t) ?? reason) : null;
+    return (
+      <MenuRow
+        slot="list.setNumberingValue"
+        icon={icon ?? chromeIcon(chromeControlForSlot('list.numbered')?.paths)}
+        disabled={reason !== null}
+        {...(disabledReason ? { title: disabledReason } : {})}
+        {...(className ? { className } : {})}
+        onSelect={() => {
+          // Focus goes back to the document first, so closing the dialog returns it there.
+          close(true);
+          dialogs.open('numberingValue');
+        }}
+      >
+        {label(labelKey ?? 'contextMenu.setNumberingValue')}
+      </MenuRow>
+    );
+  },
+  { docxRow: 'list.setNumberingValue' }
 );
 
 // ─────────────────────────────────────────────────────────────────────────────

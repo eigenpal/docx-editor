@@ -31,12 +31,15 @@ export default defineNuxtConfig({
 });
 ```
 
-Use the registered component to open a selected file:
+Use the registered component to open a selected file. The `fonts` option supplies font files from `@docx-editor.dev/fonts` for accurate line and page breaks. The module auto-imports `useFonts`. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
 
 ```vue
 <script setup lang="ts">
 import { ref } from 'vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 
+const fonts = useFonts(packagedFonts(), googleFonts());
 const doc = ref<Uint8Array>();
 
 async function loadFile(e: Event) {
@@ -47,7 +50,7 @@ async function loadFile(e: Event) {
 
 <template>
   <input type="file" accept=".docx" @change="loadFile" />
-  <DocxEditor v-if="doc" :document="doc" mode="edit" />
+  <DocxEditor v-if="doc" :document="doc" :fonts="fonts" mode="edit" />
 </template>
 ```
 

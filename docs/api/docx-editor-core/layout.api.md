@@ -384,6 +384,7 @@ export interface CellSelection {
         readonly from: number;
         readonly to: number;
     };
+    readonly selectedAsRows?: boolean;
     readonly tableId: string;
     readonly text: SemanticSelection;
 }

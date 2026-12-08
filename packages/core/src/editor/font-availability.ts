@@ -37,6 +37,11 @@ const GENERIC_BASELINES = ['monospace', 'serif'] as const;
  */
 const FONT_NAME = /^[\p{L}\p{N}\p{M} \-.+_,;]{1,64}$/u;
 
+/** Whether a probe tests `family`. A probe reports any other name as resolved. */
+export function probeableFontName(family: string): boolean {
+  return FONT_NAME.test(family);
+}
+
 /**
  * A local-resolution probe over a canvas 2d context, memoized per family.
  *
@@ -57,7 +62,7 @@ export function createLocalFontProbe(
     if (known !== undefined) return known;
     // A name the shorthand grammar could misparse is never probed; reporting it resolved
     // keeps a hostile name out of both the probe and the notice.
-    if (!FONT_NAME.test(family)) {
+    if (!probeableFontName(family)) {
       memo.set(family, true);
       return true;
     }

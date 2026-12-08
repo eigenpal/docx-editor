@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A format write that left the document unchanged published a revision, recorded an undo entry, and sent an update. A format painter click that only armed the caret recorded a caret-format undo step.",
+  "after": "A transaction whose package equals the previous package publishes no revision, records no undo entry, and sends no update. A painter click that only arms the caret records no undo step.",
+  "reason": "Only writes that change nothing stop reaching peers. Every update that changes shared data keeps the same operation shape, fields, and text offsets, and released participants already apply a null change as no change. Collaborative undo still takes back the last real paint after a peer edit.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-format-painter-no-op.test.ts",
+    "packages/core/src/editor/__tests__/format-painter-no-empty-undo.test.ts",
+    "packages/core/src/store/__tests__/tree-store.test.ts"
+  ],
+  "changeset": "painter-no-empty-undo",
+  "migration": null
+}

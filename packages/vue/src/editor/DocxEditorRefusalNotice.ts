@@ -51,8 +51,8 @@ export interface DocxEditorRefusalNoticeProps {
 
 /**
  * The notice that says why the editor refused the reader's last action (the `refusal`
- * event): a key, typing, or a paste in the pages, or a command such as Undo. It shows for a
- * few seconds, hides at the next document change, and never shows while the write-lock
+ * event): a key, typing, a paste, or a table control in the pages, or a command such as Undo.
+ * It shows for a few seconds, hides at the next document change, and never shows while the write-lock
  * notice shows. The editor announces each refusal through its own live region, so this
  * element is not a live region. Fill the default slot to render your own notice.
  *

@@ -39,7 +39,7 @@ For generated signatures, see the [Vue API reference](/docs/2.x/api/vue).
 
 | Prop | Type | Description |
 | --- | --- | --- |
-| `document` | `DocumentSource` | `Uint8Array`, `ArrayBuffer`, `'blank'`, or a `DocumentHandle`. A new identity rebuilds the editor. Resolve URLs with [`useDocxSource()`](/docs/2.x/vue/composables#usedocxsource). |
+| `document` | `DocumentSource` | Pass a `Uint8Array`, an `ArrayBuffer`, or `'blank'`. A new identity rebuilds the editor. Resolve URLs with [`useDocxSource()`](/docs/2.x/vue/composables#usedocxsource). |
 | `mode` | `'edit' \| 'view' \| 'suggesting'` | Editing mode. Defaults to `'edit'`. Updates without a rebuild. |
 | `author` | `string` | Author for later comments, replies, and tracked changes. Updates without a rebuild; existing revisions keep their authors. |
 | `locale` | `string` | BCP 47 locale for regional date input and generated labels. No default value: dates format as `en-US` when it is unset. Updates without a rebuild. |
@@ -125,7 +125,7 @@ editorRef.value?.focus();
 | Method | Returns | Description |
 | --- | --- | --- |
 | `save()` | `Promise<ArrayBuffer \| null>` | Serializes the document to `.docx`. Returns `null` when no document is loaded. |
-| `load(document)` | `void` | Loads DOCX bytes, `'blank'`, or a `DocumentHandle`. |
+| `load(document)` | `void` | Loads DOCX bytes or `'blank'`. |
 | `getDocumentHandle()` | `DocumentHandle \| null` | Returns the current document's `revision` and its `loadId`, which changes on every load. |
 | `getEditor()` | `Editor \| null` | Returns the full editor facade. |
 | `exec(command, options?)` | `ExecResult` | Runs a typed command with packaged-chrome validation; see `EditorExecOptions`. |

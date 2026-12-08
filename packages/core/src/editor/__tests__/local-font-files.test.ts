@@ -166,6 +166,7 @@ function files(
   extra: { maxFontBytes?: number; enabled?: boolean } = {}
 ) {
   let changes = 0;
+  let accessChanges = 0;
   const reader = createLocalFontFiles({
     enabled: extra.enabled ?? true,
     hostWindow: () => win,
@@ -173,8 +174,11 @@ function files(
     changed: () => {
       changes += 1;
     },
+    accessChanged: () => {
+      accessChanges += 1;
+    },
   });
-  return { reader, changes: () => changes };
+  return { reader, changes: () => changes, accessChanges: () => accessChanges };
 }
 
 describe('local font files', () => {
@@ -641,5 +645,235 @@ describe('local font files', () => {
     } finally {
       warn.mockRestore();
     }
+  });
+});
+
+describe('asking for font access', () => {
+  /** `fake`, where a query in the `'prompt'` state shows the prompt and the reader answers. */
+  function prompting(fake: ReturnType<typeof fakeWindow>, answer: 'granted' | 'denied') {
+    const query = fake.win.queryLocalFonts!;
+    let prompts = 0;
+    const win: LocalFontWindow = {
+      ...fake.win,
+      queryLocalFonts: async () => {
+        // Only the `'prompt'` state shows a prompt; a granted query just lists the fonts.
+        if (
+          (await fake.win.navigator.permissions!.query({ name: 'local-fonts' })).state === 'prompt'
+        ) {
+          prompts += 1;
+          fake.setState(answer);
+        }
+        return query();
+      },
+    };
+    return { win, prompts: () => prompts };
+  }
+
+  test('a grant from the request reads the offered families at once', async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    const asked = prompting(fake, 'granted');
+    const { reader, changes, accessChanges } = files(asked.win);
+    reader.consider(['Garamond']);
+    await settle();
+    expect(reader.knownAccess()).toBe('prompt');
+    expect(await reader.request()).toBe('granted');
+    await settle();
+    expect(asked.prompts()).toBe(1);
+    expect(reader.knownAccess()).toBe('granted');
+    expect(reader.sources().map((face) => face.request.family)).toEqual(['Garamond', 'Garamond']);
+    expect(changes()).toBe(1);
+    expect(accessChanges()).toBe(2);
+  });
+
+  test('a denial reads nothing, and the state says so', async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    const asked = prompting(fake, 'denied');
+    const { reader } = files(asked.win);
+    reader.consider(['Garamond']);
+    await settle();
+    expect(await reader.request()).toBe('denied');
+    await settle();
+    expect(reader.knownAccess()).toBe('denied');
+    expect(reader.sources()).toEqual([]);
+  });
+
+  test('one request at a time: a second click joins the first', async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    const asked = prompting(fake, 'granted');
+    const { reader } = files(asked.win);
+    const [first, second] = [reader.request(), reader.request()];
+    expect(second).toBe(first);
+    expect(await first).toBe('granted');
+    expect(asked.prompts()).toBe(1);
+  });
+
+  test('no prompt where it cannot show, or outside the read mode', async () => {
+    const none = fakeWindow({ api: false });
+    expect(await files(none.win).reader.request()).toBe('unsupported');
+    const warn = spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      const blocked = fakeWindow({ policy: false, state: 'prompt' });
+      expect(await files(blocked.win).reader.request()).toBe('blocked');
+      expect(blocked.calls).not.toContain('queryLocalFonts');
+    } finally {
+      warn.mockRestore();
+    }
+    const off = fakeWindow({ state: 'prompt' });
+    const disabled = files(off.win, { enabled: false }).reader;
+    expect(await disabled.request()).toBe('disabled');
+    expect(disabled.knownAccess()).toBe('disabled');
+    expect(off.calls).toEqual([]);
+    expect(await files(null).reader.request()).toBe('unsupported');
+  });
+
+  test('an attach learns the state, so a notice can offer the button before any read', async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    const { reader, accessChanges } = files(fake.win);
+    expect(reader.knownAccess()).toBeUndefined();
+    reader.resume();
+    await settle();
+    expect(reader.knownAccess()).toBe('prompt');
+    expect(accessChanges()).toBe(1);
+    expect(fake.calls).not.toContain('queryLocalFonts');
+    // A grant made elsewhere, such as in the site settings, arrives through the watch.
+    fake.setState('granted');
+    await settle();
+    expect(reader.knownAccess()).toBe('granted');
+  });
+
+  test('an answer that arrives after a move to another window does not overwrite the state', async () => {
+    const first = fakeWindow({ state: 'prompt', faces: garamond });
+    const asked = prompting(first, 'granted');
+    const second = fakeWindow({ state: 'prompt', faces: garamond });
+    let current: LocalFontWindow = asked.win;
+    const reader = createLocalFontFiles({
+      enabled: true,
+      hostWindow: () => current,
+      maxFontBytes: 16 * 1024 * 1024,
+      changed: () => {},
+    });
+    reader.resume();
+    await settle();
+    expect(reader.knownAccess()).toBe('prompt');
+    const pending = reader.request();
+    // The editor moves while the prompt is open.
+    reader.detach();
+    current = second.win;
+    expect(await pending).toBe('granted');
+    expect(reader.knownAccess()).toBe('prompt');
+    reader.resume();
+    await settle();
+    expect(reader.knownAccess()).toBe('prompt');
+    expect(reader.sources()).toEqual([]);
+  });
+
+  test('leaving the read mode forgets the state, and a return learns it again', async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    let reads = true;
+    const reader = createLocalFontFiles({
+      enabled: () => reads,
+      hostWindow: () => fake.win,
+      maxFontBytes: 16 * 1024 * 1024,
+      changed: () => {},
+    });
+    reader.resume();
+    await settle();
+    expect(reader.knownAccess()).toBe('prompt');
+    reads = false;
+    reader.reset();
+    expect(reader.knownAccess()).toBe('disabled');
+    fake.setState('granted');
+    reads = true;
+    // No stale 'prompt' shows a button before the state is known again.
+    expect(reader.knownAccess()).toBeUndefined();
+    reader.resume();
+    await settle();
+    expect(reader.knownAccess()).toBe('granted');
+  });
+
+  test('a destroy while the prompt is open answers disabled and keeps no state', async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    const asked = prompting(fake, 'granted');
+    const { reader, changes } = files(asked.win);
+    reader.consider(['Garamond']);
+    await settle();
+    const pending = reader.request();
+    reader.dispose();
+    expect(await pending).toBe('disabled');
+    await settle();
+    expect(reader.sources()).toEqual([]);
+    expect(changes()).toBe(0);
+  });
+
+  test('a new document keeps watching the permission of the same window', async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    const { reader } = files(fake.win);
+    reader.resume();
+    reader.reset(); // in the same tick: the answer of the first query is dropped
+    await settle();
+    expect(reader.knownAccess()).toBe('prompt');
+    reader.reset();
+    await settle();
+    // A grant made elsewhere still reaches the state with no family to read.
+    fake.setState('granted');
+    await settle();
+    expect(reader.knownAccess()).toBe('granted');
+  });
+
+  test('after a move while the prompt is open, a click in the new window asks there', async () => {
+    let answerFirst: (() => void) | undefined;
+    const first = fakeWindow({ state: 'prompt' });
+    const held: LocalFontWindow = {
+      ...first.win,
+      queryLocalFonts: () =>
+        new Promise((resolve) => {
+          answerFirst = () => resolve([]);
+        }),
+    };
+    const second = fakeWindow({ state: 'prompt', faces: garamond });
+    const asked = prompting(second, 'granted');
+    let current: LocalFontWindow = held;
+    const reader = createLocalFontFiles({
+      enabled: true,
+      hostWindow: () => current,
+      maxFontBytes: 16 * 1024 * 1024,
+      changed: () => {},
+    });
+    const stale = reader.request();
+    reader.detach();
+    current = asked.win;
+    const fresh = reader.request();
+    expect(fresh).not.toBe(stale);
+    expect(await fresh).toBe('granted');
+    expect(asked.prompts()).toBe(1);
+    answerFirst!();
+    await stale;
+    expect(reader.knownAccess()).toBe('granted');
+  });
+
+  test('a new document while the prompt is open still reports the grant', async () => {
+    let answer: (() => void) | undefined;
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    const held: LocalFontWindow = {
+      ...fake.win,
+      queryLocalFonts: () =>
+        new Promise((resolve) => {
+          answer = () => {
+            fake.setState('granted');
+            resolve([]);
+          };
+        }),
+    };
+    const { reader } = files(held);
+    reader.resume();
+    await settle();
+    const pending = reader.request();
+    reader.reset(); // a new document opens
+    await settle();
+    answer!();
+    expect(await pending).toBe('granted');
+    await settle();
+    // The watch of the new document reports the grant.
+    expect(reader.knownAccess()).toBe('granted');
   });
 });

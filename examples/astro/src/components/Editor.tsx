@@ -11,7 +11,9 @@
 // review controls disable with the engine's own reason.
 
 import { useState } from 'react';
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import { reviewModule } from '@docx-editor.dev/pro';
 import { DocxEditorReview } from '@docx-editor.dev/pro/react';
 import { ExampleSwitcher } from '../../../shared/ExampleSwitcher';
@@ -22,6 +24,9 @@ const PRO_MODULES = [reviewModule()];
 
 export function Editor() {
   const [title, setTitle] = useState('Untitled document');
+  // Font files give the same line and page breaks for every reader. Serve the Google catalog
+  // from your own server with googleFonts({ source }); see the fonts guide.
+  const fonts = useFonts(packagedFonts(), googleFonts());
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
       {/* Host chrome stays HOST composition — nothing threads through the editor. */}
@@ -40,6 +45,7 @@ export function Editor() {
       <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
         <DocxEditor
           document="blank"
+          fonts={fonts}
           author="Demo Reviewer"
           modules={PRO_MODULES}
           title={title}

@@ -10,7 +10,7 @@ seoTitle: 'Astro DOCX editor setup'
 Install the editor and add the Astro React integration:
 
 ```bash
-npm install @docx-editor.dev/react @docx-editor.dev/core
+npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts
 npx astro add react
 ```
 
@@ -37,17 +37,22 @@ The island component imports the stylesheet and fills a container with a height:
 
 ```tsx
 // src/components/Editor.tsx
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import '@docx-editor.dev/core/styles/editor.css';
 
 export function Editor() {
+  const fonts = useFonts(packagedFonts(), googleFonts());
   return (
     <div style={{ height: '100vh' }}>
-      <DocxEditor document="blank" />
+      <DocxEditor document="blank" fonts={fonts} />
     </div>
   );
 }
 ```
+
+The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 
 To open and download files, use the component from the [quickstart](/docs/2.x/quickstart).
 

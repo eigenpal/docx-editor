@@ -76,3 +76,20 @@ export type EditorFontErrorCode =
   | 'unsupportedFace'
   | 'browserMeasuredFace'
   | 'loadFailed';
+
+/**
+ * The state of the browser's `local-fonts` permission for this editor.
+ *
+ * - `'granted'`, `'prompt'`, `'denied'`: the permission state of the origin.
+ * - `'unsupported'`: the browser has no Local Font Access API (for example Firefox, Safari,
+ *   mobile browsers, or an insecure context). An editor that was never attached to an element
+ *   does not know its window yet: `localFontAccess()` waits for the first attach, and answers
+ *   `'unsupported'` when no attach comes within 5 seconds.
+ * - `'blocked'`: a Permissions Policy blocks `local-fonts`, for example in a cross-origin
+ *   iframe without `allow="local-fonts"`. A same-origin iframe inherits the permission.
+ * - `'disabled'`: the editor's `localFonts` mode is not `'read'`.
+ *
+ * @public
+ */
+export type LocalFontAccess =
+  'granted' | 'prompt' | 'denied' | 'unsupported' | 'blocked' | 'disabled';

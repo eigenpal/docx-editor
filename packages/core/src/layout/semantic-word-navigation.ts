@@ -1,5 +1,14 @@
 /** Characters that form words for motion purposes: letters, digits and the marks that join them. */
-const WORD_CHARACTER = /[\p{L}\p{N}_'\u2019]/u;
+const WORD_CHARACTER = /[\p{L}\p{M}\p{N}_'\u2019]/u;
+/** Whether the UTF-16 unit at this offset belongs to a word, including either half of a letter. */
+export function isWordCharacterAt(text: string, offset: number): boolean {
+  const unit = text.charCodeAt(offset);
+  const previous = text.charCodeAt(offset - 1);
+  const paired = unit >= 0xdc00 && unit <= 0xdfff && previous >= 0xd800 && previous <= 0xdbff;
+  const point = text.codePointAt(paired ? offset - 1 : offset);
+  return point !== undefined && WORD_CHARACTER.test(String.fromCodePoint(point));
+}
+
 /** No stops. Shared so the common call allocates nothing. */
 const EMPTY_STOPS: ReadonlySet<number> = new Set<number>();
 
@@ -24,30 +33,26 @@ export function wordBoundary(
   direction: -1 | 1,
   stops: ReadonlySet<number> = EMPTY_STOPS
 ): number {
-  const isWord = (index: number): boolean => {
-    const character = text[index];
-    return character !== undefined && WORD_CHARACTER.test(character);
-  };
   let index = Math.max(0, Math.min(offset, text.length));
   // Tested AFTER the step, never before it. A walk that starts ON a stop — which every
   // double-click inside a struck half does, since the click resolves to a position beside its
   // edge — has to be able to leave it, or the word comes back empty.
   if (direction === -1) {
-    while (index > 0 && !isWord(index - 1)) {
+    while (index > 0 && !isWordCharacterAt(text, index - 1)) {
       index -= 1;
       if (stops.has(index)) return index;
     }
-    while (index > 0 && isWord(index - 1)) {
+    while (index > 0 && isWordCharacterAt(text, index - 1)) {
       index -= 1;
       if (stops.has(index)) return index;
     }
     return index;
   }
-  while (index < text.length && !isWord(index)) {
+  while (index < text.length && !isWordCharacterAt(text, index)) {
     index += 1;
     if (stops.has(index)) return index;
   }
-  while (index < text.length && isWord(index)) {
+  while (index < text.length && isWordCharacterAt(text, index)) {
     index += 1;
     if (stops.has(index)) return index;
   }

@@ -3,7 +3,9 @@
 // The hover "+" and "−" controls, a border drag, and the table handle apply a table command
 // plan with no command caller to return the refusal to. A refused plan changed nothing and said
 // nothing, so the control looked broken. This module explains each refusal: the reason goes to
-// `snapshot().lastRejection` and to the editor's polite live region, in the reader's language.
+// `snapshot().lastRejection`, and then to the owner's refusal notice (`onInputRefusal`), which
+// shows and announces it. A bare surface without that handler announces the reason in its own
+// polite live region, in the reader's language.
 // A hover control that the engine would refuse also shows as unavailable, with the reason as
 // its tooltip and accessible description.
 //
@@ -56,6 +58,11 @@ export interface TableChromeRefusalHost {
   publish(reason: string): void;
   /** The host's translator, read at use time. */
   translate(): Translate | undefined;
+  /**
+   * The owner's refusal notice (`PaginatedSurfaceOptions.onInputRefusal`). When it is set, it
+   * shows and announces the reason, and this module does not announce it again.
+   */
+  readonly notify?: ((reason: string) => void) | undefined;
 }
 
 /** Explains each refusal of a table chrome plan; the announcer lives in `container`. */
@@ -69,13 +76,15 @@ export function createTableChromeRefusal(
   });
   return {
     explain: (reason: string) => explainTableRefusal(reason, deps.translate()),
-    /** Report the result of applying `plan`: a refused plan is published, then announced. */
+    /** Report the result of applying `plan`: a refused plan is published, then shown. */
     report(plan: TableCommandPlan, result: { readonly ok: boolean; readonly reason?: string }) {
       if (result.ok) return;
       // A plan the store refused already published its reason when the commit failed.
       if (!plan.ok) deps.publish(plan.reason);
       const reason = result.reason;
-      if (reason) announcer.announce(explainTableRefusal(reason, deps.translate()));
+      if (!reason) return;
+      if (deps.notify) deps.notify(reason);
+      else announcer.announce(explainTableRefusal(reason, deps.translate()));
     },
     dispose: () => announcer.dispose(),
   };

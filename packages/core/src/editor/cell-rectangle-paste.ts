@@ -58,6 +58,16 @@ function holdsOnceOnlyMarkup(node: OoxmlNode): boolean {
  * markup with a package-wide id and an unreadable fragment.
  */
 export function fragmentCellShape(bytes: Uint8Array): FragmentCellFill['shape'] | null {
+  return fragmentCellLayout(bytes)?.shape ?? null;
+}
+
+/**
+ * The shape and widest row of a clipboard fragment over a cell rectangle, or null when it
+ * pastes as text (`fragmentCellShape`).
+ */
+export function fragmentCellLayout(
+  bytes: Uint8Array
+): Pick<FragmentCellFill, 'shape' | 'columns'> | null {
   if (bytes.byteLength > MAX_FRAGMENT_DECODED_BYTES) return null;
   const read = readFragmentPackage(bytes);
   if (!read.ok) return null;
@@ -69,7 +79,13 @@ export function fragmentCellShape(bytes: Uint8Array): FragmentCellFill['shape'] 
     (child) => child.kind !== 'generic' || child.localName !== 'sectPr'
   );
   if (blocks.some(holdsOnceOnlyMarkup)) return null;
-  return fragmentCellFill(blocks)?.shape ?? null;
+  const fill = fragmentCellFill(blocks);
+  return fill ? { shape: fill.shape, columns: fill.columns } : null;
+}
+
+/** The widest row of pasted plain text, in columns (`pastedTextGrid`). */
+export function pastedTextColumns(text: string): number {
+  return pastedTextGrid(text).reduce((widest, row) => Math.max(widest, row.length), 1);
 }
 
 /** The rows and columns of pasted plain text. One final line break ends the last row. */

@@ -77,13 +77,16 @@ export interface DocxEditorProps {
    * Font sources for layout and paint. A new value replaces the fonts in place, keeping the
    * document, selection and undo history; keep the reference stable across renders.
    *
-   * Optional, but it decides layout FIDELITY. With it, the engine shapes text through
-   * HarfBuzz and measures line and page breaks from real font metrics. Without it, layout
-   * runs on a fixed monospace approximation: glyphs still paint in their true faces, so the
-   * page looks right, but wrap points and pagination are estimated rather than
-   * measured. Omit it to mount in one line; supply it when break positions matter.
+   * It decides layout FIDELITY. With font files, the engine shapes text through HarfBuzz
+   * and measures line and page breaks from real font metrics. Without them, text uses browser
+   * measurement, so line and page breaks can differ from the original and from one reader to
+   * the next. Pass `useFonts(packagedFonts(), googleFonts())`, or your own font files.
+   *
+   * The type lets you omit it, but each editor needs a font choice. Omitted, the editor prints
+   * a setup error to the console at run time, also for a blank document, and text without a
+   * font file uses browser measurement. Pass `[]` to use no font files on purpose.
    */
-  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
   /** Explicit shaping byte ceiling. A changed maxFontBytes value remounts; equal values keep the instance. */
   fontShaping?: FontShapingOptions;
   /**
@@ -291,7 +294,7 @@ export interface DocxEditorProps {
   /**
    * The bar that offers to update fields when the document asks for it, on by default with
    * the packaged chrome. It shows only for a document that sets `w:updateFields` or marks a
-   * REF, NOTEREF, or PAGEREF field dirty. The editor never updates fields by itself. Requires
+   * REF, NOTEREF, PAGEREF, or TOC field dirty. The editor never updates fields by itself. Requires
    * `chrome`; without it, compose `DocxEditor.FieldUpdateNotice` yourself.
    *
    * `false` removes it. An object is `DocxEditorFieldUpdateNoticeProps`, passed straight
@@ -334,8 +337,7 @@ export interface DocxEditorProps {
    * `DocxEditor.HorizontalRuler` / `DocxEditor.VerticalRuler` yourself.
    */
   rulers?: boolean;
-  /** A document to load: DOCX bytes, `'blank'` for an empty one, or an existing handle.
-   * Omitting it mounts NO document, which is not the same as an empty one. */
+  /** Pass DOCX bytes or `'blank'`. Omit this prop while waiting for bytes. */
   document?: DocumentSource;
   /**
    * The host mode, matching the toolbar's three-state pill. Changes apply without a remount.
@@ -456,8 +458,7 @@ export interface DocxEditorProps {
  * mirrors capabilities the `Editor` contract already names.
  */
 export interface DocxEditorRef {
-  /** Load a document: DOCX bytes, `'blank'` for an empty one, or an existing handle.
-   * No-op before mount. */
+  /** Load DOCX bytes or `'blank'` after the editor mounts. */
   load(document: DocumentSource): void;
   /** Serialize the current document; `null` when no editor is mounted. */
   save(): Promise<ArrayBuffer | null>;

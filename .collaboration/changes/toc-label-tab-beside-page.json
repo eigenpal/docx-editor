@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The label tab of a table of contents was painted above the table, where it could cover the text above it.",
+  "after": "When the table of contents starts below other content, a local copy of the label tab shows beside the page sheet. A primary press on the copy goes to the painted Refresh button, so a refresh takes the same command path as before.",
+  "reason": "Only local editor chrome changes: where the tab paints, and a viewport callback that repositions it. The refresh sends the same table of contents operations through the same gated path. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/toc-gutter-tab.test.ts",
+    "packages/core/src/editor/__tests__/toc-label-tab.test.ts",
+    "packages/pro/src/collaboration/__tests__/toc-refresh-undo-peers.test.ts"
+  ],
+  "changeset": "toc-label-tab-beside-page",
+  "migration": null
+}

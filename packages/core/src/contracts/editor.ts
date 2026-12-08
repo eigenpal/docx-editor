@@ -18,7 +18,7 @@ import type { ZoomMode } from './editor-zoom.ts';
 export type { ZoomFitTarget, ZoomMode } from './editor-zoom.ts';
 import type { TextMatch } from './editor-text-match.ts';
 export type { ReplaceAllMatchesOutcome, TextMatch } from './editor-text-match.ts';
-import type { EditorFontErrorCode, FontFaceRequest } from './editor-fonts.ts';
+import type { EditorFontErrorCode, FontFaceRequest, LocalFontAccess } from './editor-fonts.ts';
 export type * from './editor-fonts.ts';
 import type { EditorEvents } from './editor-events.ts';
 import type { EditorAnchorNavigation, ScrollToAnchorOptions } from './editor-anchor.ts';
@@ -198,23 +198,12 @@ export interface DocumentHandle {
 }
 
 /**
- * What `createDocxEditor`/`load` accept as a document: raw DOCX bytes, an existing
- * in-memory `DocumentHandle` (shared/handed off), or `'blank'`. The engine is byte-native
- * (`PackageModel` is canonical); there is intentionally no structured-tree input,
- * which would be lossy against the canonical package.
+ * Pass DOCX bytes to `createDocxEditor` or `load`. A zero-byte buffer opens a blank document.
+ * The type includes `DocumentHandle`, but loading a handle fails with `open.unsupported-source`.
  *
- * `'blank'` is the standard blank template, the same bytes `blankDocumentBytes()` returns from
- * `@docx-editor.dev/core/editor`. OMITTING the document is not a way to ask for an empty
- * one: with no document there is no editing surface, so every command refuses with "no
- * document is loaded" behind a loading screen waiting for bytes that are not coming.
- *
- * Zero bytes, such as an empty file, open as a blank document too.
- *
- * The two spellings serve different gestures. `'blank'` is a CONSTANT, so an adapter that
- * remounts on document identity holds one document — right for MOUNTING.
- * `blankDocumentBytes()` allocates, so it starts a fresh document every call — right for
- * File › New. Call the function into `load()` or host state, never inline in a prop,
- * where a new array per render rebuilds the editor per render.
+ * Use `'blank'` to mount an empty document. Omit the source while you wait for bytes.
+ * To start another blank document, call `load(blankDocumentBytes())` from your New action.
+ * Keep the document prop stable across renders.
  */
 export type DocumentSource = ArrayBuffer | Uint8Array | DocumentHandle | 'blank';
 
@@ -275,7 +264,7 @@ export interface Editor
     EditorReviewHits,
     EditorSelectionReads {
   /**
-   * Load a new document (DOCX bytes, `'blank'`, or a handle), replacing the current one.
+   * Replace the current document with DOCX bytes or `'blank'`.
    *
    * A large document mounts behind one painted frame, so a loading screen keyed on
    * `snapshot().isOpening` can show instead of a frozen page; a small one mounts before
@@ -1456,6 +1445,7 @@ export type EditorCommand = {
 
 import type { EditorQueries, EditorQueryResults } from './editor-queries.ts';
 export type { EditorQueries, EditorQuery, EditorQueryResults } from './editor-queries.ts';
+export type { ListMarkerFormat, ListNumberingValue } from './editor-queries.ts';
 
 /**
  * A read model of the current editor state, safe to hand to framework
@@ -1556,8 +1546,9 @@ export interface EditorSnapshot {
   readonly sectionBreak?: SectionBreakKind | null;
   /**
    * Field update state. `atSelection` is true when the selection touches a REF, NOTEREF, or
-   * PAGEREF field. `requested` is true when the document asks for a field update on open
-   * (`w:updateFields` in the settings, or `w:dirty` on such a field) and no
+   * PAGEREF field, or a PAGE, NUMPAGES, or SECTIONPAGES field of the open header or footer.
+   * `requested` is true when the document asks for a field update on open
+   * (`w:updateFields` in the settings, or `w:dirty` on such a field or a TOC field) and no
    * `updateFields` command with `scope: 'document'` has run. The editor never updates fields on
    * its own. Optional and additive like `sectionBreak`.
    */
@@ -1650,10 +1641,37 @@ export interface EditorSnapshot {
    * when one of its glyphs is a private-use code point with no equivalent, because that
    * glyph shows as a missing-glyph box in every other face.
    *
+   * Without a canvas (a headless editor), no family counts as installed, so the list names
+   * each family that has no font file. Read it when a `font.failed` diagnostic with code
+   * `font.missing` arrives: the diagnostic never names a family. The list holds only family
+   * names from the document, never the fonts installed on the computer.
+   *
    * Optional and additive like `canUndo`: absent means the implementation has not derived
    * it; empty means every family resolved (or no document is loaded).
    */
   readonly fontSubstitutions?: readonly string[];
+  /**
+   * Document font families that have no font file, but that the reader's computer supplies
+   * (`localFonts: 'detect'` or `'read'`). The browser draws and measures the installed face, so
+   * line and page breaks can differ from one reader to the next. The font notice does not list
+   * them. Read it when a `font.failed` diagnostic with code `font.installed` arrives.
+   *
+   * Without a canvas (a headless editor), the list is empty: every family without a file is in
+   * {@link EditorSnapshot.fontSubstitutions}. The list holds only family names from the
+   * document, never other fonts installed on the computer.
+   *
+   * Optional and additive like `fontSubstitutions`.
+   */
+  readonly installedFontFamilies?: readonly string[];
+  /**
+   * The `local-fonts` permission state that the editor last saw: `'disabled'` outside
+   * `localFonts: 'read'`, and undefined until the first answer. `'prompt'` means the reader can
+   * still allow font access; the font notice then offers its Allow button. The state stays on
+   * this computer: it never enters the document or a collaboration session.
+   *
+   * Optional and additive like `fontSubstitutions`.
+   */
+  readonly localFontAccess?: LocalFontAccess;
   /**
    * Format painter arming, and the level of what it holds. Here for the same reason
    * `lastRejection` is: it moves no revision and no caret, so a mode the snapshot does not

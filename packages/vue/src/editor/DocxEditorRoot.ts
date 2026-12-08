@@ -126,7 +126,7 @@ export const DocxEditorRoot = defineComponent({
       default: undefined,
     },
     fonts: {
-      type: [Object, Function] as PropType<DocxEditorRootProps['fonts']>,
+      type: [Object, Function, Array] as PropType<DocxEditorRootProps['fonts']>,
       default: undefined,
     },
     fontShaping: {

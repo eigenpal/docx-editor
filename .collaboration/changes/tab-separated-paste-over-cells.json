@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A paragraph with tabs pasted with formatting over selected cells went into every cell of its row, tabs included. Cells copied from part of a row were inserted as new rows above a whole-row selection.",
+  "after": "A pasted paragraph splits at each tab, one part per cell, with its run formatting, and each cell keeps its properties. Cells copied from part of a row overwrite the selected cells. Whole copied rows still insert rows above.",
+  "reason": "Paste builds the same tree operations as before from the clipboard content. The clipboard marker that tells cell copies from row copies stays in the local clipboard HTML. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-cell-rectangle-typing.test.ts",
+    "packages/core/src/editor/__tests__/paste-tab-grid-over-cells.test.ts",
+    "packages/core/src/editor/__tests__/paste-cell-copy-between-tables.test.ts"
+  ],
+  "changeset": "tab-separated-paste-over-cells",
+  "migration": null
+}

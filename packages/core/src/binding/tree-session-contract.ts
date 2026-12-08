@@ -507,9 +507,15 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    * Add a list instance over the definition that `numId` uses, which restarts level `level`
    * at `startAt` (`w:lvlOverride`/`w:startOverride`), and answer its `w:numId`, or `null`.
    * Like `ensureListDefinition`, the instance lives on the PACKAGE and stays after undo, so a
-   * paragraph a collaborator moved onto it never names a missing instance.
+   * paragraph a collaborator moved onto it never names a missing instance. With `onlyLevel`,
+   * the other levels state no start override and count on from the shared definition.
    */
-  ensureRestartedListInstance(numId: string, level: number, startAt: number): string | null;
+  ensureRestartedListInstance(
+    numId: string,
+    level: number,
+    startAt: number,
+    onlyLevel?: boolean
+  ): string | null;
   /**
    * The `w14:paraId` ↔ node-id index over the full editable set of the MAIN part,
    * memoized per revision. Every editable paragraph carries a valid, part-unique id

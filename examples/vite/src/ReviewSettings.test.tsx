@@ -37,7 +37,7 @@ test('storedReviewPane starts closed and keeps only valid saved settings', () =>
   expect(storedReviewPane()).toBe(EXAMPLE_REVIEW_PANE);
   expect(EXAMPLE_REVIEW_PANE.opening).toBe('manual');
   expect(EXAMPLE_REVIEW_PANE.commentMarkers).toBe('initials');
-  expect(EXAMPLE_REVIEW_PANE.revisionsIn).toBe('balloons');
+  expect(EXAMPLE_REVIEW_PANE.revisionsIn).toBe('pane');
   localStorage.setItem(KEY, JSON.stringify({ commentMarkers: 'icon', stray: 'x' }));
   expect(storedReviewPane()).toMatchObject({ commentMarkers: 'icon', opening: 'manual' });
   localStorage.setItem(KEY, JSON.stringify({ commentMarkers: 'sticker' }));

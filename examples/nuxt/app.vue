@@ -23,6 +23,7 @@
         class="editor"
         :document="bytes"
         :modules="proModules"
+        :fonts="fonts"
         author="Demo Reviewer"
         @ready="onReady"
       />
@@ -32,7 +33,9 @@
 
 <script setup lang="ts">
 import { ref, shallowRef } from 'vue';
-import { DocxEditorToolbar, type Editor } from '@docx-editor.dev/vue';
+import { DocxEditorToolbar, useFonts, type Editor } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { reviewModule } from '@docx-editor.dev/pro';
 import { createT, en, type TranslationKey } from '@docx-editor.dev/i18n';
 import { emptyDocx } from '../shared/demoDocument';
@@ -42,6 +45,10 @@ const translate = (key: string): string => tEnglish(key as TranslationKey);
 
 // One stable array: module registration is construction-time, like `author`.
 const proModules = [reviewModule()];
+
+// Font files give the same line and page breaks for every reader. Serve the Google catalog
+// from your own server with googleFonts({ source }); see the fonts guide.
+const fonts = useFonts(packagedFonts(), googleFonts());
 
 const bytes = emptyDocx();
 const title = ref('Untitled document');

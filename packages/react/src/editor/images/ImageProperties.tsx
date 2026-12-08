@@ -842,7 +842,11 @@ export function DocxEditorImagePropertiesDialog({
           </section>
         </div>
         <div className="docx-dialog__footer">
-          <button type="button" className="docx-dialog__button" onClick={dismiss}>
+          <button
+            type="button"
+            className="docx-dialog__button docx-dialog__cancel"
+            onClick={dismiss}
+          >
             {t('common.cancel')}
           </button>
           <button

@@ -184,6 +184,156 @@ describe('updateFields', () => {
     editor.destroy();
   });
 
+  // A field shows its stored text when that text changed since the latch was set, unless the
+  // new text is the number the field already shows.
+  test('undo paints the restored PAGEREF cache, and redo paints the updated page', async () => {
+    const editor = mount(
+      docx(
+        p(`${run('Page ')}${field('PAGEREF Target \\h', '99')}`) +
+          `<w:p><w:pPr><w:pageBreakBefore/></w:pPr>${bookmarked('Target', 'Target')}</w:p>`
+      )
+    );
+    const container = mounted[mounted.length - 1]!;
+    const painted = (): string => {
+      editor.surface!.layout();
+      return /Page (\d+)/.exec(container.querySelector('.docx-pages')!.textContent ?? '')![1]!;
+    };
+    const saved = async (value: string) =>
+      expect(await xmlOf(editor)).toContain(
+        `<w:t>${value}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>`
+      );
+    // The cache (99) differs from the computed page (2): calibration fails, the cache paints.
+    expect(painted()).toBe('99');
+    caretIn(editor, 0, 6);
+    expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+    expect(painted()).toBe('2');
+    await saved('2');
+    editor.exec({ type: 'undo' });
+    expect(painted()).toBe('99');
+    await saved('99');
+    editor.exec({ type: 'redo' });
+    expect(painted()).toBe('2');
+    await saved('2');
+    editor.exec({ type: 'undo' });
+    expect(painted()).toBe('99');
+    await saved('99');
+    editor.destroy();
+  });
+
+  // A REF update and a PAGEREF update are two undo steps. Each undo paints the result it restores.
+  test('undo after a REF update and a PAGEREF update restores one field per step', async () => {
+    const editor = mount(
+      docx(
+        p(`${run('Name: ')}${field('REF Target \\h', 'OLD NAME')}`) +
+          p(`${run('Page ')}${field('PAGEREF Target \\h', '99')}`) +
+          `<w:p><w:pPr><w:pageBreakBefore/></w:pPr>${bookmarked('Target', 'Harbor')}</w:p>`
+      )
+    );
+    const container = mounted[mounted.length - 1]!;
+    const painted = (): string => {
+      editor.surface!.layout();
+      const text = container.querySelector('.docx-pages')!.textContent ?? '';
+      return `${/Name: (\w+(?: \w+)?)Page/.exec(text)?.[1]}|${/Page (\d+)/.exec(text)?.[1]}`;
+    };
+    expect(painted()).toBe('OLD NAME|99');
+    caretIn(editor, 0, 6);
+    expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+    expect(painted()).toBe('Harbor|99');
+    caretIn(editor, 1, 6);
+    expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+    expect(painted()).toBe('Harbor|2');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(painted()).toBe('Harbor|99');
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    expect(painted()).toBe('OLD NAME|99');
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(painted()).toBe('Harbor|99');
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(painted()).toBe('Harbor|2');
+    expect(await xmlOf(editor)).toContain(
+      '<w:t>2</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>'
+    );
+    editor.destroy();
+  });
+
+  // A field whose stored result matched its page follows the target. An undo of its update puts
+  // the stored result back, and the field shows it until the next update.
+  test('undo of an update of a live PAGEREF field paints the stored result', async () => {
+    const editor = mount(
+      docx(
+        p(`${run('A ')}${field('PAGEREF Target \\h', '1')}`) +
+          p(`${run('B ')}${field('PAGEREF Target \\h', '1')}`) +
+          p(run('Middle')) +
+          p(bookmarked('Target', 'Target'))
+      )
+    );
+    const container = mounted[mounted.length - 1]!;
+    const painted = (): string[] => {
+      editor.surface!.layout();
+      const text = container.querySelector('.docx-pages')!.textContent ?? '';
+      return [/A (\d+)/.exec(text)![1]!, /B (\d+)/.exec(text)![1]!];
+    };
+    expect(painted()).toEqual(['1', '1']);
+    caretIn(editor, 3, 0);
+    editor.surface!.insertPageBreak();
+    expect(painted()).toEqual(['2', '2']);
+    caretIn(editor, 0, 2);
+    expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+    expect(painted()).toEqual(['2', '2']);
+    editor.exec({ type: 'undo' });
+    // Field B has the same stored text and still follows the target.
+    expect(painted()).toEqual(['1', '2']);
+    editor.exec({ type: 'redo' });
+    expect(painted()).toEqual(['2', '2']);
+    editor.exec({ type: 'undo' });
+    expect(painted()).toEqual(['1', '2']);
+    // A save keeps what the pages show. It refreshes field B as an undo step of its own.
+    expect(await xmlOf(editor)).toMatch(/A <\/w:t>.*?<w:t>1<\/w:t>.*?B <\/w:t>.*?<w:t>2<\/w:t>/s);
+    expect(painted()).toEqual(['1', '2']);
+    // The undo took back the update only; the break stays, and a new update writes page 2.
+    caretIn(editor, 0, 2);
+    expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+    expect(painted()).toEqual(['2', '2']);
+    editor.destroy();
+  });
+
+  test('two PAGEREF updates in a row keep the field live on the next page move', async () => {
+    const editor = mount(
+      docx(
+        p(`${run('Page ')}${field('PAGEREF Target \\h', '3')}`) +
+          p(run('Middle')) +
+          `<w:p><w:pPr><w:pageBreakBefore/></w:pPr>${bookmarked('Target', 'Target')}</w:p>`
+      )
+    );
+    const container = mounted[mounted.length - 1]!;
+    const painted = (): string => {
+      editor.surface!.layout();
+      return /Page (\d+)/.exec(container.querySelector('.docx-pages')!.textContent ?? '')![1]!;
+    };
+    const update = () => {
+      caretIn(editor, 0, 6);
+      expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+    };
+    const pageBreak = () => {
+      caretIn(editor, 1, 0);
+      editor.surface!.insertPageBreak();
+    };
+    expect(painted()).toBe('3');
+    update();
+    expect(painted()).toBe('2');
+    pageBreak();
+    expect(painted()).toBe('3');
+    update();
+    expect(painted()).toBe('3');
+    // The second update wrote the number the field showed, so the latch holds.
+    pageBreak();
+    expect(painted()).toBe('4');
+    expect(await xmlOf(editor)).toContain(
+      '<w:t>4</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/>'
+    );
+    editor.destroy();
+  });
+
   test('refuses a field with w:fldLock and keeps its result', async () => {
     const locked = field('REF Target', 'Old title').replace(
       'w:fldCharType="begin"',
@@ -198,8 +348,10 @@ describe('updateFields', () => {
   });
 
   test('leaves the PAGEREF rows of a table of contents to the table of contents refresh', async () => {
+    // `w:fldLock` keeps the table of contents itself out of the update, so the row shows what
+    // the field plan does with it: nothing.
     const tocRow =
-      '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+      '<w:p><w:r><w:fldChar w:fldCharType="begin" w:fldLock="true"/></w:r>' +
       '<w:r><w:instrText xml:space="preserve"> TOC \\o "1-1" \\h </w:instrText></w:r>' +
       '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
       `${run('Target ')}${field('PAGEREF Target \\h', '9')}</w:p>` +
@@ -242,6 +394,40 @@ describe('updateFields', () => {
     editor.exec({ type: 'undo' });
     const undone = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/footnotes.xml']!);
     expect(undone).toContain('Old title');
+    editor.destroy();
+  });
+
+  test('the body write lands and the note write is refused: success, with the reason', async () => {
+    const editor = mount(
+      docxWithNote(
+        p(bookmarked('Target', 'New title')) +
+          p(`${run('Body')}<w:r><w:footnoteReference w:id="1"/></w:r>`) +
+          p(`${run('See ')}${field('REF Target', 'Old title')}`),
+        p(`${run('Note ')}${field('REF Target', 'Old title')}`)
+      )
+    );
+    caretIn(editor, 0, 0);
+    const surface = editor.surface!;
+    const reason = 'the note write is refused here';
+    const original = surface.session.applyTreeOps.bind(surface.session);
+    surface.session.applyTreeOps = (ops, before, after, scope, options) =>
+      scope?.kind === 'notesPart'
+        ? { committed: false, rejected: true, opCount: 0, reason }
+        : original(ops, before, after, scope, options);
+    const files = async () => unzipSync(new Uint8Array(await editor.save()));
+
+    expect(editor.exec({ type: 'updateFields', scope: 'document' })).toMatchObject({
+      ok: true,
+      changed: true,
+    });
+    const saved = await files();
+    expect(strFromU8(saved['word/document.xml']!)).not.toContain('Old title');
+    expect(strFromU8(saved['word/footnotes.xml']!)).toContain('Old title');
+    expect(surface.state().lastRejection).toBe(reason);
+
+    // The part that landed is one undo step.
+    expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
+    expect(strFromU8((await files())['word/document.xml']!)).toContain('Old title');
     editor.destroy();
   });
 

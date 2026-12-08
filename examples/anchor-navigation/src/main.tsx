@@ -1,8 +1,11 @@
 import { useId, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 import {
   DocxEditor,
   useDocxEditor,
+  useFonts,
   type AnchorHighlightOptions,
   type ScrollToAnchorOptions,
 } from '@docx-editor.dev/react';
@@ -230,9 +233,11 @@ function ReferencePanel() {
 
 function App() {
   const [document] = useState(sampleDocument);
+  // Font files give the same line and page breaks for every reader.
+  const fonts = useFonts(packagedFonts(), googleFonts());
   return (
     <div className="docx-editor anchor-example">
-      <DocxEditor.Root document={document} mode="edit">
+      <DocxEditor.Root document={document} fonts={fonts} mode="edit">
         <ReferencePanel />
         <main className="anchor-example-document">
           <DocxEditor.Toolbar />

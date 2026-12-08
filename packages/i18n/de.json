@@ -476,6 +476,17 @@
       "startAt": "Beginnen bei",
       "title": "Seitenzahlen",
       "formatOther": "Andere (aktuelles Format beibehalten)"
+    },
+    "numberingValue": {
+      "title": "Nummerierungswert festlegen",
+      "startNewList": "Neue Liste beginnen",
+      "continueList": "Vorherige Liste fortsetzen",
+      "value": "Wert festlegen auf",
+      "preview": "Vorschau: {value}",
+      "range": "Geben Sie eine ganze Zahl von {min} bis {max} ein",
+      "failed": "Die Nummer konnte nicht festgelegt werden",
+      "submit": "OK",
+      "mode": "Nummerierung des Elements"
     }
   },
   "units": {
@@ -531,7 +542,8 @@
     "updateField": "Feld aktualisieren",
     "updateFieldShortcut": "F9",
     "continueNumbering": "Nummerierung fortsetzen",
-    "restartNumbering": "Neu beginnen bei 1"
+    "restartNumbering": "Neu beginnen bei 1",
+    "setNumberingValue": "Nummerierungswert festlegen…"
   },
   "documentOutline": {
     "ariaLabel": "Dokumentgliederung",
@@ -682,7 +694,9 @@
     "previewContent": "Vorschau der vorgeschlagenen Änderungen",
     "documentViewport": "Dokumentseiten",
     "grammarIssueCount": "{count, plural, =0 {Keine Grammatikfehler.} one {# Grammatikfehler.} other {# Grammatikfehler.}}",
-    "spellingIssueCount": "{count, plural, =0 {Keine Rechtschreibfehler.} one {# Rechtschreibfehler.} other {# Rechtschreibfehler.}}"
+    "spellingIssueCount": "{count, plural, =0 {Keine Rechtschreibfehler.} one {# Rechtschreibfehler.} other {# Rechtschreibfehler.}}",
+    "fontAccessAllow": "Zugriff auf Schriftarten erlauben",
+    "fontAccessNotice": "Erlauben Sie den Zugriff auf die Schriftarten auf diesem Gerät, damit die Zeilen- und Seitenumbrüche dieses Dokuments erhalten bleiben."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Anzuzeigender Text",
@@ -860,7 +874,8 @@
     "refreshPageNumbers": "Nur Seitenzahlen aktualisieren",
     "remove": "Inhaltsverzeichnis entfernen",
     "tabLabel": "Inhaltsverzeichnis",
-    "tabRefresh": "Aktualisieren"
+    "tabRefresh": "Aktualisieren",
+    "emptyHint": "Das Inhaltsverzeichnis ist leer."
   },
   "reviewers": {
     "label": "Prüfer",
@@ -1063,7 +1078,8 @@
     "trackedChange": "Nachverfolgte Änderung",
     "changeAnnouncement": "{change} von {author}: {text}",
     "replyTargetResolved": "Die Änderung wurde aufgelöst, daher wurde die Antwort nicht gesendet.",
-    "compareDocuments": "Dokumente vergleichen"
+    "compareDocuments": "Dokumente vergleichen",
+    "emptyInBalloons": "In diesem Bereich werden keine Einträge angezeigt. Sichtbare nachverfolgte Änderungen öffnen sich in Sprechblasen."
   },
   "imageAltText": {
     "description": "Beschreibung",
@@ -1074,7 +1090,9 @@
     "errors": {
       "readOnly": "Dieses Dokument ist schreibgeschützt.",
       "noTarget": "Ziehen Sie das Element auf bearbeitbaren Text.",
-      "unsupported": "Ziehen Sie ein PNG-, JPEG- oder GIF-Bild oder Text hierher."
+      "unsupported": "Ziehen Sie ein PNG-, JPEG- oder GIF-Bild oder Text hierher.",
+      "locked": "Text kann nicht in gesperrten Inhalt gezogen werden.",
+      "otherStory": "Ziehen Sie den Text in den Haupttext des Dokuments."
     }
   },
   "imageInsert": {
@@ -1299,6 +1317,18 @@
     "listRestartValue": "Der Startwert muss eine ganze Zahl von 0 bis 9999 sein",
     "listOneItem": "Wählen Sie ein Listenelement aus, um seine Nummerierung zu ändern",
     "listItemLocked": "Ein späteres Element der Liste ist gesperrt",
+    "listContinueValue": "Die Nummer darf nicht kleiner als die nächste Nummer der vorherigen Liste sein",
+    "listContinueUnknown": "Die nächste Nummer der vorherigen Liste ist hier nicht bekannt",
+    "listContinueNextOnly": "Über 9999 wird die Liste nur mit der nächsten Nummer der vorherigen Liste fortgesetzt",
+    "textDragOtherStory": "Legen Sie den Text im selben Teil des Dokuments ab, aus dem er stammt.",
+    "textDragStale": "Der gezogene Text hat sich vor dem Ablegen geändert. Ziehen Sie ihn erneut.",
+    "textDragBodyOnly": "Sie können Text nur im Haupttext des Dokuments ziehen.",
+    "textDragTooLarge": "Die Auswahl ist zu groß zum Ziehen. Schneiden Sie sie aus und fügen Sie sie ein.",
+    "textDragUnsupported": "Diese Auswahl kann nicht gezogen werden. Schneiden Sie sie aus und fügen Sie sie ein.",
+    "bodyRowsAboveHeader": "Textzeilen können nicht über die Überschriftenzeilen verschoben werden",
+    "headerRowsStayOnTop": "Überschriftenzeilen bleiben oben in der Tabelle. Deaktivieren Sie „Als Überschriftenzeile wiederholen“, um sie zu verschieben",
+    "rowsIntoHeaderMerge": "Eine verbundene Zelle reicht über die Überschriftenzeilen der nächsten Tabelle, daher können Zeilen nicht darunter eingefügt werden",
+    "suggestingBelowHeader": "Im Vorschlagsmodus können diese Zeilen nicht unter die Überschriftenzeilen der nächsten Tabelle verschoben werden. Beenden Sie das Vorschlagen, um sie zu verschieben",
     "pictureInsertPlaceholder": "Ein Bild kann keinen Platzhaltertext ersetzen. Markieren Sie Text außerhalb des Inhaltssteuerelements, oder geben Sie zuerst Text darin ein."
   },
   "equationPopup": {
@@ -1674,7 +1704,7 @@
     "protected": "Dieses Dokument ist geschützt. Nur bestimmte Änderungen sind erlaubt.",
     "readOnly": "Dieses Dokument ist schreibgeschützt.",
     "refresh": "Die Bearbeitung ist angehalten, während das Dokument aktualisiert wird.",
-    "tableOfContents": "Das Inhaltsverzeichnis wird generiert. Aktualisieren Sie es, oder bewegen Sie den Cursor aus ihm heraus, um zu bearbeiten.",
+    "tableOfContents": "Das Inhaltsverzeichnis wird automatisch erstellt. Aktualisieren Sie es, oder setzen Sie den Cursor zum Bearbeiten außerhalb des Verzeichnisses.",
     "viewing": "Sie sehen dieses Dokument an. Wechseln Sie zu „Bearbeiten“ oder „Vorschlagen“, um Änderungen vorzunehmen."
   },
   "fieldUpdate": {

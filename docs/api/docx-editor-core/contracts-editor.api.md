@@ -911,7 +911,7 @@ export interface DrawingPositionInput {
 export type DrawingVerticalReferenceFrame = 'bottomMargin' | 'insideMargin' | 'line' | 'margin' | 'outsideMargin' | 'page' | 'paragraph' | 'topMargin';
 
 // @public
-export type EditDiagnosticCode = 'edit.read-only' | 'edit.protected-content' | 'edit.suggesting-needs-author' | 'edit.review-module-required' | 'edit.tracked-drawing-delete-unsupported' | 'edit.tracked-structure-unsupported' | 'edit.tracked-operation-unsupported' | 'edit.tracking-mode-unsupported' | 'edit.tracking-author-required' | 'edit.comment-author-required' | 'edit.comment-author-mismatch' | 'edit.tracking-unsupported-host' | 'edit.revision-unsupported' | 'edit.tracking-required' | 'edit.tracked-image-replace-unsupported' | 'edit.tracked-deleted-text-only' | 'edit.tracked-foreign-revision-unsupported' | 'edit.tracked-own-pending-change' | 'edit.picture-selected' | 'edit.cross-structure-join' | 'edit.indivisible-content' | 'edit.field-structure' | 'edit.field-unsupported' | 'edit.field-result-unsupported' | 'edit.ooxml-unsupported' | 'edit.style-not-defined' | 'edit.no-styles-defined' | 'edit.section-mark' | 'edit.content-required' | 'edit.table-structure-unsupported' | 'edit.table-merge-not-rectangle' | 'edit.table-split-unsupported' | 'edit.table-insert-refused' | 'edit.table-of-contents-refused' | 'edit.unsupported-content' | 'edit.operation-unsupported' | 'edit.unsupported-story' | 'edit.unmapped-change' | 'edit.stale-target' | 'edit.invalid-argument' | 'edit.resource-limit' | 'edit.refresh-in-progress' | 'edit.preview-active' | 'edit.preview-unsupported' | 'edit.preview-composing' | 'edit.preview-diverged' | 'edit.read-after-commit' | 'edit.collaboration-not-ready' | 'edit.collaboration-text-limit' | 'edit.internal-invariant' | 'edit.refused';
+export type EditDiagnosticCode = 'edit.read-only' | 'edit.protected-content' | 'edit.suggesting-needs-author' | 'edit.review-module-required' | 'edit.tracked-drawing-delete-unsupported' | 'edit.tracked-structure-unsupported' | 'edit.tracked-operation-unsupported' | 'edit.tracking-mode-unsupported' | 'edit.tracking-author-required' | 'edit.comment-author-required' | 'edit.comment-author-mismatch' | 'edit.tracking-unsupported-host' | 'edit.revision-unsupported' | 'edit.tracking-required' | 'edit.tracked-image-replace-unsupported' | 'edit.tracked-deleted-text-only' | 'edit.tracked-foreign-revision-unsupported' | 'edit.tracked-own-pending-change' | 'edit.picture-selected' | 'edit.cross-structure-join' | 'edit.indivisible-content' | 'edit.field-structure' | 'edit.field-unsupported' | 'edit.field-result-unsupported' | 'edit.ooxml-unsupported' | 'edit.style-not-defined' | 'edit.no-styles-defined' | 'edit.section-mark' | 'edit.content-required' | 'edit.table-structure-unsupported' | 'edit.table-merge-not-rectangle' | 'edit.table-split-unsupported' | 'edit.table-insert-refused' | 'edit.table-of-contents-refused' | 'edit.unsupported-content' | 'edit.operation-unsupported' | 'edit.unsupported-story' | 'edit.unmapped-change' | 'edit.stale-target' | 'edit.paragraph-conflict' | 'edit.tracked-paragraph-conflict' | 'edit.invalid-argument' | 'edit.resource-limit' | 'edit.refresh-in-progress' | 'edit.preview-active' | 'edit.preview-unsupported' | 'edit.preview-composing' | 'edit.preview-diverged' | 'edit.read-after-commit' | 'edit.collaboration-not-ready' | 'edit.collaboration-text-limit' | 'edit.internal-invariant' | 'edit.refused';
 
 // @public
 export interface Editor extends EditorAnchorNavigation, EditorHighlights, EditorNoteReads, EditorParagraphText, EditorReviewHits, EditorSelectionReads {
@@ -1573,7 +1573,9 @@ export type EditorHostDragEvent = typeof globalThis extends {
 
 // @public
 export interface EditorListNumberingCommands {
-    continueListNumbering: Record<never, never>;
+    continueListNumbering: {
+        startAt?: number;
+    };
     restartListNumbering: {
         startAt?: number;
     };
@@ -1654,6 +1656,7 @@ export interface EditorQueries extends DocQueries, EditorChartQueries, EditorEmb
     isInsideToc: {
         pos: number;
     };
+    listNumberingValue: Record<never, never>;
     // (undocumented)
     selectedText: Record<never, never>;
     // (undocumented)
@@ -1687,6 +1690,7 @@ export interface EditorQueryResults extends DocQueryResults, EditorChartQueryRes
     hyperlinkAt: HyperlinkInfo | null;
     // (undocumented)
     isInsideToc: boolean;
+    listNumberingValue: ListNumberingValue | null;
     // (undocumented)
     selectedText: string;
     // (undocumented)
@@ -1825,9 +1829,11 @@ export interface EditorSnapshot {
     readonly hiddenReviewAuthors?: readonly string[];
     // (undocumented)
     readonly image: ImageContext | null;
+    readonly installedFontFamilies?: readonly string[];
     readonly isLoading: boolean;
     readonly isOpening?: boolean;
     readonly lastRejection?: string | null;
+    readonly localFontAccess?: LocalFontAccess;
     readonly openFailure?: DocumentOpenFailure | null;
     // (undocumented)
     readonly page: {
@@ -2014,7 +2020,7 @@ export interface FontDefinition {
 }
 
 // @public
-export type FontDiagnosticCode = 'font.shaper-unavailable' | 'font.load-failed' | 'font.missing' | 'font.integrity-mismatch' | 'font.malformed' | 'font.size-limit' | 'font.unsupported-face' | 'font.browser-measured';
+export type FontDiagnosticCode = 'font.shaper-unavailable' | 'font.load-failed' | 'font.missing' | 'font.integrity-mismatch' | 'font.malformed' | 'font.size-limit' | 'font.unsupported-face' | 'font.browser-measured' | 'font.installed';
 
 // @public
 export interface FontFaceRequest {
@@ -2316,6 +2322,26 @@ export type InteractionOutcome<T> = {
 
 // @public
 export type InteractionOutcomeCode = 'pendingLayout' | 'pendingSelection' | 'readOnly' | 'invalidTarget' | 'unsupported';
+
+// @public
+export interface ListMarkerFormat {
+    readonly markerPrefix: string;
+    readonly markerSuffix: string;
+    readonly numFmt: string;
+}
+
+// @public
+export interface ListNumberingValue extends ListMarkerFormat {
+    readonly continueFormat: ListMarkerFormat | null;
+    readonly continueRefusal: string | null;
+    readonly continueValue: number | null;
+    readonly paragraphId: string;
+    readonly refusal: string | null;
+    readonly value: number;
+}
+
+// @public
+export type LocalFontAccess = 'granted' | 'prompt' | 'denied' | 'unsupported' | 'blocked' | 'disabled';
 
 // @public
 export interface NavigateHighlightCommand {

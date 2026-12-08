@@ -198,6 +198,21 @@ function resolveRowsOut(
 
 const isRow = (node: OoxmlNode): boolean => isWml(node, 'tr');
 
+/**
+ * The table the rows would join beyond the passed block, with the tracked form the move takes
+ * (`none` without `op.revision`), or `null` when they would form a table of their own or the
+ * move is refused. The planner reads it to place joining rows below the header rows
+ * (`w:tblHeader`, 17.4.49) of that table.
+ */
+export function rowsOutJoin(
+  part: OoxmlPart,
+  op: MoveTableRowsOutOp
+): { readonly tableId: string; readonly tracking: RowMoveTracking } | null {
+  const resolved = resolveRowsOut(part, op);
+  if ('rejection' in resolved || !resolved.join) return null;
+  return { tableId: resolved.join.id, tracking: resolved.tracking };
+}
+
 export function validateMoveTableRowsOut(
   part: OoxmlPart,
   op: MoveTableRowsOutOp

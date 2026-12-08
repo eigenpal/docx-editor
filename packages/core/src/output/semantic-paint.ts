@@ -1243,6 +1243,9 @@ function interSpanGapBefore(
   return paintedGapBetween(previous, current);
 }
 
+/** Largest size of the empty table of contents hint, in points: a chrome size, not a body one. */
+const EMPTY_TOC_HINT_MAX_PT = 8.25;
+
 function paintFragment(
   document: Document,
   fragment: ParagraphFragmentRecord,
@@ -1267,6 +1270,13 @@ function paintFragment(
     element.classList.add('docx-toc-empty-placeholder');
     element.dataset.docxTocEmpty = '';
     element.setAttribute('contenteditable', 'false');
+    // The hint in the box is a stylesheet `::before` string, so it is never document text: it
+    // is not selected, copied, saved, or measured. It fits the one line that layout keeps
+    // for the empty field, so its size follows that line and the zoom.
+    element.style.setProperty(
+      '--docx-toc-empty-size',
+      `${Math.min(fragment.box.height * 0.6, EMPTY_TOC_HINT_MAX_PT) * scale}px`
+    );
   }
   // Fragment box remains the flow/hit region (includes before/after spacing). Paragraph
   // shading paints from the published line-area box — never the outer fragment background.
@@ -1482,7 +1492,7 @@ function paintTabLeader(
 /**
  * Paint paragraph shading from layout-published geometry.
  *
- * Height/position come from `shadingBox` (line union) — not from fragment outer height or
+ * Height/position come from `shadingBox` (`paragraphFillBox`) — not from fragment outer height or
  * computed style. Colour is re-validated at the sink like every other file-derived fill.
  */
 function paintParagraphShading(

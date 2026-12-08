@@ -174,13 +174,10 @@ describe('table key refusal feedback', () => {
     document.body.append(container);
     containers.push(container);
     const published: string[] = [];
-    const feedback = createTableKeyRefusalFeedback(
-      container,
-      () => undefined,
-      (reason) => {
-        published.push(reason);
-      }
-    );
+    const feedback = createTableKeyRefusalFeedback(container, {
+      publish: (reason) => void published.push(reason),
+      translate: () => undefined,
+    });
     feedback.report({ reason: 'store reason', published: true });
     feedback.report({ reason: MOVE_ROW_AT_TOP, published: false });
     expect(published).toEqual([MOVE_ROW_AT_TOP]);

@@ -5,6 +5,8 @@
 // buttons, and the keys that step out of a list or an indent. `PaginatedSurface` extends it,
 // so a host reads these members on the surface as before.
 
+import type { ListNumberingValue } from '../contracts/editor-queries.ts';
+
 /** Indent and list commands of the paginated surface. */
 export interface SurfaceIndentAndListOps {
   /**
@@ -111,7 +113,9 @@ export interface SurfaceIndentAndListOps {
    * Continue the numbered list before the caret's list: the caret item, which starts its
    * list, and the later items of that list count on from the earlier list.
    */
-  continueListNumbering(): boolean;
+  continueListNumbering(startAt?: number): boolean;
   /** Why {@link continueListNumbering} would refuse at the caret, or null when it would act. */
-  continueListNumberingRefusal(): string | null;
+  continueListNumberingRefusal(startAt?: number): string | null;
+  /** The numbering of the numbered list item at the caret, or null outside one. */
+  listNumberingValue(): ListNumberingValue | null;
 }

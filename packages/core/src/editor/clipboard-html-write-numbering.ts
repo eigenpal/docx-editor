@@ -12,7 +12,7 @@ export interface HtmlNumberingIndex {
   readonly styleLinks: ReadonlyMap<string, string>;
 }
 
-/** The HTML-facing format of one level. `w:isLgl` (§17.9.9) renders decimal
+/** The HTML-facing format of one level. `w:isLgl` (§17.9.4) renders decimal
  *  whatever the level declares — the same rule the painter applies, so the
  *  copied HTML never shows roman where the editor shows decimal. */
 function levelFormat(level: NumberingLevel): string {

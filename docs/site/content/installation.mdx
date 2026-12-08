@@ -7,34 +7,33 @@ order: 2
 
 ## Install packages
 
-Install one adapter and the engine. Each adapter declares `@docx-editor.dev/core` as a peer and needs one shared copy.
+Install one adapter, the engine, and the font package. Each adapter declares `@docx-editor.dev/core` as a peer and needs one shared copy.
+
+The font package supplies font files for accurate line and page breaks. Its license is Apache-2.0 AND OFL-1.1 AND CC-BY-4.0 AND LicenseRef-GUST-Font-License. By default, `googleFonts()` loads files from the Google Fonts CDN. To serve them from your own server, use `googleFonts({ source })`. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 
 <FrameworkTabs>
 <Framework value="react">
 
 ```bash
-npm install @docx-editor.dev/react @docx-editor.dev/core
+npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 </Framework>
 <Framework value="vue">
 
 ```bash
-npm install @docx-editor.dev/vue @docx-editor.dev/core
+npm install @docx-editor.dev/vue @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 </Framework>
 </FrameworkTabs>
-
-For accurate line and page breaks, install `@docx-editor.dev/fonts` and follow the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 
 Add optional packages as your app needs them:
 
 | Package | Adds | License |
 | --- | --- | --- |
 | `@docx-editor.dev/pro` | Tracked changes, comments, and custom nodes | [EigenPal Pro License](https://www.docx-editor.dev/pricing) |
-| `@docx-editor.dev/editor-api` | Office.js-compatible editing on a server or with an open editor. Install with `@docx-editor.dev/core`. | [EigenPal Pro License](https://www.docx-editor.dev/pricing) |
-| `@docx-editor.dev/fonts` | Open-licensed substitutes for common DOCX default fonts | Apache-2.0 AND OFL-1.1 AND CC-BY-4.0 AND LicenseRef-GUST-Font-License |
+| `@docx-editor.dev/editor-api` | Edit documents on a server or in an open editor with a supported subset of Office.js. Install with `@docx-editor.dev/core`. | [EigenPal Pro License](https://www.docx-editor.dev/pricing) |
 
 ## Check runtime requirements
 
@@ -54,13 +53,16 @@ Import the stylesheet once and give the parent a height:
 <Framework value="react">
 
 ```tsx
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import '@docx-editor.dev/core/styles/editor.css';
 
 export default function App() {
+  const fonts = useFonts(packagedFonts(), googleFonts());
   return (
     <div style={{ height: '100vh' }}>
-      <DocxEditor document="blank" />
+      <DocxEditor document="blank" fonts={fonts} />
     </div>
   );
 }
@@ -71,13 +73,17 @@ export default function App() {
 
 ```vue
 <script setup lang="ts">
-import { DocxEditor } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
 import '@docx-editor.dev/vue/styles.css';
+
+const fonts = useFonts(packagedFonts(), googleFonts());
 </script>
 
 <template>
   <div style="height: 100vh">
-    <DocxEditor document="blank" />
+    <DocxEditor document="blank" :fonts="fonts" />
   </div>
 </template>
 ```
@@ -85,7 +91,8 @@ import '@docx-editor.dev/vue/styles.css';
 </Framework>
 </FrameworkTabs>
 
-- The stylesheet is required. The Vue stylesheet imports the same core stylesheet that React uses.
+- The stylesheet is required. React apps import `@docx-editor.dev/core/styles/editor.css`, and Vue apps import `@docx-editor.dev/vue/styles.css`. Both adapter paths, `@docx-editor.dev/react/styles.css` and `@docx-editor.dev/vue/styles.css`, are aliases that import the core stylesheet and add no rules. Import one path once per app.
+- The `fonts` option supplies font files for accurate line and page breaks. The TypeScript type lets you omit it, but the editor then prints a setup error to the console at run time. Pass `fonts={[]}` in React or `:fonts="[]"` in Vue to use no font files on purpose. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 - `<DocxEditor>` fills its parent. A parent without a height collapses, and the editor does not appear.
 - Your app does not need Tailwind or an icon font. The precompiled CSS uses the `.docx-editor` scope.
 
@@ -109,7 +116,7 @@ The editor uses the DOM to measure text, so it renders on the client only. Serve
 Canary builds publish each night from `main` when it has unreleased changes that passed CI. They have no support guarantee. Use the `canary` tag on every `@docx-editor.dev` package in your app:
 
 ```bash
-npm install @docx-editor.dev/react@canary @docx-editor.dev/core@canary
+npm install @docx-editor.dev/react@canary @docx-editor.dev/core@canary @docx-editor.dev/fonts@canary
 ```
 
 - A canary version looks like `2.35.0-canary.20261103032300.sha-b20ba9f`: next release, UTC build time, and source commit.

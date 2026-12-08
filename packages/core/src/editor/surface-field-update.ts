@@ -11,10 +11,29 @@
 // A document can ask for an update on open: `w:updateFields` in the settings part
 // (`CT_OnOff`, §17.15.1.90), or `w:dirty` on a field (§17.16.18, §17.16.19). The editor never
 // updates on its own; it reports the request, and the user decides.
+//
+// A table of contents (TOC field, §17.16.5.68) counts too: converters write the field with no
+// result and mark it `w:dirty`, so the application builds it. A document update rebuilds every
+// body table of contents through the refresh command, then writes the other fields, so a
+// PAGEREF reads the pagination after the new rows. A TOC with `w:fldLock` keeps its rows.
+//
+// A selection or document update writes the body, notes, and body text boxes
+// (`w:txbxContent`, `CT_TxbxContent`, §20.4.2.38). Text boxes paint the cached result.
+// Header and footer text boxes keep their saved values.
+//
+// The header and footer parts (§11.3.9, §11.3.6) can serve many pages (`w:hdr` and `w:ftr`,
+// `CT_HdrFtr`, §17.10.4, §17.10.3). Each page paints PAGE (§17.16.5.44), NUMPAGES
+// (§17.16.5.42), and SECTIONPAGES (§17.16.5.55) from its layout. Updating one of these
+// live fields keeps the caret on the clicked page and adds no undo step.
+//
+// An update that writes field results uses one surface commit. The selection stays
+// where the user had it, the repaint writes that selection back into the pages, and undo
+// returns it. The caret does not move into another story. It moves only from the rows of a
+// table of contents that the update rebuilds, to the first new row.
 
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SemanticLayout } from '@docx-editor.dev/core/layout';
-import type { StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
+import type { SelectionMark, StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
 import { fieldsInParagraph } from '../automation/fields.ts';
 import {
   pageRefPageNumbersFromLayout,
@@ -23,15 +42,18 @@ import {
   type RefFieldRefreshOptions,
 } from '../layout/field-ref-refresh.ts';
 import { parseRefInstruction } from '../layout/field-ref-parse.ts';
+import { matchAllowlistedPageField } from '../layout/field-instruction.ts';
 import { fieldOnOffAttribute } from '../store/package/field-nodes.ts';
 import { storyParagraphs, storyRootsOf } from '../store/package/story-blocks.ts';
+import { textboxStoriesInPart } from '../store/package/textbox-stories.ts';
 import { readStoryPart } from './surface-scope.ts';
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { readOnOffChild } from '../store/package/ooxml-shared.ts';
-import { inBodyToc } from '../store/package/toc-detect.ts';
-import type { CommitHistoryGroup } from './history-group-scope.ts';
+import { detectBodyTocs, inBodyToc, type DetectedToc } from '../store/package/toc-detect.ts';
+import { resolveTocSources } from '../store/package/toc-sources.ts';
+import { TOC_NOT_REFRESHABLE } from './surface-toc-commands.ts';
 
 /** Which fields an update covers: the ones the selection touches, or every one. */
 export type FieldUpdateScope = 'selection' | 'document';
@@ -44,9 +66,15 @@ export interface FieldUpdateRefusal {
 
 /** What chrome shows about field updates. */
 export interface FieldUpdateState {
-  /** The selection touches a REF, NOTEREF, or PAGEREF field. */
+  /**
+   * The selection touches a REF, NOTEREF, or PAGEREF field, or a page-number field of the open
+   * header or footer.
+   */
   readonly atSelection: boolean;
-  /** The document asks for a field update on open, and the user has not run one. */
+  /**
+   * The document asks for a field update on open (also through a dirty table of contents),
+   * and the user has not run one.
+   */
   readonly requested: boolean;
 }
 
@@ -68,7 +96,11 @@ function invalidScope(scope: unknown): FieldUpdateRefusal | null {
 
 /** The field update operations of the paginated surface. */
 export interface SurfaceFieldUpdateOps {
-  /** Update the fields of `scope` as one undo step. False, with a refusal, when it cannot. */
+  /**
+   * Update the fields of `scope` as one undo step. True when it changed the package, also when
+   * a part was refused (`lastRejection` then gives the reason). False, with a refusal, when it
+   * changed nothing.
+   */
   updateFields(scope: FieldUpdateScope): boolean;
   /** Why `updateFields(scope)` would refuse, or null. Reads no layout. */
   fieldUpdateRefusal(scope: FieldUpdateScope): FieldUpdateRefusal | null;
@@ -78,6 +110,8 @@ export interface SurfaceFieldUpdateOps {
 
 export interface FieldUpdateDeps {
   readonly session: TreeDocxSessionView;
+  /** Land typing that waits in the buffer, so the update reads the selection after it. */
+  readonly flushPendingInput: () => void;
   readonly layout: () => SemanticLayout;
   readonly completeOpen: () => void;
   readonly refreshOptions: () => Omit<RefFieldRefreshOptions, 'pageRefPageNumberOf'>;
@@ -89,10 +123,24 @@ export interface FieldUpdateDeps {
     readonly end: { readonly paragraphId: string; readonly offset: number };
   };
   readonly writeRefusal: (ops: readonly TreeDocOp[]) => string | null;
-  readonly apply: (ops: readonly TreeDocOp[], scope: StoryScope) => TreeApplyResult;
+  /** The selection before the update, as undo restores it. */
+  readonly selectionMark: () => SelectionMark | null;
+  readonly apply: (
+    ops: readonly TreeDocOp[],
+    scope: StoryScope,
+    before: SelectionMark | null
+  ) => TreeApplyResult;
+  /**
+   * Run the whole update as one surface commit: one undo step, the selection kept, and the
+   * repaint writes the model selection into the pages instead of reading the stale one back.
+   */
+  readonly commit: (run: () => boolean) => boolean;
   readonly refuse: (reason: string) => void;
-  readonly history: CommitHistoryGroup;
-  readonly owner: () => object;
+  /** The table of contents refresh: whether it can run for a TOC, and a full refresh. */
+  readonly tocs?: {
+    readonly canRefresh: (tocId: string) => boolean;
+    readonly refresh: (tocId: string, before: SelectionMark | null) => boolean;
+  };
 }
 
 const BODY: StoryScope = { kind: 'body' };
@@ -114,8 +162,19 @@ interface FieldsInRange {
   readonly locked: number;
   /** REF-family fields the update cannot compute: other switches, or another story. */
   readonly unsupported: number;
+  /**
+   * Page-number fields of a header or footer that paint their value live on each page. An
+   * update has nothing to write for them, and it succeeds.
+   */
+  readonly live: number;
 }
-const NO_FIELDS: FieldsInRange = { fields: new Map(), locked: 0, unsupported: 0 };
+const NO_FIELDS: FieldsInRange = { fields: new Map(), locked: 0, unsupported: 0, live: 0 };
+
+/** Whether the begin field character (or simple field) of a TOC has `attribute` on. */
+function tocFieldFlag(part: OoxmlPart, toc: DetectedToc, attribute: 'dirty' | 'fldLock'): boolean {
+  const begin = findNode(part, toc.beginNodeId);
+  return !!begin && fieldOnOffAttribute(begin, attribute) === true;
+}
 
 /** The REF-family fields of the paragraphs a selection covers. */
 function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
@@ -128,22 +187,27 @@ function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
   const ids =
     start.paragraphId === end.paragraphId
       ? [start.paragraphId]
-      : scope.kind === 'body'
-        ? deps.session.paragraphIds()
-        : storyRootsOf(part).flatMap(({ root }) => storyParagraphs(root).map(({ id }) => id));
+      : (textboxStoryParagraphIds(part, start.paragraphId) ??
+        (scope.kind === 'body'
+          ? deps.session.paragraphIds()
+          : storyRootsOf(part).flatMap(({ root }) => storyParagraphs(root).map(({ id }) => id))));
   const from = ids.indexOf(start.paragraphId);
   const to = ids.indexOf(end.paragraphId);
   if (from < 0 || to < from) return NO_FIELDS;
   const found = new Map<string, Set<string>>();
   let locked = 0;
   let unsupported = 0;
+  let live = 0;
   for (const paragraphId of ids.slice(from, to + 1)) {
     if (scope.kind === 'body' && inBodyToc(part, paragraphId)) continue;
     for (const field of fieldsInParagraph(part, paragraphId)) {
-      if (!REF_FAMILY.test(field.code)) continue;
       // A caret inside a field or at one of its edges names it; a range names what it overlaps.
       if (paragraphId === start.paragraphId && field.end < start.offset) continue;
       if (paragraphId === end.paragraphId && field.start > end.offset) continue;
+      if (!REF_FAMILY.test(field.code)) {
+        if (scope.kind === 'headerFooter' && matchAllowlistedPageField(field.code)) live += 1;
+        continue;
+      }
       if (!computable || !supported(field.code)) unsupported += 1;
       else if (field.locked) locked += 1;
       else {
@@ -153,7 +217,7 @@ function fieldsInRange(deps: FieldUpdateDeps): FieldsInRange {
       }
     }
   }
-  return { fields: found, locked, unsupported };
+  return { fields: found, locked, unsupported, live };
 }
 
 /** What the body and note stories hold, memoized per story revisions. */
@@ -198,6 +262,7 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
     const pkg = session.currentPackage();
     const stories: [OoxmlPart, readonly string[], boolean][] = [
       [part, session.paragraphIds(), true],
+      [part, textboxParagraphIds(part), false],
     ];
     for (const kind of ['footnote', 'endnote'] as const) {
       const notesPart = resolveNotesPart(pkg, kind);
@@ -226,10 +291,22 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
   function requestedOnOpen(): boolean {
     if (requested !== undefined) return requested;
     const settings = session.settingsRoot();
+    // Only a table of contents an update can rebuild asks: a locked one, or one whose entry
+    // sources the editor cannot read, would leave a request that every update refuses.
+    const part = session.part();
+    const tocs = detectBodyTocs(part).filter(
+      (toc) =>
+        !tocFieldFlag(part, toc, 'fldLock') &&
+        resolveTocSources(part, session.documentOutline(), toc.instruction) !== null
+    );
     if (settings && readOnOffChild(settings, 'updateFields'))
-      return (requested = documentFieldsOf().supported);
+      return (requested = documentFieldsOf().supported || tocs.length > 0);
+    if (tocs.some((toc) => tocFieldFlag(part, toc, 'dirty'))) return (requested = true);
     const pkg = session.currentPackage();
-    const stories: [OoxmlPart, readonly string[]][] = [[session.part(), session.paragraphIds()]];
+    const stories: [OoxmlPart, readonly string[]][] = [
+      [part, session.paragraphIds()],
+      [part, textboxParagraphIds(part)],
+    ];
     for (const kind of ['footnote', 'endnote'] as const) {
       const notesPart = resolveNotesPart(pkg, kind);
       if (notesPart) stories.push([notesPart, paragraphIdsOf(notesPart)]);
@@ -256,16 +333,47 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
     if (scope === 'selection') {
       const inRange = fieldsInRange(deps);
       if (inRange.fields.size === 0) {
+        // Only live page-number fields: each page already shows its value.
+        if (inRange.live > 0) return null;
         if (inRange.unsupported > 0) return { code: 'unsupported', reason: FIELD_NOT_COMPUTABLE };
         if (inRange.locked > 0) return { code: 'locked', reason: FIELD_LOCKED };
         return { code: 'notFound', reason: NO_FIELD_AT_SELECTION };
       }
     } else {
       const fields = documentFieldsOf();
-      if (!fields.any) return { code: 'notFound', reason: NO_FIELD_IN_DOCUMENT };
+      const tocs = documentTocs();
+      if (!fields.any && tocs.all === 0) return { code: 'notFound', reason: NO_FIELD_IN_DOCUMENT };
+      // A table of contents to rebuild is enough: fields that cannot be written keep theirs.
+      if (tocs.refreshable.length > 0) return null;
+      if (!fields.supported && !fields.any)
+        return tocs.locked > 0
+          ? { code: 'locked', reason: FIELD_LOCKED }
+          : { code: 'unsupported', reason: TOC_NOT_REFRESHABLE };
       if (!fields.supported) return { code: 'unsupported', reason: FIELD_NOT_COMPUTABLE };
     }
     return plannedRefusal(scope);
+  }
+
+  /** The body tables of contents a document update rebuilds, memoized per revision and mode. */
+  let tocCache: {
+    key: string;
+    tocs: { all: number; locked: number; refreshable: readonly string[] };
+  } | null = null;
+  function documentTocs(): { all: number; locked: number; refreshable: readonly string[] } {
+    // The outline the sources read is keyed on the body revision too (the styles are fixed).
+    const key = `${session.revision()}\u0000${deps.editingMode()}\u0000${session.editable}`;
+    if (tocCache?.key === key) return tocCache.tocs;
+    const part = session.part();
+    const tocs = detectBodyTocs(part);
+    const unlocked = tocs.filter((toc) => !tocFieldFlag(part, toc, 'fldLock'));
+    const refreshable = deps.tocs
+      ? unlocked.filter((toc) => deps.tocs!.canRefresh(toc.id)).map((toc) => toc.id)
+      : [];
+    tocCache = {
+      key,
+      tocs: { all: tocs.length, locked: tocs.length - unlocked.length, refreshable },
+    };
+    return tocCache.tocs;
   }
 
   /** The plan's own refusal, memoized per revision, scope, and selection. Reads no layout. */
@@ -305,12 +413,45 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
   }
 
   function updateFields(scope: FieldUpdateScope): boolean {
+    deps.flushPendingInput();
     const refusal = fieldUpdateRefusal(scope);
     if (refusal) {
       deps.refuse(refusal.reason);
       return false;
     }
+    // Only live page-number fields of a header or footer: nothing to write, no undo step, and
+    // no repaint, so the caret stays on the page where the user opened the footer.
+    if (scope === 'selection' && fieldsInRange(deps).fields.size === 0) return true;
     deps.completeOpen(); // PAGEREF results read the whole pagination.
+    const tocIds = scope === 'document' && deps.tocs ? documentTocs().refreshable : [];
+    // Undo returns the selection the user had, for every write of the update.
+    const before = deps.selectionMark();
+    const done = deps.commit(() => {
+      if (tocIds.length === 0) return writeFieldResults(scope, false, before);
+      // One undo step: each table of contents refresh joins this group, and so do the fields.
+      // A refresh that a write guard refuses is skipped, as a field the update cannot compute
+      // is, so the update never reports a failure after it has written.
+      let refreshed = 0;
+      for (const tocId of tocIds) if (deps.tocs!.refresh(tocId, before)) refreshed += 1;
+      // Every refresh refused and no field to write: the refusal of the refresh stands.
+      if (refreshed === 0 && !documentFieldsOf().supported) return false;
+      const fields = writeFieldResults(scope, refreshed > 0, before);
+      return refreshed > 0 || fields;
+    });
+    // An update that changed the package answers the request, also when a part was refused.
+    if (done && scope === 'document') handled = true;
+    return done;
+  }
+
+  /**
+   * Write the planned field results. After a table of contents refresh, a plan with nothing
+   * to write is no refusal: the update already did its work.
+   */
+  function writeFieldResults(
+    scope: FieldUpdateScope,
+    tocsRefreshed: boolean,
+    before: SelectionMark | null
+  ): boolean {
     const selection = selectionFor(scope);
     const plan = planFieldUpdates(
       session.part(),
@@ -326,7 +467,7 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
       groups.push({ scope: { kind: 'notesPart', noteKind: note.noteKind }, ops: [note.op] });
     if (groups.length === 0) {
       // Nothing to write: every field is fresh, or none can be written. Say which.
-      const nothing = planRefusal(selection);
+      const nothing = tocsRefreshed ? null : planRefusal(selection);
       if (nothing) {
         deps.refuse(nothing.reason);
         return false;
@@ -334,30 +475,45 @@ export function createFieldUpdates(deps: FieldUpdateDeps): SurfaceFieldUpdateOps
       if (scope === 'document') handled = true;
       return true;
     }
-    const run = (): boolean => {
-      for (const group of groups) {
-        const result = deps.apply(group.ops, group.scope);
-        if (!result.committed) {
-          deps.refuse(result.reason ?? FIELD_PROTECTED);
-          return false;
-        }
+    // One undo step for every story the update writes: `deps.commit` holds the group.
+    for (const group of groups) {
+      const result = deps.apply(group.ops, group.scope, before);
+      if (!result.committed) {
+        deps.refuse(result.reason ?? FIELD_PROTECTED);
+        return false;
       }
-      return true;
-    };
-    // One undo step for every story the update writes.
-    const done = deps.history.value ? run() : deps.history.around(deps.owner(), run, (ok) => ok);
-    if (done && scope === 'document') handled = true;
-    return done;
+    }
+    if (scope === 'document') handled = true;
+    return true;
   }
 
   function fieldUpdateState(): FieldUpdateState {
     const inRange = fieldsInRange(deps);
-    const at = inRange.fields.size > 0 || inRange.locked > 0 || inRange.unsupported > 0;
+    const at =
+      inRange.fields.size > 0 || inRange.locked > 0 || inRange.unsupported > 0 || inRange.live > 0;
     const asks = !handled && requestedOnOpen();
     return at ? (asks ? STATE_BOTH : STATE_AT) : asks ? STATE_REQUESTED : STATE_NONE;
   }
 
   return { updateFields, fieldUpdateRefusal, fieldUpdateState };
+}
+
+/**
+ * The paragraph ids of the laid-out text-box stories of a part (`w:txbxContent`,
+ * `CT_TxbxContent`, ECMA-376 Part 1, §20.4.2.38), in document order. The body paragraph list
+ * leaves them out, but they are part of the body part and an update writes them.
+ */
+function textboxParagraphIds(part: OoxmlPart): readonly string[] {
+  return textboxStoriesInPart(part).flatMap((box) => storyParagraphs(box.root).map(({ id }) => id));
+}
+
+/** The paragraph ids of the text-box story that holds `paragraphId`, or null. */
+function textboxStoryParagraphIds(part: OoxmlPart, paragraphId: string): string[] | null {
+  for (const box of textboxStoriesInPart(part)) {
+    const ids = storyParagraphs(box.root).map(({ id }) => id);
+    if (ids.includes(paragraphId)) return ids;
+  }
+  return null;
 }
 
 /** Most nodes walked to list the paragraphs of one notes part. */

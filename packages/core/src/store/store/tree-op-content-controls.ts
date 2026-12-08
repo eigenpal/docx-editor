@@ -434,9 +434,10 @@ const TREE_OP_REACH: {
     kind: 'nodes',
     targets: [{ nodeId: op.tableId, removes: true }, { nodeId: op.beforeBlockId }],
   }),
-  // A row or column insert or delete changes only the rows and cells it names. Locks INSIDE the
-  // table answer it in `table-structure-locks.ts`, which knows which cells those are; the reach
-  // names the row or the table, so a control around it is asked as for any edit.
+  // A row or column insert or delete changes only the rows and cells it names. An insert adds new
+  // rows or cells and never edits a control inside the table. For a delete, locks INSIDE the table
+  // answer in `table-structure-locks.ts`, which knows which cells go. The reach names the row or
+  // the table, so a control around it is asked as for any edit.
   insertTableRow: (op) => ({ kind: 'nodes', targets: [{ nodeId: op.rowId }] }),
   // A row move rearranges the table around the moved rows, like an insert. The rows' controls
   // move whole, with their content as it reads, so their own locks do not refuse: a row that

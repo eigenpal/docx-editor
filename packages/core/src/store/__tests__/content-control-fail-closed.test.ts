@@ -473,17 +473,30 @@ describe('table and TOC ops meet the controls their tables hold', () => {
 
   const tableId = (part: OoxmlPart): string => nodesOfKind(part, 'table')[0]!.id;
 
-  test('adding a row is refused while its source row holds a control that forbids content edits', () => {
-    const part = tableHolding(contentLocked);
-    const rows = nodesOfKind(part, 'tableRow');
-    expect(
-      refusal(part, {
-        op: 'insertTableRow',
-        tableId: tableId(part),
-        rowId: rows[0]!.id,
-        where: 'below',
-      })
-    ).toBe('locked');
+  // Inserting a row or column adds brand-new sibling rows or cells without editing or removing
+  // controls inside existing cells, so locks inside cells do not refuse it.
+  test('adding a row or column succeeds beside a locked control in a cell', () => {
+    for (const lock of ['<w:lock w:val="contentLocked"/>', contentLocked, wrapperLocked]) {
+      const part = tableHolding(lock);
+      const rows = nodesOfKind(part, 'tableRow');
+      const [col0] = gridColumns(part);
+      expect(
+        refusal(part, {
+          op: 'insertTableRow',
+          tableId: tableId(part),
+          rowId: rows[0]!.id,
+          where: 'below',
+        })
+      ).not.toBe('locked');
+      expect(
+        refusal(part, {
+          op: 'insertTableColumn',
+          tableId: tableId(part),
+          gridColumnId: col0!,
+          where: 'right',
+        })
+      ).not.toBe('locked');
+    }
   });
 
   /** The `w:gridCol` ids of the table, in grid order. */
@@ -498,15 +511,48 @@ describe('table and TOC ops meet the controls their tables hold', () => {
     return found;
   };
 
-  // A row insert copies its source row, so any lock in that row refuses it (#2413). A row
-  // elsewhere in the table is not reached: the control's row is the only one asked.
-  test('a wrapper-only lock refuses a row insertion in its own row only', () => {
-    const part = tableHolding(wrapperLocked);
-    const rows = nodesOfKind(part, 'tableRow');
-    const insert = (rowId: string) =>
-      refusal(part, { op: 'insertTableRow', tableId: tableId(part), rowId, where: 'below' });
-    expect(insert(rows[0]!.id)).toBe('locked');
-    expect(insert(rows[1]!.id)).not.toBe('locked');
+  // A control ENCLOSING the table still refuses row and column inserts when it forbids content
+  // edits, because the new row or column is added inside that control's content.
+  test('adding a row or column is refused when the table sits inside a content-locked control', () => {
+    for (const lock of ['<w:lock w:val="contentLocked"/>', contentLocked]) {
+      const part = parseDoc(
+        `<w:sdt><w:sdtPr><w:tag w:val="t"/>${lock}</w:sdtPr>` +
+          `<w:sdtContent><w:tbl><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid>` +
+          `<w:tr><w:tc><w:p><w:r><w:t>held</w:t></w:r></w:p></w:tc></w:tr>` +
+          `</w:tbl></w:sdtContent></w:sdt>`
+      );
+      const row = nodesOfKind(part, 'tableRow')[0]!;
+      const [col0] = gridColumns(part);
+      expect(
+        refusal(part, {
+          op: 'insertTableRow',
+          tableId: tableId(part),
+          rowId: row.id,
+          where: 'below',
+        })
+      ).toBe('locked');
+      expect(
+        refusal(part, {
+          op: 'insertTableColumn',
+          tableId: tableId(part),
+          gridColumnId: col0!,
+          where: 'right',
+        })
+      ).toBe('locked');
+    }
+  });
+
+  // Deleting a row takes its cells' controls with it, so any lock in that row refuses it, while
+  // deleting another row is not reached.
+  test('deleting a row is refused by a lock in its own row only', () => {
+    for (const lock of ['<w:lock w:val="contentLocked"/>', contentLocked, wrapperLocked]) {
+      const part = tableHolding(lock);
+      const rows = nodesOfKind(part, 'tableRow');
+      const remove = (rowId: string) =>
+        refusal(part, { op: 'deleteTableRow', tableId: tableId(part), rowId });
+      expect(remove(rows[0]!.id)).toBe('locked');
+      expect(remove(rows[1]!.id)).not.toBe('locked');
+    }
   });
 
   // Deleting a column takes one cell out of every row. The wrapper lock speaks to a control

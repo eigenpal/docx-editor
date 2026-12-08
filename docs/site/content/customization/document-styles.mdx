@@ -98,7 +98,7 @@ For template preparation, see [Custom styles and branding](/docs/2.x/guides/cust
 
 ## Limits
 
-- The built-in picker does not filter by `w:qFormat`, `w:hidden`, or `w:semiHidden`. Filter `options` in a custom picker.
+- The built-in picker lists the default style and quick styles (`w:qFormat`) first, in `w:uiPriority` order. It hides `w:hidden` and `w:semiHidden` styles unless the selection uses them. For other rules, filter `options` in a custom picker.
 - Do not show a `null` value as a selected style.
 - Direct formatting can override a style's properties. Clear Formatting removes it where the engine allows.
 - Existing tables keep their style references and `w:tblLook`. New tables use explicit borders and do not inherit the default table style.

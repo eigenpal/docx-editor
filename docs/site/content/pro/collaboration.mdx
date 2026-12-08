@@ -817,7 +817,7 @@ async function openRoom(name: string) {
 
 1. Sync the provider before `bootstrap: { kind: 'join' }`, or the join fails with `initialization-timeout` after 30 seconds.
 2. Pass an `Awareness` from `y-protocols/awareness` for presence.
-3. Send connection events to `session.setTransportStatus`, or the status stays `ready` during an outage. The second argument is a `CollaborationFailureCode`; the third holds diagnostic text.
+3. Forward connection events to `session.setTransportStatus`. After each reconnect, call `session.setTransportStatus('ready')` to restore the participant's presence if the provider cleared it. Republish any custom awareness fields your host owns.
 4. Report rejected credentials as `error` with `authentication-failed`, because `disconnected` still permits offline editing.
 
 The factory rejects with `CollaborationSchemaError`; see [Failure codes](#failure-codes). Custom ports and direct store integrations must call `room.session.gateOperations(ops, scope)` before committing edits, and stop on an error code.
@@ -929,8 +929,14 @@ room.session.undo(); // Later: revert the operation, keep others' edits.
 | You delete text while another participant moves it. | The text stays deleted. You can undo the deletion. |
 | You delete an image while another participant changes it. | The deletion wins. |
 | Two participants paste paragraphs at the same position. | Both pastes and the surrounding text stay. |
+| You cut body text and its table, then paste them while another participant types in a cell. | Their typing follows the first rich paste of your latest cut in the same editor. |
+| You cut whole table rows, then paste them at a cell caret or over selected rows while another participant types in a cut cell. | Their typing follows the first paste of your latest cut in the same editor. |
+| You move a table or join paragraphs while another participant replaces the start of a paragraph. | The replacement stays before the remaining text. |
+| You drag whole body paragraphs to another place while another participant types in them. | Their typing follows the paragraphs. Undo puts the paragraphs and the typing back. |
 | Two participants insert pictures, from the editor or the document API. | Both pictures stay. |
 | You delete a paragraph while another participant inserts a picture in it. | The deletion wins. The media part and its relationship stay in the package. |
+
+Plain-text paste, tracked edits, and copies use separate paste behavior. A drag of part of a paragraph leaves concurrent typing beside the text that stays. The move can track up to 4,096 paragraphs and 262,144 characters, including paragraph boundaries.
 
 ### Numeric limits
 

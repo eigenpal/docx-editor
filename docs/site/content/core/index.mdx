@@ -11,18 +11,25 @@ Core is the DOCX engine: OOXML read and write, layout, and paint. It has no fram
 
 ## Create an editor
 
-Install Core. The React and Vue adapters require it as a peer dependency.
+Install Core and the font package. The React and Vue adapters require Core as a peer dependency.
 
 ```bash
-npm install @docx-editor.dev/core
+npm install @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
-The following example creates an editor, mounts it, runs a command, and cleans up:
+The following example creates an editor, mounts it, runs a command, and cleans up. The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 
 ```ts
-import { createDocxEditor } from '@docx-editor.dev/core';
+import { composeFontOrigins, createDocxEditor } from '@docx-editor.dev/core';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 
-const editor = createDocxEditor({ document: bytes, author: 'Reviewer' });
+const sources = [packagedFonts(), googleFonts()];
+const editor = createDocxEditor({
+  document: bytes,
+  author: 'Reviewer',
+  fonts: (request) => composeFontOrigins(sources, request),
+});
 editor.attach(element);
 
 const bold = { type: 'toggleMark', mark: 'bold' } as const;
@@ -129,7 +136,7 @@ These commands refuse a `target`. `setVariable` and `applyVariables` are refused
 
 - A pause of 1 second, or 2 seconds of continuous typing, starts a new step.
 - A caret move, another edit, undo, redo, or a remote edit to the same paragraph also starts a step.
-- Each Backspace, Delete, and Enter is one step.
+- Consecutive character deletions in the same direction use the same timing limits as typing. Changing direction starts another step. Each Enter starts its own step.
 
 ## Delete across paragraphs
 
@@ -243,7 +250,7 @@ If a later command fails, the commands before it stay applied as one undo step. 
 
 A grouped paste joins the group in the body, a table cell, a header, a footer, a note, or a text box. Outside the body and table cells, HTML pastes as plain text, except a copied chart. A paste that lands nothing leaves the group open.
 
-When the selection holds every cell of one or more table rows, such as after `selectTableRegion` with `region: 'table'` or a drag across whole rows, a pasted table adds its rows above the first selected row. The two tables share one grid, and the pasted table's properties apply. A table with a different table style splits the selected table, and the pasted table goes between the two parts.
+When the selection holds every cell of one or more table rows, such as after `selectTableRegion` with `region: 'table'` or a drag across whole rows, a pasted table adds its rows above the first selected row. The two tables share one grid, and the pasted table's properties apply. The pasted rows take the direction of the selected table, so rows from a left-to-right table join a right-to-left table. A table with a different table style splits the selected table, and the pasted table goes between the two parts.
 
 Rows copied from a whole-row selection also paste at a caret in a table cell: they go above the caret's row, keep their own row and cell properties, and the caret stays in place. A table from another application pastes into the cell. A cut of whole rows removes them, the same as `deleteRow`. In a header, footer, or note, a cut clears the cells and keeps the rows.
 

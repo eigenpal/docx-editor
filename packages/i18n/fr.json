@@ -476,6 +476,17 @@
       "startAt": "Commencer à",
       "title": "Numéros de page",
       "formatOther": "Autre (conserver le format actuel)"
+    },
+    "numberingValue": {
+      "title": "Définir la valeur de numérotation",
+      "startNewList": "Commencer une nouvelle liste",
+      "continueList": "Continuer la liste précédente",
+      "value": "Définir la valeur sur",
+      "preview": "Aperçu : {value}",
+      "range": "Saisissez un nombre entier de {min} à {max}",
+      "failed": "Impossible de définir le numéro",
+      "submit": "OK",
+      "mode": "Numérotation de l'élément"
     }
   },
   "units": {
@@ -531,7 +542,8 @@
     "updateField": "Mettre à jour le champ",
     "updateFieldShortcut": "F9",
     "continueNumbering": "Continuer la numérotation",
-    "restartNumbering": "Recommencer à 1"
+    "restartNumbering": "Recommencer à 1",
+    "setNumberingValue": "Définir la valeur de numérotation…"
   },
   "documentOutline": {
     "ariaLabel": "Plan du document",
@@ -685,7 +697,9 @@
     "previewContent": "Aperçu des modifications proposées",
     "documentViewport": "Pages du document",
     "grammarIssueCount": "{count, plural, =0 {Aucune faute de grammaire.} one {# faute de grammaire.} other {# fautes de grammaire.}}",
-    "spellingIssueCount": "{count, plural, =0 {Aucune faute d'orthographe.} one {# faute d'orthographe.} other {# fautes d'orthographe.}}"
+    "spellingIssueCount": "{count, plural, =0 {Aucune faute d'orthographe.} one {# faute d'orthographe.} other {# fautes d'orthographe.}}",
+    "fontAccessAllow": "Autoriser l’accès aux polices",
+    "fontAccessNotice": "Autorisez l’accès aux polices de cet appareil pour conserver les sauts de ligne et de page de ce document."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Texte à afficher",
@@ -860,7 +874,8 @@
     "refreshPageNumbers": "Mettre à jour uniquement les numéros de page",
     "remove": "Supprimer la table des matières",
     "tabLabel": "Table des matières",
-    "tabRefresh": "Mettre à jour"
+    "tabRefresh": "Mettre à jour",
+    "emptyHint": "La table des matières est vide."
   },
   "reviewers": {
     "label": "Réviseurs",
@@ -1063,7 +1078,8 @@
     "trackedChange": "Modification suivie",
     "changeAnnouncement": "{change} par {author} : {text}",
     "replyTargetResolved": "La modification a été résolue, la réponse n'a donc pas été publiée.",
-    "compareDocuments": "Comparer des documents"
+    "compareDocuments": "Comparer des documents",
+    "emptyInBalloons": "Aucun élément ne s’affiche dans ce volet. Les modifications suivies visibles s’ouvrent dans des bulles."
   },
   "imageAltText": {
     "description": "Description",
@@ -1074,7 +1090,9 @@
     "errors": {
       "readOnly": "Ce document est en lecture seule.",
       "noTarget": "Déposez l’élément sur du texte modifiable.",
-      "unsupported": "Déposez une image PNG, JPEG, GIF ou du texte."
+      "unsupported": "Déposez une image PNG, JPEG, GIF ou du texte.",
+      "locked": "Impossible de déposer du texte dans un contenu verrouillé.",
+      "otherStory": "Déposez le texte dans le texte principal du document."
     }
   },
   "imageInsert": {
@@ -1299,6 +1317,18 @@
     "listRestartValue": "La valeur de départ doit être un nombre entier compris entre 0 et 9999",
     "listOneItem": "Sélectionnez un élément de liste pour modifier sa numérotation",
     "listItemLocked": "Un élément suivant de la liste est verrouillé",
+    "listContinueValue": "Le numéro ne peut pas être inférieur au numéro suivant de la liste précédente",
+    "listContinueUnknown": "Le numéro suivant de la liste précédente n'est pas connu ici",
+    "listContinueNextOnly": "Au-delà de 9999, la liste continue uniquement au numéro suivant de la liste précédente",
+    "textDragOtherStory": "Déposez le texte dans la partie du document d'où il provient.",
+    "textDragStale": "Le texte glissé a changé avant le dépôt. Faites-le glisser à nouveau.",
+    "textDragBodyOnly": "Vous ne pouvez faire glisser du texte que dans le texte principal du document.",
+    "textDragTooLarge": "La sélection est trop grande pour être glissée. Coupez-la et collez-la.",
+    "textDragUnsupported": "Cette sélection ne peut pas être glissée. Coupez-la et collez-la.",
+    "bodyRowsAboveHeader": "Les lignes du corps ne peuvent pas passer au-dessus des lignes d'en-tête",
+    "headerRowsStayOnTop": "Les lignes d'en-tête restent en haut du tableau. Désactivez Répéter comme ligne d'en-tête pour les déplacer",
+    "rowsIntoHeaderMerge": "Une cellule fusionnée traverse les lignes d'en-tête du tableau suivant : les lignes ne peuvent donc pas aller en dessous",
+    "suggestingBelowHeader": "Le mode suggestion ne peut pas déplacer ces lignes sous les lignes d'en-tête du tableau suivant. Arrêtez de suggérer pour les déplacer",
     "pictureInsertPlaceholder": "Une image ne peut pas remplacer un texte d’espace réservé. Sélectionnez du texte en dehors du contrôle de contenu, ou saisissez-y d’abord du texte."
   },
   "equationPopup": {
@@ -1674,7 +1704,7 @@
     "protected": "Ce document est protégé. Seules certaines modifications sont autorisées.",
     "readOnly": "Ce document est en lecture seule.",
     "refresh": "La modification est suspendue pendant l’actualisation du document.",
-    "tableOfContents": "La table des matières est générée. Actualisez-la, ou déplacez le curseur hors de celle-ci pour modifier.",
+    "tableOfContents": "La table des matières est générée automatiquement. Actualisez-la ou placez le curseur en dehors de celle-ci pour modifier le texte.",
     "viewing": "Vous consultez ce document. Passez en mode Édition ou Suggestion pour apporter des modifications."
   },
   "fieldUpdate": {

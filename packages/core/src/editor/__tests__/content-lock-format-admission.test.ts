@@ -7,6 +7,7 @@ import { expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import type { ContentLockPolicy } from '../../store/package/ooxml-edit.ts';
+import { countContentControlPropertyReadsForTest } from '../../store/package/content-control-nodes.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -124,5 +125,40 @@ test('in suggesting mode the formatting policy does not pass a tracked restyle',
     ok: false,
     code: 'locked',
   });
+  editor.destroy();
+});
+
+test('the story lock answer follows the revision: removing the only lock frees, undo locks', () => {
+  // The story-wide answers are cached per tree revision; a stale one would keep refusing.
+  const editor = mount(undefined, PILL);
+  const range = { anchor: at(editor, 0, 0), head: at(editor, 0, 7) };
+  editor.surface!.setSelection(range);
+  expect(editor.can({ type: 'toggleMark', mark: 'bold' })).toMatchObject({ ok: false });
+  // `contentLocked` lets the control go whole (ST_Lock, §17.18.49).
+  editor.surface!.setSelection({ anchor: at(editor, 0, 2), head: at(editor, 0, 5) });
+  expect(editor.exec({ type: 'deleteText' })).toMatchObject({ ok: true });
+  editor.surface!.setSelection({ anchor: at(editor, 0, 0), head: at(editor, 0, 4) });
+  expect(editor.can({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+  expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true });
+  editor.surface!.setSelection(range);
+  expect(editor.can({ type: 'toggleMark', mark: 'bold' })).toMatchObject({ ok: false });
+  editor.destroy();
+});
+
+test('a whole-document selection reads each control once, not once per paragraph', () => {
+  // Many plain paragraphs, then many locked inline controls: the old per-paragraph story scan
+  // read every control's properties for every selected paragraph.
+  const plain = '<w:p><w:r><w:t>plain text</w:t></w:r></w:p>'.repeat(200);
+  const editor = mount(undefined, plain + PILL.repeat(50));
+  const ids = editor.surface!.session.paragraphIds();
+  editor.surface!.setSelection({
+    anchor: { paragraphId: ids[0]!, offset: 0 },
+    head: { paragraphId: ids[ids.length - 1]!, offset: 7 },
+  });
+  const reads = countContentControlPropertyReadsForTest(() => {
+    expect(editor.can({ type: 'toggleMark', mark: 'bold' })).toMatchObject({ ok: false });
+  });
+  // The locked paragraphs each read their own control; the story facts read each control once.
+  expect(reads).toBeLessThan(250 * 2);
   editor.destroy();
 });

@@ -38,9 +38,11 @@ export interface SurfaceLayoutReads {
    * nothing. While a peer's commit waits for its layout pass, buffered typing does not land
    * inside `read`: the caret moves across the peer's text only in that pass, so the typing
    * lands in its own task after the pass. Never commit inside `read`.
+   * An internal probe can request a notification only if it calls `layout()`. Host reads always
+   * request one when a layout pass is pending.
    * @internal
    */
-  readPublished<T>(read: () => T): T;
+  readPublished<T>(read: () => T, notify?: 'always' | 'onLayoutRead'): T;
   /**
    * True once after the pass that a `readPublished` read found pending has published. A
    * background pass for the pages after the screen, or an unfinished opening, counts as
