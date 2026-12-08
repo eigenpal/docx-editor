@@ -13,58 +13,95 @@ npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts
 
 ## Load the editor on the client
 
-Load the editor component with `dynamic()` and `ssr: false` from a client component:
+`ssr: false` works only in a client component. Put `dynamic()` in a small client file:
 
 ```tsx
-// app/page.tsx
+// app/components/EditorLoader.tsx
 'use client';
 
 import dynamic from 'next/dynamic';
 
-const Editor = dynamic(() => import('./components/Editor').then((m) => m.Editor), {
+export const EditorLoader = dynamic(() => import('./Editor').then((m) => m.Editor), {
   ssr: false,
   loading: () => <div>Loading editor...</div>,
 });
+```
+
+Render it from the page. The page stays a server component:
+
+```tsx
+// app/page.tsx
+import { EditorLoader } from './components/EditorLoader';
 
 export default function Page() {
-  return <Editor />;
+  return <EditorLoader />;
 }
 ```
 
 The `"use client"` directive alone does not disable server rendering. `ssr: false` skips the server render, and live editing starts after the component mounts in the browser.
 
-## Mount the editor
+## Open, edit, and save a document
 
-The editor component imports the stylesheet and fills a container with a height:
+The editor component imports the stylesheet, opens a picked file, shows its name as the title, and downloads the edited file:
 
 ```tsx
 // app/components/Editor.tsx
 'use client';
 
+import { useRef, useState, type ChangeEvent } from 'react';
 import { packagedFonts } from '@docx-editor.dev/fonts';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
-import { DocxEditor, useFonts } from '@docx-editor.dev/react';
+import { DocxEditor, useFonts, type DocxEditorRef } from '@docx-editor.dev/react';
 import '@docx-editor.dev/core/styles/editor.css';
+
+const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 export function Editor() {
   const fonts = useFonts(packagedFonts(), googleFonts());
+  const editorRef = useRef<DocxEditorRef>(null);
+  const [file, setFile] = useState<{ name: string; bytes: Uint8Array }>();
+
+  async function pick(event: ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files?.[0];
+    if (picked) setFile({ name: picked.name, bytes: new Uint8Array(await picked.arrayBuffer()) });
+  }
+
+  async function download() {
+    const buffer = await editorRef.current?.save();
+    if (!buffer) return;
+    const url = URL.createObjectURL(new Blob([buffer], { type: DOCX_TYPE }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = file?.name ?? 'document.docx';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
   return (
-    <div style={{ height: '100vh' }}>
-      <DocxEditor document="blank" fonts={fonts} />
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ padding: 8, display: 'flex', gap: 8 }}>
+        <input type="file" accept=".docx" onChange={pick} />
+        <button onClick={download} disabled={!file}>
+          Download .docx
+        </button>
+      </div>
+      <div style={{ flex: 1, minHeight: 0 }}>
+        {file && (
+          <DocxEditor ref={editorRef} document={file.bytes} title={file.name} fonts={fonts} />
+        )}
+      </div>
     </div>
   );
 }
 ```
 
-The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
-
-To open and download files, use the component from the [quickstart](/docs/2.x/quickstart).
+The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup). The document stays in the browser.
 
 ## Limits
 
 - `dynamic(..., { ssr: false })` keeps the editor module off the server and out of the route's initial bundle.
 - Keep the rest of the page as server components. Only the editor needs the client boundary.
-- `document="blank"` opens an empty page. An omitted `document` means no document: the editor shows its loading screen until bytes arrive.
+- To start with an empty page instead of a picked file, pass `document="blank"`.
 
 ## Run the example
 

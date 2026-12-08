@@ -31,7 +31,7 @@ npm install @docx-editor.dev/vue @docx-editor.dev/core @docx-editor.dev/fonts
 
 ## Quick start
 
-Import the stylesheet once and give the editor a container with a defined height. The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
+Import the stylesheet once and give the editor a container with a defined height. `@docx-editor.dev/vue/styles.css` imports the core stylesheet and adds no rules. The `fonts` option supplies font files for accurate line and page breaks. Omitted, the editor prints a setup error to the console; pass `:fonts="[]"` to use no font files on purpose. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
 
 ```vue
 <script setup lang="ts">

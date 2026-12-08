@@ -228,6 +228,8 @@ Limits marked **configurable** accept a higher value for a trusted file through 
 | <a id="edit-unsupported-story" />`edit.unsupported-story` | This header, footer, or note does not support the edit. | None. |
 | <a id="edit-unmapped-change" />`edit.unmapped-change` | A browser change could not map to a document edit. | None. The editor undid the change. |
 | <a id="edit-stale-target" />`edit.stale-target` | The target no longer exists, often after a remote or undone change. The API pairs it with `InvalidObjectPath`. | Read again and reconsider before you retry. |
+| <a id="edit-paragraph-conflict" />`edit.paragraph-conflict` | Two edits in one sync change the same paragraph in ways that cannot both apply. The API pairs it with `ConflictingChanges`. | Sync after the first edit, read the range again, then make the second edit. |
+| <a id="edit-tracked-paragraph-conflict" />`edit.tracked-paragraph-conflict` | A tracked text edit claims its whole paragraph, and another edit in the same sync changes that paragraph. The API pairs it with `ConflictingChanges`. | Sync after each tracked edit in a paragraph, then search again. |
 | <a id="edit-invalid-argument" />`edit.invalid-argument` | An argument is not valid for this target. | Check each argument against the member. |
 | <a id="edit-resource-limit" />`edit.resource-limit` | The edit exceeds a size or nesting limit. | Split it into smaller edits. |
 | <a id="edit-refresh-in-progress" />`edit.refresh-in-progress` | A document refresh is running. | Retry after it completes. |

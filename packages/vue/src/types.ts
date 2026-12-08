@@ -53,8 +53,9 @@ export interface DocxEditorProps {
   popups?: import('./editor/popup-config').DocxEditorPopups;
   /**
    * Font sources. A new value replaces them in place, keeping edits, selection and history.
-   * Omitted, the editor prints a console error for text without a font file. Pass `[]` to use
-   * no font files on purpose.
+   * The type lets you omit it, but each editor needs a font choice. Omitted, the editor prints
+   * a setup error to the console at run time, also for a blank document, and text without a
+   * font file uses browser measurement. Pass `[]` to use no font files on purpose.
    */
   fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
   /** Explicit shaping byte ceiling. A changed maxFontBytes value remounts; equal values keep the instance. */

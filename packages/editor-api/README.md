@@ -81,7 +81,7 @@ try {
 }
 ```
 
-`createServer` parses the document before resolving and does not retain the input buffer. You can then reuse or transfer that buffer. Each `save()` returns an independent `Uint8Array`. Load the saved bytes into a live editor to display server edits.
+`createServer` parses the document before resolving and does not retain the input buffer. Pass `'blank'` instead of bytes to start from the standard blank template. You can then reuse or transfer that buffer. Each `save()` returns an independent `Uint8Array`. Load the saved bytes into a live editor to display server edits.
 
 ## Create tracked changes on a server
 

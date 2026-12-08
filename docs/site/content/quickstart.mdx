@@ -164,7 +164,8 @@ async function download() {
 | `document` | `Uint8Array`, `ArrayBuffer`, or `'blank'` | `'blank'` opens an empty document. An omitted `document` means no document: the editor shows its loading screen, and editing controls stay unavailable until a document loads. **File > Open** works once the editor instance exists. |
 | `mode` | `'edit'` (default), `'view'`, or `'suggesting'` | Changes apply without a remount. `'suggesting'` requires a review module and a nonempty `author`. |
 | `save()` on the ref | `Promise<ArrayBuffer \| null>` | Returns a complete `.docx`, or `null` when no document is loaded. |
-| Stylesheet | `@docx-editor.dev/core/styles/editor.css` (React) or `@docx-editor.dev/vue/styles.css` (Vue) | Import it once per app. |
+| `fonts` | `useFonts(...)` result, or `[]` | The type lets you omit it, but the editor then prints a setup error to the console. `[]` uses no font files on purpose. |
+| Stylesheet | `@docx-editor.dev/core/styles/editor.css` (React) or `@docx-editor.dev/vue/styles.css` (Vue) | Import it once per app. `@docx-editor.dev/react/styles.css` is an alias of the core stylesheet. |
 | Container height | Any nonzero CSS height | The editor fills its parent. A parent without a height collapses. |
 
 ## Limits

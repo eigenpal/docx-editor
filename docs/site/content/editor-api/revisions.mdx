@@ -85,12 +85,12 @@ Each tracked text edit claims its whole paragraph for its sync. A tracked deleti
 | Edits in one sync | Result |
 | --- | --- |
 | Tracked edits in different paragraphs | Share a sync. They commit together or not at all. |
-| Two tracked edits in one paragraph, including `insertText(text, 'Replace')` and `delete()` | Refuse with `ConflictingChanges`. Nothing commits. |
+| Two tracked edits in one paragraph, including `insertText(text, 'Replace')` and `delete()` | Refuse with `ConflictingChanges` and `edit.tracked-paragraph-conflict`. Nothing commits. |
 | A tracked edit that spans paragraphs | Claims every paragraph that it covers. |
-| A tracked text edit and a formatting edit in one paragraph | Refuse with `ConflictingChanges`. |
+| A tracked text edit and a formatting edit in one paragraph | Refuse with `ConflictingChanges` and `edit.tracked-paragraph-conflict`. |
 | Untracked edits that do not overlap, in a paragraph of plain text runs | Share a sync. Result ranges are rebased. |
-| Untracked edits in a paragraph that also holds tabs, breaks, fields, links, or bookmarks | Refuse with `ConflictingChanges`. Use one edit per sync. |
-| An untracked text edit and a formatting, link, or structural edit in one paragraph | Refuse with `ConflictingChanges`. |
+| Untracked edits in a paragraph that also holds tabs, breaks, fields, links, or bookmarks | Refuse with `ConflictingChanges` and `edit.paragraph-conflict`. Use one edit per sync. |
+| An untracked text edit and a formatting, link, or structural edit in one paragraph | Refuse with `ConflictingChanges` and `edit.paragraph-conflict`. |
 
 To make several tracked edits, sync after each edit and search again before the next one. A range that you read before an earlier edit in its paragraph fails with `StaleDocument`:
 
