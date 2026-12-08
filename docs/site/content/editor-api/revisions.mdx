@@ -191,7 +191,7 @@ await runtime.run(async (context) => {
 });
 ```
 
-Accept removes the text and marks. Reject restores them.
+Accept removes the text and marks. Reject restores them. Each inline content control in a deleted paragraph is proposed for removal as one deletion, so accept removes the control with its paragraph.
 
 One refused paragraph cancels every write in the sync. A `range.delete()` that covers one of these paragraph marks refuses with the same code:
 
@@ -200,7 +200,7 @@ One refused paragraph cancels every write in the sync. A `range.delete()` that c
 | The last paragraph of a story, table cell, or content control | `NotSupported` |
 | A paragraph directly before a table or block content control | `NotSupported` |
 | A paragraph whose mark ends a section | `NotSupported` |
-| A paragraph with an inline content control | `NotSupported` |
+| A paragraph with an inline content control that the deletion doesn't strike whole | `NotSupported` |
 | A paragraph with a complex field boundary whose match is in another paragraph | `NotSupported` |
 | A paragraph that nests inline content more than 64 levels deep | `NotSupported` |
 | A paragraph with your own pending change | `NotImplemented` |

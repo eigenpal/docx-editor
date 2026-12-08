@@ -5,6 +5,7 @@ import {
   type ContentControlLock,
 } from '../package/content-control-nodes.ts';
 import type { OoxmlNode } from '../package/ooxml-tree.ts';
+import { isOmmlEquationAtom } from '../package/omml-display.ts';
 import type { OffsetSpan } from './tree-op-segments.ts';
 
 /**
@@ -44,5 +45,35 @@ export function strikesWholeControl(
         (range.start < span.start || range.continuesBefore === true) &&
         (span.end < range.end || range.continuesAfter === true))) &&
     !lockForbidsRemoval(lock)
+  );
+}
+
+/**
+ * Whether a control struck whole has no deleted form, so the store refuses to strike it: a
+ * revision wrapper sits inside it (a `w:del` cannot hold a `w:ins`), or an equation does (its
+ * runs have no deleted form).
+ */
+export function hasNoDeletedForm(control: OoxmlNode): boolean {
+  return holdsRevision(control) || holdsMath(control);
+}
+
+/** Whether a revision wrapper sits anywhere inside the node. */
+function holdsRevision(node: OoxmlNode): boolean {
+  return (
+    node.kind !== 'textValue' &&
+    node.children.some(
+      (child) =>
+        child.kind !== 'textValue' && (child.kind.startsWith('revision') || holdsRevision(child))
+    )
+  );
+}
+
+/** Whether an equation sits anywhere inside the node; its runs have no deleted form here. */
+function holdsMath(node: OoxmlNode): boolean {
+  return (
+    node.kind !== 'textValue' &&
+    node.children.some(
+      (child) => child.kind !== 'textValue' && (isOmmlEquationAtom(child) || holdsMath(child))
+    )
   );
 }

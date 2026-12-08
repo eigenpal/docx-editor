@@ -24,7 +24,7 @@ import {
   contentControlPropertiesOf,
   resolveContentControlLock,
 } from '../package/content-control-nodes.ts';
-import { strikesWholeControl } from './tree-op-control-strike.ts';
+import { hasNoDeletedForm, strikesWholeControl } from './tree-op-control-strike.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { TEXT_DEPS, fromEdit } from './tree-op-nodes.ts';
 import { paragraphOffsetIndex, type ParagraphOffsetIndex } from './tree-op-segments.ts';
@@ -199,7 +199,7 @@ export function applyDeleteTracked(
           cursor.offset = to;
           // The author's own proposal is taken back, not struck.
           if (insertionAuthor(stack) === revision.author) continue;
-          if (holdsRevision(node) || holdsMath(node)) {
+          if (hasNoDeletedForm(node)) {
             strikesRevisedControl = true;
             continue;
           }
@@ -351,27 +351,6 @@ function splitRunThree(
     covered: withProperties(covered),
     after: withProperties(after),
   };
-}
-
-/** Whether a revision wrapper sits anywhere inside the node. */
-function holdsRevision(node: OoxmlNode): boolean {
-  return (
-    node.kind !== 'textValue' &&
-    node.children.some(
-      (child) =>
-        child.kind !== 'textValue' && (child.kind.startsWith('revision') || holdsRevision(child))
-    )
-  );
-}
-
-/** Whether an equation sits anywhere inside the node; its runs have no deleted form here. */
-function holdsMath(node: OoxmlNode): boolean {
-  return (
-    node.kind !== 'textValue' &&
-    node.children.some(
-      (child) => child.kind !== 'textValue' && (isOmmlEquationAtom(child) || holdsMath(child))
-    )
-  );
 }
 
 /** A whole subtree in its deleted form: every run inside it re-labelled by `toDeleted`. */

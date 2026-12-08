@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A tracked paragraph deletion or a tracked range deletion across a paragraph mark refused a paragraph that held an inline content control.",
+  "after": "The deletion strikes each such control whole, inside one w:del, when it holds the control whole. It refuses as before for a control that it holds in part, an empty control, a control that holds a pending change or an equation, and a control locked with sdtLocked or sdtContentLocked.",
+  "reason": "The automation planner now passes continuesBefore and continuesAfter on its tracked deleteText pieces, as the editor's range deletion already does. The store writes the same whole-control strike that released participants already create and read in suggesting mode. Shared nodes, operation shapes, offsets, and package serialization do not change.",
+  "tests": [
+    "packages/core/src/automation/__tests__/tracked-paragraph-deletion.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-tracked-paragraph-deletion.test.ts"
+  ],
+  "changeset": "tracked-paragraph-delete-inline-control",
+  "migration": null
+}

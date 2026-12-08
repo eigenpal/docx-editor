@@ -183,6 +183,17 @@ export function planProposal(
       const start = index === 0 ? range.start.offset : 0;
       const end =
         index === ids.length - 1 ? range.end.offset : (reads.rawText(paragraphId) ?? '').length;
+      const strikesMark = index < ids.length - 1;
+      // Each piece says where the deletion goes on across a struck mark, so the store strikes
+      // a control whole when the deletion reaches past both of its boundaries
+      // (`tree-op-control-strike.ts`). A paragraph struck from its start through its mark goes
+      // whole on Accept (ECMA-376 Part 1, 17.13.5.15), so nothing before its controls stays.
+      const piece = {
+        start,
+        end,
+        continuesBefore: index > 0 || (start === 0 && strikesMark),
+        continuesAfter: strikesMark,
+      };
       const error =
         proposalRevisionError(
           reads,
@@ -194,16 +205,16 @@ export function planProposal(
           undefined,
           // Another author's text may hold the struck text. A range that only reaches the
           // next paragraph's start writes nothing there and keeps the strict boundary.
-          end > start ? { author: revision.author, strikesMark: index < ids.length - 1 } : undefined
-        ) ?? (index < ids.length - 1 ? markStrikeRefusal(reads.part, paragraphId) : null);
+          end > start ? { author: revision.author, strikesMark } : undefined
+        ) ?? (strikesMark ? markStrikeRefusal(reads.part, paragraphId, piece) : null);
       if (error) return { ok: false, error };
       // A range that ends at a paragraph's start writes nothing there, so deleting adjacent
       // paragraphs in one batch does not claim the next one twice.
-      const writes = end > start || index < ids.length - 1;
+      const writes = end > start || strikesMark;
       const conflict = writes ? claim(reads, paragraphId) : null;
       if (conflict) return conflict;
-      if (end > start) ops.push({ op: 'deleteText', paragraphId, start, end, revision });
-      if (index < ids.length - 1)
+      if (end > start) ops.push({ op: 'deleteText', paragraphId, revision, ...piece });
+      if (strikesMark)
         marks.push({ op: 'setParagraphMarkRevision', paragraphId, kind: 'del', revision });
     }
     ops.push(...marks);
