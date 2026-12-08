@@ -116,11 +116,11 @@ A notice that lists only substituted families has no button, because access rare
 
 When the reader selects the button, the browser shows its permission prompt. After the reader allows access, the following happens:
 
+1. The button goes away. The notice for installed families closes.
 1. The editor reads the files of the document's families. This includes a substituted family that the computer has under another name.
-1. The pages lay out again once, so line and page breaks can move.
-1. The button goes away. The notice closes when no family renders in a substitute face.
+1. The pages lay out again once, so line and page breaks can move. The substitution notice closes when no family renders in a substitute face.
 
-The browser remembers the answer for your origin. After a denial, the button does not show again. The reader can change the answer in the browser's site settings. **Dismiss** hides the notice until the list of substituted families changes, another document opens, or the reader opens the editor again.
+The browser remembers the answer for your origin. After a denial, the button does not show again. The reader can change the answer in the browser's site settings. **Dismiss** hides the substitution notice until its list of families changes, or until the reader opens the editor again. It hides the font access notice for the open document only: the next document, or a reload of the document, shows it again.
 
 The button never shows in `'detect'` or `'off'` mode, or when the state is `'granted'`, `'denied'`, `'blocked'`, or `'unsupported'`.
 
