@@ -998,6 +998,8 @@ async function runImageCommand(
       expectedPackageRevision: expectedRevision,
       commitGuard: current,
       ...(replaces ? { replaceDrawingNodeId: replaced.drawingNodeId } : {}),
+      // A picture replaces a selected text range, as typed text does.
+      ...(!replaces && !command.at ? { replaceSelection: true } : {}),
       ...(command.title !== undefined ? { title: command.title } : {}),
       ...(command.description !== undefined ? { description: command.description } : {}),
       ...(command.hyperlink !== undefined ? { hyperlink: command.hyperlink } : {}),

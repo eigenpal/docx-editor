@@ -13,7 +13,7 @@ import {
   type ApplyImagePropertiesInput,
   type ImageIntentResult,
 } from '../store/store/tree-package-images.ts';
-import type { DrawingTreeDocOp } from '../store/store/tree-op-types.ts';
+import type { DrawingTreeDocOp, TreeDocOp } from '../store/store/tree-op-types.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import { resizesDiagram } from '../store/store/tree-package-diagram-frame.ts';
 import { partOfNodeId } from './surface-scope.ts';
@@ -30,7 +30,18 @@ import {
  * could pass would be a second identity for the same mint, which is the thing actor-scoped
  * allocation exists to prevent.
  */
-export type SurfaceInsertImageInput = Omit<InsertImageInput, 'decodePort' | 'actorId'>;
+export type SurfaceInsertImageInput = Omit<
+  InsertImageInput,
+  'decodePort' | 'actorId' | 'priorOps'
+> & {
+  /**
+   * The picture replaces the selected range, as typed text does: the range goes in the same
+   * transaction, and the picture lands where the range collapses. `paragraphId` and `offset`
+   * are ignored while the selection is a range. In suggesting mode the range is struck and the
+   * picture goes after it.
+   */
+  readonly replaceSelection?: boolean;
+};
 
 /** Where a surface image insert goes, for its dry run. @internal */
 export type SurfaceInsertImagePoint = Pick<
@@ -91,6 +102,18 @@ export function createImageOps(deps: {
     input: SurfaceInsertImageInput,
     started: SemanticSelection
   ) => void;
+  /**
+   * The deletion of the selected range and the point where its replacement lands, or null when
+   * the selection is collapsed. Read before the decode: the commit guard refuses the insert if
+   * the selection or the document moves before the picture commits. In suggesting mode the
+   * ops are tracked deletions dated `date`, the date of the picture's own insertion.
+   */
+  selectionReplacement?: (date: string) => {
+    readonly ops: readonly TreeDocOp[];
+    readonly at: { readonly paragraphId: string; readonly offset: number };
+  } | null;
+  /** Why collaboration cannot carry these ops, or null. */
+  collaborationGate?: (ops: readonly TreeDocOp[], scope: StoryScope) => string | null;
 }): SurfaceEmbeddedObjectOps & {
   applyDrawingOps: (ops: readonly DrawingTreeDocOp[]) => TreeApplyResult;
   applyImageProperties: (input: ApplyImagePropertiesInput) => ImageIntentResult;
@@ -254,22 +277,37 @@ export function createImageOps(deps: {
         });
       }
       const actorId = deps.actorId();
+      const date = deps.trackedDate();
+      const { replaceSelection, ...insert } = input;
+      const replacement = replaceSelection ? (deps.selectionReplacement?.(date) ?? null) : null;
+      if (replacement && replacement.ops.length > 0) {
+        const gate = deps.collaborationGate?.(replacement.ops, deps.storyScope());
+        if (gate) return Promise.resolve({ ok: false, reason: 'invalidArgs', detail: gate });
+      }
+      const target = replacement
+        ? {
+            ...insert,
+            paragraphId: replacement.at.paragraphId,
+            offset: replacement.at.offset,
+            ...(replacement.ops.length > 0 ? { priorOps: replacement.ops } : {}),
+          }
+        : insert;
       // Undo returns the selection to where the insert started, and redo to where it lands.
       const finish = deps.beginSelectionHistory?.();
       const started = deps.selection?.();
       return deps.session
         .insertImage(deps.storyScope(), {
-          ...input,
-          ...(deps.outsidePromptAt?.(input.paragraphId, input.offset)
+          ...target,
+          ...(deps.outsidePromptAt?.(target.paragraphId, target.offset)
             ? { bias: 'left' as const }
             : {}),
           decodePort: deps.decodePort(),
-          ...(tracked ? { revision: { author: author!, date: deps.trackedDate() } } : {}),
+          ...(tracked ? { revision: { author: author!, date } } : {}),
           ...(actorId ? { actorId } : {}),
         })
         .then((result) => {
           try {
-            if (result.ok && started) deps.afterInsert?.(result, input, started);
+            if (result.ok && started) deps.afterInsert?.(result, target, started);
           } finally {
             finish?.();
           }

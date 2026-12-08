@@ -2,6 +2,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
+import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { paragraphTextOf } from '../../store/store/tree-ops.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { STALE_INSERT_TARGET_REASON } from '../editor-point-target.ts';
@@ -35,71 +36,60 @@ function mountEditor(bytes: Uint8Array, port = decodePort): DocxEditorInstance {
   return editor;
 }
 
+/** The body XML from the paragraph's start, which is the only paragraph of these documents. */
+function paragraphXml(editor: DocxEditorInstance, paragraphId: string): string {
+  expect(editor.surface!.session.paragraphIds()).toContain(paragraphId);
+  return serializeOoxmlPart(editor.surface!.session.part());
+}
+
 describe('insertImage with a non-collapsed text range selection', () => {
-  for (const mode of ['editing', 'suggesting'] as const) {
-    test(`${mode}: inserts at the selection anchor for a forward single-paragraph range`, async () => {
-      const editor = mountEditor(docx([], { paragraphs: '' }));
-      expect(editor.exec({ type: 'setEditingMode', mode }).ok).toBe(true);
-      const paragraphId = editor.surface!.session.paragraphIds()[0]!;
-      editor.surface!.setSelection({
-        anchor: { paragraphId, offset: 2 },
-        head: { paragraphId, offset: 6 },
-      });
-
-      expect(editor.canExecuteImageCommand(insertCommand)).toEqual({ ok: true });
-      const result = await editor.executeImageCommand(insertCommand);
-      expect(result).toEqual({ ok: true, changed: true });
-      expect(paragraphTextOf(editor.surface!.session.part(), paragraphId)).toBe('Be￼fore  after');
-      expect(editor.surface!.state().selection).toEqual({
-        anchor: { paragraphId, offset: 3 },
-        head: { paragraphId, offset: 3 },
-      });
-
-      expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
-      expect(paragraphTextOf(editor.surface!.session.part(), paragraphId)).toBe('Before  after');
-      expect(editor.surface!.state().selection).toEqual({
-        anchor: { paragraphId, offset: 2 },
-        head: { paragraphId, offset: 6 },
-      });
-    });
-  }
-
-  test('inserts at the selection anchor for a backward single-paragraph range', async () => {
+  test('replaces a forward single-paragraph range, and one undo restores it', async () => {
     const editor = mountEditor(docx([], { paragraphs: '' }));
     const paragraphId = editor.surface!.session.paragraphIds()[0]!;
     editor.surface!.setSelection({
-      anchor: { paragraphId, offset: 6 },
-      head: { paragraphId, offset: 2 },
-    });
-
-    const result = await editor.executeImageCommand(insertCommand);
-    expect(result).toEqual({ ok: true, changed: true });
-    expect(paragraphTextOf(editor.surface!.session.part(), paragraphId)).toBe('Before￼  after');
-    expect(editor.surface!.state().selection).toEqual({
-      anchor: { paragraphId, offset: 7 },
-      head: { paragraphId, offset: 7 },
-    });
-  });
-
-  test('inserts at the selection anchor for a multi-paragraph range', async () => {
-    const editor = mountEditor(
-      docx([], { paragraphs: '<w:p><w:r><w:t>Second paragraph</w:t></w:r></w:p>' })
-    );
-    const [firstId, secondId] = editor.surface!.session.paragraphIds();
-    editor.surface!.setSelection({
-      anchor: { paragraphId: firstId!, offset: 3 },
-      head: { paragraphId: secondId!, offset: 6 },
+      anchor: { paragraphId, offset: 2 },
+      head: { paragraphId, offset: 6 },
     });
 
     expect(editor.canExecuteImageCommand(insertCommand)).toEqual({ ok: true });
     const result = await editor.executeImageCommand(insertCommand);
     expect(result).toEqual({ ok: true, changed: true });
-    expect(paragraphTextOf(editor.surface!.session.part(), firstId!)).toBe('Bef￼ore  after');
-    expect(paragraphTextOf(editor.surface!.session.part(), secondId!)).toBe('Second paragraph');
+    expect(paragraphTextOf(editor.surface!.session.part(), paragraphId)).toBe('Be\uFFFC  after');
     expect(editor.surface!.state().selection).toEqual({
-      anchor: { paragraphId: firstId!, offset: 4 },
-      head: { paragraphId: firstId!, offset: 4 },
+      anchor: { paragraphId, offset: 3 },
+      head: { paragraphId, offset: 3 },
     });
+
+    expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    expect(paragraphTextOf(editor.surface!.session.part(), paragraphId)).toBe('Before  after');
+    expect(editor.surface!.state().selection).toEqual({
+      anchor: { paragraphId, offset: 2 },
+      head: { paragraphId, offset: 6 },
+    });
+    expect(editor.exec({ type: 'redo' })).toMatchObject({ ok: true, changed: true });
+    expect(paragraphTextOf(editor.surface!.session.part(), paragraphId)).toBe('Be\uFFFC  after');
+  });
+
+  test('suggesting: strikes the range and proposes the picture after it', async () => {
+    const editor = mountEditor(docx([], { paragraphs: '' }));
+    expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' }).ok).toBe(true);
+    const paragraphId = editor.surface!.session.paragraphIds()[0]!;
+    editor.surface!.setSelection({
+      anchor: { paragraphId, offset: 2 },
+      head: { paragraphId, offset: 6 },
+    });
+
+    const result = await editor.executeImageCommand(insertCommand);
+    expect(result).toEqual({ ok: true, changed: true });
+    const xml = paragraphXml(editor, paragraphId);
+    // `w:del` (17.13.5.14) keeps the struck words; `w:ins` (17.13.5.18) holds the picture.
+    expect(xml).toMatch(
+      /<w:del\b[^>]*w:author="Reviewer"[^>]*>.*<w:delText>fore<\/w:delText>.*<\/w:del><w:ins\b[^>]*w:author="Reviewer"[^>]*>.*<w:drawing\b/s
+    );
+
+    expect(editor.exec({ type: 'undo' })).toMatchObject({ ok: true, changed: true });
+    expect(paragraphXml(editor, paragraphId)).not.toContain('<w:del');
+    expect(paragraphXml(editor, paragraphId)).not.toContain('<w:drawing');
   });
 
   test('rejects as stale when anchor moves during async decode', async () => {

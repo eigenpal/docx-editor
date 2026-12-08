@@ -5527,6 +5527,14 @@ export function mountPaginatedSurface(
       historyGroup: () => commitHistoryGroup.value,
       inFieldScope: fieldScope.run,
       ...pictureInsertHooks(() => surface, documentSelectionHistory),
+      // Suggesting strikes the range rather than removing it; the picture goes after it.
+      selectionReplacement: (date) => {
+        flushPendingInputAndLayout();
+        const plan = deleteSelectionPlan();
+        if (plan.ops.length === 0) return null;
+        return { ops: trackedOps(plan.ops, date), at: plan.replaceAt ?? plan.collapseTo };
+      },
+      collaborationGate: (ops, scope) => collaborationSession?.gateOperations(ops, scope) ?? null,
     }),
     ...createChartOps({
       session,
