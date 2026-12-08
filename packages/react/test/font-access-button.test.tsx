@@ -102,7 +102,7 @@ describe('Allow font access button', () => {
     const { container } = render(<DocxEditor document={INSTALLED} fonts={[]} localFonts="read" />);
     await settle();
     expect(container.querySelector(BAR)?.textContent).toContain(
-      'Allow access to the fonts on this device for this document?'
+      'Allow access to the fonts on this device for this document.'
     );
     const allow = container.querySelector<HTMLElement>(ALLOW)!;
     expect(allow.textContent).toBe('Allow font access');

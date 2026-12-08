@@ -98,7 +98,7 @@ describe('Allow font access button', () => {
     const view = await mountSugarAsync({ document: INSTALLED, fonts: [], localFonts: 'read' });
     await settle();
     expect(view.container.querySelector(BAR)?.textContent).toContain(
-      'Allow access to the fonts on this device for this document?'
+      'Allow access to the fonts on this device for this document.'
     );
     const allow = view.container.querySelector<HTMLElement>(ALLOW)!;
     expect(allow.textContent).toBe('Allow font access');
