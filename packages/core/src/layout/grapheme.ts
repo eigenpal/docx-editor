@@ -281,17 +281,21 @@ export function nextGraphemeBoundary(text: string, utf16Offset: number): number 
 
 /** Whether a code point starts an emoji cluster: a pictograph or a flag half. */
 const EMOJI_START = /^[\p{Extended_Pictographic}\p{Regional_Indicator}]/u;
-/** Whether a code point ends an emoji cluster: a skin-tone modifier or a keycap mark. */
-const EMOJI_END = /[\p{Emoji_Modifier}\u20E3]$/u;
+/** Whether a cluster ends in a keycap mark, which makes a digit or a sign one emoji. */
+const KEYCAP_END = /\u20E3$/u;
 
 const isHighSurrogate = (unit: number) => unit >= 0xd800 && unit <= 0xdbff;
 const isLowSurrogate = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff;
 
-/** Whether the cluster `[start, end)` is one emoji, read from its first and last code points. */
+/**
+ * Whether the cluster `[start, end)` is one emoji: a pictograph or a flag half starts it, or a
+ * keycap mark ends it. The first code point is read whole, also when `end` is inside it. A
+ * skin-tone modifier after a letter does not make the letter an emoji.
+ */
 function isEmojiCluster(text: string, start: number, end: number): boolean {
-  const first = text.slice(start, Math.min(end, start + 2));
-  const last = text.slice(Math.max(start, end - 2), end);
-  return EMOJI_START.test(first) || EMOJI_END.test(last);
+  const first = text.codePointAt(start);
+  if (first !== undefined && EMOJI_START.test(String.fromCodePoint(first))) return true;
+  return KEYCAP_END.test(text.slice(Math.max(start, end - 1), end));
 }
 
 /**

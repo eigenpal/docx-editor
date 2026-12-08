@@ -61,6 +61,11 @@ describe('backspaceBoundary', () => {
     expect(performance.now() - started).toBeLessThan(2_000);
   });
 
+  test('a skin-tone modifier after a letter goes on its own', () => {
+    expect(backspaceBoundary('tone\u{1F3FD}', 6)).toBe(4);
+    expect(backspaceBoundary('Hi \u{1F3FB}', 5)).toBe(3);
+  });
+
   test('stays within the text', () => {
     expect(backspaceBoundary('', 0)).toBe(0);
     expect(backspaceBoundary('ab', 0)).toBe(0);
