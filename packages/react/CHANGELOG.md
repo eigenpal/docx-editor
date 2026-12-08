@@ -1,5 +1,28 @@
 # @eigenpal/docx-js-editor
 
+## 2.44.0
+
+### Minor Changes
+
+- 04171fe: The Delete cells dialog offers Shift cells left (the default) and Shift cells up beside the row and column deletions, and shows an option it cannot run as disabled, with the reason. The new `deleteCells` command runs the same shifts from code as one undo step. Fixes #2495
+- 744c5b4: The Find pane has a Replace field with Replace and Replace all, which Ctrl+H (Cmd+Shift+H on macOS) opens. Replacements are tracked in suggesting mode. `DocumentSearch`, `useDocumentSearch()`, and the Vue composable add `replace()` and `replaceAll()`. Fixes #2627
+- 929a3c6: Add a "Repeat as header row" command to the table context menu. It turns the selected top rows into header rows that repeat on each page, or turns them back into body rows. The `toggleHeaderRow` editor command and the `table.headerRow` chrome slot provide the same action. Fixes #2626
+- cb1f32a: The table context menu groups its table actions in the **Rows**, **Columns**, and **Cells** submenus, next to **Select**, so the menu fits in a small window. The new `ContextMenu.RowsSubmenu`, `ColumnsSubmenu`, and `CellsSubmenu` parts are in React and Vue. Fixes #2603
+- 2d927ab: The table context menu has a Select submenu with Select cell, Select column, Select row, and Select entire table. The `selectTableRegion` command now selects a `cell`, `row`, or `column` region, and the new `ContextMenu.SelectCell`, `SelectColumn`, `SelectRow`, and `SelectSubmenu` parts let hosts place these rows. Fixes #2493
+
+### Patch Changes
+
+- b5fcba1: The header and footer options menu asks for confirmation before Link to previous, because linking deletes the section's own header or footer. The `linkHeaderFooterToPrevious` command still links without asking. Fixes #2488
+- 1c84c96: The header and footer options menu closes after Link to previous, Unlink from previous, or Remove, and you can type in the header at once. Fixes #2443
+- 0afe489: Escape in the header and footer options menu closes only the menu. The header or footer stays open, and the next Escape leaves it. Fixes #2487
+- 4f242d0: The header and footer Options menu opens above its button when it does not fit below and fits above, so every row stays visible for a footer near the bottom of the window. Fixes #2510
+- 67e6107: The header and footer Options menu takes keyboard focus when it opens. The arrow keys, Home, and End move between its rows, Enter toggles a checkbox row, and Tab closes the menu without typing into the header or footer. Fixes #2501
+- 1945e31: Hex color fields and their messages show `#` before the digits in right-to-left interface languages. Fixes #2434
+- 4ea49ed: Disabled menu rows use their label and shortcut as the accessible name, and their disabled reason only as the description. Fixes #2416
+- d58cdb5: The Page Setup dialog writes only the fields that you change. With "Whole document", the other sections keep the values that you did not change, and an orientation change turns each page size. Fixes #2622
+- e7f6321: A click on Clear cell fill in the table toolbar removes the cell fill, so a cell in a styled table shows its style fill again. After a pick in the cell fill or border color menu, the caret stays in the cell, and each menu is as wide as its color grid. An inline `ColorPicker.Content` leaves outside dismissal to the popup that holds it. Fixes #2541 Fixes #2542
+- Updated dependencies: @docx-editor.dev/core@2.44.0, @docx-editor.dev/i18n@2.44.0
+
 ## 2.43.0
 
 ### Minor Changes
