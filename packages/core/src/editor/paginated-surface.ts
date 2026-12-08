@@ -35,7 +35,7 @@ import { refreshMeasuredFaces } from '../layout/measured-face-refresh-port.ts';
 import { UNEXPLAINED_WRITE_REFUSAL, writeBlockReason } from './refresh-write-guard.ts';
 import { createLegacyDropdownInteraction } from './surface-legacy-dropdown.ts';
 import { listSeparatorEnter } from './list-separator-enter.ts';
-import { promptStartsAt, rangeReachesPrompt } from './surface-prompt-deletion.ts';
+import { pictureSelectionReplacement } from './surface-picture-replacement.ts';
 import { browserInputPending } from './surface-input-pending.ts';
 export { setPaginatedSurfaceScale } from './surface-scale.ts';
 import { REPLICABLE_REVIEW_WRITES } from './surface-review-writes.ts';
@@ -5634,36 +5634,17 @@ export function mountPaginatedSurface(
       historyGroup: () => commitHistoryGroup.value,
       inFieldScope: fieldScope.run,
       ...pictureInsertHooks(() => surface, documentSelectionHistory),
-      // As typing: a cell rectangle replaces its first cell, and suggesting strikes the range.
-      // A collapsed caret builds no plan, so a toolbar dry run never flushes queued typing.
-      selectionReplacement: (date) => {
-        const { anchor, head } = selection;
-        const collapsed = anchor.paragraphId === head.paragraphId && anchor.offset === head.offset;
-        if (collapsed && !cellSelection) return null;
-        const plan = typingSelectionPlan();
-        if (plan.ops.length === 0) return null;
-        const at = plan.replaceAt ?? plan.collapseTo;
-        // A picture cannot take a prompt's place, so a range that reaches one refuses. A prompt
-        // the range ends in from outside keeps the picture before it, as typing does.
-        const { from, to } = orderedRange();
-        const partOf = (id: string) => partOfNodeId(session, id) ?? null;
-        if (
-          editingMode !== 'suggest' &&
-          !cellSelection &&
-          rangeReachesPrompt(partOf, from, to, plan.outsidePromptId)
-        )
-          return { ops: [], at, refusal: 'replaces-prompt' };
-        // A range that ends in a prompt, or where one starts, keeps the picture before it.
-        const before =
-          plan.outsidePromptId !== undefined ||
-          (!cellSelection && promptStartsAt(partOf(to.paragraphId), to));
-        const bias = before ? ('left' as const) : undefined;
-        return { ops: trackedOps(plan.ops, date), at, ...(bias ? { bias } : {}) };
-      },
-      clearCellSelection: () => {
-        if (cellSelection) setCellSelection(null);
-      },
-      collaborationGate: (ops, scope) => collaborationSession?.gateOperations(ops, scope) ?? null,
+      ...pictureSelectionReplacement({
+        selection: () => selection,
+        cellSelected: () => cellSelection !== null,
+        clearCellSelection: () => setCellSelection(null),
+        editingMode: () => editingMode,
+        typingSelectionPlan,
+        orderedRange,
+        trackedOps,
+        partOf: (id) => partOfNodeId(session, id) ?? null,
+        collaborationGate: (ops, scope) => collaborationSession?.gateOperations(ops, scope) ?? null,
+      }),
     }),
     ...createChartOps({
       session,
