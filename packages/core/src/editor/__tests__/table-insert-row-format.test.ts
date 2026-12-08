@@ -44,7 +44,7 @@ const table = (rows: readonly (readonly string[])[]) =>
   rows.map((row) => `<w:tr>${row.map(tc).join('')}</w:tr>`).join('') +
   '</w:tbl><w:p/>';
 
-/** The table the reference behavior was probed on: one rule per cell. */
+/** One cell for each rule: the run formatting each new cell must copy. */
 const PROBE = table([
   [
     p(run(BOLD, 'Ab'), run(ITALIC, 'Cd')),
