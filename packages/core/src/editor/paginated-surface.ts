@@ -32,7 +32,7 @@ import { createCaretComplexScriptResolver } from './surface-complex-script.ts';
 import { applySurfaceStrings } from './surface-accessibility.ts';
 import { refreshWriteBlocked, registerRefreshComposition } from './refresh-write-guard.ts';
 import { refreshMeasuredFaces } from '../layout/measured-face-refresh-port.ts';
-import { backspaceBoundary, nextGraphemeBoundary } from '../layout/grapheme.ts';
+import { backspaceBoundary, characterReach, nextGraphemeBoundary } from '../layout/grapheme.ts';
 import { UNEXPLAINED_WRITE_REFUSAL, writeBlockReason } from './refresh-write-guard.ts';
 import { createLegacyDropdownInteraction } from './surface-legacy-dropdown.ts';
 import { listSeparatorEnter } from './list-separator-enter.ts';
@@ -3237,13 +3237,7 @@ export function mountPaginatedSurface(
     direction: 'backward' | 'forward',
     armed: SurfaceCommitOptions['rearmPending']
   ): void {
-    // An emoji goes whole either way. Delete takes a marked letter whole, and Backspace takes
-    // its last combining mark only.
-    const text = textOf(position.paragraphId);
-    const start =
-      direction === 'backward' ? backspaceBoundary(text, position.offset) : position.offset;
-    const end =
-      direction === 'backward' ? position.offset : nextGraphemeBoundary(text, position.offset);
+    const { start, end } = characterReach(textOf(position.paragraphId), position.offset, direction);
     const target = direction === 'backward' ? { ...position, offset: start } : undefined;
     commit(
       () =>
@@ -4855,19 +4849,9 @@ export function mountPaginatedSurface(
       if (mergedPredecessorsOf(editingLayout(), next).includes(position.paragraphId)) {
         const following = textOf(next);
         if (following.length === 0) return;
+        const end = nextGraphemeBoundary(following, 0); // A whole emoji or marked letter.
         commit(
-          () =>
-            applyOps(
-              [
-                {
-                  op: 'deleteText',
-                  paragraphId: next,
-                  start: 0,
-                  end: nextGraphemeBoundary(following, 0),
-                },
-              ],
-              selectionMark()
-            ),
+          () => applyOps([{ op: 'deleteText', paragraphId: next, start: 0, end }], selectionMark()),
           () => collapsedAt(position),
           { rearmPending: armed }
         );

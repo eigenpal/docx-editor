@@ -336,3 +336,18 @@ export function deleteStepsBetween(text: string, from: number, to: number): numb
   }
   return steps;
 }
+
+/**
+ * The range one Backspace (`backward`) or Delete (`forward`) removes at `utf16Offset`. An emoji
+ * goes whole either way. Delete takes a marked letter whole, and Backspace takes its last
+ * combining mark only.
+ */
+export function characterReach(
+  text: string,
+  utf16Offset: number,
+  direction: 'backward' | 'forward'
+): { readonly start: number; readonly end: number } {
+  return direction === 'backward'
+    ? { start: backspaceBoundary(text, utf16Offset), end: utf16Offset }
+    : { start: utf16Offset, end: nextGraphemeBoundary(text, utf16Offset) };
+}
