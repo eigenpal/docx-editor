@@ -93,6 +93,51 @@ function rowFills(xml: string): (string | null)[] {
 
 const ORIGINAL = 'T[a1|a2|a3 / b1|b2|b3 / c1|c2|c3 / d1|d2|d3]';
 
+describe('copied rows pasted into a table of the other direction', () => {
+  // `bidiVisual` (`CT_OnOff`, ECMA-376 Part 1, 17.4.1) applies to the whole table and has no
+  // row exception form (`CT_TblPrExBase`, 17.4.60): pasted rows take the target's direction.
+  const RTL_PR = '<w:tblPr><w:bidiVisual/></w:tblPr>';
+  const table = (tblPr: string, names: string[]) =>
+    `<w:tbl>${tblPr}${GRID}${names.map((name) => row(name)).join('')}</w:tbl>`;
+  const para = (text: string) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const tables = (xml: string) => xml.match(/<w:tbl>.*?<\/w:tbl>/gs) ?? [];
+
+  test.each(['<w:tblPr/>', ''])(
+    'a left-to-right row with properties %j joins a right-to-left table',
+    async (properties) => {
+      const source = table(properties, ['a', 'b']) + para('mid') + table(RTL_PR, ['r', 's']);
+      const { surface, saved, caretIn } = mount(source + para('after'));
+      selectCellRectangle(surface, { row: 0, column: 0 }, { row: 0, column: 2 });
+      const copied = surface.copyFlavours();
+      caretIn('s2');
+      expect(surface.pasteRich(copied.text, copied.html)).toBe(true);
+      const xml = await saved();
+      expect(outline(xml)).toEqual([
+        'T[a1|a2|a3 / b1|b2|b3]',
+        'mid',
+        'T[r1|r2|r3 / a1|a2|a3 / s1|s2|s3]',
+        'after',
+      ]);
+      expect(tables(xml)[1]).toContain('<w:bidiVisual/>');
+      surface.undo();
+      expect(outline(await saved())[2]).toBe('T[r1|r2|r3 / s1|s2|s3]');
+    }
+  );
+
+  test('a right-to-left row joins a left-to-right table and follows its direction', async () => {
+    const source = table(RTL_PR, ['r', 's']) + para('mid') + table('<w:tblPr/>', ['a', 'b']);
+    const { surface, saved, caretIn } = mount(source + para('after'));
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 0, column: 2 });
+    const copied = surface.copyFlavours();
+    caretIn('b2');
+    expect(surface.pasteRich(copied.text, copied.html)).toBe(true);
+    const xml = await saved();
+    expect(outline(xml)[2]).toBe('T[a1|a2|a3 / r1|r2|r3 / b1|b2|b3]');
+    expect(tables(xml)).toHaveLength(2);
+    expect(tables(xml)[1]).not.toContain('bidiVisual');
+  });
+});
+
 describe('copied rows pasted at a caret in a cell (#2539)', () => {
   test('go above the caret row in the same table, with their own fills', async () => {
     const { surface, saved, caretIn } = mount();

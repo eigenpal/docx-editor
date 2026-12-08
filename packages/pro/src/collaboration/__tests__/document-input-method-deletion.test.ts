@@ -117,15 +117,14 @@ test('a multi-character deletion converges with a concurrent edit, undoes, and r
   converge();
   expect(bob.editor.surface!.session.bodyText()).toBe('peer Hello wor');
 
-  // Undo takes back only this user's deletion, on both sides, one step per character, as
-  // the same presses on a hardware Backspace would.
-  expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+  // One undo restores the entire deletion and preserves the peer's insertion.
   expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
   converge();
+  expect(alice.editor.surface!.session.bodyText()).toBe('peer Hello world');
   expect(bob.editor.surface!.session.bodyText()).toBe('peer Hello world');
   expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
-  expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
   converge();
+  expect(alice.editor.surface!.session.bodyText()).toBe('peer Hello wor');
   expect(bob.editor.surface!.session.bodyText()).toBe('peer Hello wor');
 
   const reopened = mount({ document: new Uint8Array(await bob.editor.save()) });

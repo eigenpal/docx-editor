@@ -9,11 +9,9 @@
 import type {
   CanonicalAttributeName,
   CanonicalBinaryDescriptor,
+  CanonicalClipboardMove,
   CanonicalNodeDescriptor,
   CanonicalPrimitiveEffect,
-  CanonicalCutLinks,
-  CanonicalCutSource,
-  CanonicalLandedParagraph,
   CanonicalPrimitiveJournal,
   CanonicalSplitCut,
 } from './canonical-primitive-journal.ts';
@@ -39,17 +37,13 @@ interface CaptureFrame {
   readonly historyGroup: HistoryGroup | undefined;
   /** Opened inside `runOutsideSharedUndo`: the journal is marked to stay out of undo. */
   readonly outsideUndo: boolean;
+  /** The cut or paste `runAsClipboardMove` named, carried onto the journal it publishes. */
+  readonly clipboardMove: CanonicalClipboardMove | undefined;
   suppressDepth: number;
   /** What the transaction knows of its paragraph splits (`split-cut-tracker.ts`), if any. */
   splitCuts: SplitCutSource | null;
   /** Nodes an earlier edit of this transaction removed, by id (`reassigned-node-ids.ts`). */
   retired: Map<string, RetiredNode> | null;
-  /** The cut this transaction makes, when it runs inside {@link runAsCut}. */
-  readonly cut: CanonicalCutSource | null;
-  /** The cut whose copy this transaction pastes, inside {@link runAsPasteOfCut}. */
-  readonly pasteOf: string | null;
-  /** Where the pasted copy landed; `false` once a second fragment makes it unknown. */
-  landed: readonly CanonicalLandedParagraph[] | false | null;
 }
 
 /** A node an edit of the running transaction removed, and the id of the node that held it. */
@@ -67,65 +61,6 @@ export interface SplitCutSource {
 
 let outsideUndoArmed = false;
 
-/** The cut that the transactions running now make (`runAsCut`). */
-let cutInScope: CanonicalCutSource | null = null;
-/** The id of the cut whose copy the transactions running now paste (`runAsPasteOfCut`). */
-let pasteInScope: string | null = null;
-
-/**
- * Run `body`, the delete of a cut, so that each journal it publishes names the cut: its id,
- * which the clipboard copy carries, and the paragraphs of the copied range. A collaboration
- * writer then knows which removal a later paste of that copy moves. @internal
- */
-export function runAsCut<T>(cut: CanonicalCutSource, body: () => T): T {
-  const previous = cutInScope;
-  cutInScope = cut;
-  try {
-    return body();
-  } finally {
-    cutInScope = previous;
-  }
-}
-
-/**
- * Run `body`, a paste of the clipboard copy that names cut `cutId`, so that the journal of
- * the transaction that lands the copy names the cut and where each paragraph of it landed
- * (`notePastedFragment`). @internal
- */
-export function runAsPasteOfCut<T>(cutId: string, body: () => T): T {
-  const previous = pasteInScope;
-  pasteInScope = cutId;
-  try {
-    return body();
-  } finally {
-    pasteInScope = previous;
-  }
-}
-
-/**
- * Note where the paragraphs of a fragment the running transaction inserts landed, when it
- * pastes a cut's copy. A second fragment in one transaction leaves the landing unknown, so the
- * journal names no paste. @internal
- */
-export function notePastedFragment(
-  landing: () => readonly CanonicalLandedParagraph[] | null
-): void {
-  const frame = topFrame();
-  if (!frame || !frame.observed || frame.suppressDepth !== 0 || frame.pasteOf === null) return;
-  const landed = frame.landed === null ? landing() : null;
-  frame.landed = landed ? Object.freeze([...landed]) : false;
-}
-
-/** What links a finished frame's journal to a cut, or to the paste of one. */
-function cutLinksOf(frame: CaptureFrame): CanonicalCutLinks {
-  return {
-    ...(frame.cut ? { cut: frame.cut } : {}),
-    ...(frame.pasteOf !== null && frame.landed
-      ? { paste: { cutId: frame.pasteOf, landed: frame.landed } }
-      : {}),
-  };
-}
-
 /**
  * Run `body`, one store transaction, so that the journal it publishes is marked outside
  * shared undo (`isJournalOutsideUndo`). Only that transaction's frame takes the mark: a
@@ -139,6 +74,24 @@ export function runOutsideSharedUndo<T>(body: () => T): T {
     return body();
   } finally {
     outsideUndoArmed = previous;
+  }
+}
+
+let clipboardMoveArmed: CanonicalClipboardMove | undefined;
+
+/**
+ * Run `body` so that the first journal published inside it carries `move`
+ * (`clipboardMoveOfJournal`). Only the first observed transaction takes it: a cut or a paste
+ * is one store transaction, and a transaction that a subscriber opens while it publishes is
+ * an ordinary one. Without a collaboration observer the mark goes nowhere.
+ */
+export function runAsClipboardMove<T>(move: CanonicalClipboardMove, body: () => T): T {
+  const previous = clipboardMoveArmed;
+  clipboardMoveArmed = move;
+  try {
+    return body();
+  } finally {
+    clipboardMoveArmed = previous;
   }
 }
 
@@ -264,17 +217,17 @@ function pushFrame(observed: boolean, historyGroup: HistoryGroup | undefined): v
   if (observed) allocationCount += 1;
   const outsideUndo = outsideUndoArmed;
   outsideUndoArmed = false;
+  const clipboardMove = observed ? clipboardMoveArmed : undefined;
+  if (observed) clipboardMoveArmed = undefined;
   frames.push({
     observed,
     effects,
     historyGroup,
     outsideUndo,
+    clipboardMove,
     suppressDepth: 0,
     splitCuts: null,
     retired: null,
-    cut: observed ? cutInScope : null,
-    pasteOf: observed ? pasteInScope : null,
-    landed: null,
   });
 }
 
@@ -315,7 +268,7 @@ export function runObservedStoreTransaction<T>(
         frame.historyGroup,
         frame.outsideUndo,
         frame.splitCuts?.cuts() ?? [],
-        cutLinksOf(frame)
+        frame.clipboardMove
       );
     }
     completed = true;

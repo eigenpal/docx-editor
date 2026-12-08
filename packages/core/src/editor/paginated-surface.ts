@@ -349,6 +349,7 @@ import {
 import { applyPagesEditableChrome } from './surface-view-mode.ts';
 import { createSurfaceCaret } from './surface-caret.ts';
 import { createSurfaceBookmarks, storyContentBox } from './surface-bookmarks.ts';
+import { historySelectionIn, storyCaretBand, type HistoryMark } from './surface-history-reveal.ts';
 import { defaultTableLabel, type TableInteractionLabelKey } from './table-chrome.ts';
 import { createSurfaceTableInteraction } from './surface-table-interaction.ts';
 import { focusPagesLayerInPlace, focusSurfaceInPlace } from './surface-focus.ts';
@@ -774,6 +775,7 @@ export function mountPaginatedSurface(
     selectDrawingMember: (memberNodeId) => surface.selectDrawingMember(memberNodeId),
     collapsedAt: (position) => collapsedAt(position),
     followCaretIntoView: (force) => followCaretIntoView(force),
+    revealStoryCaret: () => revealStoryCaret(),
     scroller: () => surfaceScroller(container),
     scale: () => scale,
     offsetTop: () => container.offsetTop,
@@ -1967,7 +1969,8 @@ export function mountPaginatedSurface(
     // re-arm afterwards, which happens after this fires), so this is only ever the
     // external case.
     pendingFormats = null;
-    if (!typeBuffer.flushing()) typingHistory.noteForeignChange(modelChange);
+    if (!typeBuffer.flushing())
+      typingHistory.noteForeignChange(modelChange, commitHistoryGroup.value);
     readingAnchor.note(modelChange.origin === ORIGIN_IDS.mutationRemote);
     if (modelChange.origin === ORIGIN_IDS.mutationRemote) {
       noteRemoteChange(modelChange);
@@ -2993,6 +2996,16 @@ export function mountPaginatedSurface(
     caretView.follow(force, mode);
   }
 
+  /** Reveal the caret of an open header, footer, or note; false when none is open. */
+  function revealStoryCaret(): boolean {
+    if (!hfScope?.getActive() && !noteOps?.activeNoteScope()) return false;
+    flushLayout();
+    const page = selectionSync.selectionPageIndex();
+    const band = storyCaretBand(editingLayout(), selection.head, page, measurer);
+    if (band) scrollToContentY(band.top, band.height, { block: 'nearest' });
+    return band !== null;
+  }
+
   let editingMode: SurfaceEditingMode = options.editingMode ?? 'edit';
   /** The host's own `setEditable` wish, kept apart from the mode's — see `applyEditableChrome`. */
   let hostEditable = true;
@@ -3217,6 +3230,25 @@ export function mountPaginatedSurface(
     return step !== null;
   }
 
+  function deleteCharacter(
+    position: SemanticPosition,
+    direction: 'backward' | 'forward',
+    armed: SurfaceCommitOptions['rearmPending']
+  ): void {
+    const start = direction === 'backward' ? position.offset - 1 : position.offset;
+    const target = direction === 'backward' ? { ...position, offset: start } : undefined;
+    commit(
+      () =>
+        applyOps(
+          [{ op: 'deleteText', paragraphId: position.paragraphId, start, end: start + 1 }],
+          selectionMark(),
+          target && caretMark(target)
+        ),
+      target && (() => collapsedAt(target)),
+      { rearmPending: armed, deleteDirection: direction }
+    );
+  }
+
   /** The refusal (the refresh, reported, when the guard skips `run`), or null: landed or no-op. */
   function commit(...args: Parameters<typeof commitNow>): string | null {
     if (refreshWriteBlocked(container)) return refuse(writeBlockReason(container));
@@ -3241,7 +3273,7 @@ export function mountPaginatedSurface(
     // the document and selection the user saw. Reentrancy-guarded: the flush
     // itself commits through here with an empty buffer.
     if (!options?.composed) typeBuffer.flush();
-    if (!typeBuffer.flushing()) typingHistory.end();
+    if (!typeBuffer.flushing() && !options.deleteDirection) typingHistory.end();
     const finishSelectionHistory = documentSelectionHistory.begin();
     // An edit invalidates the rectangle: its cells' content has changed, and the collapsed
     // DOM selection it installed still points at the PRE-edit anchor. Left standing it kept
@@ -3272,7 +3304,8 @@ export function mountPaginatedSurface(
         surface,
         run,
         (r) => (typeof r === 'boolean' ? r : r.committed),
-        !options?.automation
+        !options?.automation,
+        options.deleteDirection && typingHistory.groupAt(selection, options.deleteDirection)
       );
       const rejection = typeof result === 'boolean' || !result.rejected ? null : result;
       if (rejection) {
@@ -3299,6 +3332,8 @@ export function mountPaginatedSurface(
           desiredX = null;
           caretFollowPending = true;
         }
+        if (options.deleteDirection && (typeof result === 'boolean' ? result : result.committed))
+          typingHistory.landed(selection);
         // A row move out of a table carries a kept rectangle into another table.
         if (options?.keepCellSelection && cellSelection) {
           cellSelection = followedCellSelectionIn(session, cellSelection);
@@ -4358,6 +4393,8 @@ export function mountPaginatedSurface(
     // has left behind. Nothing pending makes this a plain read.
     layout: () => {
       flushPendingInputAndLayout();
+      if (publishedReads > 0 && !publishedReadWhilePending && layoutPending())
+        publishedReadWhilePending = true;
       return currentLayout;
     },
     paragraphPlaced: createParagraphPlacement({
@@ -4367,12 +4404,12 @@ export function mountPaginatedSurface(
       inLayoutScope: fieldScope.run,
       layout: () => surface.layout(),
     }),
-    readPublished(read) {
+    readPublished(read, notify = 'always') {
       // No flush here: a read that needs the layout lands buffered typing through `layout()`,
       // and a read that does not (a caret's section-break gate) must not write.
       // A background pass counts as pending too: pages after the screen still show the previous
       // layout, so a read over them (Select All, then Bold) describes the text before the edit.
-      if (layoutPending()) publishedReadWhilePending = true;
+      if (notify === 'always' && layoutPending()) publishedReadWhilePending = true;
       publishedReads += 1;
       try {
         return read();
@@ -4605,23 +4642,7 @@ export function mountPaginatedSurface(
         );
         return;
       }
-      commit(
-        () =>
-          applyOps(
-            [
-              {
-                op: 'deleteText',
-                paragraphId: position.paragraphId,
-                start: position.offset - 1,
-                end: position.offset,
-              },
-            ],
-            selectionMark(),
-            caretMark({ ...position, offset: position.offset - 1 })
-          ),
-        () => collapsedAt({ ...position, offset: position.offset - 1 }),
-        { rearmPending: armed }
-      );
+      deleteCharacter(position, 'backward', armed);
     },
 
     splitParagraph() {
@@ -4816,22 +4837,7 @@ export function mountPaginatedSurface(
       const position = hiddenMarks.shown(selection.head);
       const text = textOf(position.paragraphId);
       if (position.offset < text.length) {
-        commit(
-          () =>
-            applyOps(
-              [
-                {
-                  op: 'deleteText',
-                  paragraphId: position.paragraphId,
-                  start: position.offset,
-                  end: position.offset + 1,
-                },
-              ],
-              selectionMark()
-            ),
-          undefined,
-          { rearmPending: armed }
-        );
+        deleteCharacter(position, 'forward', armed);
         return;
       }
       // At the end of a paragraph, Delete pulls the NEXT one up — the mirror of Backspace at
@@ -5731,10 +5737,9 @@ export function mountPaginatedSurface(
    *
    * `null` means nothing moved — either the stack was empty or the entry recorded no
    * selection — so the caret stays where the user left it rather than jumping to the top.
+   * False when the mark is in another story: see `historySelectionIn`.
    */
-  function restoreSelection(
-    mark: { paragraphId: string; start: number; end: number } | SemanticSelection | null
-  ): void {
+  function restoreSelection(mark: HistoryMark | null): boolean {
     // History restores text, input locale, and selection together. Retire pending typing
     // formats so the restored caret cannot inherit formatting armed against the old tree.
     pendingFormats = null;
@@ -5745,29 +5750,10 @@ export function mountPaginatedSurface(
     // to offsets in the one that replaced it.
     selectionSync.noteModelMoved();
     flushLayout();
-    if (!mark) {
-      // Commands without selection metadata still need a caret within the restored tree.
-      setSelection(clampedToDocument(editingLayout(), paragraphOrder(), selection));
-      return;
-    }
-    if ('anchor' in mark) {
-      const order = paragraphOrder();
-      const local =
-        !collaborationSession &&
-        [mark.anchor, mark.head].every((p) => order.includes(p.paragraphId));
-      setSelection(local ? mark : clampedToDocument(editingLayout(), order, mark));
-      return;
-    }
-    const restored = {
-      anchor: { paragraphId: mark.paragraphId, offset: mark.start },
-      head: { paragraphId: mark.paragraphId, offset: mark.end },
-    };
-    // Another story's mark must stay outside the active editable region.
-    setSelection(
-      paragraphOrder().includes(mark.paragraphId)
-        ? restored
-        : clampedToDocument(editingLayout(), paragraphOrder(), restored)
-    );
+    const shared = !!collaborationSession;
+    const next = historySelectionIn(editingLayout(), paragraphOrder(), mark, selection, shared);
+    setSelection(next.selection);
+    return next.inStory;
   }
 
   /**
@@ -6062,6 +6048,9 @@ export function mountPaginatedSurface(
         caretView.without(flushLayout);
         return editingLayout();
       },
+      pageLayout: () => currentLayout,
+      enterTextbox: (drawingNodeId) => textboxEditing?.enterDrawing(drawingNodeId) ?? false,
+      leaveTextbox: () => textboxEditing?.exit(),
       measurer: () => measurer,
       selection: () => hiddenMarks.shownSelection(selection),
       // `none`: a press lands where the reader LOOKS, and moving the paper under a double

@@ -572,9 +572,10 @@ The shortcuts work only while focus is in the same editor: its pages, pane, or c
 - Text drags work in the main document text, including tables. In headers, footers, notes, and text boxes, a press inside a selection starts a new selection, as before.
 - A press must land on the selected text, away from its edges. A press on a picture inside the selection moves only the picture.
 - A drag that ends in protected text, a locked content control, or a table of contents changes nothing, and the editor shows the reason. A selection too large to copy whole also refuses; cut and paste it instead.
+- A prohibited cursor marks locations where you cannot drop selected text. Releasing the pointer there shows a notice.
 - A cell rectangle and a touch press do not start a text drag.
 - You cannot drag text from the editor to another application. Text that you drop from another application keeps its HTML formatting, as a paste does.
-- The entries of a table of contents are read-only. A click, a right-click, the arrow keys, and Shift selection move through them as through other text. Ctrl+click, or Cmd+click on macOS, goes to the heading of an entry. A refresh from the context menu or the label tab of the table leaves the caret in its first entry. Commands that would write into them are unavailable: `can()` and `exec()` return `invalidArgs` with the reason.
+- The entries of a table of contents are read-only. Typing in an entry shows how to refresh it or edit outside it. A click, a right-click, the arrow keys, and Shift selection move through them as through other text. Ctrl+click, or Cmd+click on macOS, goes to the heading of an entry. A refresh from the context menu or the label tab of the table leaves the caret in its first entry. Commands that would write into them are unavailable: `can()` and `exec()` return `invalidArgs` with the reason.
 
 ## See also
 

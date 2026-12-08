@@ -2811,8 +2811,10 @@ a.docx-hyperlink:focus-visible {
   cursor: copy;
 }
 
-.docx-pages[data-docx-text-drag='refused'] {
-  cursor: not-allowed;
+.docx-pages[data-docx-text-drag='refused'],
+.docx-pages[data-docx-text-drag='refused'] * {
+  /* Painted text and field links set their own cursor while idle. */
+  cursor: not-allowed !important;
 }
 
 .docx-drop-rejection {

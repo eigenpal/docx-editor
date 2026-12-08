@@ -14,7 +14,7 @@ export {
   storeHasPendingCanonicalJournals,
 } from '../store/package/canonical-primitive-publish.ts';
 export {
-  cutLinksOfJournal,
+  clipboardMoveOfJournal,
   historyGroupOfJournal,
   splitCutsOfJournal,
   isJournalOutsideUndo,
@@ -23,16 +23,13 @@ export {
 export type {
   CanonicalAttributeName,
   CanonicalBinaryDescriptor,
+  CanonicalClipboardMove,
   CanonicalElementNodeDescriptor,
   CanonicalNodeDescriptor,
   CanonicalPrimitiveEffect,
   CanonicalPrimitiveJournal,
   CanonicalRelationshipRecord,
-  CanonicalCutLinks,
-  CanonicalCutPaste,
-  CanonicalCutSource,
   CanonicalJoinedCut,
-  CanonicalLandedParagraph,
   CanonicalOldText,
   CanonicalSplitCut,
   CanonicalTextNodeDescriptor,

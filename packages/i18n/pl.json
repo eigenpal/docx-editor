@@ -1696,7 +1696,7 @@
     "protected": "Ten dokument jest chroniony. Dozwolone są tylko niektóre zmiany.",
     "readOnly": "Ten dokument jest tylko do odczytu.",
     "refresh": "Edytowanie jest wstrzymane podczas odświeżania dokumentu.",
-    "tableOfContents": "Spisu treści nie można edytować.",
+    "tableOfContents": "Spis treści jest generowany automatycznie. Odśwież go lub przenieś kursor poza spis, aby edytować tekst.",
     "viewing": "Przeglądasz ten dokument. Przełącz na Edytowanie lub Sugerowanie, aby wprowadzić zmiany."
   },
   "fieldUpdate": {

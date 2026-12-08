@@ -1695,7 +1695,7 @@
     "readOnly": "This document is read-only.",
     "viewing": "You are viewing this document. Switch to Editing or Suggesting to make changes.",
     "protected": "This document is protected. Only some changes are allowed.",
-    "tableOfContents": "The table of contents can't be edited.",
+    "tableOfContents": "The table of contents is generated. Refresh it, or move the cursor out of it to edit.",
     "contentLocked": "This content is locked.",
     "dataBound": "This content is bound to data and cannot be edited here."
   },

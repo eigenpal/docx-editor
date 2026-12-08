@@ -141,8 +141,17 @@ export function rowDropSlots(
   const slots: RowDropSlot[] = [];
   const rowCount = open.length - 1;
   let end: RowDropSlot | null = null;
+  // The last whole row of each table fragment, with the slot below it.
+  let fragmentBottom: { readonly fragment: object; readonly slot: RowDropSlot | null } | null =
+    null;
+  const closeFragment = (fragment: object | null) => {
+    if (!fragmentBottom || fragmentBottom.fragment === fragment) return;
+    if (fragmentBottom.slot) slots.push(fragmentBottom.slot);
+    fragmentBottom = null;
+  };
   for (const occ of tableInteractionIndex(layout).occurrences) {
     if (occ.table.tableId !== tableId || occ.row.isHeaderRepeat) continue;
+    closeFragment(occ.table);
     const base = {
       pageIndex: occ.pageIndex,
       x: occ.table.box.x,
@@ -150,14 +159,26 @@ export function rowDropSlots(
       origin: occ.pageContentBox,
     };
     const index = occ.row.rowIndex;
+    const bottom = occ.row.box.y + occ.row.box.height;
     if (!occ.row.isContinuation && open[index]) {
       slots.push({ ...base, boundary: index, y: occ.row.box.y });
     }
     // The end of the table: below the last piece of its last row.
     if (index === rowCount - 1) {
-      end = { ...base, boundary: rowCount, y: occ.row.box.y + occ.row.box.height };
+      end = { ...base, boundary: rowCount, y: bottom };
     }
+    // A table split across pages (`w:tbl`, `CT_Tbl`, ECMA-376 §17.4.37) paints the boundary
+    // after a fragment's last row twice: below that row, and at the top of the next fragment.
+    // A drop at the bottom of a page must find the boundary there, not only on the next page.
+    fragmentBottom = {
+      fragment: occ.table,
+      slot:
+        !occ.row.hasContinuation && index < rowCount - 1 && open[index + 1]
+          ? { ...base, boundary: index + 1, y: bottom }
+          : null,
+    };
   }
+  closeFragment(null);
   if (end) slots.push(end);
   return slots;
 }

@@ -262,13 +262,6 @@ export function undoKeeps(
     const holder = record._map.get(NODE_DELETED_FIELD);
     return !!holder && !holder.deleted && insertedByStep(holder.id);
   };
-  // A paragraph this replica deleted itself, as a cut whose copy the step pasted: its own
-  // earlier step, which its own undo takes back after this one. Only another participant's
-  // deletion leaves the text to show nowhere.
-  const deletedHere = (record: Y.Map<unknown>): boolean => {
-    const holder = record._map.get(NODE_DELETED_FIELD);
-    return !!holder && !holder.deleted && holder.id.client === doc.clientID;
-  };
   // Every paragraph the step deleted text in, also text it wrote itself.
   const touched = new Set<Y.Map<unknown>>();
   // The deleted text of the paragraphs the step deleted.
@@ -329,7 +322,7 @@ export function undoKeeps(
   const allSourcesGone =
     touched.size > 0 &&
     [...touched].every((record) => nodeRecordTombstoned(record)) &&
-    ![...touched].every((record) => deletedByStep(record) || deletedHere(record));
+    ![...touched].every(deletedByStep);
   const marks = textMarksOf(doc);
   const isCopy = (item: Y.Item): boolean =>
     marks.origin('move', item.id.client, item.id.clock) !== null;
@@ -416,7 +409,6 @@ export function undoKeeps(
       const identity = itemIdentity(text, item, offset);
       const source = takenFrom.get(identity);
       if (!source || !nodeRecordTombstoned(source) || deletedByStep(source)) return;
-      if (deletedHere(source)) return;
       if (holdersOf(identity).some((holder) => holder !== id)) return;
       // A character a participant deleted shows nowhere, kept or not.
       const parsed = parseClientClock(identity);

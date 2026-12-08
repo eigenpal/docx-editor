@@ -256,6 +256,47 @@ describe('updateFields', () => {
     editor.destroy();
   });
 
+  // A field whose stored result matched its page follows the target. An undo of its update puts
+  // the stored result back, and the field shows it until the next update.
+  test('undo of an update of a live PAGEREF field paints the stored result', async () => {
+    const editor = mount(
+      docx(
+        p(`${run('A ')}${field('PAGEREF Target \\h', '1')}`) +
+          p(`${run('B ')}${field('PAGEREF Target \\h', '1')}`) +
+          p(run('Middle')) +
+          p(bookmarked('Target', 'Target'))
+      )
+    );
+    const container = mounted[mounted.length - 1]!;
+    const painted = (): string[] => {
+      editor.surface!.layout();
+      const text = container.querySelector('.docx-pages')!.textContent ?? '';
+      return [/A (\d+)/.exec(text)![1]!, /B (\d+)/.exec(text)![1]!];
+    };
+    expect(painted()).toEqual(['1', '1']);
+    caretIn(editor, 3, 0);
+    editor.surface!.insertPageBreak();
+    expect(painted()).toEqual(['2', '2']);
+    caretIn(editor, 0, 2);
+    expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+    expect(painted()).toEqual(['2', '2']);
+    editor.exec({ type: 'undo' });
+    // Field B has the same stored text and still follows the target.
+    expect(painted()).toEqual(['1', '2']);
+    editor.exec({ type: 'redo' });
+    expect(painted()).toEqual(['2', '2']);
+    editor.exec({ type: 'undo' });
+    expect(painted()).toEqual(['1', '2']);
+    // A save keeps what the pages show. It refreshes field B as an undo step of its own.
+    expect(await xmlOf(editor)).toMatch(/A <\/w:t>.*?<w:t>1<\/w:t>.*?B <\/w:t>.*?<w:t>2<\/w:t>/s);
+    expect(painted()).toEqual(['1', '2']);
+    // The undo took back the update only; the break stays, and a new update writes page 2.
+    caretIn(editor, 0, 2);
+    expect(editor.exec({ type: 'updateFields' })).toMatchObject({ ok: true });
+    expect(painted()).toEqual(['2', '2']);
+    editor.destroy();
+  });
+
   test('two PAGEREF updates in a row keep the field live on the next page move', async () => {
     const editor = mount(
       docx(

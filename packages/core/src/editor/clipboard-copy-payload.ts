@@ -89,11 +89,6 @@ export interface CopyFlavours {
   readonly pendingHtml?: Promise<string | null>;
   /** The whole fragment, for a copy made with `fragmentOnly`. `html` is then null. */
   readonly fragment?: CopiedFragment;
-  /**
-   * The paragraphs the copied range touches, in document order, when the copy holds a
-   * fragment of them: one fragment paragraph each. A cut names them (`clipboard-cut-link.ts`).
-   */
-  readonly sourceParagraphIds?: readonly string[];
 }
 
 export function escapeHtml(value: string): string {
@@ -176,19 +171,14 @@ export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
         console.error('docx-editor: copy HTML flavour failed to build', error);
       return null;
     });
-    return {
-      text: input.text,
-      html: null,
-      pendingHtml,
-      sourceParagraphIds: input.coverage.paragraphIds,
-    };
+    return { text: input.text, html: null, pendingHtml };
   }
   const full = finishFragmentExtraction(prepared.fragment);
   if (!full.ok) return { text: input.text, html: null };
   const built = htmlOf(input, prepared.fragment, full);
   return built.oversized
     ? { text: input.text, html: null, oversized: true }
-    : { text: input.text, html: built.html, sourceParagraphIds: input.coverage.paragraphIds };
+    : { text: input.text, html: built.html };
 }
 
 /** The HTML flavour of an extracted fragment, with the size degrade tiers. */

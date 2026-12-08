@@ -6,9 +6,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // The `updateFields` command writes computed REF results (ECMA-376 Part 1, §17.16.5.51) into
 // the field result runs (`w:fldChar`, §17.16.18). Two collaborating editors must converge on
 // that write through concurrent typing, undo, redo, a concurrent edit of the bookmark target,
-// reconnect, and save and reopen. After an undo of a PAGEREF (§17.16.5.45) update, editors that saw
-// the original result paint and save it again. A peer that reconnects after a target move, a save, and an
-// undo paints and saves what the other peer does.
+// reconnect, and save and reopen. After an undo of a PAGEREF (§17.16.5.45) update, every peer
+// paints and saves the result that the undo put back, also a peer that joined after the update
+// and a peer that opens the room from storage. A peer that reconnects after a target move, a save,
+// and an undo paints and saves what the other peer does.
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { afterEach, expect, test } from 'bun:test';
@@ -192,26 +193,145 @@ test('both peers paint and save the restored PAGEREF result after undo and redo'
   await expectBoth('2');
 });
 
-test("a late joiner's save replaces the page number restored by the author's undo", async () => {
+const savedXml = async (peer: Peer) =>
+  strFromU8(unzipSync(new Uint8Array(await peer.editor.save()))['word/document.xml']!);
+
+/** A peer that opens a room from stored state, as a server loads a persisted room. */
+function stored(state: Uint8Array): { ydoc: Y.Doc } {
+  const ydoc = new Y.Doc();
+  Y.applyUpdate(ydoc, state);
+  return { ydoc };
+}
+
+/** Run `step` on `from` and deliver each update it writes to `to` alone, in order. */
+function relayEach(from: Peer, to: Peer, step: () => void, afterFirst: () => void) {
+  const updates: Uint8Array[] = [];
+  const hear = (update: Uint8Array) => updates.push(update);
+  from.ydoc.on('update', hear);
+  step();
+  from.ydoc.off('update', hear);
+  updates.forEach((update, index) => {
+    Y.applyUpdate(to.ydoc, update, 'relay');
+    if (index === 0) afterFirst();
+  });
+}
+
+test('a peer that joined after the update paints and saves the result the undo put back', async () => {
   const author = await peer('Alice', undefined, stalePageReference);
   expect(painted(author)).toBe('99');
   caret(author, 0, 6);
   expect(author.editor.exec({ type: 'updateFields' }).ok).toBe(true);
   expect(painted(author)).toBe('2');
+  const beforeUndo = Y.encodeStateAsUpdate(author.ydoc);
 
   const joiner = await peer('Dave', author);
   expect(painted(joiner)).toBe('2');
-  expect(author.editor.exec({ type: 'undo' }).ok).toBe(true);
+  // The undo's first update carries the result and its restore marks, so the joiner paints
+  // the stored 99 before any later update arrives.
+  relayEach(
+    author,
+    joiner,
+    () => expect(author.editor.exec({ type: 'undo' }).ok).toBe(true),
+    () => expect(painted(joiner)).toBe('99')
+  );
   sync(author, joiner);
-  expect([painted(author), painted(joiner)]).toEqual(['99', '2']);
+  expect([painted(author), painted(joiner)]).toEqual(['99', '99']);
+  // A save by the joiner keeps the stored 99 for everyone.
+  expect(await savedXml(joiner)).toContain('<w:t>99</w:t>');
+  sync(author, joiner);
+  expect([painted(author), painted(joiner)]).toEqual(['99', '99']);
+  expect(await converged(author, joiner)).toContain('<w:t>99</w:t>');
 
-  const savedXml = async (peer: Peer) =>
-    strFromU8(unzipSync(new Uint8Array(await peer.editor.save()))['word/document.xml']!);
-  expect(await savedXml(author)).toContain('<w:t>99</w:t>');
-  expect(await savedXml(joiner)).toContain('<w:t>2</w:t>');
+  // Redo and a second undo agree too.
+  expect(author.editor.exec({ type: 'redo' }).ok).toBe(true);
   sync(author, joiner);
   expect([painted(author), painted(joiner)]).toEqual(['2', '2']);
-  expect(await converged(author, joiner)).toContain('<w:t>2</w:t>');
+  expect(author.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(author, joiner);
+  expect([painted(author), painted(joiner)]).toEqual(['99', '99']);
+
+  // A peer that opens the room stored after the undo paints 99.
+  const after = await peer('Erin', stored(Y.encodeStateAsUpdate(author.ydoc)));
+  expect(painted(after)).toBe('99');
+  // A peer that opens the room stored before the undo paints 2, and 99 after it reconnects.
+  const before = await peer('Fred', stored(beforeUndo));
+  expect(painted(before)).toBe('2');
+  sync(author, before);
+  expect(painted(before)).toBe('99');
+  expect(await savedXml(before)).toContain('<w:t>99</w:t>');
+  sync(author, before);
+  expect(await converged(author, before)).toContain('<w:t>99</w:t>');
+  expect(await converged(author, after)).toContain('<w:t>99</w:t>');
+});
+
+const livePageReferences = zipDocument(
+  para(`${run('A ')}${refField('Target', '1').replace(' REF ', ' PAGEREF ')}`) +
+    para(`${run('B ')}${refField('Target', '1').replace(' REF ', ' PAGEREF ')}`) +
+    para(run('Middle')) +
+    `<w:p><w:bookmarkStart w:id="1" w:name="Target"/>${run('Target')}<w:bookmarkEnd w:id="1"/></w:p>`
+);
+
+function paintedFields(peer: Peer) {
+  peer.editor.surface!.layout();
+  const text = peer.container.querySelector('.docx-pages')!.textContent ?? '';
+  return [/A (\d+)/.exec(text)![1], /B (\d+)/.exec(text)![1]];
+}
+
+// A field whose stored result matched its page follows the target as it moves. An undo of its
+// update puts the stored result back, and the field shows that result until the next update.
+// Another field with the same stored text keeps following the target.
+test('an undo of an update of a live field puts its stored result back on every peer', async () => {
+  const a = await peer('Alice', undefined, livePageReferences);
+  const b = await peer('Bob', a, livePageReferences);
+  expect([paintedFields(a), paintedFields(b)]).toEqual([
+    ['1', '1'],
+    ['1', '1'],
+  ]);
+  caret(a, 3, 0);
+  a.editor.surface!.insertPageBreak();
+  sync(a, b);
+  expect([paintedFields(a), paintedFields(b)]).toEqual([
+    ['2', '2'],
+    ['2', '2'],
+  ]);
+  caret(a, 0, 2);
+  expect(a.editor.exec({ type: 'updateFields' }).ok).toBe(true);
+  sync(a, b);
+  // Dave joins after the update. Field B's stored 1 never matched a page Dave laid out, so
+  // Dave shows it, as any peer that opens the room does.
+  const joiner = await peer('Dave', a);
+  const expectFields = (first: string, second: string) => {
+    for (const peer of [a, b]) expect(paintedFields(peer)).toEqual([first, second]);
+    expect(paintedFields(joiner)[0]).toBe(first);
+  };
+  expectFields('2', '2');
+
+  expect(a.editor.exec({ type: 'undo' }).ok).toBe(true);
+  sync(a, b);
+  sync(a, joiner);
+  expectFields('1', '2');
+  // The undo took back the update only: the target is still on page 2.
+  const xml = await savedXml(b);
+  expect(xml).toContain('w:type="page"');
+  expect(xml).toMatch(/A <\/w:t>.*?<w:t>1<\/w:t>.*?B <\/w:t>.*?<w:t>2<\/w:t>/s);
+  expect(await savedXml(joiner)).toMatch(/A <\/w:t>.*?<w:t>1<\/w:t>/s);
+  sync(a, b);
+  sync(a, joiner);
+  sync(b, joiner);
+  expectFields('1', '2');
+  expect(await converged(a, b)).toMatch(/A <\/w:t>.*?<w:t>1<\/w:t>/s);
+  expect(await converged(a, joiner)).toMatch(/A <\/w:t>.*?<w:t>1<\/w:t>/s);
+
+  expect(a.editor.exec({ type: 'redo' }).ok).toBe(true);
+  sync(a, b);
+  sync(a, joiner);
+  expectFields('2', '2');
+  // The redo calibrated the field again, so it follows the target once more.
+  caret(a, 2, 0);
+  a.editor.surface!.insertPageBreak();
+  sync(a, b);
+  sync(a, joiner);
+  expectFields('3', '3');
 });
 
 // A peer that reconnects receives the target move, the save refresh, and the undo in one update,

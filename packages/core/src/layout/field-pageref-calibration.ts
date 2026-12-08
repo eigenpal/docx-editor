@@ -15,6 +15,8 @@ interface PageRefCalibration {
   latchRevision: number | undefined;
   /** Stored texts that a layout pass compared and found different from the computed number. */
   rejected: string[];
+  /** The result text that an undo or redo put back, as the last layout pass read it. */
+  restored: object | undefined;
 }
 
 /**
@@ -36,6 +38,13 @@ interface PageRefCalibration {
  * paints that text again. Any other change of the stored text keeps the latch. So a save that
  * writes the painted number, a concurrent refresh that merges two equal results, and an editor
  * that receives several of these writes in one update all keep the same verdict.
+ *
+ * An undo or redo that puts a stored result back also ends the latch, whatever the stored
+ * text is: the field then shows the stored result, as it does on open, until a later field
+ * update. `restored` names the result text that the history step put back
+ * (`field-pageref-restore.ts`). Collaboration marks the text that an undo puts back for every
+ * participant, so an editor that joined after the update ends the latch too. A field that
+ * first meets a restored result has no latch to end and calibrates as on open.
  */
 const pageRefCalibrations = new WeakMap<object, PageRefCalibration>();
 
@@ -60,11 +69,21 @@ export function pageRefCalibrationVerdict(
   cell: object,
   cached: string,
   computed: string,
-  revision: number
+  revision: number,
+  restored?: object
 ): boolean {
   const layoutPass = Number.isFinite(revision);
   let state = pageRefCalibrations.get(cell);
   let latch = state?.latchRevision;
+  // An undo or redo put a stored result back since the last pass: calibrate it again. A pass
+  // that reads no restored result forgets the last one, so a later undo that puts the same
+  // text back again counts too.
+  const putBack = state !== undefined && restored !== undefined && restored !== state.restored;
+  if (state && layoutPass) state.restored = restored;
+  if (state && putBack) {
+    if (layoutPass) state.latchRevision = undefined;
+    latch = undefined;
+  }
   // A stored text that failed calibration before ends the latch: an undo restored it.
   if (state && latch !== undefined && cached.length > 0 && state.rejected.includes(cached)) {
     if (layoutPass) state.latchRevision = undefined;
@@ -83,7 +102,7 @@ export function pageRefCalibrationVerdict(
   // revoked by the note pass, so it must stay a one-shot answer.
   if (!layoutPass) return live;
   if (!state) {
-    state = { latchRevision: undefined, rejected: [] };
+    state = { latchRevision: undefined, rejected: [], restored };
     pageRefCalibrations.set(cell, state);
   }
   if (live) {

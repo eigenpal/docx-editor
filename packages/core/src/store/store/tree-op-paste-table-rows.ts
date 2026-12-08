@@ -7,6 +7,11 @@
 // table states its own table properties that differ as a row exception (`tblPrEx`, §17.4.60).
 // `tree-op-table-union-grid.ts` builds that grid.
 //
+// The pasted rows take the visual direction of the table they join (`bidiVisual`, `CT_OnOff`,
+// §17.4.1). That property applies to the whole table and has no row exception form
+// (`CT_TblPrExBase`, §17.4.60), so the pasted table states the selected table's value before
+// the merge. A row copied from a left-to-right table then joins a right-to-left table.
+//
 // When the two tables cannot share one table, for example when they name different table styles
 // (`tblStyle`, §17.4.62), the selected table splits above the row, and the pasted blocks go
 // between the two parts. The editor sends the content of a pasted one-cell table as blocks, so it
@@ -44,7 +49,9 @@ import { readEditableTableTopology } from './tree-op-table-topology.ts';
 import { verticalMergeContinuationCells } from './tree-op-table-vmerge.ts';
 import { mapTopologyRejection } from './tree-op-tables.ts';
 import { mergeOnUnionGrid } from './tree-op-table-union-grid.ts';
-import { isWmlElement } from './tree-op-table-shared.ts';
+import { isWmlElement, wmlChildNamed } from './tree-op-table-shared.ts';
+import { CT_TBLPR_SEQUENCE, patchPropertyChild } from './tree-op-table-properties.ts';
+import { ooxmlTreesEqual } from '../package/ooxml-serialize.ts';
 import type { TreeOpRejection, TreeOpResult } from './tree-op-types.ts';
 
 /**
@@ -105,6 +112,48 @@ function firstParagraphOf(node: OoxmlNode): string | undefined {
   return undefined;
 }
 
+/**
+ * `pasted` with the visual direction of `target` (`bidiVisual`, §17.4.1): pasted rows follow
+ * the table they join. Rows copied without table properties also take the selected table's direction.
+ */
+function withDirectionOf(
+  pasted: OoxmlElement,
+  target: OoxmlElement,
+  nextId: () => string
+): OoxmlElement {
+  const pastedPr = wmlChildNamed(pasted, 'tblPr');
+  const targetPr = wmlChildNamed(target, 'tblPr');
+  const wanted = targetPr ? wmlChildNamed(targetPr, 'bidiVisual') : undefined;
+  if (!pastedPr) {
+    if (!targetPr || !wanted) return pasted;
+    // Create only the table properties needed by these rows (w:tblPr, CT_TblPr, §17.4.59).
+    const directionOnly = {
+      ...targetPr,
+      id: nextId(),
+      attributes: [],
+      children: [cloneWithNewIds(wanted, nextId)],
+    };
+    return Object.freeze({
+      ...pasted,
+      children: [directionOnly, ...pasted.children],
+    }) as OoxmlElement;
+  }
+  const current = wmlChildNamed(pastedPr, 'bidiVisual');
+  if (!wanted && !current) return pasted;
+  if (wanted && current && ooxmlTreesEqual(wanted, current)) return pasted;
+  const patched = patchPropertyChild(
+    pastedPr,
+    wanted ? (cloneWithNewIds(wanted, nextId) as OoxmlElement) : null,
+    CT_TBLPR_SEQUENCE,
+    'bidiVisual'
+  );
+  if (!patched.ok) return pasted;
+  return Object.freeze({
+    ...pasted,
+    children: pasted.children.map((child) => (child === pastedPr ? patched.container : child)),
+  }) as OoxmlElement;
+}
+
 /** Apply `pasteTableRows`. Validation has run. */
 export function applyPasteTableRows(
   hostPart: OoxmlPart,
@@ -141,7 +190,7 @@ export function applyPasteTableRows(
   const pasted = blocks.length === 1 && isWmlElement(blocks[0]!, 'tbl') ? blocks[0]! : null;
   const merge = pasted
     ? mergeOnUnionGrid(
-        pasted as OoxmlElement,
+        withDirectionOf(pasted as OoxmlElement, target as OoxmlElement, nextId),
         target as OoxmlElement,
         nextId,
         wmlFreshNamespaceContextAt(part, target)

@@ -39,6 +39,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'dragged text can be dropped only in the part of the document it came from':
     'disabledReason.textDragOtherStory',
   'the dragged text changed before the drop; drag it again': 'disabledReason.textDragStale',
+  'the drop target is not editable': 'drop.errors.noTarget',
   'dragged text can move only in the main document text': 'disabledReason.textDragBodyOnly',
   'the selection is too large to move by dragging; cut and paste it instead':
     'disabledReason.textDragTooLarge',

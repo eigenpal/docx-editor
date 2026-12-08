@@ -139,10 +139,20 @@ export interface MarkLookup {
   follow(client: number, clock: number): FollowAnchor | null;
   /** The first clock of the follow-marked insert that holds `clock`, or null. */
   followStart(client: number, clock: number): number | null;
+  /**
+   * False only when no clock from `from` up to `to` of `client` has a mark of `kind`, so a
+   * reader can skip asking per clock. True can also mean that the reader has to ask.
+   */
+  maybeMarked(kind: MarkKind, client: number, from: number, to: number): boolean;
 }
 
 /** The marks of a text that belongs to no document: none. */
-const NO_MARKS: MarkLookup = { origin: () => null, follow: () => null, followStart: () => null };
+const NO_MARKS: MarkLookup = {
+  origin: () => null,
+  follow: () => null,
+  followStart: () => null,
+  maybeMarked: () => false,
+};
 
 /** The marks of one document, indexed for lookup by any clock of an insert. */
 export class TextMarks implements MarkLookup {
@@ -192,6 +202,18 @@ export class TextMarks implements MarkLookup {
   /** The first clock of the follow-marked insert that holds `clock` of `client`. */
   followStart(client: number, clock: number): number | null {
     return this.find('follow', client, clock)?.firstClock ?? null;
+  }
+
+  maybeMarked(kind: MarkKind, client: number, from: number, to: number): boolean {
+    const list = this.spans[kind].get(client);
+    if (!list || list.length === 0) return false;
+    // `find` answers each clock with the last span that starts at or before it. For `from`,
+    // that span must not reach it; for a later clock, the answer changes only where a span
+    // starts, so no span may start after `from` and before `to`.
+    const after = upperBound(list, from);
+    const holder = after > 0 ? list[after - 1]! : null;
+    if (holder && from < holder.firstClock + holder.length) return true;
+    return after < list.length && list[after]!.firstClock < to;
   }
 
   /**

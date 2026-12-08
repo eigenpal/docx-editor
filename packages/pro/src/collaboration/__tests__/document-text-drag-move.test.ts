@@ -8,6 +8,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // The move is a removal and a paste in one history group. A peer that edits the source or the
 // drop point meanwhile keeps its edit, both participants converge, one undo takes the move
 // back on both, and redo and a save and reopen keep it.
+// A drag of whole paragraphs is linked as a cut and the paste of it, so text a peer types in
+// the dragged paragraphs follows them, in both client orders.
 import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
@@ -16,6 +18,7 @@ import { collaborationModule, reviewModule } from '../../index';
 import { createPeerHarness } from './document-peer-support';
 import { docx } from '../../../../core/src/editor/__tests__/paginated-surface-fixtures.ts';
 import { moveSelectedText } from '../../../../core/src/editor/surface-text-move.ts';
+import { linkCut } from '../../../../core/src/editor/clipboard-cut-link.ts';
 
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 type Editor = ReturnType<typeof createDocxEditor>;
@@ -44,8 +47,8 @@ function mount(document: Uint8Array, collaboration: Parameters<typeof collaborat
   return editor;
 }
 
-async function room(name: string, body = BODY) {
-  const harness = createPeerHarness(name, { offlineEditing: true });
+async function room(name: string, body = BODY, order?: { alice: number; bob: number }) {
+  const harness = createPeerHarness(name, { offlineEditing: true }, order);
   cleanups.push(() => harness.cleanup());
   const pair = await harness.pair(docx(body));
   pair.alice.detach();
@@ -380,4 +383,170 @@ test('a moved word keeps one space at both places and converges with a peer keys
   expect(text(r.alice)).toBe('Apple BaXnana Mango Kiwi Cherry.');
   expect(text(r.bob)).toBe(text(r.alice));
   expect(await reopenedText(await r.bob.save())).toBe('Apple BaXnana Mango Kiwi Cherry.');
+});
+
+// A drag of whole paragraphs (`w:p`, CT_P, ECMA-376 Part 1 §17.3.1.22) moves their text. Text a
+// peer types anywhere in the dragged paragraphs while the move travels follows the moved copy.
+const FOUR_BODY = THREE.replace('<w:sectPr/>', '<w:p><w:r><w:t>four</w:t></w:r></w:p><w:sectPr/>');
+
+for (const order of [
+  { alice: 1, bob: 2 },
+  { alice: 2, bob: 1 },
+]) {
+  const ids = `client ids alice ${order.alice}, bob ${order.bob}`;
+
+  test(`${ids}: typing in a dragged paragraph follows it`, async () => {
+    const r = await room(`text-drag-whole-${order.alice}`, BODY, order);
+    r.pair.pause();
+    expect(moveRange(r.alice, [0, 0, 0, 10], [1, 6]).ok).toBe(true);
+    expect(text(r.alice)).toBe('second\nbold first');
+    // At the start, inside the bold run, inside the plain run, and at the end.
+    caret(r.bob, 0, 0);
+    surfaceOf(r.bob).type('>');
+    caret(r.bob, 0, 3);
+    surfaceOf(r.bob).type('B');
+    caret(r.bob, 0, 9);
+    surfaceOf(r.bob).type('X');
+    caret(r.bob, 0, 13);
+    surfaceOf(r.bob).type('!');
+    expect(text(r.bob)).toBe('>boBld fiXrst!\nsecond');
+    r.sync();
+    r.pair.resume();
+    r.sync();
+    const moved = 'second\n>boBld fiXrst!';
+    expect(text(r.alice)).toBe(moved);
+    expect(text(r.bob)).toBe(moved);
+    expect(await reopenedText(await r.alice.save())).toBe(moved);
+    expect(await reopenedText(await r.bob.save())).toBe(moved);
+    // Undo puts the paragraph back with the typing, and redo moves it again with the typing.
+    expect(r.alice.exec({ type: 'undo' }).ok).toBe(true);
+    r.sync();
+    expect(text(r.alice)).toBe('>boBld fiXrst!\nsecond');
+    expect(text(r.bob)).toBe(text(r.alice));
+    expect(r.alice.exec({ type: 'redo' }).ok).toBe(true);
+    r.sync();
+    expect(text(r.alice)).toBe(moved);
+    expect(text(r.bob)).toBe(moved);
+    expect(await reopenedText(await r.bob.save())).toBe(moved);
+  });
+
+  test(`${ids}: typing in two dragged paragraphs follows them up`, async () => {
+    const r = await room(`text-drag-whole-two-${order.alice}`, FOUR_BODY, order);
+    r.pair.pause();
+    // "two" and "three" move above "one".
+    expect(moveRange(r.alice, [1, 0, 2, 5], [0, 0]).ok).toBe(true);
+    expect(text(r.alice)).toBe('two\nthree\none\nfour');
+    caret(r.bob, 1, 1);
+    surfaceOf(r.bob).type('W');
+    caret(r.bob, 2, 0);
+    surfaceOf(r.bob).type('T');
+    r.sync();
+    r.pair.resume();
+    r.sync();
+    const moved = 'tWwo\nTthree\none\nfour';
+    expect(text(r.alice)).toBe(moved);
+    expect(text(r.bob)).toBe(moved);
+    expect(r.alice.exec({ type: 'undo' }).ok).toBe(true);
+    r.sync();
+    expect(text(r.alice)).toBe('one\ntWwo\nTthree\nfour');
+    expect(text(r.bob)).toBe(text(r.alice));
+    expect(r.alice.exec({ type: 'redo' }).ok).toBe(true);
+    r.sync();
+    expect(text(r.bob)).toBe(moved);
+    expect(await reopenedText(await r.bob.save())).toBe(moved);
+  });
+
+  test(`${ids}: the peer undoes typing in a dragged paragraph`, async () => {
+    const r = await room(`text-drag-whole-peer-undo-${order.alice}`, BODY, order);
+    r.pair.pause();
+    expect(moveRange(r.alice, [0, 0, 0, 10], [1, 6]).ok).toBe(true);
+    caret(r.bob, 0, 7);
+    surfaceOf(r.bob).type('X');
+    r.sync();
+    r.pair.resume();
+    r.sync();
+    expect(text(r.alice)).toBe('second\nbold fiXrst');
+    expect(r.bob.exec({ type: 'undo' }).ok).toBe(true);
+    r.sync();
+    expect(text(r.alice)).toBe('second\nbold first');
+    expect(text(r.bob)).toBe(text(r.alice));
+  });
+
+  test(`${ids}: the peer deletes a dragged paragraph while it travels`, async () => {
+    const r = await room(`text-drag-whole-delete-${order.alice}`, THREE, order);
+    r.pair.pause();
+    expect(moveRange(r.alice, [0, 0, 0, 3], [2, 5]).ok).toBe(true);
+    expect(text(r.alice)).toBe('two\nthree\none');
+    select(r.bob, 0, 1, 3);
+    surfaceOf(r.bob).deleteSelection();
+    r.sync();
+    r.pair.resume();
+    r.sync();
+    expect(text(r.bob)).toBe(text(r.alice));
+    expect(text(r.alice)).toBe('two\nthree\no');
+    expect(await reopenedText(await r.bob.save())).toBe('two\nthree\no');
+  });
+}
+
+test('typing after the move goes into the moved paragraph', async () => {
+  const r = await room('text-drag-whole-after');
+  expect(moveRange(r.alice, [0, 0, 0, 10], [1, 6]).ok).toBe(true);
+  r.sync();
+  caret(r.bob, 1, 10);
+  surfaceOf(r.bob).type('.');
+  r.sync();
+  expect(text(r.alice)).toBe('second\nbold first.');
+  expect(text(r.bob)).toBe(text(r.alice));
+});
+
+test('a dragged paragraph copy does not take typing in the original', async () => {
+  const r = await room('text-drag-whole-copy');
+  r.pair.pause();
+  const surface = surfaceOf(r.alice);
+  select(r.alice, 0, 0, 10);
+  const copied = moveSelectedText(
+    {
+      surface,
+      paragraphOrder: () => surface.session.paragraphIds(),
+      copy: () => surface.copyFlavours(),
+    },
+    { paragraphId: id(r.alice, 1), offset: 6 },
+    true
+  );
+  expect(copied).toEqual({ ok: true, outcome: 'copied' });
+  caret(r.bob, 0, 7);
+  surfaceOf(r.bob).type('X');
+  r.sync();
+  r.pair.resume();
+  r.sync();
+  expect(text(r.alice)).toBe('bold fiXrst\nsecond\nbold first');
+  expect(text(r.bob)).toBe(text(r.alice));
+});
+
+test('a drag between a cut and its paste keeps the cut linked', async () => {
+  const r = await room('text-drag-between-cut-paste', FOUR_BODY);
+  r.pair.pause();
+  const surface = surfaceOf(r.alice);
+  // Alice cuts "one" with its paragraph mark, as the cut command does.
+  surface.setSelection({
+    anchor: { paragraphId: id(r.alice, 0), offset: 0 },
+    head: { paragraphId: id(r.alice, 1), offset: 0 },
+  });
+  const cut = linkCut(surface.session, surface.copyFlavours());
+  expect(cut.remove(() => surface.deleteSelection({ cut: true }))).toBe(true);
+  // She drags "two" below "three", then pastes the cut before "four".
+  expect(moveRange(r.alice, [0, 0, 0, 3], [1, 5]).ok).toBe(true);
+  caret(r.alice, 2, 0);
+  expect(surface.pasteRich(cut.flavours.text, cut.flavours.html)).toBe(true);
+  expect(text(r.alice)).toBe('three\ntwo\none\nfour');
+  caret(r.bob, 0, 1);
+  surfaceOf(r.bob).type('O');
+  caret(r.bob, 1, 1);
+  surfaceOf(r.bob).type('T');
+  r.sync();
+  r.pair.resume();
+  r.sync();
+  expect(text(r.alice)).toBe('three\ntTwo\noOne\nfour');
+  expect(text(r.bob)).toBe(text(r.alice));
+  expect(await reopenedText(await r.bob.save())).toBe('three\ntTwo\noOne\nfour');
 });

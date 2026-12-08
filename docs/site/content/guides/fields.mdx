@@ -151,8 +151,8 @@ Insertion writes the instruction as text and never evaluates it. For field types
 
 To refresh a saved `REF`, `NOTEREF`, or `PAGEREF` result before saving, choose a scope:
 
-- Right-click a field and select **Update field**, or press F9. This updates the fields that the selection touches.
-- Right-click a field and select **Update all fields**. This updates the fields in the body, footnotes, and endnotes, and rebuilds each table of contents in the body.
+- Right-click a field and select **Update field**, or press F9. This updates the fields that the selection touches. A right-click on a field in a footnote, an endnote, or a body text box opens that note or box first, with the caret at the field. This also works while another note, a header, a footer, or a text box is open. In a body text box, the fields in the box update. A field in a header or footer text box keeps its saved result.
+- Right-click a field and select **Update all fields**. This updates the fields in the body, its text boxes, footnotes, and endnotes, and rebuilds each table of contents in the body.
 - Run the command from code:
 
 ```ts
@@ -165,10 +165,14 @@ Each update is one undo step. The command writes these values:
 | Field | Result |
 | --- | --- |
 | `REF` without a numbering switch, or `NOTEREF` | The computed reference, even if the saved value was stale when the document opened. |
-| `PAGEREF` in the body | The bookmark's page number in the current layout. |
+| `PAGEREF` in the body or a body text box | The bookmark's page number in the current layout. |
 | `REF` with `\n`, `\r`, or `\w` | The computed number if it matched the saved value when the document opened. Otherwise the saved value stays. |
 
-A document update first [rebuilds each unlocked table of contents](#refresh-a-table-of-contents) in the body. It then updates supported references outside those tables. It skips locked fields, protected content, headers, footers, text boxes, and `REF` bookmarks that span paragraphs. In suggesting mode, call `editor.can({ type: 'updateFields' })` for the refusal reason.
+In an open header or footer, a right-click moves the caret to the pointer. **Update field** on a `PAGE`, `NUMPAGES`, or `SECTIONPAGES` field succeeds and writes nothing, because each page shows its own value. It adds no undo step, and the caret stays on the page where you clicked.
+
+When you undo a `PAGEREF` update, the field shows and saves its previous result, even if its bookmark moved. Redo shows the updated page number. Participants who join after the update also see the restored result. In a room with mixed editor versions, an older editor can still show and save the computed page number.
+
+A document update first [rebuilds each unlocked table of contents](#refresh-a-table-of-contents) in the body. It then updates supported references outside those tables. It skips locked fields, protected content, headers, footers, text boxes in headers and footers, and `REF` bookmarks that span paragraphs. In suggesting mode, call `editor.can({ type: 'updateFields' })` for the refusal reason.
 
 If the editor refuses one part of an update and another part changes the document, the command returns `ok: true` with `changed: true`. The written part is one undo step, and `snapshot().lastRejection` gives the reason for the refused part. The command returns `ok: false` only when it changed nothing.
 
@@ -296,7 +300,7 @@ Generated TOC rows are read-only. Delete and Backspace do not remove them. Conte
 - Backspace, Delete, and the `mergeParagraphs` command do not join across a paragraph mark inside a field instruction. `mergeParagraphs` refuses with the `unsupported` code.
 - Enter, the `splitParagraph` command, and section breaks refuse to add a paragraph mark inside a field instruction. This includes the start of the field result when the two sides do not share one line, for example when the first paragraph ends a section. A table or a table of contents inserted in the field result goes before the paragraph that holds the start of the field. A rich paste there falls back to plain text, and the editor state reports a `field-code-mark` rejection.
 - Automation writes refuse to add or remove a paragraph mark inside a field instruction. An untracked range delete that covers the whole field, from its start through the end of its result, removes the field instead.
-- `LISTNUM` and `REF` in headers, footers, and text boxes keep their saved result.
+- `LISTNUM` and `REF` in headers, footers, and text boxes keep their saved result. A field update writes the `REF` results of a body text box.
 - `NOTEREF` with `\p` or `\f` keeps its saved result.
 - `ADVANCE` moves nothing when a value is negative, quoted, missing, or above 1,584 points, or when a switch repeats. It also moves nothing with more than one of `\r`, `\l`, and `\x`. `\y` moves nothing. A horizontal move past the line end, or in a right-to-left paragraph, does not apply. A table cell that sizes to its content does not widen for a horizontal move. A field result after the field does not move when it wraps to another line, and a nested field in the code moves nothing.
 - `STYLEREF` results longer than 4,096 characters keep their saved result.

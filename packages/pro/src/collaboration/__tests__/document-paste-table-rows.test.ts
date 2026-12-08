@@ -10,6 +10,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // the selected table, and the split converges too.
 
 import { afterEach, expect, test } from 'bun:test';
+import { strFromU8, unzipSync } from 'fflate';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { collaborationModule } from '../collaboration-module.ts';
@@ -162,6 +163,36 @@ test('a split for a table with another style reaches the other peer and undoes',
   expect(text(bob)).toBe(MERGED);
   expect(tables(bob)).toBe(3);
   expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(tables(bob)).toBe(1);
+  await reopenMatches(bob);
+});
+
+// A visually right-to-left table (`bidiVisual`, `CT_OnOff`, 17.4.1): the pasted rows take its
+// direction and join it, because that property has no row exception form (17.4.60).
+test('rows pasted into a right-to-left table join it, and the join converges', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(
+    body('<w:tblPr><w:bidiVisual/></w:tblPr>')
+  );
+  pair.pause();
+  pasteOverSecondRow(alice);
+  const ids = bob.surface!.session.paragraphIds();
+  bob.surface!.setSelection({
+    anchor: { paragraphId: ids[3]!, offset: 2 },
+    head: { paragraphId: ids[3]!, offset: 2 },
+  });
+  bob.surface!.type('!');
+  flush();
+  pair.resume();
+  converge();
+  expect(text(bob)).toBe(MERGED.replace('B1', 'B1!'));
+  expect(tables(bob)).toBe(1);
+  const saved = strFromU8(unzipSync(new Uint8Array(await bob.save()))['word/document.xml']!);
+  expect(saved).toContain('<w:bidiVisual/>');
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(text(bob)).toBe('Before\nA1\nA2\nB1!\nB2\nAfter');
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
   converge();
   expect(tables(bob)).toBe(1);
   await reopenMatches(bob);

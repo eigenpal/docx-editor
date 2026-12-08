@@ -73,6 +73,7 @@ import { pointInDrawingClip } from './drawing-wrap.ts';
 import { clipParagraphBox } from './paragraph-frame-clip.ts';
 import {
   blockDistance,
+  collapsedMarkAtPoint,
   isCollapsedSectionMark,
   paintsAt,
   weightedDistance,
@@ -546,11 +547,14 @@ function resolveBlocks(
   if (blocks.length === 0) return null;
 
   // A collapsed section mark keeps a fragment for the caret, but it shows nothing and takes no
-  // flow height, so it overlaps the next section's first line. A press reaches it only when no
-  // other block on the page can answer.
+  // flow height, so it overlaps the next section's first line. A press reaches it on its own
+  // line band when no other block holds the point, or when no other block can answer.
   const marks = blocks.filter(isCollapsedSectionMark);
   if (marks.length > 0 && marks.length < blocks.length) {
     const others = blocks.filter((block) => !isCollapsedSectionMark(block));
+    const owner = collapsedMarkAtPoint(marks, others, point);
+    const owned = owner ? resolveOneBlock(owner, point, context, cell) : null;
+    if (owned) return owned;
     return (
       resolveBlocks(others, point, context, cell) ?? resolveBlocks(marks, point, context, cell)
     );

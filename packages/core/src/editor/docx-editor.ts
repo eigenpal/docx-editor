@@ -866,7 +866,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
         protection.sync();
         // A fit read the published layout, which may have lagged a page-setup change.
         zoomLane.refitIfPublishedPageResized();
-        liveFonts.schedule();
+        liveFonts.scheduleAfterPaint(() => container);
         considerLocalFonts();
         // Only a publish that moved no revision: an edit's publish reaches the rail through
         // `change`, which rebuilds the anchors anyway, and warming those too only made garbage.

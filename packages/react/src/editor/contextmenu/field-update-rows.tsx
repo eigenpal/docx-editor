@@ -1,4 +1,6 @@
-// Field update rows: shown when the right-click lands on a REF, NOTEREF, or PAGEREF field.
+// Field update rows: shown when the right-click lands on a REF, NOTEREF, or PAGEREF field, or
+// on a PAGE, NUMPAGES, or SECTIONPAGES field of the open header or footer. Each page shows its
+// own page number, so an update of such a field succeeds and writes nothing.
 //
 // `snapshot().fieldUpdate.atSelection` says whether the selection touches such a field. Away
 // from a field the rows render nothing, so most right-clicks do not show them. Each row runs

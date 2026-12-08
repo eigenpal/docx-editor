@@ -685,18 +685,18 @@ export function execEditorCommand(
         writeClipboardFlavours(flavours, view);
       } else if (selectionCutsRows(mounted)) {
         // Whole rows go as Delete row removes them; a refused cut is not a copy.
-        const cut = linkCut(flavours);
-        if (!cut.run(() => mounted.deleteSelection({ cut: true }))) {
+        const cut = linkCut(mounted.session, flavours);
+        if (!cut.remove(() => mounted.deleteSelection({ cut: true }))) {
           cancelDeferredClipboardWrite(view);
           const reason = mounted.state().lastRejection ?? 'the rows were not cut';
           return { ok: false, code: 'unsupported', reason };
         }
         writeClipboardFlavours(cut.flavours, view);
       } else {
-        // The copy and the delete name one cut, so a paste of the copy moves what it removed.
-        const cut = linkCut(flavours);
+        // The fragment names the cut, so a paste of it moves the cut content.
+        const cut = linkCut(mounted.session, flavours);
         writeClipboardFlavours(cut.flavours, view);
-        cut.run(() => mounted.deleteSelection({ cut: true }));
+        cut.remove(() => mounted.deleteSelection({ cut: true }));
       }
       break;
     }

@@ -27,27 +27,10 @@ export interface CanonicalBinaryDescriptor {
 }
 
 // @internal
-export interface CanonicalCutLinks {
-    // (undocumented)
-    readonly cut?: CanonicalCutSource;
-    // (undocumented)
-    readonly paste?: CanonicalCutPaste;
-}
-
-// @internal
-export interface CanonicalCutPaste {
-    // (undocumented)
-    readonly cutId: string;
-    // (undocumented)
-    readonly landed: readonly CanonicalLandedParagraph[];
-}
-
-// @internal
-export interface CanonicalCutSource {
-    // (undocumented)
-    readonly cutId: string;
-    // (undocumented)
-    readonly paragraphIds: readonly string[];
+export interface CanonicalClipboardMove {
+    readonly drag?: true;
+    readonly id: string;
+    readonly kind: 'cut' | 'paste';
 }
 
 // @public
@@ -64,14 +47,6 @@ export interface CanonicalElementNodeDescriptor {
 export interface CanonicalJoinedCut {
     readonly nodeId: string | null;
     readonly offset: number;
-    readonly paragraphId: string;
-}
-
-// @internal
-export interface CanonicalLandedParagraph {
-    // (undocumented)
-    readonly offset: number;
-    // (undocumented)
     readonly paragraphId: string;
 }
 
@@ -187,6 +162,9 @@ export interface CanonicalTextNodeDescriptor {
     readonly logicalId: string;
 }
 
+// @internal
+export function clipboardMoveOfJournal(journal: CanonicalPrimitiveJournal): CanonicalClipboardMove | undefined;
+
 // @public
 export type CollaborationApplyResult = {
     readonly changed: boolean;
@@ -258,9 +236,6 @@ export interface CreateCollaborationDocumentPortOptions {
     readonly interactive?: boolean;
 }
 
-// @internal
-export function cutLinksOfJournal(journal: CanonicalPrimitiveJournal): CanonicalCutLinks;
-
 // @public
 export type HistoryGroup = symbol;
 
@@ -272,6 +247,9 @@ export function isJournalOutsideUndo(journal: CanonicalPrimitiveJournal): boolea
 
 // @public
 export function mapOffsetAcrossText(offset: number, before: string, after: string): number;
+
+// @internal
+export function noteRestoredText(node: OoxmlElement): void;
 
 // @internal
 export function registerUndoHistoryPosition(owner: object, position: UndoHistoryPosition): void;

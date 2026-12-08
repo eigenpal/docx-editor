@@ -26,8 +26,8 @@ afterEach(() => {
   document.getSelection()?.removeAllRanges();
 });
 
-function open(body: string): Mounted {
-  const m = mount(body);
+function open(body: string, options?: Parameters<typeof mount>[1]): Mounted {
+  const m = mount(body, options);
   mounted.push(m);
   return m;
 }
@@ -200,6 +200,27 @@ describe('dragging selected text', () => {
     expect(dropCaret(m)!.style.top).toBe(start);
     release(300, yOf(m, 1));
     expect(m.surface.session.bodyText()).toBe('two\none\nthree');
+  });
+
+  test('a point without an editable target shows the refused cursor until the drag returns', async () => {
+    const notices: string[] = [];
+    const m = open(paragraph('alpha beta gamma'), {
+      onInputRefusal: (reason) => notices.push(reason),
+    });
+    selectFirst(m, 0, 6);
+    press(m, xOf(m, 2), 5);
+    move(-100, -100);
+    await frame();
+    expect(rejection(m)?.textContent).toBe('Drop onto editable text.');
+    expect(m.pages.dataset.docxTextDrag).toBe('refused');
+    move(xOf(m, 16), 5);
+    await frame();
+    expect(m.pages.dataset.docxTextDrag).toBe('move');
+    expect(notices).toEqual([]);
+    move(-100, -100);
+    release(-100, -100);
+    expect(notices).toEqual(['the drop target is not editable']);
+    expect(m.surface.session.bodyText()).toBe('alpha beta gamma');
   });
 
   test('a point where the drop refuses shows the refusal during the drag', async () => {

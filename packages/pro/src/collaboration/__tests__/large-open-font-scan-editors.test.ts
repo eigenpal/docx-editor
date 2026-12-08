@@ -44,7 +44,12 @@ const range = (from: number, to: number) =>
 const PARAGRAPHS = 260;
 const LATE_AT = 180;
 const BODY =
-  range(0, LATE_AT) + symbolField('Late Face') + range(LATE_AT, PARAGRAPHS) + '<w:sectPr/>';
+  range(0, 100) +
+  symbolField('Held Face') +
+  range(101, LATE_AT) +
+  symbolField('Late Face') +
+  range(LATE_AT, PARAGRAPHS) +
+  '<w:sectPr/>';
 
 /**
  * About `length` characters of a custom XML part. With the body it passes the content size
@@ -67,6 +72,22 @@ async function until(check: () => boolean, timeoutMs = 60_000): Promise<void> {
     if (Date.now() - start > timeoutMs) throw new Error('condition not reached in time');
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
+}
+
+/** Pause the opening at a known block so concurrent edits do not depend on host timing. */
+function holdFontScan() {
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  return {
+    started: started.promise,
+    release: resume.resolve,
+    hold: async (families: readonly string[]) => {
+      if (families.includes('Held Face')) {
+        started.resolve();
+        await resume.promise;
+      }
+    },
+  };
 }
 
 function select(editor: Editor, index: number, offset: number): void {
@@ -150,27 +171,36 @@ function bodyText(editor: Editor): string {
 
 test('edits during an opening font scan converge, undo, and survive reopen', async () => {
   // Bob opens first: a surface still opening refuses a deletion past the blocks it laid out.
-  const { alice, bob, asked, converged } = await openPair(BODY, { bobFirst: true });
-
-  // Alice still lays out her opening, with the late face not read yet.
-  await until(() => alice.surface !== null && progressiveOpenPending(alice.surface));
-  expect(asked.some((entry) => entry.families.includes('Late Face'))).toBe(false);
-
-  // Both type near the top, and Bob deletes a later paragraph that Alice's scan has not read.
-  select(alice, 0, 0);
-  expect(alice.exec({ type: 'insertText', text: 'Alice ' }).ok).toBe(true);
-  select(bob, 1, 0);
-  expect(bob.exec({ type: 'insertText', text: 'Bob ' }).ok).toBe(true);
-  const later = bob.surface!.session.paragraphIds()[230]!;
-  bob.surface!.setSelection({
-    anchor: { paragraphId: later, offset: 0 },
-    head: { paragraphId: bob.surface!.session.paragraphIds()[231]!, offset: 0 },
+  const scan = holdFontScan();
+  const { alice, bob, asked, converged } = await openPair(BODY, {
+    bobFirst: true,
+    hold: scan.hold,
   });
-  const count = bob.surface!.session.paragraphIds().length;
-  expect(bob.surface!.deleteSelection()).toBe(true);
-  expect(progressiveOpenPending(alice.surface!)).toBe(true);
-  converged();
-  expect(alice.surface!.session.paragraphIds()).toHaveLength(count - 1);
+
+  try {
+    // Alice still lays out her opening, with the late face not read yet.
+    await scan.started;
+    expect(progressiveOpenPending(alice.surface!)).toBe(true);
+    expect(asked.some((entry) => entry.families.includes('Late Face'))).toBe(false);
+
+    // Both type near the top, and Bob deletes a later paragraph that Alice's scan has not read.
+    select(alice, 0, 0);
+    expect(alice.exec({ type: 'insertText', text: 'Alice ' }).ok).toBe(true);
+    select(bob, 1, 0);
+    expect(bob.exec({ type: 'insertText', text: 'Bob ' }).ok).toBe(true);
+    const later = bob.surface!.session.paragraphIds()[230]!;
+    bob.surface!.setSelection({
+      anchor: { paragraphId: later, offset: 0 },
+      head: { paragraphId: bob.surface!.session.paragraphIds()[231]!, offset: 0 },
+    });
+    const count = bob.surface!.session.paragraphIds().length;
+    expect(bob.surface!.deleteSelection()).toBe(true);
+    expect(progressiveOpenPending(alice.surface!)).toBe(true);
+    converged();
+    expect(alice.surface!.session.paragraphIds()).toHaveLength(count - 1);
+  } finally {
+    scan.release();
+  }
 
   // The opening ends. The slice before the late face's block asked for it, while later pages
   // were still to lay out: not only the read of the whole body at the end of the opening.
@@ -206,20 +236,13 @@ test('deleting the cut of a waiting slice and a late face block converges and su
     symbolField('Late Face') +
     range(LATE_AT, PARAGRAPHS) +
     '<w:sectPr/>';
-  let release: () => void = () => undefined;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  let holding = false;
+  const scan = holdFontScan();
   const { alice, bob, asked, converged } = await openPair(body, {
     bobFirst: true,
-    hold: (families) => {
-      if (!families.includes('Held Face')) return Promise.resolve();
-      holding = true;
-      return held;
-    },
+    hold: scan.hold,
   });
   try {
-    // Alice's slice that reads the held face's block waits for its answer.
-    await until(() => holding);
+    await scan.started;
     expect(progressiveOpenPending(alice.surface!)).toBe(true);
     // The steps depend on the content alone: the waiting slice cuts at the first step past the
     // held face's block.
@@ -242,7 +265,7 @@ test('deleting the cut of a waiting slice and a late face block converges and su
     expect(progressiveOpenPending(alice.surface!)).toBe(true);
 
     // The slice goes on over the shorter body, and the opening ends.
-    release();
+    scan.release();
     await until(() => opened(alice) && opened(bob));
     converged();
     for (const editor of [alice, bob]) {
@@ -259,6 +282,6 @@ test('deleting the cut of a waiting slice and a late face block converges and su
     expect(alice.exec({ type: 'insertText', text: 'Alice ' }).ok).toBe(true);
     converged();
   } finally {
-    release();
+    scan.release();
   }
 }, 60_000);

@@ -158,7 +158,7 @@ The rows run the `removeSectionBreak` and `setSectionBreakType` commands, and `s
 
 ## Update fields from the context menu
 
-When you right-click a `REF`, `NOTEREF`, or `PAGEREF` field, the context menu adds two rows. `ContextMenu.UpdateField` updates the fields that the selection touches, and `ContextMenu.UpdateAllFields` updates every supported field. Away from a field, both rows render nothing. The rows run the `updateFields` command, and `snapshot().fieldUpdate.atSelection` reports whether the selection touches a field. For the values that an update writes, see [Update cross-reference fields](/docs/2.x/guides/fields#update-cross-reference-fields).
+When you right-click a `REF`, `NOTEREF`, or `PAGEREF` field, or a `PAGE`, `NUMPAGES`, or `SECTIONPAGES` field in an open header or footer, the context menu adds two rows. A right-click on a field in a note or a body text box that is not open opens that note or box with the caret at the field, so the rows act on that field. `ContextMenu.UpdateField` updates the fields that the selection touches, and `ContextMenu.UpdateAllFields` updates every supported field. Away from a field, both rows render nothing. The rows run the `updateFields` command, and `snapshot().fieldUpdate.atSelection` reports whether the selection touches a field. For the values that an update writes, see [Update cross-reference fields](/docs/2.x/guides/fields#update-cross-reference-fields).
 
 ## Restart or continue numbering from the context menu
 

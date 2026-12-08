@@ -86,7 +86,7 @@ export function createSurfaceDrop(host: {
     if (!active || host.version() !== active.version) return clear();
     const reason = !host.writable() ? 'readOnly' : !active.allowed ? 'unsupported' : null;
     const read = reason ? null : host.pointAt(active.x, active.y);
-    const adjusted = read && active.adjust ? active.adjust(read) : read;
+    const adjusted = active.adjust ? active.adjust(read) : read;
     point = typeof adjusted === 'string' ? null : adjusted;
     if (!point) {
       marker?.remove();
@@ -128,7 +128,7 @@ export function createSurfaceDrop(host: {
   function previewAt(x: number, y: number, adjust?: DropPointAdjust): SurfacePointHit | null {
     drag = { x, y, version: host.version(), allowed: true, types: 'internal', adjust };
     const read = host.writable() ? host.pointAt(x, y) : null;
-    const adjusted = read && adjust ? adjust(read) : read;
+    const adjusted = adjust ? adjust(read) : read;
     point = typeof adjusted === 'string' ? null : adjusted;
     refresh();
     autoScroll.follow(x, y);
@@ -278,7 +278,9 @@ const controllers = new WeakMap<PaginatedSurface, ReturnType<typeof createSurfac
  * Where an internal drag lands at a point the preview read, or why it refuses there. The
  * preview paints the returned point, or shows the rejection instead of a drop caret.
  */
-export type DropPointAdjust = (point: SurfacePointHit) => SurfacePointHit | DropRejectionReason;
+export type DropPointAdjust = (
+  point: SurfacePointHit | null
+) => SurfacePointHit | DropRejectionReason | null;
 
 /** Internal image and text gestures share the native drop preview and edge scrolling. */
 export function previewSurfaceDrop(

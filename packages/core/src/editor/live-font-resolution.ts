@@ -6,6 +6,8 @@ import { drawingPartFontFamilies } from '../store/package/drawing-part-fonts.ts'
 import { fontResolverFamilies } from './font-availability.ts';
 import { MAX_RESOLVER_FAMILIES } from './font-composition.ts';
 import { declaredFontFamilies, resolverGlyphFontFamilies } from './resolver-glyph-font-families.ts';
+import { hostTimers, hostWindowOf, type HostTimers } from './host-realm.ts';
+import { afterNextPaint } from './surface-composition-commit.ts';
 
 /**
  * The families to ask a font resolver for: the caret's family when it is not the default,
@@ -106,6 +108,15 @@ export function createLiveFontResolution<Late>(
   /** Queue a resolution; `initial` runs it now and returns its work, if it started any. */
   schedule(initial?: boolean): Promise<void> | undefined;
   /**
+   * Queue a resolution as `schedule` does, but run it in the first task after the next paint
+   * of the window `node` lives in unless it must run now (see `urgent`). A publish uses it:
+   * the request reads every family of the document, which after a format over the whole
+   * document held back the frame that shows the edit. Faces load asynchronously anyway, so
+   * the request leaves one frame later. A `schedule` in the meantime runs it in a microtask
+   * instead, and `settled` runs it at once. Without a window that paints, it is a `schedule`.
+   */
+  scheduleAfterPaint(node: () => Node | null | undefined): void;
+  /**
    * Resolve the document's families again, also for a fixed configuration: the faces that the
    * editor adds itself changed (`localFonts: 'read'`). It runs after any resolution in flight.
    */
@@ -138,7 +149,8 @@ export function createLiveFontResolution<Late>(
         familiesEpoch: number | undefined;
       }
     | undefined;
-  let queued = false;
+  /** A pump is queued: in a microtask, or for the task after the next paint. */
+  let queued: false | 'microtask' | 'paint' = false;
   /** The work of the resolution in flight. */
   let inFlight: Promise<void> | undefined;
   let again = false;
@@ -239,9 +251,50 @@ export function createLiveFontResolution<Late>(
   };
   const schedule = (initial = false): Promise<void> | undefined => {
     if (initial) return pump();
+    if (queued === 'microtask') return;
+    queued = 'microtask';
+    queueMicrotask(() => {
+      if (queued === 'microtask') pump();
+    });
+  };
+  let timers: HostTimers | undefined;
+  /**
+   * Whether the pump must run now: a new document, a late delivery, a refresh, a fixed
+   * configuration (whose pump reads no families), or a caret face that no resolution asked
+   * for yet, such as a family the user just picked.
+   */
+  const urgent = (): boolean => {
+    const state = read();
+    if (!state || !current || current.generation !== state.generation) return true;
+    if (again || current.late.length > 0 || !state.dynamic) return true;
+    if (state.familiesEpoch !== current.familiesEpoch) return true;
+    const caret = state.faces?.()?.[0];
+    if (!caret) return false;
+    const family = caret.family.toLowerCase();
+    return !(
+      current.requested.has(family) ||
+      current.everyFace.has(family) ||
+      current.requestedFaces.has(faceKey(caret))
+    );
+  };
+  const scheduleAfterPaint = (node: () => Node | null | undefined): void => {
     if (queued) return;
-    queued = true;
-    queueMicrotask(pump);
+    if (typeof hostWindowOf(node())?.requestAnimationFrame !== 'function') {
+      schedule();
+      return;
+    }
+    queued = 'microtask';
+    queueMicrotask(() => {
+      if (queued !== 'microtask') return;
+      if (urgent()) {
+        pump();
+        return;
+      }
+      queued = 'paint';
+      afterNextPaint((timers ??= hostTimers(node)), () => {
+        if (queued === 'paint') pump();
+      });
+    });
   };
   const deliver = (generation: number, late: Late): void => {
     if (current?.generation !== generation) return;
@@ -263,7 +316,8 @@ export function createLiveFontResolution<Late>(
     // A queued pump runs in a microtask queued before this one; a finished resolution queues
     // the next one in its `finally`, which runs before this wait resumes.
     for (;;) {
-      if (queued) await Promise.resolve();
+      if (queued === 'paint') pump();
+      else if (queued) await Promise.resolve();
       else if (current?.running && inFlight) await inFlight.catch(() => undefined);
       else return;
     }
@@ -272,5 +326,5 @@ export function createLiveFontResolution<Late>(
     again = true;
     return schedule(true);
   };
-  return { schedule, refresh, deliver, asked, fresh, settled };
+  return { schedule, scheduleAfterPaint, refresh, deliver, asked, fresh, settled };
 }

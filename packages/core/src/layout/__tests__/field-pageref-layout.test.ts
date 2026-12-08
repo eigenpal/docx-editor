@@ -285,6 +285,37 @@ describe('the calibration latch is provisional within a revision, sticky across 
     expect(pageRefCalibrationVerdict(cell, '10', '1', 31)).toBe(true);
     expect(pageRefCalibrationVerdict(cell, '29', '1', 32)).toBe(false);
   });
+
+  // An undo or redo that puts a stored result back ends the latch, whatever the text: the field
+  // shows the stored result until the next update.
+  test('a result that an undo put back calibrates again', () => {
+    const cell = {};
+    const undone = {};
+    const redone = {};
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 2)).toBe(true); // the target moves
+    expect(pageRefCalibrationVerdict(cell, '2', '2', 3)).toBe(true); // an update writes 2
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 4, undone)).toBe(false); // undo
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 5, undone)).toBe(false); // other edits
+    expect(pageRefCalibrationVerdict(cell, '2', '2', 6, redone)).toBe(true); // redo
+    expect(pageRefCalibrationVerdict(cell, '2', '3', 7, redone)).toBe(true); // the target moves
+    // A second undo puts the same text element back: it still counts.
+    expect(pageRefCalibrationVerdict(cell, '1', '3', 8, undone)).toBe(false);
+  });
+
+  test('a field that first meets a restored result calibrates as on open', () => {
+    expect(pageRefCalibrationVerdict({}, '99', '2', 1, {})).toBe(false);
+    expect(pageRefCalibrationVerdict({}, '2', '2', 1, {})).toBe(true);
+  });
+
+  test('a save-time verdict reads a restored result and leaves the latch', () => {
+    const cell = {};
+    const undone = {};
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', Number.NaN, undone)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 2)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 3, undone)).toBe(false);
+  });
 });
 
 describe('a bookmark edit re-resolves the target in a warm session', () => {

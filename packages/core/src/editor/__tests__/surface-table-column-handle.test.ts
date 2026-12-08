@@ -8,6 +8,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
+import { strToU8, zipSync } from 'fflate';
 import { mountPaginatedSurface, type PaginatedSurfaceOptions } from '../paginated-surface.ts';
 import { docx, paragraph as p } from './paginated-surface-fixtures.ts';
 import { paragraphTextFromLayout } from '../../layout/semantic-interaction.ts';
@@ -21,6 +22,7 @@ import {
   COLUMN_PILL_GAP_PX,
   COLUMN_REACH_PX,
   columnPillBottomY,
+  tableFragmentWithin,
 } from '../surface-table-column-handle.ts';
 
 const tc = (text: string, tcPr = '') =>
@@ -667,5 +669,80 @@ describe('the column controls of a table split across pages', () => {
     expect(mounted.order('A70')).toEqual(['A70', 'C70', 'B70']);
     mounted.surface.undo();
     expect(mounted.order('A70')).toEqual(['A70', 'B70', 'C70']);
+  });
+});
+
+describe('the column controls with a page header table', () => {
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const HEADER_TABLE = `<w:tbl>${GRID}${tr(tc('H1') + tc('H2') + tc('H3'))}</w:tbl>`;
+
+  /** A body table over two pages, under a page header (`w:hdr`, ECMA-376 §17.10.4) table. */
+  function headerDocx(): Uint8Array {
+    const many = Array.from({ length: 80 }, (_, index) => row(index + 1)).join('');
+    return zipSync({
+      '[Content_Types].xml': strToU8(
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+          '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>'
+      ),
+      '_rels/.rels': strToU8(
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          `<Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
+      ),
+      'word/_rels/document.xml.rels': strToU8(
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+          `<Relationship Id="rId10" Type="${R}/header" Target="header1.xml"/></Relationships>`
+      ),
+      'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}">${HEADER_TABLE}${p('')}</w:hdr>`),
+      'word/document.xml': strToU8(
+        `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body><w:tbl>${GRID}${many}</w:tbl>${p('')}` +
+          '<w:sectPr><w:headerReference w:type="default" r:id="rId10"/></w:sectPr></w:body></w:document>'
+      ),
+    });
+  }
+
+  test('a nested table is inside its outer table; a header table above a fragment is not', () => {
+    const outer = { origin: { x: 72, y: 100 }, box: { x: 0, y: 0, width: 300, height: 200 } };
+    const nested = { origin: { x: 72, y: 100 }, box: { x: 10, y: 20, width: 100, height: 40 } };
+    const header = { origin: { x: 72, y: 36 }, box: { x: 0, y: 0, width: 300, height: 64 } };
+    expect(tableFragmentWithin(nested, outer)).toBe(true);
+    expect(tableFragmentWithin(header, outer)).toBe(false);
+    expect(tableFragmentWithin(outer, nested)).toBe(false);
+  });
+
+  test('a header table hovered on a later page shows its pill on that page', () => {
+    const container = document.createElement('div');
+    document.body.append(container);
+    containers.push(container);
+    const result = mountPaginatedSurface(container, headerDocx(), { scale: 1, author: 'Mover' });
+    if (!result.ok) throw new Error(result.reason);
+    const pages = container.querySelector<HTMLElement>('.docx-pages')!;
+    Object.defineProperty(pages, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({ left: 0, top: 0, right: 2000, bottom: 2000, width: 2000, height: 2000 }),
+    });
+    const occ = tableInteractionIndex(result.surface.layout()).occurrences.find(
+      (candidate) => candidate.pageIndex === 1 && candidate.table.tableId.includes('header1')
+    )!;
+    expect(occ).toBeDefined();
+    const left = occ.pageContentBox.x + occ.table.box.x;
+    const top = occ.pageContentBox.y + occ.table.box.y;
+    pages.dispatchEvent(
+      new PointerEvent('pointermove', {
+        bubbles: true,
+        pointerId: 1,
+        pointerType: 'mouse',
+        clientX: left + (occ.table.columnEdges[0]! + occ.table.columnEdges[1]!) / 2,
+        clientY: top + 4,
+      })
+    );
+    const pill = container.querySelector<HTMLElement>('.docx-table-column-controls')!;
+    expect(pill.dataset.tableId).toBe(occ.table.tableId);
+    // Above that page's header table, not the first page's.
+    expect(parseFloat(pill.style.top)).toBeCloseTo(
+      columnPillBottomY(top, result.surface.layout().pages[1]!.box.y, 0)
+    );
   });
 });

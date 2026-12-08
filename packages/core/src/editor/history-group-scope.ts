@@ -71,11 +71,17 @@ export class CommitHistoryGroup {
     return this.current;
   }
 
-  around<T>(owner: object, run: () => T, landed: (result: T) => boolean, separate = true): T {
+  around<T>(
+    owner: object,
+    run: () => T,
+    landed: (result: T) => boolean,
+    separate = true,
+    fallbackGroup?: HistoryGroup
+  ): T {
     const outer = this.current;
     const group = takeHistoryGroup(owner);
     // Surface commands have explicit boundaries; automation retains its own capture policy.
-    this.current = group ?? (separate ? Symbol('command') : undefined);
+    this.current = group ?? fallbackGroup ?? (separate ? Symbol('command') : undefined);
     let result: T;
     try {
       result = run();

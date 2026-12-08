@@ -191,10 +191,11 @@ function fragmentsOnPage(
 /** `target`'s column where it is painted now: on its page, or on another page of its table. */
 function place(layout: SemanticLayout, target: Target): Placed | null {
   let other: Placed | null = null;
-  const seen = new Set<TableFragmentRecord>();
+  // A header or footer story can paint one fragment record on many pages: each page counts.
+  const seen = new Map<TableFragmentRecord, number>();
   for (const occ of tableInteractionIndex(layout).occurrences) {
-    if (occ.table.tableId !== target.tableId || seen.has(occ.table)) continue;
-    seen.add(occ.table);
+    if (occ.table.tableId !== target.tableId || seen.get(occ.table) === occ.pageIndex) continue;
+    seen.set(occ.table, occ.pageIndex);
     const found = columnOf(occ.table, target.gridColumnId);
     if (!found) continue;
     const placed = { occ, table: occ.table, ...found, origin: occ.pageContentBox };
@@ -211,6 +212,30 @@ function place(layout: SemanticLayout, target: Target): Placed | null {
  */
 export function columnPillBottomY(tableTop: number, pageTop: number, pillHeight: number): number {
   return Math.max(tableTop - COLUMN_PILL_GAP_PX, pageTop + COLUMN_PILL_GAP_PX + pillHeight);
+}
+
+/** A table fragment's box, in the coordinates of its story `origin`. */
+export interface PlacedTableBox {
+  readonly origin: { readonly x: number; readonly y: number };
+  readonly box: LayoutBox;
+}
+
+/**
+ * Whether `inner` lies inside `outer` on the same page: a table nested in one of its cells.
+ * A table of another story, such as a page header table (`w:hdr`, ECMA-376 §17.10.4), only
+ * touches the body table, so it is not inside it.
+ */
+export function tableFragmentWithin(inner: PlacedTableBox, outer: PlacedTableBox): boolean {
+  const left = outer.origin.x + outer.box.x;
+  const top = outer.origin.y + outer.box.y;
+  const x = inner.origin.x + inner.box.x;
+  const y = inner.origin.y + inner.box.y;
+  return (
+    x >= left &&
+    y >= top &&
+    x + inner.box.width <= left + outer.box.width &&
+    y + inner.box.height <= top + outer.box.height
+  );
 }
 
 export function createTableColumnHandle(host: TableColumnHandleHost): TableColumnHandle {
@@ -799,6 +824,16 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
     return true;
   }
 
+  /** Whether the fragment of `occ` lies inside the hovered table's fragment on its page. */
+  function insideHovered(layout: SemanticLayout, occ: TableInteractionOccurrence): boolean {
+    const outer = hovered ? place(layout, hovered) : null;
+    if (!outer || outer.occ.pageIndex !== occ.pageIndex) return false;
+    return tableFragmentWithin(
+      { origin: occ.pageContentBox, box: occ.table.box },
+      { origin: outer.origin, box: outer.table.box }
+    );
+  }
+
   function onPointerMove(event: PointerEvent): void {
     const over = event.target as Node | null;
     if (press || pill.contains(over) || menu.owns(over)) return;
@@ -839,8 +874,11 @@ export function createTableColumnHandle(host: TableColumnHandleHost): TableColum
       }
     }
     // A pill keeps its column under the pointer, unless the pointer is in a table nested
-    // deeper, whose own pill is under this one.
-    if ((!best || best.occ.nestingDepth <= hoveredDepth) && overSeenPill(event)) return;
+    // deeper inside the hovered one, whose own pill is under this one. Another table under
+    // the pill, such as a page header table above a continued fragment, does not take it.
+    const nestedUnder =
+      best !== null && best.occ.nestingDepth > hoveredDepth && insideHovered(layout, best.occ);
+    if (!nestedUnder && overSeenPill(event)) return;
     const found = best ? columnAt(best.table, best.column) : null;
     if (best && found) {
       clearHideTimer();

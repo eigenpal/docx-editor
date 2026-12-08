@@ -57,9 +57,9 @@ export function refreshSurfaceRefFieldResults(input: {
   // The verdict each PAGEREF painted, read off the same pages the number comes from.
   let filteredPaintedLive: PageRefPaintedLive | undefined;
   const pageRefPaintedLive: PageRefPaintedLive = input.reviewerFilterActive
-    ? (target, cached) => {
+    ? (pageRef) => {
         filteredPaintedLive ??= pageRefPaintedLiveFromLayout(input.canonicalUnfilteredLayout());
-        return filteredPaintedLive(target, cached);
+        return filteredPaintedLive(pageRef);
       }
     : pageRefPaintedLiveFromLayout(input.layout);
   const refreshOptions = {

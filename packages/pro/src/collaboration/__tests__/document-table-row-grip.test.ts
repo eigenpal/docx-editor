@@ -14,6 +14,7 @@ import { afterEach, expect, test } from 'bun:test';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createDocxEditor, type TableMenuSession } from '@docx-editor.dev/core/editor';
 import { paragraphTextFromLayout } from '@docx-editor.dev/core/layout';
+import { tableInteractionIndex } from '../../../../core/src/layout/semantic-table-interaction.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument } from './document-peer-support.ts';
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
@@ -71,8 +72,8 @@ function press(target: Element, key: string) {
   target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 }
 
-async function peers() {
-  const pair = await harness.pair(zipDocument(BODY));
+async function peers(source = BODY) {
+  const pair = await harness.pair(zipDocument(source));
   const [alice, bob] = [pair.alice, pair.bob].map((peer) => {
     peer.detach();
     return mount({
@@ -157,4 +158,101 @@ test('a delete from a host table menu converges with typing in that row', async 
   expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
   converge();
   expect(order(bob.editor)).toEqual(['A1', 'A2', 'A3']);
+});
+
+// A table (`tbl`, `CT_Tbl`, 17.4.37) that flows onto a second page.
+const LONG =
+  p('before') +
+  '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
+  `${Array.from({ length: 70 }, (_, index) => tr(index + 1)).join('')}</w:tbl>` +
+  p('after');
+
+/** The first cell text of each row, across every page. */
+function longOrder(editor: Editor): string[] {
+  const layout = editor.surface!.layout();
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const occ of tableInteractionIndex(layout).occurrences) {
+    if (seen.has(occ.row.id)) continue;
+    seen.add(occ.row.id);
+    const block = occ.row.cells[0]!.blocks[0]!;
+    out.push(block.kind === 'paragraph' ? paragraphTextFromLayout(layout, block.paragraphId) : '');
+  }
+  return out;
+}
+
+/** Drag the caret row's grip to just above the bottom edge of the last row on page one. */
+function dropAtFirstPageBottom(editor: Editor, container: HTMLElement): string {
+  const pages = container.querySelector<HTMLElement>('.docx-pages')!;
+  Object.defineProperty(pages, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => ({ left: 0, top: 0, right: 1000, bottom: 1000, width: 1000, height: 1000 }),
+  });
+  const occ = tableInteractionIndex(editor.surface!.layout())
+    .occurrences.filter((candidate) => candidate.pageIndex === 0)
+    .at(-1)!;
+  const scale = editor.surface!.overlayCoordinates().paintScale;
+  const y = (occ.pageContentBox.y + occ.row.box.y + occ.row.box.height * 0.8) * scale;
+  const target = grip(container);
+  for (const [type, clientY] of [
+    ['pointerdown', 300],
+    ['pointermove', 320],
+    ['pointermove', y],
+    ['pointerup', y],
+  ] as const) {
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        pointerId: 9,
+        pointerType: 'mouse',
+        clientX: 80,
+        clientY,
+      })
+    );
+  }
+  return `A${occ.row.rowIndex + 1}`;
+}
+
+test('a drop below the last row of a page converges with typing in the dropped row', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(LONG);
+  pair.pause();
+  caretIn(alice.editor, 'A1');
+  const last = dropAtFirstPageBottom(alice.editor, alice.container);
+  const moved = longOrder(alice.editor);
+  expect(moved[moved.indexOf('A1') - 1]).toBe(last);
+  caretIn(bob.editor, 'A1', 2);
+  bob.editor.surface!.type('!');
+  flush();
+  pair.resume();
+  converge();
+  const merged = longOrder(bob.editor);
+  expect(merged[merged.indexOf('A1!') - 1]).toBe(last);
+
+  expect(alice.editor.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(longOrder(bob.editor)[0]).toBe('A1!');
+  expect(alice.editor.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  expect(longOrder(bob.editor)).toEqual(merged);
+
+  const reopened = mount({ document: new Uint8Array(await bob.editor.save()) });
+  expect(longOrder(reopened.editor)).toEqual(merged);
+});
+
+test('a drop at a page bottom while the other peer deletes the row above it converges', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(LONG);
+  pair.pause();
+  caretIn(alice.editor, 'A1');
+  const last = dropAtFirstPageBottom(alice.editor, alice.container);
+  caretIn(bob.editor, last);
+  expect(bob.editor.exec({ type: 'deleteRow' }).ok).toBe(true);
+  flush();
+  pair.resume();
+  converge();
+  const rows = longOrder(alice.editor);
+  expect(rows).not.toContain(last);
+  expect(rows.filter((text) => text === 'A1')).toHaveLength(1);
+  expect(rows).toHaveLength(69);
 });

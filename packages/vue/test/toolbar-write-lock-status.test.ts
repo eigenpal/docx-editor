@@ -63,7 +63,8 @@ describe('DocxEditor.Toolbar write-lock status', () => {
     expect(status.querySelector('span[aria-hidden="true"]')?.textContent).toBe(
       'Cursor in table of contents'
     );
-    const reason = "The table of contents can't be edited.";
+    const reason =
+      'The table of contents is generated. Refresh it, or move the cursor out of it to edit.';
     expect(status.getAttribute('title')).toBe(reason);
     expect(status.querySelector('.docx-editor-sr-only')?.textContent).toBe(reason);
     caretIn(view.editor(), 3);
