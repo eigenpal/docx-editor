@@ -24,7 +24,11 @@ import {
   type ItemId,
 } from './yjs-items.ts';
 import { textMarksOf } from './paragraph-text-marks.ts';
-import { deletePastedOriginals, markPastedCut } from './paragraph-text-cut-moves.ts';
+import {
+  deletePastedOriginals,
+  markPastedCut,
+  type SharedClipboardMove,
+} from './paragraph-text-cut-moves.ts';
 import { deletedRunsOf, textDeletionsOf } from './paragraph-text-deletions.ts';
 import { asLogicalId, isNextClock, type LogicalId } from './identity.ts';
 import { rejectDangerousKey } from './limits.ts';
@@ -799,7 +803,7 @@ export function applyInlinePlan(
   /** Where the edit split paragraphs (`diffSplits`). */
   cuts: readonly SplitCut[] = [],
   /** The id of the cut this edit pastes (`paragraph-text-cut-moves.ts`). */
-  pastedCut?: string
+  pastedCut?: SharedClipboardMove
 ): InlineWritten {
   const typed = plan.typed;
   const embedsAfter = new Set<string>();
@@ -883,7 +887,10 @@ export function applyInlinePlan(
     split.deleted
   );
   // A paste of a cut moves the cut text: what this edit did not move otherwise.
-  const pastedCopies = pastedCut === undefined ? null : markPastedCut(registry, pastedCut, writes);
+  const pastedCopies =
+    pastedCut === undefined
+      ? null
+      : markPastedCut(registry, pastedCut.id, writes, pastedCut.landed);
   if (pastedCopies && pastedCopies.copied.size > 0) registry.inline.noteDrift();
   recordSplitPoints(writes);
   for (const write of writes) {

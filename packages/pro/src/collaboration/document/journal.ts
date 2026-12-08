@@ -23,11 +23,9 @@ import {
   runTextPending,
   splitProductsOf,
 } from './split-text-recording.ts';
-import type {
-  CanonicalClipboardMove,
-  CanonicalPrimitiveJournal,
-} from '@docx-editor.dev/core/collaboration/replication';
+import type { CanonicalPrimitiveJournal } from '@docx-editor.dev/core/collaboration/replication';
 import {
+  type SharedClipboardMove,
   cutRecordKeys,
   readCutSource,
   cutStructureText,
@@ -585,7 +583,7 @@ export function applyPrimitiveJournal(
   /** Where the edit split paragraphs, as the store recorded it (`splitCutsOfJournal`). */
   cuts: readonly SplitCut[] = [],
   /** The cut, or the paste of it, the edit is (`clipboardMoveOfJournal`). */
-  move?: CanonicalClipboardMove
+  move?: SharedClipboardMove
 ): ApplyJournalResult {
   if (typed) {
     let written = false;
@@ -667,7 +665,7 @@ function applyPlannedJournal(
   plan: InlinePlan | null | undefined,
   tokens: ReadonlyMap<LogicalId, Token[]>,
   cuts: readonly SplitCut[],
-  move: CanonicalClipboardMove | undefined
+  move: SharedClipboardMove | undefined
 ): void {
   // A cut is read before it writes: the paste of it pairs with what it removed.
   const cutSource =
@@ -727,7 +725,14 @@ function applyPlannedJournal(
     const removed = deleteCopiesOfRemoved(registry, planned.removed);
     const nested = textOfRemovedContainers(registry, planned, formerChildren);
     const written: InlineWritten = plan
-      ? applyInlinePlan(registry, plan, tokens, new Set(planned.removed), cuts, pasted)
+      ? applyInlinePlan(
+          registry,
+          plan,
+          tokens,
+          new Set(planned.removed),
+          cuts,
+          move?.kind === 'paste' ? move : undefined
+        )
       : { copied: new Set<string>(), deleted: new Set<string>(), embedded: new Set<string>() };
     recordRelocatedMarkers(
       registry,
@@ -744,7 +749,15 @@ function applyPlannedJournal(
       for (const identities of removedShown.values()) for (const id of identities) gone.add(id);
       // Rows and cells keep their text out of the deletion records; the cut still took it.
       for (const id of cutStructureText(registry, cutSource, planned.reinserted)) gone.add(id);
-      rememberCut(registry, move.id, cutSource, gone, keys, move.drag === true);
+      rememberCut(
+        registry,
+        move.id,
+        cutSource,
+        gone,
+        keys,
+        move.drag === true,
+        move.sourceParagraphs
+      );
     }
     if (written.pastedCut) releasePastedCut(registry, pastedKeys, written.pastedCut);
     deleteEmbedsOfRemoved(registry, removed.embeds, planned.removed, written);

@@ -1,12 +1,13 @@
 {
-  "impact": "compatible",
+  "impact": "no-impact",
   "fields": [],
-  "before": "Moving a body table with cut and paste could lose another participant's typing in a moved cell.",
-  "after": "Concurrent typing follows the moved characters when the first rich paste restores the cut table.",
-  "reason": "The writer uses existing character origins, paragraph tombstones, and deletion records. The cut ID stays in the local clipboard and journal. Earlier readers use their existing move rules to materialize the saved room.",
+  "before": "Moving a table by cut and paste could hide text that another participant typed into a cell.",
+  "after": "The original editor links the first matching paste to its last cut. Peer edits follow the copied characters in whole paragraphs. A late insertion before the first copied character can still remain hidden.",
+  "reason": "The cut identifier and paragraph mapping are local. Peers use existing move marks and deletion records. An older editor performing the cut and paste retains its earlier behavior.",
   "tests": [
+    "packages/pro/src/collaboration/__tests__/document-cut-paste-typing.test.ts",
     "packages/core/src/editor/__tests__/clipboard-cut-link.test.ts",
-    "packages/pro/src/collaboration/__tests__/document-cut-paste-peer-typing.test.ts"
+    "packages/core/src/store/__tests__/fragment-landing.test.ts"
   ],
   "changeset": "cut-paste-peer-typing",
   "migration": null

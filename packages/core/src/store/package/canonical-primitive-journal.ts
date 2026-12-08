@@ -250,6 +250,49 @@ export function clipboardMoveOfJournal(
   return journalClipboardMoves.get(journal);
 }
 
+/**
+ * A cut, as the transaction that removed its content knows it: the id the clipboard copy of
+ * the cut carries (`data-docx-cut`), and every paragraph (`w:p`, CT_P, ECMA-376 Part 1
+ * §17.3.1.22) the copied range touches, in document order. The copy holds one paragraph for
+ * each, in the same order. @internal
+ */
+export interface CanonicalCutSource {
+  readonly cutId: string;
+  readonly paragraphIds: readonly string[];
+}
+
+/** Where one paragraph of a pasted fragment landed: its paragraph and its first offset. @internal */
+export interface CanonicalLandedParagraph {
+  readonly paragraphId: string;
+  readonly offset: number;
+}
+
+/**
+ * A paste of the clipboard copy that a cut of this editor wrote: the cut's id, and where each
+ * paragraph of the copy landed, in the copy's order. @internal
+ */
+export interface CanonicalCutPaste {
+  readonly cutId: string;
+  readonly landed: readonly CanonicalLandedParagraph[];
+}
+
+/** What links one journal to a cut and its paste. Local metadata beside the journal. @internal */
+export interface CanonicalCutLinks {
+  readonly cut?: CanonicalCutSource;
+  readonly paste?: CanonicalCutPaste;
+}
+
+const journalCutLinks = new WeakMap<CanonicalPrimitiveJournal, CanonicalCutLinks>();
+
+/**
+ * The cut the transaction behind `journal` made, or the paste of a cut it landed, when an
+ * editor's clipboard entry points named it. Local metadata beside the journal, as the split
+ * record is: a copied journal has none, and nothing links it to a cut. @internal
+ */
+export function cutLinksOfJournal(journal: CanonicalPrimitiveJournal): CanonicalCutLinks {
+  return journalCutLinks.get(journal) ?? {};
+}
+
 /** Freeze one effect and any nested arrays it owns. */
 export function freezeCanonicalPrimitiveEffect(
   effect: CanonicalPrimitiveEffect
@@ -310,6 +353,7 @@ export function freezeCanonicalPrimitiveJournal(
   historyGroup?: HistoryGroup,
   outsideUndo = false,
   splitCuts: readonly CanonicalSplitCut[] = [],
+  cutLinks: CanonicalCutLinks = {},
   clipboardMove?: CanonicalClipboardMove
 ): CanonicalPrimitiveJournal {
   const journal: CanonicalPrimitiveJournal = Object.freeze({
@@ -318,6 +362,7 @@ export function freezeCanonicalPrimitiveJournal(
   if (historyGroup !== undefined) journalHistoryGroups.set(journal, historyGroup);
   if (outsideUndo) journalsOutsideUndo.add(journal);
   if (splitCuts.length > 0) journalSplitCuts.set(journal, Object.freeze([...splitCuts]));
+  if (cutLinks.cut || cutLinks.paste) journalCutLinks.set(journal, Object.freeze({ ...cutLinks }));
   if (clipboardMove) journalClipboardMoves.set(journal, Object.freeze({ ...clipboardMove }));
   return journal;
 }

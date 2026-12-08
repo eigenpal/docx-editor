@@ -26,6 +26,7 @@ import {
 } from './document/paragraph-text-restore.ts';
 import { HistoryGroupCapture } from './document/history-group-capture.ts';
 import * as Y from 'yjs';
+import { sharedClipboardMove } from './document/paragraph-text-cut-moves.ts';
 import type { Awareness } from 'y-protocols/awareness';
 import {
   ORIGIN_IDS,
@@ -45,7 +46,6 @@ import type {
   CollaborationStatusSnapshot,
 } from '@docx-editor.dev/core/collaboration';
 import {
-  clipboardMoveOfJournal,
   splitCutsOfJournal,
   type CanonicalPrimitiveJournal,
   type CanonicalSplitCut,
@@ -665,7 +665,7 @@ class DocumentSession implements DocumentCollaborationSession {
           projected.plan,
           projected.typed,
           cuts,
-          clipboardMoveOfJournal(journal)
+          sharedClipboardMove(journal, resolve)
         );
         if (!result.ok) {
           transient = result.transient === true;

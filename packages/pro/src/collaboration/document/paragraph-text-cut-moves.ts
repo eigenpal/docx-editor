@@ -36,6 +36,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  * say `drag`. Its record is kept apart from the last clipboard cut, so a drag between a cut
  * and its paste does not end the link of that cut.
  */
+import {
+  clipboardMoveOfJournal,
+  cutLinksOfJournal,
+  type CanonicalClipboardMove,
+  type CanonicalPrimitiveJournal,
+} from '@docx-editor.dev/core/collaboration/replication';
 import { isNextClock, parseClientClock, type LogicalId } from './identity.ts';
 import { deletePositions } from './yjs-items.ts';
 import { compareDocumentOrder } from './registry-document-order.ts';
@@ -44,6 +50,36 @@ import { textDeletionsOf } from './paragraph-text-deletions.ts';
 import { ORIGIN_KEY, type ParagraphWrite } from './paragraph-text-moves.ts';
 import { attributeSignature } from './paragraph-text.ts';
 import type { DocumentRegistry } from './registry.ts';
+
+interface Landing {
+  readonly paragraphId: LogicalId;
+  readonly offset: number;
+}
+
+export interface SharedClipboardMove extends CanonicalClipboardMove {
+  readonly sourceParagraphs?: readonly LogicalId[];
+  readonly landed?: readonly Landing[];
+}
+
+/** Resolve the copied paragraphs and their landing sites before writing shared text. */
+export function sharedClipboardMove(
+  journal: CanonicalPrimitiveJournal,
+  resolve: (id: string) => LogicalId
+): SharedClipboardMove | undefined {
+  const move = clipboardMoveOfJournal(journal);
+  if (!move) return undefined;
+  const { cut, paste } = cutLinksOfJournal(journal);
+  if (cut) return { ...move, sourceParagraphs: cut.paragraphIds.map(resolve) };
+  if (paste)
+    return {
+      ...move,
+      landed: paste.landed.map(({ paragraphId, offset }) => ({
+        paragraphId: resolve(paragraphId),
+        offset,
+      })),
+    };
+  return move;
+}
 
 /** The most characters one cut is remembered for; a larger cut moves nothing on paste. */
 const MAX_CUT_CHARACTERS = 1 << 18;
@@ -78,6 +114,7 @@ const STRUCTURE_KINDS = new Set(['tableRow', 'tableCell']);
 
 /** A cut this replica made, for the paste of it. */
 interface CutRecord {
+  readonly sourceParagraphs: readonly LogicalId[] | undefined;
   readonly id: string;
   /** The cut characters with their identities, {@link GAP} for others. */
   readonly value: string;
@@ -214,7 +251,8 @@ export function rememberCut(
   source: CutSource | null,
   cut: ReadonlySet<string>,
   keys: readonly string[],
-  drag = false
+  drag = false,
+  sourceParagraphs?: readonly LogicalId[]
 ): void {
   const slot = drag ? 'drag' : 'clipboard';
   const cuts = lastCutsOf.get(registry) ?? {};
@@ -230,11 +268,11 @@ export function rememberCut(
     identities.push(kept ? identity : null);
     places.push(kept ? source.places[at]! : null);
   });
-  cuts[slot] = { id, value, identities, places, keys };
+  cuts[slot] = { id, value, identities, places, keys, sourceParagraphs };
 }
 
 /** A planned paragraph write the paste writes. */
-type PasteWrite = ParagraphWrite<Token>;
+type PasteWrite = ParagraphWrite<Token> & { readonly id: LogicalId };
 
 /**
  * For a paste of the replica's last cut, mark each inserted run of pasted characters that
@@ -246,7 +284,8 @@ type PasteWrite = ParagraphWrite<Token>;
 export function markPastedCut(
   registry: DocumentRegistry,
   id: string,
-  writes: PasteWrite[]
+  writes: PasteWrite[],
+  landed?: readonly Landing[]
 ): PastedCut {
   const copied = new Set<string>();
   const originals = new Map<LogicalId, Set<string>>();
@@ -281,13 +320,42 @@ export function markPastedCut(
     }
     return -1;
   };
+  // A normal fragment paste records exactly where each copied paragraph landed.
+  // Match a run at its recorded offset, including when two source cells contain the same text.
+  const destinations = new Map<LogicalId, { start: number; offset: number; source: LogicalId }>();
+  if (landed && cut.sourceParagraphs) {
+    if (landed.length !== cut.sourceParagraphs.length) return { copied, originals };
+    const starts = new Map<LogicalId, number>();
+    cut.places.forEach((place, at) => {
+      if (place !== null && !starts.has(place)) starts.set(place, at);
+    });
+    landed.forEach(({ paragraphId, offset }, index) => {
+      const source = cut.sourceParagraphs![index]!;
+      const start = starts.get(source);
+      if (start !== undefined) destinations.set(paragraphId, { start, offset, source });
+    });
+  }
   let cursor = 0;
   writes.forEach((write, index) => {
     const after = [...write.after];
     let changed = false;
     for (const run of insertedRuns(write)) {
       const value = run.map((at) => after[at]!.insert as string).join('');
-      const start = find(value, cursor);
+      const site = destinations.get(write.id);
+      const start =
+        landed && cut.sourceParagraphs
+          ? site
+            ? site.start + run[0]! - site.offset
+            : -1
+          : find(value, cursor);
+      if (
+        site &&
+        (start < site.start ||
+          !cut.value.startsWith(value, start) ||
+          cut.places[start + value.length - 1] !== site.source ||
+          run.some((_, at) => taken[start + at]))
+      )
+        continue;
       if (start < 0) continue;
       let origin: string | null = null;
       run.forEach((at, offset) => {

@@ -6,11 +6,13 @@ import { describe, expect, test } from 'bun:test';
 import { cutIdFromHtml, withCutId, wrapInteropHtml } from '../clipboard-fragment-codec.ts';
 import { asPasteOfCut, linkCut, linkDrag, pastedCutOf } from '../clipboard-cut-link.ts';
 import {
+  notePastedFragment,
   observeCanonicalPrimitiveJournal,
   runObservedStoreTransaction,
 } from '../../store/package/canonical-primitive-capture.ts';
 import {
   clipboardMoveOfJournal,
+  cutLinksOfJournal,
   type CanonicalPrimitiveJournal,
 } from '../../store/package/canonical-primitive-journal.ts';
 
@@ -21,15 +23,19 @@ const fragmentHtml = wrapInteropHtml('<p>Text</p>', {
 
 describe('cut id on the clipboard fragment', () => {
   test('a marked fragment names its cut, and keeps its other attributes', () => {
-    const marked = withCutId(fragmentHtml, 'cut-1');
-    expect(cutIdFromHtml(marked)).toBe('cut-1');
-    expect(marked.replace(' data-docx-cut="cut-1"', '')).toBe(fragmentHtml);
+    const marked = withCutId(fragmentHtml, '0123456789abcdef0123456789abcdef');
+    expect(cutIdFromHtml(marked)).toBe('0123456789abcdef0123456789abcdef');
+    expect(marked.replace(' data-docx-cut="0123456789abcdef0123456789abcdef"', '')).toBe(
+      fragmentHtml
+    );
     expect(cutIdFromHtml(fragmentHtml)).toBeNull();
   });
 
   test('HTML without a fragment, or an id of another shape, names no cut', () => {
-    expect(withCutId('<p>Text</p>', 'cut-1')).toBe('<p>Text</p>');
-    expect(cutIdFromHtml('<p data-docx-cut="cut-1">Text</p>')).toBeNull();
+    expect(withCutId('<p>Text</p>', '0123456789abcdef0123456789abcdef')).toBe('<p>Text</p>');
+    expect(
+      cutIdFromHtml('<p data-docx-cut="0123456789abcdef0123456789abcdef">Text</p>')
+    ).toBeNull();
     expect(withCutId(fragmentHtml, 'a"b')).toBe(fragmentHtml);
     const forged = fragmentHtml.replace('<div ', '<div data-docx-cut="a b" ');
     expect(cutIdFromHtml(forged)).toBeNull();
@@ -99,6 +105,43 @@ describe('the journal mark', () => {
       { kind: 'paste', id: 'cut-2' },
       undefined,
       undefined,
+    ]);
+  });
+
+  test('a clipboard journal keeps the copied paragraph order and the destination offsets', () => {
+    const store = {};
+    const session = {};
+    const seen: CanonicalPrimitiveJournal[] = [];
+    const stop = observeCanonicalPrimitiveJournal(store, (journal) => seen.push(journal));
+    const paragraphs = ['first', 'second'];
+    const landed = [
+      { paragraphId: 'target', offset: 3 },
+      { paragraphId: 'next', offset: 0 },
+    ];
+    const cut = linkCut(session, {
+      text: 'Text',
+      html: fragmentHtml,
+      sourceParagraphIds: paragraphs,
+    });
+    const cutId = cutIdFromHtml(cut.flavours.html!)!;
+    cut.remove(() =>
+      runObservedStoreTransaction(
+        store,
+        () => true,
+        (value) => value
+      )
+    );
+    asPasteOfCut(cutId, () =>
+      runObservedStoreTransaction(
+        store,
+        () => notePastedFragment(() => landed),
+        () => true
+      )
+    );
+    stop();
+    expect(seen.map(cutLinksOfJournal)).toEqual([
+      { cut: { cutId, paragraphIds: paragraphs } },
+      { paste: { cutId, landed } },
     ]);
   });
 

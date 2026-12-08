@@ -33,6 +33,30 @@ export interface CanonicalClipboardMove {
     readonly kind: 'cut' | 'paste';
 }
 
+// @internal
+export interface CanonicalCutLinks {
+    // (undocumented)
+    readonly cut?: CanonicalCutSource;
+    // (undocumented)
+    readonly paste?: CanonicalCutPaste;
+}
+
+// @internal
+export interface CanonicalCutPaste {
+    // (undocumented)
+    readonly cutId: string;
+    // (undocumented)
+    readonly landed: readonly CanonicalLandedParagraph[];
+}
+
+// @internal
+export interface CanonicalCutSource {
+    // (undocumented)
+    readonly cutId: string;
+    // (undocumented)
+    readonly paragraphIds: readonly string[];
+}
+
 // @public
 export interface CanonicalElementNodeDescriptor {
     // (undocumented)
@@ -47,6 +71,14 @@ export interface CanonicalElementNodeDescriptor {
 export interface CanonicalJoinedCut {
     readonly nodeId: string | null;
     readonly offset: number;
+    readonly paragraphId: string;
+}
+
+// @internal
+export interface CanonicalLandedParagraph {
+    // (undocumented)
+    readonly offset: number;
+    // (undocumented)
     readonly paragraphId: string;
 }
 
@@ -235,6 +267,9 @@ export interface CreateCollaborationDocumentPortOptions {
     readonly documentId: string;
     readonly interactive?: boolean;
 }
+
+// @internal
+export function cutLinksOfJournal(journal: CanonicalPrimitiveJournal): CanonicalCutLinks;
 
 // @public
 export type HistoryGroup = symbol;

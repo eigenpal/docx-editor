@@ -141,11 +141,16 @@ export {
   type CreateCollaborationDocumentPortOptions,
 } from './document-port.ts';
 export {
+  cutLinksOfJournal,
   clipboardMoveOfJournal,
   historyGroupOfJournal,
   isJournalOutsideUndo,
   splitCutsOfJournal,
   type CanonicalClipboardMove,
+  type CanonicalCutLinks,
+  type CanonicalCutPaste,
+  type CanonicalCutSource,
+  type CanonicalLandedParagraph,
   type CanonicalJoinedCut,
   type CanonicalOldText,
   type CanonicalSplitCut,

@@ -16,7 +16,11 @@
 // A text drag that moves text is a cut and a paste in one step (`linkDrag`). Its fragment
 // never reaches the clipboard, and its id matches only while its own landing runs.
 
-import { runAsClipboardMove } from '../store/package/canonical-primitive-capture.ts';
+import {
+  runAsClipboardMove,
+  runAsCut,
+  runAsPasteOfCut,
+} from '../store/package/canonical-primitive-capture.ts';
 import type { CopyFlavours } from './clipboard-copy-payload.ts';
 import { cutIdFromHtml, withCutId } from './clipboard-fragment-codec.ts';
 
@@ -29,16 +33,11 @@ const landingDragOf = new WeakMap<object, string>();
 /** The ids of the drags whose landings run now. */
 const landingDrags = new Set<string>();
 
-let fallbackCounter = 0;
-
 function newCutId(): string {
-  const crypto = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto;
-  if (typeof crypto?.randomUUID === 'function') return crypto.randomUUID();
-  fallbackCounter += 1;
-  const random = Math.random().toString(36).slice(2, 14);
-  return `cut-${Date.now().toString(36)}-${fallbackCounter}-${random}`;
+  const bytes = new Uint8Array(16);
+  globalThis.crypto.getRandomValues(bytes);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
-
 /** A cut whose clipboard flavours carry its id, and the run that removes the selection. */
 export interface LinkedCut {
   /** The flavours to write: the fragment names the cut. */
@@ -71,7 +70,10 @@ export function linkCut(session: object, flavours: CopyFlavours): LinkedCut {
   return {
     flavours: marked,
     remove: (removal) => {
-      const removed = runAsClipboardMove({ kind: 'cut', id }, removal);
+      const remove = () => runAsClipboardMove({ kind: 'cut', id }, removal);
+      const removed = flavours.sourceParagraphIds
+        ? runAsCut({ cutId: id, paragraphIds: flavours.sourceParagraphIds }, remove)
+        : remove();
       if (removed) lastCutOf.set(session, id);
       return removed;
     },
@@ -89,10 +91,8 @@ export function pastedCutOf(session: object, html: string | null): string | null
 /** Run one fragment paste as the paste of the cut `id`, or as an ordinary paste for null. */
 export function asPasteOfCut<T>(id: string | null, paste: () => T): T {
   if (id === null) return paste();
-  return runAsClipboardMove(
-    landingDrags.has(id) ? { kind: 'paste', id, drag: true } : { kind: 'paste', id },
-    paste
-  );
+  if (landingDrags.has(id)) return runAsClipboardMove({ kind: 'paste', id, drag: true }, paste);
+  return runAsPasteOfCut(id, () => runAsClipboardMove({ kind: 'paste', id }, paste));
 }
 
 /** A text drag whose removal and landing are linked as a cut and the paste of it. */
