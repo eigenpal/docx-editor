@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The engine resolved the table of contents title from the full translation catalogue record.",
+  "after": "The engine resolves the same title from a generated table with the same locale fallback.",
+  "reason": "Only the source of a local display label changes. The title value for each locale and the operation and publication path stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/date-locale-host.test.ts",
+    "packages/core/src/__tests__/i18n-catalogue-imports.test.ts"
+  ],
+  "changeset": "engine-skips-locale-catalogues",
+  "migration": null
+}
