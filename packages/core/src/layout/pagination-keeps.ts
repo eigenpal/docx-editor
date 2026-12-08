@@ -920,6 +920,17 @@ export interface FlowKeyFoldInputs {
  * `pagination-keeps.test.ts`.
  */
 export function composeFlowKeys(keys: string[], at: FlowKeyFoldInputs): string[] {
+  return composeFlowKeyFolds(keys, at).flowKeys;
+}
+
+/**
+ * {@link composeFlowKeys}, with the keys as they stood before the keep-chain fold. A kept head
+ * whose key before that fold is unchanged differs only in what it reads from its chain.
+ */
+export function composeFlowKeyFolds(
+  keys: string[],
+  at: FlowKeyFoldInputs
+): { readonly flowKeys: string[]; readonly keepBaseKeys: string[] } {
   const group = at.terminalTableGroup;
   const grouped = group
     ? keys.map((key, index) =>
@@ -940,6 +951,8 @@ export function composeFlowKeys(keys: string[], at: FlowKeyFoldInputs): string[]
   flow = listMarkerFlowKeys(flow, at.markerTextAt);
   flow = sectionMarkFlowKeys(flow, at.endsWithSectionMark === true);
   // LAST — see the doc comment above.
-  flow = keepNextFlowKeys(flow, at.keepsNextAt, at.skipKeepNextAt, at.tableAt);
-  return flow;
+  return {
+    flowKeys: keepNextFlowKeys(flow, at.keepsNextAt, at.skipKeepNextAt, at.tableAt),
+    keepBaseKeys: flow,
+  };
 }

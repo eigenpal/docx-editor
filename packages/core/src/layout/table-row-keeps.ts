@@ -113,6 +113,32 @@ export function rowKeepsWithNext(
   return facts.keepsWithNext;
 }
 
+/**
+ * The last row a keep chain can read when it ends at this table (`tableKeepOpening`), or null
+ * when a vertical merge carries row heights into that opening.
+ *
+ * A `w:keepNext` (CT_OnOff, ECMA-376 Part 1 §17.3.1.15) chain that ends at a table prices the
+ * table's opening: its `w:tblHeader` rows (§17.4.49), the body rows that keep with the next
+ * row, and the row after them. This bound covers every reading of that price: a header group
+ * priced as body rows, a group truncated at the row limit, and the row it continues with. A
+ * `w:vMerge` (§17.4.84) span prices its rows together, so a merge in the opening has no bound.
+ */
+export function keptOpeningLastRow(
+  rows: readonly SemanticTableRow[],
+  styleCascade: StyleCascadeTable | undefined
+): number | null {
+  let index = 0;
+  while (
+    index < rows.length &&
+    (rows[index]!.isHeader || rowKeepsWithNext(rows[index]!, styleCascade))
+  )
+    index += 1;
+  const last = Math.min(index, rows.length - 1);
+  for (let at = 0; at <= last; at += 1)
+    if (rows[at]!.cells.some((cell) => cell.vMergeContinue || cell.headsVerticalMerge)) return null;
+  return last;
+}
+
 function resolveRowKeep(row: SemanticTableRow, styleCascade: StyleCascadeTable | undefined) {
   const cell = row.cells[0];
   if (!cell) return false;
