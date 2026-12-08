@@ -560,6 +560,8 @@ export function insertImageDryRunRefusal(
     paragraphId: point.paragraphId,
     offset: point.offset,
     ...(replaced ? { replaceDrawingNodeId: replaced.drawingNodeId } : {}),
+    // A picture with no point replaces a selected range; the dry run checks where it lands.
+    ...(!replaced && !command.at ? { replaceSelection: true } : {}),
   });
   return dry === null ? null : gates.insertRefusal(dry);
 }
@@ -959,6 +961,8 @@ async function runImageCommand(
   if (!surface) return { ok: false, code: 'notFound', reason: 'no document is loaded' };
   const modeGate = asyncImageExecutionGate(surface);
   if (modeGate) return modeGate;
+  // Typing still queued lands first, so the selection the insert replaces is the one it reads.
+  if (command.type === 'insertImage' && !command.at) surface.flushPendingInput();
   const gate = gateImageCommand(command, surface);
   if (gate) return gate;
   const pre = captureImageMutationPreconditions(editor);

@@ -6,6 +6,7 @@ import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
 import { paragraphTextOf } from '../../store/store/tree-ops.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { STALE_INSERT_TARGET_REASON } from '../editor-point-target.ts';
+import { cellAddressAt, cellSelectionBetween } from '../../layout/semantic-cell-selection.ts';
 import { deferredDecodePort } from './image-decode-harness.ts';
 import { PNG_B, decodePort, docx, drawingsOf, picture } from './embedded-object-fixtures.ts';
 import { stubReviewModule } from './review-test-module.ts';
@@ -211,5 +212,73 @@ describe('drawing-targeting commands keep collapsed drawing-selection guards', (
       code: 'notFound',
       reason: 'stale drawing selection',
     });
+  });
+});
+
+const cell = (value: string) =>
+  `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>${value}</w:t></w:r></w:p></w:tc>`;
+const grid =
+  '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid>' +
+  `<w:tr>${cell('A1')}${cell('B1')}</w:tr><w:tr>${cell('A2')}${cell('B2')}</w:tr></w:tbl><w:p/>`;
+
+function paragraphWithText(editor: DocxEditorInstance, value: string): string {
+  const id = editor
+    .surface!.session.paragraphIds()
+    .find((candidate) => paragraphTextOf(editor.surface!.session.part(), candidate) === value);
+  if (!id) throw new Error(`no paragraph ${value}`);
+  return id;
+}
+
+describe('insertImage over table cells and locked content', () => {
+  test('a cell rectangle replaces its first cell, as typing does, and ends the rectangle', async () => {
+    const editor = mountEditor(docx([], { paragraphs: grid }));
+    const surface = editor.surface!;
+    const layout = surface.layout();
+    const from = cellAddressAt(layout, paragraphWithText(editor, 'A1'))!;
+    const to = cellAddressAt(layout, paragraphWithText(editor, 'B2'))!;
+    surface.setCellSelection(cellSelectionBetween(layout, from, to));
+    expect(surface.state().cellSelection).not.toBeNull();
+    const first = paragraphWithText(editor, 'A1');
+
+    expect(editor.canExecuteImageCommand(insertCommand)).toEqual({ ok: true });
+    expect(await editor.executeImageCommand(insertCommand)).toEqual({ ok: true, changed: true });
+    const part = surface.session.part();
+    expect(paragraphTextOf(part, first)).toBe('\uFFFC');
+    for (const value of ['B1', 'A2', 'B2']) expect(paragraphWithText(editor, value)).toBeTruthy();
+    expect(surface.state().cellSelection).toBeNull();
+    expect(surface.state().selection).toEqual({
+      anchor: { paragraphId: first, offset: 1 },
+      head: { paragraphId: first, offset: 1 },
+    });
+  });
+
+  test('a range inside cell text is allowed when the picture lands at the end of the text', async () => {
+    const editor = mountEditor(docx([], { paragraphs: grid }));
+    const paragraphId = paragraphWithText(editor, 'A1');
+    editor.surface!.setSelection({
+      anchor: { paragraphId, offset: 1 },
+      head: { paragraphId, offset: 2 },
+    });
+    expect(editor.canExecuteImageCommand(insertCommand)).toEqual({ ok: true });
+    expect(await editor.executeImageCommand(insertCommand)).toEqual({ ok: true, changed: true });
+    expect(paragraphTextOf(editor.surface!.session.part(), paragraphId)).toBe('A\uFFFC');
+  });
+
+  test('the dry run and the insert agree on a range across a locked control', async () => {
+    const locked =
+      '<w:p><w:r><w:t>xx</w:t></w:r><w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr>' +
+      '<w:sdtContent><w:r><w:t>LOCK</w:t></w:r></w:sdtContent></w:sdt><w:r><w:t>yy</w:t></w:r></w:p>';
+    const editor = mountEditor(docx([], { paragraphs: locked }));
+    const paragraphId = paragraphWithText(editor, 'xxLOCKyy');
+    editor.surface!.setSelection({
+      anchor: { paragraphId, offset: 1 },
+      head: { paragraphId, offset: 4 },
+    });
+    const judged = editor.canExecuteImageCommand(insertCommand);
+    const result = await editor.executeImageCommand(insertCommand);
+    expect(judged.ok).toBe(false);
+    expect(result.ok).toBe(false);
+    if (!judged.ok && !result.ok) expect(result.reason).toBe(judged.reason);
+    expect(paragraphTextOf(editor.surface!.session.part(), paragraphId)).toBe('xxLOCKyy');
   });
 });

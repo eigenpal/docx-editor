@@ -8,7 +8,9 @@ import type { SemanticSelection } from '@docx-editor.dev/core/layout';
 import type { StoryScope } from '@docx-editor.dev/core/store';
 import type { ImageDecodePort, SupportedImageMime } from '../store/package/image-resources.ts';
 import { scopedInsertImageRefusal } from '../store/store/insert-image-scope.ts';
+import { applyTreeOp } from '../store/store/tree-ops.ts';
 import {
+  insertImageRefusal,
   type InsertImageInput,
   type ApplyImagePropertiesInput,
   type ImageIntentResult,
@@ -47,7 +49,8 @@ export type SurfaceInsertImageInput = Omit<
 export type SurfaceInsertImagePoint = Pick<
   InsertImageInput,
   'paragraphId' | 'offset' | 'replaceDrawingNodeId'
->;
+> &
+  Pick<SurfaceInsertImageInput, 'replaceSelection'>;
 
 const VIEWING_REFUSAL = 'the document is open for viewing';
 /**
@@ -112,6 +115,8 @@ export function createImageOps(deps: {
     readonly ops: readonly TreeDocOp[];
     readonly at: { readonly paragraphId: string; readonly offset: number };
   } | null;
+  /** End a cell rectangle selection after a picture replaced its first cell. */
+  clearCellSelection?: () => void;
   /** Why collaboration cannot carry these ops, or null. */
   collaborationGate?: (ops: readonly TreeDocOp[], scope: StoryScope) => string | null;
 }): SurfaceEmbeddedObjectOps & {
@@ -131,6 +136,41 @@ export function createImageOps(deps: {
   ) => Promise<ImageIntentResult>;
 } {
   let lastDryRun: { part: object; key: string; result: string | null } | null = null;
+  let lastRangeDryRun: { part: object; key: string; result: string | null } | null = null;
+  /**
+   * The dry run of a picture that replaces the selected range: the range's deletion ops, then
+   * the insert where the range collapses, on the part as it stands.
+   */
+  function rangeReplacementRefusal(
+    replacement: NonNullable<ReturnType<NonNullable<typeof deps.selectionReplacement>>>,
+    author: string | undefined
+  ): string | null {
+    const { at, ops } = replacement;
+    const part = partOfNodeId(deps.session, at.paragraphId) ?? deps.session.part();
+    const gate = deps.collaborationGate?.(ops, deps.storyScope());
+    if (gate) return gate;
+    const key = JSON.stringify([ops, at, author ?? '', currentFieldResultsMode()]);
+    if (lastRangeDryRun?.part === part && lastRangeDryRun.key === key)
+      return lastRangeDryRun.result;
+    let working = part;
+    let result: string | null = null;
+    for (const op of ops) {
+      const applied = applyTreeOp(working, op, { deferValidation: true });
+      if (!applied.ok) {
+        result = applied.reason;
+        break;
+      }
+      working = applied.part;
+    }
+    result ??= insertImageRefusal(working, {
+      paragraphId: at.paragraphId,
+      offset: at.offset,
+      ...(deps.outsidePromptAt?.(at.paragraphId, at.offset) ? { bias: 'left' as const } : {}),
+      ...(author ? { revision: { author, date: DRY_RUN_DATE } } : {}),
+    });
+    lastRangeDryRun = { part, key, result };
+    return result;
+  }
   function refuseViewing(): TreeApplyResult {
     return {
       committed: false,
@@ -232,11 +272,17 @@ export function createImageOps(deps: {
       return result;
     },
 
-    insertImageRefusal(input) {
+    insertImageRefusal(probe) {
       if (deps.editingMode() === 'view') return VIEWING_REFUSAL;
       const tracked = deps.editingMode() === 'suggest';
       const author = deps.author();
       if (tracked && !author) return TRACKED_AUTHOR_REFUSAL;
+      const { replaceSelection, ...point } = probe;
+      const replacement = replaceSelection
+        ? (deps.selectionReplacement?.(DRY_RUN_DATE) ?? null)
+        : null;
+      if (replacement) return rangeReplacementRefusal(replacement, tracked ? author! : undefined);
+      const input = point;
       const part = partOfNodeId(deps.session, input.paragraphId);
       if (!part) return 'unknown-paragraph';
       const bias = deps.outsidePromptAt?.(input.paragraphId, input.offset) ? 'left' : undefined;
@@ -307,6 +353,7 @@ export function createImageOps(deps: {
         })
         .then((result) => {
           try {
+            if (result.ok && replacement) deps.clearCellSelection?.();
             if (result.ok && started) deps.afterInsert?.(result, target, started);
           } finally {
             finish?.();

@@ -5527,12 +5527,14 @@ export function mountPaginatedSurface(
       historyGroup: () => commitHistoryGroup.value,
       inFieldScope: fieldScope.run,
       ...pictureInsertHooks(() => surface, documentSelectionHistory),
-      // Suggesting strikes the range rather than removing it; the picture goes after it.
+      // As typing: a cell rectangle replaces its first cell, and suggesting strikes the range.
       selectionReplacement: (date) => {
-        flushPendingInputAndLayout();
-        const plan = deleteSelectionPlan();
+        const plan = typingSelectionPlan();
         if (plan.ops.length === 0) return null;
         return { ops: trackedOps(plan.ops, date), at: plan.replaceAt ?? plan.collapseTo };
+      },
+      clearCellSelection: () => {
+        if (cellSelection) setCellSelection(null);
       },
       collaborationGate: (ops, scope) => collaborationSession?.gateOperations(ops, scope) ?? null,
     }),
