@@ -16,6 +16,10 @@ const MAX_ATTRIBUTE_SCAN_CHARS = 64 * 1024 * 1024;
 
 const FRAGMENT_ATTRIBUTE = 'data-docx-fragment';
 const END_ATTRIBUTE = 'data-docx-fragment-end';
+/** The id of the cut that wrote the copy (`clipboard-cut-link.ts`). */
+const CUT_ATTRIBUTE = 'data-docx-cut';
+/** A cut id: hexadecimal, as `clipboard-cut-link.ts` mints it. Other values are ignored. */
+const CUT_ID = /^[0-9a-f]{32}$/;
 /**
  * Marks a fragment copied from a cell selection, with one of the {@link FragmentRows} values.
  * `rows` is written as `whole`, the value that earlier versions write.
@@ -117,4 +121,21 @@ export function withOpenFragmentEnd(html: string): string {
   const at = html.indexOf(covered);
   if (at === -1 || attributeValueIn(html, FRAGMENT_ATTRIBUTE) === null) return html;
   return `${html.slice(0, at)}${END_ATTRIBUTE}="open"${html.slice(at + covered.length)}`;
+}
+
+/** The HTML with the cut id on its fragment wrapper. HTML without a fragment is unchanged. */
+export function withCutId(html: string, cutId: string): string {
+  if (!CUT_ID.test(cutId) || html.length > MAX_ATTRIBUTE_SCAN_CHARS) return html;
+  const wrapper = `<div ${FRAGMENT_ATTRIBUTE}="`;
+  const at = html.indexOf(wrapper);
+  if (at === -1) return html;
+  return `${html.slice(0, at)}<div ${CUT_ATTRIBUTE}="${cutId}" ${html.slice(at + 5)}`;
+}
+
+/** The cut id that pasted HTML carries beside an embedded fragment, or null. */
+export function cutIdFromHtml(html: string): string | null {
+  if (html.length > MAX_ATTRIBUTE_SCAN_CHARS) return null;
+  if (attributeValueIn(html, FRAGMENT_ATTRIBUTE) === null) return null;
+  const value = attributeValueIn(html, CUT_ATTRIBUTE);
+  return value !== null && CUT_ID.test(value) ? value : null;
 }

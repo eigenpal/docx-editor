@@ -40,6 +40,7 @@ import type {
   CollaborationStatusSnapshot,
 } from '@docx-editor.dev/core/collaboration';
 import {
+  cutLinksOfJournal,
   splitCutsOfJournal,
   type CanonicalPrimitiveJournal,
   type CanonicalSplitCut,
@@ -82,6 +83,7 @@ import { restoreLostTombstones } from './document/tombstone-guard.ts';
 import { keepShownOrders, shownOrdersBefore } from './document/split-sibling-pin.ts';
 import type { CreateDocumentCollaborationOptions } from './document-session-options.ts';
 import { createDocumentReplica } from './document-replica.ts';
+import { sharedCutLinks } from './document/paragraph-text-carry.ts';
 
 /**
  * Local journals inside this window share one actor undo item: one typing run, not the whole
@@ -617,6 +619,7 @@ class DocumentSession implements DocumentCollaborationSession {
       })),
       oldText: this.oldTextOf(cut, resolve),
     }));
+    const links = sharedCutLinks(cutLinksOfJournal(journal), resolve);
     const memberRefusal = prepareMemberRootJournal(this.materializer, translated, () =>
       awaitingUpdates(this.ydoc)
     );
@@ -656,7 +659,8 @@ class DocumentSession implements DocumentCollaborationSession {
           shared,
           projected.plan,
           projected.typed,
-          cuts
+          cuts,
+          links
         );
         if (!result.ok) {
           transient = result.transient === true;
