@@ -161,6 +161,13 @@ export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
     const fragment = { bytes: full.bytes, lastMarkCovered: full.lastMarkCovered };
     return { text: input.text, html: null, fragment };
   }
+  // Link complete paragraphs (w:p, CT_P, §17.3.1.22). A range can also end at
+  // offset zero of the next paragraph without taking any of that paragraph.
+  const sourceParagraphIds =
+    input.coverage.startOffset === 0 &&
+    (input.coverage.lastMarkCovered || input.coverage.endOffset === 0)
+      ? input.coverage.paragraphIds
+      : undefined;
   const defer = input.deferHtml;
   if (defer && input.coverage.paragraphIds.length >= DEFERRED_COPY_PARAGRAPHS) {
     const fragment = prepared.fragment;
@@ -180,7 +187,7 @@ export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
       text: input.text,
       html: null,
       pendingHtml,
-      sourceParagraphIds: input.coverage.paragraphIds,
+      sourceParagraphIds,
     };
   }
   const full = finishFragmentExtraction(prepared.fragment);
@@ -188,7 +195,7 @@ export function buildCopyFlavours(input: CopyFlavourInput): CopyFlavours {
   const built = htmlOf(input, prepared.fragment, full);
   return built.oversized
     ? { text: input.text, html: null, oversized: true }
-    : { text: input.text, html: built.html, sourceParagraphIds: input.coverage.paragraphIds };
+    : { text: input.text, html: built.html, sourceParagraphIds };
 }
 
 /** The HTML flavour of an extracted fragment, with the size degrade tiers. */

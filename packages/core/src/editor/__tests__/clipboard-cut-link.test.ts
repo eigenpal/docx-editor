@@ -46,9 +46,13 @@ describe('a paste of the cut', () => {
   test("only the session's last cut matches its own fragment", () => {
     const session = {};
     const other = {};
-    const first = linkCut(session, { text: 'Text', html: fragmentHtml });
+    const first = linkCut(session, { text: 'Text', html: fragmentHtml, sourceParagraphIds: ['p'] });
     expect(first.remove(() => true)).toBe(true);
-    const second = linkCut(session, { text: 'Text', html: fragmentHtml });
+    const second = linkCut(session, {
+      text: 'Text',
+      html: fragmentHtml,
+      sourceParagraphIds: ['p'],
+    });
     expect(second.remove(() => true)).toBe(true);
     const secondId = cutIdFromHtml(second.flavours.html!);
     expect(secondId).not.toBeNull();
@@ -61,7 +65,11 @@ describe('a paste of the cut', () => {
 
   test('a refused cut is not remembered, and a drawing copy is not marked', () => {
     const session = {};
-    const refused = linkCut(session, { text: 'Text', html: fragmentHtml });
+    const refused = linkCut(session, {
+      text: 'Text',
+      html: fragmentHtml,
+      sourceParagraphIds: ['p'],
+    });
     expect(refused.remove(() => false)).toBe(false);
     expect(pastedCutOf(session, refused.flavours.html)).toBeNull();
     const drawing = { text: '', html: fragmentHtml, drawingNodeId: 'n1' };
@@ -71,7 +79,12 @@ describe('a paste of the cut', () => {
   test('a deferred HTML flavour carries the cut id too', async () => {
     const cut = linkCut(
       {},
-      { text: 'Text', html: null, pendingHtml: Promise.resolve(fragmentHtml) }
+      {
+        text: 'Text',
+        html: null,
+        pendingHtml: Promise.resolve(fragmentHtml),
+        sourceParagraphIds: ['p'],
+      }
     );
     expect(cutIdFromHtml((await cut.flavours.pendingHtml)!)).not.toBeNull();
   });
@@ -89,7 +102,7 @@ describe('the journal mark', () => {
         () => true
       );
     const session = {};
-    linkCut(session, { text: 'Text', html: fragmentHtml }).remove(() => {
+    linkCut(session, { text: 'Text', html: fragmentHtml, sourceParagraphIds: ['p'] }).remove(() => {
       transaction();
       transaction();
       return true;
@@ -169,7 +182,7 @@ describe('the journal mark', () => {
 describe('a text drag', () => {
   test('its fragment names it only while its landing runs, and the last cut stays', () => {
     const session = {};
-    const cut = linkCut(session, { text: 'Text', html: fragmentHtml });
+    const cut = linkCut(session, { text: 'Text', html: fragmentHtml, sourceParagraphIds: ['p'] });
     expect(cut.remove(() => true)).toBe(true);
     const drag = linkDrag(session, fragmentHtml);
     const dragId = cutIdFromHtml(drag.html);

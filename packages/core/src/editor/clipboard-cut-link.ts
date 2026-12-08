@@ -54,9 +54,14 @@ export interface LinkedCut {
  * fragment to link, and its flavours return unchanged.
  */
 export function linkCut(session: object, flavours: CopyFlavours): LinkedCut {
-  if (flavours.drawingNodeId || (!flavours.html && !flavours.pendingHtml)) {
+  if (
+    !flavours.sourceParagraphIds?.length ||
+    flavours.drawingNodeId ||
+    (!flavours.html && !flavours.pendingHtml)
+  ) {
     return { flavours, remove: (removal) => removal() };
   }
+  const paragraphIds = flavours.sourceParagraphIds;
   const id = newCutId();
   const marked: CopyFlavours = {
     ...flavours,
@@ -71,9 +76,7 @@ export function linkCut(session: object, flavours: CopyFlavours): LinkedCut {
     flavours: marked,
     remove: (removal) => {
       const remove = () => runAsClipboardMove({ kind: 'cut', id }, removal);
-      const removed = flavours.sourceParagraphIds
-        ? runAsCut({ cutId: id, paragraphIds: flavours.sourceParagraphIds }, remove)
-        : remove();
+      const removed = runAsCut({ cutId: id, paragraphIds }, remove);
       if (removed) lastCutOf.set(session, id);
       return removed;
     },
