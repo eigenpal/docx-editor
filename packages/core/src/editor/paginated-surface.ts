@@ -32,6 +32,7 @@ import { createCaretComplexScriptResolver } from './surface-complex-script.ts';
 import { applySurfaceStrings } from './surface-accessibility.ts';
 import { refreshWriteBlocked, registerRefreshComposition } from './refresh-write-guard.ts';
 import { refreshMeasuredFaces } from '../layout/measured-face-refresh-port.ts';
+import { backspaceBoundary, characterReach, nextGraphemeBoundary } from '../layout/grapheme.ts';
 import { UNEXPLAINED_WRITE_REFUSAL, writeBlockReason } from './refresh-write-guard.ts';
 import { createLegacyDropdownInteraction } from './surface-legacy-dropdown.ts';
 import { listSeparatorEnter } from './list-separator-enter.ts';
@@ -3236,12 +3237,12 @@ export function mountPaginatedSurface(
     direction: 'backward' | 'forward',
     armed: SurfaceCommitOptions['rearmPending']
   ): void {
-    const start = direction === 'backward' ? position.offset - 1 : position.offset;
+    const { start, end } = characterReach(textOf(position.paragraphId), position.offset, direction);
     const target = direction === 'backward' ? { ...position, offset: start } : undefined;
     commit(
       () =>
         applyOps(
-          [{ op: 'deleteText', paragraphId: position.paragraphId, start, end: start + 1 }],
+          [{ op: 'deleteText', paragraphId: position.paragraphId, start, end }],
           selectionMark(),
           target && caretMark(target)
         ),
@@ -4596,21 +4597,15 @@ export function mountPaginatedSurface(
         for (const member of mergedPredecessorsOf(editingLayout(), position.paragraphId)) {
           const text = textOf(member);
           if (text.length === 0) continue;
+          const start = backspaceBoundary(text, text.length); // A whole emoji, or one mark.
           commit(
             () =>
               applyOps(
-                [
-                  {
-                    op: 'deleteText',
-                    paragraphId: member,
-                    start: text.length - 1,
-                    end: text.length,
-                  },
-                ],
+                [{ op: 'deleteText', paragraphId: member, start, end: text.length }],
                 selectionMark(),
-                caretMark({ paragraphId: member, offset: text.length - 1 })
+                caretMark({ paragraphId: member, offset: start })
               ),
-            () => collapsedAt({ paragraphId: member, offset: text.length - 1 }),
+            () => collapsedAt({ paragraphId: member, offset: start }),
             { rearmPending: armed }
           );
           return;
@@ -4854,9 +4849,9 @@ export function mountPaginatedSurface(
       if (mergedPredecessorsOf(editingLayout(), next).includes(position.paragraphId)) {
         const following = textOf(next);
         if (following.length === 0) return;
+        const end = nextGraphemeBoundary(following, 0); // A whole emoji or marked letter.
         commit(
-          () =>
-            applyOps([{ op: 'deleteText', paragraphId: next, start: 0, end: 1 }], selectionMark()),
+          () => applyOps([{ op: 'deleteText', paragraphId: next, start: 0, end }], selectionMark()),
           () => collapsedAt(position),
           { rearmPending: armed }
         );
