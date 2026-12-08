@@ -558,19 +558,23 @@ test('a refused tracked edit names its rule in debugInfo', async () => {
   }
 });
 
-test('replacing the range a tracked write returned names the own-pending rule', async () => {
+test('replacing the range a tracked write returned rewrites your proposal', async () => {
   const r = await reviewer(counterpartyInsertion);
   try {
     await r.run(async (c) => {
       c.document.changeTrackingMode = 'TrackMineOnly';
       const written = (await match(c, PROPOSED)).insertText(REVISED, 'Replace');
       await c.sync();
-      written.insertText('sixty (60) days of receipt', 'Replace');
-      await expect(c.sync()).rejects.toMatchObject({
-        code: 'NotImplemented',
-        debugInfo: { innerError: { code: 'edit.tracked-own-pending-change' } },
-      });
+      const rewritten = written.insertText('sixty (60) days of receipt', 'Replace');
+      rewritten.load('text');
+      await c.sync();
+      expect(rewritten.text).toBe('sixty (60) days of receipt');
+      const current = c.document.body.paragraphs.getFirst().getReviewedText('Current');
+      await c.sync();
+      expect(current.value).toBe('Payment is due within sixty (60) days of receipt.');
     });
+    // The first proposal's words leave rather than being struck.
+    expect(await markup(r)).not.toContain('forty-five');
   } finally {
     r.dispose();
   }

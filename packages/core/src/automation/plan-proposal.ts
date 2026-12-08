@@ -22,6 +22,7 @@ import {
 import { proposalInputError, proposalRevisionError } from './proposals.ts';
 import {
   landsInForeignInsertionContainer,
+  retractedLength,
   trackedLandingOffset,
 } from './proposal-foreign-revisions.ts';
 import {
@@ -252,7 +253,7 @@ export function planProposal(
     tracked && insertion ? operation.author.trim() : undefined,
     insertion && start === (story.value.rawText(paragraphId) ?? '').length,
     tracked && !insertion && end > start ? operation.author.trim() : undefined,
-    tracked ? { author: operation.author.trim() } : undefined
+    tracked ? { author: operation.author.trim(), retractsOwn: !insertion } : undefined
   );
   if (revisionError) return { ok: false, error: revisionError };
   if (!deletion) {
@@ -285,11 +286,17 @@ export function planProposal(
   if (conflict) return conflict;
   const ops: TreeDocOp[] = [];
   if (!insertion && end > start) ops.push({ op: 'deleteText', paragraphId, start, end, revision });
+  // Struck text keeps its offsets, but the author's own inserted text the deletion retracts
+  // leaves, so the new words aim that much earlier.
+  const retracted =
+    tracked && !insertion
+      ? retractedLength(story.value, paragraphId, start, end, revision.author)
+      : 0;
   if (!deletion && operation.text.length > 0)
     ops.push({
       op: 'insertText',
       paragraphId,
-      offset: insertion ? start : end,
+      offset: insertion ? start : end - retracted,
       text: operation.text,
       revision,
     });

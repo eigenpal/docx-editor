@@ -8,7 +8,7 @@
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { isInlineRunContainer } from '../store/package/ooxml-shared.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
-import { insertionAuthor } from '../store/store/tree-op-retraction.ts';
+import { insertionAuthor, retractedLengthOf } from '../store/store/tree-op-retraction.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import type { ReviewRevisionItem } from '../store/store/review-items.ts';
 import { trackedInsertionLanding } from '../store/store/tree-op-tracked-adjacency.ts';
@@ -20,7 +20,7 @@ interface Span {
 }
 
 /** The item's ranges clipped to one paragraph, each flagged when it is struck text. */
-function rangesIn(
+export function rangesIn(
   story: AutomationStoryReads,
   item: ReviewRevisionItem,
   paragraphId: string
@@ -101,7 +101,8 @@ export function foreignTextRefusal(
  *
  * `struck` is the range the same transaction strikes, or null for an insertion that strikes
  * nothing. An insertion moves only out of a deletion that strictly contains its aim. A
- * replacement also lands after a deletion its strike joins.
+ * replacement also lands after a deletion its strike joins, and before any of the author's own
+ * pending insertion it retracts, as `trackedReplacementLanding` places page typing.
  */
 export function trackedLandingOffset(
   story: AutomationStoryReads,
@@ -119,7 +120,23 @@ export function trackedLandingOffset(
     revision.author,
     revision.date
   );
-  return struck && struck.end > struck.start ? landing : past;
+  if (!struck || struck.end <= struck.start) return past;
+  const retracted = retractedLengthOf(paragraph, struck.start, past, revision.author);
+  // A range of nothing but the author's own insertion strikes nothing to land after.
+  return (past - struck.start > retracted ? landing : past) - retracted;
+}
+
+/** How much of `[start, end)` a tracked deletion by `author` retracts: their own inserted text. */
+export function retractedLength(
+  story: AutomationStoryReads,
+  paragraphId: string,
+  start: number,
+  end: number,
+  author: string
+): number {
+  const paragraph = findNode(story.part, paragraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph') return 0;
+  return retractedLengthOf(paragraph, start, end, author);
 }
 
 /**

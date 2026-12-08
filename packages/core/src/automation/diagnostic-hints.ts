@@ -113,7 +113,7 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'edit.tracked-foreign-revision-unsupported':
     'The tracked edit touches a pending change of another author in a way this editor cannot record: their paragraph mark, formatting, move, or structural change, or a link or content control inside their insertion. Nothing was applied. Edit outside that change, or leave it for a person to review first. A formatting change that leaves the formatting unchanged has no review card but still counts; Accept All or Reject All over the story clears it.',
   'edit.tracked-own-pending-change':
-    "The tracked edit covers or borders your own pending change and would merge with that decision, so nothing was applied. Read the proposed text with getReviewedText('Current'), then edit a range outside your pending change. To change your proposal itself, reject it and propose again.",
+    "The tracked edit borders your own pending change, or covers one that is not your inserted text, and would merge with that decision, so nothing was applied. Read the proposed text with getReviewedText('Current'), then edit a range outside that change. Your own inserted text can be replaced or deleted in place.",
   'edit.picture-selected':
     'In suggesting mode, a floating drawing is selected, or the caret was placed at its anchor. The new picture would go to that anchor, away from the drawing, so nothing was inserted. Place the caret elsewhere in the text, then insert again.',
   'edit.cross-structure-join':
