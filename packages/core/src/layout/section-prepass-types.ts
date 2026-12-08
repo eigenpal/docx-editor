@@ -97,6 +97,8 @@ export interface SectionPrepass {
    */
   readonly refToken: string;
   readonly flowKeys: string[];
+  /** {@link flowKeys} before the keep-chain fold: a kept head's key without its chain. */
+  readonly keepBaseKeys: string[];
   /** The extended flow keys by base key and suffix, which the next pass answers from. */
   readonly flowKeyIntern: FlowKeyIntern;
   readonly terminalTextTables: TerminalTextTableGroup | undefined;

@@ -85,7 +85,13 @@ export function tryUpdateTableSession(input: {
   revision: number;
   lineCounterStart: number;
 }): Result | null {
-  const { session, previous, prepass, firstChanged, deps, revision, lineCounterStart } = input;
+  const { session, previous, prepass, deps, revision, lineCounterStart } = input;
+  // Kept heads before the edited table change only in what they read from their chain. The
+  // table update then proves that the opening they read is unchanged (`keptOpening`).
+  const firstChanged = previous
+    ? afterKeptHeads(previous, prepass, input.firstChanged)
+    : input.firstChanged;
+  const keptOpening = firstChanged > input.firstChanged;
   const sameInputs = carryTableAutofitScope(
     previous,
     prepass,
@@ -127,7 +133,8 @@ export function tryUpdateTableSession(input: {
     session.previous.pages,
     prepass.contentWidth,
     deps,
-    input.pageBand
+    input.pageBand,
+    keptOpening
   );
   if (!update) {
     // The full pagination that follows can still reuse every unchanged row, in place or moved
@@ -199,4 +206,21 @@ export function tryUpdateTableSession(input: {
     fullPasses: session.stats.fullPasses,
   };
   return resultOf(session);
+}
+
+/**
+ * The first block at or after `from` that is not a kept paragraph whose key changed only in
+ * its `w:keepNext` chain (ECMA-376 Part 1 §17.3.1.15): its key before the keep-chain fold
+ * matches the previous pass.
+ */
+function afterKeptHeads(previous: SectionPrepass, prepass: SectionPrepass, from: number): number {
+  let index = from;
+  while (
+    index < prepass.prepared.length &&
+    prepass.prepared[index]!.kind === 'paragraph' &&
+    previous.prepared[index]?.kind === 'paragraph' &&
+    prepass.keepBaseKeys[index] === previous.keepBaseKeys[index]
+  )
+    index += 1;
+  return index;
 }

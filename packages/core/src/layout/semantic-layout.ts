@@ -994,12 +994,8 @@ function* layoutBlocksPass(
       authorFilter,
       options.compatibilityMode
     );
-    const {
-      flowKeys: flow,
-      keepsNext,
-      markerTexts,
-      flowKeyIntern,
-    } = sectionFlowKeys({
+    // The flow keys and what they read: keep flags, marker texts, and the interned keys.
+    const flowFolds = sectionFlowKeys({
       prepared,
       keys,
       positioned,
@@ -1043,12 +1039,9 @@ function* layoutBlocksPass(
               authorFilter,
               options.compatibilityMode
             ),
-      keepsNext,
-      markerTexts,
+      ...flowFolds,
       tocToken,
       refToken: refFields?.valuesToken ?? '',
-      flowKeys: flow,
-      flowKeyIntern,
       terminalTextTables,
     };
   }
