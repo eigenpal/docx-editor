@@ -718,7 +718,7 @@ export async function checkEmptyPaneNamesBalloons(
     .map((item) => (item.kind === 'revision' ? item.revisionKind : item.kind));
   expect(kinds).toEqual(['delete', 'insert']);
   expect(cards()).toEqual([]);
-  expect(empty()).toBe('No comments. Click a tracked change in the text to review it.');
+  expect(empty()).toBe('No items appear in this pane. Visible tracked changes open in balloons.');
 
   // The pane setting lists the same changes as cards.
   await change(() => editor.setReviewPaneOptions({ revisionsIn: 'pane' }));
@@ -727,7 +727,7 @@ export async function checkEmptyPaneNamesBalloons(
   // The setting change closes a pane that lists no card; the reader opens it again.
   await change(() => editor.setReviewPaneOptions({ revisionsIn: 'balloons' }));
   if (!editor.isReviewPaneOpen()) await change(() => editor.exec({ type: 'toggleReviewPane' }));
-  expect(empty()).toBe('No comments. Click a tracked change in the text to review it.');
+  expect(empty()).toBe('No items appear in this pane. Visible tracked changes open in balloons.');
 
   await change(() => editor.exec({ type: 'rejectAllRevisions' }));
   expect(editor.surface!.session.bodyText()).toBe('Suggest line: Track me to the end.');

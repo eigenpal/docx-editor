@@ -37,7 +37,7 @@ const SOURCE = zipDocument(
   `<w:p><w:r><w:t>${LINE}</w:t></w:r></w:p><w:p><w:r><w:t>Second paragraph</w:t></w:r></w:p>`
 );
 const NONE = 'No changes or comments';
-const IN_BALLOONS = 'No comments. Click a tracked change in the text to review it.';
+const IN_BALLOONS = 'No items appear in this pane. Visible tracked changes open in balloons.';
 
 async function settle(): Promise<void> {
   await act(async () => {

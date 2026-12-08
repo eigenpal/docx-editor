@@ -64,7 +64,7 @@ const modules = [reviewModule({ pane })];
 
 | Setting | Values | Default | Effect |
 | --- | --- | --- | --- |
-| `revisionsIn` | `'pane'`, `'balloons'` | `'pane'` | `'balloons'` lists only comments in the pane and opens each tracked change in a balloon at its text. An empty pane then tells the reader to click a change in the text. |
+| `revisionsIn` | `'pane'`, `'balloons'` | `'pane'` | `'balloons'` lists only comments in the pane and opens each tracked change in a balloon at its text. An empty pane explains where visible changes open. |
 | `commentMarkers` | `'initials'`, `'icon'` | `'icon'` | `'initials'` shows the thread author's initials, a reply count, and a check mark when resolved. An `icon` on `DocxEditorReview.Markers` overrides both values. |
 | `opening` | `'auto'`, `'manual'` | `'auto'` | `'auto'` opens the pane when a document with listed review items loads. With `revisionsIn: 'pane'`, a new tracked change also opens it. `'manual'` keeps the pane closed until your app or the user opens it. |
 | `overflow` | `'float'`, `'shrinkPage'`, `'scroll'` | `'float'` | What the open pane does when it does not fit. |

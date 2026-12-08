@@ -1078,7 +1078,7 @@
     "changeAnnouncement": "{change} מאת {author}: {text}",
     "replyTargetResolved": "השינוי נפתר, ולכן התשובה לא פורסמה.",
     "compareDocuments": "השוואת מסמכים",
-    "emptyInBalloons": "אין הערות. כדי לבדוק שינוי במעקב, יש ללחוץ עליו בטקסט."
+    "emptyInBalloons": "אין פריטים להצגה בחלונית זו. שינויים מסומנים גלויים נפתחים בבלונים."
   },
   "imageAltText": {
     "description": "תיאור",

@@ -1359,7 +1359,7 @@
     "trackedChange": "Modifica tracciata",
     "changeAnnouncement": "{change} di {author}: {text}",
     "replyTargetResolved": "La modifica è stata risolta, quindi la risposta non è stata pubblicata.",
-    "emptyInBalloons": "Nessun commento. Fai clic su una modifica tracciata nel testo per esaminarla."
+    "emptyInBalloons": "In questo riquadro non sono visualizzati elementi. Le revisioni visibili si aprono nei fumetti."
   },
   "textFormField": {
     "title": "Opzioni campo di testo del modulo",

@@ -1077,7 +1077,7 @@
     "changeAnnouncement": "{change} par {author} : {text}",
     "replyTargetResolved": "La modification a été résolue, la réponse n'a donc pas été publiée.",
     "compareDocuments": "Comparer des documents",
-    "emptyInBalloons": "Aucun commentaire. Cliquez sur une modification suivie dans le texte pour l’examiner."
+    "emptyInBalloons": "Aucun élément ne s’affiche dans ce volet. Les modifications suivies visibles s’ouvrent dans des bulles."
   },
   "imageAltText": {
     "description": "Description",

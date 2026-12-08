@@ -1077,7 +1077,7 @@
     "changeAnnouncement": "{author} tarafından {change}: {text}",
     "replyTargetResolved": "Değişiklik çözümlendiği için yanıt gönderilmedi.",
     "compareDocuments": "Belgeleri karşılaştır",
-    "emptyInBalloons": "Açıklama yok. İncelemek için metindeki izlenen bir değişikliğe tıklayın."
+    "emptyInBalloons": "Bu bölmede hiçbir öğe görünmüyor. Görünür durumdaki izlenen değişiklikler balonlarda açılır."
   },
   "imageAltText": {
     "description": "Açıklama",

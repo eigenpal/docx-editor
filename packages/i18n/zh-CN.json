@@ -1077,7 +1077,7 @@
     "changeAnnouncement": "{author}的{change}：{text}",
     "replyTargetResolved": "该修订已解决，因此未发布答复。",
     "compareDocuments": "比较文档",
-    "emptyInBalloons": "没有批注。单击正文中的修订可查看该修订。"
+    "emptyInBalloons": "此窗格中没有可显示的项目。可见的修订会在气泡中打开。"
   },
   "imageAltText": {
     "description": "说明",
