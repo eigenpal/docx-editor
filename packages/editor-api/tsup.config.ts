@@ -37,6 +37,10 @@ export default defineConfig(
     // limit, that line is the whole bundle. `scripts/__tests__/bundle-line-breaks.test.ts` checks it.
     esbuildOptions(options) {
       options.lineLimit = 500;
+      // Keep class and function names, so an uncaught error prints `DocxEditorError` and a stack
+      // of real function names. It adds about 2% to the packed size. Core does not set it: there
+      // it adds about 8% and grows every browser editor chunk.
+      options.keepNames = true;
     },
     // Read by `scripts/generate-third-party-notices.mjs` — see the note in
     // `packages/react/tsup.config.ts`. The engine is external and declared, so what

@@ -139,7 +139,7 @@ A write with breaks refuses in these cases, and nothing changes:
 | Error | `innerError.code` | Cause |
 | --- | --- | --- |
 | `NotSupported` | `edit.indivisible-content` | The break lands inside an inline content control. |
-| `ConflictingChanges` | None | Another edit in the sync changes the same paragraph. |
+| `ConflictingChanges` | `edit.paragraph-conflict`, or `edit.tracked-paragraph-conflict` with tracking | Another edit in the sync changes the same paragraph. |
 | `InvalidArgument` | None | The text holds a form feed, U+2028, or U+2029. |
 | `NotSupported` | None | The break would add a paragraph mark inside the instruction of a field that spans paragraphs. This also applies to `insertParagraph()` and section breaks. |
 | `InvalidArgument`, or `GeneralException` with tracking | `edit.protected-content` | The range is in content-locked or data-bound content. |
@@ -254,7 +254,7 @@ The runtime uses a bounded parser and never fetches or evaluates anything. Other
 | `InvalidArgument` | `edit.resource-limit` | Over 256 KiB or 8,192 elements, a value over 4,096 characters, or math deeper than 64 levels |
 | `InvalidArgument` | `edit.protected-content` | The insertion point is in content-locked or data-bound content |
 | `NotImplemented` | `edit.tracked-foreign-revision-unsupported` | With `TrackMineOnly`, the point is in another author's structural change |
-| `ConflictingChanges` | None | Another edit in the sync changes the same paragraph |
+| `ConflictingChanges` | `edit.paragraph-conflict`, or `edit.tracked-paragraph-conflict` with tracking | Another edit in the sync changes the same paragraph |
 
 ## Replace the whole document
 

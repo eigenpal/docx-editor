@@ -861,7 +861,7 @@ export interface DocxEditorInnerError {
 // @public
 export interface DocxEditorNamespace {
     createCollaborative(bytes: Uint8Array, collaboration: EditorCollaborationSession, options?: CreateCollaborativeOptions): Promise<DocxEditorServerRuntime>;
-    createServer(bytes: Uint8Array, options?: CreateServerOptions): Promise<DocxEditorServerRuntime>;
+    createServer(source: Uint8Array | 'blank', options?: CreateServerOptions): Promise<DocxEditorServerRuntime>;
 }
 
 // @public

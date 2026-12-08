@@ -78,6 +78,8 @@ export type EditDiagnosticCode =
   | 'edit.unsupported-story'
   | 'edit.unmapped-change'
   | 'edit.stale-target'
+  | 'edit.paragraph-conflict'
+  | 'edit.tracked-paragraph-conflict'
   | 'edit.invalid-argument'
   | 'edit.resource-limit'
   | 'edit.refresh-in-progress'

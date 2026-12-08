@@ -243,7 +243,7 @@ Use `isDocxEditorError(error)` and branch on `error.code`. `error.target` identi
 | `PropertyNotLoaded` | Load the named property and await sync before reading it. |
 | `InvalidObjectPath` | Sync before editing a newly returned proxy, or acquire a fresh proxy in a new run. `debugInfo.innerError.code` `edit.stale-target` means the document no longer holds the object; read again. |
 | `StaleDocument` | Search again, reconsider the model proposal, then write. |
-| `ConflictingChanges` | Separate edits that claim the same paragraph and reconsider anchors between commits. |
+| `ConflictingChanges` | Separate edits that claim the same paragraph and reconsider anchors between commits. `debugInfo.innerError.code` is `edit.tracked-paragraph-conflict` for a tracked text edit and `edit.paragraph-conflict` for other paragraph claims. |
 | `NotSupported` | The call is outside the supported subset for this host, mode, or content. Don't retry it. Read `debugInfo.innerError.code`, then check the host, tracking mode, author, and operation against the [tracking subset](#tracking-subset). |
 | `NotImplemented` | The API does not implement the call for this target, such as a tracked edit beside your own pending change. Don't retry it. Read `debugInfo.innerError.code`, reconsider the target, and do not disable tracking. |
 | `InvalidArgument` | Validate the argument and consult the member's JSDoc. |
@@ -353,12 +353,12 @@ Each tracked text edit claims its whole paragraph for its sync, because a tracke
 | Edits in one sync | Result |
 | --- | --- |
 | Tracked edits in different paragraphs | Share a sync and commit together or not at all |
-| Two tracked edits in one paragraph, including `insertText(text, 'Replace')` and `delete()` | Refuse with `ConflictingChanges`; nothing commits |
+| Two tracked edits in one paragraph, including `insertText(text, 'Replace')` and `delete()` | Refuse with `ConflictingChanges` and `edit.tracked-paragraph-conflict`; nothing commits |
 | A tracked edit that spans paragraphs | Claims every paragraph that it covers |
-| A tracked text edit and a formatting edit in one paragraph | Refuse with `ConflictingChanges` |
+| A tracked text edit and a formatting edit in one paragraph | Refuse with `ConflictingChanges` and `edit.tracked-paragraph-conflict` |
 | Untracked edits that do not overlap, in a paragraph of plain text runs | Share a sync; result ranges are rebased |
-| Untracked edits in a paragraph that also holds tabs, breaks, fields, links, or bookmarks | Refuse with `ConflictingChanges`; use one edit per sync |
-| An untracked text edit and a formatting, link, or structural edit in one paragraph | Refuse with `ConflictingChanges` |
+| Untracked edits in a paragraph that also holds tabs, breaks, fields, links, or bookmarks | Refuse with `ConflictingChanges` and `edit.paragraph-conflict`; use one edit per sync |
+| An untracked text edit and a formatting, link, or structural edit in one paragraph | Refuse with `ConflictingChanges` and `edit.paragraph-conflict` |
 
 Sync after each tracked edit, and search again before the next one. A range that you read before an earlier edit in its paragraph fails with `StaleDocument`. Each sync commits one separately reviewable suggestion, and a later refusal keeps the earlier suggestions:
 

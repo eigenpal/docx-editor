@@ -153,7 +153,7 @@ export function planPlainTextEdit(
       error: {
         code: 'conflicting-operations',
         message: 'text edits overlap in the batch snapshot',
-        detail: paragraphId,
+        detail: 'paragraph-claimed',
       },
     };
   const ops = replacementTextOps(paragraphId, edit.start, edit.end, text);

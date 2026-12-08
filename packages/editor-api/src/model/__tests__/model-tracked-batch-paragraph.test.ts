@@ -10,6 +10,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // refuses with ConflictingChanges and nothing commits.
 import { expect, test } from 'bun:test';
 import { createServer } from '../../runtime/server.ts';
+import { messageFor } from '../../runtime/errors.ts';
 import { docx, mainXmlOf, p } from './support/documents.ts';
 
 const bytes = docx(p('Pay $50k by Friday and $50k by Monday.') + p('Fee: $50k.'));
@@ -27,7 +28,11 @@ test('two tracked edits in one paragraph refuse atomically', async () => {
         for (const match of matches.items) match.insertText('$500k', 'Replace');
         await context.sync();
       })
-    ).rejects.toMatchObject({ code: 'ConflictingChanges' });
+    ).rejects.toMatchObject({
+      code: 'ConflictingChanges',
+      message: `${messageFor('ConflictingChanges', 'edit.tracked-paragraph-conflict')} (document.body.paragraphs.getFirst().search.items[1].insertText)`,
+      debugInfo: { innerError: { code: 'edit.tracked-paragraph-conflict' } },
+    });
     expect(await mainXmlOf(runtime)).toBe(before);
   } finally {
     runtime.dispose();
@@ -46,8 +51,72 @@ test('a tracked replacement and a tracked deletion in one paragraph refuse atomi
         body.search(' and $50k by Monday').getFirst().delete();
         await context.sync();
       })
-    ).rejects.toMatchObject({ code: 'ConflictingChanges' });
+    ).rejects.toMatchObject({
+      code: 'ConflictingChanges',
+      debugInfo: { innerError: { code: 'edit.tracked-paragraph-conflict' } },
+    });
     expect(await mainXmlOf(runtime)).toBe(before);
+  } finally {
+    runtime.dispose();
+  }
+});
+
+test('a tracked edit after a formatting edit in one paragraph names the tracked rule', async () => {
+  const runtime = await createServer(bytes, { author: 'Agent' });
+  try {
+    await expect(
+      runtime.run(async (context) => {
+        context.document.changeTrackingMode = 'TrackMineOnly';
+        const first = context.document.body.paragraphs.getFirst();
+        first.search('Friday').getFirst().insertText('Tuesday', 'Replace');
+        first.search('Monday').getFirst().font.bold = true;
+        await context.sync();
+      })
+    ).rejects.toMatchObject({
+      code: 'ConflictingChanges',
+      debugInfo: { innerError: { code: 'edit.tracked-paragraph-conflict' } },
+    });
+  } finally {
+    runtime.dispose();
+  }
+});
+
+test('an untracked paragraph conflict names the paragraph rule', async () => {
+  const runtime = await createServer(bytes, { author: 'Agent' });
+  try {
+    await expect(
+      runtime.run(async (context) => {
+        const first = context.document.body.paragraphs.getFirst();
+        first.search('Friday').getFirst().insertText('Tuesday', 'Replace');
+        first.search('by Friday').getFirst().insertText('soon', 'Replace');
+        await context.sync();
+      })
+    ).rejects.toMatchObject({
+      code: 'ConflictingChanges',
+      debugInfo: { innerError: { code: 'edit.paragraph-conflict' } },
+    });
+  } finally {
+    runtime.dispose();
+  }
+});
+
+test('a refusal sets no empty optional fields on the error', async () => {
+  const runtime = await createServer(bytes, { author: 'Agent' });
+  try {
+    const failure = await runtime
+      .run(async (context) => {
+        context.document.changeTrackingMode = 'TrackMineOnly';
+        const body = context.document.body;
+        body.search('Friday').getFirst().insertText('Tuesday', 'Replace');
+        body.search('Monday').getFirst().insertText('Wednesday', 'Replace');
+        await context.sync();
+      })
+      .then(
+        () => null,
+        (error: unknown) => error as Record<string, unknown>
+      );
+    expect(failure).not.toBeNull();
+    expect(Object.keys(failure!).sort()).toEqual(['code', 'debugInfo', 'name', 'target']);
   } finally {
     runtime.dispose();
   }

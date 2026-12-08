@@ -156,6 +156,10 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
     'The browser changed the page in a way the editor could not express as a document edit, so the change was undone.',
   'edit.stale-target':
     'The operation addresses content that no longer exists, usually after a remote or undone change. Read the document again and retry.',
+  'edit.paragraph-conflict':
+    'Two edits in one sync change the same paragraph in ways that cannot both apply, so nothing was applied. Sync after the first edit, read the range again, then make the second edit.',
+  'edit.tracked-paragraph-conflict':
+    'Each tracked text edit claims its whole paragraph for one sync, so a second edit in that paragraph in the same sync was refused and nothing was applied. Sync after each tracked edit in a paragraph, then search again before the next edit.',
   'edit.invalid-argument':
     'The arguments are not valid for this target, such as text with a character the call does not take, a value out of range, or a range that spans more than the call allows. Check each argument against the method or editor command you called.',
   'edit.resource-limit':

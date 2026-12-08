@@ -19,6 +19,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { serverPagination, type ServerPaginationOptions } from './pagination.ts';
 export type { ServerPaginationOptions } from './pagination.ts';
 import { createServerAutomationHost, openDiagnosticCode } from '@docx-editor.dev/core/automation';
+import { blankDocumentBytes } from '@docx-editor.dev/core/store';
 import type { CompareDocumentsEngine } from '@docx-editor.dev/core/automation';
 import type {
   CollaborationModuleContribution,
@@ -143,10 +144,18 @@ export interface CreateServerOptions {
   readonly revisionTextView?: RevisionTextView;
 }
 
+/**
+ * Open DOCX bytes, or `'blank'` for the standard blank template that the editor adapters open
+ * for `document="blank"`: one empty paragraph, the default styles, and a Letter page.
+ */
 export async function createServer(
-  bytes: Uint8Array,
+  source: Uint8Array | 'blank',
   options: CreateServerOptions = {}
 ): Promise<DocxEditorServerRuntime> {
+  // Host creation, not the Office.js object model: `'blank'` is the adapters' document value.
+  // Any other string is refused rather than read as bytes.
+  if (typeof source === 'string' && source !== 'blank') fail({ code: 'InvalidArgument' });
+  const bytes = source === 'blank' ? blankDocumentBytes() : source;
   const diagnostics = runtimeDiagnostics(
     (options.modules ?? []).flatMap((module) => (module.onDiagnostic ? [module.onDiagnostic] : []))
   );

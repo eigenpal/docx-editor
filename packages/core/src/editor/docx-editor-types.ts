@@ -85,8 +85,9 @@ export interface DocxEditorConfig {
    * several origins yourself with `composeFontConfiguration`. Sampled per load; failures
    * degrade to the fixed measurer and report through `onFontError`.
    *
-   * Omitted, text without a font file uses browser measurement or fallback metrics, and the
-   * editor prints a console error once for each family. Pass `[]` to use no font files on
+   * The type lets you omit it, but each editor needs a font choice. Omitted, text without a
+   * font file uses browser measurement or fallback metrics, and the editor prints a setup error
+   * to the console at run time, also for a blank document. Pass `[]` to use no font files on
    * purpose: layout is the same, and the console stays quiet. The `font.missing` and
    * `font.installed` diagnostics report in each case.
    *

@@ -89,6 +89,100 @@ export default function App() {
 
 The browser downloads the editor chunk the first time `Editor` renders. Do not import `@docx-editor.dev/react` from other modules in the entry chunk, or the editor moves back into it. For Next.js, use [`dynamic()` with `ssr: false`](/docs/2.x/frameworks/nextjs).
 
+### Open and save files in the lazy editor
+
+Keep the file input in the entry chunk, and put the editor, its ref, and the download button in the lazy module. The ref then stays in the module that renders `DocxEditor`, so you do not forward it through `lazy()`:
+
+```tsx
+// src/Editor.tsx
+import { useRef } from 'react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts, type DocxEditorRef } from '@docx-editor.dev/react';
+import '@docx-editor.dev/core/styles/editor.css';
+
+const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+export default function Editor({ bytes, fileName }: { bytes: Uint8Array; fileName: string }) {
+  const fonts = useFonts(packagedFonts(), googleFonts());
+  const editorRef = useRef<DocxEditorRef>(null);
+
+  async function download() {
+    const buffer = await editorRef.current?.save();
+    if (!buffer) return;
+    const url = URL.createObjectURL(new Blob([buffer], { type: DOCX_TYPE }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  return (
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <button onClick={download} style={{ alignSelf: 'start', margin: 8 }}>
+        Download .docx
+      </button>
+      <div style={{ flex: 1, minHeight: 0 }}>
+        <DocxEditor ref={editorRef} document={bytes} title={fileName} fonts={fonts} />
+      </div>
+    </div>
+  );
+}
+```
+
+The app reads the picked file and loads the editor chunk only after a file is picked:
+
+```tsx
+// src/App.tsx
+import { lazy, Suspense, useState, type ChangeEvent } from 'react';
+
+const Editor = lazy(() => import('./Editor'));
+
+export default function App() {
+  const [file, setFile] = useState<{ name: string; bytes: Uint8Array }>();
+
+  async function pick(event: ChangeEvent<HTMLInputElement>) {
+    const picked = event.target.files?.[0];
+    if (picked) setFile({ name: picked.name, bytes: new Uint8Array(await picked.arrayBuffer()) });
+  }
+
+  return (
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column' }}>
+      <input type="file" accept=".docx" onChange={pick} style={{ margin: 8 }} />
+      <div style={{ flex: 1, minHeight: 0 }}>
+        {file && (
+          <Suspense fallback={<p>Loading the editor…</p>}>
+            <Editor bytes={file.bytes} fileName={file.name} />
+          </Suspense>
+        )}
+      </div>
+    </div>
+  );
+}
+```
+
+`title` shows the file name in the title bar, and the download keeps that name.
+
+## Build for production
+
+`vite build` prints `Some chunks are larger than 500 kB after minification` for the editor chunk. The warning is expected: the editor chunk is about 5.7 MB minified and 1.7 MB with gzip, and the browser loads it on demand. To keep the build output quiet, raise the warning limit:
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+export default defineConfig({
+  plugins: [react()],
+  build: {
+    chunkSizeWarningLimit: 6000, // kB
+  },
+});
+```
+
+The build output also holds the packaged font files, about 13 MB. The browser downloads only the fonts that a document uses. See [Plan for the deploy size](/docs/2.x/guides/fonts#plan-for-the-deploy-size).
+
 ## Limits
 
 - The element ID must match `index.html`. The standard Vite React template uses `root`.

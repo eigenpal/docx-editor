@@ -91,8 +91,8 @@ const fonts = useFonts(packagedFonts(), googleFonts());
 </Framework>
 </FrameworkTabs>
 
-- The stylesheet is required. The Vue stylesheet imports the same core stylesheet that React uses.
-- The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
+- The stylesheet is required. React apps import `@docx-editor.dev/core/styles/editor.css`, and Vue apps import `@docx-editor.dev/vue/styles.css`. Both adapter paths, `@docx-editor.dev/react/styles.css` and `@docx-editor.dev/vue/styles.css`, are aliases that import the core stylesheet and add no rules. Import one path once per app.
+- The `fonts` option supplies font files for accurate line and page breaks. The TypeScript type lets you omit it, but the editor then prints a setup error to the console at run time. Pass `fonts={[]}` in React or `:fonts="[]"` in Vue to use no font files on purpose. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 - `<DocxEditor>` fills its parent. A parent without a height collapses, and the editor does not appear.
 - Your app does not need Tailwind or an icon font. The precompiled CSS uses the `.docx-editor` scope.
 

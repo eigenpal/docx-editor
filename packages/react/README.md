@@ -37,7 +37,7 @@ npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts
 
 ## Quick start
 
-Import the stylesheet once and give the editor a container with a defined height. The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
+Import the stylesheet once and give the editor a container with a defined height. `@docx-editor.dev/react/styles.css` is an alias of the same core stylesheet. The `fonts` option supplies font files for accurate line and page breaks. Omitted, the editor prints a setup error to the console; pass `fonts={[]}` to use no font files on purpose. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
 
 ```tsx
 import { useState } from 'react';

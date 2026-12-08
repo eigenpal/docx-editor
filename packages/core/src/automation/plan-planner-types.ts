@@ -89,6 +89,8 @@ export interface StoryPlan {
   /** Paragraphs a command has restructured, and paragraphs any command has touched. */
   readonly restructured: Set<string>;
   readonly touched: Set<string>;
+  /** Paragraphs a tracked text edit has claimed, so a conflict there names the tracked rule. */
+  readonly trackedClaims: Set<string>;
   readonly textEdits: TextEditLedger;
   /** Property containers a command has written, as `container:paragraphId` (`claimFormatting`). */
   readonly formatted: Set<string>;

@@ -11,7 +11,7 @@ import { describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
 import { readOoxmlPackage } from '../../store/package/ooxml-package.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
-import { blankDocumentBytes } from '../blank-document.ts';
+import { blankDocumentBytes } from '../../store/package/blank-document.ts';
 import { normalizeSource } from '../docx-editor-support.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
