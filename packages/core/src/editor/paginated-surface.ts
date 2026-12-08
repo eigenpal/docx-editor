@@ -4761,7 +4761,7 @@ export function mountPaginatedSurface(
         selectionSync.selectionLineId()
       );
       if (!moved) return;
-      if (extend && command === 'lineEnd') {
+      if (extend && command === 'lineEnd' && editingMode === 'edit') {
         const edge = lineEndSelection(session, layout, selection.anchor, moved.position, textOf);
         if (edge?.kind === 'cells') return setCellSelection(edge.cells);
         if (edge?.kind === 'text') moved = { ...moved, position: edge.head, caret: undefined };
