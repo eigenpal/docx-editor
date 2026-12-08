@@ -48,22 +48,28 @@ export interface ParagraphBreakPlanning {
  * write refuses. A block-level control around the paragraph holds the new paragraphs and is not
  * split.
  *
- * The write's own ops decide where its text goes, so the breaks are read in the paragraph the
- * ops leave. A tracked replacement of a whole prompt strikes the control and writes after it,
- * so a break there splits nothing. Text written into the content of a control that stays is
+ * A tracked write's own ops decide where its text goes, so its breaks are read in the paragraph
+ * the ops leave. A tracked replacement of a whole prompt strikes the control and writes after
+ * it, so a break there splits nothing. Text written into the content of a control that stays is
  * inside that control, also at the end of its content.
+ *
+ * An untracked write can still become tracked after this check: a browser surface in suggesting
+ * mode attributes its ops, and the tracked text then lands where the ops do not show. The caret
+ * rule therefore still holds for it, and the ops can only add a refusal.
  */
 function splitsInlineControl(
   part: OoxmlPart,
   ops: readonly TreeDocOp[],
   head: { readonly paragraphId: string; readonly offset: number },
-  breaks: readonly number[]
+  breaks: readonly number[],
+  tracked: boolean
 ): boolean {
   const paragraph = findNode(part, head.paragraphId);
   if (!isParagraph(paragraph)) return false;
   // Only a control in the paragraph, or one that a join brings into it, can be split.
   const joins = ops.some((op) => op.op === 'joinParagraphs');
   if (!joins && contentControlsIn(paragraph).length === 0) return false;
+  if (!tracked && caretInsideInlineControl(part, paragraph, head.offset)) return true;
   // Deferred validation, as the store's transaction applies them: the store validates the part
   // once when it commits the real ops.
   let trial = part;
@@ -147,7 +153,7 @@ export function planParagraphBreaks(
     at += segment.length;
     offsets.push(at);
   }
-  if (splitsInlineControl(story.part, planned.ops, head, offsets))
+  if (splitsInlineControl(story.part, planned.ops, head, offsets, !!planning.trackingAuthor))
     return {
       ok: false,
       error: {

@@ -512,10 +512,10 @@ export class Range extends ModelObject implements PromisedItem {
    * each new paragraph mark is a tracked insertion, and rejecting it joins the paragraphs again.
    * The answered range then ends after the last segment, in the last new paragraph. Text that
    * lands inside an inline content control refuses with `NotSupported`
-   * (`edit.indivisible-content`). A tracked `Replace` that strikes a whole control, such as one
-   * over all of a prompt, writes after the control, so its breaks are allowed. A write with a
-   * break cannot share a sync with another text edit in the same paragraph. `\v` is a manual
-   * line break.
+   * (`edit.indivisible-content`). With `TrackMineOnly`, a `Replace` that strikes a whole
+   * control, such as one over all of a prompt, writes after the control, so its breaks are
+   * allowed. A write with a break cannot share a sync with another text edit in the same
+   * paragraph. `\v` is a manual line break.
    *
    * `Before`/`Start` and `After`/`End` land at the SAME position here, and the difference Office.js
    * draws between them — whether the new text becomes part of this range — has no meaning for a

@@ -2,7 +2,7 @@
   "impact": "compatible",
   "fields": [],
   "before": "A text write with paragraph breaks checked a caret at the start of its text, in the document before the write. A tracked replacement of a whole prompt refused although its text lands after the struck control, and a tracked replacement inside a control that keeps its content split the control into two controls with one w:id.",
-  "after": "The check applies the write's own operations to a copy and refuses only when a break falls inside an inline content control of the result. A tracked replacement that strikes a whole control writes its paragraphs after it, and a break in text inside a control that stays refuses with indivisible-content.",
+  "after": "A write tracked with TrackMineOnly is checked by applying its own operations to a copy, and refuses only when a break falls inside an inline content control of the result. A tracked replacement that strikes a whole control writes its paragraphs after it, and a break in text inside a control that stays refuses with indivisible-content. An untracked write, which a browser surface in suggesting mode can attribute after the check, keeps the caret rule, and the copy can only add a refusal.",
   "reason": "The planner emits the same deleteText, insertText, and splitParagraphMany operations that an accepted write already uses, with the same revision attribution. Shared nodes, operation encoding, and package serialization do not change; only the set of writes that the planner accepts or refuses changes.",
   "tests": [
     "packages/core/src/automation/__tests__/automation-paragraph-break-controls.test.ts",
