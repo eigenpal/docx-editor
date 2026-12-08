@@ -1080,8 +1080,8 @@
     "fontSubstitutionNotice": "Algunas fuentes de este documento no están disponibles y se muestran sustitutas: {fonts}",
     "grammarIssueCount": "{count, plural, =0 {No hay errores gramaticales.} one {# error gramatical.} other {# errores gramaticales.}}",
     "spellingIssueCount": "{count, plural, =0 {No hay errores ortográficos.} one {# error ortográfico.} other {# errores ortográficos.}}",
-    "fontAccessAllow": null,
-    "fontAccessNotice": null
+    "fontAccessAllow": "Permitir acceso a las fuentes",
+    "fontAccessNotice": "Permite el acceso a las fuentes de este dispositivo para este documento."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Texto que se mostrará",

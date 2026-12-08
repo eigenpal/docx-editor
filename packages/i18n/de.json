@@ -695,8 +695,8 @@
     "documentViewport": "Dokumentseiten",
     "grammarIssueCount": "{count, plural, =0 {Keine Grammatikfehler.} one {# Grammatikfehler.} other {# Grammatikfehler.}}",
     "spellingIssueCount": "{count, plural, =0 {Keine Rechtschreibfehler.} one {# Rechtschreibfehler.} other {# Rechtschreibfehler.}}",
-    "fontAccessAllow": null,
-    "fontAccessNotice": null
+    "fontAccessAllow": "Zugriff auf Schriftarten erlauben",
+    "fontAccessNotice": "Erlauben Sie den Zugriff auf die Schriftarten auf diesem Gerät für dieses Dokument."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Anzuzeigender Text",

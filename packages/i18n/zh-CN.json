@@ -695,8 +695,8 @@
     "documentViewport": "文档页面",
     "grammarIssueCount": "{count, plural, =0 {没有语法问题。} other {# 个语法问题。}}",
     "spellingIssueCount": "{count, plural, =0 {没有拼写问题。} other {# 个拼写问题。}}",
-    "fontAccessAllow": null,
-    "fontAccessNotice": null
+    "fontAccessAllow": "允许访问字体",
+    "fontAccessNotice": "允许此文档访问此设备上的字体。"
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "显示文本",

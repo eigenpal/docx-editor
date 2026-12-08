@@ -698,8 +698,8 @@
     "documentViewport": "दस्तावेज़ पृष्ठ",
     "grammarIssueCount": "{count, plural, =0 {व्याकरण की कोई त्रुटि नहीं।} one {व्याकरण की # त्रुटि।} other {व्याकरण की # त्रुटियाँ।}}",
     "spellingIssueCount": "{count, plural, =0 {वर्तनी की कोई त्रुटि नहीं।} one {वर्तनी की # त्रुटि।} other {वर्तनी की # त्रुटियाँ।}}",
-    "fontAccessAllow": null,
-    "fontAccessNotice": null
+    "fontAccessAllow": "फ़ॉन्ट तक पहुंच की अनुमति दें",
+    "fontAccessNotice": "इस दस्तावेज़ के लिए इस डिवाइस के फ़ॉन्ट तक पहुंच की अनुमति दें।"
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "दिखाया जाने वाला टेक्स्ट",
