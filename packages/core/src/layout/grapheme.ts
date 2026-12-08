@@ -279,30 +279,39 @@ export function nextGraphemeBoundary(text: string, utf16Offset: number): number 
   return graphemeOffsetToUtf16(text, utf16OffsetToGrapheme(text, utf16Offset) + 1);
 }
 
-/**
- * Code points that make a grapheme cluster one emoji: a pictograph, a flag half, a skin-tone
- * modifier, a joiner, a presentation selector, or a keycap mark. A cluster with one of them goes
- * whole on Backspace.
- */
-const EMOJI_CLUSTER =
-  /[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u200D\uFE0E\uFE0F\u20E3]/u;
+/** Whether a code point starts an emoji cluster: a pictograph or a flag half. */
+const EMOJI_START = /^[\p{Extended_Pictographic}\p{Regional_Indicator}]/u;
+/** Whether a code point ends an emoji cluster: a skin-tone modifier or a keycap mark. */
+const EMOJI_END = /[\p{Emoji_Modifier}\u20E3]$/u;
+
+const isHighSurrogate = (unit: number) => unit >= 0xd800 && unit <= 0xdbff;
+const isLowSurrogate = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff;
+
+/** Whether the cluster `[start, end)` is one emoji, read from its first and last code points. */
+function isEmojiCluster(text: string, start: number, end: number): boolean {
+  const first = text.slice(start, Math.min(end, start + 2));
+  const last = text.slice(Math.max(start, end - 2), end);
+  return EMOJI_START.test(first) || EMOJI_END.test(last);
+}
 
 /**
  * The UTF-16 offset one Backspace deletes back to from `utf16Offset`.
  *
- * An emoji cluster goes whole: a surrogate pair, a skin-tone or joiner sequence, a flag, or a base
- * with a presentation selector. Any other cluster loses only its last code point, so a combining
- * mark goes before its base letter: a Devanagari vowel sign, a Thai vowel, a Hebrew point, or a
- * decomposed accent. The deletion never splits a surrogate pair.
+ * An emoji cluster goes whole: a pictograph with its modifiers, joiners, and selectors, a flag,
+ * or a keycap. Any other cluster loses only its last code point, so a combining mark goes before
+ * its base letter: a Devanagari vowel sign, a Thai vowel, a Hebrew point, or a decomposed accent.
+ * The deletion never splits a surrogate pair, also under a replaced grapheme boundary.
  */
 export function backspaceBoundary(text: string, utf16Offset: number): number {
   const offset = Math.max(0, Math.min(utf16Offset, text.length));
   const start = previousGraphemeBoundary(text, offset);
-  if (start >= offset || EMOJI_CLUSTER.test(text.slice(start, offset))) return start;
-  const low = text.charCodeAt(offset - 1);
-  const high = offset >= 2 ? text.charCodeAt(offset - 2) : 0;
-  const pair = low >= 0xdc00 && low <= 0xdfff && high >= 0xd800 && high <= 0xdbff;
-  return Math.max(start, offset - (pair ? 2 : 1));
+  if (start >= offset) return start;
+  const boundary = isEmojiCluster(text, start, offset) ? start : offset - 1;
+  const splitsPair =
+    boundary > 0 &&
+    isLowSurrogate(text.charCodeAt(boundary)) &&
+    isHighSurrogate(text.charCodeAt(boundary - 1));
+  return splitsPair ? boundary - 1 : boundary;
 }
 
 /** How many Backspace presses delete `[from, to)`, by {@link backspaceBoundary}. */
@@ -310,6 +319,16 @@ export function backspaceStepsBetween(text: string, from: number, to: number): n
   let steps = 0;
   for (let offset = Math.min(to, text.length); offset > from; steps += 1) {
     offset = backspaceBoundary(text, offset);
+  }
+  return steps;
+}
+
+/** How many Delete presses delete `[from, to)`: one per grapheme cluster they reach. */
+export function deleteStepsBetween(text: string, from: number, to: number): number {
+  let steps = 0;
+  const end = Math.min(to, text.length);
+  for (let offset = Math.max(0, from); offset < end; steps += 1) {
+    offset = nextGraphemeBoundary(text, offset);
   }
   return steps;
 }

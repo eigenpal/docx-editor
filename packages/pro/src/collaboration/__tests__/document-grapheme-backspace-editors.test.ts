@@ -18,7 +18,7 @@ const harness = createPeerHarness('grapheme-backspace-editors', { offlineEditing
 type Editor = ReturnType<typeof createDocxEditor>;
 const opened: { editor: Editor; container: HTMLElement }[] = [];
 const EMOJI = '\u{1F44D}\u{1F3FD}';
-const MARKED = 'कि';
+const MARKED = '\u{915}\u{93F}';
 const source = () =>
   zipDocument(
     `<w:p><w:r><w:t>a${EMOJI}b</w:t></w:r></w:p>` +
@@ -74,11 +74,11 @@ test('emoji and mark deletions converge through concurrent edits, history, and r
   bob.surface!.deleteBackward();
   peers.resume();
   same();
-  expect(alice.surface!.session.bodyText()).toBe('ab\ncकd');
+  expect(alice.surface!.session.bodyText()).toBe('ab\nc\u{915}d');
 
   expect(alice.exec({ type: 'undo' }).ok).toBe(true);
   same();
-  expect(bob.surface!.session.bodyText()).toBe(`a${EMOJI}b\ncकd`);
+  expect(bob.surface!.session.bodyText()).toBe(`a${EMOJI}b\nc\u{915}d`);
   expect(alice.exec({ type: 'redo' }).ok).toBe(true);
   same();
 
@@ -86,7 +86,7 @@ test('emoji and mark deletions converge through concurrent edits, history, and r
   document.body.append(container);
   const reopened = createDocxEditor({ container, document: await alice.save() });
   opened.push({ editor: reopened, container });
-  expect(reopened.surface!.session.bodyText()).toBe('ab\ncकd');
+  expect(reopened.surface!.session.bodyText()).toBe('ab\nc\u{915}d');
 
   bob.destroy();
   harness.leave(peers.bob);
@@ -111,5 +111,5 @@ test('both editors delete the same emoji at once and converge without a half pai
   expect(packageFingerprint(alice.surface!.session.currentPackage())).toBe(
     packageFingerprint(bob.surface!.session.currentPackage())
   );
-  expect(alice.surface!.session.bodyText()).toBe('ab\ncकिd');
+  expect(alice.surface!.session.bodyText()).toBe('ab\nc\u{915}\u{93F}d');
 });

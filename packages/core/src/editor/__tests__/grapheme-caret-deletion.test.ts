@@ -15,7 +15,7 @@ const EMOJI: readonly (readonly [string, string])[] = [
   ['surrogate pair', '\u{1F600}'],
   ['skin-tone sequence', '\u{1F44D}\u{1F3FD}'],
   ['flag', '\u{1F1F7}\u{1F1FA}'],
-  ['variation selector', '❤️'],
+  ['variation selector', '\u{2764}\u{FE0F}'],
 ];
 
 const mounted: { surface: PaginatedSurface; container: HTMLElement }[] = [];
@@ -136,10 +136,10 @@ test('Backspace removes emoji one at a time, then the letter before them', () =>
 // A base letter with combining marks is one grapheme to the caret, but Backspace removes the
 // last mark only, so a reader corrects a vowel sign or a point without retyping the letter.
 const MARKED: readonly (readonly [string, string, string])[] = [
-  ['Devanagari vowel sign', 'कि', 'क'],
-  ['Thai vowel', 'กิ', 'ก'],
-  ['Hebrew points', 'שָׁ', 'שָ'],
-  ['decomposed accent', 'é', 'e'],
+  ['Devanagari vowel sign', '\u{915}\u{93F}', '\u{915}'],
+  ['Thai vowel', '\u{E01}\u{E34}', '\u{E01}'],
+  ['Hebrew points', '\u{5E9}\u{5B8}\u{5C1}', '\u{5E9}\u{5B8}'],
+  ['decomposed accent', 'e\u{301}', 'e'],
 ];
 
 describe.each(MARKED)('a %s', (_, cluster, afterBackspace) => {
@@ -170,7 +170,7 @@ describe.each(MARKED)('a %s', (_, cluster, afterBackspace) => {
 });
 
 test('a keyboard range over one combining mark deletes only that mark', () => {
-  const cluster = 'कि';
+  const cluster = '\u{915}\u{93F}';
   const host = mount(`ab${cluster}cd`);
   host.caret(4);
   const [startNode, startOffset] = domPoint(host.pages, host.paragraphId, 3);
@@ -185,6 +185,25 @@ test('a keyboard range over one combining mark deletes only that mark', () => {
     value: () => [{ ...range, collapsed: false }],
   });
   host.pages.dispatchEvent(event);
-  expect(host.text()).toBe('abकcd');
+  expect(host.text()).toBe('ab\u{915}cd');
   expect(host.head()).toBe(3);
+});
+
+test('a forward keyboard range over a marked letter deletes only that letter', () => {
+  const host = mount('abe\u0301cd');
+  host.caret(2);
+  const [startNode, startOffset] = domPoint(host.pages, host.paragraphId, 2);
+  const [endNode, endOffset] = domPoint(host.pages, host.paragraphId, 4);
+  const event = new InputEvent('beforeinput', {
+    bubbles: true,
+    cancelable: true,
+    inputType: 'deleteContentForward',
+  });
+  const range = { startContainer: startNode, startOffset, endContainer: endNode, endOffset };
+  Object.defineProperty(event, 'getTargetRanges', {
+    value: () => [{ ...range, collapsed: false }],
+  });
+  host.pages.dispatchEvent(event);
+  expect(host.text()).toBe('abcd');
+  expect(host.head()).toBe(2);
 });
