@@ -192,7 +192,11 @@
     "textDragStale": "تغيّر النص المسحوب قبل الإفلات. اسحبه مرة أخرى.",
     "textDragBodyOnly": "لا يمكنك سحب النص إلا في نص المستند الرئيسي.",
     "textDragTooLarge": "التحديد كبير جدًا للسحب. قصّه والصقه بدلًا من ذلك.",
-    "textDragUnsupported": "لا يمكن سحب هذا التحديد. قصّه والصقه بدلًا من ذلك."
+    "textDragUnsupported": "لا يمكن سحب هذا التحديد. قصّه والصقه بدلًا من ذلك.",
+    "bodyRowsAboveHeader": null,
+    "headerRowsStayOnTop": null,
+    "rowsIntoHeaderMerge": null,
+    "suggestingBelowHeader": null
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",

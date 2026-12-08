@@ -1322,7 +1322,11 @@
     "textDragStale": "Przeciągany tekst zmienił się przed upuszczeniem. Przeciągnij go ponownie.",
     "textDragBodyOnly": "Tekst można przeciągać tylko w głównym tekście dokumentu.",
     "textDragTooLarge": "Zaznaczenie jest za duże, aby je przeciągnąć. Wytnij je i wklej.",
-    "textDragUnsupported": "Tego zaznaczenia nie można przeciągnąć. Wytnij je i wklej."
+    "textDragUnsupported": "Tego zaznaczenia nie można przeciągnąć. Wytnij je i wklej.",
+    "bodyRowsAboveHeader": null,
+    "headerRowsStayOnTop": null,
+    "rowsIntoHeaderMerge": null,
+    "suggestingBelowHeader": null
   },
   "equationPopup": {
     "apply": "Zastosuj",

@@ -1322,7 +1322,11 @@
     "textDragStale": "拖动的文本在放下前已更改。请重新拖动。",
     "textDragBodyOnly": "只能在文档正文中拖动文本。",
     "textDragTooLarge": "所选内容太大，无法拖动。请改用剪切和粘贴。",
-    "textDragUnsupported": "无法拖动此选择内容。请改用剪切和粘贴。"
+    "textDragUnsupported": "无法拖动此选择内容。请改用剪切和粘贴。",
+    "bodyRowsAboveHeader": null,
+    "headerRowsStayOnTop": null,
+    "rowsIntoHeaderMerge": null,
+    "suggestingBelowHeader": null
   },
   "equationPopup": {
     "apply": "应用",

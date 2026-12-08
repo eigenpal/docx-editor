@@ -1322,7 +1322,11 @@
     "textDragStale": "O texto arrastado mudou antes de ser solto. Arraste-o novamente.",
     "textDragBodyOnly": "Você só pode arrastar texto no texto principal do documento.",
     "textDragTooLarge": "A seleção é grande demais para arrastar. Recorte e cole.",
-    "textDragUnsupported": "Esta seleção não pode ser arrastada. Recorte e cole."
+    "textDragUnsupported": "Esta seleção não pode ser arrastada. Recorte e cole.",
+    "bodyRowsAboveHeader": null,
+    "headerRowsStayOnTop": null,
+    "rowsIntoHeaderMerge": null,
+    "suggestingBelowHeader": null
   },
   "equationPopup": {
     "apply": "Aplicar",

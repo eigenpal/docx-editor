@@ -16,7 +16,7 @@ import {
   ROW_PILL_GAP_PX,
   type RowDropSlot,
 } from '../surface-table-row-handle.ts';
-import { MOVE_ROWS_SPLIT_MERGE } from '../table-move-plan.ts';
+import { MOVE_BODY_ROWS_ABOVE_HEADER, MOVE_ROWS_SPLIT_MERGE } from '../table-move-plan.ts';
 import { isRowMoveChord } from '../surface-table-tab.ts';
 
 const tc = (text: string, tcPr = '') =>
@@ -198,6 +198,59 @@ describe('the row grip', () => {
     grip()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
     expect(rowOrder(surface)).toEqual(['C2', 'A2', 'B2', 'D2']);
     expect(document.activeElement).toBe(grip());
+  });
+
+  test('the grip takes a body row out past the header rows, and refuses a drop between them', () => {
+    const header = (cells: string) => `<w:tr><w:trPr><w:tblHeader/></w:trPr>${cells}</w:tr>`;
+    const headed =
+      `<w:tbl>${GRID}${header(tc('A1') + tc('A2'))}${header(tc('B1') + tc('B2'))}` +
+      `${rows('CD')}</w:tbl>`;
+    const { surface, caretIn, grip } = mount(p('before') + headed + p('after'));
+    caretIn('C1');
+    const handle = grip()!;
+    handle.focus();
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    // The row leaves past the header rows and the paragraph above, as a table of its own.
+    expect(rowOrder(surface)).toEqual(['C2', 'A2', 'B2', 'D2']);
+  });
+
+  test('a drop of a body row between the header rows is refused, and the indicator says why', () => {
+    const header = (cells: string) => `<w:tr><w:trPr><w:tblHeader/></w:trPr>${cells}</w:tr>`;
+    const headed =
+      `<w:tbl>${GRID}${header(tc('A1') + tc('A2'))}${header(tc('B1') + tc('B2'))}` +
+      `${rows('CD')}</w:tbl>`;
+    const { surface, caretIn, grip, indicator } = mount(p('before') + headed + p('after'));
+    caretIn('D1');
+    const revision = surface.session.packageRevision();
+    const between = rowTop(surface, 'B2');
+    pointer(grip()!, 'pointerdown', 300);
+    pointer(grip()!, 'pointermove', 320);
+    pointer(grip()!, 'pointermove', between);
+    expect(indicator()?.dataset.refused).toBe('true');
+    expect(indicator()?.title).toBe(MOVE_BODY_ROWS_ABOVE_HEADER);
+    pointer(grip()!, 'pointerup', between);
+    expect(surface.session.packageRevision()).toBe(revision);
+  });
+
+  test('Down on the grip of a last row lands it below the next table header row', () => {
+    const header = (cells: string) => `<w:tr><w:trPr><w:tblHeader/></w:trPr>${cells}</w:tr>`;
+    const first = `<w:tbl>${GRID}${rows('AB')}</w:tbl>`;
+    const second = `<w:tbl>${GRID}${header(tc('X1') + tc('X2'))}${rows('Y')}</w:tbl>`;
+    const { surface, caretIn, grip } = mount(p('before') + first + p('mid') + second + p('after'));
+    caretIn('B1');
+    const handle = grip()!;
+    handle.focus();
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(rowOrder(surface)).toEqual(['A2', 'X2', 'B2', 'Y2']);
+    expect(document.activeElement).toBe(grip());
+    // Up takes the row back past the header row, into its table.
+    grip()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true }));
+    expect(rowOrder(surface)).toEqual(['A2', 'B2', 'X2', 'Y2']);
+    // One undo step takes back each two-step move.
+    surface.undo();
+    expect(rowOrder(surface)).toEqual(['A2', 'X2', 'B2', 'Y2']);
+    surface.undo();
+    expect(rowOrder(surface)).toEqual(['A2', 'B2', 'X2', 'Y2']);
   });
 
   test('a row passes a merge group as one, and no boundary inside it is offered', () => {

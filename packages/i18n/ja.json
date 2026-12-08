@@ -192,7 +192,11 @@
     "textDragStale": "ドロップ前にドラッグしたテキストが変更されました。もう一度ドラッグしてください。",
     "textDragBodyOnly": "テキストをドラッグできるのは文書の本文だけです。",
     "textDragTooLarge": "選択範囲が大きすぎてドラッグできません。切り取って貼り付けてください。",
-    "textDragUnsupported": "この選択範囲はドラッグできません。切り取って貼り付けてください。"
+    "textDragUnsupported": "この選択範囲はドラッグできません。切り取って貼り付けてください。",
+    "bodyRowsAboveHeader": null,
+    "headerRowsStayOnTop": null,
+    "rowsIntoHeaderMerge": null,
+    "suggestingBelowHeader": null
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",

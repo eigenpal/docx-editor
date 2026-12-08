@@ -1322,7 +1322,11 @@
     "textDragStale": "खींचा गया टेक्स्ट छोड़ने से पहले बदल गया। उसे फिर से खींचें।",
     "textDragBodyOnly": "आप केवल दस्तावेज़ के मुख्य टेक्स्ट में टेक्स्ट खींच सकते हैं।",
     "textDragTooLarge": "चयन खींचने के लिए बहुत बड़ा है। इसके बजाय काटें और चिपकाएँ।",
-    "textDragUnsupported": "इस चयन को खींचा नहीं जा सकता। इसके बजाय काटें और चिपकाएँ।"
+    "textDragUnsupported": "इस चयन को खींचा नहीं जा सकता। इसके बजाय काटें और चिपकाएँ।",
+    "bodyRowsAboveHeader": null,
+    "headerRowsStayOnTop": null,
+    "rowsIntoHeaderMerge": null,
+    "suggestingBelowHeader": null
   },
   "equationPopup": {
     "apply": "लागू करें",

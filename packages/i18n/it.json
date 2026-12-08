@@ -192,7 +192,11 @@
     "textDragStale": "Il testo trascinato è cambiato prima del rilascio. Trascinalo di nuovo.",
     "textDragBodyOnly": "Puoi trascinare il testo solo nel testo principale del documento.",
     "textDragTooLarge": "La selezione è troppo grande da trascinare. Tagliala e incollala.",
-    "textDragUnsupported": "Questa selezione non può essere trascinata. Tagliala e incollala."
+    "textDragUnsupported": "Questa selezione non può essere trascinata. Tagliala e incollala.",
+    "bodyRowsAboveHeader": null,
+    "headerRowsStayOnTop": null,
+    "rowsIntoHeaderMerge": null,
+    "suggestingBelowHeader": null
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

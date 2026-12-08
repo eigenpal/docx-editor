@@ -1323,7 +1323,11 @@
     "textDragStale": "הטקסט שנגרר השתנה לפני השחרור. גררו אותו שוב.",
     "textDragBodyOnly": "ניתן לגרור טקסט רק בטקסט הראשי של המסמך.",
     "textDragTooLarge": "הבחירה גדולה מדי לגרירה. גזרו והדביקו אותה במקום זאת.",
-    "textDragUnsupported": "לא ניתן לגרור בחירה זו. גזרו והדביקו אותה במקום זאת."
+    "textDragUnsupported": "לא ניתן לגרור בחירה זו. גזרו והדביקו אותה במקום זאת.",
+    "bodyRowsAboveHeader": null,
+    "headerRowsStayOnTop": null,
+    "rowsIntoHeaderMerge": null,
+    "suggestingBelowHeader": null
   },
   "equationPopup": {
     "apply": "החלה",

@@ -586,3 +586,62 @@ test("the mover's own insertion moves as inserted and deleted rows; a deletion m
     }
   }
 });
+
+// A row that leaves its table down into a table with a header row (`w:tblHeader`,
+// `CT_OnOff`, 17.4.49) is proposed below that header row, in one edit of two moves.
+const headerRow = (a: string, b: string) =>
+  `<w:tr><w:trPr><w:tblHeader/></w:trPr>${tc(a)}${tc(b)}</w:tr>`;
+const HEADED =
+  `<w:p>${run('Before')}</w:p>` +
+  table(row('R1a', 'R1b') + row('R2a', 'R2b')) +
+  `<w:p>${run('Mid')}</w:p>` +
+  table(headerRow('Ha', 'Hb') + row('R3a', 'R3b')) +
+  `<w:p>${run('After')}</w:p>`;
+// Paragraph indexes in HEADED: Before, R1a, R1b, R2a, R2b, Mid, Ha, Hb, R3a, R3b, After.
+const HEADED_R2A = 3;
+const HEADED_HA = 6;
+
+for (const order of Object.keys(ORDERS) as Order[]) {
+  test(`${order}: a suggested move into a table with a header row lands below it and converges`, async () => {
+    const r = await room(order, HEADED);
+    try {
+      const [alice, bob] = r.peers;
+      r.concurrently(
+        () => suggestMove(alice.editor, HEADED_R2A, 'down'),
+        () => typeAt(bob.editor, HEADED_HA, 'x')
+      );
+      expect(await converged(r)).toEqual(['R1a,R1b', 'R2a,R2b', 'xHa,Hb', 'R2a,R2b', 'R3a,R3b']);
+      expect(
+        queue(bob.editor).map((entry) => entry.item.kind === 'revision' && entry.item.revisionKind)
+      ).toEqual(['moveFrom', 'moveTo']);
+      expect(bob.editor.rejectReviewItem(queue(bob.editor)[0]!.key).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['R1a,R1b', 'R2a,R2b', 'xHa,Hb', 'R3a,R3b']);
+    } finally {
+      r.close();
+    }
+  });
+}
+
+// Paragraph indexes in HEADED after nothing moved: R3a is the first body row of the second
+// table, right below its header row.
+const HEADED_R3A = 8;
+
+for (const order of Object.keys(ORDERS) as Order[]) {
+  test(`${order}: a suggested move up past a header row converges while the other types`, async () => {
+    const r = await room(order, HEADED);
+    try {
+      const [alice, bob] = r.peers;
+      r.concurrently(
+        () => suggestMove(alice.editor, HEADED_R3A, 'up'),
+        () => typeAt(bob.editor, HEADED_HA, 'x')
+      );
+      expect(await converged(r)).toEqual(['R1a,R1b', 'R2a,R2b', 'R3a,R3b', 'xHa,Hb', 'R3a,R3b']);
+      expect(bob.editor.rejectReviewItem(queue(bob.editor)[0]!.key).ok).toBe(true);
+      r.sync();
+      expect(await converged(r)).toEqual(['R1a,R1b', 'R2a,R2b', 'xHa,Hb', 'R3a,R3b']);
+    } finally {
+      r.close();
+    }
+  });
+}

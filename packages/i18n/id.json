@@ -1322,7 +1322,11 @@
     "textDragStale": "Teks yang diseret berubah sebelum dilepas. Seret lagi.",
     "textDragBodyOnly": "Anda hanya dapat menyeret teks di teks utama dokumen.",
     "textDragTooLarge": "Pilihan terlalu besar untuk diseret. Potong dan tempelkan.",
-    "textDragUnsupported": "Pilihan ini tidak dapat diseret. Potong dan tempelkan."
+    "textDragUnsupported": "Pilihan ini tidak dapat diseret. Potong dan tempelkan.",
+    "bodyRowsAboveHeader": null,
+    "headerRowsStayOnTop": null,
+    "rowsIntoHeaderMerge": null,
+    "suggestingBelowHeader": null
   },
   "equationPopup": {
     "apply": "Terapkan",

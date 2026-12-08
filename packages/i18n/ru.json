@@ -1125,7 +1125,11 @@
     "textDragStale": "Перетаскиваемый текст изменился до отпускания. Перетащите его снова.",
     "textDragBodyOnly": "Перетаскивать текст можно только в основном тексте документа.",
     "textDragTooLarge": "Выделение слишком большое для перетаскивания. Вырежьте и вставьте его.",
-    "textDragUnsupported": "Это выделение нельзя перетащить. Вырежьте и вставьте его."
+    "textDragUnsupported": "Это выделение нельзя перетащить. Вырежьте и вставьте его.",
+    "bodyRowsAboveHeader": null,
+    "headerRowsStayOnTop": null,
+    "rowsIntoHeaderMerge": null,
+    "suggestingBelowHeader": null
   },
   "editingMode": {
     "editing": "Редактирование",

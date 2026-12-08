@@ -1322,7 +1322,11 @@
     "textDragStale": "Le texte glissé a changé avant le dépôt. Faites-le glisser à nouveau.",
     "textDragBodyOnly": "Vous ne pouvez faire glisser du texte que dans le texte principal du document.",
     "textDragTooLarge": "La sélection est trop grande pour être glissée. Coupez-la et collez-la.",
-    "textDragUnsupported": "Cette sélection ne peut pas être glissée. Coupez-la et collez-la."
+    "textDragUnsupported": "Cette sélection ne peut pas être glissée. Coupez-la et collez-la.",
+    "bodyRowsAboveHeader": null,
+    "headerRowsStayOnTop": null,
+    "rowsIntoHeaderMerge": null,
+    "suggestingBelowHeader": null
   },
   "equationPopup": {
     "apply": "Appliquer",

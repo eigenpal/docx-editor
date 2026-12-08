@@ -192,7 +192,11 @@
     "textDragStale": "El texto arrastrado cambió antes de soltarlo. Vuelve a arrastrarlo.",
     "textDragBodyOnly": "Solo puedes arrastrar texto en el texto principal del documento.",
     "textDragTooLarge": "La selección es demasiado grande para arrastrarla. Córtala y pégala.",
-    "textDragUnsupported": "Esta selección no se puede arrastrar. Córtala y pégala."
+    "textDragUnsupported": "Esta selección no se puede arrastrar. Córtala y pégala.",
+    "bodyRowsAboveHeader": null,
+    "headerRowsStayOnTop": null,
+    "rowsIntoHeaderMerge": null,
+    "suggestingBelowHeader": null
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

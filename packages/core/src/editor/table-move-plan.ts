@@ -8,11 +8,17 @@
 // do not: a row selection that takes only part of a vertical merge is refused, and the
 // rows move only when the selection holds every row of the merge.
 
-import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
-import { openColumnBoundaries, openRowBoundaries } from '../store/store/tree-op-move-table-rows.ts';
+import type { OoxmlElement, OoxmlPart } from '../store/package/ooxml-tree.ts';
+import { wmlChildNamed } from '../store/store/tree-op-table-shared.ts';
+import {
+  openColumnBoundaries,
+  openRowBoundaries,
+  trackingOf,
+} from '../store/store/tree-op-move-table-rows.ts';
+import { rowsOutJoin } from '../store/store/tree-op-move-table-rows-out.ts';
 import { readEditableTableTopology } from '../store/store/tree-op-table-topology.ts';
 import { buildRowGridSlots } from '../store/store/tree-op-table-vmerge.ts';
-import { validateTreeOp, type TreeDocOp } from '../store/store/tree-ops.ts';
+import { applyTreeOp, validateTreeOp, type TreeDocOp } from '../store/store/tree-ops.ts';
 import type { TreeOpRejection } from '../store/store/tree-op-types.ts';
 import type { EditorCommand } from '../contracts/editor.ts';
 import type { ChromeSlotId } from './chrome-controls.ts';
@@ -30,6 +36,20 @@ export const TABLE_MOVE_SLOT_COMMANDS: Partial<Record<ChromeSlotId, EditorComman
 
 export const MOVE_ROW_AT_TOP = 'nothing is above the table for the rows to move past';
 export const MOVE_ROW_AT_BOTTOM = 'nothing is below the table for the rows to move past';
+/**
+ * Header rows (`w:tblHeader`, `CT_OnOff`, 17.4.49) repeat only as a run that starts at the
+ * first row of the table, so a body row cannot pass them.
+ */
+export const MOVE_BODY_ROWS_ABOVE_HEADER = 'body rows cannot move above the header rows';
+/** Header rows move only among the header rows at the top of their table. */
+export const MOVE_HEADER_ROWS_BELOW_BODY =
+  'header rows stay at the top of the table; turn off Repeat as header row to move them';
+/** A vertical merge crosses the line below the next table's header rows, where rows land. */
+export const MOVE_ROWS_INTO_HEADER_MERGE =
+  'a merged cell crosses the header rows of the next table, so rows cannot land below them';
+/** A suggested move whose rows the next step could not move again below the header rows. */
+export const SUGGESTING_MOVE_BELOW_HEADER_REFUSAL =
+  'suggesting cannot move these rows below the header rows of the next table; stop suggesting to move them';
 export const MOVE_COLUMN_AT_LEFT = 'the columns are already at the left edge of the table';
 export const MOVE_COLUMN_AT_RIGHT = 'the columns are already at the right edge of the table';
 /**
@@ -85,6 +105,48 @@ export interface MovePlanInput {
   readonly suggestingAuthor?: string;
   /** Whether left and right are swapped because the table lays out right to left. */
   readonly visualRtl: boolean;
+  /**
+   * The rows of a table that repeat as header rows (`w:tblHeader`, 17.4.49), as layout
+   * resolves them from the row, its table style, and merges. Without it, row moves do not
+   * guard header rows.
+   */
+  readonly headerRowIds?: (tableId: string) => ReadonlySet<string> | null;
+}
+
+/**
+ * How many rows at the top of the table repeat as header rows. Header rows repeat only as a
+ * run that starts at the first row (17.4.49), so a marked row after a body row does not count.
+ */
+function leadingHeaderRows(input: MovePlanInput, tableId: string, ids: readonly string[]): number {
+  const header = input.headerRowIds?.(tableId);
+  if (!header || header.size === 0) return 0;
+  let count = 0;
+  while (count < ids.length && header.has(ids[count]!)) count += 1;
+  return count;
+}
+
+/**
+ * The refusal when rows `[start, end)` would land at row boundary `boundary` (`null` for
+ * leaving the table) across the line between header rows and body rows; `null` when the
+ * move keeps that line. A table of header rows only, or with none, has no line to keep.
+ */
+function headerLineRefusal(
+  headers: number,
+  count: number,
+  start: number,
+  end: number,
+  boundary: number | null
+): MovePlan | null {
+  if (headers === 0 || headers === count) return null;
+  if (start < headers && end > headers) return refused('unsupported', MOVE_HEADER_ROWS_BELOW_BODY);
+  if (end <= headers) {
+    return boundary === null || boundary > headers
+      ? refused('unsupported', MOVE_HEADER_ROWS_BELOW_BODY)
+      : null;
+  }
+  return boundary !== null && boundary < headers
+    ? refused('unsupported', MOVE_BODY_ROWS_ABOVE_HEADER)
+    : null;
 }
 
 const refused = (code: 'unsupported' | 'invalidArgs', reason: string): MovePlan => ({
@@ -190,17 +252,27 @@ export function planMoveRow(
   if (run.widened) return refused('unsupported', MOVE_ROWS_SPLIT_MERGE);
   const { ids, open, start, end } = run;
   const moved = ids.slice(start, end);
+  const headers = leadingHeaderRows(input, anchor.tableId, ids);
   if (direction === 'up') {
-    if (start === 0) return planRowsOut(input, anchor.tableId, moved, 'up');
-    const before = lastOpenAtOrBefore(open, start - 1);
+    // Body rows right below the header rows leave the table upward past them: the reverse
+    // of a row that moved down into the table and landed below its header rows.
+    if (headers > 0 && headers < ids.length && start === headers) {
+      return planRowsOutPastHeader(input, anchor.tableId, ids, moved, headers);
+    }
+    const before = start === 0 ? null : lastOpenAtOrBefore(open, start - 1);
+    const line = headerLineRefusal(headers, ids.length, start, end, before);
+    if (line) return line;
+    if (before === null) return planRowsOut(input, anchor.tableId, moved, 'up');
     return validated(
       input,
       { op: 'moveTableRows', tableId: anchor.tableId, rowIds: moved, beforeRowId: ids[before]! },
       'row'
     );
   }
-  if (end === ids.length) return planRowsOut(input, anchor.tableId, moved, 'down');
-  const after = firstOpenAfter(open, end);
+  const after = end === ids.length ? null : firstOpenAfter(open, end);
+  const line = headerLineRefusal(headers, ids.length, start, end, after);
+  if (line) return line;
+  if (after === null) return planRowsOut(input, anchor.tableId, moved, 'down');
   return validated(
     input,
     {
@@ -214,6 +286,80 @@ export function planMoveRow(
 }
 
 /**
+ * Body rows directly below the header rows move up out of the table, past the header rows
+ * and the block above it, as two steps in one edit: to the top of the table, then out of
+ * it. The header rows (17.4.49) stay a run from the first row once the edit is done. Where
+ * nothing passable is above the table, the rows stay below the header rows.
+ */
+function planRowsOutPastHeader(
+  input: MovePlanInput,
+  tableId: string,
+  ids: readonly string[],
+  rowIds: readonly string[],
+  headers: number
+): MovePlan {
+  const toTop: TreeDocOp = { op: 'moveTableRows', tableId, rowIds, beforeRowId: ids[0]! };
+  const out: TreeDocOp = { op: 'moveTableRowsOut', tableId, rowIds, direction: 'up' };
+  // The rows-out checks on the table and the block above it, asked with the rows that are
+  // at the top now: the header rows.
+  const above = validateTreeOp(input.part, {
+    op: 'moveTableRowsOut',
+    tableId,
+    rowIds: ids.slice(0, headers),
+    direction: 'up',
+  });
+  if (above === 'no-block-beside-table') {
+    return refused('unsupported', MOVE_BODY_ROWS_ABOVE_HEADER);
+  }
+  const first = validated(input, toTop, 'row');
+  if (!first.ok) return first;
+  // The second step needs what the header rows pass above (checked), and an open line
+  // between the rows and the header rows below them once they are on top.
+  const topology = readEditableTableTopology(input.part.root, tableId);
+  if (!topology.ok) return refused('invalidArgs', 'the table target is no longer valid');
+  if (above) return storeRefusal(above, 'row');
+  if (continuesMerge(topology.topology.rows[0]?.row)) {
+    return refused('unsupported', MOVE_BODY_ROWS_ABOVE_HEADER);
+  }
+  // Suggested, the first step proposes the rows at the top and leaves a moved-from copy;
+  // the second step then moves that pending proposal. Rows without pending changes take that
+  // form (`copy`), which the checks above cover. Other forms are rarer, so the second step
+  // is checked against the part the first step leaves.
+  if (input.suggestingAuthor) {
+    const revision = { author: input.suggestingAuthor };
+    const moving = topology.topology.rows
+      .filter((entry) => rowIds.includes(entry.row.id))
+      .map((entry) => entry.row);
+    if (trackingOf(moving, revision) !== 'copy') {
+      const applied = applyTreeOp(input.part, { ...toTop, revision } as TreeDocOp);
+      if (!applied.ok) return storeRefusal(applied.reason, 'row');
+      const rejection = validateTreeOp(applied.part, { ...out, revision } as TreeDocOp);
+      if (rejection) return storeRefusal(rejection, 'row');
+    }
+  }
+  return { ok: true, ops: [toTop, out] };
+}
+
+/** Whether a cell of `row` continues a vertical merge (`w:vMerge` without `restart`). */
+function continuesMerge(row: OoxmlElement | undefined): boolean {
+  if (!row) return false;
+  return row.children.some((cell) => {
+    if (cell.kind === 'textValue' || cell.localName !== 'tc') return false;
+    const tcPr = wmlChildNamed(cell, 'tcPr');
+    const merge = tcPr && wmlChildNamed(tcPr, 'vMerge');
+    if (!merge) return false;
+    const value = merge.attributes.find((attribute) => attribute.localName === 'val')?.value;
+    return value !== 'restart';
+  });
+}
+
+/** The row ids of a table, in order. */
+function tableRowIds(part: OoxmlPart, tableId: string): readonly string[] {
+  const topology = readEditableTableTopology(part.root, tableId);
+  return topology.ok ? topology.topology.rows.map((entry) => entry.row.id) : [];
+}
+
+/**
  * Rows at the table's edge leave it: they pass the next paragraph or content control and
  * land as a new table on its far side, or join the table there. Nothing passable on that
  * side refuses with the reason for that edge.
@@ -224,11 +370,64 @@ function planRowsOut(
   rowIds: readonly string[],
   direction: 'up' | 'down'
 ): MovePlan {
-  const op: TreeDocOp = { op: 'moveTableRowsOut', tableId, rowIds, direction };
+  const op = { op: 'moveTableRowsOut', tableId, rowIds, direction } as const;
   if (validateTreeOp(input.part, op) === 'no-block-beside-table') {
     return refused('invalidArgs', direction === 'up' ? MOVE_ROW_AT_TOP : MOVE_ROW_AT_BOTTOM);
   }
-  return validated(input, op, 'row');
+  // Rows that join a table land at its near edge: before its first row when they move down,
+  // after its last row when they move up. Header rows (17.4.49) of that table stay a run from
+  // its first row, so body rows moving down continue below them, and header rows moving up
+  // do not land after its body rows.
+  const join = rowsOutJoin(
+    input.part,
+    input.suggestingAuthor ? { ...op, revision: { author: input.suggestingAuthor } } : op
+  );
+  if (join === null) return validated(input, op, 'row');
+  const joinId = join.tableId;
+  const joinIds = tableRowIds(input.part, joinId);
+  const joinHeaders = leadingHeaderRows(input, joinId, joinIds);
+  // A marked row after a body row does not repeat (17.4.49), so only the leading run counts.
+  const sourceIds = tableRowIds(input.part, tableId);
+  const sourceHeaders = new Set(sourceIds.slice(0, leadingHeaderRows(input, tableId, sourceIds)));
+  const movesHeaders = rowIds.some((id) => sourceHeaders.has(id));
+  if (direction === 'up') {
+    return movesHeaders && joinHeaders < joinIds.length
+      ? refused('unsupported', MOVE_HEADER_ROWS_BELOW_BODY)
+      : validated(input, op, 'row');
+  }
+  if (movesHeaders || joinHeaders === 0) return validated(input, op, 'row');
+  const joined = validated(input, op, 'row');
+  if (!joined.ok) return joined;
+  // The second step moves the arrived rows again, below the header rows. Check what the store
+  // checks for it here, without applying the first step; the edit commits both or neither.
+
+  // A vertical merge (17.4.84) must not cross the line the rows land at, nor join the rows
+  // to a merge the first row of that table continues.
+  const topology = readEditableTableTopology(input.part.root, joinId);
+  if (
+    !topology.ok ||
+    !openRowBoundaries(topology.topology)[joinHeaders] ||
+    continuesMerge(topology.topology.rows[0]?.row)
+  ) {
+    return refused('unsupported', MOVE_ROWS_INTO_HEADER_MERGE);
+  }
+  const ops: readonly TreeDocOp[] = [
+    op,
+    { op: 'moveTableRows', tableId: joinId, rowIds, beforeRowId: joinIds[joinHeaders] ?? null },
+  ];
+  // Suggested rows without pending changes (`copy`) and the author's own or another author's
+  // inserted rows arrive as rows the second step moves again; the checks above cover them.
+  // A content lock (`locked`) or a pending move's destination (`arrived`) leaves rows whose
+  // second step depends on what the first one writes, so check it on that result.
+  if (input.suggestingAuthor && (join.tracking === 'locked' || join.tracking === 'arrived')) {
+    const revision = { author: input.suggestingAuthor };
+    const applied = applyTreeOp(input.part, { ...op, revision } as TreeDocOp);
+    const rejection = applied.ok
+      ? validateTreeOp(applied.part, { ...ops[1]!, revision } as TreeDocOp)
+      : applied.reason;
+    if (rejection) return refused('unsupported', SUGGESTING_MOVE_BELOW_HEADER_REFUSAL);
+  }
+  return { ok: true, ops };
 }
 
 /**
@@ -248,6 +447,14 @@ export function planRowDrop(
   if (boundary >= start && boundary <= end) return null;
   if (run.widened) return refused('unsupported', MOVE_ROWS_SPLIT_MERGE);
   if (!open[boundary]) return refused('unsupported', 'a row cannot be dropped inside merged cells');
+  const line = headerLineRefusal(
+    leadingHeaderRows(input, tableId, ids),
+    ids.length,
+    start,
+    end,
+    boundary
+  );
+  if (line) return line;
   return validated(
     input,
     {

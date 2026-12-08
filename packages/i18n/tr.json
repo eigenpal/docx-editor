@@ -1322,7 +1322,11 @@
     "textDragStale": "Sürüklenen metin bırakılmadan önce değişti. Yeniden sürükleyin.",
     "textDragBodyOnly": "Metni yalnızca belgenin ana metninde sürükleyebilirsiniz.",
     "textDragTooLarge": "Seçim sürüklemek için çok büyük. Kesip yapıştırın.",
-    "textDragUnsupported": "Bu seçim sürüklenemez. Kesip yapıştırın."
+    "textDragUnsupported": "Bu seçim sürüklenemez. Kesip yapıştırın.",
+    "bodyRowsAboveHeader": null,
+    "headerRowsStayOnTop": null,
+    "rowsIntoHeaderMerge": null,
+    "suggestingBelowHeader": null
   },
   "equationPopup": {
     "apply": "Uygula",
