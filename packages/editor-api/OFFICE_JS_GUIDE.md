@@ -346,6 +346,56 @@ await runtime.run(async (context) => {
 
 Tracked range edits refuse table and wrapper boundaries. In collaboration, a tracked replacement must remain within one paragraph. One refusal refuses the whole sync.
 
+### Make several tracked edits
+
+Each tracked text edit claims its whole paragraph for its sync, because a tracked deletion keeps the struck text in the paragraph.
+
+| Edits in one sync | Result |
+| --- | --- |
+| Tracked edits in different paragraphs | Share a sync and commit together or not at all |
+| Two tracked edits in one paragraph, including `insertText(text, 'Replace')` and `delete()` | Refuse with `ConflictingChanges`; nothing commits |
+| A tracked edit that spans paragraphs | Claims every paragraph that it covers |
+| A tracked text edit and a formatting edit in one paragraph | Refuse with `ConflictingChanges` |
+| Untracked edits that do not overlap, in a paragraph of plain text runs | Share a sync; result ranges are rebased |
+| Untracked edits in a paragraph that also holds tabs, breaks, fields, links, or bookmarks | Refuse with `ConflictingChanges`; use one edit per sync |
+| An untracked text edit and a formatting, link, or structural edit in one paragraph | Refuse with `ConflictingChanges` |
+
+Sync after each tracked edit, and search again before the next one. A range that you read before an earlier edit in its paragraph fails with `StaleDocument`. Each sync commits one separately reviewable suggestion, and a later refusal keeps the earlier suggestions:
+
+```ts
+const edits = [
+  ['within 7 days', 'within 30 days'],
+  ['Friday', 'Tuesday'],
+  ['Supplier', 'Vendor'],
+];
+
+await runtime.run(async (context) => {
+  context.document.changeTrackingMode = 'TrackMineOnly';
+  const body = context.document.body;
+
+  for (const [find, replacement] of edits) {
+    // Search after each sync. Earlier ranges in an edited paragraph are stale.
+    const matches = body.search(find, { matchCase: true });
+    matches.load('items');
+    await context.sync();
+    if (matches.items.length !== 1) throw new Error(`Expected one "${find}"`);
+
+    matches.items[0]!.insertText(replacement, 'Replace');
+    // Commit this suggestion before the next edit, which can be in the same paragraph.
+    await context.sync();
+  }
+
+  const paragraphs = body.paragraphs;
+  paragraphs.load('items');
+  await context.sync();
+  const proposed = paragraphs.items.map((paragraph) => paragraph.getReviewedText('Current'));
+  await context.sync();
+  console.log(proposed.map((result) => result.value));
+});
+```
+
+In the default `allMarkup` view, `text` and search show both your deleted text and your inserted text: a tracked replacement of `Friday` with `Tuesday` reads `FridayTuesday`. `getReviewedText('Current')` reads `Tuesday`. Search for text that your earlier edits did not delete. To replace every match of one phrase, read the matches once and edit them from the last match to the first, one sync each. An edit after a range keeps that range valid. Matches that touch, such as `$50k$50k`, refuse with `NotImplemented` (inner code `edit.tracked-own-pending-change`), because the earlier match borders your own pending deletion; replace them as one range.
+
 A tracked paragraph deletion fails with `NotSupported` for these paragraphs:
 
 - The last paragraph of a story, table cell, or content control.

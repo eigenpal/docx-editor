@@ -42,7 +42,35 @@ try {
 }
 ```
 
-To make these edits tracked changes, set `context.document.changeTrackingMode = 'TrackMineOnly'` first. For supported tracked operations, see [Tracked changes](/docs/2.x/editor-api/revisions).
+## Propose tracked changes
+
+Set `context.document.changeTrackingMode = 'TrackMineOnly'` to make your edits tracked changes. Each tracked text edit claims its whole paragraph. Two tracked edits in one paragraph in one sync refuse with `ConflictingChanges`, and nothing commits. Sync after each tracked edit, and search again before the next edit, because a range read before an earlier edit in its paragraph fails with `StaleDocument`. Tracked edits in different paragraphs can share a sync.
+
+This example replaces every match from the last to the first, one sync each. It then reads a first paragraph that was `Pay $50k now.`:
+
+```ts
+await runtime.run(async (context) => {
+  context.document.changeTrackingMode = 'TrackMineOnly';
+  const matches = context.document.body.search('$50k', { matchCase: true });
+  matches.load('items');
+  await context.sync();
+
+  // An edit after a range keeps that range valid, so edit from the end.
+  for (const match of [...matches.items].reverse()) {
+    match.insertText('$500k', 'Replace');
+    await context.sync(); // One tracked edit per paragraph in each sync.
+  }
+
+  const paragraph = context.document.body.paragraphs.getFirst();
+  paragraph.load('text');
+  const proposed = paragraph.getReviewedText('Current');
+  await context.sync();
+  console.log(paragraph.text); // 'Pay $50k$500k now.'
+  console.log(proposed.value); // 'Pay $500k now.'
+});
+```
+
+The default text view shows both the deleted text and the inserted text. Use `getReviewedText('Current')` to read the text as if you accepted every change. For supported tracked operations and a loop over different edits, see [Make several tracked edits](/docs/2.x/editor-api/revisions#make-several-tracked-edits).
 
 ## Choose a host
 
@@ -77,7 +105,7 @@ For complete host examples, options, and capabilities, see [Runtime and setup](/
 
 ## Requirements and limits
 
-- The package uses the [EigenPal Pro License](https://github.com/eigenpal/docx-editor/blob/main/packages/editor-api/LICENSE.md). For options, see [pricing](https://www.docx-editor.dev/pricing).
+- The package uses the [EigenPal Pro License](https://github.com/eigenpal/docx-editor/blob/main/packages/editor-api/LICENSE.md). Without a commercial agreement, you can run the package internally in a non-production environment only to evaluate it. Production use, including processing live or customer data, a customer pilot, or a hosted service, requires a written commercial agreement signed by Eigenpal, Inc. For options, see [pricing](https://www.docx-editor.dev/pricing).
 - The API and editor adapters must share one resolved copy of the `@docx-editor.dev/core` peer dependency.
 - Comments, replies, and tracked edits require an `author`. Browser review writes also require the Pro review module and an editable document.
 - Only an explicit `await context.sync()` applies queued operations. Returning from `run()` does not.
