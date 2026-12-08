@@ -9,6 +9,8 @@ seoTitle: 'Fonts and text measurement'
 
 Exact line and page breaks require the font files your document uses. Every editor needs a `fonts` option. Configure `packagedFonts()` and `googleFonts()` together. The first supplies substitutes for common DOCX fonts. The second loads additional families from the Google Fonts catalog. The editor uses embedded font files automatically.
 
+Without a `source`, `googleFonts()` downloads font files from the public jsDelivr CDN. `useFonts(packagedFonts())` alone makes no third-party requests.
+
 Use `googleFonts({ source: '/fonts' })` with a [self-hosted catalog](#serve-fonts-from-your-own-server) to avoid third-party font requests. Add `customFonts()` for [licensed brand fonts](#load-your-own-fonts).
 
 Install the font package alongside your editor:

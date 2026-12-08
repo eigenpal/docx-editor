@@ -24,6 +24,8 @@ import App from './App.vue';
 createApp(App).mount('#app');
 ```
 
+The Vite template's `src/style.css` gives `#app` a fixed width and centered text, which constrain the editor. Remove its import from `src/main.ts` and delete the file, or replace its rules with `body { margin: 0; }`.
+
 Render the editor in a container with a height:
 
 ```vue
@@ -46,6 +48,45 @@ const fonts = useFonts(packagedFonts(), googleFonts());
 The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 
 To open and download files, use the Vue component from the [quickstart](/docs/2.x/quickstart).
+
+## Load the editor on demand
+
+The editor is a large dependency. To keep it out of your app's entry chunk, move the editor and its stylesheet into a separate component. Remove the stylesheet import from `src/main.ts`:
+
+```vue
+<!-- src/Editor.vue -->
+<script setup lang="ts">
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
+import '@docx-editor.dev/vue/styles.css';
+
+const fonts = useFonts(packagedFonts(), googleFonts());
+</script>
+
+<template>
+  <DocxEditor document="blank" :fonts="fonts" />
+</template>
+```
+
+Then load that component with `defineAsyncComponent`:
+
+```vue
+<!-- src/App.vue -->
+<script setup lang="ts">
+import { defineAsyncComponent } from 'vue';
+
+const Editor = defineAsyncComponent(() => import('./Editor.vue'));
+</script>
+
+<template>
+  <div style="height: 100vh">
+    <Editor />
+  </div>
+</template>
+```
+
+The browser downloads the editor chunk the first time `Editor` renders. Do not import `@docx-editor.dev/vue` from other modules in the entry chunk, or the editor moves back into it. For Nuxt, see [Nuxt](/docs/2.x/frameworks/nuxt).
 
 ## Limits
 
