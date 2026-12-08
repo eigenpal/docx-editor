@@ -26,7 +26,7 @@ if (container) {
 }
 ```
 
-The Vite template's `src/index.css` gives `#root` a fixed width and centered text, which constrain the editor. Delete `src/index.css` and its import from `src/main.tsx`, or replace its rules with `body { margin: 0; }`.
+The Vite template's `src/index.css` gives `#root` a fixed width and centered text, which constrain the editor. Replace its rules with `body { margin: 0; }`. If you delete `src/index.css` instead, remove its import from `src/main.tsx` and add `body { margin: 0; }` elsewhere, or the page shows a second scroll bar.
 
 The app imports the stylesheet and fills a container with a height:
 
