@@ -149,6 +149,13 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'suggesting cannot change header rows; stop suggesting to change them':
     'disabledReason.headerRowSuggesting',
   'nothing is below the table for the rows to move past': 'disabledReason.rowsAtBottom',
+  'body rows cannot move above the header rows': 'disabledReason.bodyRowsAboveHeader',
+  'suggesting cannot move these rows below the header rows of the next table; stop suggesting to move them':
+    'disabledReason.suggestingBelowHeader',
+  'a merged cell crosses the header rows of the next table, so rows cannot land below them':
+    'disabledReason.rowsIntoHeaderMerge',
+  'header rows stay at the top of the table; turn off Repeat as header row to move them':
+    'disabledReason.headerRowsStayOnTop',
   'the columns are already at the left edge of the table': 'disabledReason.columnsAtLeft',
   'the columns are already at the right edge of the table': 'disabledReason.columnsAtRight',
   'a merged cell joins these columns to the table edge, so they cannot move this way':

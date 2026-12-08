@@ -230,6 +230,91 @@ describe('moving table rows out of their table between peers', () => {
     expect(blocks(bob)).toEqual(['P:before', 'T[A1|A2]', 'P:mid', 'T[X1|X2,Y1|Y2]', 'P:after']);
   });
 
+  test('a row joining a table below its header row converges, undoes, and survives reopen', async () => {
+    // What a row move down plans beside a table with a header row (w:tblHeader, 17.4.49): the
+    // row joins that table and moves below the header row, in one edit.
+    const headed =
+      '<w:tbl><w:tblPr><w:jc w:val="center"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/>' +
+      '<w:gridCol w:w="3000"/></w:tblGrid>' +
+      `<w:tr><w:trPr><w:tblHeader/></w:trPr>${tc('X1')}${tc('X2')}</w:tr>${tr('Y')}</w:tbl>`;
+    const doc = zipDocument(
+      p('before') + table('AB') + p('mid') + headed + p('after') + '<w:sectPr/>'
+    );
+    const { alice, bob, pause, resume } = await harness.pair(doc);
+    pause();
+    const target = rowOf(alice, 'X').tableId;
+    harness.apply(alice, [
+      out(alice, ['B'], 'down'),
+      {
+        op: 'moveTableRows',
+        tableId: target,
+        rowIds: [rowOf(alice, 'B').rowId],
+        beforeRowId: rowOf(alice, 'Y').rowId,
+      },
+    ]);
+    harness.apply(bob, [type(bob, 'X1', 2, 'h'), type(bob, 'B2', 2, 'b')]);
+    resume();
+    harness.expectConverged(alice, bob);
+    const expected = ['P:before', 'T[A1|A2]', 'P:mid', 'T[X1h|X2,B1|B2b,Y1|Y2]', 'P:after'];
+    expect(blocks(bob)).toEqual(expected);
+    const reopened = readOoxmlPackage(writeOoxmlPackage(harness.packageOf(bob)));
+    if (!reopened.ok) throw new Error(reopened.reason);
+    expect(blocksOf(reopened.package.parts.get(reopened.package.mainDocumentPart)!.root)).toEqual(
+      expected
+    );
+    expect(alice.room.session.undo()).toBe(true);
+    harness.expectConverged(alice, bob);
+    expect(blocks(bob)).toEqual([
+      'P:before',
+      'T[A1|A2,B1|B2b]',
+      'P:mid',
+      'T[X1h|X2,Y1|Y2]',
+      'P:after',
+    ]);
+  });
+
+  test('a row leaving a table up past its header row converges and undoes', async () => {
+    // The reverse step: the first body row goes to the top, then out of the table, in one edit.
+    const headed =
+      '<w:tbl><w:tblPr><w:jc w:val="center"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/>' +
+      '<w:gridCol w:w="3000"/></w:tblGrid>' +
+      `<w:tr><w:trPr><w:tblHeader/></w:trPr>${tc('X1')}${tc('X2')}</w:tr>${tr('B')}${tr('Y')}</w:tbl>`;
+    const doc = zipDocument(
+      p('before') + table('A') + p('mid') + headed + p('after') + '<w:sectPr/>'
+    );
+    const { alice, bob, pause, resume } = await harness.pair(doc);
+    pause();
+    const source = rowOf(alice, 'B');
+    harness.apply(alice, [
+      {
+        op: 'moveTableRows',
+        tableId: source.tableId,
+        rowIds: [source.rowId],
+        beforeRowId: rowOf(alice, 'X').rowId,
+      },
+      { op: 'moveTableRowsOut', tableId: source.tableId, rowIds: [source.rowId], direction: 'up' },
+    ]);
+    harness.apply(bob, [type(bob, 'X1', 2, 'h'), type(bob, 'B2', 2, 'b')]);
+    resume();
+    harness.expectConverged(alice, bob);
+    expect(blocks(bob)).toEqual([
+      'P:before',
+      'T[A1|A2,B1|B2b]',
+      'P:mid',
+      'T[X1h|X2,Y1|Y2]',
+      'P:after',
+    ]);
+    expect(alice.room.session.undo()).toBe(true);
+    harness.expectConverged(alice, bob);
+    expect(blocks(bob)).toEqual([
+      'P:before',
+      'T[A1|A2]',
+      'P:mid',
+      'T[X1h|X2,B1|B2b,Y1|Y2]',
+      'P:after',
+    ]);
+  });
+
   test('a suggested move out shows the moved-paragraph form on every peer', async () => {
     const { alice, bob } = await harness.pair(DOC);
     harness.apply(alice, [out(alice, ['A'], 'up', { revision: { author: 'Alice' } })]);

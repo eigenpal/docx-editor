@@ -192,7 +192,11 @@
     "textDragStale": "El texto arrastrado cambió antes de soltarlo. Vuelve a arrastrarlo.",
     "textDragBodyOnly": "Solo puedes arrastrar texto en el texto principal del documento.",
     "textDragTooLarge": "La selección es demasiado grande para arrastrarla. Córtala y pégala.",
-    "textDragUnsupported": "Esta selección no se puede arrastrar. Córtala y pégala."
+    "textDragUnsupported": "Esta selección no se puede arrastrar. Córtala y pégala.",
+    "bodyRowsAboveHeader": "Las filas del cuerpo no pueden moverse encima de las filas de encabezado",
+    "headerRowsStayOnTop": "Las filas de encabezado permanecen en la parte superior de la tabla. Desactive Repetir como fila de encabezado para moverlas",
+    "rowsIntoHeaderMerge": "Una celda combinada cruza las filas de encabezado de la tabla siguiente, por lo que las filas no pueden quedar debajo de ellas",
+    "suggestingBelowHeader": "El modo de sugerencias no puede mover estas filas debajo de las filas de encabezado de la tabla siguiente. Deje de sugerir para moverlas"
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

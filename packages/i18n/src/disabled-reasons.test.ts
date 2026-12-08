@@ -172,6 +172,19 @@ test.each([
   ['selecting a table row is not supported yet', 'selectTableRowUnsupported'],
   ['selecting a table column is not supported yet', 'selectTableColumnUnsupported'],
   ['nothing is above the table for the rows to move past', 'rowsAtTop'],
+  ['body rows cannot move above the header rows', 'bodyRowsAboveHeader'],
+  [
+    'suggesting cannot move these rows below the header rows of the next table; stop suggesting to move them',
+    'suggestingBelowHeader',
+  ],
+  [
+    'a merged cell crosses the header rows of the next table, so rows cannot land below them',
+    'rowsIntoHeaderMerge',
+  ],
+  [
+    'header rows stay at the top of the table; turn off Repeat as header row to move them',
+    'headerRowsStayOnTop',
+  ],
   ['nothing is below the table for the rows to move past', 'rowsAtBottom'],
   ['the columns are already at the left edge of the table', 'columnsAtLeft'],
   ['the columns are already at the right edge of the table', 'columnsAtRight'],

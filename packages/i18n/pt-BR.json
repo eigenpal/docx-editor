@@ -1324,7 +1324,11 @@
     "textDragStale": "O texto arrastado mudou antes de ser solto. Arraste-o novamente.",
     "textDragBodyOnly": "Você só pode arrastar texto no texto principal do documento.",
     "textDragTooLarge": "A seleção é grande demais para arrastar. Recorte e cole.",
-    "textDragUnsupported": "Esta seleção não pode ser arrastada. Recorte e cole."
+    "textDragUnsupported": "Esta seleção não pode ser arrastada. Recorte e cole.",
+    "bodyRowsAboveHeader": "As linhas do corpo não podem ficar acima das linhas de cabeçalho",
+    "headerRowsStayOnTop": "As linhas de cabeçalho ficam no topo da tabela. Desative Repetir como linha de cabeçalho para movê-las",
+    "rowsIntoHeaderMerge": "Uma célula mesclada atravessa as linhas de cabeçalho da próxima tabela, então as linhas não podem ficar abaixo delas",
+    "suggestingBelowHeader": "O modo de sugestão não pode mover estas linhas para baixo das linhas de cabeçalho da próxima tabela. Pare de sugerir para movê-las"
   },
   "equationPopup": {
     "apply": "Aplicar",

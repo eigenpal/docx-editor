@@ -1324,7 +1324,11 @@
     "textDragStale": "Przeciągany tekst zmienił się przed upuszczeniem. Przeciągnij go ponownie.",
     "textDragBodyOnly": "Tekst można przeciągać tylko w głównym tekście dokumentu.",
     "textDragTooLarge": "Zaznaczenie jest za duże, aby je przeciągnąć. Wytnij je i wklej.",
-    "textDragUnsupported": "Tego zaznaczenia nie można przeciągnąć. Wytnij je i wklej."
+    "textDragUnsupported": "Tego zaznaczenia nie można przeciągnąć. Wytnij je i wklej.",
+    "bodyRowsAboveHeader": "Wierszy treści nie można przenieść nad wiersze nagłówka",
+    "headerRowsStayOnTop": "Wiersze nagłówka pozostają na górze tabeli. Wyłącz Powtarzaj jako wiersz nagłówka, aby je przenieść",
+    "rowsIntoHeaderMerge": "Scalona komórka przecina wiersze nagłówka następnej tabeli, więc wiersze nie mogą trafić pod nie",
+    "suggestingBelowHeader": "Tryb sugestii nie może przenieść tych wierszy pod wiersze nagłówka następnej tabeli. Zakończ sugerowanie, aby je przenieść"
   },
   "equationPopup": {
     "apply": "Zastosuj",

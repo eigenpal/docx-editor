@@ -326,6 +326,8 @@ Each move takes one undo step. Select all rows that share a vertically merged ce
 
 Moving the first row up or the last row down takes it past the adjacent paragraph or content control. The rows form a separate table or join an adjacent table with the same number of grid columns. A whole table can enter or leave an unlocked block content control.
 
+Header rows that repeat on each page stay at the top of their table. Body rows can't move above them, and header rows move only among themselves. To move a header row elsewhere, turn off **Repeat as header row** first. A row that moves down into a table with header rows lands below those header rows. Moving the first body row up takes it past the header rows and out of the table. When nothing is above the table, the row stays below the header rows.
+
 ### Move rows in suggesting mode
 
 A row move normally creates two linked changes. Accept or reject either change to decide the whole move. Moving the destination rows again moves the proposal. The editor refuses column moves in suggesting mode.

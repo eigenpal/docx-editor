@@ -25,6 +25,7 @@ import type { ExecResult } from '../contracts/editor.ts';
 import {
   cellSelectionBetween,
   tableContextAt,
+  tableHeaderRowIds,
   type CellSelection,
 } from '../layout/semantic-cell-selection.ts';
 import { caretAt } from '../layout/semantic-interaction.ts';
@@ -334,10 +335,11 @@ export function createTableRowHandle(host: TableRowHandleHost): TableRowHandle {
   };
 
   function moveInput() {
-    const { editingMode, author } = host.read();
+    const { editingMode, author, layout } = host.read();
     const trimmed = author?.trim();
     return {
       visualRtl: false,
+      headerRowIds: (tableId: string) => tableHeaderRowIds(layout, tableId),
       ...(editingMode === 'suggest' && trimmed ? { suggestingAuthor: trimmed } : {}),
     };
   }

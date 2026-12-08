@@ -1324,7 +1324,11 @@
     "textDragStale": "Le texte glissé a changé avant le dépôt. Faites-le glisser à nouveau.",
     "textDragBodyOnly": "Vous ne pouvez faire glisser du texte que dans le texte principal du document.",
     "textDragTooLarge": "La sélection est trop grande pour être glissée. Coupez-la et collez-la.",
-    "textDragUnsupported": "Cette sélection ne peut pas être glissée. Coupez-la et collez-la."
+    "textDragUnsupported": "Cette sélection ne peut pas être glissée. Coupez-la et collez-la.",
+    "bodyRowsAboveHeader": "Les lignes du corps ne peuvent pas passer au-dessus des lignes d'en-tête",
+    "headerRowsStayOnTop": "Les lignes d'en-tête restent en haut du tableau. Désactivez Répéter comme ligne d'en-tête pour les déplacer",
+    "rowsIntoHeaderMerge": "Une cellule fusionnée traverse les lignes d'en-tête du tableau suivant : les lignes ne peuvent donc pas aller en dessous",
+    "suggestingBelowHeader": "Le mode suggestion ne peut pas déplacer ces lignes sous les lignes d'en-tête du tableau suivant. Arrêtez de suggérer pour les déplacer"
   },
   "equationPopup": {
     "apply": "Appliquer",
