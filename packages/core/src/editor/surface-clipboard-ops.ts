@@ -81,7 +81,8 @@ import {
   pastedTextGrid,
 } from './cell-rectangle-paste.ts';
 import type { CellLanding } from './surface-range-edit.ts';
-import { asPasteOfCut, pastedCutOf } from './clipboard-cut-link.ts';
+import { wordPasteLanding } from './clipboard-word-spacing.ts';
+import { asPasteOfCut, isWordPaste, pastedCutOf } from './clipboard-cut-link.ts';
 import {
   collapsedAt,
   fragmentCoverageOf,
@@ -250,6 +251,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   let routedPlainText = '';
   /** The cut that the paste the router runs pastes, or null (`clipboard-cut-link.ts`). */
   let pastingCut: string | null = null;
+  let pastingWholeWords = false;
 
   const refuse = (reason: string): void =>
     deps.commit(
@@ -646,6 +648,13 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       ? (deps.trackedOps?.(plan.ops, suggestion.date) ?? plan.ops)
       : plan.ops;
     const target = cells?.[0] ?? plan.replaceAt ?? plan.collapseTo;
+    const spaceWords =
+      pastingWholeWords &&
+      ownCopy &&
+      !suggestion &&
+      !cells &&
+      !lastMarkCovered &&
+      priorOps.length === 0;
     let landed = false;
     let unsupported = false;
     let end: FragmentPasteEnd | undefined;
@@ -679,6 +688,9 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
               offset: target.offset,
               fragmentBytes: bytes,
               lastMarkCovered,
+              ...(spaceWords
+                ? { landing: (part: OoxmlPart) => wordPasteLanding(part, target) }
+                : {}),
               priorOps: priorOps as unknown as TreeDocOp[],
               ...(actorId !== undefined ? { actorId } : {}),
               ...(suggestion ? { revision: suggestion } : {}),
@@ -873,6 +885,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     routedPlainText = text;
     // A paste of this session's last cut moves the cut content (`clipboard-cut-link.ts`).
     pastingCut = forcePlain ? null : pastedCutOf(session, html);
+    pastingWholeWords = !forcePlain && isWordPaste(session, html);
     const lane = routePaste(
       {
         richLaneOpen:

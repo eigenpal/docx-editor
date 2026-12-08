@@ -115,6 +115,8 @@ For a custom surface, pass the `lineId` from `moveCaret` (in `./layout`) to the 
 
 ## Edit the selection
 
+When you cut whole words from body or table text, the cut removes one adjoining space when needed. Paste at a caret in the same editor to restore spacing around the words. A plain-text paste uses the exact clipboard text.
+
 These commands act on the selection, as the matching gesture does. Each is one undo step and is tracked in suggesting mode:
 
 | Command | What it does |

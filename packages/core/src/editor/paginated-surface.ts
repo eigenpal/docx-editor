@@ -219,6 +219,7 @@ import {
 } from '@docx-editor.dev/core/layout';
 import { attachListResolveChangeEvidence, sessionListItems } from '../layout/list-resolve.ts';
 import { rangesOnPages } from '../layout/selection-rects.ts';
+import { activeWordCut } from './clipboard-cut-link.ts';
 import { cellSelectionForRange } from '../layout/semantic-cell-selection.ts';
 import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
 import { keyedRangeRectsWithTextboxes } from './textbox-presence-layout.ts';
@@ -5430,13 +5431,32 @@ export function mountPaginatedSurface(
       // A range that covers a content-locked control removes it, for every deleting lane.
       const ranged = !selectionsEqual(selection, collapsedAt(selection.head));
       if (ranged && deleteAtomicControl('backward')) return true;
-      const plan = rangeRemoval(!!options?.cut && ranged);
+      let plan = rangeRemoval(!!options?.cut && ranged);
+      const word = options?.cut ? activeWordCut(session) : null;
+      const deletion = plan.ops.length === 1 ? plan.ops[0] : null;
+      if (
+        word &&
+        deletion?.op === 'deleteText' &&
+        deletion.paragraphId === word.paragraphId &&
+        deletion.start === word.start &&
+        deletion.end === word.end
+      ) {
+        plan = {
+          ops: [{ ...deletion, start: word.from, end: word.to }],
+          collapseTo: { paragraphId: word.paragraphId, offset: word.from },
+        };
+      }
       if (plan.ops.length === 0) return false;
+      let removed = false;
       commit(
-        () => applyOps(plan.ops, selectionMark(), caretMark(plan.collapseTo)),
+        () => {
+          const result = applyOps(plan.ops, selectionMark(), caretMark(plan.collapseTo));
+          removed = result.committed;
+          return result;
+        },
         () => collapsedAt(plan.collapseTo)
       );
-      return true;
+      return options?.cut ? removed : true;
     },
 
     setCellSelection,

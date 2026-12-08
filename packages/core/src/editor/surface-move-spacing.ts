@@ -14,6 +14,8 @@
 // - The landing adds one U+0020 space on a side where a letter, a digit, or closing punctuation
 //   meets the words. A drop inside a word adds no space.
 
+import type { SemanticPosition } from '@docx-editor.dev/core/layout';
+import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import { isWordCharacterAt } from '../layout/semantic-word-navigation.ts';
 
 /** Punctuation that ends a phrase, which takes no space before it. */
@@ -67,4 +69,26 @@ export function landingSpaces(
       rightWord ||
       ((left === undefined || left === ' ') && right !== undefined && OPENING.test(right)),
   };
+}
+
+/**
+ * The ops that put spaces beside whole words landing at `at` of the paragraph text `text`, and
+ * the point the words then land at. No ops for a plan that is not whole words.
+ */
+export function spacedLanding(
+  spaced: boolean,
+  at: SemanticPosition,
+  text: string | null
+): { readonly ops: TreeDocOp[]; readonly at: SemanticPosition } {
+  if (!spaced || text === null) return { ops: [], at };
+  const { before, after } = landingSpaces(text, at.offset);
+  const space = (offset: number): TreeDocOp => ({
+    op: 'insertText',
+    paragraphId: at.paragraphId,
+    offset,
+    text: ' ',
+  });
+  // The space after goes in first, so the fragment lands before it.
+  const ops = [...(after ? [space(at.offset)] : []), ...(before ? [space(at.offset)] : [])];
+  return { ops, at: before ? { ...at, offset: at.offset + 1 } : at };
 }
