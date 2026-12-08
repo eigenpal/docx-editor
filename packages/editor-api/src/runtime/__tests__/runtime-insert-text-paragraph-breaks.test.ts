@@ -83,6 +83,12 @@ async function refusal(
   throw new Error('the write did not refuse');
 }
 
+/** A plain text control that shows its prompt (`w:showingPlcHdr`, `w:text`). */
+const PROMPT_PROPERTIES = '<w:sdtPr><w:id w:val="5"/><w:showingPlcHdr/><w:text/></w:sdtPr>';
+const PROMPT =
+  '<w:p><w:r><w:t xml:space="preserve">System: </w:t></w:r>' +
+  `<w:sdt>${PROMPT_PROPERTIES}<w:sdtContent><w:r><w:t>Enter a system</w:t></w:r></w:sdtContent></w:sdt></w:p>`;
+
 /** Paragraph marks proposed as insertions: `w:ins` inside the mark's `w:rPr`. */
 const markIns = (xml: string) =>
   xml.match(/<w:rPr><w:ins\b[^>]*\/><\/w:rPr><\/w:pPr>/g)?.length ?? 0;
@@ -225,6 +231,34 @@ describe('tracked paragraph breaks', () => {
     expect(await texts(r)).toEqual(['Hello world']);
   });
 
+  test('Replace of a whole prompt strikes the control and proposes the paragraphs after it', async () => {
+    const r = await open(PROMPT);
+    expect(
+      await write(r, true, async (c) =>
+        (await first(c, 'Enter a system')).insertText('Salesforce\nSAP', 'Replace')
+      )
+    ).toBe('Salesforce\rSAP');
+    const xml = await markup(r);
+    expect(xml).toMatch(/<w:del [^>]*><w:sdt>/);
+    expect(markIns(xml)).toBe(1);
+    // One deletion and one insertion, as for the same Replace over plain text.
+    const types = await r.run(async (c) => {
+      const revisions = c.document.body.revisions;
+      revisions.load('items/type');
+      await c.sync();
+      return revisions.items.map((revision) => revision.type).sort();
+    });
+    expect(types).toEqual(['Delete', 'Insert']);
+
+    const accepted = await reopen(r);
+    await decideAll(accepted, 'accept');
+    expect(await texts(accepted)).toEqual(['System: Salesforce', 'SAP']);
+    expect(await markup(accepted)).not.toContain('<w:sdt>');
+    await decideAll(r, 'reject');
+    expect(await texts(r)).toEqual(['System: Enter a system']);
+    expect(await markup(r)).toContain(PROMPT_PROPERTIES);
+  });
+
   test('list, table cell, and paragraph end', async () => {
     const r = await open(
       '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' +
@@ -281,6 +315,24 @@ describe('refused paragraph breaks', () => {
       ).toEqual({ code: 'NotSupported', inner: 'edit.indivisible-content' });
       expect(await texts(r)).toEqual(['pre inside control']);
     });
+
+    for (const [name, find] of [
+      ['all of', 'inside control'],
+      ['part of', 'control'],
+    ] as const)
+      test(`a Replace of ${name} the content of a control that keeps it (tracked: ${String(tracked)})`, async () => {
+        const r = await open(
+          '<w:p><w:r><w:t xml:space="preserve">pre </w:t></w:r><w:sdt><w:sdtPr><w:id w:val="5"/></w:sdtPr>' +
+            '<w:sdtContent><w:r><w:t>inside control</w:t></w:r></w:sdtContent></w:sdt></w:p>'
+        );
+        expect(
+          await refusal(r, tracked, async (c) =>
+            (await first(c, find)).insertText('A\nB', 'Replace')
+          )
+        ).toEqual({ code: 'NotSupported', inner: 'edit.indivisible-content' });
+        expect(await texts(r)).toEqual(['pre inside control']);
+        expect((await markup(r)).match(/<w:sdt>/g)).toHaveLength(1);
+      });
 
     test(`a break beside another text edit in the same paragraph (tracked: ${String(tracked)})`, async () => {
       const r = await open(p('Hello world'));

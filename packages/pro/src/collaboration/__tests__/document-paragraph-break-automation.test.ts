@@ -30,13 +30,22 @@ const CLAUSES =
 const ORIGINAL = ['The supplier delivers the goods. The buyer pays on receipt.', 'Signed'];
 const SPLIT = ['The supplier delivers the goods.', 'The buyer pays on receipt.', 'Signed'];
 
+/** A plain text control that shows its prompt (`w:showingPlcHdr`, `w:text`). */
+const PROMPT_PROPERTIES = '<w:sdtPr><w:id w:val="5"/><w:showingPlcHdr/><w:text/></w:sdtPr>';
+const PROMPT =
+  '<w:p><w:r><w:t xml:space="preserve">System: </w:t></w:r>' +
+  `<w:sdt>${PROMPT_PROPERTIES}<w:sdtContent><w:r><w:t>Enter a system</w:t></w:r></w:sdtContent></w:sdt></w:p>` +
+  '<w:p><w:r><w:t>Signed</w:t></w:r></w:p>';
+const PROMPT_ORIGINAL = ['System: Enter a system', 'Signed'];
+const PROMPT_FILLED = ['System: Salesforce', 'SAP', 'Signed'];
+
 /** Paragraph marks proposed as insertions: `w:ins` inside the mark's `w:rPr`. */
 const proposedMarks = (xml: string) =>
   xml.match(/<w:rPr><w:ins\b[^>]*\/><\/w:rPr><\/w:pPr>/g)?.length ?? 0;
 
-async function room() {
+async function room(body = CLAUSES) {
   const harness = createPeerHarness('paragraph-break-automation', { offlineEditing: true });
-  const pair = await harness.pair(zipDocument(CLAUSES));
+  const pair = await harness.pair(zipDocument(body));
   const peers = [
     { peer: pair.alice, author: 'Alice' },
     { peer: pair.bob, author: 'Bob' },
@@ -112,6 +121,17 @@ async function breakBefore(runtime: Runtime, find: string, tracked: boolean) {
     const found = context.document.body.search(find).getFirst();
     await context.sync();
     found.insertText('\n', 'Before');
+    await context.sync();
+  });
+}
+
+/** Replaces the whole prompt with two paragraphs, as a tracked change. */
+async function fillPrompt(runtime: Runtime) {
+  await runtime.run(async (context) => {
+    context.document.changeTrackingMode = 'TrackMineOnly';
+    const found = context.document.body.search('Enter a system').getFirst();
+    await context.sync();
+    found.insertText('Salesforce\nSAP', 'Replace');
     await context.sync();
   });
 }
@@ -260,6 +280,92 @@ test('undo and redo of a tracked split replicate to the other peer', async () =>
       'The buyer pays on receipt.',
       'Signed',
     ]);
+    expect(proposedMarks(xml)).toBe(1);
+  } finally {
+    r.close();
+  }
+});
+
+test('a tracked replacement of a whole prompt with a break converges, and each decision resolves', async () => {
+  const r = await room(PROMPT);
+  try {
+    await fillPrompt(r.peers[0]!.runtime);
+    r.sync();
+    const xml = await expectConverged(r, ['System: Enter a systemSalesforce', 'SAP', 'Signed']);
+    expect(xml).toMatch(/<w:del [^>]*><w:sdt>/);
+    expect(proposedMarks(xml)).toBe(1);
+    for (const bytes of await r.saved()) {
+      expect(await decidedOnReopen(bytes, 'rejectAll')).toEqual(PROMPT_ORIGINAL);
+      expect(await decidedOnReopen(bytes, 'acceptAll')).toEqual(PROMPT_FILLED);
+    }
+  } finally {
+    r.close();
+  }
+});
+
+test('reject all on the other peer restores the prompt on both peers', async () => {
+  const r = await room(PROMPT);
+  try {
+    const [alice, bob] = r.peers;
+    await fillPrompt(alice!.runtime);
+    r.sync();
+    await bob!.runtime.run(async (context) => {
+      context.document.body.revisions.rejectAll();
+      await context.sync();
+    });
+    r.sync();
+    const xml = await expectConverged(r, PROMPT_ORIGINAL);
+    expect(xml).toContain(PROMPT_PROPERTIES);
+    expect(xml).not.toContain('<w:ins');
+  } finally {
+    r.close();
+  }
+});
+
+test('an edit on the other peer survives a prompt replacement made offline, after reconnect', async () => {
+  const r = await room(PROMPT);
+  try {
+    const [alice, bob] = r.peers;
+    r.pair.pause();
+    await fillPrompt(alice!.runtime);
+    await bob!.runtime.run(async (context) => {
+      context.document.body.paragraphs.getLast().insertText(' by Bob', 'End');
+      await context.sync();
+    });
+    r.sync();
+    r.pair.resume();
+    r.sync();
+    const xml = await expectConverged(r, [
+      'System: Enter a systemSalesforce',
+      'SAP',
+      'Signed by Bob',
+    ]);
+    expect(proposedMarks(xml)).toBe(1);
+    const [bytes] = await r.saved();
+    expect(await decidedOnReopen(bytes!, 'acceptAll')).toEqual([
+      'System: Salesforce',
+      'SAP',
+      'Signed by Bob',
+    ]);
+  } finally {
+    r.close();
+  }
+});
+
+test('undo and redo of a prompt replacement with a break replicate to the other peer', async () => {
+  const r = await room(PROMPT);
+  try {
+    const [alice, bob] = r.peers;
+    await fillPrompt(alice!.runtime);
+    r.sync();
+    expect(await texts(bob!.runtime)).toHaveLength(3);
+    expect(alice!.editor.exec({ type: 'undo' }).ok).toBe(true);
+    r.sync();
+    expect(await texts(bob!.runtime)).toEqual(PROMPT_ORIGINAL);
+    expect(await expectConverged(r, PROMPT_ORIGINAL)).toContain(PROMPT_PROPERTIES);
+    expect(alice!.editor.exec({ type: 'redo' }).ok).toBe(true);
+    r.sync();
+    const xml = await expectConverged(r, ['System: Enter a systemSalesforce', 'SAP', 'Signed']);
     expect(proposedMarks(xml)).toBe(1);
   } finally {
     r.close();

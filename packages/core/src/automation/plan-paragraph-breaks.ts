@@ -3,13 +3,14 @@ import type { AutomationHandleTable } from './handles.ts';
 import type { AutomationOperation } from './operations.ts';
 import type { PlannedOperation } from './plan-types.ts';
 import type { AutomationValue } from './protocol.ts';
-import type { AutomationPackageReads, AutomationStoryReads } from './reads.ts';
+import type { AutomationPackageReads } from './reads.ts';
 import { revisionDateNow } from './revision-date.ts';
 import { resolveSpanRef } from './spans.ts';
-import type { TreeDocOp } from '../store/store/tree-ops.ts';
+import { applyTreeOp, type TreeDocOp } from '../store/store/tree-ops.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
-import { findContentControl } from '../store/package/content-control-nodes.ts';
-import { isParagraph } from '../store/store/tree-op-segments.ts';
+import type { OoxmlParagraphNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
+import { contentControlsIn, findContentControl } from '../store/package/content-control-nodes.ts';
+import { isParagraph, paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import { contentControlAtCaret } from '../store/store/tree-op-validate.ts';
 import { fieldCodeSplitRefusal } from './field-code-split-refusal.ts';
 
@@ -42,14 +43,52 @@ export interface ParagraphBreakPlanning {
 }
 
 /**
- * Whether text written at `offset` lands inside a content control that sits within the
- * paragraph. Splitting one would leave two controls with one `w:id`, so the write refuses. A
- * block-level control around the paragraph holds the new paragraphs and is not split.
+ * Whether a break lands inside an inline content control (`w:sdt`, CT_SdtRun, ECMA-376 Part 1,
+ * 17.5.2.31). A split there would leave two controls with one `w:id` (Part 1, 17.5.2.18), so the
+ * write refuses. A block-level control around the paragraph holds the new paragraphs and is not
+ * split.
+ *
+ * The write's own ops decide where its text goes, so the breaks are read in the paragraph the
+ * ops leave. A tracked replacement of a whole prompt strikes the control and writes after it,
+ * so a break there splits nothing. Text written into the content of a control that stays is
+ * inside that control, also at the end of its content.
  */
-function splitsInlineControl(story: AutomationStoryReads, paragraphId: string, offset: number) {
-  const paragraph = findNode(story.part, paragraphId);
+function splitsInlineControl(
+  part: OoxmlPart,
+  ops: readonly TreeDocOp[],
+  head: { readonly paragraphId: string; readonly offset: number },
+  breaks: readonly number[]
+): boolean {
+  const paragraph = findNode(part, head.paragraphId);
   if (!isParagraph(paragraph)) return false;
-  const control = contentControlAtCaret(story.part, paragraph, offset, offset);
+  // Only a control in the paragraph, or one that a join brings into it, can be split.
+  const joins = ops.some((op) => op.op === 'joinParagraphs');
+  if (!joins && contentControlsIn(paragraph).length === 0) return false;
+  // Deferred validation, as the store's transaction applies them: the store validates the part
+  // once when it commits the real ops.
+  let trial = part;
+  for (const op of ops) {
+    const applied = applyTreeOp(trial, op, { deferValidation: true });
+    // The commit refuses the same op; until then the caret rule answers.
+    if (!applied.ok) return caretInsideInlineControl(part, paragraph, head.offset);
+    trial = applied.part;
+  }
+  const written = findNode(trial, head.paragraphId);
+  if (!isParagraph(written)) return false;
+  const offsets = paragraphOffsetIndex(written);
+  return contentControlsIn(written).some((entry) => {
+    const span = offsets.spanOf(entry.node);
+    return !!span && breaks.some((at) => span.start < at && at < span.end);
+  });
+}
+
+/** Whether a caret at `offset`, before the write, is inside a control within the paragraph. */
+function caretInsideInlineControl(
+  part: OoxmlPart,
+  paragraph: OoxmlParagraphNode,
+  offset: number
+): boolean {
+  const control = contentControlAtCaret(part, paragraph, offset, offset);
   return control !== null && findContentControl(paragraph, control.id) !== null;
 }
 
@@ -102,7 +141,13 @@ export function planParagraphBreaks(
   const story = planning.reads.story(head.story);
   if (!story) return refuse('that story is not in this document', 'paragraph-break');
 
-  if (splitsInlineControl(story, head.paragraphId, head.offset))
+  const offsets: number[] = [];
+  let at = head.offset;
+  for (const segment of segments.slice(0, -1)) {
+    at += segment.length;
+    offsets.push(at);
+  }
+  if (splitsInlineControl(story.part, planned.ops, head, offsets))
     return {
       ok: false,
       error: {
@@ -111,13 +156,6 @@ export function planParagraphBreaks(
         detail: 'indivisible-content',
       },
     };
-
-  const offsets: number[] = [];
-  let at = head.offset;
-  for (const segment of segments.slice(0, -1)) {
-    at += segment.length;
-    offsets.push(at);
-  }
   const fieldCode = fieldCodeSplitRefusal(story.part, head.paragraphId, offsets);
   if (fieldCode) return fieldCode;
   const created = planning.reserve(head.paragraphId, offsets.length);
