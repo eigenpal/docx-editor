@@ -1342,7 +1342,7 @@
     "structural": "Изменена структура документа",
     "trackedChange": "Исправление",
     "compareDocuments": "Сравнить документы",
-    "emptyInBalloons": null
+    "emptyInBalloons": "Нет примечаний. Щёлкните исправление в тексте, чтобы просмотреть его."
   },
   "reviewers": {
     "all": "Все",

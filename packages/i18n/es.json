@@ -1347,7 +1347,7 @@
     "changeAnnouncement": "{change} de {author}: {text}",
     "replyTargetResolved": "El cambio se resolvió, por lo que la respuesta no se publicó.",
     "compareDocuments": "Comparar documentos",
-    "emptyInBalloons": null
+    "emptyInBalloons": "No hay comentarios. Haga clic en un cambio con seguimiento en el texto para revisarlo."
   },
   "textFormField": {
     "title": "Opciones del campo de formulario de texto",

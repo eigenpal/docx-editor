@@ -1359,7 +1359,7 @@
     "changeAnnouncement": "{change} بواسطة {author}: {text}",
     "replyTargetResolved": "تم حسم التغيير، لذا لم يُنشر الرد.",
     "compareDocuments": "مقارنة المستندات",
-    "emptyInBalloons": null
+    "emptyInBalloons": "لا توجد تعليقات. انقر على تغيير متعقب في النص لمراجعته."
   },
   "textFormField": {
     "title": "خيارات حقل النموذج النصي",

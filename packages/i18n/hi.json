@@ -1077,7 +1077,7 @@
     "changeAnnouncement": "{author} द्वारा {change}: {text}",
     "replyTargetResolved": "परिवर्तन हल हो गया था, इसलिए उत्तर पोस्ट नहीं किया गया।",
     "compareDocuments": "दस्तावेज़ों की तुलना करें",
-    "emptyInBalloons": null
+    "emptyInBalloons": "कोई टिप्पणी नहीं है। ट्रैक किए गए परिवर्तन की समीक्षा करने के लिए पाठ में उस पर क्लिक करें।"
   },
   "imageAltText": {
     "description": "विवरण",

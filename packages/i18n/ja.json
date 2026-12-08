@@ -1347,7 +1347,7 @@
     "changeAnnouncement": "{author} による{change}: {text}",
     "replyTargetResolved": "変更は解決済みのため、返信は投稿されませんでした。",
     "compareDocuments": "文書の比較",
-    "emptyInBalloons": null
+    "emptyInBalloons": "コメントはありません。本文で変更履歴をクリックすると、その変更を確認できます。"
   },
   "textFormField": {
     "title": "テキスト フォーム フィールドのオプション",

@@ -1077,7 +1077,7 @@
     "changeAnnouncement": "{change} por {author}: {text}",
     "replyTargetResolved": "A alteração foi resolvida, então a resposta não foi publicada.",
     "compareDocuments": "Comparar documentos",
-    "emptyInBalloons": null
+    "emptyInBalloons": "Não há comentários. Clique em uma alteração controlada no texto para revisá-la."
   },
   "imageAltText": {
     "description": "Descrição",

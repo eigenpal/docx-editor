@@ -1077,7 +1077,7 @@
     "changeAnnouncement": "{change} von {author}: {text}",
     "replyTargetResolved": "Die Änderung wurde aufgelöst, daher wurde die Antwort nicht gesendet.",
     "compareDocuments": "Dokumente vergleichen",
-    "emptyInBalloons": null
+    "emptyInBalloons": "Keine Kommentare. Klicken Sie im Text auf eine nachverfolgte Änderung, um sie zu prüfen."
   },
   "imageAltText": {
     "description": "Beschreibung",

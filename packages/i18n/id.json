@@ -1077,7 +1077,7 @@
     "changeAnnouncement": "{change} oleh {author}: {text}",
     "replyTargetResolved": "Perubahan sudah diselesaikan, jadi balasan tidak dikirim.",
     "compareDocuments": "Bandingkan dokumen",
-    "emptyInBalloons": null
+    "emptyInBalloons": "Tidak ada komentar. Klik perubahan terlacak dalam teks untuk meninjaunya."
   },
   "imageAltText": {
     "description": "Deskripsi",
