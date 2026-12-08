@@ -1326,6 +1326,7 @@
     "compareDocuments": "Compare documents",
     "ariaLabel": "Review",
     "empty": "No changes or comments",
+    "emptyInBalloons": "No items appear in this pane. Visible tracked changes open in balloons.",
     "accept": "Accept",
     "reject": "Reject",
     "deleteComment": "Delete comment",

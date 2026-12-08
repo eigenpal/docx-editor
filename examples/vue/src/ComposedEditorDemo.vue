@@ -168,7 +168,7 @@ const showAdapterSwitcher =
 const proModules = [
   drawingModule(),
   // The review settings panel's saved choice, or the example's start: initials markers for
-  // comments and tracked change balloons, as in the React example.
+  // comments and a manually opened pane for tracked changes.
   reviewModule({ pane: storedReviewPane() }),
   customNodesModule({
     nodes: [DEMO_CITATION],

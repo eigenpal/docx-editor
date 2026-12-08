@@ -32,6 +32,7 @@ import { ReviewActionSlot } from './review-action-slot.tsx';
 import { ReviewCommentActions } from './review-comment-actions.tsx';
 import { ReviewCommentText } from './review-comment-edit.tsx';
 import { revisionItemLabel } from './review-labels.ts';
+import { reviewEmptyLabelKey } from '../review/review-empty.ts';
 import { reviewRefusalFallbackKey, reviewRefusalLabelKey } from '../review/review-refusal.ts';
 
 export const { ReviewResolve, ReviewReopen } = createCommentResolutionParts({
@@ -53,6 +54,7 @@ export const { ReviewDraft, ReviewReply, ReviewBalloonReply } = createReviewComp
 /** Shown when nothing is pending. @public */
 export function ReviewEmpty({ className, hidden, children }: ReviewPartProps) {
   const t = useReviewLabel();
+  const { revisionsIn, allItems } = useRail();
   if (hidden) return null;
   return (
     <div
@@ -60,7 +62,7 @@ export function ReviewEmpty({ className, hidden, children }: ReviewPartProps) {
       data-testid="review-empty"
       data-review-selectable=""
     >
-      {children ?? t('review.empty')}
+      {children ?? t(reviewEmptyLabelKey(revisionsIn, allItems))}
     </div>
   );
 }
