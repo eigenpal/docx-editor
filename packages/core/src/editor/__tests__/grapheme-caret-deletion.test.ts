@@ -132,3 +132,59 @@ test('Backspace removes emoji one at a time, then the letter before them', () =>
   }
   expect(seen).toEqual(['X\u{1F600}\u{1F44D}\u{1F3FD}', 'X\u{1F600}', 'X', '']);
 });
+
+// A base letter with combining marks is one grapheme to the caret, but Backspace removes the
+// last mark only, so a reader corrects a vowel sign or a point without retyping the letter.
+const MARKED: readonly (readonly [string, string, string])[] = [
+  ['Devanagari vowel sign', 'कि', 'क'],
+  ['Thai vowel', 'กิ', 'ก'],
+  ['Hebrew points', 'שָׁ', 'שָ'],
+  ['decomposed accent', 'é', 'e'],
+];
+
+describe.each(MARKED)('a %s', (_, cluster, afterBackspace) => {
+  const text = `ab${cluster}cd`;
+  const after = 2 + cluster.length;
+
+  test('Backspace after it removes its last mark only', () => {
+    const host = mount(text);
+    host.caret(after);
+    host.surface.deleteBackward();
+    expect(host.text()).toBe(`ab${afterBackspace}cd`);
+    expect(host.head()).toBe(after - 1);
+  });
+
+  test('Delete before it removes it whole', () => {
+    const host = mount(text);
+    host.caret(2);
+    host.surface.deleteForward();
+    expect(host.text()).toBe('abcd');
+  });
+
+  test('one arrow press steps over it', () => {
+    const host = mount(text);
+    host.caret(2);
+    host.press('ArrowRight');
+    expect(host.head()).toBe(after);
+  });
+});
+
+test('a keyboard range over one combining mark deletes only that mark', () => {
+  const cluster = 'कि';
+  const host = mount(`ab${cluster}cd`);
+  host.caret(4);
+  const [startNode, startOffset] = domPoint(host.pages, host.paragraphId, 3);
+  const [endNode, endOffset] = domPoint(host.pages, host.paragraphId, 4);
+  const event = new InputEvent('beforeinput', {
+    bubbles: true,
+    cancelable: true,
+    inputType: 'deleteContentBackward',
+  });
+  const range = { startContainer: startNode, startOffset, endContainer: endNode, endOffset };
+  Object.defineProperty(event, 'getTargetRanges', {
+    value: () => [{ ...range, collapsed: false }],
+  });
+  host.pages.dispatchEvent(event);
+  expect(host.text()).toBe('abकcd');
+  expect(host.head()).toBe(3);
+});

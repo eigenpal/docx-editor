@@ -279,11 +279,37 @@ export function nextGraphemeBoundary(text: string, utf16Offset: number): number 
   return graphemeOffsetToUtf16(text, utf16OffsetToGrapheme(text, utf16Offset) + 1);
 }
 
-/** How many graphemes end in `(from, to]`: the Backspace presses that delete that range. */
-export function graphemesBetween(text: string, from: number, to: number): number {
-  if (to <= from) return 0;
-  const first = utf16OffsetToGrapheme(text, from);
-  const last = utf16OffsetToGrapheme(text, to);
-  // A `to` inside a grapheme still counts that grapheme: the range reaches into it.
-  return last - first + (isGraphemeBoundary(text, to) ? 0 : 1);
+/**
+ * Code points that make a grapheme cluster one emoji: a pictograph, a flag half, a skin-tone
+ * modifier, a joiner, a presentation selector, or a keycap mark. A cluster with one of them goes
+ * whole on Backspace.
+ */
+const EMOJI_CLUSTER =
+  /[\p{Extended_Pictographic}\p{Regional_Indicator}\p{Emoji_Modifier}\u200D\uFE0E\uFE0F\u20E3]/u;
+
+/**
+ * The UTF-16 offset one Backspace deletes back to from `utf16Offset`.
+ *
+ * An emoji cluster goes whole: a surrogate pair, a skin-tone or joiner sequence, a flag, or a base
+ * with a presentation selector. Any other cluster loses only its last code point, so a combining
+ * mark goes before its base letter: a Devanagari vowel sign, a Thai vowel, a Hebrew point, or a
+ * decomposed accent. The deletion never splits a surrogate pair.
+ */
+export function backspaceBoundary(text: string, utf16Offset: number): number {
+  const offset = Math.max(0, Math.min(utf16Offset, text.length));
+  const start = previousGraphemeBoundary(text, offset);
+  if (start >= offset || EMOJI_CLUSTER.test(text.slice(start, offset))) return start;
+  const low = text.charCodeAt(offset - 1);
+  const high = offset >= 2 ? text.charCodeAt(offset - 2) : 0;
+  const pair = low >= 0xdc00 && low <= 0xdfff && high >= 0xd800 && high <= 0xdbff;
+  return Math.max(start, offset - (pair ? 2 : 1));
+}
+
+/** How many Backspace presses delete `[from, to)`, by {@link backspaceBoundary}. */
+export function backspaceStepsBetween(text: string, from: number, to: number): number {
+  let steps = 0;
+  for (let offset = Math.min(to, text.length); offset > from; steps += 1) {
+    offset = backspaceBoundary(text, offset);
+  }
+  return steps;
 }

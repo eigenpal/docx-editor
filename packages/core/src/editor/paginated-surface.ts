@@ -38,7 +38,7 @@ import { createCaretComplexScriptResolver } from './surface-complex-script.ts';
 import { applySurfaceStrings } from './surface-accessibility.ts';
 import { refreshWriteBlocked, registerRefreshComposition } from './refresh-write-guard.ts';
 import { refreshMeasuredFaces } from '../layout/measured-face-refresh-port.ts';
-import { nextGraphemeBoundary, previousGraphemeBoundary } from '../layout/grapheme.ts';
+import { backspaceBoundary, nextGraphemeBoundary } from '../layout/grapheme.ts';
 import { UNEXPLAINED_WRITE_REFUSAL, writeBlockReason } from './refresh-write-guard.ts';
 import { createLegacyDropdownInteraction } from './surface-legacy-dropdown.ts';
 import { listSeparatorEnter } from './list-separator-enter.ts';
@@ -4623,7 +4623,7 @@ export function mountPaginatedSurface(
         for (const member of mergedPredecessorsOf(editingLayout(), position.paragraphId)) {
           const text = textOf(member);
           if (text.length === 0) continue;
-          const start = previousGraphemeBoundary(text, text.length); // A whole emoji, not half.
+          const start = backspaceBoundary(text, text.length); // A whole emoji, or one mark.
           commit(
             () =>
               applyOps(
@@ -4664,8 +4664,8 @@ export function mountPaginatedSurface(
         );
         return;
       }
-      // One user-perceived character: a surrogate pair or an emoji sequence goes whole.
-      const start = previousGraphemeBoundary(textOf(position.paragraphId), position.offset);
+      // A surrogate pair or an emoji sequence goes whole; a combining mark goes on its own.
+      const start = backspaceBoundary(textOf(position.paragraphId), position.offset);
       commit(
         () =>
           applyOps(
