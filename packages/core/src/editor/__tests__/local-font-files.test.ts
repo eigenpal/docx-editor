@@ -850,4 +850,30 @@ describe('asking for font access', () => {
     await stale;
     expect(reader.knownAccess()).toBe('granted');
   });
+
+  test('a new document while the prompt is open still reports the grant', async () => {
+    let answer: (() => void) | undefined;
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    const held: LocalFontWindow = {
+      ...fake.win,
+      queryLocalFonts: () =>
+        new Promise((resolve) => {
+          answer = () => {
+            fake.setState('granted');
+            resolve([]);
+          };
+        }),
+    };
+    const { reader } = files(held);
+    reader.resume();
+    await settle();
+    const pending = reader.request();
+    reader.reset(); // a new document opens
+    await settle();
+    answer!();
+    expect(await pending).toBe('granted');
+    await settle();
+    // The watch of the new document reports the grant.
+    expect(reader.knownAccess()).toBe('granted');
+  });
 });

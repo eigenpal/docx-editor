@@ -45,7 +45,7 @@ export interface DocxEditorFontNoticeContext {
   readonly message: string;
   /**
    * Hides the notice until its message changes: another set of substituted families, or the
-   * request for font access when no family is substituted.
+   * request for font access of another document when no family is substituted.
    */
   readonly dismiss: () => void;
   /**
@@ -153,6 +153,8 @@ export const DocxEditorFontNotice = defineComponent({
     const substitutions = useEditorState(selectFontSubstitutions);
     const installedFonts = useEditorState(selectInstalledFonts);
     const fontAccessState = useEditorState(selectFontAccess);
+    // The open document: a dismissed request for font access shows again for the next one.
+    const documentId = useEditorState(() => editorRef.value?.getDocumentHandle().loadId ?? '');
     const { t: ambient } = useTranslation();
     const dismissedKey = ref<string | null>(null);
     const requestFontAccess = (): Promise<LocalFontAccess> =>
@@ -172,7 +174,7 @@ export const DocxEditorFontNotice = defineComponent({
       if (subs.length === 0 && askable.length === 0) return null;
       // One key for each message: the substitution list, or the one request for font access. A
       // dismissed bar stays hidden while access state or installed families change under it.
-      const key = subs.length > 0 ? `fonts:${subs.join('\0')}` : 'access';
+      const key = subs.length > 0 ? `fonts:${subs.join('\0')}` : `access:${documentId.value}`;
       if (dismissedKey.value === key) return null;
       const t = props.t ?? ambient;
       const fonts = subs.join(', ');

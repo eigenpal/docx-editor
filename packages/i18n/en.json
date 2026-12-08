@@ -1078,10 +1078,10 @@
     "showDocumentOutline": "Show document outline",
     "linkCopied": "Link copied to clipboard",
     "fontSubstitutionNotice": "Some fonts in this document aren't available, so substitutes are shown: {fonts}",
-    "fontAccessNotice": "Allow access to the fonts on this device for this document.",
-    "fontAccessAllow": "Allow font access",
     "spellingIssueCount": "{count, plural, =0 {No spelling issues.} one {# spelling issue.} other {# spelling issues.}}",
-    "grammarIssueCount": "{count, plural, =0 {No grammar issues.} one {# grammar issue.} other {# grammar issues.}}"
+    "grammarIssueCount": "{count, plural, =0 {No grammar issues.} one {# grammar issue.} other {# grammar issues.}}",
+    "fontAccessAllow": "Allow font access",
+    "fontAccessNotice": "Allow access to the fonts on this device to keep this document's line and page breaks."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Display text",

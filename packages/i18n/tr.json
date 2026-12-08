@@ -699,7 +699,7 @@
     "grammarIssueCount": "{count, plural, =0 {Dil bilgisi hatası yok.} one {# dil bilgisi hatası.} other {# dil bilgisi hatası.}}",
     "spellingIssueCount": "{count, plural, =0 {Yazım hatası yok.} one {# yazım hatası.} other {# yazım hatası.}}",
     "fontAccessAllow": "Yazı tipi erişimine izin ver",
-    "fontAccessNotice": "Bu belge için bu cihazdaki yazı tiplerine erişime izin verin."
+    "fontAccessNotice": "Bu belgenin satır ve sayfa sonlarını korumak için bu cihazdaki yazı tiplerine erişime izin verin."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Görüntülenen metin",

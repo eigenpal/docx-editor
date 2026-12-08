@@ -696,7 +696,7 @@
     "grammarIssueCount": "{count, plural, =0 {Brak błędów gramatycznych.} one {# błąd gramatyczny.} few {# błędy gramatyczne.} many {# błędów gramatycznych.} other {# błędu gramatycznego.}}",
     "spellingIssueCount": "{count, plural, =0 {Brak błędów pisowni.} one {# błąd pisowni.} few {# błędy pisowni.} many {# błędów pisowni.} other {# błędu pisowni.}}",
     "fontAccessAllow": "Zezwól na dostęp do czcionek",
-    "fontAccessNotice": "Zezwól na dostęp do czcionek na tym urządzeniu dla tego dokumentu."
+    "fontAccessNotice": "Zezwól na dostęp do czcionek na tym urządzeniu, aby zachować podziały wierszy i stron tego dokumentu."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Tekst wyświetlany",

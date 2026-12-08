@@ -100,7 +100,7 @@ describe('Allow font access button', () => {
     const view = await mountSugarAsync({ document: INSTALLED, fonts: [], localFonts: 'read' });
     await settle();
     expect(view.container.querySelector(BAR)?.textContent).toContain(
-      'Allow access to the fonts on this device for this document.'
+      "Allow access to the fonts on this device to keep this document's line and page breaks."
     );
     const allow = view.container.querySelector<HTMLElement>(ALLOW)!;
     expect(allow.textContent).toBe('Allow font access');
@@ -270,5 +270,16 @@ describe('Allow font access button', () => {
     expect(view.container.querySelector(BAR)).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
     expect(view.container.contains(document.activeElement)).toBe(true);
+  });
+
+  test('a dismissed request for font access shows again for the next document', async () => {
+    const view = await mountSugarAsync({ document: INSTALLED, fonts: [], localFonts: 'read' });
+    await settle();
+    view.container.querySelector<HTMLElement>(`${ALLOW} + .docx-font-notice__dismiss`)!.click();
+    await settle();
+    expect(view.container.querySelector(BAR)).toBeNull();
+    view.editor().load(docx(run('Georgia') + run('Georgia')));
+    await settle();
+    expect(view.container.querySelector(ALLOW)).not.toBeNull();
   });
 });

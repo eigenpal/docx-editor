@@ -158,8 +158,9 @@ export interface LocalFontFiles {
   /**
    * Ask the reader for the grant. Call it from a click or a key press: the browser shows its
    * prompt only during a user activation, and the query starts before any await so that the
-   * activation is still live. A grant reads the offered families at once. Answers the state
-   * after the prompt; `'disabled'` when the mode does not read files or after `dispose()`.
+   * activation is still live. A grant starts the read of the offered families. Answers the
+   * state after the prompt, without waiting for the read; `'disabled'` when the mode does not
+   * read files or after `dispose()`.
    * One request at a time: a second call while the prompt is open joins the first.
    */
   request(): Promise<LocalFontAccess>;
@@ -491,10 +492,12 @@ export function createLocalFontFiles(options: {
         watch(status);
         note(access);
         if (access === 'granted') {
-          // A grant from the reader's own click: an earlier refusal in this window is over.
+          // A grant from the reader's own click: an earlier refusal in this window is over. The
+          // read runs on: the answer does not wait for the files, so the notice can move focus
+          // as soon as its button goes.
           retriedIn.delete(win);
           refusedIn.delete(win);
-          await read();
+          void read();
         }
         return access;
       })().finally(() => {

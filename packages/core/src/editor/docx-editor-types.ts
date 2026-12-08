@@ -435,8 +435,11 @@ export interface DocxEditorInstance extends Editor {
    * On a grant, the editor reads the families that have no font file, and the pages lay out
    * again once. Resolves to the state after the prompt. Resolves to `'disabled'` outside
    * `'read'` mode and after `destroy()`, and to `'unsupported'` or `'blocked'` where no prompt
-   * can show. A second call while the prompt is open joins the first. It never changes the
-   * mode. `snapshot().localFontAccess` follows the same state.
+   * can show. A second call while the prompt is open joins the first. It resolves when the
+   * reader answers, before the files are read. When the editor moves to another window or
+   * loads another document while the prompt is open, it resolves to the answer of the first
+   * window, and `snapshot().localFontAccess` follows the window the editor is in. It never
+   * changes the mode.
    * @public
    */
   requestLocalFontAccess(): Promise<LocalFontAccess>;

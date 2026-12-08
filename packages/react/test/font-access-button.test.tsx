@@ -104,7 +104,7 @@ describe('Allow font access button', () => {
     const { container } = render(<DocxEditor document={INSTALLED} fonts={[]} localFonts="read" />);
     await settle();
     expect(container.querySelector(BAR)?.textContent).toContain(
-      'Allow access to the fonts on this device for this document.'
+      "Allow access to the fonts on this device to keep this document's line and page breaks."
     );
     const allow = container.querySelector<HTMLElement>(ALLOW)!;
     expect(allow.textContent).toBe('Allow font access');
@@ -277,5 +277,19 @@ describe('Allow font access button', () => {
     expect(container.querySelector(BAR)).toBeNull();
     expect(document.activeElement).not.toBe(document.body);
     expect(container.contains(document.activeElement)).toBe(true);
+  });
+
+  test('a dismissed request for font access shows again for the next document', async () => {
+    const { container, rerender } = render(
+      <DocxEditor document={INSTALLED} fonts={[]} localFonts="read" />
+    );
+    await settle();
+    fireEvent.click(container.querySelector<HTMLElement>(`${ALLOW} + .docx-font-notice__dismiss`)!);
+    expect(container.querySelector(BAR)).toBeNull();
+    rerender(
+      <DocxEditor document={docx(run('Georgia') + run('Georgia'))} fonts={[]} localFonts="read" />
+    );
+    await settle();
+    expect(container.querySelector(ALLOW)).not.toBeNull();
   });
 });
