@@ -13,21 +13,28 @@ npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts
 
 ## Load the editor on the client
 
-Load the editor component with `dynamic()` and `ssr: false` from a client component:
+`ssr: false` works only in a client component. Put `dynamic()` in a small client file:
 
 ```tsx
-// app/page.tsx
+// app/components/EditorLoader.tsx
 'use client';
 
 import dynamic from 'next/dynamic';
 
-const Editor = dynamic(() => import('./components/Editor').then((m) => m.Editor), {
+export const EditorLoader = dynamic(() => import('./Editor').then((m) => m.Editor), {
   ssr: false,
   loading: () => <div>Loading editor...</div>,
 });
+```
+
+Render it from the page. The page stays a server component:
+
+```tsx
+// app/page.tsx
+import { EditorLoader } from './components/EditorLoader';
 
 export default function Page() {
-  return <Editor />;
+  return <EditorLoader />;
 }
 ```
 
