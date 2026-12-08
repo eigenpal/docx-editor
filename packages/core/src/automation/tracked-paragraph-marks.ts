@@ -7,7 +7,11 @@ import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { fldCharType } from '../store/package/field-nodes.ts';
 import { isDrawingKnownKind } from '../store/package/ooxml-drawing-rules.ts';
-import { namedChild, paragraphPropertiesNodeOf } from '../store/store/tree-op-nodes.ts';
+import {
+  declaredLockOf,
+  namedChild,
+  paragraphPropertiesNodeOf,
+} from '../store/store/tree-op-nodes.ts';
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
 import { paragraphMarkRevisionOf } from '../store/store/tree-op-tracked-marks.ts';
 import { hasNoDeletedForm, strikesWholeControl } from '../store/store/tree-op-control-strike.ts';
@@ -82,6 +86,9 @@ export function markStrikeRefusal(
     return refusal('a tracked deletion cannot remove a section break', 'section-mark');
   // Outermost controls only: a control inside a control struck whole goes with it.
   const controls: OoxmlNode[] = [];
+  // Accept keeps a control whose own lock forbids its removal, at any depth, as an emptied
+  // shell (`lockedControlShells`). A whole strike of its outer control cannot remove it.
+  let removalLocked = false;
   let fieldDepth = 0;
   let unbalanced = false;
   let tooDeep = false;
@@ -96,6 +103,7 @@ export function markStrikeRefusal(
     if (isDrawingKnownKind(node.kind) || OWN_STORIES.has(node.localName)) return;
     const control = node.kind === 'contentControl';
     if (control && !inControl) controls.push(node);
+    if (control && declaredLockOf(node).wrapper) removalLocked = true;
     if (node.kind === 'fldChar') {
       const type = fldCharType(node);
       if (type === 'begin') fieldDepth += 1;
@@ -111,18 +119,21 @@ export function markStrikeRefusal(
   if (controls.length > 0) {
     const offsets = paragraphOffsetIndex(paragraph);
     // The store decides a whole strike with the control's own lock (`w:lock`, ECMA-376 Part 1,
-    // 17.5.2.23). `sdtLocked` and `sdtContentLocked` forbid the removal, so those refuse here,
-    // and so does a control with no deleted form, which the store refuses to strike.
-    const shell = controls.some(
-      (control) =>
-        hasNoDeletedForm(control) ||
-        !strikesWholeControl(
-          offsets.spanOf(control),
-          piece,
-          resolveContentControlLock([contentControlPropertiesOf(control).lock]),
-          control
-        )
-    );
+    // 17.5.2.23). `sdtLocked` and `sdtContentLocked` forbid the removal, so a control with
+    // either lock refuses here, also inside another control. So does a control with no deleted
+    // form, which the store refuses to strike.
+    const shell =
+      removalLocked ||
+      controls.some(
+        (control) =>
+          hasNoDeletedForm(control) ||
+          !strikesWholeControl(
+            offsets.spanOf(control),
+            piece,
+            resolveContentControlLock([contentControlPropertiesOf(control).lock]),
+            control
+          )
+      );
     if (shell)
       return refusal(
         'a tracked paragraph deletion cannot remove an inline content control',

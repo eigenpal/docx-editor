@@ -280,6 +280,15 @@ describe('marks a tracked deletion does not strike', () => {
       );
   });
 
+  test('a control inside a control struck whole that is locked against removal refuses', () => {
+    // Accept keeps a control that its lock keeps from removal, so it would stay as a shell.
+    for (const lock of ['sdtLocked', 'sdtContentLocked']) {
+      const inner = inlineControl('Inner', `<w:lock w:val="${lock}"/>`);
+      const outer = `<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t xml:space="preserve">Outer </w:t></w:r>${inner}</w:sdtContent></w:sdt>`;
+      expectRefused(docx(`<w:p>${outer}</w:p>` + p('Next')), 0, 'unsupported-capability');
+    }
+  });
+
   test('an inline content control that holds a pending change refuses', () => {
     // A `w:del` cannot hold a `w:ins`, so the control has no deleted form.
     const control = `<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t xml:space="preserve">Old </w:t></w:r>${ins('New')}</w:sdtContent></w:sdt>`;

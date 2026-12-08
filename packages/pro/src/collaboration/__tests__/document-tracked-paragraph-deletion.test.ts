@@ -750,13 +750,33 @@ for (const order of Object.keys(ORDERS) as Order[]) {
   test(`${order}: deleting a paragraph that holds only a content control converges while a peer types in the control`, async () => {
     const r = await room(fixture(CONTROL_MIDDLE), order);
     try {
-      await concurrently(
-        r,
-        deleteMiddleParagraph,
-        onWord('clause', (range) => range.insertText('new ', 'Before'))
+      // "clause" in the middle paragraph, which is the control's content.
+      const typeInControl: Edit = async (c) => {
+        const paragraphs = c.document.body.paragraphs;
+        paragraphs.load('items');
+        await c.sync();
+        const found = paragraphs.items[1]!.search('clause').getFirst();
+        await c.sync();
+        found.insertText('new ', 'Before');
+        await c.sync();
+      };
+      r.pair.pause();
+      await r.peers[0]!.runtime.run(deleteMiddleParagraph);
+      await r.peers[1]!.runtime.run(typeInControl);
+      expect(await mainXml(r.peers[1]!.editor)).toMatch(
+        /<w:sdtContent>(?:(?!<\/w:sdtContent>).)*new (?:(?!<\/w:sdtContent>).)*<\/w:sdtContent>/
       );
+      r.sync();
+      r.pair.resume();
+      r.sync();
       await converged(r);
-      await expectSameDecisions(r);
+      // As in a paragraph without a control, the typing the deleting peer never saw stays out
+      // of the strike: reject keeps it in place, and accept joins it to the next paragraph.
+      await expectDecisions(
+        r,
+        'First clause\rMiddle new clause\rLast clause',
+        'First clause\rnew Last clause'
+      );
     } finally {
       r.close();
     }
