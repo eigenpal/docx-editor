@@ -2,4 +2,4 @@
 '@docx-editor.dev/pro': patch
 ---
 
-With `revisionsIn: 'balloons'`, an open review pane that has no comments no longer says the document has no changes. It tells the reader to click a tracked change in the text, which opens its balloon.
+The React and Vue demos list tracked changes when you open the review pane. If you choose balloons, the empty pane shows how to review changes in the text.
