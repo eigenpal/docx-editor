@@ -6086,10 +6086,12 @@ export interface SurfaceIndentAndListOps {
 }
 
 // @public
-export type SurfaceInsertImageInput = Omit<InsertImageInput, 'decodePort' | 'actorId'>;
+export type SurfaceInsertImageInput = Omit<InsertImageInput, 'decodePort' | 'actorId' | 'priorOps'> & {
+    readonly replaceSelection?: boolean;
+};
 
 // @internal
-export type SurfaceInsertImagePoint = Pick<InsertImageInput, 'paragraphId' | 'offset' | 'replaceDrawingNodeId'>;
+export type SurfaceInsertImagePoint = Pick<InsertImageInput, 'paragraphId' | 'offset' | 'replaceDrawingNodeId'> & Pick<SurfaceInsertImageInput, 'replaceSelection'>;
 
 // @public
 export interface SurfaceLayoutReads {

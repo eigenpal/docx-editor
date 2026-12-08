@@ -109,6 +109,7 @@
     "pictureInsertPosition": "A picture can't go here. Move the caret away from the field or note reference.",
     "pictureInsertFieldResult": "A picture can't be inserted inside a field result. Place the caret outside the field.",
     "pictureInsertTableCell": "A picture can't be inserted inside text in a table cell. Move the caret to the start or end of the cell text.",
+    "pictureInsertPlaceholder": "A picture can't replace placeholder text. Select text outside the content control, or type into it first.",
     "editingModeChanged": "The editing mode changed. Run the command again.",
     "replaceFieldResult": "Suggesting mode can't propose a replacement inside a field result.",
     "replacePosition": "Suggesting mode can't propose the replacement at this position.",
