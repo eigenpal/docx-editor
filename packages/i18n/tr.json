@@ -1076,7 +1076,8 @@
     "trackedChange": "İzlenen değişiklik",
     "changeAnnouncement": "{author} tarafından {change}: {text}",
     "replyTargetResolved": "Değişiklik çözümlendiği için yanıt gönderilmedi.",
-    "compareDocuments": "Belgeleri karşılaştır"
+    "compareDocuments": "Belgeleri karşılaştır",
+    "emptyInBalloons": null
   },
   "imageAltText": {
     "description": "Açıklama",

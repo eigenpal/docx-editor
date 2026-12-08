@@ -1076,7 +1076,8 @@
     "trackedChange": "Nachverfolgte Änderung",
     "changeAnnouncement": "{change} von {author}: {text}",
     "replyTargetResolved": "Die Änderung wurde aufgelöst, daher wurde die Antwort nicht gesendet.",
-    "compareDocuments": "Dokumente vergleichen"
+    "compareDocuments": "Dokumente vergleichen",
+    "emptyInBalloons": null
   },
   "imageAltText": {
     "description": "Beschreibung",

@@ -1076,7 +1076,8 @@
     "trackedChange": "Perubahan terlacak",
     "changeAnnouncement": "{change} oleh {author}: {text}",
     "replyTargetResolved": "Perubahan sudah diselesaikan, jadi balasan tidak dikirim.",
-    "compareDocuments": "Bandingkan dokumen"
+    "compareDocuments": "Bandingkan dokumen",
+    "emptyInBalloons": null
   },
   "imageAltText": {
     "description": "Deskripsi",

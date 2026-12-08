@@ -1076,7 +1076,8 @@
     "trackedChange": "Modification suivie",
     "changeAnnouncement": "{change} par {author} : {text}",
     "replyTargetResolved": "La modification a été résolue, la réponse n'a donc pas été publiée.",
-    "compareDocuments": "Comparer des documents"
+    "compareDocuments": "Comparer des documents",
+    "emptyInBalloons": null
   },
   "imageAltText": {
     "description": "Description",

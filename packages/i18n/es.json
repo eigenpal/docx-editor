@@ -1346,7 +1346,8 @@
     "trackedChange": "Cambio con seguimiento",
     "changeAnnouncement": "{change} de {author}: {text}",
     "replyTargetResolved": "El cambio se resolvió, por lo que la respuesta no se publicó.",
-    "compareDocuments": "Comparar documentos"
+    "compareDocuments": "Comparar documentos",
+    "emptyInBalloons": null
   },
   "textFormField": {
     "title": "Opciones del campo de formulario de texto",

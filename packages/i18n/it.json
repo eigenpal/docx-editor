@@ -1358,7 +1358,8 @@
     "replyCount": "Risposte: {count}",
     "trackedChange": "Modifica tracciata",
     "changeAnnouncement": "{change} di {author}: {text}",
-    "replyTargetResolved": "La modifica è stata risolta, quindi la risposta non è stata pubblicata."
+    "replyTargetResolved": "La modifica è stata risolta, quindi la risposta non è stata pubblicata.",
+    "emptyInBalloons": null
   },
   "textFormField": {
     "title": "Opzioni campo di testo del modulo",

@@ -1346,7 +1346,8 @@
     "trackedChange": "変更履歴",
     "changeAnnouncement": "{author} による{change}: {text}",
     "replyTargetResolved": "変更は解決済みのため、返信は投稿されませんでした。",
-    "compareDocuments": "文書の比較"
+    "compareDocuments": "文書の比較",
+    "emptyInBalloons": null
   },
   "textFormField": {
     "title": "テキスト フォーム フィールドのオプション",

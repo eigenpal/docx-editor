@@ -1358,7 +1358,8 @@
     "trackedChange": "تغيير متعقب",
     "changeAnnouncement": "{change} بواسطة {author}: {text}",
     "replyTargetResolved": "تم حسم التغيير، لذا لم يُنشر الرد.",
-    "compareDocuments": "مقارنة المستندات"
+    "compareDocuments": "مقارنة المستندات",
+    "emptyInBalloons": null
   },
   "textFormField": {
     "title": "خيارات حقل النموذج النصي",

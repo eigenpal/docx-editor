@@ -1076,7 +1076,8 @@
     "trackedChange": "修订",
     "changeAnnouncement": "{author}的{change}：{text}",
     "replyTargetResolved": "该修订已解决，因此未发布答复。",
-    "compareDocuments": "比较文档"
+    "compareDocuments": "比较文档",
+    "emptyInBalloons": null
   },
   "imageAltText": {
     "description": "说明",

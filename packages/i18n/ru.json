@@ -1341,7 +1341,8 @@
     "simpleMarkup": "Простая разметка",
     "structural": "Изменена структура документа",
     "trackedChange": "Исправление",
-    "compareDocuments": "Сравнить документы"
+    "compareDocuments": "Сравнить документы",
+    "emptyInBalloons": null
   },
   "reviewers": {
     "all": "Все",

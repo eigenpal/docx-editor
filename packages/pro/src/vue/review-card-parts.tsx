@@ -28,6 +28,7 @@ import {
 import { ReviewCommentActions } from './review-comment-actions.tsx';
 import { ReviewCommentText } from './review-comment-edit.tsx';
 import { revisionItemLabel } from './review-labels.ts';
+import { reviewEmptyLabelKey } from '../review/review-empty.ts';
 import { reviewRefusalFallbackKey, reviewRefusalLabelKey } from '../review/review-refusal.ts';
 import { ReviewActionSlot } from './review-action-slot.tsx';
 import { createCommentResolutionParts } from './review-comment-resolution.tsx';
@@ -81,15 +82,17 @@ export const ReviewEmpty = markPart(
     props: { className: String, hidden: Boolean, asChild: Boolean },
     setup(props, { slots }) {
       const t = useReviewLabel();
+      const rail = useRail();
       return () => {
         if (props.hidden) return null;
+        const { revisionsIn, allItems } = rail.value;
         return (
           <div
             class={`docx-review__empty${props.className ? ` ${props.className}` : ''}`}
             data-testid="review-empty"
             data-review-selectable=""
           >
-            {slots.default?.() ?? t('review.empty')}
+            {slots.default?.() ?? t(reviewEmptyLabelKey(revisionsIn, allItems))}
           </div>
         );
       };
