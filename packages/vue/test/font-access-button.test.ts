@@ -189,4 +189,49 @@ describe('Allow font access button', () => {
     expect(prompts).toBe(1);
     expect(view.container.querySelector(MINE)).toBeNull();
   });
+
+  test('a dismissed bar stays hidden when the access state changes under it', async () => {
+    answer = 'denied';
+    const view = await mountSugarAsync({ document: MIXED, fonts: [], localFonts: 'read' });
+    await settle();
+    view.container.querySelector<HTMLElement>(`${ALLOW} + .docx-font-notice__dismiss`)!.click();
+    await settle();
+    expect(view.container.querySelector(BAR)).toBeNull();
+    // A denial from elsewhere, such as the site settings, keeps the same message hidden.
+    permission = 'denied';
+    for (const listener of [...permissionListeners]) listener();
+    await settle();
+    expect(view.container.querySelector(BAR)).toBeNull();
+  });
+
+  test('after a keyboard press, focus moves to Dismiss when the button goes', async () => {
+    answer = 'denied';
+    const view = await mountSugarAsync({ document: MIXED, fonts: [], localFonts: 'read' });
+    await settle();
+    const allow = view.container.querySelector<HTMLElement>(ALLOW)!;
+    allow.focus();
+    allow.click();
+    await settle();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(view.container.querySelector(ALLOW)).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Dismiss');
+  });
+
+  test('fontAccessButton false keeps a custom notice to substituted families', async () => {
+    let calls = 0;
+    await mountSugarAsync({
+      document: INSTALLED,
+      fonts: [],
+      localFonts: 'read',
+      fontNotice: {
+        fontAccessButton: false,
+        children: () => {
+          calls += 1;
+          return [];
+        },
+      },
+    });
+    await settle();
+    expect(calls).toBe(0);
+  });
 });

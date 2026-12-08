@@ -159,7 +159,8 @@ export interface LocalFontFiles {
    * Ask the reader for the grant. Call it from a click or a key press: the browser shows its
    * prompt only during a user activation, and the query starts before any await so that the
    * activation is still live. A grant reads the offered families at once. Answers the state
-   * after the prompt; `'disabled'` when the mode does not read files.
+   * after the prompt; `'disabled'` when the mode does not read files or after `dispose()`.
+   * One request at a time: a second call while the prompt is open joins the first.
    */
   request(): Promise<LocalFontAccess>;
   /** Stop listening; the faces stay until `dispose`. */
@@ -206,6 +207,14 @@ export function createLocalFontFiles(options: {
   let requesting: Promise<LocalFontAccess> | null = null;
   /** The last permission state seen, for `knownAccess()`. */
   let known: LocalFontAccess | undefined;
+  /**
+   * Moves on each detach, reset, and dispose. A permission answer that arrives after a move to
+   * another window, a mode switch, or a destroy belongs to a state that is gone: it is dropped.
+   */
+  let epoch = 0;
+  /** Whether an answer for `win`, asked at `started`, still describes this editor. */
+  const stillCurrent = (win: LocalFontWindow, started: number) =>
+    !disposed && enabled() && started === epoch && options.hostWindow() === win;
   const note = (access: LocalFontAccess) => {
     if (known === access) return;
     known = access;
@@ -357,10 +366,11 @@ export function createLocalFontFiles(options: {
   const readNow = async (): Promise<void> => {
     const win = options.hostWindow();
     if (!win || disposed || !enabled()) return;
+    const started = epoch;
     const { access, status } = await permissionOf(win);
     if (disposed || !enabled()) return;
     watch(status);
-    note(access);
+    if (started === epoch) note(access);
     // Faces read under a grant go when this window has none (a revoke, or a move).
     if (access !== 'granted') dropFaces();
     if (access === 'blocked') return warnBlocked();
@@ -405,8 +415,9 @@ export function createLocalFontFiles(options: {
   const learnAccess = async () => {
     const win = options.hostWindow();
     if (!win) return;
+    const started = epoch;
     const { access, status } = await permissionOf(win);
-    if (disposed || !enabled()) return;
+    if (!stillCurrent(win, started)) return;
     watch(status);
     note(access);
   };
@@ -462,6 +473,7 @@ export function createLocalFontFiles(options: {
         return Promise.resolve<LocalFontAccess>('unsupported');
       }
       if (policyBlocks(win)) return Promise.resolve<LocalFontAccess>('blocked');
+      const started = epoch;
       // Before any await: the browser prompts only while the click's activation is live. The
       // list it answers is not kept; the read below takes the families it needs.
       const query = win.queryLocalFonts().then(
@@ -472,6 +484,9 @@ export function createLocalFontFiles(options: {
         await query;
         if (disposed || !enabled()) return 'disabled';
         const { access, status } = await permissionOf(win);
+        // The editor moved, changed mode, or loaded again while the prompt was open: the next
+        // attach or read learns the state of the window it is in now.
+        if (!stillCurrent(win, started)) return access;
         watch(status);
         note(access);
         if (access === 'granted') {
@@ -487,6 +502,7 @@ export function createLocalFontFiles(options: {
       return requesting;
     },
     detach() {
+      epoch += 1;
       retry?.(true);
       unwatch();
     },
@@ -498,6 +514,9 @@ export function createLocalFontFiles(options: {
     },
     reset() {
       generation += 1;
+      epoch += 1;
+      // Out of the read mode, the state is not watched any more: a return learns it again.
+      if (!enabled()) known = undefined;
       retry?.(true);
       unwatch();
       wanted.clear();
@@ -508,6 +527,7 @@ export function createLocalFontFiles(options: {
     },
     dispose() {
       disposed = true;
+      epoch += 1;
       wake();
       retry?.(true);
       unwatch();

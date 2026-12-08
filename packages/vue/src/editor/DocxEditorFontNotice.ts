@@ -66,7 +66,8 @@ export interface DocxEditorFontNoticeProps {
   /**
    * Whether the bar shows its Allow font access button. Defaults to `true`. The button shows
    * only in `localFonts: 'read'` mode while the reader can still allow font access. Set
-   * `false` to hide it, for example when your app asks for font access elsewhere.
+   * `false` to hide it, for example when your app asks for font access elsewhere. Without it,
+   * the notice, and a custom notice too, shows only for substituted families.
    */
   fontAccessButton?: boolean;
   /**
@@ -163,11 +164,12 @@ export const DocxEditorFontNotice = defineComponent({
       // A JavaScript host can pass another value here; only a function replaces the bar.
       const custom =
         slots.default ?? (typeof props.children === 'function' ? props.children : undefined);
-      // Families that font access can read. The packaged bar offers them only with its button.
-      const askable =
-        fontAccess === 'prompt' && (custom || props.fontAccessButton) ? installed : NONE;
+      // Families that font access can read. Without the button, nothing offers access to them.
+      const askable = fontAccess === 'prompt' && props.fontAccessButton ? installed : NONE;
       if (subs.length === 0 && askable.length === 0) return null;
-      const key = `${subs.join('\0')}\u0001${askable.join('\0')}`;
+      // One key for each message: the substitution list, or the one request for font access. A
+      // dismissed bar stays hidden while access state or installed families change under it.
+      const key = subs.length > 0 ? `fonts:${subs.join('\0')}` : 'access';
       if (dismissedKey.value === key) return null;
       const t = props.t ?? ambient;
       const fonts = subs.join(', ');
@@ -208,7 +210,28 @@ export const DocxEditorFontNotice = defineComponent({
                   class: 'docx-font-notice__dismiss docx-font-notice__allow',
                   onMousedown: keepCaret,
                   // The click is the user activation that lets the browser show its prompt.
-                  onClick: () => void requestFontAccess(),
+                  // After a keyboard press, a grant or a denial removes the button. Focus then
+                  // moves to Dismiss when the bar stays, or to the editor, never to the body.
+                  // A mouse press keeps the caret in the page, so nothing moves then.
+                  onClick: (event: MouseEvent) => {
+                    const button = event.currentTarget as HTMLElement;
+                    const owner = button.ownerDocument;
+                    const focused = owner.activeElement === button;
+                    const bar = button.closest('.docx-font-notice');
+                    void requestFontAccess().then(() => {
+                      if (!focused) return;
+                      owner.defaultView?.setTimeout(() => {
+                        if (button.isConnected) return;
+                        const dismiss = bar?.isConnected
+                          ? bar.querySelector<HTMLElement>(
+                              '.docx-font-notice__dismiss:not(.docx-font-notice__allow)'
+                            )
+                          : null;
+                        if (dismiss) dismiss.focus();
+                        else void editorRef.value?.focus();
+                      }, 0);
+                    });
+                  },
                 },
                 t('editor.fontAccessAllow')
               )

@@ -192,4 +192,49 @@ describe('Allow font access button', () => {
     expect(prompts).toBe(1);
     expect(container.querySelector('[data-testid="mine"]')).toBeNull();
   });
+
+  test('a dismissed bar stays hidden when the access state changes under it', async () => {
+    answer = 'denied';
+    const { container } = render(<DocxEditor document={MIXED} fonts={[]} localFonts="read" />);
+    await settle();
+    fireEvent.click(container.querySelector<HTMLElement>(`${ALLOW} + .docx-font-notice__dismiss`)!);
+    expect(container.querySelector(BAR)).toBeNull();
+    // A denial from elsewhere, such as the site settings, keeps the same message hidden.
+    permission = 'denied';
+    for (const listener of [...permissionListeners]) listener();
+    await settle();
+    expect(container.querySelector(BAR)).toBeNull();
+  });
+
+  test('after a keyboard press, focus moves to Dismiss when the button goes', async () => {
+    answer = 'denied';
+    const { container } = render(<DocxEditor document={MIXED} fonts={[]} localFonts="read" />);
+    await settle();
+    const allow = container.querySelector<HTMLElement>(ALLOW)!;
+    allow.focus();
+    fireEvent.click(allow);
+    await settle();
+    expect(container.querySelector(ALLOW)).toBeNull();
+    expect(document.activeElement?.textContent).toBe('Dismiss');
+  });
+
+  test('fontAccessButton={false} keeps a custom notice to substituted families', async () => {
+    let calls = 0;
+    render(
+      <DocxEditor
+        document={INSTALLED}
+        fonts={[]}
+        localFonts="read"
+        fontNotice={{
+          fontAccessButton: false,
+          children: () => {
+            calls += 1;
+            return null;
+          },
+        }}
+      />
+    );
+    await settle();
+    expect(calls).toBe(0);
+  });
 });

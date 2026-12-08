@@ -740,4 +740,68 @@ describe('asking for font access', () => {
     await settle();
     expect(reader.knownAccess()).toBe('granted');
   });
+
+  test('an answer that arrives after a move to another window does not overwrite the state', async () => {
+    const first = fakeWindow({ state: 'prompt', faces: garamond });
+    const asked = prompting(first, 'granted');
+    const second = fakeWindow({ state: 'prompt', faces: garamond });
+    let current: LocalFontWindow = asked.win;
+    const reader = createLocalFontFiles({
+      enabled: true,
+      hostWindow: () => current,
+      maxFontBytes: 16 * 1024 * 1024,
+      changed: () => {},
+    });
+    reader.resume();
+    await settle();
+    expect(reader.knownAccess()).toBe('prompt');
+    const pending = reader.request();
+    // The editor moves while the prompt is open.
+    reader.detach();
+    current = second.win;
+    expect(await pending).toBe('granted');
+    expect(reader.knownAccess()).toBe('prompt');
+    reader.resume();
+    await settle();
+    expect(reader.knownAccess()).toBe('prompt');
+    expect(reader.sources()).toEqual([]);
+  });
+
+  test('leaving the read mode forgets the state, and a return learns it again', async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    let reads = true;
+    const reader = createLocalFontFiles({
+      enabled: () => reads,
+      hostWindow: () => fake.win,
+      maxFontBytes: 16 * 1024 * 1024,
+      changed: () => {},
+    });
+    reader.resume();
+    await settle();
+    expect(reader.knownAccess()).toBe('prompt');
+    reads = false;
+    reader.reset();
+    expect(reader.knownAccess()).toBe('disabled');
+    fake.setState('granted');
+    reads = true;
+    // No stale 'prompt' shows a button before the state is known again.
+    expect(reader.knownAccess()).toBeUndefined();
+    reader.resume();
+    await settle();
+    expect(reader.knownAccess()).toBe('granted');
+  });
+
+  test('a destroy while the prompt is open answers disabled and keeps no state', async () => {
+    const fake = fakeWindow({ state: 'prompt', faces: garamond });
+    const asked = prompting(fake, 'granted');
+    const { reader, changes } = files(asked.win);
+    reader.consider(['Garamond']);
+    await settle();
+    const pending = reader.request();
+    reader.dispose();
+    expect(await pending).toBe('disabled');
+    await settle();
+    expect(reader.sources()).toEqual([]);
+    expect(changes()).toBe(0);
+  });
 });

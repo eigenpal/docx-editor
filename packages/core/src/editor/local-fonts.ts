@@ -41,7 +41,7 @@ export type { LocalFontAccess };
  *   it. No permission is needed.
  * - `'read'`: as `'detect'`, and read the font file when the browser grants the `local-fonts`
  *   permission to the origin, so that HarfBuzz measures it. The editor never prompts by
- *   itself. While the permission is not granted, the font notice offers an Allow button, and
+ *   itself. While the reader can still grant it, the font notice offers an Allow button, and
  *   the browser prompts when the reader clicks it (`editor.requestLocalFontAccess()`).
  *   Chromium desktop browsers only; other browsers keep the `'detect'` behavior.
  *

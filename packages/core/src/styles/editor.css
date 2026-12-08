@@ -9424,6 +9424,18 @@ p.docx-review__refused {
   outline-offset: 1px;
 }
 
+/* The one action that fixes the notice: the primary button, before Dismiss. */
+.docx-font-notice__allow {
+  border-color: var(--doc-primary);
+  background: var(--doc-primary);
+  color: var(--doc-on-primary);
+}
+
+.docx-font-notice__allow:hover:not(:disabled) {
+  border-color: var(--doc-primary-hover);
+  background: var(--doc-primary-hover);
+}
+
 /* Why edits are refused at the selection (`snapshot().writeLock`), and why the reader's last
  * action was refused (the `refusal` event). An overlay sibling of the viewport inside the
  * positioned workspace, like the page number, so it never moves the page when the caret

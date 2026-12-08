@@ -118,13 +118,13 @@ When the reader selects the button, the browser shows its permission prompt. Aft
 1. The pages lay out again once, so line and page breaks can move.
 1. The button goes away. The notice closes when no family renders in a substitute face.
 
-The browser remembers the answer for your origin. After a denial, the button does not show again. The reader can change the answer in the browser's site settings.
+The browser remembers the answer for your origin. After a denial, the button does not show again. The reader can change the answer in the browser's site settings. **Dismiss** hides the notice until the reader opens the editor again or the list of substituted families changes.
 
 The button never shows in `'detect'` or `'off'` mode, or when the state is `'granted'`, `'denied'`, `'blocked'`, or `'unsupported'`.
 
 | Goal | How |
 | --- | --- |
-| Hide the button | Pass `fontNotice={{ fontAccessButton: false }}` in React, or `:font-notice="{ fontAccessButton: false }"` in Vue. Without the button, the notice does not show for installed families. |
+| Hide the button | Pass `fontNotice={{ fontAccessButton: false }}` in React, or `:font-notice="{ fontAccessButton: false }"` in Vue. Without the button, the notice and a custom notice show only for substituted families. |
 | Change the text | Translate `editor.fontAccessAllow` (the button) and `editor.fontAccessNotice` (the message) with `t`. |
 | Restyle the button | Style the `.docx-font-notice__allow` class. |
 | Render your own button | Use `fontAccess` and `requestFontAccess` in a [custom font notice](#customize-the-font-notice). |
@@ -134,6 +134,7 @@ The button never shows in `'detect'` or `'off'` mode, or when the state is `'gra
 
 - Only Chromium-based desktop browsers, such as Chrome and Opera, support the API, and only in a secure context. Firefox, Safari, and mobile browsers do not support it. There, the state is `'unsupported'`, the button does not show, and the editor uses `'detect'` behavior. For current support, see [Can I use: queryLocalFonts](https://caniuse.com/mdn-api_window_querylocalfonts).
 - The browser shows its prompt only during a user activation, such as a click or a key press. Call `editor.requestLocalFontAccess()` from an event handler. A call from a timer or after a network request shows no prompt.
+- The activation belongs to the window of the click. If the editor runs in a pop-out window or an iframe, render your button in that window. A click in another window shows no prompt.
 - On managed devices, an administrator can allow font access for your origin with the Chrome enterprise policy [`LocalFontsAllowedForUrls`](https://chromeenterprise.google/policies/#LocalFontsAllowedForUrls). Readers then see no button and no prompt.
 - Server rendering and PDF export never see installed fonts. For the same pages on every computer and on your server, supply font files.
 
