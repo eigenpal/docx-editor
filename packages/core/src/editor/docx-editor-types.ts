@@ -107,9 +107,10 @@ export interface DocxEditorConfig {
    * - `'off'`: never draw or measure the declared family from the computer. The family renders
    *   in its fallback face and the font notice lists it. The fallback stacks can still name
    *   installed faces: for the same line breaks on every computer, also supply font sources.
-   * - `'read'`: as `'detect'`, and read the font file when the browser has already granted
-   *   `local-fonts` to the origin, so that HarfBuzz measures it. The editor never shows a
-   *   permission prompt; see {@link DocxEditorInstance.localFontAccess}.
+   * - `'read'`: as `'detect'`, and read the font file when the browser grants `local-fonts` to
+   *   the origin, so that HarfBuzz measures it. The editor never prompts by itself. While the
+   *   permission can still be granted, the font notice offers an Allow button; see
+   *   {@link DocxEditorInstance.requestLocalFontAccess}. Chromium desktop browsers only.
    *
    * It never changes document fonts, app fonts, or metric-compatible substitutes. Change it
    * later with {@link DocxEditorInstance.setLocalFonts}.
@@ -426,6 +427,22 @@ export interface DocxEditorInstance extends Editor {
    * @public
    */
   localFontAccess(): Promise<LocalFontAccess>;
+  /**
+   * Ask the reader for the `local-fonts` permission, so that `localFonts: 'read'` can read the
+   * files of installed fonts. Call it from a click or a key press: the browser shows its
+   * prompt only during a user activation. The font notice calls it from its Allow button.
+   *
+   * On a grant, the editor reads the families that have no font file, and the pages lay out
+   * again once. Resolves to the state after the prompt. Resolves to `'disabled'` outside
+   * `'read'` mode and after `destroy()`, and to `'unsupported'` or `'blocked'` where no prompt
+   * can show. A second call while the prompt is open joins the first. It resolves when the
+   * reader answers, before the files are read. When the editor moves to another window or
+   * loads another document while the prompt is open, it resolves to the answer of the first
+   * window, and `snapshot().localFontAccess` follows the window the editor is in. It never
+   * changes the mode.
+   * @public
+   */
+  requestLocalFontAccess(): Promise<LocalFontAccess>;
 
   /** Bumps on mount, detach, destroy, and document reload — guards async image intents. */
   readonly mountGeneration: number;

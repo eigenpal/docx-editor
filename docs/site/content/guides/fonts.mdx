@@ -151,13 +151,13 @@ To download every listed face before the document opens, call `loadFonts()` from
 
 ## Use installed fonts
 
-The editor never asks the reader for font access. Do not add a font permission prompt solely for the editor.
+The editor never shows a font permission prompt by itself. In `'read'` mode, the font notice offers an **Allow font access** button. For its effect and the browser limits, see [Ask the reader for font access](/docs/2.x/guides/font-resolution#ask-the-reader-for-font-access).
 
 | `localFonts` | How the editor uses installed fonts |
 | --- | --- |
 | `'detect'` (default) | The browser draws and measures an installed family when the editor lacks a file for it. |
 | `'off'` | The editor skips installed families and uses fallback faces. |
-| `'read'` | The editor reads installed files if your origin already has permission. Otherwise, it uses `'detect'` behavior. |
+| `'read'` | The editor reads installed files if your origin has permission, and the font notice offers a button to ask for it. Otherwise, it uses `'detect'` behavior. Chromium-based desktop browsers only. |
 
 <FrameworkTabs>
 <Framework value="react">

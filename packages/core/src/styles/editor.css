@@ -9397,7 +9397,8 @@ p.docx-review__refused {
   min-width: 0;
 }
 
-.docx-font-notice__dismiss {
+.docx-font-notice__dismiss,
+.docx-font-notice__allow {
   flex: none;
   height: 24px;
   padding: 0 10px;
@@ -9419,9 +9420,22 @@ p.docx-review__refused {
   background: var(--doc-bg-hover);
 }
 
-.docx-font-notice__dismiss:focus-visible {
+.docx-font-notice__dismiss:focus-visible,
+.docx-font-notice__allow:focus-visible {
   outline: 2px solid var(--doc-primary);
   outline-offset: 1px;
+}
+
+/* The one action that fixes the notice: the primary button, before Dismiss. */
+.docx-font-notice__allow {
+  border-color: var(--doc-primary);
+  background: var(--doc-primary);
+  color: var(--doc-on-primary);
+}
+
+.docx-font-notice__allow:hover:not(:disabled) {
+  border-color: var(--doc-primary-hover);
+  background: var(--doc-primary-hover);
 }
 
 /* Why edits are refused at the selection (`snapshot().writeLock`), and why the reader's last

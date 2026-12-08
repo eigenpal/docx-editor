@@ -694,7 +694,9 @@
     "previewContent": "Pré-visualização das alterações propostas",
     "documentViewport": "Páginas do documento",
     "grammarIssueCount": "{count, plural, =0 {Nenhum erro gramatical.} one {# erro gramatical.} other {# erros gramaticais.}}",
-    "spellingIssueCount": "{count, plural, =0 {Nenhum erro de ortografia.} one {# erro de ortografia.} other {# erros de ortografia.}}"
+    "spellingIssueCount": "{count, plural, =0 {Nenhum erro de ortografia.} one {# erro de ortografia.} other {# erros de ortografia.}}",
+    "fontAccessAllow": "Permitir acesso às fontes",
+    "fontAccessNotice": "Permita o acesso às fontes deste dispositivo para manter as quebras de linha e de página deste documento."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Texto de exibição",

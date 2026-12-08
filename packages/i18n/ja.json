@@ -1079,7 +1079,9 @@
     "linkCopied": "リンクをクリップボードにコピーしました",
     "fontSubstitutionNotice": "この文書の一部のフォントが使用できないため、代替フォントで表示しています: {fonts}",
     "grammarIssueCount": "{count, plural, =0 {文法の問題はありません。} other {文法の問題が # 件あります。}}",
-    "spellingIssueCount": "{count, plural, =0 {スペルの問題はありません。} other {スペルの問題が # 件あります。}}"
+    "spellingIssueCount": "{count, plural, =0 {スペルの問題はありません。} other {スペルの問題が # 件あります。}}",
+    "fontAccessAllow": "フォントへのアクセスを許可",
+    "fontAccessNotice": "この文書の改行と改ページを保つため、このデバイスのフォントへのアクセスを許可してください。"
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "表示文字列",

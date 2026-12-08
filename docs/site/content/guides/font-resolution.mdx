@@ -101,16 +101,51 @@ const options = { fonts: defaultFonts };
 
 ## Read installed font files
 
-Set `localFonts: 'read'` to use installed font files when your origin already has permission. The editor uses the [Local Font Access API](https://developer.mozilla.org/docs/Web/API/Window/queryLocalFonts). Without permission, it uses the same browser measurement as `'detect'`. Supply font files when you need consistent line breaks across computers.
+Set `localFonts: 'read'` to measure installed fonts from their files. The editor uses the [Local Font Access API](https://developer.mozilla.org/en-US/docs/Web/API/Local_Font_Access_API). With the reader's permission, it reads the file of each family that has no font file, and HarfBuzz measures it. Without permission, the editor uses the same browser measurement as `'detect'`. Supply font files when you need the same line breaks on every computer.
 
-The editor never requests permission. It can use permission from a previous visit or from browser policy. If permission changes while the editor is open, it starts reading files or discards the files it read.
+The editor never shows a permission prompt by itself. It uses permission from a previous visit, from browser policy, or from the **Allow font access** button in the font notice. If permission changes while the editor is open, it starts reading files or discards the files it read.
+
+### Ask the reader for font access
+
+In `'read'` mode, while the reader can still allow access, the font notice shows an **Allow font access** button. It shows when document families without a font file come from the reader's computer, because access lets the editor measure them exactly:
+
+- If the notice lists substituted families, the button shows next to **Dismiss**.
+- If no family is substituted, the notice shows for the installed families: "Allow access to the fonts on this device to keep this document's line and page breaks."
+
+A notice that lists only substituted families has no button, because access rarely helps them.
+
+When the reader selects the button, the browser shows its permission prompt. After the reader allows access, the following happens:
+
+1. The button goes away. The notice for installed families closes.
+1. The editor reads the files of the document's families. This includes a substituted family that the computer has under another name.
+1. The pages lay out again once, so line and page breaks can move. The substitution notice closes when no family renders in a substitute face.
+
+The browser remembers the answer for your origin. After a denial, the button does not show again. The reader can change the answer in the browser's site settings. **Dismiss** hides the substitution notice until its list of families changes, or until the reader opens the editor again. It hides the font access notice for the open document only: the next document, or a reload of the document, shows it again.
+
+The button never shows in `'detect'` or `'off'` mode, or when the state is `'granted'`, `'denied'`, `'blocked'`, or `'unsupported'`.
+
+| Goal | How |
+| --- | --- |
+| Hide the button | Pass `fontNotice={{ fontAccessButton: false }}` in React, or `:font-notice="{ fontAccessButton: false }"` in Vue. Without the button, the notice and a custom notice show only for substituted families. |
+| Change the text | Translate `editor.fontAccessAllow` (the button) and `editor.fontAccessNotice` (the message) with `t`. |
+| Restyle the button | Style the `.docx-font-notice__allow` class. |
+| Render your own button | Use `fontAccess` and `requestFontAccess` in a [custom font notice](#customize-the-font-notice). |
+| Ask from somewhere else | Read `snapshot().localFontAccess` with `useEditorState`, and call `editor.requestLocalFontAccess()` from a click handler. |
+
+#### Browser limits
+
+- Only Chromium-based desktop browsers, such as Chrome and Opera, support the API, and only in a secure context. Firefox, Safari, and mobile browsers do not support it. There, the state is `'unsupported'`, the button does not show, and the editor uses `'detect'` behavior. For current support, see [Can I use: queryLocalFonts](https://caniuse.com/mdn-api_window_querylocalfonts).
+- The browser shows its prompt only during a user activation, such as a click or a key press. Call `editor.requestLocalFontAccess()` from an event handler. A call from a timer or after a network request shows no prompt.
+- The activation belongs to the window of the click. If the editor runs in a pop-out window or an iframe, render your button in that window. A click in another window shows no prompt.
+- On managed devices, an administrator can allow font access for your origin with the Chrome enterprise policy [`LocalFontsAllowedForUrls`](https://chromeenterprise.google/policies/#LocalFontsAllowedForUrls). Readers then see no button and no prompt.
+- Server rendering and PDF export never see installed fonts. For the same pages on every computer and on your server, supply font files.
 
 Call `await editor.localFontAccess()` to check the permission in the editor's window. Before attachment, the call waits up to five seconds for a window.
 
 | Value | Meaning |
 | --- | --- |
 | `'granted'` | The origin has permission to read installed font files. |
-| `'prompt'` | The reader has not decided. Installed fonts render, measured by the browser. |
+| `'prompt'` | The reader has not decided. Installed fonts render, measured by the browser, and the font notice offers its **Allow font access** button. |
 | `'denied'` | The reader refused. Installed fonts render, measured by the browser. |
 | `'unsupported'` | The browser has no Local Font Access API, or the editor did not attach to an element within 5 seconds of the `localFontAccess()` call. |
 | `'blocked'` | A Permissions Policy blocks `local-fonts`, for example in a cross-origin iframe. |
@@ -285,7 +320,7 @@ Read `editor.fontMeasurement()` to inspect measurement.
 
 ## Customize the font notice
 
-To replace the default notice, pass `renderFontNotice` in React, or fill the `#fontNotice` slot in Vue. The component renders only while there are substituted families that the reader has not dismissed. Keep `role="status"` on it, so that assistive technology announces the notice.
+To replace the default notice, pass `renderFontNotice` in React, or fill the `#fontNotice` slot in Vue. The component renders only while there are substituted families, or families that [font access](#ask-the-reader-for-font-access) can read, that the reader has not dismissed. Keep `role="status"` on it, so that assistive technology announces the notice.
 
 <FrameworkTabs>
 <Framework value="react">
@@ -337,9 +372,12 @@ defineProps<{ bytes: Uint8Array }>();
 
 | Context field | Meaning |
 | --- | --- |
-| `fonts` | The families that render in a substitute face. The names come from the document, so render them as text. |
+| `fonts` | The families that render in a substitute face. The names come from the document, so render them as text. It is empty when the notice shows only to offer font access. |
+| `installedFonts` | The families without a font file that the reader's computer supplies |
 | `message` | The packaged message, translated, with the families in it |
 | `dismiss` | Hides the notice for this set of families |
+| `fontAccess` | The `local-fonts` permission state. `'prompt'` means that the reader can still allow font access. |
+| `requestFontAccess` | Asks the reader for font access. Call it from a click handler. |
 
 In a composed editor, `DocxEditor.FontNotice` takes the same function as `children` in React. In Vue, `DocxEditorFontNotice` takes it as the default slot. To report the families somewhere else, read `fontSubstitutions` from the editor snapshot with `useEditorState`.
 

@@ -565,14 +565,13 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
   // Tier 3 of the font order (`local-fonts.ts`), dropped with the container: it answers per window.
   const localFonts = createLocalFonts(localFontsModeOf(config.localFonts), () => container, {
     ...(fontShaping ? { fontShaping } : {}),
-    // Faces read from installed files came, or went. A revoke reinstalls the other faces; only
-    // a measurement that held local faces alone falls back to the canvas first.
+    // Read faces came or went. On a revoke, a measurement of local faces alone falls back first.
     changed: (dropped) => (dropped && onlyLocalShaped && fallBackToDefaultFonts(), refreshFonts()),
+    accessChanged: () => void (!destroyed && (bump(), emitSelectionChange())),
   });
   let onlyLocalShaped = false;
   const refreshFonts = () => void liveFonts.refresh();
-  // `'read'`: offer the tier 3 families once font work settles, from the font pump and each
-  // publish, never from a read model such as `snapshot()`.
+  // `'read'`: offer the families once font work settles, never from a read model (`snapshot()`).
   const considerLocalFonts = () => {
     if (localFonts.mode !== 'read' || destroyed || !surface || fontsResolving) return;
     if (!lateFonts.pending())
@@ -1494,6 +1493,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       lastRejection: facadeRejection ?? state?.lastRejection ?? null,
       fontSubstitutions: gaps.missing,
       installedFontFamilies: gaps.installed,
+      localFontAccess: localFonts.knownAccess(),
       // Reference-stable, or a frozen constant without a surface: the cache compares with `===`.
       formatPainter: state?.formatPainter ?? FORMAT_PAINTER_OFF,
       activeNote: activeNoteOf(),
@@ -1853,6 +1853,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
     stateVersion: () => stateVersion,
 
     localFontAccess: () => localFonts.access(),
+    requestLocalFontAccess: () => localFonts.request(),
     fontMeasurement: () => ({
       measurer: shapedMeasurer && !stillOpening() ? ('shaped' as const) : ('fixed' as const),
       resolving: fontsResolving || stillOpening() || (lateFonts.pending() && !textInOwnFonts()),

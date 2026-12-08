@@ -146,6 +146,7 @@ import { LoadFontsResult } from '@docx-editor.dev/core/editor';
 import { LOADING_SNAPSHOT } from '@docx-editor.dev/core/editor';
 import { LocaleStrings } from '@docx-editor.dev/i18n';
 import { LocalFontAccess } from '@docx-editor.dev/core/editor';
+import { LocalFontAccess as LocalFontAccess_2 } from '@docx-editor.dev/core/contracts/editor';
 import { LocalFontsMode } from '@docx-editor.dev/core/editor';
 import { LockedControlNavigation } from '@docx-editor.dev/core/editor';
 import { MarkedFontResolver } from '@docx-editor.dev/core/editor';
@@ -6331,6 +6332,10 @@ export const DocxEditorFontNotice: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: StringConstructor;
     };
+    fontAccessButton: {
+        default: boolean;
+        type: BooleanConstructor;
+    };
     style: {
         default: undefined;
         type: PropType<CSSProperties>;
@@ -6350,6 +6355,10 @@ export const DocxEditorFontNotice: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: StringConstructor;
     };
+    fontAccessButton: {
+        default: boolean;
+        type: BooleanConstructor;
+    };
     style: {
         default: undefined;
         type: PropType<CSSProperties>;
@@ -6361,6 +6370,7 @@ export const DocxEditorFontNotice: vue.DefineComponent<vue.ExtractPropTypes<{
 }>> & Readonly<{}>, {
     children: ((context: DocxEditorFontNoticeContext) => DocxEditorChildren) | undefined;
     className: string;
+    fontAccessButton: boolean;
     style: CSSProperties;
     t: TFunction;
 }, SlotsType<{
@@ -6370,8 +6380,11 @@ export const DocxEditorFontNotice: vue.DefineComponent<vue.ExtractPropTypes<{
 // @public
 export interface DocxEditorFontNoticeContext {
     readonly dismiss: () => void;
+    readonly fontAccess: LocalFontAccess_2 | undefined;
     readonly fonts: readonly string[];
+    readonly installedFonts: readonly string[];
     readonly message: string;
+    readonly requestFontAccess: () => Promise<LocalFontAccess_2>;
 }
 
 // @public
@@ -6379,6 +6392,7 @@ export interface DocxEditorFontNoticeProps {
     children?: (context: DocxEditorFontNoticeContext) => DocxEditorChildren;
     // (undocumented)
     className?: string;
+    fontAccessButton?: boolean;
     // (undocumented)
     style?: CSSProperties;
     // (undocumented)

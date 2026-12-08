@@ -2283,6 +2283,7 @@ export interface DocxEditorInstance extends Editor {
     localFontAccess(): Promise<LocalFontAccess>;
     readonly mountGeneration: number;
     presenceColorFor(name: string): string;
+    requestLocalFontAccess(): Promise<LocalFontAccess>;
     setAllReviewAuthorsVisible(visible: boolean): void;
     setAuthor(author: string | undefined): void;
     setBookmarkChrome(handlers: BookmarkChromeHandlers): Unsubscribe;
@@ -3284,6 +3285,7 @@ export interface EditorSnapshot {
     readonly isLoading: boolean;
     readonly isOpening?: boolean;
     readonly lastRejection?: string | null;
+    readonly localFontAccess?: LocalFontAccess;
     readonly openFailure?: DocumentOpenFailure | null;
     // (undocumented)
     readonly page: {

@@ -1,8 +1,10 @@
 // `localFonts: 'read'`: read the files of installed fonts with the Local Font Access API, so that
 // HarfBuzz measures a tier 3 family (`local-fonts.ts`) instead of the canvas.
 //
-// The editor never shows a permission prompt. It reads only when the browser has already
-// granted `local-fonts` to the origin, and it starts the read when a grant arrives.
+// The editor never shows a permission prompt by itself. It reads when the browser has granted
+// `local-fonts` to the origin, and it starts the read when a grant arrives. `request()` asks for
+// the grant: the font notice calls it from the reader's click on its Allow button, because the
+// browser shows its prompt only during a user activation.
 //
 // Privacy: the font list that `queryLocalFonts()` returns stays in this closure. It is filtered
 // at once against the families the document renders in tier 3, and it is never returned,
@@ -11,27 +13,12 @@
 // collaboration transport, `snapshot()`, an `onFontError` payload, or telemetry. A file that
 // cannot be used is not an error: the family stays on canvas measurement, with no notice.
 
-import type { FontSource } from '../contracts/editor-fonts.ts';
+import type { FontSource, LocalFontAccess } from '../contracts/editor-fonts.ts';
 import { sha256FontBytes } from '../layout/font-resource.ts';
 import { MAX_RESOLVER_FAMILIES } from './font-composition.ts';
 import { inspectLocalFace, type LocalFaceTables } from './local-font-tables.ts';
 
-/**
- * The state of the browser's `local-fonts` permission for this editor.
- *
- * - `'granted'`, `'prompt'`, `'denied'`: the permission state of the origin.
- * - `'unsupported'`: the browser has no Local Font Access API (for example Firefox, Safari,
- *   mobile browsers, or an insecure context). An editor that was never attached to an element
- *   does not know its window yet: `localFontAccess()` waits for the first attach, and answers
- *   `'unsupported'` when no attach comes within 5 seconds.
- * - `'blocked'`: a Permissions Policy blocks `local-fonts`, for example in a cross-origin
- *   iframe without `allow="local-fonts"`. A same-origin iframe inherits the permission.
- * - `'disabled'`: the editor's `localFonts` mode is not `'read'`.
- *
- * @public
- */
-export type LocalFontAccess =
-  'granted' | 'prompt' | 'denied' | 'unsupported' | 'blocked' | 'disabled';
+export type { LocalFontAccess };
 
 /** The part of `FontData` the editor reads. */
 interface LocalFontData {
@@ -163,6 +150,20 @@ export interface LocalFontFiles {
    * `resume()` (the first attach) for a bounded time.
    */
   access(): Promise<LocalFontAccess>;
+  /**
+   * The last permission state seen, without a query: undefined until the first answer, and
+   * `'disabled'` when the mode does not read files. `accessChanged` reports each change.
+   */
+  knownAccess(): LocalFontAccess | undefined;
+  /**
+   * Ask the reader for the grant. Call it from a click or a key press: the browser shows its
+   * prompt only during a user activation, and the query starts before any await so that the
+   * activation is still live. A grant starts the read of the offered families. Answers the
+   * state after the prompt, without waiting for the read; `'disabled'` when the mode does not
+   * read files or after `dispose()`.
+   * One request at a time: a second call while the prompt is open joins the first.
+   */
+  request(): Promise<LocalFontAccess>;
   /** Stop listening; the faces stay until `dispose`. */
   detach(): void;
   /**
@@ -191,6 +192,8 @@ export function createLocalFontFiles(options: {
    * (a revoke), so the installed measurement that holds them must go first.
    */
   readonly changed: (dropped: boolean) => void;
+  /** The permission state that {@link LocalFontFiles.knownAccess} answers changed. */
+  readonly accessChanged?: () => void;
 }): LocalFontFiles {
   const enabled = () =>
     typeof options.enabled === 'function' ? options.enabled() : options.enabled;
@@ -202,6 +205,22 @@ export function createLocalFontFiles(options: {
   /** Families read with the permission granted: not read again until a revoke. */
   const settled = new Set<string>();
   let reading: Promise<void> | null = null;
+  let requesting: Promise<LocalFontAccess> | null = null;
+  /** The last permission state seen, for `knownAccess()`. */
+  let known: LocalFontAccess | undefined;
+  /**
+   * Moves on each detach, reset, and dispose. A permission answer that arrives after a move to
+   * another window, a mode switch, or a destroy belongs to a state that is gone: it is dropped.
+   */
+  let epoch = 0;
+  /** Whether an answer for `win`, asked at `started`, still describes this editor. */
+  const stillCurrent = (win: LocalFontWindow, started: number) =>
+    !disposed && enabled() && started === epoch && options.hostWindow() === win;
+  const note = (access: LocalFontAccess) => {
+    if (known === access) return;
+    known = access;
+    options.accessChanged?.();
+  };
   let disposed = false;
   let warnedBlocked = false;
   let watched: { status: PermissionStatusLike; listener: () => void } | null = null;
@@ -252,6 +271,7 @@ export function createLocalFontFiles(options: {
     if (!status || watched?.status === status) return;
     unwatch();
     const listener = () => {
+      note(status.state === 'granted' || status.state === 'denied' ? status.state : 'prompt');
       if (status.state === 'granted') void read();
       else dropFaces();
     };
@@ -347,9 +367,11 @@ export function createLocalFontFiles(options: {
   const readNow = async (): Promise<void> => {
     const win = options.hostWindow();
     if (!win || disposed || !enabled()) return;
+    const started = epoch;
     const { access, status } = await permissionOf(win);
     if (disposed || !enabled()) return;
     watch(status);
+    if (started === epoch) note(access);
     // Faces read under a grant go when this window has none (a revoke, or a move).
     if (access !== 'granted') dropFaces();
     if (access === 'blocked') return warnBlocked();
@@ -390,6 +412,17 @@ export function createLocalFontFiles(options: {
     return reading;
   };
 
+  /** The state and the permission watch of the current window, without a read. */
+  const learnAccess = async () => {
+    const win = options.hostWindow();
+    if (!win) return;
+    const started = epoch;
+    const { access, status } = await permissionOf(win);
+    if (!stillCurrent(win, started)) return;
+    watch(status);
+    note(access);
+  };
+
   return {
     sources: () => faces,
     reading: () => reading,
@@ -428,18 +461,72 @@ export function createLocalFontFiles(options: {
         if (!enabled()) return 'disabled';
         win = options.hostWindow();
       }
-      return win ? (await permissionOf(win)).access : 'unsupported';
+      const started = epoch;
+      const access = win ? (await permissionOf(win)).access : 'unsupported';
+      if (win && stillCurrent(win, started)) note(access);
+      return access;
+    },
+    knownAccess: () => (enabled() ? known : 'disabled'),
+    request() {
+      if (!enabled() || disposed) return Promise.resolve<LocalFontAccess>('disabled');
+      if (requesting) return requesting;
+      const win = options.hostWindow();
+      if (!win || typeof win.queryLocalFonts !== 'function' || win.isSecureContext === false) {
+        return Promise.resolve<LocalFontAccess>('unsupported');
+      }
+      if (policyBlocks(win)) return Promise.resolve<LocalFontAccess>('blocked');
+      const started = epoch;
+      // Before any await: the browser prompts only while the click's activation is live. The
+      // list it answers is not kept; the read below takes the families it needs.
+      const query = win.queryLocalFonts().then(
+        () => undefined,
+        () => undefined
+      );
+      const mine: Promise<LocalFontAccess> = (async (): Promise<LocalFontAccess> => {
+        await query;
+        if (disposed || !enabled()) return 'disabled';
+        const { access, status } = await permissionOf(win);
+        // The editor moved, changed mode, or loaded again while the prompt was open: the next
+        // attach or read learns the state of the window it is in now.
+        if (!stillCurrent(win, started)) return access;
+        watch(status);
+        note(access);
+        if (access === 'granted') {
+          // A grant from the reader's own click: an earlier refusal in this window is over. The
+          // read runs on: the answer does not wait for the files, so the notice can move focus
+          // as soon as its button goes.
+          retriedIn.delete(win);
+          refusedIn.delete(win);
+          void read();
+        }
+        return access;
+      })().finally(() => {
+        if (requesting === mine) requesting = null;
+      });
+      requesting = mine;
+      return mine;
     },
     detach() {
+      epoch += 1;
+      // A click in the next window asks there, so it must not join a request of this one.
+      requesting = null;
       retry?.(true);
       unwatch();
     },
     resume() {
       wake();
-      if (enabled() && !disposed && (faces.length > 0 || wanted.size > 0)) void read();
+      if (!enabled() || disposed) return;
+      if (faces.length > 0 || wanted.size > 0) void read();
+      else void learnAccess();
     },
     reset() {
       generation += 1;
+      epoch += 1;
+      // Out of the read mode, the state is not watched any more: a return learns it again. In
+      // the read mode, a new document keeps the window: watch it again at once, so that a grant
+      // or a revoke still reaches the snapshot when the document offers no family to read.
+      if (!enabled()) known = undefined;
+      else void learnAccess();
       retry?.(true);
       unwatch();
       wanted.clear();
@@ -450,6 +537,7 @@ export function createLocalFontFiles(options: {
     },
     dispose() {
       disposed = true;
+      epoch += 1;
       wake();
       retry?.(true);
       unwatch();

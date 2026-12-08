@@ -18,7 +18,7 @@ import type { ZoomMode } from './editor-zoom.ts';
 export type { ZoomFitTarget, ZoomMode } from './editor-zoom.ts';
 import type { TextMatch } from './editor-text-match.ts';
 export type { ReplaceAllMatchesOutcome, TextMatch } from './editor-text-match.ts';
-import type { EditorFontErrorCode, FontFaceRequest } from './editor-fonts.ts';
+import type { EditorFontErrorCode, FontFaceRequest, LocalFontAccess } from './editor-fonts.ts';
 export type * from './editor-fonts.ts';
 import type { EditorEvents } from './editor-events.ts';
 import type { EditorAnchorNavigation, ScrollToAnchorOptions } from './editor-anchor.ts';
@@ -1663,6 +1663,15 @@ export interface EditorSnapshot {
    * Optional and additive like `fontSubstitutions`.
    */
   readonly installedFontFamilies?: readonly string[];
+  /**
+   * The `local-fonts` permission state that the editor last saw: `'disabled'` outside
+   * `localFonts: 'read'`, and undefined until the first answer. `'prompt'` means the reader can
+   * still allow font access; the font notice then offers its Allow button. The state stays on
+   * this computer: it never enters the document or a collaboration session.
+   *
+   * Optional and additive like `fontSubstitutions`.
+   */
+  readonly localFontAccess?: LocalFontAccess;
   /**
    * Format painter arming, and the level of what it holds. Here for the same reason
    * `lastRejection` is: it moves no revision and no caret, so a mode the snapshot does not
