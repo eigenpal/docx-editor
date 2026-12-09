@@ -23,6 +23,7 @@ import { paragraphFormatLockRefusal } from './paragraph-format-lock-refusal.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
 import { fieldCodeJoinRefusal } from './field-code-join-refusal.ts';
 import { mergeTargets } from './docx-editor-selection-edits.ts';
+import { documentRefusal } from './exec-document-refusal.ts';
 // Snapshot derivations for `createDocxEditor` (editor seam).
 //
 // The reads that turn a mounted surface into contract values: run formatting, page setup,
@@ -686,9 +687,8 @@ export function gateCommand(
     const refusal = surface.sectionBreakRefusal(
       command.kind === 'section' ? 'nextPage' : 'continuous'
     );
-    if (refusal) {
-      return { ok: false, refusal: { ok: false, code: 'unsupported', reason: refusal } };
-    }
+    // The code `exec` returns for the same reason: `locked` for a control that holds it.
+    if (refusal) return { ok: false, refusal: documentRefusal(refusal) };
   }
   // A page break is body structure for the same reason, and the sibling arm above missed it.
   // Only the body paginates: a header is laid out ONCE per variant at flow height and attached

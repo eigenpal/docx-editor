@@ -440,8 +440,8 @@ function dispatchCommand(
     case 'splitParagraph':
     case 'mergeParagraphs':
     case 'removeTabMark':
-      return execSelectionEdit(mounted, command, (since, fallback) =>
-        writeRefusal(mounted, since, fallback)
+      return execSelectionEdit(mounted, command, (since, fallback, otherwise) =>
+        writeRefusal(mounted, since, fallback, otherwise)
       );
     case 'insertText':
       return execInsertText(mounted, command.text);
@@ -677,7 +677,13 @@ function dispatchCommand(
         const cut = linkSurfaceCut(mounted, flavours);
         if (!cut.remove(() => mounted.deleteSelection({ cut: true }))) {
           cancelDeferredClipboardWrite(view);
-          return writeRefusal(mounted, refusals, 'the rows were not cut');
+          return writeRefusal(
+            mounted,
+            refusals,
+            'the rows were not cut',
+            'unsupported',
+            'unsupported'
+          );
         }
         writeClipboardFlavours(cut.flavours, view);
       } else {

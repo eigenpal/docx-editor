@@ -150,3 +150,42 @@ describe('a refused text edit', () => {
     expect(m.refusals).toEqual([]);
   });
 });
+
+/** A block-level control (§17.5.2.29) whose lock keeps its content: a paragraph with a tab stop. */
+const BLOCK =
+  '<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/><w:id w:val="8"/></w:sdtPr><w:sdtContent>' +
+  '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="2880"/></w:tabs></w:pPr>' +
+  `${run('Locked block')}</w:p></w:sdtContent></w:sdt>` +
+  `<w:p>${run('Plain text')}</w:p>`;
+
+describe('a refusal in a locked block', () => {
+  test('a section break gives one code from can and exec', () => {
+    const m = mount(docx(BLOCK));
+    m.select(0, 3);
+    const command: EditorCommand = { type: 'insertBreak', kind: 'section' };
+    const refused = m.editor.can(command);
+    expect(refused).toMatchObject({ ok: false, code: 'locked' });
+    expect(m.editor.exec(command)).toEqual(refused as never);
+  });
+
+  test('removing a tab stop refuses as locked; the write-lock notice says why', () => {
+    const m = mount(docx(BLOCK));
+    m.select(0, 3);
+    const result = m.editor.exec({ type: 'removeTabMark', positionTwips: 2880 });
+    expect(result).toEqual({ ok: false, code: 'locked', reason: LOCKED });
+    expect(m.editor.snapshot().writeLock?.code).toBe('contentLocked');
+    expect(m.refusals).toEqual([]);
+  });
+});
+
+describe('a call that the document did not refuse', () => {
+  test('a replace with the same text keeps invalidArgs and stays quiet', () => {
+    const m = mount();
+    m.select(1, 0, 5);
+    expect(m.editor.exec({ type: 'replaceText', text: 'Plain' })).toMatchObject({
+      ok: false,
+      code: 'invalidArgs',
+    });
+    expect(m.refusals).toEqual([]);
+  });
+});

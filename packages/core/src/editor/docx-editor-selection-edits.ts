@@ -11,7 +11,7 @@
 import type { StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
 import type { SemanticPosition, SemanticSelection } from '@docx-editor.dev/core/layout';
 import type { EditorCommand, ExecResult } from '../contracts/editor.ts';
-import type { RunFormatting } from '../contracts/types.ts';
+import type { ExecErrorCode, RunFormatting } from '../contracts/types.ts';
 import { paragraphTextOf } from '../store/store/paragraph-model-text.ts';
 import { isCollaborationFailureCode } from '../collaboration/index.ts';
 import { isMissingAuthorRefusal } from './docx-editor-author.ts';
@@ -162,9 +162,14 @@ const collapsed = ({ anchor, head }: SemanticSelection) =>
 
 /**
  * Why the document refused a write: the refusal it published after `refusals` refusals, or
- * `fallback`. The exec seam classifies it (`exec-document-refusal.ts`).
+ * `fallback`. The exec seam classifies it (`writeRefusal` in `exec-document-refusal.ts`), with
+ * `otherwise` for a reason that names no lock and no caller fix.
  */
-export type WriteRefusalOf = (refusals: number, fallback: string) => Refusal;
+export type WriteRefusalOf = (
+  refusals: number,
+  fallback: string,
+  otherwise?: ExecErrorCode
+) => Refusal;
 
 /** A verb that reports nothing: unchanged revision means the document refused it. */
 function verbRefusal(
@@ -291,12 +296,11 @@ export function execSelectionEdit(
         surface.applyAutomationOps(() => ops, targets.scope, undefined, false, carry)
       );
       if (!result.rejected) return null;
-      const raw = String(result.reason ?? 'the paragraphs could not be joined');
-      return {
-        ok: false,
-        code: raw === 'locked' ? 'locked' : 'invalidArgs',
-        reason: surface.state().lastRejection ?? raw,
-      };
+      return refusalOf(
+        refusals,
+        String(result.reason ?? 'the paragraphs could not be joined'),
+        'invalidArgs'
+      );
     }
     case 'removeTabMark': {
       const stops = surface.formatting().tabStops;
@@ -316,11 +320,7 @@ export function execSelectionEdit(
         };
       }
       if (surface.setParagraphFormat({ tabStops: kept })) return null;
-      return {
-        ok: false,
-        code: 'invalidArgs',
-        reason: surface.state().lastRejection ?? 'the tab stop could not be removed here',
-      };
+      return refusalOf(refusals, 'the tab stop could not be removed here', 'invalidArgs');
     }
   }
 }

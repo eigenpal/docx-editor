@@ -105,11 +105,13 @@ Stable snapshots let [`useEditorState`](/docs/2.x/react/hooks) skip deep compare
 | `invalidArgs` | The call must change: the arguments do not fit, or suggesting mode has no author. | No |
 | `notFound` | The target or the caret is no longer in the document. | No |
 
-The editor fires the `refusal` event and announces the reason for `locked` and `unsupported`. For the other codes, read the `exec()` result. For more information, see [Editing status](/docs/2.x/guides/editing-status#refused-actions).
+The editor fires the `refusal` event and announces the reason for `locked` and `unsupported`, except while a write lock is set. For the other codes, read the `exec()` result. For more information, see [Editing status](/docs/2.x/guides/editing-status#refused-actions).
 
 ```ts
 const result = editor.exec({ type: 'insertBreak', kind: 'section' });
-if (!result.ok && result.code !== 'invalidArgs') showStatus(result.reason);
+if (!result.ok && (result.code === 'invalidArgs' || result.code === 'notFound')) {
+  console.warn(result.code, result.reason); // Fix the call; the reader is not told.
+}
 ```
 
 A change from outside the editor, such as a refresh update, an undo on a shared store, or a collaborator's edit, lays out its pages in a later task. Until that layout finishes, `snapshot()`, `can()`, `isActive()`, and `getSelectedTable()` answer from the last finished layout, so the page stays responsive. When the layout finishes, `selectionChange` fires and the snapshot shows the new pages. `exec()`, `getCurrentPage()`, and `getPageGeometry()` finish the pending layout first, so code that acts on their answers reads the current document.

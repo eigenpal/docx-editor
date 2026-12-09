@@ -56,18 +56,21 @@ export function documentRefusal(
 }
 
 /**
- * The refusal that one write published after `before` refusals, or the lane's own sentence
- * when it published none. Read by count, never from `lastRejection`: an earlier command's
- * reason stays there, and it is not the reason for this one.
+ * The refusal that one write published after `before` refusals, classified as
+ * {@link documentRefusal} does with `otherwise`. When the write published none, the result is
+ * the lane's own `fallback` sentence with the `unpublished` code: nothing names a refusal of
+ * the document, so the notice stays quiet. Read by count, never from `lastRejection`: an
+ * earlier command's reason stays there, and it is not the reason for this one.
  */
 export function writeRefusal(
   mounted: Pick<PaginatedSurface, 'refusalSince'>,
   before: number,
   fallback: string,
-  otherwise: ExecErrorCode = 'unsupported'
+  otherwise: ExecErrorCode = 'unsupported',
+  unpublished: ExecErrorCode = 'invalidArgs'
 ): DocumentRefusal {
   const published = mounted.refusalSince(before);
   return published === null
-    ? { ok: false, code: otherwise, reason: fallback }
+    ? { ok: false, code: unpublished, reason: fallback }
     : documentRefusal(published, otherwise);
 }

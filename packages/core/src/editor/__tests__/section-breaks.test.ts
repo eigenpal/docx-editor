@@ -564,7 +564,7 @@ describe('a section a locked control holds is reported, not discovered on press'
     for (const kind of ['section', 'sectionContinuous'] as const) {
       expect(editor.can({ type: 'insertBreak', kind } as never)).toEqual({
         ok: false,
-        code: 'unsupported',
+        code: 'locked',
         reason: REASON,
       });
       expect(editor.exec({ type: 'insertBreak', kind } as never)).toMatchObject({
@@ -632,7 +632,7 @@ describe('the gate mirrors BOTH of the store lock guards', () => {
     for (const kind of ['section', 'sectionContinuous'] as const) {
       expect(editor.can({ type: 'insertBreak', kind } as never)).toEqual({
         ok: false,
-        code: 'unsupported',
+        code: 'locked',
         reason: CONTENT_REASON,
       });
       expect(editor.exec({ type: 'insertBreak', kind } as never)).toMatchObject({
@@ -663,7 +663,7 @@ describe('the gate mirrors BOTH of the store lock guards', () => {
     });
     expect(editor.can({ type: 'insertBreak', kind: 'section' } as never)).toEqual({
       ok: false,
-      code: 'unsupported',
+      code: 'locked',
       reason: SECTION_REASON,
     });
     expect(editor.surface!.insertSectionBreak('nextPage')).toBe(false);
