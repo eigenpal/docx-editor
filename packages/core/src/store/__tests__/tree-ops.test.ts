@@ -398,7 +398,7 @@ describe('the complete D8 property boundary (task 5.1)', () => {
       paragraphId: id!,
       start: 0,
       end: 5,
-      properties: [{ localName: 'lang', attributes: { val: 'en-US' } }],
+      properties: [{ localName: 'fitText', attributes: { val: '720' } }],
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reason).toBe('unsupported-property');

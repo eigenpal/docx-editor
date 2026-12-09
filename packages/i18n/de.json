@@ -95,7 +95,7 @@
       "direction": "Textrichtung",
       "chart": "Diagramm",
       "shape": "Form",
-      "layout": null
+      "layout": "Layout"
     },
     "undo": "Rückgängig",
     "undoShortcut": "Rückgängig (Strg+Z)",
@@ -1332,7 +1332,7 @@
     "rowsIntoHeaderMerge": "Eine verbundene Zelle reicht über die Überschriftenzeilen der nächsten Tabelle, daher können Zeilen nicht darunter eingefügt werden",
     "suggestingBelowHeader": "Im Vorschlagsmodus können diese Zeilen nicht unter die Überschriftenzeilen der nächsten Tabelle verschoben werden. Beenden Sie das Vorschlagen, um sie zu verschieben",
     "pictureInsertPlaceholder": "Ein Bild kann keinen Platzhaltertext ersetzen. Markieren Sie Text außerhalb des Inhaltssteuerelements, oder geben Sie zuerst Text darin ein.",
-    "noHyphenationProvider": null
+    "noHyphenationProvider": "Die Silbentrennung ist in diesem Editor nicht verfügbar"
   },
   "equationPopup": {
     "apply": "Übernehmen",
@@ -1717,10 +1717,10 @@
     "update": "Felder aktualisieren"
   },
   "language": {
-    "hyphenates": null,
-    "label": null
+    "hyphenates": "Silbentrennung",
+    "label": "Sprache"
   },
   "layout": {
-    "hyphenation": null
+    "hyphenation": "Automatische Silbentrennung"
   }
 }

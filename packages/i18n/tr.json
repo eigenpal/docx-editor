@@ -95,7 +95,7 @@
       "direction": "Metin yönü",
       "chart": "Grafik",
       "shape": "Şekil",
-      "layout": null
+      "layout": "Düzen"
     },
     "undo": "Geri al",
     "undoShortcut": "Geri al (Ctrl+Z)",
@@ -1332,7 +1332,7 @@
     "rowsIntoHeaderMerge": "Birleştirilmiş bir hücre sonraki tablonun başlık satırlarını kesiyor, bu yüzden satırlar onların altına yerleştirilemez",
     "suggestingBelowHeader": "Öneri modu bu satırları sonraki tablonun başlık satırlarının altına taşıyamaz. Taşımak için öneri yapmayı durdurun",
     "pictureInsertPlaceholder": "Resim, yer tutucu metnin yerini alamaz. İçerik denetiminin dışındaki metni seçin veya önce denetime yazın.",
-    "noHyphenationProvider": null
+    "noHyphenationProvider": "Bu düzenleyicide heceleme kullanılamaz"
   },
   "equationPopup": {
     "apply": "Uygula",
@@ -1717,10 +1717,10 @@
     "update": "Alanları güncelle"
   },
   "language": {
-    "hyphenates": null,
-    "label": null
+    "hyphenates": "Heceleme",
+    "label": "Dil"
   },
   "layout": {
-    "hyphenation": null
+    "hyphenation": "Otomatik heceleme"
   }
 }

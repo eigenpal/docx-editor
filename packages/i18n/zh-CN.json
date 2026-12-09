@@ -95,7 +95,7 @@
       "direction": "文字方向",
       "chart": "图表",
       "shape": "形状",
-      "layout": null
+      "layout": "布局"
     },
     "undo": "撤销",
     "undoShortcut": "撤销(Ctrl+Z)",
@@ -1332,7 +1332,7 @@
     "rowsIntoHeaderMerge": "合并单元格跨越了下一个表格的标题行，因此行无法放到标题行下方",
     "suggestingBelowHeader": "建议模式无法将这些行移到下一个表格的标题行下方。请停止建议后再移动",
     "pictureInsertPlaceholder": "图片无法替换占位符文本。请选择内容控件之外的文本，或先在控件中输入内容。",
-    "noHyphenationProvider": null
+    "noHyphenationProvider": "此编辑器不支持断字"
   },
   "equationPopup": {
     "apply": "应用",
@@ -1717,10 +1717,10 @@
     "update": "更新域"
   },
   "language": {
-    "hyphenates": null,
-    "label": null
+    "hyphenates": "支持断字",
+    "label": "语言"
   },
   "layout": {
-    "hyphenation": null
+    "hyphenation": "自动断字"
   }
 }

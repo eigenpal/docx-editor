@@ -198,7 +198,7 @@
     "rowsIntoHeaderMerge": "結合されたセルが次の表の見出し行にまたがっているため、行をその下に移動できません",
     "suggestingBelowHeader": "提案モードでは、これらの行を次の表の見出し行の下に移動できません。移動するには提案を終了してください",
     "pictureInsertPlaceholder": "画像でプレースホルダーのテキストを置き換えることはできません。コンテンツ コントロールの外側のテキストを選択するか、先にコントロールに入力してください。",
-    "noHyphenationProvider": null
+    "noHyphenationProvider": "このエディターではハイフネーションを使用できません"
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -297,7 +297,7 @@
       "table": "表",
       "chart": "グラフ",
       "shape": "図形",
-      "layout": null
+      "layout": "レイアウト"
     },
     "undo": "元に戻す",
     "undoShortcut": "元に戻す (Ctrl+Z)",
@@ -1717,10 +1717,10 @@
     "update": "フィールドを更新"
   },
   "language": {
-    "hyphenates": null,
-    "label": null
+    "hyphenates": "ハイフネーション対応",
+    "label": "言語"
   },
   "layout": {
-    "hyphenation": null
+    "hyphenation": "自動ハイフネーション"
   }
 }

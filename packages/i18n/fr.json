@@ -95,7 +95,7 @@
       "direction": "Orientation du texte",
       "chart": "Graphique",
       "shape": "Forme",
-      "layout": null
+      "layout": "Mise en page"
     },
     "undo": "Annuler",
     "undoShortcut": "Annuler (Ctrl+Z)",
@@ -1332,7 +1332,7 @@
     "rowsIntoHeaderMerge": "Une cellule fusionnée traverse les lignes d'en-tête du tableau suivant : les lignes ne peuvent donc pas aller en dessous",
     "suggestingBelowHeader": "Le mode suggestion ne peut pas déplacer ces lignes sous les lignes d'en-tête du tableau suivant. Arrêtez de suggérer pour les déplacer",
     "pictureInsertPlaceholder": "Une image ne peut pas remplacer un texte d’espace réservé. Sélectionnez du texte en dehors du contrôle de contenu, ou saisissez-y d’abord du texte.",
-    "noHyphenationProvider": null
+    "noHyphenationProvider": "La coupure des mots n’est pas disponible dans cet éditeur"
   },
   "equationPopup": {
     "apply": "Appliquer",
@@ -1717,10 +1717,10 @@
     "update": "Mettre à jour les champs"
   },
   "language": {
-    "hyphenates": null,
-    "label": null
+    "hyphenates": "Coupure des mots",
+    "label": "Langue"
   },
   "layout": {
-    "hyphenation": null
+    "hyphenation": "Coupure automatique des mots"
   }
 }

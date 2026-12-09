@@ -198,7 +198,7 @@
     "rowsIntoHeaderMerge": "Una cella unita attraversa le righe di intestazione della tabella successiva, quindi le righe non possono finire sotto di esse",
     "suggestingBelowHeader": "La modalità suggerimenti non può spostare queste righe sotto le righe di intestazione della tabella successiva. Smetti di suggerire per spostarle",
     "pictureInsertPlaceholder": "Un’immagine non può sostituire il testo segnaposto. Seleziona del testo all’esterno del controllo contenuto o digita prima al suo interno.",
-    "noHyphenationProvider": null
+    "noHyphenationProvider": "La sillabazione non è disponibile in questo editor"
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -297,7 +297,7 @@
       "table": "Tabella",
       "shape": "Forma",
       "chart": "Grafico",
-      "layout": null
+      "layout": "Layout"
     },
     "undo": "Annulla",
     "undoShortcut": "Annulla (Ctrl+Z)",
@@ -1717,10 +1717,10 @@
     "update": "Aggiorna campi"
   },
   "language": {
-    "hyphenates": null,
-    "label": null
+    "hyphenates": "Sillabazione",
+    "label": "Lingua"
   },
   "layout": {
-    "hyphenation": null
+    "hyphenation": "Sillabazione automatica"
   }
 }

@@ -95,7 +95,7 @@
       "direction": "Direção do texto",
       "chart": "Gráfico",
       "shape": "Forma",
-      "layout": null
+      "layout": "Layout"
     },
     "undo": "Desfazer",
     "undoShortcut": "Desfazer (Ctrl+Z)",
@@ -1332,7 +1332,7 @@
     "rowsIntoHeaderMerge": "Uma célula mesclada atravessa as linhas de cabeçalho da próxima tabela, então as linhas não podem ficar abaixo delas",
     "suggestingBelowHeader": "O modo de sugestão não pode mover estas linhas para baixo das linhas de cabeçalho da próxima tabela. Pare de sugerir para movê-las",
     "pictureInsertPlaceholder": "Uma imagem não pode substituir o texto de espaço reservado. Selecione um texto fora do controle de conteúdo ou digite nele primeiro.",
-    "noHyphenationProvider": null
+    "noHyphenationProvider": "A hifenização não está disponível neste editor"
   },
   "equationPopup": {
     "apply": "Aplicar",
@@ -1717,10 +1717,10 @@
     "update": "Atualizar campos"
   },
   "language": {
-    "hyphenates": null,
-    "label": null
+    "hyphenates": "Hifeniza",
+    "label": "Idioma"
   },
   "layout": {
-    "hyphenation": null
+    "hyphenation": "Hifenização automática"
   }
 }
