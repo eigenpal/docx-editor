@@ -990,6 +990,11 @@ export interface EditorCommands
   /** Protect Document: enforce filling-in-forms protection, or lift the enforced one. */
   toggleDocumentProtection: Record<never, never>;
   /**
+   * Turn automatic hyphenation on or off for the document: `w:autoHyphenation` (ECMA-376
+   * Part 1, §17.15.1.10) in the settings part. One undo step, and never a tracked change.
+   */
+  setAutoHyphenation: { enabled: boolean };
+  /**
    * Navigate tracked changes, including hidden formatting balloons, and wrap at the end.
    *
    * A replacement is one stop in every review layout. A replacement is a deletion and the

@@ -18,6 +18,8 @@ export interface ToolbarValueMap extends ObjectSlotValueMap {
   'image.altText': string;
   'insert.chart': import('../contracts/chart.ts').ChartType;
   'review.editingMode': 'editing' | 'suggesting' | 'viewing';
+  /** An `ST_Lang` tag (ECMA-376 Part 1, §22.9.2.6), such as `de-DE`. */
+  'review.language': string;
 }
 /** @public */
 export type ToolbarValueSlot = keyof ToolbarValueMap | TableChromeSlotId;
@@ -39,6 +41,8 @@ export function toolbarFormattingValue(editor: Editor, id: string): string | und
       return f.styleId;
     case 'font.family':
       return f.fontFamily;
+    case 'review.language':
+      return f.language;
     case 'font.size':
       return f.fontSizePt === undefined ? undefined : String(f.fontSizePt * 2);
     case 'list.lineSpacing':

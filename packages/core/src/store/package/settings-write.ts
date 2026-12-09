@@ -267,3 +267,80 @@ export function applyDocumentProtection(
   if (!replaced.ok) return refuse('tree-invariant', 'settings');
   return { ok: true, package: withPart(next, replaced.part), impact: 'global' };
 }
+
+// ---------------------------------------------------------------------------
+// settings.xml autoHyphenation
+// ---------------------------------------------------------------------------
+
+/** `CT_Settings` members that PRECEDE `w:autoHyphenation`, by the same rule as above. */
+const SETTINGS_BEFORE_AUTO_HYPHENATION: ReadonlySet<string> = new Set([
+  ...SETTINGS_BEFORE_PROTECTION,
+  'documentProtection',
+  'autoFormatOverride',
+  'styleLockTheme',
+  'styleLockQFSet',
+  'defaultTabStop',
+]);
+
+const isAutoHyphenation = (child: OoxmlNode): child is OoxmlElement =>
+  child.kind !== 'textValue' && child.namespaceUri === W && child.localName === 'autoHyphenation';
+
+/** `ST_OnOff` (§22.9.2.7): an element with no `w:val`, or any value but an explicit off, is on. */
+function autoHyphenationOn(root: OoxmlElement | undefined): boolean {
+  const last = (root?.children ?? []).filter(isAutoHyphenation).at(-1);
+  if (!last) return false;
+  const value = last.attributes.find(
+    (attribute) => attribute.namespaceUri === W && attribute.localName === 'val'
+  )?.value;
+  return value !== '0' && value !== 'false' && value !== 'off';
+}
+
+/**
+ * Turn `w:autoHyphenation` (ECMA-376 Part 1, §17.15.1.10, `CT_OnOff`) on or off.
+ *
+ * On writes one `<w:autoHyphenation/>` at its place in the `CT_Settings` sequence. Off removes
+ * the element, because an absent element is off. Every duplicate goes, so the file states the
+ * setting once. A write that changes nothing is refused as `no-change`, so it makes no undo
+ * step. The other hyphenation settings (`w:hyphenationZone`, `w:consecutiveHyphenLimit`,
+ * `w:doNotHyphenateCaps`) stay as they are.
+ */
+export function applyAutoHyphenation(
+  pkg: OoxmlPackage,
+  op: Extract<HeaderFooterLifecycleOp, { op: 'setAutoHyphenation' }>
+): HeaderFooterLifecycleResult {
+  if (typeof op.on !== 'boolean') return refuse('invalidArgs', 'on');
+  const current = settingsPartOfPackage(pkg)?.root;
+  const existing = (current?.children ?? []).filter(isAutoHyphenation);
+  // On and stated once with no value: the canonical form, so nothing to write.
+  const canonical =
+    existing.length === 1 && existing[0]!.attributes.length === 0 && autoHyphenationOn(current);
+  if (op.on ? canonical : existing.length === 0) return refuse('invalidArgs', 'no-change');
+
+  const located = settingsPartForWrite(pkg);
+  if (!located) return refuse('tree-invariant', 'settings-part');
+  const { package: next, settings } = located;
+  const children = settings.root.children.filter((child) => !isAutoHyphenation(child));
+  if (op.on) {
+    const keptId = settings.root.children.find(isAutoHyphenation)?.id;
+    const element = sectionElement(
+      keptId ?? createNodeIdAllocator(settings)(),
+      'autoHyphenation',
+      [],
+      []
+    );
+    let at = 0;
+    for (const [index, child] of children.entries()) {
+      if (
+        child.kind !== 'textValue' &&
+        child.namespaceUri === W &&
+        SETTINGS_BEFORE_AUTO_HYPHENATION.has(child.localName)
+      ) {
+        at = index + 1;
+      }
+    }
+    children.splice(at, 0, element);
+  }
+  const replaced = replaceChildren(settings, settings.root.id, children);
+  if (!replaced.ok) return refuse('tree-invariant', 'settings');
+  return { ok: true, package: withPart(next, replaced.part), impact: 'global' };
+}

@@ -8,6 +8,7 @@ import type {
   LocalFontsMode,
   ImageDecodePort,
   LockedControlNavigation,
+  LanguageOption,
   MeasurementUnit,
   OoxmlPackageLimits,
 } from '@docx-editor.dev/core/editor';
@@ -424,6 +425,13 @@ export interface DocxEditorProps {
    * document and dialog field values stay in twips. Changes apply without a remount.
    */
   measurementUnit?: MeasurementUnit;
+  /**
+   * The languages the Language picker in the Review menu offers: tags such as `'de-DE'`, or
+   * `{ tag, label }` options. Omitted, the picker offers `LANGUAGE_CHOICES`. Malformed and
+   * duplicate tags are dropped with a console warning. Rows without a `label` show the
+   * language name in the UI locale.
+   */
+  languages?: ReadonlyArray<string | LanguageOption>;
   author?: string;
   /**
    * Capability modules to register (`@docx-editor.dev/pro`'s review module, custom nodes).

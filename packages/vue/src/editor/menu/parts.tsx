@@ -616,7 +616,7 @@ export const MenuImageInsert = Object.assign(MenuImageInsertImpl, {
 });
 
 import { MenuSubmenu, MenuTablePicker } from './menu-flyouts';
-import { MenuChartPicker } from './menu-chart';
+import { MenuValuePicker } from './menu-chart';
 export { MenuSubmenu, MenuTableGrid } from './menu-flyouts';
 export type { MenuSubmenuBaseProps, MenuSubmenuProps, MenuTableGridProps } from './menu-flyouts';
 
@@ -685,7 +685,7 @@ export const MenuEntry = defineComponent({
       if (entry.slot === 'insert.goToBookmark') return <MenuGoToBookmarkRow />;
       if (entry.slot === 'image.insert') return <MenuImageInsert />;
       if (entry.picker === 'tableGrid') return <MenuTablePicker entry={entry} />;
-      if (entry.picker === 'chartType') return <MenuChartPicker entry={entry} />;
+      if (entry.picker) return <MenuValuePicker entry={entry} />; // Chart types or languages.
       return (
         <MenuItem
           slotId={entry.slot}

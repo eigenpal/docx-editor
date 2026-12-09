@@ -10,6 +10,10 @@ import { createEditorPopupChrome } from './text-form-field-chrome.ts';
 import { createDeleteCellsChrome } from './delete-cells-chrome.ts';
 import { bookmarkDialogResult } from './docx-editor-bookmarks.ts';
 import { editorError } from './docx-editor-support.ts';
+import {
+  hyphenationProviderInstalled,
+  onHyphenationPatternsLoaded,
+} from '../layout/hyphenation/hyphenation-languages.ts';
 
 /** View commands remain available in a read-only document, but never after destruction. */
 export function canEditorViewCommand(
@@ -84,6 +88,17 @@ export function createEditorViews(host: {
           `a bookmark mark callback failed: ${error instanceof Error ? error.message : String(error)}`
         )
       ),
+  });
+  // A hyphenation provider installed or removed after mount changes what the Hyphenation row
+  // and the language picker answer, and no snapshot field carries it. The listener leaves the
+  // shared list at its first call after the editor is destroyed.
+  let providerInstalled = hyphenationProviderInstalled();
+  const stopProviderListener = onHyphenationPatternsLoaded(() => {
+    if (host.destroyed()) return void stopProviderListener();
+    if (hyphenationProviderInstalled() === providerInstalled) return;
+    providerInstalled = !providerInstalled;
+    chromeRevision += 1;
+    host.changed();
   });
   const deleteCells = createDeleteCellsChrome({
     surface: host.surface,

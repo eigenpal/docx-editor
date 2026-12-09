@@ -144,6 +144,7 @@ export function commandProtectionRefusal(
     case 'setPageNumbering':
     case 'setHeaderFooterOptions':
     case 'setWatermark':
+    case 'setAutoHyphenation':
     case 'convertAllNotes':
     case 'insertToc':
     case 'refreshToc':

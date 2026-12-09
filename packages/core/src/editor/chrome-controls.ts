@@ -1,6 +1,7 @@
 import { flattenChromeMenuSlots } from './chrome-menu-slots.ts';
 import { FILE_CHROME_GROUP } from './file-chrome-controls.ts';
 import { REVIEW_CHROME_GROUP } from './review-chrome-controls.ts';
+import { LAYOUT_CHROME_GROUP } from './layout-chrome-controls.ts';
 import { INSERT_CHROME_GROUP } from './insert-chrome-controls.ts';
 import { TABLE_CHROME_GROUP } from './table-chrome-controls.ts';
 import { CHART_CHROME_GROUP, SHAPE_CHROME_GROUP } from './object-chrome-controls.ts';
@@ -566,6 +567,7 @@ export const CHROME_GROUPS = [
   },
   FILE_CHROME_GROUP,
   INSERT_CHROME_GROUP,
+  LAYOUT_CHROME_GROUP,
 ] as const;
 
 // `satisfies`-style conformance check, phrased as a plain annotated alias because the
@@ -608,7 +610,8 @@ export type ChromeGroupId =
   | 'table'
   | 'paragraph'
   | 'file'
-  | 'insert';
+  | 'insert'
+  | 'layout';
 
 /**
  * The public slot vocabulary: `${groupId}.${controlId}` for every control that actually
@@ -662,6 +665,7 @@ export type ChromeSlotId =
   | 'review.acceptAllChanges'
   | 'review.rejectAllChanges'
   | 'review.authors'
+  | 'review.language'
   | 'review.editingMode'
   | 'contentControl.showAll'
   | 'contentControl.formFill'
@@ -726,7 +730,8 @@ export type ChromeSlotId =
   | 'insert.header'
   | 'insert.footer'
   | 'insert.pageNumbers'
-  | 'insert.watermark';
+  | 'insert.watermark'
+  | 'layout.hyphenation';
 
 /**
  * Every control id in the chrome, as a literal union. Unique WITHIN a group, not
@@ -926,6 +931,9 @@ export const CHROME_MENUS: readonly ChromeMenu[] = [
       // That is also why the row carries no `shortcutKey`: there is no one chord to print.
       { kind: 'item', slot: 'format.painter', labelKey: 'formattingBar.formatPainter' },
       { kind: 'item', slot: 'format.clear' },
+      { kind: 'separator' },
+      // Checkable: checked while the document hyphenates (`w:autoHyphenation`, §17.15.1.10).
+      { kind: 'item', slot: 'layout.hyphenation' },
     ],
   },
   INSERT_MENU,
@@ -957,6 +965,9 @@ export const CHROME_MENUS: readonly ChromeMenu[] = [
       { kind: 'item', slot: 'review.bookmarks' },
       { kind: 'separator' },
       { kind: 'item', slot: 'review.protectDocument' },
+      { kind: 'separator' },
+      // Opens the list of languages; a pick sets `w:lang` (§17.3.2.20) on the selection.
+      { kind: 'item', slot: 'review.language', picker: 'language' },
       { kind: 'separator' },
       { kind: 'item', slot: 'review.compareDocuments' },
     ],

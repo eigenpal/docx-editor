@@ -94,7 +94,8 @@
       "format": "Format",
       "direction": "Orientation du texte",
       "chart": "Graphique",
-      "shape": "Forme"
+      "shape": "Forme",
+      "layout": null
     },
     "undo": "Annuler",
     "undoShortcut": "Annuler (Ctrl+Z)",
@@ -1329,7 +1330,8 @@
     "headerRowsStayOnTop": "Les lignes d'en-tête restent en haut du tableau. Désactivez Répéter comme ligne d'en-tête pour les déplacer",
     "rowsIntoHeaderMerge": "Une cellule fusionnée traverse les lignes d'en-tête du tableau suivant : les lignes ne peuvent donc pas aller en dessous",
     "suggestingBelowHeader": "Le mode suggestion ne peut pas déplacer ces lignes sous les lignes d'en-tête du tableau suivant. Arrêtez de suggérer pour les déplacer",
-    "pictureInsertPlaceholder": "Une image ne peut pas remplacer un texte d’espace réservé. Sélectionnez du texte en dehors du contrôle de contenu, ou saisissez-y d’abord du texte."
+    "pictureInsertPlaceholder": "Une image ne peut pas remplacer un texte d’espace réservé. Sélectionnez du texte en dehors du contrôle de contenu, ou saisissez-y d’abord du texte.",
+    "noHyphenationProvider": null
   },
   "equationPopup": {
     "apply": "Appliquer",
@@ -1712,5 +1714,13 @@
     "dismiss": "Ignorer",
     "message": "Ce document demande la mise à jour de ses champs. Les résultats enregistrés peuvent être obsolètes.",
     "update": "Mettre à jour les champs"
+  },
+  "language": {
+    "hyphenates": null,
+    "hyphenatesDescription": null,
+    "label": null
+  },
+  "layout": {
+    "hyphenation": null
   }
 }

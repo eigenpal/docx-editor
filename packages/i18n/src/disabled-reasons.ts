@@ -52,6 +52,10 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'suggesting cannot shift cells; stop suggesting to shift them, or delete whole rows or columns':
     'disabledReason.suggestingCellShift',
   'the document has no review authors': 'disabledReason.noReviewAuthors',
+  // Keyed on `NO_HYPHENATION_PROVIDER_REASON` in the engine's `hyphenation-chrome.ts`; the
+  // sentences must stay the same.
+  'automatic hyphenation needs the hyphenation module, which is not installed':
+    'disabledReason.noHyphenationProvider',
   // Keyed on `SUGGESTING_AUTHOR_REASON` in the engine's opening-editing-mode lane; the two
   // must stay the same sentence or the Suggesting menu item explains itself in English only.
   'suggesting mode needs an author; configure author before enabling it':

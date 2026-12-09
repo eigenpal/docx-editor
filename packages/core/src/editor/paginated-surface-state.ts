@@ -38,6 +38,8 @@ export interface SurfaceFormatting {
   readonly fontSizeHalfPoints: number | null;
   readonly color: string | null;
   readonly highlight: string | null;
+  /** `w:lang/@w:val` (§17.3.2.20); null when the text states none or the selection mixes them. */
+  readonly language?: string | null;
   readonly alignment: 'left' | 'center' | 'right' | 'both' | null;
   /** Paragraph base direction through the cascade; null when the selection mixes them. */
   readonly direction: 'ltr' | 'rtl' | null;

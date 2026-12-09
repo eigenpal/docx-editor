@@ -697,6 +697,7 @@ const AWAY_FROM_CARET_OPS: ReadonlySet<string> = new Set([
   'unlinkFromPrevious',
   'setSectionFurnitureOptions',
   'setDocumentProtection',
+  'setAutoHyphenation',
   'setWatermark',
   'setSectionProperties',
   'deleteNote',
@@ -724,6 +725,7 @@ export type SurfaceLifecycleOp = Extract<
   | { op: 'unlinkFromPrevious' }
   | { op: 'setSectionFurnitureOptions' }
   | { op: 'setDocumentProtection' }
+  | { op: 'setAutoHyphenation' }
   | { op: 'setWatermark' }
 >;
 

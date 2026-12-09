@@ -76,6 +76,8 @@ import {
 } from './useHyperlinkPopup';
 import { ContentControlContext, useContentControlInstance } from './useContentControl';
 import { ImageInsertProvider } from './images/ImageInsert';
+import { LanguageOptionsContext } from './language-options-context';
+import { normalizeLanguageOptions, type LanguageOption } from '@docx-editor.dev/core/editor';
 import {
   NavigationLayoutContext,
   createNavigationLayoutStore,
@@ -138,6 +140,13 @@ export interface DocxEditorRootProps {
    * only: the document and dialog field values stay in twips. Changes apply without a remount.
    */
   measurementUnit?: MeasurementUnit;
+  /**
+   * The languages the Language picker offers (`review.language`, which sets `w:lang`): tags
+   * such as `'de-DE'`, or `{ tag, label }` options. Omitted, the picker offers
+   * `LANGUAGE_CHOICES`. Malformed and duplicate tags are dropped with a console warning. Rows
+   * without a `label` show the language name in the UI locale.
+   */
+  languages?: ReadonlyArray<string | LanguageOption>;
   /** Live drawing and form-control labels; defaults to the active catalogue. */
   translate?: (key: string, params?: Record<string, string | number>) => string;
   /**
@@ -334,6 +343,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     author,
     locale,
     measurementUnit,
+    languages,
     translate,
     mode,
     zoom,
@@ -695,6 +705,7 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
     () => ({ unit: lengthUnit, locale: lengthLocale }),
     [lengthUnit, lengthLocale]
   );
+  const languageOptions = useMemo(() => normalizeLanguageOptions(languages), [languages]);
 
   return (
     // The resolved colour mode, for the parts that put `.docx-editor` on themselves.
@@ -715,7 +726,9 @@ export function DocxEditorRoot(props: DocxEditorRootProps) {
                         <ImageInsertProvider>
                           {/* Around the dialogs, which show lengths in this unit. */}
                           <MeasurementUnitContext.Provider value={measurement}>
-                            <DialogProvider popups={props.popups}>{children}</DialogProvider>
+                            <LanguageOptionsContext.Provider value={languageOptions}>
+                              <DialogProvider popups={props.popups}>{children}</DialogProvider>
+                            </LanguageOptionsContext.Provider>
                           </MeasurementUnitContext.Provider>
                         </ImageInsertProvider>
                       </PopupConfigProvider>

@@ -25,17 +25,12 @@ import type { ReactNode } from 'react';
 // collapses like the built-in ones. Other children append after the default set and never
 // collapse. `preset={false}` opts out entirely: children render verbatim.
 //
-// ONE ROW, MEASURED. The bar used to wrap to a second and third row when it ran out of
-// width, which on a laptop beside an open navigation pane cost more vertical space than the
-// first page of the document. Now it measures itself and moves controls into a "⋯" menu,
-// one at a time from the end of the group the collapse order names, so the bar stays full
-// (`useToolbarOverflow` for the measurement, core's `toolbar-item-fit.ts` for the policy).
-// That is why the default arrangement below is a list of groups rather than a flat list of
-// slots: the group decides what collapses next, and its registry label becomes the panel's
-// section heading. `overflow={false}` restores wrapping.
+// ONE ROW, MEASURED. The bar measures itself and moves controls into a "⋯" menu, one at a
+// time from the end of the group the collapse order names (`useToolbarOverflow` measures,
+// core's `toolbar-item-fit.ts` decides). So the default arrangement is a list of groups: the
+// group decides what collapses next and labels the panel section. `overflow={false}` wraps.
 
-import { ToolbarEditingMode } from './EditingMode';
-import { ToolbarReviewers } from './Reviewers';
+import { REVIEW_NAMED_PARTS, REVIEW_SHAPED_PARTS } from './review-parts';
 import { Children, Fragment, isValidElement, useMemo } from 'react';
 import type { ReactElement } from 'react';
 import { unwrapFragment } from '../merge-arrangement';
@@ -215,8 +210,7 @@ const SHAPED_PARTS: Partial<Record<ChromeSlotId, PartLike>> = {
   // from the engine, like every other control.
   'text.link': ToolbarLink,
   'list.lineSpacing': ToolbarLineSpacing,
-  'review.editingMode': ToolbarEditingMode,
-  'review.authors': ToolbarReviewers,
+  ...REVIEW_SHAPED_PARTS, // Editing mode, reviewers, and language.
   'file.save': ToolbarSave,
   // Content-control chrome: mode toggles and inspector/remove. Keys only apply once
   // `CHROME_GROUPS` registers the `contentControl` group; until then the default bar
@@ -924,7 +918,10 @@ export interface DocxEditorToolbarNamespace {
   readonly Zoom: ToolbarSlotPartComponent;
   readonly StylePicker: typeof ParagraphStyle;
   readonly EditingMode: ToolbarSlotPartComponent;
-  readonly Reviewers: typeof ToolbarReviewers;
+  readonly Reviewers: typeof REVIEW_NAMED_PARTS.Reviewers;
+  readonly Language: typeof REVIEW_NAMED_PARTS.Language;
+  /** Automatic hyphenation (`layout.hyphenation`), a toggle; not in the default bar. */
+  readonly Hyphenation: ToolbarPartComponent;
   readonly Save: ToolbarSlotPartComponent;
   readonly ContentControlShowAll: ToolbarPartComponent;
   readonly ContentControlFormFill: ToolbarPartComponent;
@@ -988,8 +985,10 @@ export const DocxEditorToolbar: DocxEditorToolbarNamespace = Object.assign(DocxE
   Highlight: ToolbarHighlight,
   Zoom: ToolbarZoom,
   StylePicker: ParagraphStyle,
-  EditingMode: ToolbarEditingMode,
-  Reviewers: ToolbarReviewers,
+  EditingMode: REVIEW_NAMED_PARTS.EditingMode,
+  Reviewers: REVIEW_NAMED_PARTS.Reviewers,
+  Language: REVIEW_NAMED_PARTS.Language,
+  Hyphenation: REVIEW_NAMED_PARTS.Hyphenation,
   Save: ToolbarSave,
   ContentControlShowAll: ToolbarContentControlShowAll,
   ContentControlFormFill: ToolbarContentControlFormFill,

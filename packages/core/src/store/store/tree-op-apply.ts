@@ -437,6 +437,7 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
     op.op === 'unlinkFromPrevious' ||
     op.op === 'setSectionFurnitureOptions' ||
     op.op === 'setDocumentProtection' ||
+    op.op === 'setAutoHyphenation' ||
     op.op === 'setWatermark' ||
     op.op === 'insertNote' ||
     op.op === 'deleteNote' ||

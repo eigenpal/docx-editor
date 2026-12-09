@@ -6,6 +6,7 @@ import type {
   LocalFontsMode,
   ImageDecodePort,
   LockedControlNavigation,
+  LanguageOption,
   MeasurementUnit,
   RevisionMarkupOptions,
   ReviewDisplayMode,
@@ -194,6 +195,13 @@ export interface DocxEditorProps {
    * document and dialog field values stay in twips. Changes apply without a remount.
    */
   measurementUnit?: MeasurementUnit;
+  /**
+   * The languages the Language picker in the Review menu offers: tags such as `'de-DE'`, or
+   * `{ tag, label }` options. Omitted, the picker offers `LANGUAGE_CHOICES`. Malformed and
+   * duplicate tags are dropped with a console warning. Rows without a `label` show the
+   * language name in the UI locale.
+   */
+  languages?: ReadonlyArray<string | LanguageOption>;
   author?: string;
   /** Construction-time capability modules. Later array changes need a remount. */
   modules?: readonly EditorModule[];

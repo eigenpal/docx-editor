@@ -94,7 +94,8 @@
       "format": "Biçim",
       "direction": "Metin yönü",
       "chart": "Grafik",
-      "shape": "Şekil"
+      "shape": "Şekil",
+      "layout": null
     },
     "undo": "Geri al",
     "undoShortcut": "Geri al (Ctrl+Z)",
@@ -1329,7 +1330,8 @@
     "headerRowsStayOnTop": "Başlık satırları tablonun en üstünde kalır. Taşımak için Başlık satırı olarak yinele seçeneğini kapatın",
     "rowsIntoHeaderMerge": "Birleştirilmiş bir hücre sonraki tablonun başlık satırlarını kesiyor, bu yüzden satırlar onların altına yerleştirilemez",
     "suggestingBelowHeader": "Öneri modu bu satırları sonraki tablonun başlık satırlarının altına taşıyamaz. Taşımak için öneri yapmayı durdurun",
-    "pictureInsertPlaceholder": "Resim, yer tutucu metnin yerini alamaz. İçerik denetiminin dışındaki metni seçin veya önce denetime yazın."
+    "pictureInsertPlaceholder": "Resim, yer tutucu metnin yerini alamaz. İçerik denetiminin dışındaki metni seçin veya önce denetime yazın.",
+    "noHyphenationProvider": null
   },
   "equationPopup": {
     "apply": "Uygula",
@@ -1712,5 +1714,13 @@
     "dismiss": "Kapat",
     "message": "Bu belge alanlarının güncellenmesini istiyor. Kayıtlı sonuçlar güncel olmayabilir.",
     "update": "Alanları güncelle"
+  },
+  "language": {
+    "hyphenates": null,
+    "hyphenatesDescription": null,
+    "label": null
+  },
+  "layout": {
+    "hyphenation": null
   }
 }

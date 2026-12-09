@@ -191,6 +191,7 @@ const TOC_POLICIES: Readonly<Record<EditorCommand['type'], TocPolicy>> = {
   setTableProperties: NONE,
   setVariable: NONE,
   setWatermark: NONE,
+  setAutoHyphenation: NONE,
   splitCell: NONE,
   splitParagraph: TEXT,
   toggleBookmarks: NONE,

@@ -401,6 +401,7 @@ export function validateTreeOp(
     op.op === 'convertAllNotes' ||
     op.op === 'setNoteProperties' ||
     op.op === 'setDocumentProtection' ||
+    op.op === 'setAutoHyphenation' ||
     op.op === 'setWatermark'
   ) {
     return 'invalidArgs';

@@ -197,7 +197,8 @@
     "headerRowsStayOnTop": "تبقى صفوف الرأس في أعلى الجدول. أوقف «تكرار كصف رأس» لنقلها",
     "rowsIntoHeaderMerge": "تعبر خلية مدمجة صفوف الرأس في الجدول التالي، لذلك لا يمكن وضع الصفوف أسفلها",
     "suggestingBelowHeader": "لا يمكن لوضع الاقتراح نقل هذه الصفوف أسفل صفوف الرأس في الجدول التالي. أوقف الاقتراح لنقلها",
-    "pictureInsertPlaceholder": "لا يمكن أن تحل صورة محل النص النائب. حدّد نصًا خارج عنصر التحكم في المحتوى، أو اكتب فيه أولًا."
+    "pictureInsertPlaceholder": "لا يمكن أن تحل صورة محل النص النائب. حدّد نصًا خارج عنصر التحكم في المحتوى، أو اكتب فيه أولًا.",
+    "noHyphenationProvider": null
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",
@@ -295,7 +296,8 @@
       "image": "صورة",
       "table": "جدول",
       "chart": "مخطط",
-      "shape": "شكل"
+      "shape": "شكل",
+      "layout": null
     },
     "undo": "تراجع",
     "undoShortcut": "تراجع (Ctrl+Z)",
@@ -1712,5 +1714,13 @@
     "dismiss": "تجاهل",
     "message": "يطلب هذا المستند تحديث حقوله. قد تكون النتائج المحفوظة قديمة.",
     "update": "تحديث الحقول"
+  },
+  "language": {
+    "hyphenates": null,
+    "hyphenatesDescription": null,
+    "label": null
+  },
+  "layout": {
+    "hyphenation": null
   }
 }

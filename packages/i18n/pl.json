@@ -94,7 +94,8 @@
       "format": "Formatowanie",
       "direction": "Kierunek tekstu",
       "chart": "Wykres",
-      "shape": "Kształt"
+      "shape": "Kształt",
+      "layout": null
     },
     "undo": "Cofnij",
     "undoShortcut": "Cofnij (Ctrl+Z)",
@@ -1329,7 +1330,8 @@
     "headerRowsStayOnTop": "Wiersze nagłówka pozostają na górze tabeli. Wyłącz Powtarzaj jako wiersz nagłówka, aby je przenieść",
     "rowsIntoHeaderMerge": "Scalona komórka przecina wiersze nagłówka następnej tabeli, więc wiersze nie mogą trafić pod nie",
     "suggestingBelowHeader": "Tryb sugestii nie może przenieść tych wierszy pod wiersze nagłówka następnej tabeli. Zakończ sugerowanie, aby je przenieść",
-    "pictureInsertPlaceholder": "Obraz nie może zastąpić tekstu zastępczego. Zaznacz tekst poza kontrolką zawartości lub najpierw wpisz w niej tekst."
+    "pictureInsertPlaceholder": "Obraz nie może zastąpić tekstu zastępczego. Zaznacz tekst poza kontrolką zawartości lub najpierw wpisz w niej tekst.",
+    "noHyphenationProvider": null
   },
   "equationPopup": {
     "apply": "Zastosuj",
@@ -1712,5 +1714,13 @@
     "dismiss": "Zamknij",
     "message": "Ten dokument prosi o aktualizację pól. Zapisane wyniki mogą być nieaktualne.",
     "update": "Aktualizuj pola"
+  },
+  "language": {
+    "hyphenates": null,
+    "hyphenatesDescription": null,
+    "label": null
+  },
+  "layout": {
+    "hyphenation": null
   }
 }

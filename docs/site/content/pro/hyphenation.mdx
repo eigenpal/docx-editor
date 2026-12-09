@@ -11,7 +11,7 @@ Without the module, the editor keeps every word whole at line ends. The document
 
 ## What controls hyphenation
 
-The document controls hyphenation, not your app. The editor reads the settings that the DOCX file stores:
+The document controls hyphenation. The editor reads the settings that the DOCX file stores, and users can change two of them in the editor:
 
 | Setting | Element | Effect |
 | --- | --- | --- |
@@ -99,6 +99,163 @@ const modules = [hyphenationModule({ licenseKey, preload: ['de-DE'] })];
 - `preload` is optional. Tags without patterns are ignored.
 - Installation applies to the whole page or process and persists after editor disposal.
 - An editor that is already open lays out its document again when the module is installed.
+
+## Turn hyphenation on or off
+
+Users turn automatic hyphenation on or off with **Format > Automatic hyphenation**. The item is the `layout.hyphenation` chrome slot. It sets `w:autoHyphenation` in the settings part for the whole document.
+
+- The change is one undo step. It is never a tracked change, also in suggesting mode.
+- The editor lays out the document again at once. The setting is saved with the document.
+- In a collaboration session, the change reaches every participant.
+- Without the hyphenation module, the item is disabled and shows the reason.
+
+To change the setting from code, run the `setAutoHyphenation` command:
+
+```ts
+editor.exec({ type: 'setAutoHyphenation', enabled: true });
+```
+
+## Set the language of text
+
+The language of the text selects the patterns. Users set it with **Review > Language**. The item is the `review.language` chrome slot. It sets `w:lang` on the selected runs, or on the text that you type next at the caret. In suggesting mode, the change is a tracked formatting change.
+
+The picker marks the languages that hyphenate. It names each language in the UI locale. Use the `languages` prop to choose the languages that it offers:
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+<DocxEditor
+  document={bytes}
+  modules={modules}
+  languages={['de-DE', 'de-CH', { tag: 'nb-NO', label: 'Norsk (bokmål)' }, 'en-US']}
+/>
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<DocxEditor
+  :document="bytes"
+  :modules="modules"
+  :languages="['de-DE', 'de-CH', { tag: 'nb-NO', label: 'Norsk (bokmål)' }, 'en-US']"
+/>
+```
+
+</Framework>
+</FrameworkTabs>
+
+The editor drops invalid and duplicate tags with a warning. The picker always shows the language of the selection, also when the list does not contain it.
+
+### Replace the controls
+
+Both controls are toolbar parts: `Toolbar.Language` and `Toolbar.Hyphenation`. The default toolbar does not show them. Add them, style them with `className`, or swap the trigger with `asChild`, like the other parts.
+
+To build your own picker, call `useLanguagePicker()` in a component inside the editor root. This example adds a select to the toolbar and removes both menu rows:
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+import { DocxEditor, useLanguagePicker } from '@docx-editor.dev/react';
+
+function LanguageSelect() {
+  const { value, options, setValue, isEnabled } = useLanguagePicker();
+  return (
+    <select
+      aria-label="Language"
+      value={value ?? ''}
+      disabled={!isEnabled}
+      onChange={(event) => setValue(event.target.value)}
+    >
+      <option value="" disabled>
+        Mixed
+      </option>
+      {options.map((option) => (
+        <option key={option.tag} value={option.tag}>
+          {option.hyphenates ? `${option.label} (hyphenates)` : option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function Editor({ bytes }: { bytes: Uint8Array }) {
+  return (
+    <DocxEditor.Root document={bytes} modules={modules} languages={['de-DE', 'en-US']}>
+      <DocxEditor.Menu>
+        <DocxEditor.Menu.Format>
+          <DocxEditor.Menu.Item slotId="layout.hyphenation" hidden />
+        </DocxEditor.Menu.Format>
+        <DocxEditor.Menu.Review>
+          <DocxEditor.Menu.Item slotId="review.language" hidden />
+        </DocxEditor.Menu.Review>
+      </DocxEditor.Menu>
+      <DocxEditor.Toolbar>
+        <DocxEditor.Toolbar.Hyphenation className="my-toggle" />
+        <LanguageSelect />
+      </DocxEditor.Toolbar>
+      <DocxEditor.Viewport>
+        <DocxEditor.Content />
+      </DocxEditor.Viewport>
+    </DocxEditor.Root>
+  );
+}
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<!-- LanguageSelect.vue -->
+<script setup lang="ts">
+import { useLanguagePicker } from '@docx-editor.dev/vue';
+
+const { value, options, setValue, isEnabled } = useLanguagePicker();
+</script>
+
+<template>
+  <select
+    aria-label="Language"
+    :value="value ?? ''"
+    :disabled="!isEnabled"
+    @change="setValue(($event.target as HTMLSelectElement).value)"
+  >
+    <option value="" disabled>Mixed</option>
+    <option v-for="option in options" :key="option.tag" :value="option.tag">
+      {{ option.hyphenates ? `${option.label} (hyphenates)` : option.label }}
+    </option>
+  </select>
+</template>
+```
+
+```vue
+<template>
+  <DocxEditorRoot :document="bytes" :modules="modules" :languages="['de-DE', 'en-US']">
+    <DocxEditorMenu>
+      <DocxEditorMenu.Format>
+        <DocxEditorMenu.Item slot-id="layout.hyphenation" hidden />
+      </DocxEditorMenu.Format>
+      <DocxEditorMenu.Review>
+        <DocxEditorMenu.Item slot-id="review.language" hidden />
+      </DocxEditorMenu.Review>
+    </DocxEditorMenu>
+    <DocxEditorToolbar>
+      <DocxEditorToolbar.Hyphenation class="my-toggle" />
+      <LanguageSelect />
+    </DocxEditorToolbar>
+    <DocxEditorViewport>
+      <DocxEditorContent />
+    </DocxEditorViewport>
+  </DocxEditorRoot>
+</template>
+```
+
+</Framework>
+</FrameworkTabs>
+
+`hidden` on a toolbar part removes it, and `preset={false}` renders only the parts that you list.
 
 ## Bundle size
 
