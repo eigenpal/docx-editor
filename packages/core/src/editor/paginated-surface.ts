@@ -3261,7 +3261,7 @@ export function mountPaginatedSurface(
     // itself commits through here with an empty buffer.
     if (!options?.composed) typeBuffer.flush();
     if (!typeBuffer.flushing() && !options.deleteDirection) typingHistory.end();
-    typingContinuation.clear(); // Typing re-records its caret after this commit returns.
+    typingContinuation.clear(options.deleteDirection ? selection : undefined); // Typing re-records.
     const finishSelectionHistory = documentSelectionHistory.begin();
     // An edit invalidates the rectangle: its cells' content has changed, and the collapsed
     // DOM selection it installed still points at the PRE-edit anchor. Left standing it kept

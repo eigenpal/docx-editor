@@ -43,7 +43,9 @@ export type InsertTextOp = {
    * for text that continues a keystroke that landed there, for example the next letters
    * after the first one that replaced the end of a link. The default rule puts text
    * typed at a wrapper's end after the wrapper. When no text run ends at the offset, or
-   * that run is struck or ends in field chrome, `'preceding'` acts as `'left'`.
+   * that run is struck or ends in field chrome, `'preceding'` acts as the default rule.
+   * The run's revision wrappers come with it: untracked text that joins another author's
+   * pending insertion (`w:ins`, §17.13.5.18) becomes part of that insertion.
    */
   readonly bias?: TextInsertionBias;
 };

@@ -163,16 +163,42 @@ describe('a caret the reader places at the end of a link', () => {
     });
   });
 
-  test('another edit between the keystrokes ends the continuation', () => {
+  test('a paste between the keystrokes ends the continuation', () => {
     withSurface(link(run('see teh')), 'edit', (surface) => {
       select(surface, 9, 12);
       surface.type('t');
-      surface.insertPlainText('');
-      surface.deleteBackward();
+      surface.insertPlainText('Q');
       surface.type('X');
-      expect(inside(surface, 'w:hyperlink')).toBe('see ');
-      expect(shown(surface)).toBe('Head see X cat');
+      expect(inside(surface, 'w:hyperlink')).toBe('see t');
+      expect(shown(surface)).toBe('Head see tQX cat');
     });
+  });
+});
+
+describe('fixing a typo while typing', () => {
+  for (const mode of ['edit', 'suggest'] as const) {
+    test(`Backspace between letters keeps the next letters in the link (${mode})`, () => {
+      withSurface(link(run('see teh')), mode, (surface) => {
+        select(surface, 9, 12);
+        typeEach(surface, 'tx');
+        surface.deleteBackward();
+        typeEach(surface, 'he');
+        expect(inside(surface, 'w:hyperlink')).toBe('see the');
+        expect(shown(surface)).toBe('Head see the cat');
+      });
+    });
+  }
+});
+
+describe('typing over all of a link', () => {
+  test('editing mode keeps the link, as suggesting mode does', () => {
+    for (const mode of ['edit', 'suggest'] as const) {
+      withSurface(link(run('see teh')), mode, (surface) => {
+        select(surface, 5, 12);
+        typeEach(surface, 'new');
+        expect(inside(surface, 'w:hyperlink')).toBe('new');
+      });
+    }
   });
 });
 
