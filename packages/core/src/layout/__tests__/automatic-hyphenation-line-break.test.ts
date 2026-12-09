@@ -14,8 +14,13 @@ import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.
 import type { LineRecord } from '../semantic-records.ts';
 import { buildStyleCascadeTable } from '../style-cascade.ts';
 import { testHyphenationProvider } from './hyphenation-test-provider.ts';
+import { layoutContext, load } from './anchored-drawing-test-fixtures.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
+const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+const PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const measurer = createFixedMeasurer(6, 14);
 const MODE_15 =
   '<w:compat><w:compatSetting w:name="compatibilityMode" ' +
@@ -233,6 +238,15 @@ test('a word that continues into another run, or holds an optional hyphen, is no
   expect(shown(soft)[0]!.replaceAll('\u00ad', '')).toBe('Die Sil');
 });
 
+test('a word that opens a run with a border keeps its word whole', () => {
+  // `w:bdr` (§17.3.2.4) puts an inset before the run. The word moves whole, with its inset.
+  const bordered = linesOf(
+    'Die </w:t></w:r><w:r><w:rPr><w:sz w:val="22"/><w:lang w:val="de-DE"/>' +
+      '<w:bdr w:val="single" w:sz="4" w:space="4" w:color="000000"/></w:rPr><w:t>Silbentrennung'
+  );
+  expect(shown(bordered).join('|')).not.toContain('-');
+});
+
 test('a word that fits on no line hyphenates on the next line before a cut at a character', () => {
   expect(shown(linesOf('schaft sowie Rechtsschutzversicherung'))).toEqual([
     'schaft sowie',
@@ -288,4 +302,42 @@ test('settings read the zone in points and the limit above 0', () => {
     autoHyphenation: true,
     hyphenationZonePt: 1584,
   });
+});
+
+// A float with `wp:wrapSquare wrapText="bothSides"` (§20.4.2.17) splits a line into two passages.
+// A word that overflows the left passage moves whole into the right passage on the same line.
+test('a word that overflows a passage beside a float moves to the next passage whole', () => {
+  const emu = (pt: number) => Math.round(pt * 12_700);
+  const xml =
+    `<w:document xmlns:w="${W}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}">` +
+    '<w:body><w:p><w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:drawing>' +
+    '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" behindDoc="0" locked="0" allowOverlap="1" layoutInCell="1" relativeHeight="1">' +
+    '<wp:simplePos x="0" y="0"/>' +
+    `<wp:positionH relativeFrom="column"><wp:posOffset>${emu(60)}</wp:posOffset></wp:positionH>` +
+    '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>' +
+    `<wp:extent cx="${emu(60)}" cy="${emu(60)}"/>` +
+    '<wp:wrapSquare wrapText="bothSides" distT="0" distB="0" distL="0" distR="0"/>' +
+    '<wp:docPr id="1" name="pic"/>' +
+    `<a:graphic><a:graphicData uri="${PIC}"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name=""/><pic:cNvPicPr/></pic:nvPicPr>` +
+    '<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+    `<pic:spPr><a:xfrm><a:ext cx="${emu(60)}" cy="${emu(60)}"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic>` +
+    '</wp:anchor></w:drawing></w:r>' +
+    '<w:r><w:rPr><w:sz w:val="22"/><w:lang w:val="de-DE"/></w:rPr><w:t xml:space="preserve">Die Silbentrennung</w:t></w:r></w:p>' +
+    '<w:sectPr><w:pgSz w:w="5600" w:h="9000"/>' +
+    '<w:pgMar w:left="400" w:right="400" w:top="200" w:bottom="200"/></w:sectPr></w:body></w:document>';
+  const document = load(xml);
+  const settings = part(
+    `<w:settings xmlns:w="${W}"><w:autoHyphenation/></w:settings>`,
+    '/word/settings.xml'
+  );
+  const layout = layoutSemanticDocument(document, 1, {
+    measurer,
+    inlineDrawingLayout: layoutContext(document),
+    styleCascade: buildStyleCascadeTable(null, undefined, settings.root),
+  });
+  const paragraph = layout.pages[0]!.fragments.find((fragment) => fragment.kind === 'paragraph')!;
+  if (paragraph.kind !== 'paragraph') throw new Error('Missing paragraph');
+  const text = paragraph.lines.map((line) => line.spans.map((span) => span.text).join(''));
+  expect(text[0]).toContain('Silbentrennung');
+  expect(text.join('|')).not.toContain('-');
 });

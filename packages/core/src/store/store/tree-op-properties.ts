@@ -146,10 +146,17 @@ export function mergedPropertyChildren(
         const index = taken.get(child.localName) ?? 0;
         taken.set(child.localName, index + 1);
         const property = wanted.get(child.localName)?.[index];
-        // An additive write sets the attributes it names and keeps the others: a language
-        // write states `w:lang/@w:val` and keeps `@w:eastAsia` and `@w:bidi` (§17.3.2.20).
+        // A language write sets the attributes it names and keeps the others: it states
+        // `w:lang/@w:val` and keeps `@w:eastAsia` and `@w:bidi` (§17.3.2.20). Any other
+        // additive write replaces the element, so `<w:rtl/>` clears a prior `w:val="0"`.
         if (property)
-          children.push(propertyElement(withPriorAttributes(property, child), nextId(), child));
+          children.push(
+            propertyElement(
+              property.localName === 'lang' ? withPriorAttributes(property, child) : property,
+              nextId(),
+              child
+            )
+          );
         continue;
       }
       children.push(child);

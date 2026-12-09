@@ -90,11 +90,11 @@ export function createEditorViews(host: {
       ),
   });
   // A hyphenation provider installed or removed after mount changes what the Hyphenation row
-  // and the language picker answer, and no snapshot field carries it. The listener leaves the
-  // shared list at its first call after the editor is destroyed.
+  // and the language picker answer, and no snapshot field carries it. `dispose` removes the
+  // listener from the shared list when the editor is destroyed.
   let providerInstalled = hyphenationProviderInstalled();
   const stopProviderListener = onHyphenationPatternsLoaded(() => {
-    if (host.destroyed()) return void stopProviderListener();
+    if (host.destroyed()) return;
     if (hyphenationProviderInstalled() === providerInstalled) return;
     providerInstalled = !providerInstalled;
     chromeRevision += 1;
@@ -124,6 +124,8 @@ export function createEditorViews(host: {
       return settled;
     },
     capability: host.capability,
+    /** Remove the shared listeners. The editor calls this from `destroy()`. */
+    dispose: stopProviderListener,
     /** What a surface mounts with. */
     surfaceOptions: () => ({
       showParagraphMarks: paragraphMarks.get(),

@@ -8,6 +8,8 @@
 // words whole at once.
 
 import type { ExecResult } from '../contracts/editor.ts';
+import { autoHyphenationFromSettings } from '../layout/auto-hyphenation.ts';
+import { settingsPartOf } from '../store/package/note-properties.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import type { SurfaceLifecycleOp } from './surface-hf-editing.ts';
 
@@ -15,11 +17,13 @@ import type { SurfaceLifecycleOp } from './surface-hf-editing.ts';
 export function execSetAutoHyphenation(mounted: PaginatedSurface, enabled: boolean): ExecResult {
   if (typeof mounted.applyHeaderFooterLifecycle !== 'function')
     return { ok: false, code: 'unsupported', reason: 'document settings are not available' };
+  // A setting that is already as asked writes nothing. Any refusal of a real write is an error.
+  const settings = settingsPartOf(mounted.session.currentPackage())?.root ?? null;
+  if ((autoHyphenationFromSettings(settings).autoHyphenation === true) === enabled)
+    return { ok: true, changed: false };
   const op: SurfaceLifecycleOp = { op: 'setAutoHyphenation', on: enabled };
   const result = mounted.applyHeaderFooterLifecycle(op);
   if (result.ok) return { ok: true, changed: true };
-  if (result.reason === 'invalidArgs' || result.reason.endsWith('no-change'))
-    return { ok: true, changed: false };
   return {
     ok: false,
     code: result.reason === 'locked' ? 'locked' : 'unsupported',

@@ -642,7 +642,7 @@ export function breakParagraph(
       recordLineWrapPassages(line, availableIntervals(zones), lineOrigin(), breakSpace);
   };
 
-  const tryAdvanceToNextPassage = (): boolean => {
+  const tryAdvanceToNextPassage = (probe = false): boolean => {
     const zones = activeExclusionZones();
     if (zones.length === 0) return false;
     // A float anchored in an EARLIER paragraph has no offset in this one to be "past" — its
@@ -664,7 +664,7 @@ export function breakParagraph(
         continue;
       }
       if (interval.end - interval.start > 0.001) {
-        line.width = interval.start - lineOrigin();
+        if (!probe) line.width = interval.start - lineOrigin();
         return true;
       }
     }
@@ -1150,9 +1150,7 @@ export function breakParagraph(
     const canChopWord = canChopPiece(piece) && !hangsWhole(piece); // Such a run hangs.
     const textBreaks = layoutOwned ? null : cjkBreaks;
     let consumed = 0;
-    const boundaries = [
-      ...(cjkBreaks?.boundaries(piece) ?? wordBoundaries(piece.text, !layoutOwned)),
-    ];
+    const boundaries = cjkBreaks?.boundaries(piece) ?? wordBoundaries(piece.text, !layoutOwned);
     for (let boundaryIndex = 0; boundaryIndex < boundaries.length; boundaryIndex += 1) {
       const boundary = boundaries[boundaryIndex]!;
       const candidate = piece.text.slice(consumed, boundary);
@@ -1451,7 +1449,9 @@ export function breakParagraph(
             canChopAfterTabs() &&
             wordFollowsOnlyTabs(line, wordStartSpan)));
       // A word that overflows hyphenates here, or on the next line before a cut at a character.
+      // A word after an automatic gap, or with a later float passage on the line, moves whole.
       const hyphenates = (): boolean => {
+        if (automaticGap() > 0 || tryAdvanceToNextPassage(true)) return false;
         const part = hyphenate(line, pieceIndex, consumed, boundary, lineOrigin(), lineAvailable());
         if (part === 0) return false;
         closeLine();

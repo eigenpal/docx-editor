@@ -2554,7 +2554,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       pendingTextFormInputs = new WeakMap();
       mountGeneration += 1;
       bump();
-      diagnostics.dispose();
+      (diagnostics.dispose(), views.dispose());
       events.clear();
     },
 

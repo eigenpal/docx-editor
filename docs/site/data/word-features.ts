@@ -438,12 +438,12 @@ export const wordFeatures: WordFeature[] = [
     id: 'paragraphs.hyphenation',
     name: 'Automatic hyphenation',
     category: 'paragraphs',
-    editing: 'none',
+    editing: 'partial',
     rendering: 'partial',
     roundTrip: 'preserved',
     tier: 'premium',
     notes:
-      'With the hyphenation module, Danish, German, and Norwegian text hyphenates at line ends, following the document settings. Other languages keep their words whole. An optional hyphen permits a line break and appears at that line end.',
+      'With the hyphenation module, Danish, German, and Norwegian text hyphenates at line ends, following the document settings. You can turn hyphenation on or off and set the text language. Other languages hyphenate only at optional hyphens.',
   },
 
   // --- Lists & numbering -------------------------------------------------

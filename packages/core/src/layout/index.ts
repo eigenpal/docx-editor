@@ -727,6 +727,7 @@ export {
 export type { AutoHyphenationSettings } from './auto-hyphenation.ts';
 // The hook through which `@docx-editor.dev/pro/hyphenation` gives line breaking its patterns.
 export {
+  hyphenationProviderInstalled,
   installHyphenationProvider,
   loadHyphenationLanguages,
   type HyphenationProvider,

@@ -341,11 +341,11 @@ import { installHyphenation } from '@docx-editor.dev/pro/hyphenation';
 installHyphenation({ licenseKey: process.env.DOCX_LICENSE });
 ```
 
-An export waits for the patterns that it needs, so you do not have to await the call.
+An export of a document that turns on hyphenation waits for the patterns that it needs, so you do not have to await the call. The wait ends at the export resource time limit (`resourceTimeoutMs`), and the export then fails with `timedOut`.
 
 | Package | Hyphenation setup |
 | --- | --- |
-| `@docx-editor.dev/docx-to-pdf` | Installs the module automatically. No registration needed. |
+| `@docx-editor.dev/docx-to-pdf` | Installs the module automatically. A setup that you installed first, for example with your own `patterns`, stays in place. |
 | `@docx-editor.dev/editor-api` | Add `@docx-editor.dev/pro` as a dependency and call `installHyphenation()` first. |
 | `@docx-editor.dev/docx-to-markdown` | Not needed. Markdown has no line ends to hyphenate. |
 

@@ -9,7 +9,7 @@ import {
   type OpenFontBackedDocumentForExportOptions,
   type OpenFontBackedDocumentForExportResult,
 } from '@docx-editor.dev/core/export';
-import { HARD_MAX_FONT_BYTES } from '@docx-editor.dev/core/layout';
+import { HARD_MAX_FONT_BYTES, hyphenationProviderInstalled } from '@docx-editor.dev/core/layout';
 import { installDrawing } from '@docx-editor.dev/pro/drawing';
 import { installHyphenation } from '@docx-editor.dev/pro/hyphenation';
 import { FONT_ASSET_ROOT, packagedFonts } from '@docx-editor.dev/fonts';
@@ -61,9 +61,10 @@ export function openExportSession(
 ): Promise<OpenFontBackedDocumentForExportResult> {
   // Charts and DrawingML diagram layout paint in every export. Documents that turn on automatic
   // hyphenation (`w:autoHyphenation`) hyphenate their Danish, German, and Norwegian text; the
-  // export waits for the patterns that it needs.
+  // export waits for the patterns that it needs. A provider that the host installed, for
+  // example with its own `patterns`, stays in place.
   installDrawing();
-  void installHyphenation();
+  if (!hyphenationProviderInstalled()) void installHyphenation();
   const { fonts, fallbackFonts, lastResortFonts, useSystemFonts = true, ...core } = options;
   const origins: OpenFontBackedDocumentForExportOptions['fonts'] = [
     ...(fonts ? (Array.isArray(fonts) ? fonts : [fonts]) : []),

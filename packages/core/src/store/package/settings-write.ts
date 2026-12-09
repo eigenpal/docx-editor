@@ -301,7 +301,7 @@ function autoHyphenationOn(root: OoxmlElement | undefined): boolean {
  * On writes one `<w:autoHyphenation/>` at its place in the `CT_Settings` sequence. Off removes
  * the element, because an absent element is off. Every duplicate goes, so the file states the
  * setting once. A write that changes nothing is refused as `no-change`, so it makes no undo
- * step. The other hyphenation settings (`w:hyphenationZone`, `w:consecutiveHyphenLimit`,
+ * step: off is no change when the setting is already off, also with `w:val="0"`. The other hyphenation settings (`w:hyphenationZone`, `w:consecutiveHyphenLimit`,
  * `w:doNotHyphenateCaps`) stay as they are.
  */
 export function applyAutoHyphenation(
@@ -314,7 +314,7 @@ export function applyAutoHyphenation(
   // On and stated once with no value: the canonical form, so nothing to write.
   const canonical =
     existing.length === 1 && existing[0]!.attributes.length === 0 && autoHyphenationOn(current);
-  if (op.on ? canonical : existing.length === 0) return refuse('invalidArgs', 'no-change');
+  if (op.on ? canonical : !autoHyphenationOn(current)) return refuse('invalidArgs', 'no-change');
 
   const located = settingsPartForWrite(pkg);
   if (!located) return refuse('tree-invariant', 'settings-part');

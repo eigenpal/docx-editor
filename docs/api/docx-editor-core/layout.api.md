@@ -1946,6 +1946,9 @@ export interface HyphenationProvider {
     readonly patternSetOf: (tag: string) => string | undefined;
 }
 
+// @internal
+export function hyphenationProviderInstalled(): boolean;
+
 // @public
 export interface HyphenationSupportReport {
     readonly autoHyphenation: boolean;

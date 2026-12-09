@@ -11,6 +11,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createFixedMeasurer } from '../../layout/index.ts';
 import {
+  hyphenationListenerCountForTest,
   hyphenationPatternsLoading,
   installHyphenationProvider,
 } from '../../layout/hyphenation/hyphenation-languages.ts';
@@ -118,6 +119,14 @@ function select(editor: DocxEditorInstance, start: number, end: number) {
 }
 
 describe('registry', () => {
+  test('a destroyed editor leaves the shared hyphenation listeners', () => {
+    const before = hyphenationListenerCountForTest();
+    const editor = mount(document(''));
+    expect(hyphenationListenerCountForTest()).toBeGreaterThan(before);
+    editor.destroy();
+    expect(hyphenationListenerCountForTest()).toBe(before);
+  });
+
   test('both slots sit in the menus and stay out of the default toolbar', () => {
     const slots = chromeMenuSlots();
     expect(slots).toContain('layout.hyphenation');
@@ -218,6 +227,12 @@ describe('with a hyphenation provider', () => {
   test('the setting survives save and reopen, and an explicit off value reads as off', async () => {
     const editor = mount(document('<w:autoHyphenation w:val="0"/>'));
     expect(toolbarCommandState(editor, 'layout.hyphenation').active).toBe(false);
+    // Off is already the state: no write and no undo step.
+    expect(editor.exec({ type: 'setAutoHyphenation', enabled: false })).toEqual({
+      ok: true,
+      changed: false,
+    });
+    expect(editor.can({ type: 'undo' }).ok).toBe(false);
     expect(editor.exec({ type: 'setAutoHyphenation', enabled: true })).toEqual({
       ok: true,
       changed: true,

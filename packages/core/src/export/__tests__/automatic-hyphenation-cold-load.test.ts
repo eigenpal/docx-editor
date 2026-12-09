@@ -25,7 +25,7 @@ afterAll(() => installHyphenationProvider(null));
 const run = (text: string, lang: string) =>
   `<w:r><w:rPr><w:lang w:val="${lang}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 
-function document(): Uint8Array {
+function document(settings = '<w:autoHyphenation/>'): Uint8Array {
   const body =
     `<w:p>${run('Die Bundesverfassungsgerichtsentscheidung und die Donaudampfschifffahrt', 'de-DE')}</w:p>` +
     '<w:tbl><w:tblPr><w:tblW w:w="2200" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2200"/></w:tblGrid>' +
@@ -46,7 +46,7 @@ function document(): Uint8Array {
       `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/header" Target="header1.xml"/>` +
         `<Relationship Id="rId2" Type="${R}/settings" Target="settings.xml"/></Relationships>`
     ),
-    'word/settings.xml': strToU8(`<w:settings xmlns:w="${W}"><w:autoHyphenation/></w:settings>`),
+    'word/settings.xml': strToU8(`<w:settings xmlns:w="${W}">${settings}</w:settings>`),
     'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}">${header}</w:hdr>`),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}` +
@@ -80,4 +80,41 @@ test('the first export in a process hyphenates the body, a table cell, and the h
   expect(cold).toContain('Bundesver|-');
   expect(cold).toContain('arbeidsmarkeds|-');
   expect(cold).toContain('forsikrings|-');
+});
+
+// A provider whose loads never settle, as a host loader that waits on a network fetch that hangs.
+const hangingProvider = {
+  patternSetOf: (tag: string) => (tag.toLowerCase().startsWith('de') ? 'de' : undefined),
+  load: () => new Promise<never>(() => {}),
+};
+
+test('a pattern load that hangs does not hold an export without automatic hyphenation', async () => {
+  installHyphenationProvider(hangingProvider);
+  try {
+    const opened = openDocumentForExport(document(''), { resourceTimeoutMs: 60_000 });
+    if (!opened.ok) throw new Error('The document did not open');
+    try {
+      const layout = await opened.session.layout();
+      expect(layout.pages.length).toBeGreaterThan(0);
+    } finally {
+      opened.session.dispose();
+    }
+  } finally {
+    installHyphenationProvider(testHyphenationProvider);
+  }
+});
+
+test('a pattern load that hangs ends a hyphenating export at the resource time limit', async () => {
+  installHyphenationProvider(hangingProvider);
+  try {
+    const opened = openDocumentForExport(document(), { resourceTimeoutMs: 50 });
+    if (!opened.ok) throw new Error('The document did not open');
+    try {
+      await expect(opened.session.layout()).rejects.toMatchObject({ code: 'timedOut' });
+    } finally {
+      opened.session.dispose();
+    }
+  } finally {
+    installHyphenationProvider(testHyphenationProvider);
+  }
 });

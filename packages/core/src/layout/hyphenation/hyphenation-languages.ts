@@ -154,6 +154,11 @@ export function onHyphenationPatternsLoaded(listener: () => void): () => void {
   return () => listeners.delete(listener);
 }
 
+/** @internal The number of listeners, so a test can see that a destroyed editor left. */
+export function hyphenationListenerCountForTest(): number {
+  return listeners.size;
+}
+
 /** @internal Forget the loaded patterns of `tag`, so a test sees its first load again. */
 export function forgetHyphenationLanguageForTest(tag: string): void {
   const key = patternSetOf(tag);

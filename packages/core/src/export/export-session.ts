@@ -654,9 +654,11 @@ export function openDocumentForExport(
       } satisfies LayoutDocumentViewOptions & Record<keyof LayoutDocumentViewOptions, unknown>);
       // The pass started to load hyphenation patterns for a language it needs. The load moves the
       // layout producer, so the next pass breaks those paragraphs again, headers and footers too.
-      const patterns = hyphenationPatternsLoading();
+      // Only a document that turns on `w:autoHyphenation` waits, and never past the deadline.
+      const patterns =
+        state.styles.styleCascade()?.autoHyphenation === true ? hyphenationPatternsLoading() : null;
       if (patterns) {
-        await patterns;
+        await patternsBefore(patterns, deadline, timeoutMs);
         assertActive();
         continue;
       }
@@ -816,4 +818,26 @@ export function openDocumentForExport(
     dispose: disposeSession,
   };
   return { ok: true, session: exportSession };
+}
+
+/** Wait for hyphenation patterns, or refuse with `timedOut` at the export deadline. */
+function patternsBefore(
+  patterns: Promise<void>,
+  deadline: number,
+  timeoutMs: number
+): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          new ExportResourceError(
+            'timedOut',
+            `Hyphenation patterns exceed the resource time limit: they did not load within ${timeoutMs} ms (resourceTimeoutMs)`
+          )
+        ),
+      Math.max(0, deadline - Date.now())
+    );
+  });
+  return Promise.race([patterns, late]).finally(() => clearTimeout(timer));
 }
