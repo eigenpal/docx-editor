@@ -107,7 +107,10 @@ import type { DocxEditorContextMenuProps } from '../editor/contextmenu';
 import type { DocxEditorMenuProps } from '../editor/menu';
 import type { DocxEditorProps, DocxEditorRef } from '../types';
 import { createDocxEditorRefApi } from './DocxEditor/useDocxEditorRefApi';
-import type { TableInteractionLabelKey } from '@docx-editor.dev/core/contracts/editor';
+import type {
+  EditorFontError,
+  TableInteractionLabelKey,
+} from '@docx-editor.dev/core/contracts/editor';
 import { isDateValue } from '../editor/field-date-warning';
 
 const CONTAINER_STYLE: CSSProperties = {
@@ -701,7 +704,7 @@ const DocxEditorFrame = defineComponent({
           tableInteractionLabel,
           onReady: (editor: unknown) => emit('ready', editor),
           onChange: (change: unknown) => emit('change', change),
-          onFontError: (error: unknown) => emit('fontError', error),
+          onFontError: (error: EditorFontError) => emit('fontError', error),
         },
         {
           default: () => [
@@ -796,7 +799,7 @@ const DocxEditorImpl = defineComponent({
               onChange: (change: unknown) => emit('change', change),
               onRevisionMarkupChange: (settings: ResolvedRevisionMarkup) =>
                 emit('revisionMarkupChange', settings),
-              onFontError: (error: unknown) => emit('fontError', error),
+              onFontError: (error: EditorFontError) => emit('fontError', error),
               saveHandler:
                 hostSaveProp() !== undefined
                   ? () => {
