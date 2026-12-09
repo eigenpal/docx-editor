@@ -16,6 +16,7 @@ import { createDocxEditor } from '../docx-editor.ts';
 import { EDITOR_ANNOUNCER_CLASS } from '../editor-announcer.ts';
 import { LOCKED_CONTENT_BREAK_REFUSAL } from '../surface-section-breaks.ts';
 import { docx } from './paginated-surface-fixtures.ts';
+import { formFieldDocx } from './form-field-docx.fixture.ts';
 
 const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
 const control = (lock: string, text: string) =>
@@ -185,6 +186,57 @@ describe('a call that the document did not refuse', () => {
     expect(m.editor.exec({ type: 'replaceText', text: 'Plain' })).toMatchObject({
       ok: false,
       code: 'invalidArgs',
+    });
+    expect(m.refusals).toEqual([]);
+  });
+});
+
+describe('a refusal the reader fixes in the view', () => {
+  // A text form field (`w:ffData`, CT_FFData, §17.16.17) while its field code shows.
+  const FIELD_VIEW = 'switch to field results before editing a form value';
+  function fieldCodeView() {
+    const m = mount(formFieldDocx());
+    const pages = document.querySelector<HTMLElement>('.docx-pages')!;
+    pages.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'F9', altKey: true, bubbles: true, cancelable: true })
+    );
+    m.select(0, 1, 4);
+    return m;
+  }
+
+  for (const command of [
+    { type: 'cut' },
+    { type: 'deleteText' },
+    { type: 'pasteWithoutFormatting', text: 'p' },
+  ] as const) {
+    test(`${command.type} in field-code view is announced once`, () => {
+      const m = fieldCodeView();
+      expect(m.editor.exec(command)).toEqual({
+        ok: false,
+        code: 'unsupported',
+        reason: FIELD_VIEW,
+      });
+      expect(m.refusals).toEqual([{ reason: FIELD_VIEW, source: 'command' }]);
+    });
+  }
+
+  test('typing in field-code view stays the caller to fix', () => {
+    const m = fieldCodeView();
+    expect(m.editor.exec({ type: 'insertText', text: 'x' })).toEqual({
+      ok: false,
+      code: 'invalidArgs',
+      reason: FIELD_VIEW,
+    });
+  });
+});
+
+describe('a command that skips content it cannot write', () => {
+  test('a mark toggled at a caret beside a control still reports success', () => {
+    const m = mount();
+    m.select(0, BEFORE.length);
+    expect(m.editor.exec({ type: 'toggleMark', mark: 'bold' })).toEqual({
+      ok: true,
+      changed: false,
     });
     expect(m.refusals).toEqual([]);
   });

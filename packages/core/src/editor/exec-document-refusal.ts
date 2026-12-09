@@ -31,26 +31,30 @@ export type DocumentRefusal = Exclude<ExecResult, { ok: true }>;
  *
  * `otherwise` is the code for a reason that names no lock, no caller fix, and no session
  * state. A command whose lane also publishes caller mistakes keeps `invalidArgs` for them.
+ *
+ * `callerFixes` says whether the reader's view refusals are the caller's to fix: the generated
+ * table of contents, field-code view, and a caret that left the document. The contract gives
+ * `insertText` and the structural commands `invalidArgs` and `notFound` for them. A cut, paste,
+ * or delete from the chrome passes `false`: the reader fixes these, so the result is
+ * `unsupported` and the refusal notice says why.
  */
 export function documentRefusal(
   reason: string,
-  otherwise: ExecErrorCode = 'unsupported'
+  otherwise: ExecErrorCode = 'unsupported',
+  callerFixes = true
 ): DocumentRefusal {
   // A session that is not ready is a retry, as the contract documents.
   if (isCollaborationFailureCode(reason)) return { ok: false, code: 'unsupported', reason };
-  if (
-    isMissingAuthorRefusal(reason) ||
-    reason === TOC_READ_ONLY_REFUSAL ||
-    reason === FIELD_CODE_INPUT_REFUSAL
-  ) {
-    return { ok: false, code: 'invalidArgs', reason };
-  }
+  if (isMissingAuthorRefusal(reason)) return { ok: false, code: 'invalidArgs', reason };
   const diagnostic = diagnosticCodeOfRefusal(reason);
   if (diagnostic === 'edit.protected-content' || diagnostic === 'edit.read-only') {
     return { ok: false, code: 'locked', reason };
   }
+  if (reason === TOC_READ_ONLY_REFUSAL || reason === FIELD_CODE_INPUT_REFUSAL) {
+    return { ok: false, code: callerFixes ? 'invalidArgs' : 'unsupported', reason };
+  }
   if (reason === STALE_CARET_REFUSAL || diagnostic === 'edit.stale-target') {
-    return { ok: false, code: 'notFound', reason };
+    return { ok: false, code: callerFixes ? 'notFound' : 'unsupported', reason };
   }
   return { ok: false, code: otherwise, reason };
 }

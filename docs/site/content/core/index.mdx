@@ -101,8 +101,8 @@ Stable snapshots let [`useEditorState`](/docs/2.x/react/hooks) skip deep compare
 | Code | Meaning | Refusal notice |
 | --- | --- | --- |
 | `locked` | Protected content refuses the write: a content control lock, a data binding, or document protection. | Yes |
-| `unsupported` | The document cannot take this write at the selection, or a collaboration session is not ready. | Yes |
-| `invalidArgs` | The call must change: the arguments do not fit, or suggesting mode has no author. | No |
+| `unsupported` | The document cannot take this write at the selection, or a collaboration session is not ready. A cut, paste, or delete in field-code view returns this code. | Yes |
+| `invalidArgs` | The call must change: the arguments do not fit, or suggesting mode has no author. Typing into the generated table of contents, or into a form value while field codes show, also returns this code. | No |
 | `notFound` | The target or the caret is no longer in the document. | No |
 
 The editor fires the `refusal` event and announces the reason for `locked` and `unsupported`, except while a write lock is set. For the other codes, read the `exec()` result. For more information, see [Editing status](/docs/2.x/guides/editing-status#refused-actions).

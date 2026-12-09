@@ -82,15 +82,26 @@ export function execEditorCommand(
   const refusals = mounted.refusalCount();
   const revision = mounted.session.packageRevision();
   const result = dispatchCommand(mounted, command, options);
-  // A verb that reports nothing and left the document as it was can still have met a refusal:
-  // the store refused its transaction, or its lane refused the position. That refusal is the
-  // result, with the document's reason. Undo and redo keep reporting success: an empty history
-  // is nothing to do, and their refusal stays on the surface, as the contract documents.
-  if (result !== null || command.type === 'undo' || command.type === 'redo') return result;
+  // A text edit that reports nothing and left the document as it was met a refusal: the store
+  // refused its transaction, or its lane refused the position. That refusal is the result,
+  // with the document's reason. Only these verbs: a paragraph format over Select All skips the
+  // generated table of contents and publishes that skip, which does not refuse the command.
+  if (result !== null || !TEXT_EDITS.has(command.type)) return result;
   if (mounted.session.packageRevision() !== revision) return null;
   const refused = mounted.refusalSince(refusals);
-  return refused === null ? null : documentRefusal(refused);
+  return refused === null
+    ? null
+    : documentRefusal(refused, 'unsupported', command.type === 'insertText');
 }
+
+/** The text edits whose lane reports a refusal only on the surface. */
+const TEXT_EDITS: ReadonlySet<EditorCommand['type']> = new Set([
+  'insertText',
+  'deleteText',
+  'cut',
+  'paste',
+  'pasteWithoutFormatting',
+]);
 
 type ExecOptions = {
   readonly admittedTablePlan?: import('./table-command-plan.ts').TableCommandPlan;
@@ -708,7 +719,7 @@ function dispatchCommand(
       // A copied drawing refuses where it cannot land, and a lane can route the payload and
       // then have the store refuse its write: this paste published that refusal.
       const refused = pasteRefusalUnlessChanged(mounted, before, revision);
-      if (refused) return documentRefusal(refused);
+      if (refused) return documentRefusal(refused, 'unsupported', false);
       if (!result) return { ok: true, changed: false };
       break;
     }
@@ -718,7 +729,7 @@ function dispatchCommand(
       // The paste lane with no HTML, so a selected drawing places or refuses the text.
       mounted.pasteRich(command.text, null);
       const refused = pasteRefusalUnlessChanged(mounted, before, revision);
-      if (refused) return documentRefusal(refused);
+      if (refused) return documentRefusal(refused, 'unsupported', false);
       break;
     }
     case 'setSelection': {
