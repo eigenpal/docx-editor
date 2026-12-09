@@ -128,3 +128,20 @@ describe('a break in text written into a control that keeps its content', () => 
     }
   }
 });
+
+describe('a break at the edge of a control, with text that lands in the control', () => {
+  for (const [name, body, find, text, tracked] of [
+    ['a trailing break over a whole prompt', PROMPT, 'Enter a system', 'X\n', false],
+    ['a leading break over a whole prompt', PROMPT, 'Enter a system', '\nX', false],
+    ['a leading break over the start of its content', CONTENT, 'Enter', '\nX', false],
+    ['a leading break over all of its content', CONTENT, 'Enter a system', '\nX', true],
+    ['a trailing break over all of its content', CONTENT, 'Enter a system', 'X\n', false],
+  ] as const)
+    test(`refuses for ${name} (tracked: ${String(tracked)})`, () => {
+      const host = open(docx(body));
+      const before = savedMainXml(host);
+      const response = replace(host, find, text, tracked);
+      expect(refusalDetail(response)).toBe('indivisible-content');
+      expect(savedMainXml(host)).toBe(before);
+    });
+});
