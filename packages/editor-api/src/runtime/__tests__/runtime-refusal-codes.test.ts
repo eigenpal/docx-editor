@@ -105,5 +105,63 @@ test('a plain replacement of part of a placeholder prompt names the argument rul
       found.items[0]!.insertText('Ada', 'Replace');
       await context.sync();
     })
-  ).toEqual({ code: 'NotSupported', inner: 'edit.invalid-argument', unchanged: true });
+  ).toEqual({ code: 'NotSupported', inner: 'edit.indivisible-content', unchanged: true });
+});
+
+test('an insertion inside a placeholder prompt names the indivisible rule', async () => {
+  const control =
+    '<w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent>' +
+    `${run('Enter a name')}</w:sdtContent></w:sdt>`;
+  expect(
+    await refusal(`<w:p>${run('To: ')}${control}</w:p>`, async (context) => {
+      const found = context.document.body.paragraphs.getFirst().search('a name');
+      found.load('items');
+      await context.sync();
+      found.items[0]!.insertText('Ada', 'Start');
+      await context.sync();
+    })
+  ).toEqual({ code: 'NotSupported', inner: 'edit.indivisible-content', unchanged: true });
+});
+
+// A tracked deletion that strikes a paragraph mark refuses the marks whose join would damage
+// the document; each refusal names its rule. `sectPr` (Section Properties), §17.6.17.
+const FIELD_BEGIN =
+  '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r>';
+const FIELD_END = '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+const markCases = [
+  ['ends a section', `<w:p><w:pPr><w:sectPr/></w:pPr>${run('one')}</w:p>`, 'edit.section-mark'],
+  [
+    'holds an inline content control',
+    `<w:p>${run('one ')}<w:sdt><w:sdtContent>${run('c')}</w:sdtContent></w:sdt></w:p>`,
+    'edit.tracked-structure-unsupported',
+  ],
+  [
+    'opens a field that ends later',
+    `<w:p>${run('one')}${FIELD_BEGIN}</w:p>`,
+    'edit.field-structure',
+  ],
+] as const;
+for (const [name, first, inner] of markCases) {
+  test(`a tracked deletion across a mark that ${name} names ${inner}`, async () => {
+    const second = name.startsWith('opens')
+      ? `<w:p>${FIELD_END}${run('two')}</w:p>`
+      : `<w:p>${run('two')}</w:p>`;
+    expect(
+      await refusal(first + second, async (context) => {
+        context.document.changeTrackingMode = 'TrackMineOnly';
+        context.document.body.getRange('Content').delete();
+        await context.sync();
+      })
+    ).toEqual({ code: 'NotSupported', inner, unchanged: true });
+  });
+}
+
+test('a tracked deletion of the last paragraph of a story names the structure rule', async () => {
+  expect(
+    await refusal(`<w:p>${run('one')}</w:p><w:p>${run('two')}</w:p>`, async (context) => {
+      context.document.changeTrackingMode = 'TrackMineOnly';
+      context.document.body.paragraphs.getLast().delete();
+      await context.sync();
+    })
+  ).toEqual({ code: 'NotSupported', inner: 'edit.tracked-structure-unsupported', unchanged: true });
 });

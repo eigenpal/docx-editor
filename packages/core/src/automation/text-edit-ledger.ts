@@ -72,7 +72,8 @@ export function placeholderInsertionRefusal(
     error: {
       code: 'unsupported-capability',
       message: 'insert at the placeholder start or replace the complete prompt',
-      detail: 'placeholder-insertion-offset',
+      // The prompt is one unit: insert at its start, or replace all of it.
+      detail: 'indivisible-content',
     },
   };
 }
@@ -258,7 +259,7 @@ export function planSingleTextReplacement(
         error: {
           code: 'unsupported-capability',
           message: 'replace the complete placeholder prompt to avoid consuming unrelated text',
-          detail: 'invalid-range',
+          detail: 'indivisible-content',
         },
       };
     // Text inside a tracked deletion (`w:del`, CT_RunTrackChange, ECMA-376 §17.13.5.14) cannot

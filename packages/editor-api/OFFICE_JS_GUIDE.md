@@ -396,14 +396,14 @@ await runtime.run(async (context) => {
 
 In the default `allMarkup` view, `text` and search show both your deleted text and your inserted text: a tracked replacement of `Friday` with `Tuesday` reads `FridayTuesday`. `getReviewedText('Current')` reads `Tuesday`. Search for text that your earlier edits did not delete. To replace every match of one phrase, read the matches once and edit them from the last match to the first, one sync each. An edit after a range keeps that range valid. Matches that touch, such as `$50k$50k`, refuse with `NotImplemented` (inner code `edit.tracked-own-pending-change`), because the earlier match borders your own pending deletion; replace them as one range.
 
-A tracked paragraph deletion fails with `NotSupported` for these paragraphs:
+A tracked paragraph deletion fails with `NotSupported` for these paragraphs. `debugInfo.innerError.code` names the rule:
 
-- The last paragraph of a story, table cell, or content control.
-- A paragraph directly before a table or a block content control.
-- A paragraph whose mark ends a section.
-- A paragraph with an inline content control.
-- A paragraph that holds a complex field boundary whose matching boundary is in another paragraph.
-- A paragraph that nests inline content more than 64 levels deep.
+- The last paragraph of a story, table cell, or content control (`edit.tracked-structure-unsupported`).
+- A paragraph directly before a table or a block content control (`edit.tracked-structure-unsupported`).
+- A paragraph whose mark ends a section (`edit.section-mark`).
+- A paragraph with an inline content control (`edit.tracked-structure-unsupported`).
+- A paragraph that holds a complex field boundary whose matching boundary is in another paragraph (`edit.field-structure`).
+- A paragraph that nests inline content more than 64 levels deep (`edit.resource-limit`).
 
 A tracked paragraph deletion fails with `NotImplemented` in these cases:
 
@@ -487,7 +487,7 @@ These tracked edits fail with `NotImplemented`. Read `error.debugInfo.innerError
 | `edit.tracked-own-pending-change` | An edit that covers or borders your own pending change |
 | `edit.revision-unsupported` | A deletion or replacement that covers a whole content-locked control that holds a tracked change |
 
-A tracked edit of text nested 31 or more inline containers deep, such as links or content controls, fails with `GeneralException` and `edit.resource-limit`. The tracked change would exceed the nesting limit, so make the edit with tracking off or edit text that is less deeply nested.
+A tracked edit of text nested 31 or more inline containers deep, such as links or content controls, fails with `GeneralException` and `edit.resource-limit`. The tracked change would exceed the nesting limit. Leave that text for a person to edit, and do not turn tracking off to make the edit succeed.
 
 The range that a tracked `insertText()` returns names your own pending insertion. With tracking on, replacing or deleting that range fails with `edit.tracked-own-pending-change`, because the edit would cover your own pending text. Write the final text in one call, or reject your revision and write again.
 
@@ -546,7 +546,7 @@ A tracked deletion or replacement that covers an equation strikes the whole equa
 
 Within one paragraph, a tracked deletion past both ends of an inline content control proposes removing the control. An unlocked control that holds one end of a bookmark, comment, permission, or move range directly, not inside a link, and holds no other control, is struck from inside instead, so accept keeps the control and both ends of the range. Any other control that holds one end of such a range refuses with `GeneralException` and `edit.unsupported-content`. A control that holds an `sdtLocked` or `sdtContentLocked` control refuses with `GeneralException` and `edit.protected-content`; an untracked deletion refuses it with `InvalidArgument`.
 
-The words of an inline content control join the ranges around it. `paragraph.contentControls` and `range.contentControls` list the controls that the paragraph or range overlaps, including a control that holds the whole range. Before you plan edits, load them with `cannotEdit`, `tag`, and `text`, for each word range in one sync, and keep each locked control as one unit. A replacement or deletion of part of a content-locked control fails, and `error.debugInfo.innerError.code` is `edit.protected-content`. The outer code is `GeneralException` with `TrackMineOnly` and `InvalidArgument` without it, so branch on the inner code. With tracking on, a deletion or replacement that covers the whole control proposes removing the control as one deletion. If the control holds a tracked change, the edit fails with `NotImplemented` and `edit.revision-unsupported`; leave the control for a person to review. Without tracking, a replacement of text inside a tracked deletion, such as a content control that another author deleted, fails with `NotImplemented` and `edit.revision-unsupported`. A replacement of part of a placeholder prompt fails with `NotSupported` and `edit.invalid-argument`; replace the whole prompt.
+The words of an inline content control join the ranges around it. `paragraph.contentControls` and `range.contentControls` list the controls that the paragraph or range overlaps, including a control that holds the whole range. Before you plan edits, load them with `cannotEdit`, `tag`, and `text`, for each word range in one sync, and keep each locked control as one unit. A replacement or deletion of part of a content-locked control fails, and `error.debugInfo.innerError.code` is `edit.protected-content`. The outer code is `GeneralException` with `TrackMineOnly` and `InvalidArgument` without it, so branch on the inner code. With tracking on, a deletion or replacement that covers the whole control proposes removing the control as one deletion. If the control holds a tracked change, the edit fails with `NotImplemented` and `edit.revision-unsupported`; leave the control for a person to review. Without tracking, a replacement of text inside a tracked deletion, such as a content control that another author deleted, fails with `NotImplemented` and `edit.revision-unsupported`. An insertion inside a placeholder prompt, or a replacement of part of it, fails with `NotSupported` and `edit.indivisible-content`; insert at the start of the prompt, or replace the whole prompt.
 
 Map each difference between the old and the new words to one call. The last range of a paragraph has no space after it:
 

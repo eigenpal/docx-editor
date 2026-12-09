@@ -107,8 +107,10 @@ test("a suggested deletion over a locked control holding another author's insert
   converge();
   expect(bob.surface!.session.bodyText()).toBe(`${before.replace('other', 'Aother')}!`);
 
+  const container = document.body.appendChild(document.createElement('div'));
+  containers.push(container);
   const reopened = createDocxEditor({
-    container: document.body.appendChild(document.createElement('div')),
+    container,
     document: new Uint8Array(await bob.save()),
   });
   editors.push(reopened);

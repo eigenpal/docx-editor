@@ -105,7 +105,7 @@
     "previewInvalid": "The preview isn't a valid PNG, JPEG, GIF, BMP, or WebP image.",
     "trackedAuthor": "Suggesting mode needs an author name. Set an author to suggest changes.",
     "revisionUnsupported": "This edit touches a tracked change that can't be changed here. Edit around it, or ask a reviewer to accept or reject the change first.",
-    "editLimit": "This edit is too large, or the content is nested too deeply. Make a smaller edit.",
+    "editLimit": "This edit exceeds a size or nesting limit. Make a smaller edit, or edit text that is less deeply nested.",
     "tocReadOnly": "The table of contents is generated and can't be edited.",
     "tocBlock": "This would land inside the table of contents. Add a paragraph after this line first.",
     "staleCaret": "The caret is no longer in the document. Click where you want to type.",

@@ -36,6 +36,7 @@ function positionIn(parent: OoxmlNode, childId: string): number {
 /** Containers whose content is a separate story, not part of the paragraph's text. */
 const OWN_STORIES = new Set(['drawing', 'pict', 'object', 'AlternateContent', 'txbxContent']);
 
+/** `detail` is a reason token or public code, so the refusal names a stable `edit.*` code. */
 const refusal = (message: string, detail: string): AutomationError => ({
   code: 'unsupported-capability',
   message,
@@ -55,7 +56,7 @@ export function markStrikeRefusal(part: OoxmlPart, paragraphId: string): Automat
   const paragraph = findNode(part, paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph') return null;
   if (namedChild(paragraphPropertiesNodeOf(paragraph), 'sectPr'))
-    return refusal('a tracked deletion cannot remove a section break', 'section-mark');
+    return refusal('a tracked deletion cannot remove a section break', 'carries-section-mark');
   let control = false;
   let fieldDepth = 0;
   let unbalanced = false;
@@ -81,14 +82,14 @@ export function markStrikeRefusal(part: OoxmlPart, paragraphId: string): Automat
     for (const child of node.children) visit(child, depth + 1);
   };
   for (const child of paragraph.children) visit(child, 0);
-  if (tooDeep) return refusal('the paragraph nests content too deeply to check', 'depth');
+  if (tooDeep) return refusal('the paragraph nests content too deeply to check', 'resource-limit');
   if (control)
     return refusal(
       'a tracked paragraph deletion cannot remove an inline content control',
-      'control'
+      'edit.tracked-structure-unsupported'
     );
   if (unbalanced || fieldDepth > 0)
-    return refusal('a field crosses this paragraph mark', 'cross-paragraph-field');
+    return refusal('a field crosses this paragraph mark', 'field-structure');
   return null;
 }
 

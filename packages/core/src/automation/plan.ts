@@ -562,12 +562,12 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
   ): PlannedOperation => {
     const reads = plan.reads;
     if (typeof text !== 'string')
-      return refuse('unsupported-content', 'replaceSpan needs text', 'text');
+      return refuse('unsupported-content', 'replaceSpan needs text', 'invalid-text');
     if (PARAGRAPH_MARK_IN_TEXT.test(text)) {
       return refuse(
         'unsupported-content',
         'text carrying a paragraph mark is not written by this host',
-        'paragraph-mark-in-text'
+        'invalid-text'
       );
     }
 
@@ -711,12 +711,12 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
   const planReplaceStory = (plan: StoryPlan, text: string): PlannedOperation => {
     const reads = plan.reads;
     if (typeof text !== 'string')
-      return refuse('unsupported-content', 'replaceSpan needs text', 'text');
+      return refuse('unsupported-content', 'replaceSpan needs text', 'invalid-text');
     if (PARAGRAPH_MARK_IN_TEXT.test(text)) {
       return refuse(
         'unsupported-content',
         'text carrying a paragraph mark is not written by this host',
-        'paragraph-mark-in-text'
+        'invalid-text'
       );
     }
 

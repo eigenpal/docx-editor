@@ -70,7 +70,7 @@ These tracked edits fail with `NotImplemented`. `debugInfo.innerError.code` name
 | An edit that covers or borders your own pending change, such as a range that a tracked write returned | `edit.tracked-own-pending-change` |
 | A deletion or replacement that covers a whole content-locked control that holds a tracked change | `edit.revision-unsupported` |
 
-A tracked edit of text nested 31 or more inline containers deep, such as links or content controls, fails with `GeneralException` and `edit.resource-limit`.
+A tracked edit of text nested 31 or more inline containers deep, such as links or content controls, fails with `GeneralException` and `edit.resource-limit`. Leave that text for a person to edit.
 
 These tracked edits also refuse:
 
@@ -202,12 +202,12 @@ One refused paragraph cancels every write in the sync. A `range.delete()` that c
 
 | Paragraph | Error code |
 | --- | --- |
-| The last paragraph of a story, table cell, or content control | `NotSupported` |
-| A paragraph directly before a table or block content control | `NotSupported` |
-| A paragraph whose mark ends a section | `NotSupported` |
-| A paragraph with an inline content control | `NotSupported` |
-| A paragraph with a complex field boundary whose match is in another paragraph | `NotSupported` |
-| A paragraph that nests inline content more than 64 levels deep | `NotSupported` |
+| The last paragraph of a story, table cell, or content control | `NotSupported` (`edit.tracked-structure-unsupported`) |
+| A paragraph directly before a table or block content control | `NotSupported` (`edit.tracked-structure-unsupported`) |
+| A paragraph whose mark ends a section | `NotSupported` (`edit.section-mark`) |
+| A paragraph with an inline content control | `NotSupported` (`edit.tracked-structure-unsupported`) |
+| A paragraph with a complex field boundary whose match is in another paragraph | `NotSupported` (`edit.field-structure`) |
+| A paragraph that nests inline content more than 64 levels deep | `NotSupported` (`edit.resource-limit`) |
 | A paragraph with your own pending change | `NotImplemented` |
 | A paragraph with another author's paragraph mark, formatting, move, or structural change | `NotImplemented` |
 | A paragraph whose next paragraph starts with a pending change | `NotImplemented` |
