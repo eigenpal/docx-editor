@@ -31,8 +31,9 @@ export interface TypingContinuation {
   clear(deletingFrom?: SemanticSelection): void;
   /**
    * A pointer press on the pages: a mouse or pen click places a new caret, so the memory
-   * ends, after `flush` lands the keys typed before it. A touch press can be a scroll or a
-   * long press, so it ends the memory only through the caret move a tap makes.
+   * ends, after `flush` lands the keys typed before it (without scrolling: the press
+   * hit-tests the view next). A touch press can be a scroll or a long press, so it ends
+   * the memory only through the caret move a tap makes.
    */
   pressed(event: Event, flush: () => void): void;
   /** Follow a caret that a peer's edit carried from `from` to `to`. */

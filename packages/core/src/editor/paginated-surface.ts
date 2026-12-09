@@ -976,10 +976,10 @@ export function mountPaginatedSurface(
   let lastLayoutMs = 0;
   let lastPaintMs = 0;
   let lastSelectionMs = 0;
-  // Timings for diagnostics. Layout is told per pass by the deferred layout, background slices
-  // included; the opening layout is not told, because the open reports its own duration.
+  // Diagnostic timings. Deferred layout reports each pass; the open reports its own duration.
   const onInputTiming = (event: Event): void => {
-    if (event.type === 'pointerdown') typingContinuation.pressed(event, () => typeBuffer.flush());
+    if (event.type === 'pointerdown')
+      typingContinuation.pressed(event, () => withoutCaretFollow(() => typeBuffer.flush()));
     if (timedPress(event)) options.onTiming?.('input', event.timeStamp);
   };
 
