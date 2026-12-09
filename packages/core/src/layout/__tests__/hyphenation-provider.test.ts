@@ -10,6 +10,7 @@ import {
   installHyphenationProvider,
   loadHyphenationLanguages,
   onHyphenationPatternsLoaded,
+  recordHyphenationRequests,
   supportsHyphenationLanguage,
   type HyphenationProvider,
 } from '../hyphenation/hyphenation-languages.ts';
@@ -110,4 +111,33 @@ test('a failed load is not retried by layout, but an explicit load tries again',
   await loadHyphenationLanguages(['de']);
   expect(attempts).toBe(2);
   expect(hyphenatorForLanguage('de')!.points('abcd')).toEqual([2]);
+});
+
+test('loadHyphenationLanguages starts a load again that never settled', async () => {
+  let calls = 0;
+  const provider: HyphenationProvider = {
+    patternSetOf: (tag) => (tag.toLowerCase().startsWith('de') ? 'de' : undefined),
+    load: () => {
+      calls += 1;
+      return calls === 1 ? new Promise(() => {}) : testHyphenationProvider.load('de');
+    },
+  };
+  installHyphenationProvider(provider);
+  expect(hyphenatorForLanguage('de-DE')).toBeUndefined();
+  expect(hyphenationPatternsLoading()).not.toBeNull();
+  await loadHyphenationLanguages(['de-DE']);
+  expect(calls).toBe(2);
+  expect(hyphenatorForLanguage('de-DE')?.points('Silbentrennung')).toEqual([3, 6, 10]);
+  expect(hyphenationPatternsLoading()).toBeNull();
+});
+
+test('recordHyphenationRequests lists the pattern sets that layout asked for', () => {
+  installHyphenationProvider(testHyphenationProvider);
+  const requested = new Set<string>();
+  recordHyphenationRequests(requested, () => {
+    hyphenatorForLanguage('nb-NO');
+    hyphenatorForLanguage('fr-FR');
+  });
+  hyphenatorForLanguage('de-DE');
+  expect([...requested]).toEqual(['no']);
 });

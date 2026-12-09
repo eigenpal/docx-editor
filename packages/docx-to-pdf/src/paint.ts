@@ -361,7 +361,14 @@ export async function paint(
   const spans: SemanticSpanVisit[] = [];
   const drawings: SemanticDrawingVisit[] = [];
   for (const warning of layout.contentWarnings ?? [])
-    work.report(`core-${warning.code}`, warning.code);
+    if (warning.code === 'hyphenation-patterns-unavailable')
+      work.report(
+        `core-${warning.code}`,
+        'Hyphenation patterns failed to load or did not load in time; those words stay whole',
+        undefined,
+        'approximation'
+      );
+    else work.report(`core-${warning.code}`, warning.code);
   // An empty numbered paragraph still shows its number: its marker rides an empty span.
   forEachSemanticSpan(
     layout,

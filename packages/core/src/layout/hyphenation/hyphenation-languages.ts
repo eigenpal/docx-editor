@@ -7,9 +7,10 @@
 //
 // The first request for a supported language starts its load and answers `undefined`. When the
 // load ends, `onHyphenationPatternsLoaded` listeners run, and the editor lays the document out
-// again. An export awaits `hyphenationPatternsLoading` after a pass and lays out again. The load
-// revision is in the layout producer of a document that hyphenates (`pass-producer.ts`), so no
-// cached break from before the load is used again.
+// again. An export records the pattern sets that its passes ask for
+// (`recordHyphenationRequests`), waits for their loads for part of its time limit, and lays out
+// again. The load revision is in the layout producer of a document that hyphenates
+// (`pass-producer.ts`), so no cached break from before the load is used again.
 
 /** The hyphenation points of words in one language. @internal */
 export interface Hyphenator {
@@ -41,6 +42,8 @@ const loaded = new Map<string, Hyphenator>();
 const loading = new Map<string, Promise<void>>();
 const failed = new Set<string>();
 const listeners = new Set<() => void>();
+/** Where `hyphenatorForLanguage` records the pattern sets that it is asked for, while set. */
+let requests: Set<string> | null = null;
 let revision = 0;
 
 function notify(): void {
@@ -111,6 +114,7 @@ export function supportsHyphenationLanguage(tag: string | null | undefined): boo
 export function hyphenatorForLanguage(tag: string | null | undefined): Hyphenator | undefined {
   const key = patternSetOf(tag);
   if (key === undefined) return undefined;
+  requests?.add(key);
   const hyphenator = loaded.get(key);
   if (!hyphenator && !failed.has(key)) void load(key);
   return hyphenator;
@@ -125,7 +129,8 @@ export async function loadHyphenationLanguages(
     const key = patternSetOf(tag);
     if (key !== undefined && !loaded.has(key)) keys.add(key);
   }
-  for (const key of keys) failed.delete(key);
+  // A load in flight starts again, so a retry also recovers from a load that never settles.
+  for (const key of keys) (failed.delete(key), loading.delete(key));
   await Promise.all([...keys].map(load));
 }
 
@@ -137,33 +142,29 @@ export function hyphenationPatternsLoading(): Promise<void> | null {
   return loading.size === 0 ? null : Promise.all(loading.values()).then(() => undefined);
 }
 
-/** The pattern sets of the supported languages among `tags`; null names every set in use. */
-function patternSetsOf(tags: Iterable<string> | null): Set<string> {
-  if (tags === null) return new Set([...loading.keys(), ...failed]);
-  const keys = new Set<string>();
-  for (const tag of tags) {
-    const key = patternSetOf(tag);
-    if (key !== undefined) keys.add(key);
+/**
+ * Run `run`, and add to `into` the pattern set of each language that it asks a hyphenator for:
+ * the languages whose words layout tried to hyphenate. @internal
+ */
+export function recordHyphenationRequests<T>(into: Set<string>, run: () => T): T {
+  const outer = requests;
+  requests = into;
+  try {
+    return run();
+  } finally {
+    requests = outer;
   }
-  return keys;
 }
 
-/**
- * The loads in flight for the languages `tags`, or null when none is. A host that lays out one
- * document waits for these, not for the loads that other documents started. `tags` null, for a
- * document whose languages are not all known, names every load. @internal
- */
-export function hyphenationLoadsPendingFor(tags: Iterable<string> | null): Promise<void> | null {
-  const pending = [...patternSetsOf(tags)].flatMap((key) => loading.get(key) ?? []);
+/** The loads in flight for the pattern sets `keys`, or null when none is. @internal */
+export function hyphenationLoadsPendingFor(keys: Iterable<string>): Promise<void> | null {
+  const pending = [...keys].flatMap((key) => loading.get(key) ?? []);
   return pending.length === 0 ? null : Promise.all(pending).then(() => undefined);
 }
 
-/**
- * Whether layout asked for the patterns of a language among `tags` and they are not there: the
- * load is still in flight or failed. A language that no line needed yet does not count. @internal
- */
-export function hyphenationPatternsUnavailableFor(tags: Iterable<string> | null): boolean {
-  for (const key of patternSetsOf(tags)) if (loading.has(key) || failed.has(key)) return true;
+/** Whether a pattern set among `keys` is still loading or failed to load. @internal */
+export function hyphenationPatternsUnavailableFor(keys: Iterable<string>): boolean {
+  for (const key of keys) if (loading.has(key) || failed.has(key)) return true;
   return false;
 }
 

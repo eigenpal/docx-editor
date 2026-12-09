@@ -341,7 +341,7 @@ import { installHyphenation } from '@docx-editor.dev/pro/hyphenation';
 installHyphenation({ licenseKey: process.env.DOCX_LICENSE });
 ```
 
-An export of a document that turns on hyphenation waits for the patterns that it needs, so you do not have to await the call. The wait ends at the export resource time limit (`resourceTimeoutMs`). The export then keeps the words of that language whole and reports the content warning `hyphenation-patterns-unavailable`. A language whose patterns fail to load stays unhyphenated. To try it again, call `installHyphenation` again with the same options and a `preload` list that names the language.
+An export of a document that turns on hyphenation waits for the patterns of the languages that it hyphenates, so you do not have to await the call. The wait takes at most half of the export resource time limit (`resourceTimeoutMs`). When patterns fail to load or do not arrive in time, the export keeps those words whole and reports the content warning `hyphenation-patterns-unavailable`. In `@docx-editor.dev/docx-to-pdf`, this is an `approximation` diagnostic. To try a language again, call `installHyphenation` again with the same options and a `preload` list that names the language.
 
 | Package | Hyphenation setup |
 | --- | --- |

@@ -24,10 +24,9 @@ import {
 } from '../layout/document-furniture-source.ts';
 import {
   hyphenationLoadsPendingFor,
-  hyphenationPatternsRevision,
   hyphenationPatternsUnavailableFor,
+  recordHyphenationRequests,
 } from '../layout/hyphenation/hyphenation-languages.ts';
-import { inspectHyphenationSupport } from '../layout/hyphenation/hyphenation-support.ts';
 import { createDocumentLinkProjectors } from '../layout/document-link-projector.ts';
 import { createDocumentStyleDependencies } from '../layout/document-style-deps.ts';
 import { copyValidFieldDate } from '../layout/field-date.ts';
@@ -431,9 +430,10 @@ export function openDocumentForExport(
     furniture: new Map(),
   };
   const resourceAbort = new AbortController();
-  // The patterns revision at which a pass stopped waiting for hyphenation patterns. Passes at
-  // the same revision lay out without them; a load that arrives lets the next pass wait again.
-  let patternsGivenUpAt: number | undefined;
+  // The pattern sets that this session's passes asked for, and those it stopped waiting for at
+  // a time limit. Passes lay out without a set given up; the layout reports a missing set.
+  const requestedPatterns = new Set<string>();
+  const givenUpPatterns = new Set<string>();
   const callerSignal = options.signal;
   let callerAborted = false;
   const unavailableError = (): ExportResourceError =>
@@ -630,51 +630,52 @@ export function openDocumentForExport(
       state.drawingBundle.sync(state.view);
       const restartedBeforeLayout = restartOnRevisionDrift();
       if (restartedBeforeLayout) return restartedBeforeLayout;
-      const layout = layoutDocumentView({
-        view: state.view,
-        revision: state.view.packageRevision(),
-        measurer: state.measurer,
-        cache: state.paragraphCache,
-        session,
-        producer,
-        styleCascade: state.styles.styleCascade,
-        defaultTabStopPt: state.styles.defaultTabStopPt,
-        numberingIndex: state.styles.numberingIndex,
-        furniture: source,
-        compatibilityMode: state.styles.compatibilityMode,
-        linkProjectors: state.links,
-        projectFieldLink: (spec) => fieldLinks.project(spec),
-        inlineDrawingLayout: state.drawingBundle.bodyContext,
-        inlineDrawingLayoutForPart: (partName) => state.drawingBundle.contextForPart(partName),
-        drawingTokenForParagraph: (paragraph) =>
-          state.drawingBundle.drawingTokenForParagraph(paragraph, state.view.part().name),
-        drawingTokenForParagraphForPart: (partName, paragraph) =>
-          state.drawingBundle.drawingTokenForParagraph(paragraph, partName),
-        drawingLayoutEpoch: state.drawingBundle.cacheTokenForPart(state.view.part().name),
-        drawingLayoutEpochForPart: (partName) => state.drawingBundle.cacheTokenForPart(partName),
-        displayMode: layoutProjectionOf(mode),
-        revisionAuthorFilter: viewFilter,
-        showFieldCodes: false,
-        bodyBlockLimit: undefined,
-        // Export paints every field as one unit; the painted text is the same in both modes.
-        fieldResults: 'atomic',
-        // Saved DATE and TIME results unless the caller asked for a moment.
-        fieldDate,
-      } satisfies LayoutDocumentViewOptions & Record<keyof LayoutDocumentViewOptions, unknown>);
+      const layout = recordHyphenationRequests(requestedPatterns, () =>
+        layoutDocumentView({
+          view: state.view,
+          revision: state.view.packageRevision(),
+          measurer: state.measurer,
+          cache: state.paragraphCache,
+          session,
+          producer,
+          styleCascade: state.styles.styleCascade,
+          defaultTabStopPt: state.styles.defaultTabStopPt,
+          numberingIndex: state.styles.numberingIndex,
+          furniture: source,
+          compatibilityMode: state.styles.compatibilityMode,
+          linkProjectors: state.links,
+          projectFieldLink: (spec) => fieldLinks.project(spec),
+          inlineDrawingLayout: state.drawingBundle.bodyContext,
+          inlineDrawingLayoutForPart: (partName) => state.drawingBundle.contextForPart(partName),
+          drawingTokenForParagraph: (paragraph) =>
+            state.drawingBundle.drawingTokenForParagraph(paragraph, state.view.part().name),
+          drawingTokenForParagraphForPart: (partName, paragraph) =>
+            state.drawingBundle.drawingTokenForParagraph(paragraph, partName),
+          drawingLayoutEpoch: state.drawingBundle.cacheTokenForPart(state.view.part().name),
+          drawingLayoutEpochForPart: (partName) => state.drawingBundle.cacheTokenForPart(partName),
+          displayMode: layoutProjectionOf(mode),
+          revisionAuthorFilter: viewFilter,
+          showFieldCodes: false,
+          bodyBlockLimit: undefined,
+          // Export paints every field as one unit; the painted text is the same in both modes.
+          fieldResults: 'atomic',
+          // Saved DATE and TIME results unless the caller asked for a moment.
+          fieldDate,
+        } satisfies LayoutDocumentViewOptions & Record<keyof LayoutDocumentViewOptions, unknown>)
+      );
       // The pass started to load hyphenation patterns for a language it needs. The load moves the
       // layout producer, so the next pass breaks those paragraphs again, headers and footers too.
-      // Only a document that turns on `w:autoHyphenation` waits, only for its own languages, and
-      // for at most half the time left.
+      // Only a document that turns on `w:autoHyphenation` waits, only for the sets that its passes
+      // asked for, and for at most half the time left.
       const hyphenates = state.styles.styleCascade()?.autoHyphenation === true;
-      const languages = hyphenates ? documentLanguages(pkg) : [];
-      const patterns =
-        patternsGivenUpAt === hyphenationPatternsRevision()
-          ? null
-          : hyphenationLoadsPendingFor(languages);
+      const awaited = hyphenates
+        ? [...requestedPatterns].filter((key) => !givenUpPatterns.has(key))
+        : [];
+      const patterns = hyphenationLoadsPendingFor(awaited);
       if (patterns) {
         const until = Date.now() + Math.max(0, deadline - Date.now()) / 2;
         if (!(await patternsBefore(patterns, until, resourceAbort.signal)))
-          patternsGivenUpAt = hyphenationPatternsRevision();
+          for (const key of awaited) givenUpPatterns.add(key);
         assertActive();
         continue;
       }
@@ -717,15 +718,16 @@ export function openDocumentForExport(
                   )
               )
           ),
-          contentWarnings: hyphenationPatternsUnavailableFor(languages)
-            ? Object.freeze([
-                ...collectExportContentWarnings(state.view),
-                {
-                  code: 'hyphenation-patterns-unavailable' as const,
-                  partName: settingsPartOf(pkg)?.name ?? '/word/settings.xml',
-                },
-              ])
-            : collectExportContentWarnings(state.view),
+          contentWarnings:
+            hyphenates && hyphenationPatternsUnavailableFor(requestedPatterns)
+              ? Object.freeze([
+                  ...collectExportContentWarnings(state.view),
+                  {
+                    code: 'hyphenation-patterns-unavailable' as const,
+                    partName: settingsPartOf(pkg)?.name ?? '/word/settings.xml',
+                  },
+                ])
+              : collectExportContentWarnings(state.view),
           reviewArtifacts,
         };
         const published = publishImmutableSemanticLayout(enrichedLayout);
@@ -842,23 +844,6 @@ export function openDocumentForExport(
     dispose: disposeSession,
   };
   return { ok: true, session: exportSession };
-}
-
-/** The language tags of each package, for the hyphenation pattern wait. */
-const languagesOfPackage = new WeakMap<object, readonly string[] | null>();
-
-/** The language tags that a package uses, or null when the bounded scan did not see them all. */
-function documentLanguages(
-  pkg: Parameters<typeof inspectHyphenationSupport>[0]
-): readonly string[] | null {
-  if (!languagesOfPackage.has(pkg)) {
-    const report = inspectHyphenationSupport(pkg);
-    languagesOfPackage.set(
-      pkg,
-      report.complete ? report.languages.map((entry) => entry.tag) : null
-    );
-  }
-  return languagesOfPackage.get(pkg) ?? null;
 }
 
 /** The longest delay that timers keep; a longer one fires at once. */
