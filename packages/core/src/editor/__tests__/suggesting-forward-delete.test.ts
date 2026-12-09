@@ -183,6 +183,32 @@ describe('Delete in suggesting mode', () => {
     expect(host.caret()).toEqual([1, 1]);
   });
 
+  test('a mark another author deleted keeps its author, and Delete and Backspace step over it', () => {
+    const struckMark =
+      '<w:pPr><w:rPr><w:del w:id="3" w:author="Ann" w:date="2024-01-01T00:00:00Z"/></w:rPr></w:pPr>';
+    const host = mount(paragraph(struckMark + run('Ab')) + paragraph(run('cd')));
+    host.place(2);
+    host.surface.deleteForward();
+    expect(host.caret()).toEqual([1, 0]);
+    host.surface.deleteBackward();
+    expect(host.caret()).toEqual([0, 2]);
+    expect(host.xml()).toContain('<w:del w:author="Ann"');
+    expect(host.xml()).not.toContain('w:author="Bob"');
+    host.surface.deleteForward();
+    host.surface.deleteForward();
+    expect(struck(host.xml())).toEqual(['c']);
+  });
+
+  test('typing still waiting to land goes first, and Delete strikes the character after it', () => {
+    const host = mount(paragraph(run('abcd')));
+    host.place(1);
+    host.surface.type('X');
+    host.surface.deleteForward();
+    expect(host.text()).toBe('aXbcd');
+    expect(struck(host.xml())).toEqual(['b']);
+    expect(host.caret()).toEqual([0, 3]);
+  });
+
   test('in the proposed view, Delete across a struck mark moves into the next paragraph', () => {
     const struckMark = '<w:pPr><w:rPr><w:del w:id="3" w:author="Ann"/></w:rPr></w:pPr>';
     const host = mount(paragraph(struckMark + run('Ab')) + paragraph(run('cd')));

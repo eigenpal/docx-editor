@@ -26,9 +26,9 @@ const BODY = '<w:p><w:r><w:t xml:space="preserve">Head tail</w:t></w:r></w:p>';
 
 type Editor = ReturnType<typeof createDocxEditor>;
 
-async function room() {
+async function room(body = BODY) {
   const harness = createPeerHarness('suggesting-forward-delete', { offlineEditing: true });
-  const pair = await harness.pair(zipDocument(BODY));
+  const pair = await harness.pair(zipDocument(body));
   const containers: HTMLElement[] = [];
   const mount = (peer: Peer, author: string): Editor => {
     peer.detach();
@@ -184,6 +184,36 @@ test('presses made offline converge after reconnect', async () => {
     expect(text(r.alice)).toBe('Head tails');
     expect(await struck(r.alice)).toEqual(['ead']);
     expect(caretOffset(r.bob)).toBe(4);
+  } finally {
+    r.close();
+  }
+});
+
+test('Delete at a paragraph end strikes the mark, then continues in the next paragraph', async () => {
+  const r = await room(BODY + '<w:p><w:r><w:t>Next</w:t></w:r></w:p>');
+  try {
+    caret(r.bob, 9);
+    r.bob.surface!.deleteForward();
+    r.bob.surface!.deleteForward();
+    expectConverged(r);
+    const xml = await markup(r.alice);
+    expect(xml).toMatch(/<w:pPr><w:rPr><w:del [^>]*w:author="Bob"/);
+    expect(await struck(r.alice)).toEqual(['N']);
+    // The mark and the character are two undo steps, as a Backspace join and the characters
+    // after it are.
+    r.bob.surface!.undo();
+    expectConverged(r);
+    expect(await struck(r.alice)).toEqual([]);
+    r.bob.surface!.undo();
+    expectConverged(r);
+    expect(await markup(r.alice)).not.toContain('<w:del ');
+    r.bob.surface!.redo();
+    r.bob.surface!.redo();
+    expectConverged(r);
+    expect(await struck(r.alice)).toEqual(['N']);
+    expect(r.alice.exec({ type: 'rejectAllRevisions' }).ok).toBe(true);
+    expectConverged(r);
+    expect(await markup(r.bob)).not.toContain('<w:del ');
   } finally {
     r.close();
   }

@@ -4605,6 +4605,8 @@ export function mountPaginatedSurface(
           return;
         }
         const joinAt = textOf(previous).length;
+        if (trackedAuthorOrNone() && characterDeletion.markStruck(previous))
+          return setSelection(collapsedAt({ paragraphId: previous, offset: joinAt }));
         commit(
           () =>
             applyOps(joins, selectionMark(), caretMark({ paragraphId: previous, offset: joinAt })),
@@ -4835,6 +4837,12 @@ export function mountPaginatedSurface(
       const join = forwardJoinAt(session, hiddenMarks, position, next, trackedAuthorOrNone());
       if (join === 'step') return setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
       if (join === 'stay') return; // Suggesting cannot join into a table; nothing else to do.
+      if (
+        !join.caret &&
+        trackedAuthorOrNone() &&
+        characterDeletion.markStruck(position.paragraphId)
+      )
+        return setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
       commit(
         () => applyOps(join.ops, selectionMark(), join.caret && caretMark(join.caret)),
         () => collapsedAt(join.caret ?? characterDeletion.pastKeptMark(position, next)),

@@ -38,6 +38,11 @@ export interface SurfaceCharacterDeletionDeps<R> {
 }
 
 export function createSurfaceCharacterDeletion<R>(deps: SurfaceCharacterDeletionDeps<R>) {
+  function nodeOf(paragraphId: string) {
+    const part = deps.partOf(paragraphId);
+    return part ? findNode(part, paragraphId) : null;
+  }
+
   /** The paragraph's length in the store. The layout is not rebuilt until after the commit. */
   function lengthOf(paragraphId: string): number | null {
     const part = deps.partOf(paragraphId);
@@ -110,15 +115,21 @@ export function createSurfaceCharacterDeletion<R>(deps: SurfaceCharacterDeletion
     },
 
     /**
+     * Whether the paragraph's mark is already deleted (ECMA-376 Part 1, 17.13.5.15 del,
+     * `CT_TrackChange`). A suggestion steps over it, as it steps over deleted text, instead of
+     * deleting it again under a new author.
+     */
+    markStruck(paragraphId: string): boolean {
+      const paragraph = nodeOf(paragraphId);
+      return paragraph !== null && paragraphMarkDeleted(paragraph);
+    },
+
+    /**
      * The caret after Delete at the end of `position`'s paragraph. A join closes up and the
-     * caret stays. A tracked deletion keeps both paragraphs and strikes the mark (ECMA-376
-     * Part 1, 17.13.5.15 del, `CT_TrackChange`), so the caret moves to the next one.
+     * caret stays. A tracked deletion keeps both paragraphs and strikes the mark, so the caret
+     * moves to the start of the next one.
      */
     pastKeptMark(position: SemanticPosition, nextId: string): SemanticPosition {
-      const nodeOf = (id: string) => {
-        const part = deps.partOf(id);
-        return part ? findNode(part, id) : null;
-      };
       const paragraph = nodeOf(position.paragraphId);
       return paragraph && paragraphMarkDeleted(paragraph) && nodeOf(nextId)
         ? { paragraphId: nextId, offset: 0 }
