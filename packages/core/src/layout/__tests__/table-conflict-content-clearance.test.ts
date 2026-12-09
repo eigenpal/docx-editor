@@ -38,7 +38,7 @@ for (const rtl of [false, true])
   ]) {
     // The cell on the left of the edge clears the winning rule. The cell on the right clears
     // only its own left rule (`w:tcBorders`, ECMA-376 Part 1 §17.4.66). In a right-to-left
-    // table that is the rule it declares as `w:right`.
+    // table (`w:bidiVisual`, §17.4.1) the cell on the right clears no rule at that edge.
     test(`the cell left of a shared edge clears the winner, the right cell its own rule (${a}/${b}, RTL=${rtl})`, () => {
       const table = layout(
         `<w:tr>${cell(border('right', a!))}${cell(border('left', b!))}</w:tr>`,
@@ -50,7 +50,7 @@ for (const rtl of [false, true])
         const clearance = right
           ? block.box.x - c.box.x
           : c.box.x + c.box.width - block.box.x - block.box.width;
-        expect(clearance).toBeCloseTo(right ? (rtl ? a! : b!) / 8 : 6, 6);
+        expect(clearance).toBeCloseTo(right ? (rtl ? 0 : b! / 8) : 6, 6);
       }
       const edges = table.rows[0]!.cells.flatMap((c) => c.borders?.edgeSegments ?? []);
       expect(edges).toHaveLength(1);

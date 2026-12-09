@@ -25,6 +25,8 @@ interface Layout {
   /** Grid columns the merged cell spans. */
   readonly span?: number;
   readonly rtl?: boolean;
+  /** The table's `w:insideV`, as a border element. */
+  readonly insideV?: string;
   /** The merged cell's own borders in its first row. */
   readonly head?: string;
   /** The merged cell's own borders in each later row, by row index. */
@@ -52,6 +54,7 @@ function content(options: Layout = {}): { readonly left: number; readonly right:
     `<w:document xmlns:w="${W}"><w:body><w:tbl><w:tblPr>` +
       (options.rtl ? '<w:bidiVisual/>' : '') +
       `<w:tblW w:w="${3000 * (span + 2)}" w:type="dxa"/><w:tblLayout w:type="fixed"/>` +
+      (options.insideV ? `<w:tblBorders>${options.insideV}</w:tblBorders>` : '') +
       `<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/>` +
       `</w:tblCellMar></w:tblPr><w:tblGrid>${grid}</w:tblGrid>` +
       `${Array.from({ length: count }, (_, r) => row(r)).join('')}</w:tbl><w:p/></w:body></w:document>`,
@@ -86,6 +89,10 @@ test('a border the right neighbor declares beside a later row still moves it', (
 
 test('a right border the left neighbor declares beside any row does not move it', () => {
   expectSame(content({ left: { 0: thick('right'), 1: thick('right') } }), content());
+});
+
+test("a merged cell clears the table's inside rule when it omits its own left rule", () => {
+  expect(content({ insideV: thick('insideV') }).left).toBeGreaterThan(content().left + 1);
 });
 
 test("the head row's own left border still insets the merged cell's text", () => {
