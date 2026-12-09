@@ -1,5 +1,5 @@
 // A vertically merged cell in a table with cell spacing (`w:tblCellSpacing`, CT_TblWidth,
-// ECMA-376 Part 1 §17.4.43) keeps every member's own `w:tcBorders` (CT_TcBorders, §17.4.66).
+// ECMA-376 Part 1 §17.4.45) keeps every member's own `w:tcBorders` (CT_TcBorders, §17.4.66).
 // The merge (`w:vMerge`, CT_VMerge, §17.4.84) draws its top from the restart cell, its left and
 // right sides beside each row from that row's member, and its bottom from the last member.
 

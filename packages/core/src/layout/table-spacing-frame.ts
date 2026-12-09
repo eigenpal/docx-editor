@@ -189,8 +189,9 @@ export function separatedCellBorders(
 /**
  * The borders of a vertically merged cell in a spaced table. A merge (`w:vMerge`, ECMA-376
  * Part 1 §17.4.84) keeps each member's own `w:tcBorders` (§17.4.66) with cell spacing
- * (`w:tblCellSpacing`, §17.4.43) as without it: the first member gives the top edge, each
- * row's member the side edges beside that row, and the last member the bottom edge.
+ * (`w:tblCellSpacing`, §17.4.43 in a row, §17.4.45 in a table) as without it: the first
+ * member gives the top edge, each row's member the side edges beside that row, and the last
+ * member the bottom edge.
  * `memberTops` are the members' offsets from the cell's top, in order, starting at 0.
  * @internal
  */
