@@ -30,6 +30,7 @@ import {
 } from './tree-op-content-controls.ts';
 import {
   contentControlContentOf,
+  declaredLockOf,
   findContentControl,
   isRunPropertiesNode,
 } from './tree-op-nodes.ts';
@@ -58,11 +59,27 @@ export function holdsContent(node: OoxmlNode, depth: number): boolean {
 }
 
 /**
+ * The outermost controls in `node` that are locked against removal. `w:lock` (CT_Lock) with
+ * `ST_Lock` `sdtLocked` or `sdtContentLocked` forbids deleting the control itself (ECMA-376
+ * Part 1, 17.5.2.23 and 17.18.49), so a prompt must not replace content that holds one, even
+ * when the locked control is empty.
+ */
+function removalLockedControls(node: OoxmlNode, depth: number, found: string[] = []): string[] {
+  if (node.kind === 'textValue' || depth > MAX_INLINE_CONTAINER_DEPTH) return found;
+  if (node.kind === 'contentControl' && declaredLockOf(node).wrapper) found.push(node.id);
+  else for (const child of node.children) removalLockedControls(child, depth + 1, found);
+  return found;
+}
+
+/**
  * Restore the prompt of a control the edit in `result` has just emptied. The wrapper stays,
  * the type's prompt goes back under `w:showingPlcHdr`, and the next keystroke replaces it
  * whole. Deleting the last character used to leave a zero-width control the caret could not
  * enter, which read as the control having vanished. A control that still holds content,
- * already shows its prompt, or has no prompt to show leaves `result` unchanged.
+ * already shows its prompt, or has no prompt to show leaves `result` unchanged. A control that
+ * holds a control locked against removal keeps it, and each empty locked control inside shows
+ * the prompt instead: its type's prompt for a content edit, the decision's placeholder for a
+ * decision.
  */
 export function restoreEmptiedPlaceholder(
   result: TreeOpResult,
@@ -87,6 +104,12 @@ export function restoreEmptiedPlaceholder(
   if (!PROMPT_KINDS.has(summary.type) && !untypedPrompt) return result;
   const content = contentControlContentOf(control);
   if (!content || holdsContent(content, 0)) return result;
+  const locked = removalLockedControls(content, 0);
+  if (locked.length > 0) {
+    let restored: TreeOpResult = result;
+    for (const id of locked) restored = restoreEmptiedPlaceholder(restored, id, options, prompt);
+    return restored;
+  }
   const nextId = createNodeIdAllocator(result.part);
   const authored =
     summary.placeholderDocPart === undefined

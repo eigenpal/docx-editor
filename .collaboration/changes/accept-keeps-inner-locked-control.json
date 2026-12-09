@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Accepting or rejecting a tracked change, or a direct deletion, that emptied a content control replaced its content with a placeholder, which removed a control inside it locked against removal (sdtLocked or sdtContentLocked).",
+  "after": "The emptied control keeps the locked control, and the locked control shows the placeholder instead. The outer control shows no placeholder of its own.",
+  "reason": "The editing replica decides which control shows the placeholder before it writes ordinary node and text operations that released readers already apply. No shared field, operation, snapshot field, or protocol message changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-tracked-locked-inner-control.test.ts",
+    "packages/core/src/store/__tests__/decision-keeps-locked-inner-control.test.ts",
+    "packages/core/src/automation/__tests__/tracked-deletion-locked-inner-control.test.ts"
+  ],
+  "changeset": "accept-keeps-inner-locked-control",
+  "migration": null
+}
