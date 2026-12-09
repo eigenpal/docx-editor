@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { unzlibSync } from 'fflate';
 import { createNodeImageDecodePort } from '../node-image-decode-port.ts';
-import { encodeRgbaPng } from '../raster-png.ts';
+import { encodeRgbaPng } from '../../store/package/raster-png.ts';
 import { sniffImageMime, validatePngHeader } from '../../store/package/image-resources.ts';
 import { resolveImageResourceLimits } from '../../store/runtime/limits.ts';
 import { baselineRgbTiff } from '../../store/__tests__/tiff-test-bytes.ts';

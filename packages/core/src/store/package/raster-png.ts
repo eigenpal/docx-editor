@@ -1,6 +1,6 @@
-// RGBA pixels as PNG bytes without a canvas, for the server image port. A frame that is only
-// black and white encodes as 1-bit grey and an opaque grey one as 8-bit grey, so a scanned
-// page stays small.
+// RGBA pixels as PNG bytes without a canvas, for the server image port and for TIFF pictures
+// that the editor converts on insert. A frame that is only black and white encodes as 1-bit
+// grey and an opaque grey one as 8-bit grey, so a scanned page stays small.
 
 import { zlibSync } from 'fflate';
 
@@ -69,8 +69,32 @@ function scanlines(
     : { raw, depth: form === 'bilevel' ? 1 : 8, colour: 0 };
 }
 
-/** Encode `width` × `height` RGBA pixels as a PNG. */
-export function encodeRgbaPng(rgba: Uint8Array, width: number, height: number): Uint8Array {
+/** Pixel density in dots per inch, for the PNG `pHYs` chunk. */
+export interface RasterDensity {
+  readonly dpiX: number;
+  readonly dpiY: number;
+}
+
+/** A `pHYs` chunk in pixels per metre, the only unit PNG defines. */
+function densityChunk(density: RasterDensity): Uint8Array {
+  const data = new Uint8Array(9);
+  const view = new DataView(data.buffer);
+  view.setUint32(0, Math.round(density.dpiX / 0.0254));
+  view.setUint32(4, Math.round(density.dpiY / 0.0254));
+  data[8] = 1;
+  return chunk('pHYs', data);
+}
+
+/**
+ * Encode `width` × `height` RGBA pixels as a PNG. With `density`, a `pHYs` chunk before the
+ * image data records it, so the picture keeps its physical size.
+ */
+export function encodeRgbaPng(
+  rgba: Uint8Array,
+  width: number,
+  height: number,
+  density?: RasterDensity
+): Uint8Array {
   const { raw, depth, colour } = scanlines(rgba, width, height, pixelForm(rgba));
   const header = new Uint8Array(13);
   const view = new DataView(header.buffer);
@@ -81,6 +105,7 @@ export function encodeRgbaPng(rgba: Uint8Array, width: number, height: number): 
   const parts = [
     new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', header),
+    ...(density ? [densityChunk(density)] : []),
     chunk('IDAT', zlibSync(raw, { level: 6 })),
     chunk('IEND', new Uint8Array(0)),
   ];

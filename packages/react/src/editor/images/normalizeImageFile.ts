@@ -1,9 +1,11 @@
 // Client-side image preflight before `executeImageCommand`.
 //
 // Signature sniffing and dimension bounds mirror the package trust boundary; bytes are read
-// once and passed through without creating object URLs.
+// once and passed through without creating object URLs. `prepareImageBytes` also converts a
+// TIFF to PNG, because a TIFF part paints only through a converter.
 
 import {
+  convertTiffToPng,
   DEFAULT_IMAGE_RESOURCE_LIMITS,
   sniffImageMime,
   validateRasterHeader,
@@ -48,7 +50,11 @@ function naturalPoints(
   };
 }
 
-/** Preflight raster bytes for insert/replace. Never allocates from file-supplied dimensions alone. */
+/**
+ * Preflight PNG, JPEG, or GIF bytes for insert/replace. Never allocates from file-supplied
+ * dimensions alone. A TIFF refuses with `imageInsert.errors.unsupportedFormat`; use
+ * {@link prepareImageBytes} to convert it to PNG first.
+ */
 export function normalizeImageBytes(bytes: Uint8Array): NormalizedImagePayload {
   const limits = DEFAULT_IMAGE_RESOURCE_LIMITS;
   if (bytes.byteLength === 0) {
@@ -89,6 +95,38 @@ export function normalizeImageBytes(bytes: Uint8Array): NormalizedImagePayload {
     widthPoints,
     heightPoints,
   });
+}
+
+/**
+ * {@link normalizeImageBytes} for any picture that the insert action accepts. A TIFF converts
+ * to PNG first: the first page of a multi-page TIFF, at the TIFF resolution. The payload then
+ * carries the PNG bytes, so the document stores a PNG. Other formats pass through unchanged.
+ */
+export async function prepareImageBytes(bytes: Uint8Array): Promise<NormalizedImagePayload> {
+  if (
+    bytes.byteLength === 0 ||
+    bytes.byteLength > DEFAULT_IMAGE_RESOURCE_LIMITS.maxEncodedBytes ||
+    sniffImageMime(bytes) !== 'image/tiff'
+  ) {
+    return normalizeImageBytes(bytes);
+  }
+  let converted: Awaited<ReturnType<typeof convertTiffToPng>>;
+  try {
+    converted = await convertTiffToPng(bytes, DEFAULT_IMAGE_RESOURCE_LIMITS);
+  } catch {
+    // The decoder rejects damaged strip or compression data. The file is not a usable TIFF.
+    return { ok: false, reasonKey: 'imageInsert.errors.invalidSignature' };
+  }
+  if (!converted.ok) {
+    return {
+      ok: false,
+      reasonKey:
+        converted.reason === 'oversize'
+          ? 'imageInsert.errors.oversize'
+          : 'imageInsert.errors.invalidSignature',
+    };
+  }
+  return normalizeImageBytes(converted.bytes);
 }
 
 /** Convert layout EMU to display points for properties UI. */

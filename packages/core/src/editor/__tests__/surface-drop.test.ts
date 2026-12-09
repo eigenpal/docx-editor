@@ -224,6 +224,18 @@ test('viewing mode rejects drops without changing the selection', () => {
   expect(container.querySelector('[data-docx-drop-caret]')).toBeNull();
 });
 
+test('a dragged TIFF file is accepted, so the browser fires the drop', async () => {
+  const { pages, container } = opened();
+  const tiff = new DataTransfer();
+  tiff.items.add(
+    new File([new Uint8Array([0x49, 0x49, 42, 0])], 'scan.tif', { type: 'image/tiff' })
+  );
+  pages.dispatchEvent(drag('dragover', 5, 5, tiff));
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(tiff.dropEffect).toBe('copy');
+  expect(container.querySelector('[data-docx-drop-rejection]')).toBeNull();
+});
+
 test('rejected drag feedback is stable and clears on acceptance and cancellation', async () => {
   const { editor, pages, container } = opened();
   const unsupported = new DataTransfer();
@@ -231,7 +243,7 @@ test('rejected drag feedback is stable and clears on acceptance and cancellation
   pages.dispatchEvent(drag('dragover', 5, 5, unsupported));
   await new Promise((resolve) => setTimeout(resolve, 30));
   const badge = container.querySelector('[data-docx-drop-rejection]');
-  expect(badge?.textContent).toBe('Drop a PNG, JPEG, GIF, or text.');
+  expect(badge?.textContent).toBe('Drop a PNG, JPEG, GIF, TIFF, or text.');
   expect(unsupported.dropEffect).toBe('none');
   pages.dispatchEvent(drag('dragover', 8, 5, unsupported));
   await new Promise((resolve) => setTimeout(resolve, 30));

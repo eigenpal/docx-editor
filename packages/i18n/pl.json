@@ -1090,7 +1090,7 @@
     "errors": {
       "readOnly": "Ten dokument jest tylko do odczytu.",
       "noTarget": "Upuść element na edytowalny tekst.",
-      "unsupported": "Upuść obraz PNG, JPEG, GIF lub tekst.",
+      "unsupported": "Upuść obraz PNG, JPEG, GIF, TIFF lub tekst.",
       "locked": "Nie można upuścić tekstu w zablokowanej zawartości.",
       "otherStory": "Upuść tekst w głównym tekście dokumentu."
     }
@@ -1099,7 +1099,7 @@
     "errors": {
       "title": "Nie można wstawić obrazu",
       "emptyFile": "Wybrany plik jest pusty.",
-      "invalidSignature": "Plik nie jest obsługiwanym obrazem PNG, JPEG ani GIF.",
+      "invalidSignature": "Plik nie jest obsługiwanym obrazem PNG, JPEG, GIF ani TIFF.",
       "oversize": "Obraz przekracza maksymalny dozwolony rozmiar.",
       "refused": "Nie można wstawić obrazu.",
       "unsupportedFormat": "Ten format obrazu nie jest obsługiwany przy wstawianiu.",

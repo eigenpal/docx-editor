@@ -8,6 +8,17 @@ import { clipboardDropLandsText } from './clipboard-file-lane.ts';
 import type { SurfacePointHit } from './surface-pointer.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { plainTextFromTransfer } from './clipboard-plain-text.ts';
+
+/**
+ * Image file types a drop accepts: the formats the adapters' picture insert takes. A TIFF
+ * converts to PNG on insert. The drop cursor refuses every other file type.
+ */
+const DROPPABLE_IMAGE_TYPES: readonly string[] = [
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/tiff',
+];
 import { hostTimers, isDomNode } from './host-realm.ts';
 
 const handledDrops = new WeakSet<Event>();
@@ -142,10 +153,8 @@ export function createSurfaceDrop(host: {
     const items = Array.from(transfer.items);
     const hasFiles = items.some((item) => item.kind === 'file');
     const supported = hasFiles
-      ? items.some(
-          (item) =>
-            item.kind === 'file' && ['image/png', 'image/jpeg', 'image/gif'].includes(item.type)
-        ) || transfer.types.includes('text/html')
+      ? items.some((item) => item.kind === 'file' && DROPPABLE_IMAGE_TYPES.includes(item.type)) ||
+        transfer.types.includes('text/html')
       : transfer.types.includes('text/plain') || transfer.types.includes('text/html');
     const next = host.writable() ? host.pointAt(event.clientX, event.clientY) : null;
     const version = host.version();

@@ -1022,7 +1022,7 @@
     "errors": {
       "readOnly": "This document is read-only.",
       "noTarget": "Drop onto editable text.",
-      "unsupported": "Drop a PNG, JPEG, GIF, or text.",
+      "unsupported": "Drop a PNG, JPEG, GIF, TIFF, or text.",
       "locked": "Text cannot be dropped in locked content.",
       "otherStory": "Drop the text in the main document text."
     }
@@ -1031,7 +1031,7 @@
     "errors": {
       "title": "Cannot insert the picture",
       "emptyFile": "The selected file is empty.",
-      "invalidSignature": "The file is not a supported PNG, JPEG, or GIF image.",
+      "invalidSignature": "The file is not a supported PNG, JPEG, GIF, or TIFF image.",
       "unsupportedFormat": "This image format is not supported for insertion.",
       "oversize": "The image exceeds the maximum allowed size.",
       "refused": "The image could not be inserted.",

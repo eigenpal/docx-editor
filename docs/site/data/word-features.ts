@@ -683,13 +683,13 @@ export const wordFeatures: WordFeature[] = [
     id: 'images.tiff',
     name: 'TIFF images',
     category: 'images',
-    editing: 'none',
+    editing: 'partial',
     rendering: 'partial',
     roundTrip: 'full',
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Supported TIFF images display in the editor and PDF export; multi-page files show only their first page. Unsupported formats show a placeholder. You cannot insert TIFF images through the image controls.',
+      'Supported TIFF images display in the editor and PDF export; multi-page files show only their first page. The image controls insert a TIFF as a PNG of its first page. Unsupported TIFF formats show a placeholder.',
   },
   {
     id: 'images.tracked',

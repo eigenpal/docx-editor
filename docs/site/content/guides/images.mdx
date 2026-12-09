@@ -9,12 +9,12 @@ The editor displays inline and floating DrawingML pictures (`w:drawing` with `pi
 
 ## Insert an image
 
-Check the bytes with `normalizeImageBytes`, then run `insertImage`. Import from `@docx-editor.dev/vue` in Vue.
+Check the bytes with `prepareImageBytes`, then run `insertImage`. Import from `@docx-editor.dev/vue` in Vue.
 
 ```ts
-import { normalizeImageBytes } from '@docx-editor.dev/react';
+import { prepareImageBytes } from '@docx-editor.dev/react';
 
-const result = normalizeImageBytes(bytes);
+const result = await prepareImageBytes(bytes);
 if (result.ok) {
   await editor.executeImageCommand({
     type: 'insertImage',
@@ -26,13 +26,16 @@ if (result.ok) {
 }
 ```
 
+`prepareImageBytes` converts a TIFF to PNG and returns the PNG bytes, so the document stores a PNG. It uses the first page of a multi-page TIFF and keeps the TIFF resolution. A refusal returns an `imageInsert.errors.*` key for `t()`. `normalizeImageBytes` is the synchronous check for PNG, JPEG, and GIF only.
+
 `widthPoints` and `heightPoints` are maximums. An image that does not fit its cell, column, or page scales down proportionally. Read the committed size from `snapshot().image`.
 
 | Format | Insert | Display |
 | --- | --- | --- |
 | PNG, JPEG, GIF | Yes | Yes |
+| TIFF | Yes, stored as PNG | Rasterized when conversion succeeds, otherwise a labeled placeholder |
 | BMP, WebP, SVG | No | Yes, at the authored `wp:extent` |
-| TIFF, EMF, WMF | No | Rasterized when conversion succeeds, otherwise a labeled placeholder |
+| EMF, WMF | No | Rasterized when conversion succeeds, otherwise a labeled placeholder |
 | External `r:link` or `TargetMode="External"` | No | Placeholder; never loaded automatically |
 
 - If an inline drawing is selected, the new picture replaces it in one undo step. In suggesting mode, the drawing deletion and the new picture are tracked changes.
@@ -44,7 +47,7 @@ if (result.ok) {
 
 ## Drop an image
 
-Drag a PNG, JPEG, or GIF file onto text in either adapter. The drop caret shows the insertion position. The drop caret follows the pointer without changing your selection. Dropping inserts at that position, including inside table cells.
+Drag a PNG, JPEG, GIF, or TIFF file onto text in either adapter. The drop caret shows the insertion position. The drop caret follows the pointer without changing your selection. Dropping inserts at that position, including inside table cells.
 
 Open a header, footer, or note for editing before dropping into that region. Headers and footers accept drops only on the page where you opened them for editing. Page gaps, inactive regions, and protected content reject drops. Text boxes do not accept pointer drops.
 
@@ -94,7 +97,7 @@ const stopDrop = editor.on('drop', ({ event, position }) => {
 
 async function insertAsset(id: string, position: EditorPointPosition) {
   const bytes = await readAssetImage(id);
-  const image = normalizeImageBytes(bytes);
+  const image = await prepareImageBytes(bytes);
   if (!image.ok) {
     showDropError(image.reasonKey);
     return;

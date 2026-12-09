@@ -2147,6 +2147,9 @@ export interface ContentLockPolicy {
 export function controlsOverflow(bar: HTMLElement, style: CSSStyleDeclaration): boolean | null;
 
 // @public
+export function convertTiffToPng(bytes: Uint8Array, limits: ImageResourceLimits): Promise<TiffToPngResult>;
+
+// @public
 export function copyEditorStyles(from: Document, to: Document): () => void;
 
 // @public
@@ -6418,6 +6421,15 @@ export interface TextMeasurer {
 
 // @public
 export function textOffsetFromAccepted(paragraph: ParagraphText, offset: number): number;
+
+// @public
+export type TiffToPngResult = {
+    readonly bytes: Uint8Array;
+    readonly ok: true;
+} | {
+    readonly ok: false;
+    readonly reason: 'invalid' | 'oversize';
+};
 
 // @public
 export interface TocRemovalRefusal {

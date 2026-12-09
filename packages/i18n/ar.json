@@ -1022,7 +1022,7 @@
     "errors": {
       "readOnly": "هذا المستند للقراءة فقط.",
       "noTarget": "أفلت العنصر على نص قابل للتحرير.",
-      "unsupported": "أفلت صورة PNG أو JPEG أو GIF أو نصًا.",
+      "unsupported": "أفلت صورة PNG أو JPEG أو GIF أو TIFF أو نصًا.",
       "locked": "لا يمكن إفلات النص في محتوى مقفل.",
       "otherStory": "أفلت النص في نص المستند الرئيسي."
     }
@@ -1031,7 +1031,7 @@
     "errors": {
       "title": "لا يمكن إدراج الصورة",
       "emptyFile": "الملف المحدد فارغ.",
-      "invalidSignature": "الملف ليس صورة PNG أو JPEG أو GIF مدعومة.",
+      "invalidSignature": "الملف ليس صورة PNG أو JPEG أو GIF أو TIFF مدعومة.",
       "unsupportedFormat": "تنسيق الصورة هذا غير مدعوم للإدراج.",
       "oversize": "تتجاوز الصورة الحد الأقصى المسموح به للحجم.",
       "refused": "تعذر إدراج الصورة.",

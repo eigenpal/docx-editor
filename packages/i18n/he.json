@@ -1091,7 +1091,7 @@
     "errors": {
       "readOnly": "המסמך הזה הוא לקריאה בלבד.",
       "noTarget": "שחררו על טקסט שניתן לעריכה.",
-      "unsupported": "שחררו תמונת PNG, JPEG, GIF או טקסט.",
+      "unsupported": "שחררו תמונת PNG, JPEG, GIF, TIFF או טקסט.",
       "locked": "לא ניתן לשחרר טקסט בתוכן נעול.",
       "otherStory": "שחררו את הטקסט בטקסט הראשי של המסמך."
     }
@@ -1100,7 +1100,7 @@
     "errors": {
       "title": "לא ניתן להוסיף את התמונה",
       "emptyFile": "הקובץ שנבחר ריק.",
-      "invalidSignature": "הקובץ אינו תמונת PNG, JPEG או GIF נתמכת.",
+      "invalidSignature": "הקובץ אינו תמונת PNG, JPEG, GIF או TIFF נתמכת.",
       "oversize": "התמונה חורגת מהגודל המרבי המותר.",
       "refused": "לא ניתן להוסיף את התמונה.",
       "unsupportedFormat": "תבנית תמונה זו אינה נתמכת להוספה.",

@@ -11,7 +11,7 @@ import { useTranslation, type TranslationKey } from '../../i18n';
 import { flattenChildren } from '../../lib/flattenChildren';
 import { useDocxEditor } from '../context';
 import { useEditorState } from '../useEditorState';
-import { normalizeImageBytes } from './normalizeImageFile';
+import { prepareImageBytes } from './normalizeImageFile';
 import { useToolbarLabel } from '../toolbar/toolbar-context';
 import { chromeControlForSlot, chromeIcon, guardToolbarMousedown } from '../toolbar/ToolbarButton';
 import { Slot } from '../toolbar/Slot';
@@ -20,7 +20,7 @@ import { usePopupConfig } from '../popup-config-context';
 import { renderPopup } from '../popup-renderer';
 import { DocxEditorImageInsertErrorDialog } from './ImageInsertErrorDialog';
 
-const ACCEPT = 'image/png,image/jpeg,image/gif';
+const ACCEPT = 'image/png,image/jpeg,image/gif,image/tiff,.tif,.tiff';
 
 /** @public */
 export interface ImageInsertContextValue {
@@ -102,22 +102,23 @@ export const ImageInsertProvider = defineComponent({
         showPictureRefusal(t('imageInsert.errors.refused'));
         return;
       }
-      const normalized = normalizeImageBytes(bytes);
-      if (!normalized.ok) {
-        showPictureRefusal(t(normalized.reasonKey as TranslationKey));
-        return;
-      }
-      const command = {
-        type: 'insertImage' as const,
-        data: normalized.bytes,
-        mime: normalized.mime,
-        widthPoints: normalized.widthPoints,
-        heightPoints: normalized.heightPoints,
-        ...(at ? { at } : {}),
-      };
-      // `executeImageCommand` applies the same checks and reports a refusal to diagnostics.
+      // Busy from the start: a TIFF converts before the insert, and that takes time.
       busyRef.value = true;
       try {
+        const normalized = await prepareImageBytes(bytes);
+        if (!normalized.ok) {
+          showPictureRefusal(t(normalized.reasonKey as TranslationKey));
+          return;
+        }
+        const command = {
+          type: 'insertImage' as const,
+          data: normalized.bytes,
+          mime: normalized.mime,
+          widthPoints: normalized.widthPoints,
+          heightPoints: normalized.heightPoints,
+          ...(at ? { at } : {}),
+        };
+        // `executeImageCommand` applies the same checks and reports a refusal to diagnostics.
         const result = await executeImageCommand(editor, command);
         if (!result.ok) {
           showPictureRefusal(
