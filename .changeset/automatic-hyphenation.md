@@ -1,5 +1,5 @@
 ---
-'@docx-editor.dev/core': minor
+'@docx-editor.dev/pro': minor
 ---
 
-Documents that turn on automatic hyphenation now hyphenate German, Danish, Norwegian, Swedish, and Icelandic words at line ends, following the hyphenation zone, the consecutive hyphen limit, and the capitals and paragraph settings. The patterns for a language load only when a document needs them. Fixes #2689
+Add the `@docx-editor.dev/pro/hyphenation` module, which hyphenates Danish, German, and Norwegian words at line ends in documents that turn on automatic hyphenation. The patterns of a language load only when a document needs them. Fixes #2689

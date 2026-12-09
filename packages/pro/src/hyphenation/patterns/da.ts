@@ -4,7 +4,8 @@
  * Hyphenation patterns for Danish
  * Copyright (C) 1994 Frank Jensen
  * Source: hyph-utf8 hyph-da.tex, https://github.com/hyphenation/tex-hyphen at 5684c0f51c0b81133db2efbe60a408b4155a3ff5
- * License: MIT (the file is available under MIT or LPPL 1.3 or later; MIT is used). See @docx-editor.dev/core/licenses/hyphenation-patterns.md.
+ * License: MIT (the file is available under MIT or LPPL 1.3 or later; MIT is used). See @docx-editor.dev/pro/licenses/hyphenation.md.
+ * Third-party data: this file is not covered by the EigenPal Pro License.
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy of this
  * software and associated documentation files (the "Software"), to deal in the Software

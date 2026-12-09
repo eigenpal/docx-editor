@@ -192,6 +192,10 @@ export default defineConfig(async (): Promise<UserConfig> => {
               replacement: path.join(monorepoRoot, 'packages/pro/src/drawing/index.ts'),
             },
             {
+              find: '@docx-editor.dev/pro/hyphenation',
+              replacement: path.join(monorepoRoot, 'packages/pro/src/hyphenation/index.ts'),
+            },
+            {
               find: '@docx-editor.dev/pro/react/webrtc',
               replacement: path.join(monorepoRoot, 'packages/pro/src/react/webrtc.ts'),
             },

@@ -1,0 +1,93 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+// The hyphenation module in an editor. `w:autoHyphenation` (ECMA-376 Part 1, §17.15.1.10) turns
+// hyphenation on and the run language `w:lang` (§17.3.2.20) selects the patterns. Without the
+// module the engine keeps words whole. With `preload`, the first layout already hyphenates.
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
+import { installHyphenationProvider } from '@docx-editor.dev/core/layout';
+import { zipDocument } from '../../collaboration/__tests__/document-peer-support.ts';
+import { hyphenationModule, installHyphenation } from '../index.ts';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const SETTINGS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings';
+const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+
+function document(lang: string, text: string): Uint8Array {
+  return zipDocument(
+    `<w:p><w:r><w:rPr><w:lang w:val="${lang}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r></w:p>` +
+      '<w:sectPr><w:pgSz w:w="3600" w:h="9000"/>' +
+      '<w:pgMar w:left="400" w:right="400" w:top="400" w:bottom="400"/></w:sectPr>',
+    {
+      overrides:
+        '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>',
+      documentRels: `<Relationships xmlns="${REL}"><Relationship Id="rId9" Type="${SETTINGS}" Target="settings.xml"/></Relationships>`,
+      extraXml: {
+        'word/settings.xml': `<w:settings xmlns:w="${W}"><w:autoHyphenation/></w:settings>`,
+      },
+    }
+  );
+}
+
+const editors: DocxEditorInstance[] = [];
+beforeEach(() => installHyphenationProvider(null));
+afterEach(() => {
+  for (const editor of editors.splice(0)) editor.destroy();
+  globalThis.document.body.replaceChildren();
+  installHyphenationProvider(null);
+});
+
+function open(bytes: Uint8Array, modules: Parameters<typeof createDocxEditor>[0]['modules'] = []) {
+  const container = globalThis.document.createElement('div');
+  globalThis.document.body.append(container);
+  const editor = createDocxEditor({ container, document: bytes, modules, fonts: [] });
+  editors.push(editor);
+  return editor;
+}
+
+const shown = (editor: DocxEditorInstance) =>
+  editor
+    .surface!.layout()
+    .pages.flatMap((page) =>
+      page.fragments.flatMap((fragment) => (fragment.kind === 'paragraph' ? fragment.lines : []))
+    )
+    .map((line) =>
+      line.spans
+        .map((span) => span.text)
+        .join('')
+        .trimEnd()
+    );
+const hyphenates = (editor: DocxEditorInstance) => shown(editor).some((line) => line.endsWith('-'));
+
+const GERMAN = 'Die Bundesverfassungsgerichtsentscheidung und die Donaudampfschifffahrt';
+
+test('without the module a document keeps its words whole', async () => {
+  const editor = open(document('de-DE', GERMAN));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(hyphenates(editor)).toBe(false);
+});
+
+test('with preloaded languages the first layout already hyphenates', async () => {
+  await installHyphenation({ preload: ['de-DE'] });
+  const editor = open(document('de-DE', GERMAN), [hyphenationModule()]);
+  expect(hyphenates(editor)).toBe(true);
+});
+
+test('the module hyphenates Norwegian after its patterns load, and leaves French whole', async () => {
+  const norwegian = open(
+    document('nb-NO', 'Et stort forsikringsselskap og arbeidsmarkedsdepartementet'),
+    [hyphenationModule({ licenseKey: 'test-key' })]
+  );
+  for (let i = 0; i < 100 && !hyphenates(norwegian); i++)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  expect(hyphenates(norwegian)).toBe(true);
+  const french = open(
+    document('fr-FR', 'La constitutionnalisation des institutions internationales'),
+    [hyphenationModule()]
+  );
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(hyphenates(french)).toBe(false);
+});

@@ -4,7 +4,8 @@
  * German Hyphenation Patterns (Reformed Orthography, 2006)
  * Copyright (c) 2013-2024 Stephan Hennig, Werner Lemberg, Günter Milde, Sander van Geloven, Georg Pfeiffer, Gisbert W. Selke, Tobias Wendorf, Keno Wehr
  * Source: hyph-utf8 hyph-de-1996.tex, https://github.com/hyphenation/tex-hyphen at 5684c0f51c0b81133db2efbe60a408b4155a3ff5
- * License: MIT. See @docx-editor.dev/core/licenses/hyphenation-patterns.md.
+ * License: MIT. See @docx-editor.dev/pro/licenses/hyphenation.md.
+ * Third-party data: this file is not covered by the EigenPal Pro License.
  *
  * Permission is hereby granted, free of charge, to any person obtaining a copy of this
  * software and associated documentation files (the "Software"), to deal in the Software

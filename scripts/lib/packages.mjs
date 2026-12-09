@@ -222,6 +222,8 @@ export const PACKAGES = [
         ],
         // The drawing module is an editor module; the contract is core's.
         drawing: ['EditorModule'],
+        // The hyphenation module is an editor module; the contract is core's.
+        hyphenation: ['EditorModule'],
         'collaboration-webrtc': [
           'CollaborationIdentity',
           'CollaborationBootstrap',

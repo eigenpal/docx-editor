@@ -2,19 +2,27 @@
 // `w:hyphenationZone` (§17.15.1.53), `w:consecutiveHyphenLimit` (§17.15.1.22),
 // `w:doNotHyphenateCaps` (§17.15.1.37), `w:suppressAutoHyphens` (§17.3.1.34), and the run
 // language `w:lang` (§17.3.2.20). At 11pt the fixed measurer gives 6pt to each character.
-import { beforeAll, expect, test } from 'bun:test';
+import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { readOoxmlPart } from '@docx-editor.dev/core/store';
 import { autoHyphenationFromSettings } from '../auto-hyphenation.ts';
-import { loadHyphenationLanguages } from '../hyphenation/hyphenation-languages.ts';
+import {
+  installHyphenationProvider,
+  loadHyphenationLanguages,
+} from '../hyphenation/hyphenation-languages.ts';
 import { caretAt } from '../semantic-interaction.ts';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import type { LineRecord } from '../semantic-records.ts';
 import { buildStyleCascadeTable } from '../style-cascade.ts';
+import { testHyphenationProvider } from './hyphenation-test-provider.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const measurer = createFixedMeasurer(6, 14);
 
-beforeAll(() => loadHyphenationLanguages(['de-DE', 'da-DK', 'nb-NO']));
+beforeAll(() => {
+  installHyphenationProvider(testHyphenationProvider);
+  return loadHyphenationLanguages(['de-DE', 'da-DK', 'nb-NO']);
+});
+afterAll(() => installHyphenationProvider(null));
 
 function part(xml: string, name: string) {
   const read = readOoxmlPart(xml, { name, contentType: 'application/xml' });

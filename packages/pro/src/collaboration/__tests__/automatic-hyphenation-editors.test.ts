@@ -4,13 +4,14 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Automatic hyphenation (`w:autoHyphenation`, ECMA-376 Part 1, §17.15.1.10) is layout only: the
-// hyphen at a line end is not shared text. Two peers edit inside a hyphenated word, undo, redo,
+// hyphen at a line end is not shared text. Each peer installs `hyphenationModule()`. Two peers edit inside a hyphenated word, undo, redo,
 // and delete while the other types. Both keep the same text, the same lines with the same
 // hyphens, a remote caret at the break, and a save that opens to the same lines.
 import { expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
 import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
+import { hyphenationModule } from '../../hyphenation/index.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument, type Peer } from './document-peer-support.ts';
 
@@ -67,7 +68,7 @@ test('two peers edit hyphenated text and keep the same lines, carets, and saved 
     const editor = createDocxEditor({
       container,
       document: peer.room.document,
-      modules: [collaborationModule({ session: peer.room.session })],
+      modules: [hyphenationModule(), collaborationModule({ session: peer.room.session })],
     });
     views.push({ editor, container });
     return editor;

@@ -1,0 +1,127 @@
+---
+title: 'Automatic hyphenation'
+description: 'Hyphenate Danish, German, and Norwegian text at line ends in documents that turn on automatic hyphenation, with the hyphenation module.'
+category: 'Pro'
+order: 69
+---
+
+The hyphenation module hyphenates Danish, German, and Norwegian words at line ends, in the editor and in PDF export. It requires the EigenPal Pro License. Import it from `@docx-editor.dev/pro/hyphenation`.
+
+Without the module, the editor keeps every word whole at line ends. The document still keeps its hyphenation settings when you save it.
+
+## What controls hyphenation
+
+The document controls hyphenation, not your app. The editor reads the settings that the DOCX file stores:
+
+| Setting | Element | Effect |
+| --- | --- | --- |
+| Automatic hyphenation | `w:autoHyphenation` in the settings part | Turns hyphenation on for the whole document |
+| Hyphenation zone | `w:hyphenationZone` | A word hyphenates only when the room left on the line is at least this wide. The default is 0.25 in |
+| Consecutive hyphen limit | `w:consecutiveHyphenLimit` | The most lines in a row that can end with a hyphen |
+| Capitals | `w:doNotHyphenateCaps` | Keeps words in capitals whole |
+| One paragraph | `w:suppressAutoHyphens` in the paragraph properties | Keeps the words of that paragraph whole |
+| Language | `w:lang` on the run, its style, or the document defaults | Selects the patterns |
+
+The language comes from the text, not from the browser or the UI locale. A run marked `de-DE` or `de-AT` uses the German patterns. A run marked `nb-NO`, `nn-NO`, or `no` uses the Norwegian patterns. Text that you type takes the language of the text at the caret.
+
+Text in another language, or with no language, keeps its words whole. `HYPHENATION_LANGUAGES` lists the supported primary language subtags.
+
+## What users see
+
+- A word that does not fit at the end of a line breaks at a hyphenation point, and the line ends with a hyphen.
+- The hyphen is not document text. Copy, search, and saved files do not contain it.
+- When you edit a hyphenated word, the line breaks again at the new hyphenation points.
+- A word that continues into another run is not hyphenated. A word with an optional hyphen breaks only at its optional hyphens.
+- A word that does not fit on a full line hyphenates before the editor cuts it at a character.
+- In a collaboration session, each participant hyphenates the same text the same way.
+
+The patterns of a language load the first time a document needs them. Until they arrive, the first layout keeps words whole. Then the editor lays out the document again. To hyphenate in the first layout, preload the languages that you expect.
+
+## Register the hyphenation module
+
+Pass `hyphenationModule()` to the editor through `modules`:
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+import { DocxEditor } from '@docx-editor.dev/react';
+import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
+
+// Next.js; with Vite, read import.meta.env.VITE_DOCX_LICENSE.
+const licenseKey = process.env.NEXT_PUBLIC_DOCX_LICENSE;
+const modules = [hyphenationModule({ licenseKey, preload: ['de-DE'] })];
+
+export function Editor({ bytes }: { bytes: Uint8Array }) {
+  return (
+    <DocxEditor.Root document={bytes} modules={modules}>
+      <DocxEditor.Toolbar />
+      <DocxEditor.Viewport>
+        <DocxEditor.Content />
+      </DocxEditor.Viewport>
+    </DocxEditor.Root>
+  );
+}
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<script setup lang="ts">
+import {
+  DocxEditorContent,
+  DocxEditorRoot,
+  DocxEditorToolbar,
+  DocxEditorViewport,
+} from '@docx-editor.dev/vue';
+import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
+
+defineProps<{ bytes: Uint8Array }>();
+
+const licenseKey = import.meta.env.VITE_DOCX_LICENSE;
+const modules = [hyphenationModule({ licenseKey, preload: ['de-DE'] })];
+</script>
+
+<template>
+  <DocxEditorRoot :document="bytes" :modules="modules">
+    <DocxEditorToolbar />
+    <DocxEditorViewport>
+      <DocxEditorContent />
+    </DocxEditorViewport>
+  </DocxEditorRoot>
+</template>
+```
+
+</Framework>
+</FrameworkTabs>
+
+- `preload` is optional. Tags without patterns are ignored.
+- Installation applies to the whole page or process and persists after editor disposal.
+- An editor that is already open lays out its document again when the module is installed.
+
+## Bundle size
+
+Each language is a separate chunk. Your bundler splits it out, and the browser downloads only the languages that your documents use. The German chunk is the largest.
+
+## Use the module without an editor
+
+For headless conversion, call `installHyphenation()` once at startup:
+
+```ts
+import { installHyphenation } from '@docx-editor.dev/pro/hyphenation';
+
+installHyphenation({ licenseKey: process.env.DOCX_LICENSE });
+```
+
+An export waits for the patterns that it needs, so you do not have to await the call.
+
+| Package | Hyphenation setup |
+| --- | --- |
+| `@docx-editor.dev/docx-to-pdf` | Installs the module automatically. No registration needed. |
+| `@docx-editor.dev/editor-api` | Add `@docx-editor.dev/pro` as a dependency and call `installHyphenation()` first. |
+| `@docx-editor.dev/docx-to-markdown` | Not needed. Markdown has no line ends to hyphenate. |
+
+## Licenses of the patterns
+
+The patterns come from the hyph-utf8 collection, under their own permissive licenses: MIT for Danish and German, and an all-permissive notice for Norwegian. The EigenPal Pro License does not apply to the pattern data. The notices are in `licenses/hyphenation.md` in the package.

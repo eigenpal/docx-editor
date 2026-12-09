@@ -441,9 +441,9 @@ export const wordFeatures: WordFeature[] = [
     editing: 'none',
     rendering: 'partial',
     roundTrip: 'preserved',
-    tier: 'community',
+    tier: 'premium',
     notes:
-      'German, Danish, Norwegian, Swedish, and Icelandic text hyphenates at line ends, following the document hyphenation settings. Text in other languages keeps its words whole. An optional hyphen permits a line break and appears at that line end.',
+      'With the hyphenation module, Danish, German, and Norwegian text hyphenates at line ends, following the document settings. Other languages keep their words whole. An optional hyphen permits a line break and appears at that line end.',
   },
 
   // --- Lists & numbering -------------------------------------------------

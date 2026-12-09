@@ -4,7 +4,8 @@
  * Hyphenation patterns for Norwegian
  * Copyright (C) 2004, 2005 Rune Kleveland, Ole Michael Selberg
  * Source: hyph-utf8 hyph-no.tex, https://github.com/hyphenation/tex-hyphen at 5684c0f51c0b81133db2efbe60a408b4155a3ff5
- * License: All-permissive (copying and distribution, with or without modification). See @docx-editor.dev/core/licenses/hyphenation-patterns.md.
+ * License: All-permissive (copying and distribution, with or without modification). See @docx-editor.dev/pro/licenses/hyphenation.md.
+ * Third-party data: this file is not covered by the EigenPal Pro License.
  *
  * Copying and distribution of this file, with or without modification,
  * is permitted in any medium without royalty provided the copyright

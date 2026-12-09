@@ -4,14 +4,16 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
-import { afterEach, expect, test } from 'bun:test';
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { createFixedMeasurer, linesOf } from '../../layout/index.ts';
 import {
   forgetHyphenationLanguageForTest,
   hyphenationPatternsLoading,
+  installHyphenationProvider,
   loadHyphenationLanguages,
 } from '../../layout/hyphenation/hyphenation-languages.ts';
+import { testHyphenationProvider } from '../../layout/__tests__/hyphenation-test-provider.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -45,6 +47,9 @@ function document(settings: string): Uint8Array {
   });
 }
 
+beforeAll(() => installHyphenationProvider(testHyphenationProvider));
+afterAll(() => installHyphenationProvider(null));
+
 const mounted: PaginatedSurface[] = [];
 afterEach(() => {
   for (const surface of mounted.splice(0)) surface.destroy();
@@ -63,6 +68,17 @@ function mount(settings: string): PaginatedSurface {
   return result.surface;
 }
 
+/**
+ * The queued layout flushes and the pattern loads that they start, until none is pending. A
+ * flush can start a load, and a load queues a flush.
+ */
+async function settled(): Promise<void> {
+  for (let round = 0; round < 3; round++) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await hyphenationPatternsLoading();
+  }
+}
+
 const shown = (surface: PaginatedSurface) =>
   linesOf(surface.layout()).map((line) => line.spans.map((span) => span.text).join(''));
 
@@ -70,7 +86,7 @@ test('a document that hyphenates lays out again when its patterns arrive', async
   forgetHyphenationLanguageForTest('de');
   const surface = mount('<w:autoHyphenation/>');
   expect(shown(surface).some((line) => line.endsWith('-'))).toBe(false);
-  await hyphenationPatternsLoading();
+  await settled();
   const after = shown(surface);
   expect(after[0]).toBe('Die Bundesver-');
   expect(after).toEqual(shown(mount('<w:autoHyphenation/>')));
@@ -81,5 +97,17 @@ test('a document that does not hyphenate keeps its layout when patterns arrive',
   const surface = mount('');
   const before = surface.layout();
   await loadHyphenationLanguages(['de-DE']);
+  await settled();
   expect(surface.layout()).toBe(before);
+});
+
+test('a document keeps its words whole without a provider and hyphenates once one is installed', async () => {
+  installHyphenationProvider(null);
+  const surface = mount('<w:autoHyphenation/>');
+  const before = surface.layout();
+  expect(shown(surface).some((line) => line.endsWith('-'))).toBe(false);
+  installHyphenationProvider(testHyphenationProvider);
+  await settled();
+  expect(surface.layout()).not.toBe(before);
+  expect(shown(surface)[0]).toBe('Die Bundesver-');
 });

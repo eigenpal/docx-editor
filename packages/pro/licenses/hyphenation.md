@@ -1,13 +1,13 @@
 # Hyphenation patterns
 
-This package contains hyphenation patterns from the hyph-utf8 collection, converted to JavaScript modules for automatic hyphenation.
+The hyphenation module of this package (`@docx-editor.dev/pro/hyphenation`) contains hyphenation patterns from the hyph-utf8 collection, converted to JavaScript modules for automatic hyphenation.
+
+The pattern data is third-party data. The EigenPal Pro License does not apply to it. Each language keeps the permissive license of its source file, stated below. You can use, copy, change, and distribute the pattern data under those terms.
 
 - Source: https://github.com/hyphenation/tex-hyphen, commit `5684c0f51c0b81133db2efbe60a408b4155a3ff5`
 - Conversion: `scripts/hyphenation/generate-patterns.mjs` in the docx-editor repository. The conversion removes comments and TeX commands and keeps the patterns, the exception words, and the minimum letter counts unchanged.
 
-Each language keeps the license of its source file. The terms below apply to the pattern data, also in a package that is otherwise under other terms.
-
-Each module, and its chunk in `dist/`, starts with a comment that holds the copyright, the license notice, and for a changed file under the LaTeX Project Public License the change notice. The build keeps this comment.
+Each pattern chunk in `dist/` holds a comment with the copyright and the license notice of its language. The comment also states that the EigenPal Pro License does not apply to the chunk. The build keeps this comment and adds no Pro license header to these chunks.
 
 ## German, reformed spelling (`hyph-de-1996.tex`)
 
@@ -76,19 +76,3 @@ Copying and distribution of this file, with or without modification,
 is permitted in any medium without royalty provided the copyright
 notice and this notice are preserved.
 ```
-
-## Swedish (`hyph-sv.tex`)
-
-Copyright (C) 1994 Jan Michael Rynning
-
-License: LaTeX Project Public License, version 1.2 or later. The license text is in `hyph-utf8/LPPL-1.3c.txt`.
-
-## Icelandic (`hyph-is.tex`)
-
-Copyright (C) 1988, 2004 Jörgen Pind
-
-License: LaTeX Project Public License, version 1.2 or later. The license text is in `hyph-utf8/LPPL-1.3c.txt`.
-
-### Changed files under the LPPL
-
-The Swedish and Icelandic modules (`sv` and `is` in `src/layout/hyphenation/patterns/`, and their chunks in `dist/`) are changed copies of the files above, not the original files. The conversion removes comments and TeX commands and keeps the patterns, the exception words, and the minimum letter counts unchanged. The unchanged original files are in `hyph-utf8/hyph-sv.tex` and `hyph-utf8/hyph-is.tex` in this directory. You can also get them from the hyph-utf8 collection at https://github.com/hyphenation/tex-hyphen.

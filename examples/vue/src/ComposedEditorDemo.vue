@@ -134,6 +134,7 @@ import {
 } from '@docx-editor.dev/vue';
 import { customNodesModule, reviewModule, type ActivatedCustomNode } from '@docx-editor.dev/pro';
 import { drawingModule } from '@docx-editor.dev/pro/drawing';
+import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
 import {
   CustomNodeChrome,
   CustomNodeContextMenu,
@@ -167,6 +168,7 @@ const showAdapterSwitcher =
 
 const proModules = [
   drawingModule(),
+  hyphenationModule(),
   // The review settings panel's saved choice, or the example's start: initials markers for
   // comments and a manually opened pane for tracked changes.
   reviewModule({ pane: storedReviewPane() }),

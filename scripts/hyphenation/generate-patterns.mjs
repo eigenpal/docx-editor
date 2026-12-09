@@ -1,12 +1,13 @@
 #!/usr/bin/env bun
-// Generate the hyphenation pattern modules of `packages/core/src/layout/hyphenation/patterns/`
-// from the hyph-utf8 collection (https://github.com/hyphenation/tex-hyphen).
+// Generate the hyphenation pattern modules of `packages/pro/src/hyphenation/patterns/` from the
+// hyph-utf8 collection (https://github.com/hyphenation/tex-hyphen).
 //
-// Each pattern file has its own license, so read the header of a file before you add its
-// language. The license texts travel with the package in
-// `packages/core/licenses/hyphenation-patterns.md`. For a file under the LaTeX Project Public
-// License (LPPL), the generated module is a changed copy: its header says so, and the script
-// copies the unchanged original file and the license text to `packages/core/licenses/hyph-utf8/`.
+// Each pattern file has its own license, and the EigenPal Pro License does not apply to it. Add
+// a language only when its file is under a permissive license, such as MIT, that lets the data
+// ship inside the Pro package with its notice. Do not add a file whose only license is a copyleft
+// or LaTeX Project Public License. The notices travel with the package in
+// `packages/pro/licenses/hyphenation.md`. Each module states in its header that it is
+// third-party data, and the license banner of the build leaves such a file without the Pro header.
 //
 // Usage: bun scripts/hyphenation/generate-patterns.mjs
 
@@ -14,6 +15,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { THIRD_PARTY_MARKER } from '../license-banner.mjs';
 
 /** The tex-hyphen commit that the modules come from. Change it only on purpose. */
 const COMMIT = '5684c0f51c0b81133db2efbe60a408b4155a3ff5';
@@ -43,22 +45,7 @@ const LANGUAGES = [
     license: 'All-permissive (copying and distribution, with or without modification)',
     notice: 'permissive',
   },
-  {
-    module: 'sv',
-    file: 'hyph-sv.tex',
-    copyright: 'Copyright (C) 1994 Jan Michael Rynning',
-    license: 'LPPL 1.2 or later',
-    lppl: true,
-  },
-  {
-    module: 'is',
-    file: 'hyph-is.tex',
-    copyright: 'Copyright (C) 1988, 2004 Jörgen Pind',
-    license: 'LPPL 1.2 or later',
-    lppl: true,
-  },
 ];
-const LPPL_URL = 'https://www.latex-project.org/lppl/lppl-1-3c.txt';
 
 /** The license notices that must stay with each copy, in the words of the source files. */
 const NOTICES = {
@@ -87,11 +74,10 @@ const NOTICES = {
 };
 
 /** Where the license texts are in the published package. */
-const LICENSES = '@docx-editor.dev/core/licenses';
+const LICENSES = '@docx-editor.dev/pro/licenses';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const out = path.resolve(here, '../../packages/core/src/layout/hyphenation/patterns');
-const originals = path.resolve(here, '../../packages/core/licenses/hyph-utf8');
+const out = path.resolve(here, '../../packages/pro/src/hyphenation/patterns');
 
 /** The words of a TeX group that opens with `command{`, without comments. */
 function group(source, command) {
@@ -116,7 +102,6 @@ function hyphenMins(source) {
 }
 
 mkdirSync(out, { recursive: true });
-mkdirSync(originals, { recursive: true });
 for (const language of LANGUAGES) {
   const response = await fetch(`${BASE}/${language.file}`);
   if (!response.ok) throw new Error(`${language.file}: HTTP ${response.status}`);
@@ -134,16 +119,10 @@ for (const language of LANGUAGES) {
     `${source.match(/^% title: (.+)$/m)?.[1]?.trim() ?? language.file}`,
     `${language.copyright}`,
     `Source: hyph-utf8 ${language.file}, https://github.com/hyphenation/tex-hyphen at ${COMMIT}`,
-    `License: ${language.license}. See ${LICENSES}/hyphenation-patterns.md.`,
-    ...(language.notice ? [``, ...NOTICES[language.notice]] : []),
-    ...(language.lppl
-      ? [
-          ``,
-          `This is a changed copy of ${language.file}, not the original file. The conversion removes`,
-          `comments and TeX commands and keeps the patterns, the exceptions, and the minimum letter`,
-          `counts. The unchanged original is ${LICENSES}/hyph-utf8/${language.file}.`,
-        ]
-      : []),
+    `License: ${language.license}. See ${LICENSES}/hyphenation.md.`,
+    THIRD_PARTY_MARKER,
+    ``,
+    ...NOTICES[language.notice],
   ];
   const module = [
     `/*!`,
@@ -162,15 +141,10 @@ for (const language of LANGUAGES) {
     ``,
   ].join('\n');
   writeFileSync(path.join(out, `${language.module}.ts`), module);
-  if (language.lppl) writeFileSync(path.join(originals, language.file), source);
   console.log(
     `${language.module}: ${patterns.length} patterns, ${exceptions.length} exceptions, min ${mins.left}/${mins.right}`
   );
 }
-
-const lppl = await fetch(LPPL_URL);
-if (!lppl.ok) throw new Error(`LPPL text: HTTP ${lppl.status}`);
-writeFileSync(path.join(originals, 'LPPL-1.3c.txt'), await lppl.text());
 
 // Format the modules as the repository's `bun run format` would.
 execFileSync(path.resolve(here, '../../node_modules/.bin/prettier'), ['--write', out], {

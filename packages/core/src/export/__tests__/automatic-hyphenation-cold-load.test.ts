@@ -2,13 +2,15 @@
 // that has not loaded the patterns yet. The first pass starts the loads; the export waits for
 // them and lays out again, so the body, a table cell, and the header all hyphenate the first
 // time, as they do in a process with the patterns already loaded.
-import { expect, test } from 'bun:test';
+import { afterAll, beforeAll, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
 import { forEachSemanticSpan } from '../../layout/export-traversal.ts';
 import {
   forgetHyphenationLanguageForTest,
   hyphenationPatternsLoading,
+  installHyphenationProvider,
 } from '../../layout/hyphenation/hyphenation-languages.ts';
+import { testHyphenationProvider } from '../../layout/__tests__/hyphenation-test-provider.ts';
 import { openDocumentForExport } from '../export-session.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -17,6 +19,9 @@ const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
 
+beforeAll(() => installHyphenationProvider(testHyphenationProvider));
+afterAll(() => installHyphenationProvider(null));
+
 const run = (text: string, lang: string) =>
   `<w:r><w:rPr><w:lang w:val="${lang}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
 
@@ -24,7 +29,7 @@ function document(): Uint8Array {
   const body =
     `<w:p>${run('Die Bundesverfassungsgerichtsentscheidung und die Donaudampfschifffahrt', 'de-DE')}</w:p>` +
     '<w:tbl><w:tblPr><w:tblW w:w="2200" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2200"/></w:tblGrid>' +
-    `<w:tr><w:tc><w:p>${run('Det stora försäkringsbolaget och arbetsmarknadsdepartementet', 'sv-SE')}</w:p></w:tc></w:tr></w:tbl>` +
+    `<w:tr><w:tc><w:p>${run('Et stort forsikringsselskap og arbeidsmarkedsdepartementet', 'nb-NO')}</w:p></w:tc></w:tr></w:tbl>` +
     '<w:p/>';
   const header = `<w:p>${run('Et forsikringsselskab og arbejdsmarkedet', 'da-DK')}</w:p>`;
   return zipSync({
@@ -66,13 +71,13 @@ async function exportedLines(): Promise<string> {
 }
 
 test('the first export in a process hyphenates the body, a table cell, and the header', async () => {
-  for (const language of ['de', 'sv', 'da']) forgetHyphenationLanguageForTest(language);
+  for (const language of ['de', 'nb', 'da']) forgetHyphenationLanguageForTest(language);
   const cold = await exportedLines();
   expect(hyphenationPatternsLoading()).toBeNull();
   const warm = await exportedLines();
   expect(cold).toBe(warm);
-  // German in the body, Swedish in the cell, Danish in the header.
+  // German in the body, Norwegian in the cell, Danish in the header.
   expect(cold).toContain('Bundesver|-');
-  expect(cold).toContain('för|-');
+  expect(cold).toContain('arbeidsmarkeds|-');
   expect(cold).toContain('forsikrings|-');
 });

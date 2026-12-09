@@ -1934,6 +1934,17 @@ export interface HyperlinkFieldSpec {
 // @public
 export type HyperlinkProjector = (link: OoxmlNode) => SpanLinkRecord | null;
 
+// @internal
+export interface HyphenationProvider {
+    readonly load: (patternSet: string) => Promise<Hyphenator>;
+    readonly patternSetOf: (tag: string) => string | undefined;
+}
+
+// @internal
+export interface Hyphenator {
+    points(word: string): readonly number[];
+}
+
 // @public
 export type ImageWrapTarget = 'inline' | 'square' | 'squareLeft' | 'squareRight' | 'tight' | 'through' | 'topAndBottom' | 'behind' | 'inFront';
 
@@ -2006,6 +2017,9 @@ export interface InlineDrawingRecord {
     // (undocumented)
     readonly y: number;
 }
+
+// @internal
+export function installHyphenationProvider(next: HyphenationProvider | null): void;
 
 // @public
 export const intlGraphemeBoundary: GraphemeBoundary;
@@ -2425,6 +2439,9 @@ export interface ListMarkerRecord {
 
 // @public
 export type ListSuffix = 'tab' | 'space' | 'nothing';
+
+// @internal
+export function loadHyphenationLanguages(tags: Iterable<string | null | undefined>): Promise<void>;
 
 // @public
 export const LOCALIZED_FONT_FAMILIES: ReadonlyMap<string, string>;

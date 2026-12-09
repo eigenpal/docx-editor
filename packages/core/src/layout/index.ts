@@ -725,6 +725,13 @@ export {
 } from './style-cascade.ts';
 // Referenced by `StyleCascadeTable`, which holds the document hyphenation settings.
 export type { AutoHyphenationSettings } from './auto-hyphenation.ts';
+// The hook through which `@docx-editor.dev/pro/hyphenation` gives line breaking its patterns.
+export {
+  installHyphenationProvider,
+  loadHyphenationLanguages,
+  type HyphenationProvider,
+  type Hyphenator,
+} from './hyphenation/hyphenation-languages.ts';
 export {
   cellSelectionBetween,
   cellSelectionRects,

@@ -1,3 +1,8 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
 // Liang's hyphenation algorithm over TeX hyphenation patterns.
 //
 // A pattern is a letter sequence with digits between its letters, such as `.ab3a` or `n1d`.
@@ -5,6 +10,8 @@
 // letters, and the largest value wins. An odd value allows a hyphen there. A list of
 // exceptions gives the points of whole words. The algorithm never reads file-derived numbers
 // as bounds: it walks a word of bounded length against the fixed patterns of a language.
+
+import type { Hyphenator } from '@docx-editor.dev/core/layout';
 
 /** The pattern data of one language, as `scripts/hyphenation/generate-patterns.mjs` writes it. */
 export interface HyphenationPatternData {
@@ -16,15 +23,6 @@ export interface HyphenationPatternData {
   readonly patterns: string;
   /** Space-separated words with their hyphens, such as `Ant-wer-pen`. */
   readonly exceptions: string;
-}
-
-/** The hyphenation points of words in one language. @internal */
-export interface Hyphenator {
-  /**
-   * The offsets in `word` where a hyphen may break it, in increasing order. `word` is the
-   * letters of one word. An offset `n` breaks the word between `word[n - 1]` and `word[n]`.
-   */
-  points(word: string): readonly number[];
 }
 
 /** A longer word is not hyphenated. No dictionary word is this long. */

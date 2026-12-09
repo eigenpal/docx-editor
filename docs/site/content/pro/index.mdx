@@ -38,6 +38,7 @@ The package has these main entry points:
 | `@docx-editor.dev/pro/react` | React review rail, `useReview()`, and custom-node chrome |
 | `@docx-editor.dev/pro/vue` | Vue review rail, `useReview()`, and custom-node chrome |
 | `@docx-editor.dev/pro/drawing` | `drawingModule` and `installDrawing` |
+| `@docx-editor.dev/pro/hyphenation` | `hyphenationModule` and `installHyphenation` |
 
 ## Register a module
 
@@ -113,6 +114,7 @@ The editor registers modules during creation, so keep the module array stable ac
 | Compare two DOCX files as tracked changes | `reviewModule` | [Compare documents](/docs/2.x/pro/compare-documents) |
 | Inline node types stored as content controls | `customNodesModule` | [Custom nodes](/docs/2.x/pro/custom-nodes) |
 | Charts, DrawingML diagram layout, effects, VML text paths, EMF, and WMF | `drawingModule` | [Advanced drawing rendering](/docs/2.x/pro/drawing) |
+| Automatic hyphenation of Danish, German, and Norwegian text | `hyphenationModule` | [Automatic hyphenation](/docs/2.x/pro/hyphenation) |
 | Rooms, providers, presence, and recovery | `collaborationModule` | [DOCX collaboration reference](/docs/2.x/pro/collaboration) |
 
 For the review hook, `useReview()`, see [Tracked changes](/docs/2.x/pro/tracked-changes).
@@ -144,7 +146,7 @@ The settings apply to one editor instance and are never saved to the document. `
 
 This package uses the [EigenPal Pro License](https://github.com/eigenpal/docx-editor/blob/main/packages/pro/LICENSE.md). Production use requires one. For license and support options, see [pricing](https://www.docx-editor.dev/pricing).
 
-`reviewModule`, `customNodesModule`, `collaborationModule`, `drawingModule`, and `installDrawing` accept an optional `licenseKey`. Pass it once, to any of them:
+`reviewModule`, `customNodesModule`, `collaborationModule`, `drawingModule`, `installDrawing`, `hyphenationModule`, and `installHyphenation` accept an optional `licenseKey`. Pass it once, to any of them:
 
 ```ts
 const MODULES = [reviewModule({ licenseKey: process.env.NEXT_PUBLIC_DOCX_LICENSE })];
