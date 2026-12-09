@@ -11,6 +11,7 @@ import { paragraphTextOf } from '@docx-editor.dev/core/store';
 import type { ProofingHost, ProofingModuleContribution } from '../../contracts/modules.ts';
 import { resolveEditorModules } from '../../contracts/modules.ts';
 import { mountPaginatedSurface } from '../paginated-surface.ts';
+import { bindProofingModule } from '../surface-proofing-host.ts';
 import type { PaginatedSurfaceRuntimeOptions } from '../surface-runtime-options.ts';
 import { moduleOptions } from '../surface-runtime-options.ts';
 
@@ -290,4 +291,47 @@ describe('browser proofing module', () => {
       mounted.dispose();
     }
   });
+
+  // A collaborator's edit can land while the paint is deferred. The painted offsets are then a
+  // revision behind, and a readback would type over the collaborator's text.
+  test('the host reports pending input while a paint is owed', () => {
+    let owed = false;
+    let host: ProofingHost | null = null;
+    const binding = bindProofingModule(
+      {
+        bind(next) {
+          host = next;
+          return { takeNativeFocus: () => false, destroy() {} };
+        },
+      },
+      {
+        pages: document.createElement('div'),
+        sync: {
+          mirrorToDom() {},
+          adoptBeforeInput() {},
+          holdDomSelection() {},
+          isComposing: () => false,
+        },
+        surface: { type() {}, deleteSelection() {}, flushPendingInput() {} },
+        textOf: () => '',
+        selection: () => mountedSelection,
+        setSelection() {},
+        render() {},
+        around: (_event, run) => run(),
+        typingPending: () => false,
+        paintOwed: () => owed,
+      }
+    );
+    const bound = host as ProofingHost | null;
+    if (!bound) throw new Error('not bound');
+    expect(bound.typingPending()).toBe(false);
+    owed = true;
+    expect(bound.typingPending()).toBe(true);
+    binding?.destroy();
+  });
 });
+
+const mountedSelection = {
+  anchor: { paragraphId: 'p', offset: 0 },
+  head: { paragraphId: 'p', offset: 0 },
+};

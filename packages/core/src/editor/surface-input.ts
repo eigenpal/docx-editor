@@ -794,8 +794,10 @@ function targetParagraphId(range: StaticRange): string | null {
  * painted DOM, which sits a paint behind the model during a typing burst — mapping them would
  * edit characters the substitution never meant. Its TEXT is matched instead, against the model
  * characters before the caret once the buffered burst has landed: on agreement the substitution
- * replaces them (double space becomes "word. ", not "word . "); on anything else the
- * replacement inserts at the caret, which never edits text the browser did not target. A
+ * replaces them (double space becomes "word. ", not "word . "). Otherwise a target that maps
+ * through the painted spans replaces its range when the model text there is the target text,
+ * and is dropped when the model text differs. With no mapped target, the replacement inserts
+ * at the caret. Neither path edits text the browser did not target. A
  * connected target that names ANOTHER paragraph is never matched — same characters in the
  * caret's paragraph would be a coincidence, not the browser's target.
  */

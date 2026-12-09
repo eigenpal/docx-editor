@@ -29,6 +29,8 @@ export interface ProofingHostDeps {
   around(event: Event, run: () => void): void;
   /** Whether typed text is still buffered. */
   typingPending(): boolean;
+  /** Whether a layout pass or a paint is still owed, so the painted spans are a revision behind. */
+  paintOwed(): boolean;
 }
 
 /**
@@ -69,7 +71,9 @@ export function bindProofingModule(
     adoptPendingSelection: () => sync.adoptBeforeInput(),
     holdSelection: (hold) => sync.holdDomSelection(hold),
     isComposing: () => sync.isComposing(),
-    typingPending: deps.typingPending,
+    // Painted offsets from an older revision would make a readback edit the wrong text, for
+    // example text that a collaborator added after the last paint.
+    typingPending: () => deps.typingPending() || deps.paintOwed(),
     paintedText: (paragraphId, anchor, changes) =>
       paintedTextOf(pages, paragraphId, deps.textOf(paragraphId), anchor, changes),
   });

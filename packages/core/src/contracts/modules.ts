@@ -242,7 +242,10 @@ export interface ProofingHost {
   holdSelection(hold: boolean): void;
   /** Whether an IME composition is in progress. */
   isComposing(): boolean;
-  /** Whether typed or composed text is still queued, so the model does not hold it yet. */
+  /**
+   * Whether typed or composed text is still queued, or a paint is still owed. In both cases
+   * the painted text does not match the model, so do not read edits back from it.
+   */
   typingPending(): boolean;
   /**
    * The text that the pages show for a paragraph, read from its painted spans, or null when

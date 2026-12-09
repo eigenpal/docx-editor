@@ -5744,9 +5744,9 @@ export function mountPaginatedSurface(
     render,
     around: (event, run) => refusals.around(event, run),
     typingPending: () => typeBuffer.pending() || selectionSync.composedPending(),
+    paintOwed: () => commitPaintOwed || deferredPublishRender !== null || !!scheduler.pending(),
   });
 
-  /** After a shared undo: the selection the undone step was made from, else the change. */
   /**
    * Put the caret back where a reversed history entry left it.
    *
