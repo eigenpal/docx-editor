@@ -12,6 +12,7 @@ import {
   runContentOf,
   withoutPlaceholderStyle,
 } from './content-control-checkbox.ts';
+import { isCommentAnchorRun, retainedRangeMarkers } from './retained-range-markers.ts';
 import { runPropertiesNodeOf } from './tree-op-nodes.ts';
 import type { TreeOpEffect } from './tree-op-types.ts';
 
@@ -77,13 +78,6 @@ function isOtherBlock(node: OoxmlNode): boolean {
   );
 }
 
-/** A run that only anchors a comment. The range markers around it stay, so it stays too. */
-function isCommentAnchorRun(node: OoxmlNode): boolean {
-  if (node.kind !== 'run') return false;
-  const content = runContentOf(node);
-  return content.length === 1 && isWml(content[0]!, 'commentReference');
-}
-
 /** A run that anchors a comment AND carries other content: neither kept whole nor dropped. */
 function isMixedAnchorRun(node: OoxmlNode): boolean {
   if (node.kind !== 'run') return false;
@@ -94,6 +88,17 @@ function isMixedAnchorRun(node: OoxmlNode): boolean {
 /** Content that stays beside the value: history, zero-length marks, comment anchors. */
 function isKept(node: OoxmlNode): boolean {
   return isInertInline(node) || isCommentAnchorRun(node);
+}
+
+/**
+ * What the value keeps of `node`: the node itself when it stays beside the value, else the
+ * range markers and comment anchors inside it whose partners it does not also hold. A nested
+ * control, a hyperlink or an inserted run the value replaces goes, and a bookmark or comment
+ * range that ends outside it keeps its end (`retained-range-markers.ts`).
+ */
+function keptOf(node: OoxmlNode): readonly OoxmlNode[] {
+  if (isKept(node)) return [node];
+  return retainedRangeMarkers(node);
 }
 
 /** Inline content a text value replaces: runs, the containers that hold them, nested controls. */
@@ -215,17 +220,27 @@ function withValueRun(node: OoxmlElement, kept: readonly OoxmlNode[], run: Ooxml
 function paragraphWithRun(
   paragraph: OoxmlElement,
   mint: DisplayRunMinter,
-  nextId: () => string
+  nextId: () => string,
+  before: readonly OoxmlNode[] = [],
+  after: readonly OoxmlNode[] = []
 ): OoxmlNode | null {
   const kept: OoxmlNode[] = [];
+  const keep = (nodes: readonly OoxmlNode[]) => {
+    for (const node of nodes) kept.push(node);
+  };
+  // Markers from the paragraphs before this one go after its properties.
+  if (!paragraph.children.some((child) => isWml(child, 'pPr'))) keep(before);
   for (const child of paragraph.children) {
-    if (isWml(child, 'pPr') || isKept(child)) {
+    if (isWml(child, 'pPr')) {
       kept.push(child);
+      keep(before);
       continue;
     }
     if (!isReplaceableInline(child)) return null;
+    keep(keptOf(child));
   }
   if (!fieldsBalanced(paragraph.children)) return null;
+  keep(after);
   return withValueRun(paragraph, kept, mint(faceOf(paragraph, nextId)));
 }
 
@@ -268,7 +283,7 @@ export function valueContent(
 
   const replaceInline = (node: OoxmlElement): OoxmlNode | null => {
     if (!node.children.every(isReplaceableInline) || !fieldsBalanced(node.children)) return null;
-    return withValueRun(node, node.children.filter(isKept), mint(faceOf(node, nextId)));
+    return withValueRun(node, node.children.flatMap(keptOf), mint(faceOf(node, nextId)));
   };
 
   const preferred =
@@ -287,7 +302,18 @@ export function valueContent(
         : (paragraphs.find(hasLiveText) ?? paragraphs[0]));
     if (target) {
       if (node.children.some(isOtherBlock)) return 'refused';
-      const replaced = paragraphWithRun(target as OoxmlElement, mint, nextId);
+      // The paragraphs beside the display paragraph go; their markers move into it, on the
+      // side of the value they stood on.
+      const at = paragraphs.indexOf(target);
+      const markersOf = (list: readonly OoxmlNode[]) =>
+        list.flatMap((paragraph) => retainedRangeMarkers(paragraph));
+      const replaced = paragraphWithRun(
+        target as OoxmlElement,
+        mint,
+        nextId,
+        markersOf(paragraphs.slice(0, at)),
+        markersOf(paragraphs.slice(at + 1))
+      );
       if (!replaced) return 'refused';
       const children = node.children
         .map((child) => (child === target ? replaced : child))

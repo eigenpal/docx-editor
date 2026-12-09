@@ -84,7 +84,7 @@ Rich paste keeps supported formatting and places the caret before the preserved 
 
 ### Clear a filled inline text control
 
-Use an unlocked, unbound text control that stays in the document after edits. In editing mode, select only its entered text. Press **Delete** to restore its prompt. If the control holds an `sdtLocked` control, that control stays and shows its own prompt. Including text on both sides of the control also removes the control.
+Use an unlocked, unbound text control that stays in the document after edits. In editing mode, select only its entered text. Press **Delete** to restore its prompt. If the control holds an `sdtLocked` control, that control stays and shows its own prompt. Bookmark, comment, and permission range ends inside the control stay when their other end is outside it. Including text on both sides of the control also removes the control.
 
 See [Clear an inline text control with the API](/docs/2.x/editor-api/content-controls#clear-an-inline-text-control).
 

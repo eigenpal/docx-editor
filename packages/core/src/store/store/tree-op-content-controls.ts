@@ -22,6 +22,7 @@ import {
   type CheckboxSymbol,
 } from './content-control-checkbox.ts';
 import { valueContent, withParagraphDiff } from './content-control-value-content.ts';
+import { removedControlLeftovers } from './retained-range-markers.ts';
 import { validateCommitTextFormField } from './tree-op-field-results.ts';
 import { enforcesFormsProtection, sectionProtectsForms } from './forms-protection.ts';
 export {
@@ -1724,7 +1725,7 @@ export function removeControlNode(
   const owner = parentOf(part, control.id);
   if (!owner) return { ok: false, reason: 'tree-invariant' };
   const content = contentControlContentNodeOf(control);
-  const kept = keepContent && content ? [...content.children] : [];
+  const kept = removedControlLeftovers(part, control.id, content, keepContent);
   // A story that ends with a paragraph keeps it: a whole control after a final table goes only
   // with block content kept (`ooxml-story-end-repair.ts`).
   if (
@@ -1734,26 +1735,28 @@ export function removeControlNode(
     return { ok: false, reason: 'story-end-paragraph' };
   }
   // A cell, a header, or a note emptied by the removal keeps an empty paragraph in its place
-  // (CT_Tc, §17.4.65): every caller, an automation delete included, gets valid markup.
+  // (CT_Tc, §17.4.65), holding the markers kept: every caller gets valid markup.
   const filler =
     !kept.some(holdsStoryBlock) &&
     removalLeavesContainerWithoutParagraph(control.id, (id) => parentNodeOf(part, id))
       ? emptyRequiredParagraph(part, owner, createNodeIdAllocator(part), `${control.id}:end-p`)
       : null;
-  const replacement = filler ? [filler] : kept;
+  const replacement: OoxmlNode[] = filler
+    ? [{ ...filler, children: [...filler.children, ...kept] } as OoxmlNode]
+    : kept;
   const children = owner.children.flatMap((child) =>
     child.id === control.id ? replacement : [child]
   );
-  // A control proposed as a tracked insertion goes with its `w:ins` when nothing else is in it:
-  // an empty wrapper would stay behind as a review item with nothing to accept or reject.
-  const outer =
-    children.length === 0 && owner.kind === 'revisionInsert' && parentOf(part, owner.id);
+  // A control proposed as a tracked insertion goes with its `w:ins` when nothing else is in it
+  // (an empty wrapper would stay as a review item); the markers kept take the wrapper's place.
+  const alone = children.every((child) => !keepContent && kept.includes(child));
+  const outer = owner.kind === 'revisionInsert' && alone && parentOf(part, owner.id);
   if (outer) {
     return fromEdit(
       replaceChildren(
         part,
         outer.id,
-        outer.children.filter((child) => child.id !== owner.id),
+        outer.children.flatMap((child) => (child.id === owner.id ? children : [child])),
         options
       ),
       contentControlEffect(outer.id, 'flow-structural')

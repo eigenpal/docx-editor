@@ -74,7 +74,7 @@ import {
   type Resolution,
   pushDecidedContent,
   type DecidedSpan,
-  lockedControlShells,
+  removalSurvivors,
 } from './revision-rebuild-helpers.ts';
 import { namedMoveRanges } from './revision-named-move-ranges.ts';
 import { orphanMoveDestinationSites } from './revision-orphan-move-destinations.ts';
@@ -517,7 +517,7 @@ function rebuildChildren(
     if (child.kind !== 'textValue' && plan.restoreProperties.has(child.id)) continue;
     const action = child.kind === 'textValue' ? undefined : plan.actions.get(child.id);
     if (action === 'remove') {
-      out.push(...lockedControlShells(child));
+      out.push(...removalSurvivors(child, plan.dropMarks));
       continue;
     }
     if (child.kind !== 'textValue' && (action === 'unwrap' || action === 'restore')) {
