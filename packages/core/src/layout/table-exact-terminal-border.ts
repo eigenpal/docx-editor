@@ -170,13 +170,20 @@ export function withExactOpeningExtension(
   deps: TableFlowDeps,
   extensionPt: number
 ): TableFlowDeps {
-  return Math.abs(extensionPt) > 0.001 &&
-    row !== structure.rows[0] &&
-    exactShape(structure, row) &&
-    !deps.tableNestingOffset &&
-    !deps.textBoxStory
-    ? { ...deps, exactOpeningExtension: { row, pt: extensionPt } }
-    : deps;
+  if (
+    Math.abs(extensionPt) <= 0.001 ||
+    row === structure.rows[0] ||
+    row.height.rule === 'auto' ||
+    !exactShape(structure, row) ||
+    deps.tableNestingOffset ||
+    deps.textBoxStory
+  )
+    return deps;
+  // A shrink never takes the row below zero height.
+  return {
+    ...deps,
+    exactOpeningExtension: { row, pt: Math.max(extensionPt, -row.height.valuePt) },
+  };
 }
 
 export function exactOpeningExtensionPt(row: SemanticTableRow, deps: TableFlowDeps): number {

@@ -13,22 +13,40 @@ const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const edge = (side: string, size: number) =>
   `<w:${side} w:val="single" w:sz="${size}" w:space="0" w:color="000000"/>`;
 
-const row = (text: string, twips: number, borders = '', rule = 'exact') =>
+const row = (text: string, twips: number, borders = '', rule = 'exact', keepNext = false) =>
   `<w:tr><w:trPr><w:trHeight w:hRule="${rule}" w:val="${twips}"/></w:trPr><w:tc><w:tcPr>` +
   `<w:tcW w:w="4000" w:type="dxa"/><w:tcBorders>${borders}</w:tcBorders></w:tcPr>` +
-  `<w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc></w:tr>`;
+  `<w:p>${keepNext ? '<w:pPr><w:keepNext/></w:pPr>' : ''}<w:r><w:t>${text}</w:t></w:r></w:p></w:tc></w:tr>`;
 
-/** Height of the first row on page 2: four 20 pt rows fill page 1, then a 60 pt row opens page 2. */
-function continuedRowHeight(
-  options: { lastBottom?: number; ownTop?: number; insideH?: number; rule?: string } = {}
-): number {
-  const fillers = Array.from({ length: 3 }, (_, i) => row(`F${i}`, 400)).join('');
-  const last = row('LAST', 400, options.lastBottom ? edge('bottom', options.lastBottom) : '');
+interface Options {
+  readonly lastBottom?: number;
+  readonly ownTop?: number;
+  readonly insideH?: number;
+  readonly rule?: string;
+  /** The opening row's height in twips (default 1200, 60 pt). */
+  readonly openTwips?: number;
+  /** 20 pt rows above the last row of page 1 (default 3). */
+  readonly fillers?: number;
+  /** Keep the opening row with the row below it (`w:keepNext`). */
+  readonly keepNext?: boolean;
+}
+
+/** The rows on page 2: four 20 pt rows fill page 1, then a 60 pt row opens page 2. */
+function continuedRows(options: Options = {}): readonly { y: number; height: number }[] {
+  const fillers = Array.from({ length: options.fillers ?? 3 }, (_, i) => row(`F${i}`, 400)).join(
+    ''
+  );
+  const last = row(
+    'LAST',
+    options.lastTwips ?? 400,
+    options.lastBottom ? edge('bottom', options.lastBottom) : ''
+  );
   const opening = row(
     'OPEN',
-    1200,
+    options.openTwips ?? 1200,
     options.ownTop ? edge('top', options.ownTop) : '',
-    options.rule
+    options.rule,
+    options.keepNext
   );
   const inside = options.insideH
     ? `<w:tblBorders>${edge('insideH', options.insideH)}</w:tblBorders>`
@@ -50,8 +68,10 @@ function continuedRowHeight(
   const table = layout.pages[1]!.fragments.find(
     (fragment): fragment is TableFragmentRecord => fragment.kind === 'table'
   )!;
-  return table.rows[0]!.box.height;
+  return table.rows.map((placed) => ({ y: placed.box.y - table.box.y, height: placed.box.height }));
 }
+
+const continuedRowHeight = (options: Options = {}) => continuedRows(options)[0]!.height;
 
 test('the opening row loses the band of the bottom rule left on the previous page', () => {
   expect(continuedRowHeight()).toBeCloseTo(60, 6);
@@ -61,9 +81,19 @@ test('the opening row loses the band of the bottom rule left on the previous pag
 
 test('a row that owns its top edge keeps its full exact height', () => {
   expect(continuedRowHeight({ lastBottom: 4, ownTop: 12 })).toBeCloseTo(60, 6);
+  // Also when its own top rule is narrower than the bottom rule left behind.
+  expect(continuedRowHeight({ lastBottom: 24, ownTop: 4 })).toBeCloseTo(60, 6);
   expect(continuedRowHeight({ insideH: 24 })).toBeCloseTo(60, 6);
 });
 
 test('an at-least row is not affected', () => {
   expect(continuedRowHeight({ lastBottom: 24, rule: 'atLeast' })).toBeCloseTo(60, 6);
+});
+
+test('a band wider than the exact height leaves the row at zero height', () => {
+  // A 1 pt row under a 3 pt rule, kept with the 20 pt row below it, opens page 2.
+  const [opening, next] = continuedRows({ lastBottom: 24, openTwips: 20, keepNext: true });
+  expect(opening!.height).toBeCloseTo(0, 6);
+  expect(next!.y).toBeCloseTo(opening!.y, 6);
+  expect(next!.y).toBeGreaterThanOrEqual(0);
 });
