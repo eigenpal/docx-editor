@@ -245,6 +245,11 @@ export interface SemanticTableCell {
   readonly rowTableBorders?: TableBorderBox;
   /** Resolved incident edges used for content clearance, preserving authored border provenance. */
   readonly contentBorders?: CellBorderBox;
+  /**
+   * In a table with cell spacing, this cell's own painted sides. They differ from
+   * `contentBorders` on a merged head, whose content box clears every member's edges.
+   */
+  readonly separatedSides?: CellBorderBox;
   /** The resolved cell (including a vertical merge) ends at the authored table bottom. */
   readonly contentBottomIsOuter?: boolean;
   /** Clearance this AUTHORED ROW reserves above its content for its own top rule, in points. */

@@ -111,7 +111,7 @@ export function withTableContentBorders(
   columns: number,
   collapsed = true
 ): readonly SemanticTableRow[] {
-  if (!collapsed) return separatedContentBorders(rows, table);
+  if (!collapsed) return separatedContentBorders(rows, table, columns);
   const merged = resolveVMergeSpans(rows);
   const grid = rows.map((row) =>
     row.cells.map((cell) => ({
@@ -216,24 +216,65 @@ export function withTableContentBorders(
 
 function separatedContentBorders(
   rows: readonly SemanticTableRow[],
-  tableBox: TableBorderBox
+  tableBox: TableBorderBox,
+  columns: number
 ): readonly SemanticTableRow[] {
   const side = (own: TableBorderSide, inherited: TableBorderSide) =>
     own.state === 'omitted' && inherited.state === 'edge' ? inherited : own;
   // A spaced table's outer borders draw its frame (`table-spacing-frame.ts`): every cell,
   // at the table's edge or not, takes the inside borders on all four sides.
-  return rows.map((row) => ({
+  const own = (cell: SemanticTableCell): CellBorderBox => {
+    // A row's `w:tblPrEx` borders replace the table's own for its cells.
+    const table = cell.rowTableBorders ?? tableBox;
+    return {
+      top: side(cell.borders.top, table.insideH),
+      bottom: side(cell.borders.bottom, table.insideH),
+      left: side(cell.borders.left, table.insideV),
+      right: side(cell.borders.right, table.insideV),
+    };
+  };
+  const merged = resolveVMergeSpans(rows);
+  const ownership =
+    merged.size > 0
+      ? buildColumnOwnershipIndexes(
+          rows.map((row) =>
+            row.cells.map((cell) => ({ ...cell, mergeRowSpan: merged.get(cell.id) ?? 1 }))
+          ),
+          columns
+        )
+      : null;
+  return rows.map((row, rowIndex) => ({
     ...row,
     cells: row.cells.map((cell) => {
-      // A row's `w:tblPrEx` borders replace the table's own for its cells.
-      const table = cell.rowTableBorders ?? tableBox;
+      const sides = own(cell);
+      const span = cell.vMergeContinue ? 1 : (merged.get(cell.id) ?? 1);
+      if (span <= 1 || !ownership) return { ...cell, contentBorders: sides };
+      // A merged cell paints each member's edges (`w:vMerge`, ECMA-376 Part 1 §17.4.84;
+      // `w:tcBorders`, §17.4.66): the top from the restart, the sides beside each row from that
+      // row's member, the bottom from the last member. Its one content box clears all of them.
+      const members = [sides];
+      for (let r = rowIndex + 1; r < rowIndex + span; r += 1) {
+        const owner = ownerAt(ownership, r, cell.gridColumn);
+        const member = owner && rows[r]?.cells[owner.cellIndex];
+        if (member?.vMergeContinue) members.push(own(member));
+      }
+      const widest = (name: 'left' | 'right'): TableBorderSide =>
+        members.reduce(
+          (best, box) =>
+            borderContentInset(cell.margins[name], box[name]) >
+            borderContentInset(cell.margins[name], best)
+              ? box[name]
+              : best,
+          sides[name]
+        );
       return {
         ...cell,
+        separatedSides: sides,
         contentBorders: {
-          top: side(cell.borders.top, table.insideH),
-          bottom: side(cell.borders.bottom, table.insideH),
-          left: side(cell.borders.left, table.insideV),
-          right: side(cell.borders.right, table.insideV),
+          top: sides.top,
+          bottom: members[members.length - 1]!.bottom,
+          left: widest('left'),
+          right: widest('right'),
         },
       };
     }),

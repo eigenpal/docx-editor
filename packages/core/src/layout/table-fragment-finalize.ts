@@ -433,7 +433,9 @@ function withSeparatedCellBorders(
   authoredById: ReadonlyMap<string, SemanticTableCell>,
   mergeMember: (rowIndex: number, gridColumn: number) => SemanticTableCell | undefined
 ): TableRowFragmentRecord[] {
-  const sidesOf = (cell: SemanticTableCell | undefined) => cell?.contentBorders ?? cell?.borders;
+  // Paint each member's own sides. A merged head's `contentBorders` is its content box.
+  const sidesOf = (cell: SemanticTableCell | undefined) =>
+    cell?.separatedSides ?? cell?.contentBorders ?? cell?.borders;
   return rows.map((row, rowIndex) => ({
     ...row,
     cells: row.cells.map((cell) => {

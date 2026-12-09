@@ -93,3 +93,25 @@ test('a middle member draws its own sides, and a member top border does not draw
   expect(names(table, 'top')).toEqual(['top 000000']);
   expect(names(table, 'bottom')).toEqual([]);
 });
+
+test("the merged cell's content clears the thick edges of a later member", () => {
+  // A 12 pt left and bottom border on the last member only (`w:sz` is in eighths of a point).
+  const thick = (side: string) => `<w:${side} w:val="single" w:sz="96" w:color="FF0000"/>`;
+  const lines = Array.from({ length: 4 }, (_, i) => `<w:p><w:r><w:t>m${i}</w:t></w:r></w:p>`);
+  const tall =
+    `<w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/><w:vMerge w:val="restart"/>` +
+    `<w:tcBorders>${edge('top', '000000')}</w:tcBorders></w:tcPr>${lines.join('')}</w:tc>`;
+  const table = layoutTable([
+    `<w:tr>${tall}${cell('a')}</w:tr>`,
+    `<w:tr>${merged(thick('left') + thick('bottom'), false)}${cell('b')}</w:tr>`,
+  ]);
+  const head = table.rows[0]!.cells[0]!;
+  const blocks = head.blocks.map((block) => block.box);
+  const bottom = strokesOf(table).find((stroke) => stroke.name === 'bottom FF0000')!;
+  const left = strokesOf(table).find((stroke) => stroke.name === 'left FF0000')!;
+  expect(bottom).toBeDefined();
+  expect(left).toBeDefined();
+  const lastBlock = blocks[blocks.length - 1]!;
+  expect(lastBlock.y + lastBlock.height).toBeLessThanOrEqual(head.box.y + bottom.start + 0.01);
+  for (const box of blocks) expect(box.x).toBeGreaterThanOrEqual(head.box.x + 12);
+});
