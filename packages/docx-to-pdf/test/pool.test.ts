@@ -5,6 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { afterEach, describe, expect, setDefaultTimeout, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import {
   createPdfExportPool,
@@ -652,8 +653,14 @@ describe('PDF export pool', () => {
     const script = fileURLToPath(moduleUrl('pool-ready-script.mjs'));
     const commands: string[][] = [[process.execPath, script]];
     // Bun keeps the process alive without the fix, so Node.js runs the script too when present.
+    // Node.js reads the engine from its build, so it runs only where that build exists.
     const node = spawnSync('node', ['--version'], { encoding: 'utf8' });
-    if (node.status === 0 && Number(/^v(\d+)/.exec(node.stdout)?.[1]) >= 23)
+    const engineBuild = new URL('../../core/dist/index.js', import.meta.url);
+    if (
+      node.status === 0 &&
+      Number(/^v(\d+)/.exec(node.stdout)?.[1]) >= 23 &&
+      existsSync(engineBuild)
+    )
       commands.push(['node', '--experimental-transform-types', '--no-warnings', script]);
     for (const [command, ...args] of commands) {
       const run = spawnSync(command!, args, { encoding: 'utf8', timeout: 20_000 });
