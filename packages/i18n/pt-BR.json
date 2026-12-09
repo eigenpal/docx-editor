@@ -94,7 +94,8 @@
       "format": "Formatar",
       "direction": "Direção do texto",
       "chart": "Gráfico",
-      "shape": "Forma"
+      "shape": "Forma",
+      "layout": null
     },
     "undo": "Desfazer",
     "undoShortcut": "Desfazer (Ctrl+Z)",
@@ -1329,7 +1330,8 @@
     "headerRowsStayOnTop": "As linhas de cabeçalho ficam no topo da tabela. Desative Repetir como linha de cabeçalho para movê-las",
     "rowsIntoHeaderMerge": "Uma célula mesclada atravessa as linhas de cabeçalho da próxima tabela, então as linhas não podem ficar abaixo delas",
     "suggestingBelowHeader": "O modo de sugestão não pode mover estas linhas para baixo das linhas de cabeçalho da próxima tabela. Pare de sugerir para movê-las",
-    "pictureInsertPlaceholder": "Uma imagem não pode substituir o texto de espaço reservado. Selecione um texto fora do controle de conteúdo ou digite nele primeiro."
+    "pictureInsertPlaceholder": "Uma imagem não pode substituir o texto de espaço reservado. Selecione um texto fora do controle de conteúdo ou digite nele primeiro.",
+    "noHyphenationProvider": null
   },
   "equationPopup": {
     "apply": "Aplicar",
@@ -1712,5 +1714,13 @@
     "dismiss": "Dispensar",
     "message": "Este documento solicita a atualização dos seus campos. Os resultados salvos podem estar desatualizados.",
     "update": "Atualizar campos"
+  },
+  "language": {
+    "hyphenates": null,
+    "hyphenatesDescription": null,
+    "label": null
+  },
+  "layout": {
+    "hyphenation": null
   }
 }

@@ -197,7 +197,8 @@
     "headerRowsStayOnTop": "見出し行は表の先頭に残ります。移動するには「タイトル行の繰り返し」をオフにしてください",
     "rowsIntoHeaderMerge": "結合されたセルが次の表の見出し行にまたがっているため、行をその下に移動できません",
     "suggestingBelowHeader": "提案モードでは、これらの行を次の表の見出し行の下に移動できません。移動するには提案を終了してください",
-    "pictureInsertPlaceholder": "画像でプレースホルダーのテキストを置き換えることはできません。コンテンツ コントロールの外側のテキストを選択するか、先にコントロールに入力してください。"
+    "pictureInsertPlaceholder": "画像でプレースホルダーのテキストを置き換えることはできません。コンテンツ コントロールの外側のテキストを選択するか、先にコントロールに入力してください。",
+    "noHyphenationProvider": null
   },
   "toolbar": {
     "ariaLabel": "書式設定ツールバー",
@@ -295,7 +296,8 @@
       "image": "画像",
       "table": "表",
       "chart": "グラフ",
-      "shape": "図形"
+      "shape": "図形",
+      "layout": null
     },
     "undo": "元に戻す",
     "undoShortcut": "元に戻す (Ctrl+Z)",
@@ -1712,5 +1714,13 @@
     "dismiss": "閉じる",
     "message": "このドキュメントはフィールドの更新を求めています。保存された結果は古い可能性があります。",
     "update": "フィールドを更新"
+  },
+  "language": {
+    "hyphenates": null,
+    "hyphenatesDescription": null,
+    "label": null
+  },
+  "layout": {
+    "hyphenation": null
   }
 }

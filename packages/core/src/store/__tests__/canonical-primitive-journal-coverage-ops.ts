@@ -630,6 +630,8 @@ export function authorableCoverageFixtures(): JournalCoverageFixture[] {
       op: 'setDocumentProtection',
       enforce: true,
     })),
+    // `w:autoHyphenation` (§17.15.1.10) written into the settings part, replayed as one edit.
+    lifecycle('setAutoHyphenation', plainDoc(), () => ({ op: 'setAutoHyphenation', on: true })),
     // A text watermark in a document with no header: a new header part, its relationship and
     // content type, and the watermark run, replayed as one package edit.
     lifecycle('setWatermark', plainDoc(), () => ({

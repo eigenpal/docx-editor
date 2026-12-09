@@ -197,7 +197,8 @@
     "headerRowsStayOnTop": "Le righe di intestazione restano in cima alla tabella. Disattiva Ripeti come riga di intestazione per spostarle",
     "rowsIntoHeaderMerge": "Una cella unita attraversa le righe di intestazione della tabella successiva, quindi le righe non possono finire sotto di esse",
     "suggestingBelowHeader": "La modalità suggerimenti non può spostare queste righe sotto le righe di intestazione della tabella successiva. Smetti di suggerire per spostarle",
-    "pictureInsertPlaceholder": "Un’immagine non può sostituire il testo segnaposto. Seleziona del testo all’esterno del controllo contenuto o digita prima al suo interno."
+    "pictureInsertPlaceholder": "Un’immagine non può sostituire il testo segnaposto. Seleziona del testo all’esterno del controllo contenuto o digita prima al suo interno.",
+    "noHyphenationProvider": null
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",
@@ -295,7 +296,8 @@
       "image": "Immagine",
       "table": "Tabella",
       "shape": "Forma",
-      "chart": "Grafico"
+      "chart": "Grafico",
+      "layout": null
     },
     "undo": "Annulla",
     "undoShortcut": "Annulla (Ctrl+Z)",
@@ -1712,5 +1714,13 @@
     "dismiss": "Ignora",
     "message": "Questo documento chiede di aggiornare i suoi campi. I risultati salvati potrebbero non essere aggiornati.",
     "update": "Aggiorna campi"
+  },
+  "language": {
+    "hyphenates": null,
+    "hyphenatesDescription": null,
+    "label": null
+  },
+  "layout": {
+    "hyphenation": null
   }
 }

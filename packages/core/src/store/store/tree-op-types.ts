@@ -120,12 +120,12 @@ export const ACCEPTED_RUN_PROPERTIES = [
 /**
  * Run properties an op may ADD or replace, but that a write which leaves them out keeps.
  *
- * `w:rtl` marks text typed in a right-to-left script. It is a property of the text, not of
- * its formatting: Clear Formatting keeps it, the format painter does not carry it, and a
- * bold toggle that rewrites a run's formatting does not drop it. So it stays outside
- * {@link ACCEPTED_RUN_PROPERTIES}, whose members a write replaces as a set.
+ * `w:rtl` marks right-to-left text, and `w:lang` (§17.3.2.20) its language. Both belong to the
+ * text, not to its formatting: Clear Formatting keeps them, the format painter does not carry
+ * them, and a bold toggle that rewrites a run's formatting does not drop them. So they stay
+ * outside {@link ACCEPTED_RUN_PROPERTIES}, whose members a write replaces as a set.
  */
-export const ADDITIVE_RUN_PROPERTIES = ['rtl'] as const;
+export const ADDITIVE_RUN_PROPERTIES = ['rtl', 'lang'] as const;
 // `w:rStyle` is deliberately ABSENT. It is preserved, not accepted: this list is the set a
 // property write REPLACES, so admitting the character style would make a bold toggle delete
 // it. `insertHyperlink` writes `w:rStyle` itself, as part of making the run a link, which is
@@ -942,6 +942,8 @@ export type TreeDocOp =
       readonly op: 'setDocumentProtection';
       readonly enforce: boolean;
     }
+  /** Turn `w:autoHyphenation` (§17.15.1.10) on or off in `settings.xml`. Package-level. */
+  | { readonly op: 'setAutoHyphenation'; readonly on: boolean }
   | {
       /** Replace the watermark in every header a section shows; null removes it. Package-level. */
       readonly op: 'setWatermark';

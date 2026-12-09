@@ -93,13 +93,13 @@ test('the module hyphenates Norwegian after its patterns load, and leaves French
 });
 
 test('a language that the host supplies hyphenates in the editor', async () => {
-  const languages = {
+  const patterns = {
     sv: () => ({ leftMin: 2, rightMin: 2, patterns: 's1b g1s', exceptions: '' }),
   };
-  await installHyphenation({ languages, preload: ['sv-SE'] });
+  await installHyphenation({ patterns, preload: ['sv-SE'] });
   const editor = open(
     document('sv-SE', 'Det stora försäkringsbolaget och arbetsmarknadsdepartementet'),
-    [hyphenationModule({ languages })]
+    [hyphenationModule({ patterns })]
   );
   expect(hyphenates(editor)).toBe(true);
 });

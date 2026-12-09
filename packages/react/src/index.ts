@@ -51,6 +51,9 @@ export {
   type UseMeasurementUnitReturn,
 } from './editor/measurement-unit-context';
 export { MeasurementInput, type MeasurementInputProps } from './editor/MeasurementInput';
+export { useLanguagePicker, type UseLanguagePickerReturn } from './editor/language-options-context';
+export type { ToolbarLanguageProps } from './editor/toolbar/Language';
+export type { LanguageChoice, LanguageOption } from '@docx-editor.dev/core/editor';
 export type { MeasurementUnit } from '@docx-editor.dev/core/editor';
 // The `localFonts` prop and the editor's local font access methods use these.
 export type { LocalFontAccess, LocalFontsMode } from '@docx-editor.dev/core/editor';

@@ -78,6 +78,7 @@ export const TREE_DOC_OP_KINDS = [
   'unlinkFromPrevious',
   'setSectionFurnitureOptions',
   'setDocumentProtection',
+  'setAutoHyphenation',
   'setWatermark',
   'insertNote',
   'deleteNote',

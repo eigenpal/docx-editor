@@ -145,6 +145,18 @@ export const REVIEW_CHROME_GROUP = {
       state: { kind: 'command' },
     },
     {
+      // Packaged in the Review menu: sets the language of the selected text, `w:lang/@w:val`
+      // (ECMA-376 Part 1, §17.3.2.20), the way the font picker sets `w:rFonts`. Hyphenation
+      // and proofing read it. `language-chrome.ts` lists the choices.
+      id: 'language',
+      shape: 'dropdown',
+      labelKey: 'language.label',
+      paths: null,
+      valueKey: 'language.label',
+      defaultToolbar: false,
+      state: { kind: 'value' },
+    },
+    {
       // The "✎ Editing ▾" mode pill: icon + current-mode label + caret.
       id: 'editingMode',
       shape: 'dropdown',

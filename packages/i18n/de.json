@@ -94,7 +94,8 @@
       "format": "Format",
       "direction": "Textrichtung",
       "chart": "Diagramm",
-      "shape": "Form"
+      "shape": "Form",
+      "layout": null
     },
     "undo": "Rückgängig",
     "undoShortcut": "Rückgängig (Strg+Z)",
@@ -1329,7 +1330,8 @@
     "headerRowsStayOnTop": "Überschriftenzeilen bleiben oben in der Tabelle. Deaktivieren Sie „Als Überschriftenzeile wiederholen“, um sie zu verschieben",
     "rowsIntoHeaderMerge": "Eine verbundene Zelle reicht über die Überschriftenzeilen der nächsten Tabelle, daher können Zeilen nicht darunter eingefügt werden",
     "suggestingBelowHeader": "Im Vorschlagsmodus können diese Zeilen nicht unter die Überschriftenzeilen der nächsten Tabelle verschoben werden. Beenden Sie das Vorschlagen, um sie zu verschieben",
-    "pictureInsertPlaceholder": "Ein Bild kann keinen Platzhaltertext ersetzen. Markieren Sie Text außerhalb des Inhaltssteuerelements, oder geben Sie zuerst Text darin ein."
+    "pictureInsertPlaceholder": "Ein Bild kann keinen Platzhaltertext ersetzen. Markieren Sie Text außerhalb des Inhaltssteuerelements, oder geben Sie zuerst Text darin ein.",
+    "noHyphenationProvider": null
   },
   "equationPopup": {
     "apply": "Übernehmen",
@@ -1712,5 +1714,13 @@
     "dismiss": "Schließen",
     "message": "Dieses Dokument fordert eine Aktualisierung seiner Felder an. Die gespeicherten Ergebnisse können veraltet sein.",
     "update": "Felder aktualisieren"
+  },
+  "language": {
+    "hyphenates": null,
+    "hyphenatesDescription": null,
+    "label": null
+  },
+  "layout": {
+    "hyphenation": null
   }
 }

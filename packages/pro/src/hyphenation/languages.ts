@@ -43,7 +43,7 @@ const PATTERNS_OF_LANGUAGE: Readonly<Record<string, PatternSet>> = {
 
 /**
  * The primary language subtags that the module bundles patterns for: Danish, German, and
- * Norwegian (`nb`, `nn`, and `no`). Add other languages with the `languages` option of
+ * Norwegian (`nb`, `nn`, and `no`). Add other languages with the `patterns` option of
  * `installHyphenation` or `hyphenationModule`. A run whose `w:lang` names a language without
  * patterns keeps its words whole.
  *

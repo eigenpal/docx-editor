@@ -14,6 +14,7 @@ import { chromeControlForSlot, chromeIcon } from '../toolbar/ToolbarButton';
 import { useMenuContext, useMenuLabel } from './menu-context';
 import { MenuItem, MenuRow } from './parts';
 import { MenuSubmenu } from './menu-flyouts';
+import { MenuLanguagePicker } from './menu-language';
 
 /** The Insert > Chart row of the menu bar. */
 export const MenuChartPicker = defineComponent({
@@ -59,5 +60,21 @@ export const MenuChartPicker = defineComponent({
         </MenuSubmenu>
       );
     };
+  },
+});
+
+/** A row that opens a list of values: chart types, or languages. */
+export const MenuValuePicker = defineComponent({
+  name: 'MenuValuePicker',
+  props: {
+    entry: { type: Object as PropType<ChromeMenuItemEntry>, required: true },
+  },
+  setup(props) {
+    return () =>
+      props.entry.picker === 'language' ? (
+        <MenuLanguagePicker entry={props.entry} />
+      ) : (
+        <MenuChartPicker entry={props.entry} />
+      );
   },
 });

@@ -315,6 +315,9 @@ export function withPendingFormatting(
       case 'highlight':
         next = { ...next, highlight: val === 'none' ? null : (val ?? next.highlight) };
         break;
+      case 'lang':
+        next = { ...next, language: val ?? next.language ?? null };
+        break;
       default:
         break;
     }
@@ -510,6 +513,19 @@ function selectedTextOf(
     Math.max(0, start - span.range.start),
     Math.max(0, end - span.range.start)
   );
+}
+
+/**
+ * The `w:lang/@w:val` tag (`CT_Language`, ECMA-376 Part 1, §17.3.2.20) of a span: the value the
+ * language control sets. The last statement wins, and null when the span states none.
+ */
+function languageOf(props: readonly SurfaceProperty[]): string | null {
+  let tag: string | null = null;
+  for (const property of props) {
+    const val = property.attributes?.val;
+    if (property.localName === 'lang' && typeof val === 'string' && val) tag = val;
+  }
+  return tag;
 }
 
 /** The formatting snapshot at a selection, for a toolbar to reflect. */
@@ -785,6 +801,7 @@ export function formattingAt(
         : (caretInherited?.fontSizeHalfPoints ?? null),
     color: agreed((entry) => entry.color),
     highlight: agreed((entry) => entry.highlight),
+    language: agreedOver(spans.map((span) => languageOf(span.props))),
     alignment,
     direction,
     styleId: style,

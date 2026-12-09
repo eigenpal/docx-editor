@@ -87,6 +87,7 @@ import {
   ToolbarBulletList,
   ToolbarClearFormatting,
   ToolbarComments,
+  ToolbarHyphenation,
   ToolbarIndent,
   ToolbarItalic,
   ToolbarLeftToRight,
@@ -139,6 +140,7 @@ import { ParagraphDialogHost } from '../paragraph-dialog-host';
 import { TableChromeProvider } from './useTableChrome';
 import { ToolbarEditingMode } from './EditingMode';
 import { ToolbarReviewers } from './Reviewers';
+import { ToolbarLanguage } from './Language';
 
 const TABLE_CHROME_SLOTS: readonly ChromeSlotId[] = [
   'table.borderTarget',
@@ -188,6 +190,7 @@ const SHAPED_PARTS: Partial<Record<ChromeSlotId, PartLike>> = {
   'list.lineSpacing': ToolbarLineSpacing,
   'review.editingMode': ToolbarEditingMode,
   'review.authors': ToolbarReviewers,
+  'review.language': ToolbarLanguage,
   'file.save': ToolbarSave,
   ...CONTENT_CONTROL_SHAPED_PARTS,
   'table.borderTarget': ToolbarTableBorderTarget,
@@ -395,6 +398,10 @@ export interface DocxEditorToolbarNamespace {
   readonly StylePicker: typeof ParagraphStyle;
   readonly EditingMode: ToolbarSlotPartComponent;
   readonly Reviewers: typeof ToolbarReviewers;
+  /** The Language picker (`review.language`); not in the default bar. */
+  readonly Language: typeof ToolbarLanguage;
+  /** Automatic hyphenation (`layout.hyphenation`), a toggle; not in the default bar. */
+  readonly Hyphenation: ToolbarPartComponent;
   readonly Save: ToolbarSlotPartComponent;
   readonly ContentControlShowAll: ToolbarPartComponent;
   readonly ContentControlFormFill: ToolbarPartComponent;
@@ -893,6 +900,8 @@ export const DocxEditorToolbar = Object.assign(DocxEditorToolbarRoot, {
   StylePicker: ParagraphStyle,
   EditingMode: ToolbarEditingMode,
   Reviewers: ToolbarReviewers,
+  Language: ToolbarLanguage,
+  Hyphenation: ToolbarHyphenation,
   Save: ToolbarSave,
   ContentControlShowAll: ToolbarContentControlShowAll,
   ContentControlFormFill: ToolbarContentControlFormFill,

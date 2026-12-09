@@ -40,7 +40,7 @@ export interface HyphenationOptions extends ProLicenseOptions {
    * the license of the data that you supply. Pass the same object each time: a new object
    * installs a new provider, and open documents lay out again.
    */
-  readonly languages?: Readonly<Record<string, HyphenationLanguageLoader>>;
+  readonly patterns?: Readonly<Record<string, HyphenationLanguageLoader>>;
 }
 
 /**
@@ -55,7 +55,7 @@ export interface HyphenationOptions extends ProLicenseOptions {
  */
 export function installHyphenation(options: HyphenationOptions = {}): Promise<void> {
   rememberLicenseKey(options.licenseKey);
-  installHyphenationProvider(hyphenationProviderFor(options.languages));
+  installHyphenationProvider(hyphenationProviderFor(options.patterns));
   return options.preload ? loadHyphenationLanguages(options.preload) : Promise.resolve();
 }
 

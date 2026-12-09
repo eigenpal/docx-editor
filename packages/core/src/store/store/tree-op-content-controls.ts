@@ -568,6 +568,7 @@ const TREE_OP_REACH: {
   setSectionProperties: () => ({ kind: 'documentProperties' }),
   setSectionFurnitureOptions: () => ({ kind: 'documentProperties' }),
   setDocumentProtection: () => ({ kind: 'documentProperties' }),
+  setAutoHyphenation: () => ({ kind: 'documentProperties' }),
   setWatermark: () => ({ kind: 'documentProperties' }),
   setNoteProperties: () => ({ kind: 'documentProperties' }),
   // A note's own id is not a body address, and removing or converting one rewrites the run that

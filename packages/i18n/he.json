@@ -95,7 +95,8 @@
       "format": "עיצוב",
       "direction": "כיוון טקסט",
       "chart": "תרשים",
-      "shape": "צורה"
+      "shape": "צורה",
+      "layout": null
     },
     "undo": "בטל",
     "undoShortcut": "בטל (Ctrl+Z)",
@@ -1330,7 +1331,8 @@
     "headerRowsStayOnTop": "שורות הכותרת נשארות בראש הטבלה. בטל את \"חזור כשורת כותרת\" כדי להעביר אותן",
     "rowsIntoHeaderMerge": "תא ממוזג חוצה את שורות הכותרת של הטבלה הבאה, ולכן לא ניתן למקם שורות מתחתיהן",
     "suggestingBelowHeader": "מצב הצעות לא יכול להעביר שורות אלה אל מתחת לשורות הכותרת של הטבלה הבאה. הפסק להציע כדי להעביר אותן",
-    "pictureInsertPlaceholder": "תמונה לא יכולה להחליף טקסט מציין מיקום. בחרו טקסט מחוץ לפקד התוכן, או הקלידו בו קודם."
+    "pictureInsertPlaceholder": "תמונה לא יכולה להחליף טקסט מציין מיקום. בחרו טקסט מחוץ לפקד התוכן, או הקלידו בו קודם.",
+    "noHyphenationProvider": null
   },
   "equationPopup": {
     "apply": "החלה",
@@ -1713,5 +1715,13 @@
     "dismiss": "סגירה",
     "message": "מסמך זה מבקש לעדכן את השדות שלו. ייתכן שהתוצאות השמורות אינן עדכניות.",
     "update": "עדכון שדות"
+  },
+  "language": {
+    "hyphenates": null,
+    "hyphenatesDescription": null,
+    "label": null
+  },
+  "layout": {
+    "hyphenation": null
   }
 }

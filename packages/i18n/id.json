@@ -94,7 +94,8 @@
       "format": "Format",
       "direction": "Arah teks",
       "chart": "Bagan",
-      "shape": "Bentuk"
+      "shape": "Bentuk",
+      "layout": null
     },
     "undo": "Urungkan",
     "undoShortcut": "Urungkan (Ctrl+Z)",
@@ -1329,7 +1330,8 @@
     "headerRowsStayOnTop": "Baris header tetap di bagian atas tabel. Nonaktifkan Ulangi sebagai baris header untuk memindahkannya",
     "rowsIntoHeaderMerge": "Sel gabungan melintasi baris header tabel berikutnya, sehingga baris tidak dapat ditempatkan di bawahnya",
     "suggestingBelowHeader": "Mode saran tidak dapat memindahkan baris ini ke bawah baris header tabel berikutnya. Berhenti menyarankan untuk memindahkannya",
-    "pictureInsertPlaceholder": "Gambar tidak dapat menggantikan teks placeholder. Pilih teks di luar kontrol konten, atau ketik di dalamnya terlebih dahulu."
+    "pictureInsertPlaceholder": "Gambar tidak dapat menggantikan teks placeholder. Pilih teks di luar kontrol konten, atau ketik di dalamnya terlebih dahulu.",
+    "noHyphenationProvider": null
   },
   "equationPopup": {
     "apply": "Terapkan",
@@ -1712,5 +1714,13 @@
     "dismiss": "Tutup",
     "message": "Dokumen ini meminta pembaruan bidangnya. Hasil yang tersimpan mungkin sudah usang.",
     "update": "Perbarui bidang"
+  },
+  "language": {
+    "hyphenates": null,
+    "hyphenatesDescription": null,
+    "label": null
+  },
+  "layout": {
+    "hyphenation": null
   }
 }

@@ -50,6 +50,7 @@ const COMPARED_FORMATTING_KEYS: Record<keyof Required<RunFormatting>, true> = {
   paragraphFlags: true,
   tabStops: true,
   disagrees: true,
+  language: true,
 };
 void COMPARED_FORMATTING_KEYS;
 
@@ -87,6 +88,7 @@ export function formattingEqual(a: RunFormatting | null, b: RunFormatting | null
     a.subscript !== b.subscript ||
     a.highlight !== b.highlight ||
     a.fontFamily !== b.fontFamily ||
+    a.language !== b.language ||
     a.fontSizePt !== b.fontSizePt ||
     a.alignment !== b.alignment ||
     a.direction !== b.direction ||

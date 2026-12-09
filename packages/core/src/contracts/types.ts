@@ -330,6 +330,12 @@ export interface RunFormatting {
   readonly highlight?: string;
   readonly fontFamily?: string;
   readonly fontSizePt?: number;
+  /**
+   * The language of the text, as the `ST_Lang` tag (ECMA-376 Part 1, §22.9.2.6) in
+   * `w:lang/@w:val` (§17.3.2.20), such as `de-DE`. Absent when the text states none or the
+   * selection mixes languages.
+   */
+  readonly language?: string;
   // ── Selection-level additions (additive, all optional) ─────────────────────────────
   // `EditorSnapshot.formatting` and `getSelectionFormatting` carry the FULL derivable
   // shape through this one type, so a toolbar reads alignment, style and script state

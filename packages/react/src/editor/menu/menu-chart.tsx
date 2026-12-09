@@ -13,6 +13,16 @@ import { useEditorValueCommand } from '../useEditorValueCommand';
 import { chromeControlForSlot, chromeIcon } from '../toolbar/ToolbarButton';
 import { useMenuContext, useMenuLabel } from './menu-context';
 import { MenuItem, MenuRow, MenuSubmenu } from './parts';
+import { MenuLanguagePicker } from './menu-language';
+
+/** A row that opens a list of values: chart types, or languages. */
+export function MenuValuePicker({ entry }: { entry: ChromeMenuItemEntry }): ReactElement {
+  return entry.picker === 'language' ? (
+    <MenuLanguagePicker entry={entry} />
+  ) : (
+    <MenuChartPicker entry={entry} />
+  );
+}
 
 /** The Insert > Chart row of the menu bar. */
 export function MenuChartPicker({ entry }: { entry: ChromeMenuItemEntry }): ReactElement {

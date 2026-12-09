@@ -94,7 +94,8 @@
       "format": "格式",
       "direction": "文字方向",
       "chart": "图表",
-      "shape": "形状"
+      "shape": "形状",
+      "layout": null
     },
     "undo": "撤销",
     "undoShortcut": "撤销(Ctrl+Z)",
@@ -1329,7 +1330,8 @@
     "headerRowsStayOnTop": "标题行保留在表格顶部。请关闭“重复标题行”后再移动",
     "rowsIntoHeaderMerge": "合并单元格跨越了下一个表格的标题行，因此行无法放到标题行下方",
     "suggestingBelowHeader": "建议模式无法将这些行移到下一个表格的标题行下方。请停止建议后再移动",
-    "pictureInsertPlaceholder": "图片无法替换占位符文本。请选择内容控件之外的文本，或先在控件中输入内容。"
+    "pictureInsertPlaceholder": "图片无法替换占位符文本。请选择内容控件之外的文本，或先在控件中输入内容。",
+    "noHyphenationProvider": null
   },
   "equationPopup": {
     "apply": "应用",
@@ -1712,5 +1714,13 @@
     "dismiss": "关闭",
     "message": "此文档请求更新其域。保存的结果可能已过时。",
     "update": "更新域"
+  },
+  "language": {
+    "hyphenates": null,
+    "hyphenatesDescription": null,
+    "label": null
+  },
+  "layout": {
+    "hyphenation": null
   }
 }
