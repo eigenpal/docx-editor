@@ -13,6 +13,7 @@ import {
   paragraphPropertiesNodeOf,
 } from '../store/store/tree-op-nodes.ts';
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
+import { wmlAttribute } from '../store/store/revision-address.ts';
 import { paragraphMarkRevisionOf } from '../store/store/tree-op-tracked-marks.ts';
 import { hasNoDeletedForm, strikesWholeControl } from '../store/store/tree-op-control-strike.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
@@ -63,6 +64,29 @@ export interface StruckPiece {
 }
 
 /**
+ * Whether the control holds one end of a range whose other end lies outside it: a bookmark
+ * (`w:bookmarkStart`, ECMA-376 Part 1, 17.13.6.2), a comment range (`w:commentRangeStart`,
+ * 17.13.4.4), a range permission (`w:permStart`, 17.13.7.2), or a move range. Accept removes
+ * the control whole, so it would take one end and leave the other.
+ */
+function holdsOpenRange(control: OoxmlNode): boolean {
+  const open = new Map<string, number>();
+  const visit = (node: OoxmlNode): void => {
+    if (node.kind === 'textValue') return;
+    if (isInertMarker(node) && node.localName !== 'proofErr') {
+      const end = node.localName.endsWith('End');
+      const family = node.localName.slice(0, end ? -3 : -5);
+      const key = `${family}:${wmlAttribute(node, 'id') ?? ''}`;
+      open.set(key, (open.get(key) ?? 0) + (end ? -1 : 1));
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(control);
+  for (const count of open.values()) if (count !== 0) return true;
+  return false;
+}
+
+/**
  * Why a tracked deletion may not strike this paragraph's mark, or null.
  *
  * - A mark with `w:sectPr` ends a section. Joining it would merge two sections.
@@ -70,8 +94,9 @@ export interface StruckPiece {
  *   does not strike whole would survive the join as an empty control shell: Accept combines
  *   what the paragraph keeps with the next paragraph (ECMA-376 Part 1, 17.13.5.15). A control
  *   that `piece` strikes whole goes inside one `w:del` (ECMA-376 Part 1, 17.13.5.14), so
- *   Accept removes it. Controls inside a drawing or text box belong to that story and do not
- *   count.
+ *   Accept removes it. A control locked against removal refuses at any depth, and so does a
+ *   control that holds one end of a bookmark or comment range. Controls inside a drawing or
+ *   text box belong to that story and do not count.
  * - A complex field that starts or ends in this paragraph and closes in another would take
  *   the next paragraph's text as its result.
  */
@@ -121,12 +146,14 @@ export function markStrikeRefusal(
     // The store decides a whole strike with the control's own lock (`w:lock`, ECMA-376 Part 1,
     // 17.5.2.23). `sdtLocked` and `sdtContentLocked` forbid the removal, so a control with
     // either lock refuses here, also inside another control. So does a control with no deleted
-    // form, which the store refuses to strike.
+    // form, which the store refuses to strike, and a control that holds one end of a range,
+    // which Accept would split.
     const shell =
       removalLocked ||
       controls.some(
         (control) =>
           hasNoDeletedForm(control) ||
+          holdsOpenRange(control) ||
           !strikesWholeControl(
             offsets.spanOf(control),
             piece,

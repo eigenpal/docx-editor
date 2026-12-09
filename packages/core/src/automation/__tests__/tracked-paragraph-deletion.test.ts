@@ -289,6 +289,45 @@ describe('marks a tracked deletion does not strike', () => {
     }
   });
 
+  test('a control that holds one end of a bookmark or comment range refuses', () => {
+    // Accept would remove the start with the control and leave the end without it.
+    const holding = (start: string) =>
+      `<w:p><w:sdt><w:sdtPr/><w:sdtContent>${start}<w:r><w:t>Control</w:t></w:r>` +
+      `</w:sdtContent></w:sdt></w:p>`;
+    const next = (end: string) =>
+      `<w:p><w:r><w:t>Ne</w:t></w:r>${end}<w:r><w:t>xt</w:t></w:r></w:p>`;
+    for (const [start, end] of [
+      ['<w:bookmarkStart w:id="1" w:name="mark"/>', '<w:bookmarkEnd w:id="1"/>'],
+      ['<w:commentRangeStart w:id="2"/>', '<w:commentRangeEnd w:id="2"/>'],
+    ])
+      expectRefused(docx(holding(start!) + next(end!)), 0, 'unsupported-capability');
+  });
+
+  test('a control that holds a whole bookmark goes with it', () => {
+    const bookmark = '<w:bookmarkStart w:id="1" w:name="mark"/><w:bookmarkEnd w:id="1"/>';
+    const host = open(
+      docx(
+        `<w:p><w:sdt><w:sdtPr/><w:sdtContent>${bookmark}<w:r><w:t>Control</w:t></w:r>` +
+          `</w:sdtContent></w:sdt></w:p>` +
+          p('Next')
+      )
+    );
+    const { body } = roots(host);
+    run2(host, body, 0);
+    decide(host, body, true);
+    expect(paragraphTexts(host, body)).toEqual(['Next']);
+    expect(savedMainXml(host)).not.toContain('bookmark');
+  });
+
+  test('an inline content control that holds an equation refuses', () => {
+    // The equation's runs have no deleted form, so the store cannot strike the control whole.
+    const math =
+      '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">' +
+      '<m:r><m:t>x</m:t></m:r></m:oMath>';
+    const control = `<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t xml:space="preserve">Eq </w:t></w:r>${math}</w:sdtContent></w:sdt>`;
+    expectRefused(docx(`<w:p>${control}</w:p>` + p('Next')), 0, 'unsupported-capability');
+  });
+
   test('an inline content control that holds a pending change refuses', () => {
     // A `w:del` cannot hold a `w:ins`, so the control has no deleted form.
     const control = `<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t xml:space="preserve">Old </w:t></w:r>${ins('New')}</w:sdtContent></w:sdt>`;
