@@ -1090,7 +1090,7 @@
     "errors": {
       "readOnly": "Bu belge salt okunurdur.",
       "noTarget": "Düzenlenebilir metnin üzerine bırakın.",
-      "unsupported": "PNG, JPEG, GIF görseli veya metin bırakın.",
+      "unsupported": "PNG, JPEG, GIF, TIFF görseli veya metin bırakın.",
       "locked": "Metin kilitli içeriğe bırakılamaz.",
       "otherStory": "Metni belgenin ana metnine bırakın."
     }
@@ -1099,8 +1099,9 @@
     "errors": {
       "title": "Resim eklenemiyor",
       "emptyFile": "Seçilen dosya boş.",
-      "invalidSignature": "Dosya desteklenen bir PNG, JPEG veya GIF görüntüsü değil.",
+      "invalidSignature": "Dosya desteklenen bir PNG, JPEG, GIF veya TIFF görüntüsü değil.",
       "oversize": "Görüntü izin verilen en büyük boyutu aşıyor.",
+      "busy": "Başka bir görüntü hâlâ ekleniyor. Göründüğünde yeniden deneyin.",
       "refused": "Görüntü eklenemedi.",
       "unsupportedFormat": "Bu görüntü biçimi ekleme için desteklenmiyor.",
       "staleTarget": "Görsel eklenmeden önce belge değişti. Görseli yeniden ekleyin."

@@ -29,6 +29,7 @@ export {
 } from './ImageProperties';
 export {
   normalizeImageBytes,
+  prepareImageBytes,
   emuToPoints,
   pointsToEmu,
   type NormalizedImagePayload,

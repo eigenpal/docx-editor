@@ -1090,7 +1090,7 @@
     "errors": {
       "readOnly": "Este documento é somente leitura.",
       "noTarget": "Solte sobre um texto editável.",
-      "unsupported": "Solte uma imagem PNG, JPEG, GIF ou um texto.",
+      "unsupported": "Solte uma imagem PNG, JPEG, GIF, TIFF ou um texto.",
       "locked": "Não é possível soltar texto em conteúdo bloqueado.",
       "otherStory": "Solte o texto no texto principal do documento."
     }
@@ -1099,8 +1099,9 @@
     "errors": {
       "title": "Não é possível inserir a imagem",
       "emptyFile": "O arquivo selecionado está vazio.",
-      "invalidSignature": "O arquivo não é uma imagem PNG, JPEG ou GIF compatível.",
+      "invalidSignature": "O arquivo não é uma imagem PNG, JPEG, GIF ou TIFF compatível.",
       "oversize": "A imagem excede o tamanho máximo permitido.",
+      "busy": "Outra imagem ainda está sendo inserida. Tente novamente quando ela aparecer.",
       "refused": "Não foi possível inserir a imagem.",
       "unsupportedFormat": "Este formato de imagem não é compatível para inserção.",
       "staleTarget": "O documento mudou antes de a imagem ser inserida. Insira a imagem novamente."

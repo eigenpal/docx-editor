@@ -7,8 +7,7 @@ import {
   type SupportedImageMime,
 } from '../store/package/image-resources.ts';
 import type { ImageResourceLimits } from '../store/runtime/limits.ts';
-import { decodeTiffFrame } from '../store/package/tiff-frame.ts';
-import { encodeRgbaPng } from './raster-png.ts';
+import { convertTiffToPng } from '../store/package/tiff-png.ts';
 
 /** TIFF to PNG without a DOM. Metafiles decline here: the exporter draws them itself. */
 async function convertTiff(
@@ -17,10 +16,9 @@ async function convertTiff(
   limits: ImageResourceLimits
 ): Promise<Readonly<{ bytes: Uint8Array; mime: SupportedImageMime }> | null> {
   if (mime !== 'image/tiff') return null;
-  const frame = await decodeTiffFrame(bytes, limits);
-  if (!frame) return null;
-  const png = encodeRgbaPng(frame.rgba, frame.pixelWidth, frame.pixelHeight);
-  return Object.freeze({ bytes: png, mime: 'image/png' as const });
+  const png = await convertTiffToPng(bytes, limits);
+  if (!png.ok) return null;
+  return Object.freeze({ bytes: png.bytes, mime: 'image/png' as const });
 }
 
 /** Optional caller conversion for preserved formats such as EMF/WMF/TIFF. @public */
