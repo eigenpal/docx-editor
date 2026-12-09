@@ -4328,8 +4328,8 @@ export function mountPaginatedSurface(
     setSelection,
     ...drawingClipboardDeps(() => ({ surface, textbox: textboxEditing })),
   };
-  const { insertPlainText, copyFlavoursNow, pasteRichNow, armForcePlainPaste } =
-    createSurfaceClipboardOps(clipboardDeps);
+  const { insertPlainText, typeParagraphs, copyFlavoursNow, pasteRichNow, armForcePlainPaste } =
+    createSurfaceClipboardOps(clipboardDeps, typedDirectionOps);
 
   function applyRevisionAuthorVisibility(moved: boolean): void {
     if (!moved) return;
@@ -4487,10 +4487,10 @@ export function mountPaginatedSurface(
       finishThenThrowHeld(flushPendingInputAndLayout, typeBuffer.takeHostError),
 
     type(text) {
-      // Insert at the selection's START, not at its head. Deleting a selection removes the
-      // range beginning at the start, so inserting at the head — which may be the far end —
-      // puts the text where the removed characters used to be rather than where the user
-      // was typing.
+      if (typeParagraphs(text)) return; // A paragraph break is never run text.
+      // Insert at the selection's START, not its head: deleting a selection removes the range from
+      // its start, so inserting at the head (maybe the far end) puts the text where the removed
+      // characters used to be rather than where the user was typing.
       const plan = typingSelectionPlan();
       // In SUGGESTING the deletion keeps the characters it strikes, so the replacement goes
       // after them — only then are the two halves adjacent, which is what lets the pane

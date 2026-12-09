@@ -1,10 +1,11 @@
 // The `insertText` command: text typed at the selection.
 //
 // Run text (`w:t`, CT_Text, ECMA-376 Part 1 §17.3.3.31) holds no paragraph mark. A paragraph
-// is its own `w:p` (CT_P, §17.3.1.22). `type()` writes its text into one run, so a `\n` from
-// a host reached `w:t` as a raw line feed, and a `\r` as `&#xD;`. Text with a paragraph break
-// takes the plain-text lane instead, the lane of `replaceText` and of a plain-text paste: one
-// commit that starts a paragraph at each `\n`, `\r`, `\r\n`, or form feed.
+// is its own `w:p` (CT_P, §17.3.1.22). `type()` wrote its text into one run, so a `\n` from a
+// host reached `w:t` as a raw line feed, and a `\r` as `&#xD;`. `type()` now takes text with a
+// paragraph break through the plain-text lane, the lane of `replaceText` and of a plain-text
+// paste: one commit that starts a paragraph at each `\n`, `\r`, `\r\n`, or form feed, with the
+// right-to-left direction that typed letters take.
 //
 // The store writes `\v` as a manual line break (`w:br`, CT_Br, §17.3.3.1), and U+001E and
 // U+001F as the two hyphen elements. The plain-text lane drops those characters, so text that
@@ -21,13 +22,12 @@ import {
   MAX_INSERTED_HYPHENS,
 } from '../store/store/tree-op-inline-elements.ts';
 import { isValidXmlText } from '../store/package/sinks.ts';
+import { PARAGRAPH_BREAK_IN_TEXT } from './clipboard-plain-text.ts';
 import { STORE_REJECTION_REASONS } from './command-protection.ts';
 import { FIELD_CODE_INPUT_REFUSAL } from './surface-field-code-input.ts';
 import { STALE_CARET_REFUSAL } from './surface-committed-caret.ts';
 import { TOC_READ_ONLY_REFUSAL } from './surface-toc-ranges.ts';
 
-/** The characters that start a paragraph in inserted text, as in a plain-text paste. */
-const PARAGRAPH_BREAK_IN_TEXT = /[\r\n\f]/;
 const PARAGRAPH_BREAKS = /[\r\n\f]/g;
 /** The characters the store writes as elements: `\v`, U+001E, and U+001F. */
 const ELEMENT_CHARACTERS = /[\v\u001e\u001f]/g;
@@ -68,8 +68,8 @@ export function insertTextArgumentRefusal(text: unknown): CommandSupport | null 
  */
 export function execInsertText(mounted: PaginatedSurface, text: string): ExecResult | null {
   const revision = mounted.session.packageRevision();
-  if (PARAGRAPH_BREAK_IN_TEXT.test(text)) mounted.insertPlainText(text);
-  else mounted.type(text);
+  // `type()` takes text with a paragraph break through the plain-text lane.
+  mounted.type(text);
   if (mounted.session.packageRevision() !== revision) return null;
   const rejection = mounted.state().lastRejection;
   // `type()` names a caret whose paragraph is gone; the plain-text lane reports the store code.

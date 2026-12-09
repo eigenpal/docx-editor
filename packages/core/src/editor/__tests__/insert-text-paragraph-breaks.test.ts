@@ -263,3 +263,25 @@ test('paragraph breaks in a text box add paragraphs to the box story', async () 
   expect(xml).toMatch(/<w:txbxContent>.*XAfterP<\/w:t>.*<\/w:p><w:p[ >].*Q.*<\/w:txbxContent>/s);
   for (const value of runTexts(xml)) expect(value).not.toMatch(/[\r\n]/);
 });
+
+test('right-to-left letters with a paragraph break take w:rtl, as typed text does', async () => {
+  const { editor, surface, select, markup } = mount();
+  select(1);
+  expect(editor.exec({ type: 'insertText', text: 'שלום\nעולם' })).toEqual({
+    ok: true,
+    changed: true,
+  });
+  expect(surface.session.bodyText()).toBe('xשלום\nעולםy');
+  const xml = await markup();
+  // Both new paragraphs hold the typed letters in a `w:rtl` run; `x` and `y` keep theirs.
+  expect(xml).toMatch(/<w:rPr><w:rtl\/><\/w:rPr><w:t>שלום<\/w:t>/);
+  expect(xml).toMatch(/<w:rPr><w:rtl\/><\/w:rPr><w:t>עולם<\/w:t>/);
+  expect(xml).toMatch(/<w:r><w:t>x<\/w:t><\/w:r>/);
+});
+
+test('a plain-text paste keeps the run direction', async () => {
+  const { editor, select, markup } = mount();
+  select(1);
+  expect(editor.exec({ type: 'pasteWithoutFormatting', text: 'שלום\nעולם' }).ok).toBe(true);
+  expect(await markup()).not.toContain('<w:rtl/>');
+});
