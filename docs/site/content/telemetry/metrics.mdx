@@ -30,6 +30,7 @@ Each metric has an OpenTelemetry name and a derived Prometheus name. For example
 | `docx_editor_font_failures_total` | counter | `code`, `docx_editor.version` | Font faces that failed to load and were substituted. |
 | `docx_editor_history_diagnostics_total` | counter | `code`, `docx_editor.version` | Undo steps that did not group as the gesture intended, by code. |
 | `docx_editor_custom_node_diagnostics_total` | counter | `code`, `docx_editor.version` | Custom node payloads that could not be read, by code. |
+| `docx_editor_hyphenation_diagnostics_total` | counter | `code`, `docx_editor.version` | Opened documents whose automatic hyphenation cannot work, by code. |
 | `docx_editor_telemetry_dropped_events_total` | counter | `reason`, `docx_editor.version` | Events the anonymity guard dropped, by reason. Usually a version mismatch. |
 
 ## Monitor sessions and performance

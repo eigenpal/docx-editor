@@ -62,7 +62,8 @@ export function runTextLanguage(props: readonly OoxmlProperty[]): string | null 
   return rtl || cs ? (bidi ?? latin) : latin;
 }
 
-function languageTag(value: unknown): string | null {
+/** `value` when it has the shape of a language tag, else null. @internal */
+export function languageTag(value: unknown): string | null {
   // A tag is short ASCII; anything else from the file is not a language tag.
   return typeof value === 'string' && /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,4}$/.test(value)
     ? value

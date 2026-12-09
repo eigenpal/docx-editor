@@ -100,6 +100,54 @@ const modules = [hyphenationModule({ licenseKey, preload: ['de-DE'] })];
 - Installation applies to the whole page or process and persists after editor disposal.
 - An editor that is already open lays out its document again when the module is installed.
 
+## Check hyphenation support
+
+Without the module, or for a language that the module has no patterns for, words stay whole and the layout can differ from the original. The editor and a headless check both tell you when this happens.
+
+### Read the headless report
+
+Call `inspectHyphenationSupport()` from `@docx-editor.dev/core/layout` with a parsed package. It reads the package only: it does not lay out the document, load patterns, or fetch anything.
+
+```ts
+import { readOoxmlPackage } from '@docx-editor.dev/core/store';
+import { inspectHyphenationSupport } from '@docx-editor.dev/core/layout';
+
+const loaded = readOoxmlPackage(bytes);
+if (loaded.ok) {
+  const report = inspectHyphenationSupport(loaded.package);
+  if (report.autoHyphenation && !report.moduleInstalled) {
+    console.warn('Install hyphenation before you convert this document.');
+  }
+  const unsupported = report.languages.filter((language) => !language.supported);
+  console.log(unsupported.map((language) => language.tag));
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `autoHyphenation` | `true` when the settings part turns on automatic hyphenation |
+| `moduleInstalled` | `true` when a hyphenation module is installed in this page or process |
+| `languages` | Each distinct `w:lang` tag in the document defaults, styles, body, headers, footers, footnotes, and endnotes, with `supported` |
+| `complete` | `false` when a scan budget stopped the scan, so `languages` can be incomplete |
+
+The report lists the Latin (`w:val`) and complex-script (`w:bidi`) tags. It leaves out values that are not language tags, and lists a tag once in any letter case.
+
+### Handle editor diagnostics
+
+When a document opens, the editor reports a `hyphenation` diagnostic if its automatic hyphenation cannot work:
+
+| Code | When |
+| --- | --- |
+| `hyphenation.module-required` | The document turns on automatic hyphenation, and no hyphenation module is installed. |
+| `hyphenation.unsupported-language` | The module is installed, and it has no patterns for a language that the document uses. |
+
+- The editor reports each code once for each opened document. A document that does not turn on automatic hyphenation reports nothing.
+- When you install the module after the open, the editor checks the document again.
+- The diagnostic never names a language. Use the headless report for the tags.
+- If no host listens for diagnostics, the editor prints a console warning once per page for each code.
+
+See [Diagnostics](/docs/2.x/guides/diagnostics#hyphenation) for the codes.
+
 ## Bundle size
 
 Each language is a separate chunk. Your bundler splits it out, and the browser downloads only the languages that your documents use. The German chunk is the largest.
