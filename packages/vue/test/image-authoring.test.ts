@@ -62,6 +62,18 @@ describe('inserts validated image files', () => {
     expect(prepared.heightPoints).toBeCloseTo(72, 1);
   });
 
+  test('a TIFF larger than the default encoded limit converts, because the PNG is stored', async () => {
+    // 3000 × 3800 uncompressed RGB is about 34 MB, over the 32 MB default for stored pictures.
+    const tiff = baselineRgbTiff(3000, 3800, true, { x: [300, 1], y: [300, 1], unit: 2 });
+    expect(tiff.byteLength).toBeGreaterThan(32 * 1024 * 1024);
+    const prepared = await prepareImageBytes(tiff);
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    expect(prepared.mime).toBe('image/png');
+    expect(prepared.bytes.byteLength).toBeLessThan(32 * 1024 * 1024);
+    expect(prepared.widthPoints).toBeCloseTo(720, 0);
+  });
+
   test('refuses a TIFF that is too large or unreadable', async () => {
     const big = await prepareImageBytes(extentOnlyTiff(20_000, 20_000));
     expect(big.ok ? null : big.reasonKey).toBe('imageInsert.errors.oversize');

@@ -8,6 +8,7 @@ import { clipboardDropLandsText } from './clipboard-file-lane.ts';
 import type { SurfacePointHit } from './surface-pointer.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { plainTextFromTransfer } from './clipboard-plain-text.ts';
+import { hostTimers, isDomNode } from './host-realm.ts';
 
 /**
  * Image file types a drop accepts: the formats the adapters' picture insert takes. A TIFF
@@ -19,7 +20,6 @@ const DROPPABLE_IMAGE_TYPES: readonly string[] = [
   'image/gif',
   'image/tiff',
 ];
-import { hostTimers, isDomNode } from './host-realm.ts';
 
 const handledDrops = new WeakSet<Event>();
 

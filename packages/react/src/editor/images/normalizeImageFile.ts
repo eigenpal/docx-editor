@@ -11,6 +11,7 @@ import {
   validateRasterHeader,
   type SupportedImageMime,
 } from '@docx-editor.dev/core/editor';
+import { IMAGE_RESOURCE_HARD_CEILINGS } from '@docx-editor.dev/core/store';
 
 const EMU_PER_POINT = 12_700;
 const DEFAULT_DPI = 96;
@@ -98,6 +99,17 @@ export function normalizeImageBytes(bytes: Uint8Array): NormalizedImagePayload {
 }
 
 /**
+ * Limits for a TIFF that converts on insert. The document stores the PNG, which still takes
+ * the default limits in {@link normalizeImageBytes}, so the TIFF itself may use the encoded-size
+ * ceiling: an uncompressed colour page scan at 300 DPI is about 35 MB. Decoded size and extent
+ * keep the defaults.
+ */
+const TIFF_INPUT_LIMITS = Object.freeze({
+  ...DEFAULT_IMAGE_RESOURCE_LIMITS,
+  maxEncodedBytes: IMAGE_RESOURCE_HARD_CEILINGS.maxEncodedBytes,
+});
+
+/**
  * {@link normalizeImageBytes} for any picture that the insert action accepts. A TIFF converts
  * to PNG first: the first page of a multi-page TIFF, at the TIFF resolution. The payload then
  * carries the PNG bytes, so the document stores a PNG. Other formats pass through unchanged.
@@ -105,14 +117,14 @@ export function normalizeImageBytes(bytes: Uint8Array): NormalizedImagePayload {
 export async function prepareImageBytes(bytes: Uint8Array): Promise<NormalizedImagePayload> {
   if (
     bytes.byteLength === 0 ||
-    bytes.byteLength > DEFAULT_IMAGE_RESOURCE_LIMITS.maxEncodedBytes ||
+    bytes.byteLength > TIFF_INPUT_LIMITS.maxEncodedBytes ||
     sniffImageMime(bytes) !== 'image/tiff'
   ) {
     return normalizeImageBytes(bytes);
   }
   let converted: Awaited<ReturnType<typeof convertTiffToPng>>;
   try {
-    converted = await convertTiffToPng(bytes, DEFAULT_IMAGE_RESOURCE_LIMITS);
+    converted = await convertTiffToPng(bytes, TIFF_INPUT_LIMITS);
   } catch {
     // The decoder rejects damaged strip or compression data. The file is not a usable TIFF.
     return { ok: false, reasonKey: 'imageInsert.errors.invalidSignature' };

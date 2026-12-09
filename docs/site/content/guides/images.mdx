@@ -26,7 +26,7 @@ if (result.ok) {
 }
 ```
 
-`prepareImageBytes` converts a TIFF to PNG and returns the PNG bytes, so the document stores a PNG. It uses the first page of a multi-page TIFF and keeps the TIFF resolution. A refusal returns an `imageInsert.errors.*` key for `t()`. `normalizeImageBytes` is the synchronous check for PNG, JPEG, and GIF only.
+`prepareImageBytes` converts a TIFF to PNG and returns the PNG bytes, so the document stores a PNG. It uses the first page of a multi-page TIFF and keeps the TIFF resolution. A TIFF can be up to 64 MB, because the stored PNG takes the usual 32 MB limit. A refusal returns an `imageInsert.errors.*` key for `t()`. `normalizeImageBytes` is the synchronous check for PNG, JPEG, and GIF only.
 
 `widthPoints` and `heightPoints` are maximums. An image that does not fit its cell, column, or page scales down proportionally. Read the committed size from `snapshot().image`.
 
