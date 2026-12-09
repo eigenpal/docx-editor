@@ -452,3 +452,28 @@ test('a strike from a released writer reads alike on both replicas', async () =>
     r.close();
   }
 });
+
+// The struck character beside each edge of the control records nothing, so text typed right
+// beside it, outside the control, can join the deletion in one client order. A trade-off that
+// keeps text typed at the control's edge in the control; both replicas still agree.
+for (const order of Object.keys(ORDERS) as Order[])
+  for (const [side, at, rejected] of [
+    ['before', 4, 'HeadXYZ Clause tail\rNext words'],
+    ['after', 12, 'Head Clause XYZtail\rNext words'],
+  ] as const)
+    test(`${order}: text typed beside the struck character ${side} the control converges`, async () => {
+      const r = await room(order);
+      try {
+        await r.concurrently(suggestDeletion, typeInControl(false, at));
+        await converged(r);
+        for (const { editor } of r.peers) {
+          const bytes = new Uint8Array(await editor.save());
+          expect(await decided(bytes, 'rejectAll')).toEqual({ text: rejected, ids: ['7'] });
+          const accepted = await decided(bytes, 'acceptAll');
+          expect(['HeaXYZail\rNext words', ACCEPTED]).toContain(accepted.text);
+          expect(accepted.ids).toEqual([]);
+        }
+      } finally {
+        r.close();
+      }
+    });
