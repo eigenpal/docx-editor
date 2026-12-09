@@ -412,7 +412,7 @@ A tracked paragraph deletion fails with `NotImplemented` in these cases:
 - A later sync deletes beside your own pending deletion. Delete adjacent paragraphs in one sync instead.
 - A tracked deletion or replacement starts a paragraph whose previous paragraph mark you already proposed deleting.
 
-Text that another participant types into struck text joins the proposed deletion. Reject restores it, and accept removes it with no separate revision. When the deletion removes a whole content control, text typed inside that control at the same time also joins the deletion, and the control stays one control.
+Text that another participant types into struck text joins the proposed deletion. Reject restores it, and accept removes it with no separate revision. When the deletion removes a whole content control, text typed inside that control at the same time also joins the deletion. The control stays one control.
 
 Tracked edits can go inside or beside another author's pending text insertion or deletion. A deletion of their inserted text is recorded inside their insertion. New text lands after any deleted text, and new text inside their insertion splits it into two halves. The returned range names the new text where it lands, and each author's change stays a separate decision. For more information, see [Edit another author's pending text](#edit-another-authors-pending-text). Continuation can extend the runtime author's text and paragraph proposals.
 

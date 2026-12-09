@@ -76,7 +76,12 @@ import { writeInlineText } from './paragraph-text-view.ts';
 import { positionsNow, type FollowingText } from './paragraph-text-follow.ts';
 import { placeFollowingText } from './paragraph-text-placement.ts';
 import type { InlinePlan } from './paragraph-text-writer.ts';
-import { recordStrikesSeen, sharedDelta, withoutStrikesSeen } from './paragraph-text-strikes.ts';
+import {
+  recordStrikesSeen,
+  sharedDelta,
+  withUnrecordedStrikes,
+  withoutStrikesSeen,
+} from './paragraph-text-strikes.ts';
 
 interface Block {
   /** Equal tokens, or a run of deletions and insertions. */
@@ -273,11 +278,12 @@ function writeParagraphText(
     const block = blocks[index]!;
     if (block.kind === 'eq') {
       // Reformat runs of positions that are adjacent and change alike, from the end back.
-      const changed: (AttributeChange & { readonly position: number })[] = [];
+      const changes: (AttributeChange & { readonly position: number })[] = [];
       for (const step of block.steps as Extract<Step, { op: 'eq' }>[]) {
         const change = changeOf(before[step.before]!.attributes, after[step.after]!.attributes);
-        if (change) changed.push({ ...change, position: before[step.before]!.position! });
+        if (change) changes.push({ ...change, position: before[step.before]!.position! });
       }
+      const changed = withUnrecordedStrikes(changes);
       const runs: (typeof changed)[] = [];
       for (const entry of changed) {
         const last = runs[runs.length - 1];
@@ -286,7 +292,8 @@ function writeParagraphText(
           tail &&
           tail.position + 1 === entry.position &&
           tail.from === entry.from &&
-          tail.key === entry.key
+          tail.key === entry.key &&
+          tail.unrecorded === entry.unrecorded
         ) {
           last!.push(entry);
         } else {
@@ -304,7 +311,7 @@ function writeParagraphText(
                 const [client, clock] = (identities.items[position] ?? '-1:-1').split(':');
                 return { client: Number(client), clock: Number(clock) };
               }),
-              run[0]!.wrap
+              run[0]!.unrecorded
             )
           : run[0]!.changes!;
         formatDecision(text, changes, identities?.items, run);

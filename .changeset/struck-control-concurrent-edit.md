@@ -2,4 +2,4 @@
 '@docx-editor.dev/pro': patch
 ---
 
-In a collaboration room, text that a participant types inside a content control while another participant proposes deleting the whole control stays in that one control. The text joins the proposed deletion, so a reject restores it and an accept removes it with the control.
+In a collaboration room, a content control stays one control when one participant proposes deleting it and another types inside it at the same time. The typed text joins the proposed deletion, so a reject restores it in the control.
