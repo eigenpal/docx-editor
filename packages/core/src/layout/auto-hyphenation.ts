@@ -5,7 +5,8 @@
 // `w:pPr/w:suppressAutoHyphens` (§17.3.1.34) turns hyphenation off for one paragraph. Line
 // breaking reads these settings in `hyphenation/automatic-hyphen-break.ts`. Compatibility mode
 // 15 does not read the zone (`hyphenationIgnoresZone`). In that mode an autofit column is also
-// measured with hyphenation, so a long word does not widen its column. The autofit minimum estimates the points below, because it has no language.
+// measured with hyphenation, so a long word does not widen its column. The autofit minimum
+// estimates the points below, because it has no language.
 
 import {
   readTwipsMeasure,
