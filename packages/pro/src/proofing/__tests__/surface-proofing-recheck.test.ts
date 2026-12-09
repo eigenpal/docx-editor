@@ -3,10 +3,55 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { bindProofingRecheck, isWebKit } from '../surface-proofing-recheck.ts';
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+// A manual clock for the lane's window timers. Real timers made the tests depend on the load of
+// the machine that runs them.
+interface FakeTimer {
+  readonly at: number;
+  readonly run: () => void;
+}
+let now = 0;
+let nextId = 1;
+const timers = new Map<number, FakeTimer>();
+let realTimers: { set: typeof window.setTimeout; clear: typeof window.clearTimeout } | null = null;
+
+function installClock(): void {
+  now = 0;
+  timers.clear();
+  realTimers = { set: window.setTimeout, clear: window.clearTimeout };
+  window.setTimeout = ((run: () => void, ms = 0) => {
+    const id = nextId++;
+    // A browser runs a 0 ms timer in a later task, at least 1 ms on.
+    timers.set(id, { at: now + Math.max(ms, 1), run });
+    return id;
+  }) as typeof window.setTimeout;
+  window.clearTimeout = ((id: number) => void timers.delete(id)) as typeof window.clearTimeout;
+}
+
+function restoreClock(): void {
+  if (!realTimers) return;
+  window.setTimeout = realTimers.set;
+  window.clearTimeout = realTimers.clear;
+  realTimers = null;
+  timers.clear();
+}
+
+/** Run every timer that is due within `ms`, in time order, then set the clock to the end. */
+function advance(ms: number): void {
+  const end = now + ms;
+  for (;;) {
+    let due: [number, FakeTimer] | null = null;
+    for (const entry of timers)
+      if (entry[1].at <= end && (!due || entry[1].at < due[1].at)) due = entry;
+    if (!due) break;
+    timers.delete(due[0]);
+    now = due[1].at;
+    due[1].run();
+  }
+  now = end;
+}
 
 /** Pages with one paragraph fragment of two spans, focused, caret at the end of the second. */
 function mountPages() {
@@ -55,86 +100,82 @@ function mountPages() {
 }
 
 let mounted: ReturnType<typeof mountPages> | null = null;
+beforeEach(installClock);
 afterEach(() => {
   mounted?.lane.destroy();
   mounted?.pages.remove();
   mounted = null;
+  restoreClock();
 });
 
+const type = (pages: HTMLElement, data: string): void => {
+  pages.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data }));
+};
+
 describe('bindProofingRecheck', () => {
-  test('after typing stops, moves the selection to the paragraph start for one task', async () => {
+  test('after typing stops, moves the selection to the paragraph start for one task', () => {
     mounted = mountPages();
     const { pages, first, calls } = mounted;
-    const moved: [Node | null, number][] = [];
-    const watch = () => {
-      const selection = document.getSelection()!;
-      moved.push([selection.anchorNode, selection.anchorOffset]);
-    };
-    pages.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'e' }));
+    type(pages, 'e');
+    advance(399);
     expect(calls).toEqual([]);
-    await sleep(380);
-    expect(calls).toEqual([]);
-    // Read the selection in the move: a 0 ms timer runs after the lane's own move task.
-    await sleep(40);
-    watch();
-    await sleep(20);
-    expect(moved[0]).toEqual([first, 0]);
+    advance(1);
+    // In the move: the selection is at the paragraph start, and the surface does not read it.
+    const selection = document.getSelection()!;
+    expect(selection.anchorNode === first).toBe(true);
+    expect(selection.anchorOffset).toBe(0);
+    expect(calls).toEqual(['hold']);
+    // The next task writes the model selection back.
+    advance(1);
     expect(calls).toEqual(['hold', 'mirror', 'release']);
   });
 
-  test('more typing restarts the wait', async () => {
+  test('more typing restarts the wait', () => {
     mounted = mountPages();
     const { pages, calls } = mounted;
-    pages.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'a' }));
-    await sleep(300);
-    pages.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'b' }));
-    await sleep(300);
+    type(pages, 'a');
+    advance(300);
+    type(pages, 'b');
+    advance(300);
     expect(calls).toEqual([]);
-    await sleep(200);
+    advance(100);
+    advance(1);
     expect(calls).toEqual(['hold', 'mirror', 'release']);
   });
 
-  test('a key during the move writes the model selection back first', async () => {
+  test('a key during the move writes the model selection back first', () => {
     mounted = mountPages();
     const { pages, calls } = mounted;
-    // Hold the restore task back, so that the key arrives during the move.
-    const realSetTimeout = window.setTimeout;
-    const held: (() => void)[] = [];
-    window.setTimeout = ((handler: () => void, ms?: number) =>
-      ms === 0 ? (held.push(handler), 1) : realSetTimeout(handler, ms)) as typeof setTimeout;
-    try {
-      pages.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'a' }));
-      await sleep(450);
-      expect(calls).toEqual(['hold']);
-      pages.dispatchEvent(new KeyboardEvent('keydown', { key: 'x' }));
-      expect(calls).toEqual(['hold', 'mirror', 'release']);
-      for (const run of held) run();
-      expect(calls).toEqual(['hold', 'mirror', 'release']);
-    } finally {
-      window.setTimeout = realSetTimeout;
-    }
+    type(pages, 'a');
+    advance(400);
+    expect(calls).toEqual(['hold']);
+    pages.dispatchEvent(new KeyboardEvent('keydown', { key: 'x' }));
+    expect(calls).toEqual(['hold', 'mirror', 'release']);
+    // The restore task was cleared, so it does not write the selection back twice.
+    advance(1);
+    expect(calls).toEqual(['hold', 'mirror', 'release']);
   });
 
-  test('does nothing while an input method composes, or when the pages lost focus', async () => {
+  test('does nothing while an input method composes, or when the pages lost focus', () => {
     mounted = mountPages();
     const { pages, calls, compose } = mounted;
     compose(true);
-    pages.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'a' }));
-    await sleep(450);
+    type(pages, 'a');
+    advance(500);
     expect(calls).toEqual([]);
     compose(false);
     pages.blur();
-    pages.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'a' }));
-    await sleep(450);
+    type(pages, 'a');
+    advance(500);
     expect(calls).toEqual([]);
   });
 
-  test('destroy cancels a pending check', async () => {
+  test('destroy cancels a pending check', () => {
     mounted = mountPages();
     const { pages, calls, lane } = mounted;
-    pages.dispatchEvent(new InputEvent('beforeinput', { inputType: 'insertText', data: 'a' }));
+    type(pages, 'a');
     lane.destroy();
-    await sleep(450);
+    advance(500);
     expect(calls).toEqual([]);
   });
 });
