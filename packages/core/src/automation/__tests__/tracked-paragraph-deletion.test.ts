@@ -313,7 +313,7 @@ describe('marks a tracked deletion does not strike', () => {
     }
   });
 
-  test('a control that holds one end of a bookmark or comment range refuses', () => {
+  test('a control that holds one end of a bookmark, comment, permission, or custom XML range refuses', () => {
     // Accept would remove the start with the control and leave the end without it.
     const holding = (start: string) =>
       `<w:p><w:sdt><w:sdtPr/><w:sdtContent>${start}<w:r><w:t>Control</w:t></w:r>` +
@@ -323,6 +323,8 @@ describe('marks a tracked deletion does not strike', () => {
     for (const [start, end] of [
       ['<w:bookmarkStart w:id="1" w:name="mark"/>', '<w:bookmarkEnd w:id="1"/>'],
       ['<w:commentRangeStart w:id="2"/>', '<w:commentRangeEnd w:id="2"/>'],
+      ['<w:permStart w:id="3" w:edGrp="everyone"/>', '<w:permEnd w:id="3"/>'],
+      ['<w:customXmlInsRangeStart w:id="5" w:author="A"/>', '<w:customXmlInsRangeEnd w:id="5"/>'],
     ])
       expectRefused(docx(holding(start!) + next(end!)), 0, 'unsupported-capability');
   });

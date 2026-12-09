@@ -7,7 +7,7 @@ import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { fldCharType } from '../store/package/field-nodes.ts';
 import { isDrawingKnownKind } from '../store/package/ooxml-drawing-rules.ts';
-import { nextInlineContainerDepth } from '../store/package/ooxml-shared.ts';
+import { nextInlineContainerDepth, WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import {
   declaredLockOf,
   namedChild,
@@ -69,20 +69,25 @@ export interface StruckPiece {
 }
 
 /**
- * Whether the control holds one end of a range whose other end lies outside it: a bookmark
- * (`w:bookmarkStart`, ECMA-376 Part 1, 17.13.6.2), a comment range (`w:commentRangeStart`,
- * 17.13.4.4), a range permission (`w:permStart`, 17.13.7.2), or a move range. Accept removes
- * the control whole, so it would take one end and leave the other.
+ * The start or end marker of a range: a bookmark (`w:bookmarkStart`, ECMA-376 Part 1,
+ * 17.13.6.2), a comment range (`w:commentRangeStart`, 17.13.4.4), a range permission
+ * (`w:permStart`, 17.13.7.2), a move range, or a custom XML revision range
+ * (`w:customXmlInsRangeStart`, 17.13.5.7, and its deletion and move siblings).
+ */
+const RANGE_MARKER = /^(bookmark|perm|[A-Za-z]+Range)(Start|End)$/;
+
+/**
+ * Whether the control holds one end of a range whose other end lies outside it. Accept
+ * removes the control whole, so it would take one end and leave the other.
  */
 function holdsOpenRange(control: OoxmlNode): boolean {
   const open = new Map<string, number>();
   const visit = (node: OoxmlNode): void => {
     if (node.kind === 'textValue') return;
-    if (isInertMarker(node) && node.localName !== 'proofErr') {
-      const end = node.localName.endsWith('End');
-      const family = node.localName.slice(0, end ? -3 : -5);
-      const key = `${family}:${wmlAttribute(node, 'id') ?? ''}`;
-      open.set(key, (open.get(key) ?? 0) + (end ? -1 : 1));
+    const marker = node.namespaceUri === WML_NAMESPACE_URI && RANGE_MARKER.exec(node.localName);
+    if (marker) {
+      const key = `${marker[1]}:${wmlAttribute(node, 'id') ?? ''}`;
+      open.set(key, (open.get(key) ?? 0) + (marker[2] === 'End' ? -1 : 1));
     }
     for (const child of node.children) visit(child);
   };
