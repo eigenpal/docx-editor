@@ -13,6 +13,7 @@ import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { STALE_CARET_REFUSAL } from '../surface-committed-caret.ts';
 import { boxTableDocx, drawingBoxRun } from './textbox-table-fixture.ts';
+import { selectCellRectangle } from './paginated-surface-fixtures.ts';
 import {
   INSERT_TEXT_CHARACTER_REFUSAL,
   INSERT_TEXT_ELEMENT_LIMIT_REFUSAL,
@@ -284,4 +285,20 @@ test('a plain-text paste keeps the run direction', async () => {
   select(1);
   expect(editor.exec({ type: 'pasteWithoutFormatting', text: 'שלום\nעולם' }).ok).toBe(true);
   expect(await markup()).not.toContain('<w:rtl/>');
+});
+
+test('over a cell selection, text with a paragraph break lands in the first cell, as typing does', () => {
+  const row = (a: string, b: string) => `<w:tr>${cell(a)}${cell(b)}</w:tr>`;
+  const grid =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+    `${row('C11', 'C12')}${row('C21', 'C22')}</w:tbl>${paragraph('end')}`;
+  const typed = (text: string) => {
+    const { editor, surface } = mount(grid);
+    selectCellRectangle(surface, { row: 0, column: 0 }, { row: 1, column: 1 });
+    expect(editor.exec({ type: 'insertText', text })).toEqual({ ok: true, changed: true });
+    return surface.session.bodyText();
+  };
+  // A single line replaces the first cell's text; a break adds a paragraph in that cell only.
+  expect(typed('AB')).toBe('AB\nC12\nC21\nC22\nend');
+  expect(typed('A\nB')).toBe('A\nB\nC12\nC21\nC22\nend');
 });

@@ -327,7 +327,8 @@ export function createSurfaceClipboardOps(
     // feed, and either one left in run text is a control character the store refuses —
     // which vetoes the whole transaction and makes the paste do nothing at all.
     const normalized = insertableText(text);
-    if (deps.cellSelection()) {
+    // Typed text over cells lands in the first cell, as a keystroke does; a paste fills the grid.
+    if (deps.cellSelection() && !typed) {
       pasteIntoCells(normalized);
       return;
     }
@@ -351,7 +352,8 @@ export function createSurfaceClipboardOps(
     // paragraph at every newline offset in a single pass — one rebuild of the body's child
     // sequence, however many paragraphs the clipboard carried.
     const plan: RangeDeletionPlan & { readonly outsidePromptId?: string } =
-      deps.typingSelectionPlan?.({ everyCell: true }) ?? deps.deleteSelectionPlan();
+      deps.typingSelectionPlan?.(typed ? undefined : { everyCell: true }) ??
+      deps.deleteSelectionPlan();
     // WHERE THE REPLACEMENT GOES, the same question `type()` answers: in suggesting mode a
     // deletion keeps the characters it strikes, so the replacement belongs AFTER them.
     // Pasting at the range start put the new text in front of the struck words and left
