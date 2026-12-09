@@ -16,6 +16,7 @@
     "tsup.config.ts",
     "dist-types/**",
     "scripts/**",
-    "temp/**"
+    "temp/**",
+    "src/hyphenation/patterns/**"
   ]
 }

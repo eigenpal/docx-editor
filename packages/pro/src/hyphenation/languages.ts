@@ -10,6 +10,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // pattern module is a separate chunk of the build, so a browser downloads only the languages
 // that its documents use.
 //
+// The entry and its pattern chunks ship as ESM and as CJS, like the rest of the package. The CJS
+// build of `@docx-editor.dev/docx-to-pdf` requires this entry, and Node 20.16 cannot require an
+// ES module. An ESM-only entry in a CJS host would also load the ESM copy of core next to the
+// CJS copy, and the provider would install into the copy that layout does not read.
+//
 // The pattern data is third-party data under its own licenses, listed in
 // `packages/pro/licenses/hyphenation.md`. The EigenPal Pro License does not apply to it.
 
