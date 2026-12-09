@@ -93,7 +93,7 @@ test('a plain replacement of a control inside a tracked deletion names the revis
   ).toEqual({ code: 'NotImplemented', inner: 'edit.revision-unsupported', unchanged: true });
 });
 
-test('a plain replacement of part of a placeholder prompt names the argument rule', async () => {
+test('a plain replacement of part of a placeholder prompt names the indivisible rule', async () => {
   const control =
     '<w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent>' +
     `${run('Enter a name')}</w:sdtContent></w:sdt>`;
@@ -124,7 +124,7 @@ test('an insertion inside a placeholder prompt names the indivisible rule', asyn
 });
 
 // A tracked deletion that strikes a paragraph mark refuses the marks whose join would damage
-// the document; each refusal names its rule. `sectPr` (Section Properties), §17.6.17.
+// the document; each refusal names its rule. `sectPr` (Section Properties), §17.6.18.
 const FIELD_BEGIN =
   '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r>';
 const FIELD_END = '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
@@ -164,4 +164,93 @@ test('a tracked deletion of the last paragraph of a story names the structure ru
       await context.sync();
     })
   ).toEqual({ code: 'NotSupported', inner: 'edit.tracked-structure-unsupported', unchanged: true });
+});
+
+test('a tracked paragraph deletion past the mark check depth names the resource limit', async () => {
+  const body = `<w:p>${run('one')}${'<w:smartTag>'.repeat(70)}${run('d')}${'</w:smartTag>'.repeat(70)}</w:p><w:p>${run('two')}</w:p>`;
+  expect(
+    await refusal(body, async (context) => {
+      context.document.changeTrackingMode = 'TrackMineOnly';
+      context.document.body.paragraphs.getFirst().delete();
+      await context.sync();
+    })
+  ).toEqual({ code: 'NotSupported', inner: 'edit.resource-limit', unchanged: true });
+});
+
+test('a tracked deletion of the paragraph before a table names the structure rule', async () => {
+  const table =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>' +
+    `<w:p>${run('cell')}</w:p></w:tc></w:tr></w:tbl>`;
+  expect(
+    await refusal(`<w:p>${run('one')}</w:p>${table}<w:p>${run('two')}</w:p>`, async (context) => {
+      context.document.changeTrackingMode = 'TrackMineOnly';
+      context.document.body.paragraphs.getFirst().delete();
+      await context.sync();
+    })
+  ).toEqual({ code: 'NotSupported', inner: 'edit.tracked-structure-unsupported', unchanged: true });
+});
+
+test('a tracked deletion of a paragraph mark inside a field instruction names the field rule', async () => {
+  const body =
+    `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">PAGE </w:instrText></w:r></w:p>` +
+    `<w:p><w:r><w:instrText xml:space="preserve">\\* MERGEFORMAT</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>` +
+    `${run('1')}<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p><w:p>${run('two')}</w:p>`;
+  expect(
+    await refusal(body, async (context) => {
+      context.document.changeTrackingMode = 'TrackMineOnly';
+      context.document.body.paragraphs.getFirst().delete();
+      await context.sync();
+    })
+  ).toEqual({ code: 'NotSupported', inner: 'edit.field-structure', unchanged: true });
+});
+
+test('a deletion beside your own pending mark deletion names the own-change rule', async () => {
+  const runtime = await DocxEditor.createServer(
+    docx(`<w:p>${run('one')}</w:p><w:p>${run('two')}</w:p><w:p>${run('three')}</w:p>`),
+    { author: 'Agent' }
+  );
+  let before = '';
+  try {
+    const failure = await runtime
+      .run(async (context) => {
+        context.document.changeTrackingMode = 'TrackMineOnly';
+        const paragraphs = context.document.body.paragraphs;
+        paragraphs.load('items');
+        await context.sync();
+        // The first sync proposes deleting the first paragraph mark.
+        paragraphs.items[0]!.getRange('End')
+          .expandTo(paragraphs.items[1]!.getRange('Start'))
+          .delete();
+        await context.sync();
+        before = await documentXml(runtime);
+        const found = paragraphs.items[1]!.search('tw');
+        found.load('items');
+        await context.sync();
+        found.items[0]!.delete();
+        await context.sync();
+      })
+      .then(
+        () => null,
+        (error: unknown) => error
+      );
+    if (!isDocxEditorError(failure)) throw new Error(`not refused: ${String(failure)}`);
+    expect([failure.code, failure.debugInfo.innerError?.code]).toEqual([
+      'NotImplemented',
+      'edit.tracked-own-pending-change',
+    ]);
+    expect(await documentXml(runtime)).toBe(before);
+  } finally {
+    runtime.dispose();
+  }
+});
+
+test('a line break in a single-line control names the argument rule', async () => {
+  const control =
+    '<w:sdt><w:sdtPr><w:text/></w:sdtPr><w:sdtContent>' + `${run('Name')}</w:sdtContent></w:sdt>`;
+  expect(
+    await refusal(`<w:p>${control}</w:p>`, async (context) => {
+      context.document.contentControls.getFirst().insertText('a\vb', 'Replace');
+      await context.sync();
+    })
+  ).toEqual({ code: 'InvalidArgument', inner: 'edit.invalid-argument', unchanged: true });
 });

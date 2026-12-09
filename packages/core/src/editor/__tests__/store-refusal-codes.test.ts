@@ -27,6 +27,8 @@ test('nesting and revision refusals name their own codes', () => {
   expect(storeEditDiagnosticCode('unsupported-revision: tracked-control-with-revisions')).toBe(
     'edit.revision-unsupported'
   );
+  // The editor's field instruction refusals lead with this token.
+  expect(storeEditDiagnosticCode('field-code-mark: a sentence')).toBe('edit.field-structure');
   expect(storeEditDiagnosticCode('unsupported: tracked-control-with-equation')).toBe(
     'edit.unsupported-content'
   );

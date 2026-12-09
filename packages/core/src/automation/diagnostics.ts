@@ -106,6 +106,8 @@ type HostRejectionToken =
   | 'collaboration-session-not-attached'
   | 'collaboration-session-destroyed'
   | 'collaboration-text-limit'
+  // A paragraph mark inside a field instruction. See `editor/hidden-mark-joins.ts`.
+  | 'field-code-mark'
   // Two operations in one batch claim one paragraph. See `plan-paragraph-claims.ts`.
   | 'paragraph-claimed'
   | 'tracked-paragraph-claimed'
@@ -134,6 +136,7 @@ const STORE_EDIT_CODES: Readonly<
   'field-result-unsupported': 'edit.field-structure',
   'field-unsupported': 'edit.field-unsupported',
   'field-result-range-unsupported': 'edit.field-result-unsupported',
+  'field-code-mark': 'edit.field-structure',
   'ooxml-unsupported': 'edit.ooxml-unsupported',
   'style-not-defined': 'edit.style-not-defined',
   'no-styles-defined': 'edit.no-styles-defined',
