@@ -78,11 +78,9 @@ export type PaintGrid = boolean | 'fill' | RuleEdge;
  * on a grid line and runs down or right its top or left edge. The caller names it with a
  * {@link RuleEdge}.
  *
- * A vertical rule's length rounds at both ends, so a side rule that runs the height of its
- * box meets the fill's top and bottom and the rules across its ends. A horizontal rule's
- * length keeps its floored extent from its rounded left edge, which the expected output
- * shows. Where it stops short of the fill's right edge, the side rule or the next cell's
- * rule, which starts on that edge, covers the rest.
+ * A rule's length rounds at both ends, as the fill's edges do. A side rule that runs the
+ * height of its box then meets the fill's top and bottom, and a horizontal rule ends where
+ * the fill ends and where the next cell's rule starts, with no break between them.
  *
  * The origin is a finished absolute position, rounded exactly once, so nothing accumulates
  * and layout cannot move. That is the distinction that matters: the same snap applied to a
@@ -120,11 +118,12 @@ export function rect(
     return `${number(l)} ${number(b)} ${number(w)} ${number(h)} re`;
   }
   if (grid === 'top' || grid === 'bottom') {
-    // A horizontal rule: the named edge on the grid, the thickness down from it, the length
-    // from the rounded left edge.
+    // A horizontal rule: the named edge on the grid, the thickness down from it, both ends of
+    // the length on the grid.
     const h = floored(box.height);
     const b = grid === 'top' ? onGrid(top) - h : onGrid(bottom);
-    return `${number(onGrid(left))} ${number(b)} ${number(floored(box.width))} ${number(h)} re`;
+    const [l, w] = rounded(left, left + box.width);
+    return `${number(l)} ${number(b)} ${number(w)} ${number(h)} re`;
   }
   // A vertical rule: the named edge on the grid, the thickness in from it, both ends of the
   // length on the grid.

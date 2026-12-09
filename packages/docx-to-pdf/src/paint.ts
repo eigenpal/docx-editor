@@ -119,8 +119,14 @@ function decorations(
             pageIndex
           );
         // A bottom rule ends on the bottom of the paragraph's border box and a right rule on
-        // its right; every other rule starts on its edge (§17.3.1.24 pBdr, CT_PBdr).
-        const anchor = border.side === 'bottom' || border.side === 'right' ? 'end' : 'start';
+        // its right; every other rule starts on its edge (§17.3.1.24 pBdr, CT_PBdr). A bar
+        // rule is a mark beside the text, not an edge of the shading, so it keeps the grid.
+        const anchor =
+          border.side === 'bar'
+            ? undefined
+            : border.side === 'bottom' || border.side === 'right'
+              ? 'end'
+              : 'start';
         out.push(rule(border.box, border.edge.color, style, x, y, pageHeight(page), anchor));
       }
     } else {
