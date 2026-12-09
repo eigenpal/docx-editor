@@ -104,16 +104,28 @@ test('a pattern load that hangs does not hold an export without automatic hyphen
   }
 });
 
-test('a pattern load that hangs ends a hyphenating export at the resource time limit', async () => {
+test('a pattern load that hangs is given up at the resource time limit', async () => {
   installHyphenationProvider(hangingProvider);
-  try {
-    const opened = openDocumentForExport(document(), { resourceTimeoutMs: 50 });
+  const exported = async (resourceTimeoutMs: number) => {
+    const opened = openDocumentForExport(document(), { resourceTimeoutMs });
     if (!opened.ok) throw new Error('The document did not open');
     try {
-      await expect(opened.session.layout()).rejects.toMatchObject({ code: 'timedOut' });
+      const layout = await opened.session.layout();
+      const spans: string[] = [];
+      forEachSemanticSpan(layout, ({ span }) => spans.push(span.text));
+      return spans.join('|');
     } finally {
       opened.session.dispose();
     }
+  };
+  try {
+    // The export ends at the limit and shows no automatic hyphens.
+    const started = Date.now();
+    expect(await exported(100)).not.toContain('|-');
+    expect(Date.now() - started).toBeLessThan(5_000);
+    expect(hyphenationPatternsLoading()).toBeNull();
+    // A later export does not wait for the load that was given up.
+    expect(await exported(60_000)).not.toContain('|-');
   } finally {
     installHyphenationProvider(testHyphenationProvider);
   }

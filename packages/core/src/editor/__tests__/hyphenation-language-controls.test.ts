@@ -247,6 +247,26 @@ describe('with a hyphenation provider', () => {
     expect(hyphenated(reopened)).toBe(true);
   });
 
+  test('on in another form is written once in its plain form; a non-boolean is refused', async () => {
+    const editor = mount(document('<w:autoHyphenation w:val="1"/><w:autoHyphenation/>'));
+    expect(editor.exec({ type: 'setAutoHyphenation', enabled: true })).toEqual({
+      ok: true,
+      changed: true,
+    });
+    const settings = await savedPart(editor, 'word/settings.xml');
+    expect(settings.match(/autoHyphenation/g)).toHaveLength(1);
+    expect(settings).toContain('<w:autoHyphenation/>');
+    expect(editor.exec({ type: 'setAutoHyphenation', enabled: true })).toEqual({
+      ok: true,
+      changed: false,
+    });
+    const refused = editor.exec({
+      type: 'setAutoHyphenation',
+      enabled: 'yes' as unknown as boolean,
+    });
+    expect(refused.ok === false && refused.code).toBe('invalidArgs');
+  });
+
   test('suggesting mode writes the setting directly, never as a tracked change', async () => {
     const editor = mount(document(''), { author: 'Reviewer' });
     expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' }).ok).toBe(true);

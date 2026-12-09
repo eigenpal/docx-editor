@@ -21,7 +21,10 @@ import {
   createDocumentFurnitureSource,
   type CreateDocumentFurnitureSourceOptions,
 } from '../layout/document-furniture-source.ts';
-import { hyphenationPatternsLoading } from '../layout/hyphenation/hyphenation-languages.ts';
+import {
+  abandonHyphenationLoads,
+  hyphenationPatternsLoading,
+} from '../layout/hyphenation/hyphenation-languages.ts';
 import { createDocumentLinkProjectors } from '../layout/document-link-projector.ts';
 import { createDocumentStyleDependencies } from '../layout/document-style-deps.ts';
 import { copyValidFieldDate } from '../layout/field-date.ts';
@@ -658,7 +661,7 @@ export function openDocumentForExport(
       const patterns =
         state.styles.styleCascade()?.autoHyphenation === true ? hyphenationPatternsLoading() : null;
       if (patterns) {
-        await patternsBefore(patterns, deadline, timeoutMs);
+        await patternsBefore(patterns, deadline, resourceAbort.signal);
         assertActive();
         continue;
       }
@@ -820,24 +823,39 @@ export function openDocumentForExport(
   return { ok: true, session: exportSession };
 }
 
-/** Wait for hyphenation patterns, or refuse with `timedOut` at the export deadline. */
+/** The longest delay that timers keep; a longer one fires at once. */
+const MAX_TIMER_DELAY_MS = 2_147_483_647;
+
+/**
+ * Wait for hyphenation patterns until the export deadline. At the deadline the loads in flight
+ * are given up, so the next pass keeps those words whole. An abort rejects with `aborted`.
+ */
 function patternsBefore(
   patterns: Promise<void>,
   deadline: number,
-  timeoutMs: number
+  signal: AbortSignal
 ): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () =>
-        reject(
-          new ExportResourceError(
-            'timedOut',
-            `Hyphenation patterns exceed the resource time limit: they did not load within ${timeoutMs} ms (resourceTimeoutMs)`
-          )
-        ),
-      Math.max(0, deadline - Date.now())
-    );
+  return new Promise((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
+    const finish = (error?: ExportResourceError): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      signal.removeEventListener('abort', aborted);
+      if (error) reject(error);
+      else resolve();
+    };
+    const aborted = (): void =>
+      finish(new ExportResourceError('aborted', 'Export resource settlement was aborted'));
+    const check = (): void => {
+      const remaining = deadline - Date.now();
+      if (remaining > 0) timer = setTimeout(check, Math.min(remaining, MAX_TIMER_DELAY_MS));
+      else (abandonHyphenationLoads(), finish());
+    };
+    if (signal.aborted) return aborted();
+    signal.addEventListener('abort', aborted, { once: true });
+    patterns.then(() => finish());
+    check();
   });
-  return Promise.race([patterns, late]).finally(() => clearTimeout(timer));
 }

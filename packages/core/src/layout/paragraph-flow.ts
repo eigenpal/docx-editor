@@ -642,13 +642,12 @@ export function breakParagraph(
       recordLineWrapPassages(line, availableIntervals(zones), lineOrigin(), breakSpace);
   };
 
-  const tryAdvanceToNextPassage = (probe = false): boolean => {
+  const tryAdvanceToNextPassage = (fits?: number): boolean => {
     const zones = activeExclusionZones();
     if (zones.length === 0) return false;
-    // A float anchored in an EARLIER paragraph has no offset in this one to be "past" — its
-    // zone applies to every line here. Requiring a same-paragraph anchor left those lines
-    // stranded in the first passage: they stopped at the picture's near edge and broke,
-    // never resuming in the column beside it.
+    // `fits` only asks whether the next passage holds that width. A float anchored in an EARLIER
+    // paragraph has no offset in this one to be "past": its zone applies to every line here, so
+    // those lines resume in the column beside it, not at the picture's near edge.
     const zoneIsOpen = zones.some(
       (zone) => zone.anchorParagraphId !== paragraphId || line.end > zone.anchorModelStart
     );
@@ -658,14 +657,13 @@ export function breakParagraph(
     let foundCurrent = false;
     for (const interval of intervals) {
       if (!foundCurrent) {
-        if (currentX >= interval.start - 0.000_001 && currentX < interval.end - 0.000_001) {
-          foundCurrent = true;
-        }
+        foundCurrent =
+          currentX >= interval.start - 0.000_001 && currentX < interval.end - 0.000_001;
         continue;
       }
       if (interval.end - interval.start > 0.001) {
-        if (!probe) line.width = interval.start - lineOrigin();
-        return true;
+        if (fits === undefined) line.width = interval.start - lineOrigin();
+        return fits === undefined || interval.end - interval.start + 0.001 >= fits;
       }
     }
     return false;
@@ -1448,10 +1446,12 @@ export function breakParagraph(
             segmentRight === 0 &&
             canChopAfterTabs() &&
             wordFollowsOnlyTabs(line, wordStartSpan)));
-      // A word that overflows hyphenates here, or on the next line before a cut at a character.
-      // A word after an automatic gap, or with a later float passage on the line, moves whole.
-      const hyphenates = (): boolean => {
-        if (automaticGap() > 0 || tryAdvanceToNextPassage(true)) return false;
+      // An overflowing word hyphenates here, or on the next line before a cut at a character. It
+      // moves whole after a `w:bdr` (§17.3.2.4) or spacing gap, or into a later `wp:wrapSquare`
+      // passage (§20.4.2.17, `CT_WrapSquare`) on this line that holds it.
+      const hyphenates = (nextLine = false): boolean => {
+        const gap = automaticGap();
+        if ((!nextLine && gap > 0) || tryAdvanceToNextPassage(baseFitWidth + gap)) return false;
         const part = hyphenate(line, pieceIndex, consumed, boundary, lineOrigin(), lineAvailable());
         if (part === 0) return false;
         closeLine();
@@ -1481,7 +1481,7 @@ export function breakParagraph(
           } else {
             closeLine();
             if (!ensurePlacementWidth(placeWidth())) continue;
-            if (opensWord && !layoutOwned && hyphenates()) continue;
+            if (opensWord && !layoutOwned && hyphenates(true)) continue;
             wordStartSpan = 0;
             wordStartWidth = 0;
             wordStartEnd = line.end;

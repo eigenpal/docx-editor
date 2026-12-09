@@ -296,6 +296,21 @@ function autoHyphenationOn(root: OoxmlElement | undefined): boolean {
 }
 
 /**
+ * Whether turning `w:autoHyphenation` on or off changes the settings part. On changes it unless
+ * the setting is stated once with no value, its plain form. Off changes it only when it is on.
+ */
+export function autoHyphenationWriteChanges(pkg: OoxmlPackage, on: boolean): boolean {
+  const current = settingsPartOfPackage(pkg)?.root;
+  if (!on) return autoHyphenationOn(current);
+  const existing = (current?.children ?? []).filter(isAutoHyphenation);
+  return !(
+    existing.length === 1 &&
+    existing[0]!.attributes.length === 0 &&
+    autoHyphenationOn(current)
+  );
+}
+
+/**
  * Turn `w:autoHyphenation` (ECMA-376 Part 1, §17.15.1.10, `CT_OnOff`) on or off.
  *
  * On writes one `<w:autoHyphenation/>` at its place in the `CT_Settings` sequence. Off removes
@@ -309,12 +324,7 @@ export function applyAutoHyphenation(
   op: Extract<HeaderFooterLifecycleOp, { op: 'setAutoHyphenation' }>
 ): HeaderFooterLifecycleResult {
   if (typeof op.on !== 'boolean') return refuse('invalidArgs', 'on');
-  const current = settingsPartOfPackage(pkg)?.root;
-  const existing = (current?.children ?? []).filter(isAutoHyphenation);
-  // On and stated once with no value: the canonical form, so nothing to write.
-  const canonical =
-    existing.length === 1 && existing[0]!.attributes.length === 0 && autoHyphenationOn(current);
-  if (op.on ? canonical : !autoHyphenationOn(current)) return refuse('invalidArgs', 'no-change');
+  if (!autoHyphenationWriteChanges(pkg, op.on)) return refuse('invalidArgs', 'no-change');
 
   const located = settingsPartForWrite(pkg);
   if (!located) return refuse('tree-invariant', 'settings-part');

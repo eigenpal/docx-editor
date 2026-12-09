@@ -245,6 +245,13 @@ test('a word that opens a run with a border keeps its word whole', () => {
       '<w:bdr w:val="single" w:sz="4" w:space="4" w:color="000000"/></w:rPr><w:t>Silbentrennung'
   );
   expect(shown(bordered).join('|')).not.toContain('-');
+  // A bordered word that fits on no line still hyphenates on its own line before a cut.
+  const wide = linesOf(
+    'Die </w:t></w:r><w:r><w:rPr><w:sz w:val="22"/><w:lang w:val="de-DE"/>' +
+      '<w:bdr w:val="single" w:sz="4" w:space="4" w:color="000000"/></w:rPr><w:t>Donaudampfschifffahrt',
+    { chars: 12 }
+  );
+  expect(shown(wide)[1]).toMatch(/-$/);
 });
 
 test('a word that fits on no line hyphenates on the next line before a cut at a character', () => {
@@ -306,7 +313,8 @@ test('settings read the zone in points and the limit above 0', () => {
 
 // A float with `wp:wrapSquare wrapText="bothSides"` (§20.4.2.17) splits a line into two passages.
 // A word that overflows the left passage moves whole into the right passage on the same line.
-test('a word that overflows a passage beside a float moves to the next passage whole', () => {
+/** The lines of "Die Silbentrennung" beside a float at 60 pt with `floatWidth`, in a 240 pt column. */
+function besideFloat(floatWidth: number): string[] {
   const emu = (pt: number) => Math.round(pt * 12_700);
   const xml =
     `<w:document xmlns:w="${W}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}">` +
@@ -315,12 +323,12 @@ test('a word that overflows a passage beside a float moves to the next passage w
     '<wp:simplePos x="0" y="0"/>' +
     `<wp:positionH relativeFrom="column"><wp:posOffset>${emu(60)}</wp:posOffset></wp:positionH>` +
     '<wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>' +
-    `<wp:extent cx="${emu(60)}" cy="${emu(60)}"/>` +
+    `<wp:extent cx="${emu(floatWidth)}" cy="${emu(60)}"/>` +
     '<wp:wrapSquare wrapText="bothSides" distT="0" distB="0" distL="0" distR="0"/>' +
     '<wp:docPr id="1" name="pic"/>' +
     `<a:graphic><a:graphicData uri="${PIC}"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name=""/><pic:cNvPicPr/></pic:nvPicPr>` +
     '<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
-    `<pic:spPr><a:xfrm><a:ext cx="${emu(60)}" cy="${emu(60)}"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic>` +
+    `<pic:spPr><a:xfrm><a:ext cx="${emu(floatWidth)}" cy="${emu(60)}"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic>` +
     '</wp:anchor></w:drawing></w:r>' +
     '<w:r><w:rPr><w:sz w:val="22"/><w:lang w:val="de-DE"/></w:rPr><w:t xml:space="preserve">Die Silbentrennung</w:t></w:r></w:p>' +
     '<w:sectPr><w:pgSz w:w="5600" w:h="9000"/>' +
@@ -337,7 +345,17 @@ test('a word that overflows a passage beside a float moves to the next passage w
   });
   const paragraph = layout.pages[0]!.fragments.find((fragment) => fragment.kind === 'paragraph')!;
   if (paragraph.kind !== 'paragraph') throw new Error('Missing paragraph');
-  const text = paragraph.lines.map((line) => line.spans.map((span) => span.text).join(''));
+  return paragraph.lines.map((line) => line.spans.map((span) => span.text).join(''));
+}
+
+test('a word that overflows a passage beside a float moves to the next passage whole', () => {
+  // The passage right of the float is 120 pt: the whole word fits there.
+  const text = besideFloat(60);
   expect(text[0]).toContain('Silbentrennung');
   expect(text.join('|')).not.toContain('-');
+});
+
+test('a word that fits in no later passage beside a float hyphenates at the passage end', () => {
+  // The passage right of the float is 20 pt: too narrow for the word, so it hyphenates.
+  expect(besideFloat(160)[0]).toContain('Sil-');
 });

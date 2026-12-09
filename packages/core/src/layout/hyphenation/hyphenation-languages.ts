@@ -138,6 +138,16 @@ export function hyphenationPatternsLoading(): Promise<void> | null {
 }
 
 /**
+ * Give up the loads in flight, for a host that cannot wait longer. Their languages count as
+ * failed, so layout keeps those words whole and does not wait for them again, until
+ * `loadHyphenationLanguages` asks for them. A load that still arrives is used. @internal
+ */
+export function abandonHyphenationLoads(): void {
+  for (const key of loading.keys()) failed.add(key);
+  loading.clear();
+}
+
+/**
  * Changes each time the patterns of a language load or the provider changes. A cached paragraph
  * break keys on it, so a break made before the patterns arrived is not reused. @internal
  */
