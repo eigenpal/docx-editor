@@ -7,6 +7,8 @@ import { createT, en, localizeDisabledReason } from '@docx-editor.dev/i18n';
 import { knownReasonTokens, storeEditDiagnosticCode } from '../../automation/diagnostics.ts';
 import { STORE_REJECTION_REASONS } from '../command-protection.ts';
 import { diagnosticCodeOfRefusal } from '../diagnostic-codes.ts';
+import { FIELD_CODE_JOIN_REFUSAL } from '../field-code-join-refusal.ts';
+import { FIELD_CODE_PASTE_NOTICE, FIELD_CODE_SPLIT_REFUSAL } from '../hidden-mark-joins.ts';
 
 test('every store reason keeps its code when the store adds a detail', () => {
   const store = knownReasonTokens().filter(
@@ -28,7 +30,12 @@ test('nesting and revision refusals name their own codes', () => {
     'edit.revision-unsupported'
   );
   // The editor's field instruction refusals lead with this token.
-  expect(storeEditDiagnosticCode('field-code-mark: a sentence')).toBe('edit.field-structure');
+  for (const sentence of [
+    FIELD_CODE_SPLIT_REFUSAL,
+    FIELD_CODE_PASTE_NOTICE,
+    FIELD_CODE_JOIN_REFUSAL,
+  ])
+    expect(diagnosticCodeOfRefusal(sentence)).toBe('edit.field-structure');
   expect(storeEditDiagnosticCode('unsupported: tracked-control-with-equation')).toBe(
     'edit.unsupported-content'
   );
