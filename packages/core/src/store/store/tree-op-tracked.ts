@@ -49,9 +49,10 @@ import {
   insertionDestination,
   fieldInsertionEndAt,
   paragraphOffsetIndex,
-  trailingInsertionDestination,
   type ParagraphOffsetIndex,
 } from './tree-op-segments.ts';
+import type { TextInsertionBias } from './text-edit-op-types.ts';
+import { trailingInsertionDestination } from './tree-op-trailing-edge-site.ts';
 import { insertionAuthor } from './tree-op-retraction.ts';
 import {
   adjacentDeletion,
@@ -230,7 +231,7 @@ export function applyInsertTracked(
   text: string,
   revision: RevisionAttributionInput,
   options?: EditOptions,
-  bias: 'left' | 'right' = 'left'
+  bias: TextInsertionBias = 'left'
 ): TreeOpResult {
   return applyTrackedInsertion(
     part,
@@ -338,7 +339,7 @@ function applyTrackedInsertion(
   payload: TrackedInsertionPayload,
   revision: RevisionAttributionInput,
   options?: EditOptions,
-  bias: 'left' | 'right' = 'left'
+  bias: TextInsertionBias = 'left'
 ): TreeOpResult {
   const isolated = isolateFieldEdge(original, unsplit, aim, options, ownInsertionNow(revision));
   if (!isolated) return { ok: false, reason: 'tree-invariant' };
@@ -403,10 +404,10 @@ function applyTrackedInsertion(
   const offset = replacesThisEdit
     ? Math.max(aim, replacedEnd(paragraph, offsets, replaced!, revision.author, aim))
     : aim;
-  const trailingDestination = trailingInsertionDestination(paragraph, offset);
+  const trailingDestination = trailingInsertionDestination(paragraph, offset, bias);
   const afterNote = bias === 'left' && noteReferenceEndingAt(paragraph, offset);
   const fieldDestination =
-    fieldInsertionEndAt(paragraph, offset) || afterNote
+    (fieldInsertionEndAt(paragraph, offset) || afterNote) && !trailingDestination?.continues
       ? insertionDestination(paragraph, offset, null)
       : null;
   const fieldSite = fieldDestination?.site;
@@ -436,8 +437,7 @@ function applyTrackedInsertion(
   const mintedInsertionId = (): string =>
     (insertionId ??= options?.trackedRevisionIds?.mint() ?? nextRevisionId(part)());
 
-  // Counted lazily and ONCE: the paragraph-wide count only matters when a container holds
-  // part of the adopted deletion, and it cannot change during the rebuild.
+  // Counted lazily and ONCE: it matters only when a container holds part of the adopted deletion.
   let replacedWrapperTotal: number | null = null;
   const wrappersWithReplacedId = (): number => {
     if (replaced === null) return 0;

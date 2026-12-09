@@ -195,6 +195,8 @@ import {
   segmentsOf,
   type Segment,
 } from './tree-op-segments.ts';
+import type { TextInsertionBias } from './text-edit-op-types.ts';
+import { effectiveTextBias } from './tree-op-trailing-edge-site.ts';
 import { formattingRunBesideRestrictedControl } from './tree-op-restricted-edge.ts';
 import {
   applyInsertToc,
@@ -455,9 +457,11 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
   const nextId = createNodeIdAllocator(part);
 
   switch (op.op) {
-    case 'insertText':
+    case 'insertText': {
+      // `'preceding'` with no run to join reads as the default rule (tree-op-trailing-edge-site.ts).
+      const bias = effectiveTextBias(paragraph, op.offset, op.bias);
       if (op.revision) {
-        const { offset, text, revision, bias } = op;
+        const { offset, text, revision } = op;
         const edge = op.inside && trackedTextAtControlEdge(part, paragraph, op, options);
         return edge || applyInsertTracked(part, paragraph, offset, text, revision, options, bias);
       }
@@ -468,8 +472,9 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
         textWithHyphenBuilders(op.text),
         options,
         op.inside,
-        op.bias
+        bias
       );
+    }
     case 'insertTab':
     case 'insertHardBreak':
     case 'insertPageBreak': {
@@ -702,7 +707,7 @@ function applyInsertContent(
   options?: EditOptions,
   /** The content control the caller says this content belongs to, if it named one. */
   inside?: string,
-  bias?: 'left' | 'right'
+  bias?: TextInsertionBias
 ): TreeOpResult {
   // A field character in a wrapper with content on its far side moves to a copy of its own.
   const isolated = inside === undefined ? isolateFieldEdge(part, paragraph, offset, options) : null;

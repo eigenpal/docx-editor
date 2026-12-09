@@ -30,6 +30,7 @@ import type { StoryScope, TreeDocOp } from '@docx-editor.dev/core/store';
 import type { HostTimers } from './host-realm.ts';
 import { runWithHistoryGroup } from './history-group-scope.ts';
 import { rebaseOffset } from './surface-composition-rebase.ts';
+import type { TypingContinuation } from './surface-typing-continuation.ts';
 
 /** How long a hidden window, which paints nothing, waits before the task runs anyway. */
 const UNPAINTED_WINDOW_MS = 100;
@@ -218,6 +219,8 @@ export interface ComposedLaneDeps {
     'packageRevision' | 'beginComposition' | 'endComposition'
   >;
   pendingFormatOps?(paragraphId: string, offset: number, length: number): TreeDocOp[];
+  /** The caret the last keystroke left (`surface-typing-continuation.ts`). */
+  readonly typingContinuation?: TypingContinuation;
   applyOps(
     ops: readonly TreeDocOp[],
     mark: { paragraphId: string; start: number; end: number } | null,
@@ -303,7 +306,8 @@ export function createComposedLane(
     const { paragraphId, text } = item;
     const before = session.packageRevision();
     const treeBefore = modelTextOf!(paragraphId);
-    const ops: TreeDocOp[] = [{ op: 'insertText', paragraphId, offset: caret, text }];
+    const insert: TreeDocOp = { op: 'insertText', paragraphId, offset: caret, text };
+    const ops = [deps.typingContinuation?.continued(insert, true) ?? insert];
     // The armed caret format, as typed text takes it; a refused format op does not take the
     // composed text down with it.
     const formatOps = deps.pendingFormatOps?.(paragraphId, caret, text.length) ?? [];
@@ -331,6 +335,7 @@ export function createComposedLane(
     if (refused !== null || session.packageRevision() === before || treeBefore === null) {
       return false;
     }
+    deps.typingContinuation?.landed({ anchor: landed, head: landed });
     return (
       modelTextOf!(paragraphId) === treeBefore.slice(0, caret) + text + treeBefore.slice(caret)
     );

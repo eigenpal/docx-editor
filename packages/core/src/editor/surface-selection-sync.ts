@@ -13,6 +13,7 @@
 // from the DOM is which CHARACTERS were gestured over, never where they are.
 
 import type { SemanticSelection, CaretGeometry } from '@docx-editor.dev/core/layout';
+import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import {
   applySelectionToDom,
   domSelectionEndsInFieldAtom,
@@ -320,12 +321,16 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
         : null;
     const ops =
       insert && landing !== undefined && landing !== insert.offset
-        ? plan.ops.map((op) => (op === insert ? { ...insert, offset: landing } : op))
+        ? (deps.orderReplacement?.(paragraphId, relanded(plan.ops, insert, landing)) ??
+          relanded(plan.ops, insert, landing))
         : named
           ? plan.ops.map((op) => (op === insert ? named : op))
           : remove && insert
             ? (deps.orderReplacement?.(paragraphId, plan.ops) ?? plan.ops)
-            : plan.ops;
+            : plan.ops.map((op) =>
+                // Composed text at the caret the last keystroke left continues where it went.
+                op === insert && !remove ? (deps.typingContinuation?.continued(op, true) ?? op) : op
+              );
     const formatOps = insert
       ? (deps.pendingFormatOps?.(
           paragraphId,
@@ -343,12 +348,16 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     const scope = deps.storyScope();
     // Opened here, after any queued text landed: each composition is its own history entry.
     session.beginComposition(scope);
+    let committed = false;
     deps.commit(() => {
       const result = deps.applyOps([...ops, ...formatOps], deps.selectionMark(), scope);
+      committed = result.committed;
       // The composed text is not the armed format's hostage: a refused format op must not
       // take the IME's own edit down with it (the same rule `type()` follows).
       if (formatOps.length === 0 || !result.rejected) return result;
-      return deps.applyOps(ops, deps.selectionMark(), scope);
+      const retried = deps.applyOps(ops, deps.selectionMark(), scope);
+      committed = retried.committed;
+      return retried;
     });
     deps.setSelection(
       collapsedAt({
@@ -361,6 +370,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
               : plan.caret,
       })
     );
+    if (insert && committed) deps.typingContinuation?.landed(deps.selection());
     return false;
   }
 
@@ -831,4 +841,13 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       userSelectionGesture = false;
     },
   };
+}
+
+/** `ops` with `insert` moved to `offset`, where a suggested replacement lands. */
+function relanded(
+  ops: readonly TreeDocOp[],
+  insert: Extract<TreeDocOp, { op: 'insertText' }>,
+  offset: number
+): readonly TreeDocOp[] {
+  return ops.map((op) => (op === insert ? { ...insert, offset } : op));
 }

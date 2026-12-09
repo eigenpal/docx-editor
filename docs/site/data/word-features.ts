@@ -1073,7 +1073,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Removing a link preserves other character styles and direct formatting. Links open only after user action and permit http, https, mailto, tel, and ftp targets. Field-based links remain read-only in the link panel.',
+      'Typing over link text keeps it linked; text typed at a caret placed after a link stays unlinked. Unlinking keeps other styles and formatting, and field-based links stay read-only in the link panel. Links open only after user action and permit http, https, mailto, tel, and ftp targets.',
   },
   {
     id: 'fields.bookmarks',

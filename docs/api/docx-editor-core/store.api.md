@@ -2622,7 +2622,7 @@ export interface InsertTableOp {
 
 // @public (undocumented)
 export type InsertTextOp = {
-    readonly bias?: 'left' | 'right';
+    readonly bias?: TextInsertionBias;
     readonly inside?: string;
     readonly offset: number;
     readonly op: 'insertText';
@@ -5567,6 +5567,9 @@ export function textFormFieldsOf(paragraph: OoxmlParagraphNode): readonly TextFo
 
 // @public
 export type TextFormFieldType = 'regular' | 'number' | 'date';
+
+// @public
+export type TextInsertionBias = 'left' | 'right' | 'preceding';
 
 // @public
 export interface TextMatchOptions {

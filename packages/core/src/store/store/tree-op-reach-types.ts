@@ -1,4 +1,5 @@
 import type { OffsetSpan } from './tree-op-segments.ts';
+import type { TextInsertionBias } from './text-edit-op-types.ts';
 import type { RevisionOpAction } from './tree-op-revisions.ts';
 import type { RevisionAddress } from './tree-op-types.ts';
 
@@ -76,7 +77,7 @@ export interface TreeOpTarget {
   readonly point?:
     'run-content' | 'paragraph-sibling' | 'inline-control-split' | 'container-marker';
   /** Boundary affinity for run-content insertion. */
-  readonly bias?: 'left' | 'right';
+  readonly bias?: TextInsertionBias;
   /**
    * The range is a point at which content is WRITTEN, so the leading edge is inside.
    *

@@ -90,6 +90,7 @@ export interface SurfaceSelectionSyncDeps {
   textOf(paragraphId: string): string;
   /** A plain composed insertion commits on a later task: surface-composition-commit. */
   commitComposed?: ComposedLaneDeps['commitComposed'];
+  typingContinuation?: ComposedLaneDeps['typingContinuation'];
   modelTextOf?: ComposedLaneDeps['modelTextOf'];
   later?: ComposedLaneDeps['later'];
   /**

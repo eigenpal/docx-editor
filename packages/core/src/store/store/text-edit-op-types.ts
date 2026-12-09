@@ -36,9 +36,20 @@ export type InsertTextOp = {
    * the offset falls strictly inside a run, which has no boundary to choose.
    * Explicit `'left'` keeps an inline placeholder at its leading edge outside the write.
    * An omitted bias retains the ordinary placeholder-filling rule. A named owner takes precedence.
+   *
+   * `'preceding'` joins the run that ENDS at the offset, inside every inline wrapper that
+   * holds it: a hyperlink (`w:hyperlink`, `CT_Hyperlink`, ECMA-376 Part 1 §17.16.22), a
+   * field result, or a content control (`w:sdt`, `CT_SdtRun`, §17.5.2.31). It is the rule
+   * for text that continues a keystroke that landed there, for example the next letters
+   * after the first one that replaced the end of a link. The default rule puts text
+   * typed at a wrapper's end after the wrapper. When no text run ends at the offset, or
+   * that run is struck or ends in field chrome, `'preceding'` acts as `'left'`.
    */
-  readonly bias?: 'left' | 'right';
+  readonly bias?: TextInsertionBias;
 };
+
+/** Which run an `insertText` at a run boundary joins; see {@link InsertTextOp.bias}. */
+export type TextInsertionBias = 'left' | 'right' | 'preceding';
 
 export type DeleteTextOp = {
   readonly op: 'deleteText';

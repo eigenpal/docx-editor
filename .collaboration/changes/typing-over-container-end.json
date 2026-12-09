@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Letters typed after the first one that replaced the end of a hyperlink or field result landed after the wrapper. In suggesting mode, text that replaced the author's own pending insertion at a link or content control edge landed outside it.",
+  "after": "The editor asks the store to join the run the previous keystroke typed into, and names the side of the replaced text's container for a suggested replacement. The new text lands inside the hyperlink, field result, or content control.",
+  "reason": "Only local text insertion operations change: a new insertion bias value and the existing content control owner field. Collaboration replicates the resulting tree primitives, which are ordinary runs and revisions inside existing wrappers. Shared nodes, identities, and the stored representation do not change, so released participants read and apply these updates as before.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-typing-over-link-end.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-own-insertion-container-edge.test.ts",
+    "packages/core/src/editor/__tests__/typing-over-container-end.test.ts",
+    "packages/core/src/editor/__tests__/suggesting-own-insertion-container-edge.test.ts",
+    "packages/core/src/store/__tests__/preceding-bias-insert.test.ts"
+  ],
+  "changeset": "typing-over-container-end",
+  "migration": null
+}

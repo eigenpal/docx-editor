@@ -1,4 +1,5 @@
 import type { TreeOpReach, TreeOpTarget } from './tree-op-reach-types.ts';
+import type { TextInsertionBias } from './text-edit-op-types.ts';
 export type { TreeOpReach, TreeOpTarget } from './tree-op-reach-types.ts';
 import {
   isTableStructureOp,
@@ -200,7 +201,7 @@ export function contentControlLockAt(part: OoxmlPart, nodeId: string): ContentCo
 // ---------------------------------------------------------------------------
 
 /** A point at which content is written: the leading edge of a control belongs to the control. */
-const writingAt = (nodeId: string, offset: number, bias?: 'left' | 'right'): TreeOpReach => ({
+const writingAt = (nodeId: string, offset: number, bias?: TextInsertionBias): TreeOpReach => ({
   kind: 'nodes',
   targets: [
     { nodeId, range: { start: offset, end: offset }, writes: true, point: 'run-content', bias },

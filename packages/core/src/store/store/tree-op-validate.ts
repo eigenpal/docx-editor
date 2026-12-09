@@ -108,6 +108,7 @@ import {
   segmentsOf,
   splitsSurrogate,
 } from './tree-op-segments.ts';
+import { isTextInsertionBias } from './tree-op-trailing-edge-site.ts';
 import {
   validateInsertToc,
   validateReplaceTocResult,
@@ -687,7 +688,7 @@ export function validateTreeOp(
       // U+001E and U+001F insert hyphen elements, which is how a text read reports them.
       if (typeof op.text !== 'string' || !isInsertableText(op.text)) return 'invalid-text';
       if (splitsSurrogate(paragraph, op.offset)) return 'splits-surrogate-pair';
-      if (op.bias !== undefined && op.bias !== 'left' && op.bias !== 'right') return 'invalidArgs';
+      if (op.bias !== undefined && !isTextInsertionBias(op.bias)) return 'invalidArgs';
       // A named automation insertion was already resolved against that owner's exact landing
       // site above. Re-resolving the raw caret with editor boundary bias can select a sibling.
       if (op.inside !== undefined) return null;

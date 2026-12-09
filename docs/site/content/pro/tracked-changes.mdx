@@ -537,6 +537,7 @@ Without the module, the editor renders revisions in their final state and keeps 
 - A formatting change records the old properties in `w:rPrChange` or `w:pPrChange`. Repeated edits on one run keep one record of its original properties. Rejecting restores them.
 - Restoring the properties in your own record removes it. Restoring the properties in another author's record keeps it, so accept or reject it instead.
 - Turning bold off writes an explicit off value. Toggling bold twice can therefore leave a formatting change.
+- Typing or pasting over your own pending insertion removes that text instead of striking it. The new text goes into the content control or link that held the old text. When the old text was all of a link's text, the link goes with it, and the new text stays in any content control around it.
 - Formatting inside your own pending insertion records nothing. Formatting inside another author's insertion records your own change.
 - `w:doNotTrackFormatting` in `settings.xml` stops formatting records. Text edits stay tracked.
 - A formatting change that leaves the resolved formatting unchanged has no card and no change bar.

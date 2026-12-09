@@ -67,6 +67,8 @@ import {
   fieldInsertionEndAt,
 } from './tree-op-segments.ts';
 import type { TreeOpRejection } from './tree-op-types.ts';
+import type { TextInsertionBias } from './text-edit-op-types.ts';
+import { continuedSite } from './tree-op-trailing-edge-site.ts';
 
 /**
  * The content control that owns a caret/range in a paragraph — innermost ancestor of the
@@ -78,7 +80,7 @@ export function contentControlAtCaret(
   paragraph: OoxmlParagraphNode,
   start: number,
   end: number,
-  bias?: 'left' | 'right'
+  bias?: TextInsertionBias
 ): ReturnType<typeof findContentControl> {
   const segments = segmentsOf(paragraph);
   const overlapping = segments.filter((segment) => segment.start < end && segment.end > start);
@@ -89,6 +91,7 @@ export function contentControlAtCaret(
     return innermostContentControlAround(part, paragraph.id);
   }
   if (
+    continuedSite(paragraph, start, null, bias) ||
     fieldInsertionEndAt(paragraph, start) ||
     insertsBesideRestrictedControl(paragraph, start, bias)
   ) {
@@ -164,7 +167,8 @@ export function rangeTouchesContentRestriction(
   // validate the place it actually lands.
   if (
     start === end &&
-    (fieldInsertionEndAt(paragraph, start) ||
+    (continuedSite(paragraph, start, null, bias) ||
+      fieldInsertionEndAt(paragraph, start) ||
       insertsBesideRestrictedControl(paragraph, start, bias))
   ) {
     return nodeTouchesContentRestriction(
@@ -236,7 +240,7 @@ export function holds(node: OoxmlNode, id: string): boolean {
 
 /** How a content-bearing range is checked: the insertion bias, and whether a host policy lets a restyle past the lock. */
 export interface ContentEditCheck {
-  readonly bias?: 'left' | 'right' | undefined;
+  readonly bias?: TextInsertionBias | undefined;
   readonly restyle?: boolean;
   /** Controls a tracked deletion strikes whole; see {@link controlsStruckWhole}. */
   readonly struckWhole?: ReadonlySet<string>;
