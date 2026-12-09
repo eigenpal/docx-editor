@@ -578,11 +578,13 @@ describe('PDF export pool', () => {
     try {
       for (const delay of [100, 200, 400]) {
         await workers.ready();
+        // The clock starts before the worker stops. A poll on a busy machine sees the stop
+        // late, and a clock started there would read less than the delay.
+        const asked = performance.now();
         sender.postMessage('exit');
         await until(workers, (stats) => stats.workers === 0);
-        const stopped = performance.now();
         await until(workers, (stats) => stats.workers === 1);
-        expect(performance.now() - stopped).toBeGreaterThanOrEqual(delay - 5);
+        expect(performance.now() - asked).toBeGreaterThanOrEqual(delay - 5);
       }
       expect(workers.stats().replacedWorkers).toBe(3);
     } finally {
