@@ -12,6 +12,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // a reconnect, a range across paragraphs, and save and reopen.
 import { afterAll, expect, mock, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
+import * as Y from 'yjs';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { createBrowserAutomationHost, createDocxEditor } from '@docx-editor.dev/core/editor';
 import { DocxEditor, type RequestContext } from '@docx-editor.dev/editor-api/browser';
@@ -23,12 +24,13 @@ import * as strikes from '../document/paragraph-text-strikes.ts';
 // A released writer records what every strike saw. While `releasedWriter` is set, this
 // replica's writer does the same, so one room holds strikes of both writers.
 let releasedWriter = false;
+const RECORDED: ReadonlySet<string> = new Set();
 const writer = { ...strikes };
 mock.module('../document/paragraph-text-strikes.ts', () => ({
   ...writer,
   withUnrecordedStrikes: ((entries) =>
     releasedWriter
-      ? entries.map((entry) => ({ ...entry, unrecorded: new Set<string>() }))
+      ? entries.map((entry) => ({ ...entry, unrecorded: RECORDED }))
       : writer.withUnrecordedStrikes(entries)) as typeof writer.withUnrecordedStrikes,
 }));
 
@@ -454,12 +456,13 @@ test('a strike from a released writer reads alike on both replicas', async () =>
 });
 
 // The struck character beside each edge of the control records nothing, so text typed right
-// beside it, outside the control, can join the deletion in one client order. A trade-off that
-// keeps text typed at the control's edge in the control; both replicas still agree.
+// beside it, outside the control, joins the deletion in one client order: the order of the
+// concurrent inserts at that place decides on which side of the strike's marker it lands. A
+// trade-off that keeps text typed at the control's edge in the control; both replicas agree.
 for (const order of Object.keys(ORDERS) as Order[])
-  for (const [side, at, rejected] of [
-    ['before', 4, 'HeadXYZ Clause tail\rNext words'],
-    ['after', 12, 'Head Clause XYZtail\rNext words'],
+  for (const [side, at, rejected, joinsWhen] of [
+    ['before', 4, 'HeadXYZ Clause tail\rNext words', 'Alice first'],
+    ['after', 12, 'Head Clause XYZtail\rNext words', 'Bob first'],
   ] as const)
     test(`${order}: text typed beside the struck character ${side} the control converges`, async () => {
       const r = await room(order);
@@ -469,11 +472,35 @@ for (const order of Object.keys(ORDERS) as Order[])
         for (const { editor } of r.peers) {
           const bytes = new Uint8Array(await editor.save());
           expect(await decided(bytes, 'rejectAll')).toEqual({ text: rejected, ids: ['7'] });
-          const accepted = await decided(bytes, 'acceptAll');
-          expect(['HeaXYZail\rNext words', ACCEPTED]).toContain(accepted.text);
-          expect(accepted.ids).toEqual([]);
+          const accepted = order === joinsWhen ? ACCEPTED : 'HeaXYZail\rNext words';
+          expect(await decided(bytes, 'acceptAll')).toEqual({ text: accepted, ids: [] });
         }
       } finally {
         r.close();
       }
     });
+
+test('a strike of a long control writes one format run, not one per character', async () => {
+  const long = 'x'.repeat(400);
+  const sizes: number[] = [];
+  for (const body of [
+    BODY.replace('Clause', long),
+    BODY.replace(CONTROL, `<w:r><w:t>${long}</w:t></w:r>`),
+  ]) {
+    const r = await room('Alice first', body);
+    try {
+      const doc = r.pair.alice.ydoc;
+      const vector = Y.encodeStateVector(doc);
+      const editor = r.peers[0]!.editor;
+      expect(editor.exec({ type: 'setEditingMode', mode: 'suggesting' }).ok).toBe(true);
+      select(editor, 0, 3, 407);
+      editor.surface!.deleteBackward();
+      r.sync();
+      sizes.push(Y.encodeStateAsUpdate(doc, vector).byteLength);
+    } finally {
+      r.close();
+    }
+  }
+  // The control strike costs about as much as the same strike of plain text.
+  expect(sizes[0]!).toBeLessThan(sizes[1]! * 3);
+});

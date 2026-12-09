@@ -134,6 +134,14 @@ export function withUnrecordedStrikes<
   },
 >(entries: readonly T[]): (T & { readonly unrecorded: ReadonlySet<string> })[] {
   const around = entries.map((entry) => strikesAroundWrapper(entry.changes, entry.wrap));
+  // One set for each list of keys, so the writer groups positions with equal sets into one run.
+  const shared = new Map<string, ReadonlySet<string>>();
+  const interned = (keys: Set<string>): ReadonlySet<string> => {
+    const name = [...keys].sort().join('\n');
+    let set = shared.get(name);
+    if (!set) shared.set(name, (set = keys));
+    return set;
+  };
   return entries.map((entry, index) => {
     let keys: Set<string> | null = around[index]!.length > 0 ? new Set(around[index]) : null;
     for (const side of [index - 1, index + 1]) {
@@ -144,7 +152,7 @@ export function withUnrecordedStrikes<
           (keys ??= new Set()).add(key);
       }
     }
-    return { ...entry, unrecorded: keys ?? NONE };
+    return { ...entry, unrecorded: keys ? interned(keys) : NONE };
   });
 }
 
