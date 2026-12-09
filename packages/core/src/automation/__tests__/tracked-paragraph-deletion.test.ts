@@ -354,8 +354,23 @@ describe('marks a tracked deletion does not strike', () => {
         content = `<w:sdt><w:sdtPr>${level === depth ? lock : ''}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
       return `<w:p>${content}</w:p>`;
     };
-    for (const lock of ['', '<w:lock w:val="contentLocked"/>'])
-      expectRefused(docx(nested(31, lock) + p('Next')), 0, 'unsupported-capability');
+    // The detail names the cause: a control that is never struck whole says `control` first.
+    for (const [lock, detail] of [
+      ['', 'depth'],
+      ['<w:lock w:val="contentLocked"/>', 'depth'],
+      ['<w:lock w:val="sdtLocked"/>', 'control'],
+    ] as const) {
+      const host = open(docx(nested(31, lock) + p('Next')));
+      const { body } = roots(host);
+      const response = host.execute({
+        operations: [TRACK, { op: 'deleteParagraph', paragraph: paragraphsOf(host, body)[0]! }],
+      });
+      const error = response.results.find((result) => result.status === 'error');
+      expect(error?.status === 'error' && error.error).toMatchObject({
+        code: 'unsupported-capability',
+        detail,
+      });
+    }
     const host = open(docx(nested(30) + p('Next')));
     const { body } = roots(host);
     run2(host, body, 0);
