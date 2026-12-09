@@ -251,4 +251,43 @@ describe('browser proofing module', () => {
       mounted.dispose();
     }
   });
+
+  /** Write `text` into the painted word span at `start`, as `execCommand` does, and fire `input`. */
+  function writeStray(pages: HTMLElement, start: number, text: string): void {
+    const span = pages.querySelector<HTMLElement>(`span[data-start="${start}"]`)!;
+    span.firstChild!.textContent = text;
+    pages.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: text }));
+  }
+
+  /** The painted text of the first paragraph. */
+  function paintedText(pages: HTMLElement): string {
+    return [...pages.querySelectorAll<HTMLElement>('span[data-start]')]
+      .map((span) => span.textContent)
+      .join('');
+  }
+
+  test('without a module, a write with no beforeinput is repainted from the document', () => {
+    const mounted = mount();
+    try {
+      const paragraphId = mounted.surface.session.paragraphIds()[0]!;
+      writeStray(mounted.pages, 2, 'receive ');
+      expect(paintedText(mounted.pages)).toBe('I recieve it');
+      expect(paragraphTextOf(mounted.surface.session.part(), paragraphId)).toBe('I recieve it');
+    } finally {
+      mounted.dispose();
+    }
+  });
+
+  test('without a module, an input after the surface own beforeinput is not repainted', () => {
+    const mounted = mount();
+    try {
+      mounted.pages.dispatchEvent(
+        new InputEvent('beforeinput', { inputType: 'insertText', data: 'x', cancelable: true })
+      );
+      writeStray(mounted.pages, 2, 'receive ');
+      expect(paintedText(mounted.pages)).toBe('I receive it');
+    } finally {
+      mounted.dispose();
+    }
+  });
 });

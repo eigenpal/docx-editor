@@ -2,14 +2,16 @@
   "impact": "no-impact",
   "fields": [],
   "before": "A fix that the browser spellchecker or a proofing extension applied changed only the painted pages. The document and the other participants did not receive it.",
-  "after": "With the browser spellcheck module, the editor reads back such a fix and applies it as ordinary typing through the shared document store. Other participants receive the same text operations as typed text.",
+  "after": "With the browser spellcheck module, the editor reads back such a fix and applies it as ordinary typing through the shared document store. Other participants receive the same text operations as typed text. Painted spans also carry the run language and no-proofing setting as attributes; these are paint only.",
   "reason": "The module adds no shared data, operation fields, or stored representation. A fix is an ordinary text replacement, which collaboration already synchronizes.",
   "tests": [
     "e2e/collaboration.proofing.spec.ts",
     "packages/pro/src/proofing/__tests__/surface-unannounced-input.test.ts",
     "packages/pro/src/proofing/__tests__/surface-proofing-recheck.test.ts",
     "packages/pro/src/proofing/__tests__/surface-unannounced-readback.test.ts",
-    "packages/core/src/editor/__tests__/surface-proofing-module.test.ts"
+    "packages/core/src/editor/__tests__/surface-proofing-module.test.ts",
+    "packages/core/src/editor/__tests__/run-proofing-paint.test.ts",
+    "packages/core/src/editor/__tests__/surface-stray-input-repaint.test.ts"
   ],
   "changeset": "browser-spellcheck-module",
   "migration": null

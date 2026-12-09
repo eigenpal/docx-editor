@@ -182,6 +182,29 @@ export function styleForFontSlot(
   return family === null ? style : withFontFamily(style, family);
 }
 
+/**
+ * The language tag that proofing tools check a painted span in, from `w:lang` (ECMA-376
+ * Part 1, 17.3.2.20): `w:eastAsia` for text in the East Asian slot, `w:bidi` for complex-script
+ * characters, else `w:val`. The span is one script run, so its first classified character
+ * decides. Undefined when the cascade sets no tag for that script.
+ */
+export function spanLanguage(
+  style: ResolvedRunStyle,
+  slot: FontSlot | undefined,
+  text: string
+): string | undefined {
+  if (slot === 'eastAsia') return style.languageEastAsia;
+  if (style.languageComplex !== undefined) {
+    for (const character of text) {
+      const kind = classifyFontSlot(character.codePointAt(0)!);
+      if (!kind) continue;
+      if (kind.slot === 'cs') return style.languageComplex;
+      break;
+    }
+  }
+  return style.languageLatin;
+}
+
 /** An eastAsia-slot run of text inside segment `segment` of the classified sequence. */
 export interface SegmentSlotRange {
   readonly segment: number;

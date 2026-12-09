@@ -68,7 +68,14 @@ const modules = [browserSpellcheckModule({ licenseKey })];
 
 Register the module when the editor is created. The setting applies for the life of the editor.
 
-Without the module, the pages have `spellcheck="false"`. The browser shows no spelling marks, and the editor does not read back a fix that an extension writes into the page.
+Without the module, the pages have `spellcheck="false"`. The browser shows no spelling marks. If an extension writes a fix into the page, the editor repaints the page from the document, so the page always shows the document text.
+
+## Run language and no-proofing text
+
+The editor passes each run's proofing settings to the browser:
+
+- **Language (`w:lang`)**: each painted span gets a `lang` attribute. Latin text uses `w:val`, East Asian text uses `w:eastAsia`, and complex-script text such as Arabic or Hebrew uses `w:bidi`. The value comes from the run, its styles, or the document defaults.
+- **No proofing (`w:noProof`)**: the span gets `spellcheck="false"`, so the browser's checker skips it.
 
 ## How users accept a suggestion
 
@@ -94,6 +101,6 @@ The packaged context menus of the React and Vue adapters keep the browser's menu
 - Touch devices use the spellcheck of the on-screen keyboard.
 - Grammarly sets `spellcheck="false"` on the pages while it is active, so the browser's own marks do not show. Grammarly's underlines replace them.
 - A fix that replaces text in two formats, such as plain and bold, takes the format of its first character.
-- The editor does not pass the language (`w:lang`) or the no-proofing setting (`w:noProof`) of a run to the browser. The browser checks all text in the language of its own settings.
+- Each browser decides whether its checker uses the `lang` attribute, and it checks only in languages whose dictionaries it has. Proofing extensions can ignore `lang` and `spellcheck="false"`.
 - A fix that spans two paragraphs is not applied. The editor restores the text that the document holds.
 - Firefox removes the text from a synthetic paste event, so the editor cannot apply a fix that arrives this way.

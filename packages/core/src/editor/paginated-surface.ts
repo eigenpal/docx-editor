@@ -130,6 +130,7 @@ import {
   contentControlWidgetChecked,
   contentControlTabIndex,
   contentControlWidgetValue,
+  controlsInTabOrder,
 } from './content-control-widget-session.ts';
 import { createContentControlPictureWidget } from './content-control-picture-widget.ts';
 import {
@@ -296,6 +297,7 @@ import {
   type SurfaceTableSelectHandle,
 } from './surface-table-select-handle.ts';
 import {
+  caretPositionOf,
   clampedToDocument,
   collapsedAt,
   cellsPlainText,
@@ -546,8 +548,7 @@ export function mountPaginatedSurface(
   // translated into a tree op, and each commit repaints from layout records, so a stray
   // edit cannot survive. Geometry still comes only from layout.
   pagesLayer.contentEditable = 'true';
-  // Off unless a browser proofing module binds below: it turns the browser's checker on.
-  pagesLayer.spellcheck = false;
+  pagesLayer.spellcheck = false; // A browser proofing module turns it on (`EditorModule.proofing`).
   pagesLayer.setAttribute('role', 'textbox');
   pagesLayer.setAttribute('aria-multiline', 'true');
   applySurfaceStrings(pagesLayer, options.translate);
@@ -1013,15 +1014,7 @@ export function mountPaginatedSurface(
    * `surface-caret.ts`, and are not consulted here — so field shading stays lit across a blur
    * and through a composition, which is the expected behavior for a field the caret is in.
    */
-  const collapsedCaretPosition = (): { paragraphId: string; offset: number } | null => {
-    if (
-      selection.anchor.paragraphId !== selection.head.paragraphId ||
-      selection.anchor.offset !== selection.head.offset
-    ) {
-      return null;
-    }
-    return { paragraphId: selection.head.paragraphId, offset: selection.head.offset };
-  };
+  const collapsedCaretPosition = () => caretPositionOf(selection);
   const shadeFormFields = createFormFieldShading(session);
   const paintImageUrlPort = createBrowserPaintImageUrlPort(
     {
@@ -2363,16 +2356,8 @@ export function mountPaginatedSurface(
     const controls = storyPart
       ? [...contentControlRecordsInPart(storyPart, withinNote)]
       : [...contentControlsInLayout(currentLayout)];
-    return controls
-      .filter((control) => contentLockedOrBound(control) === null)
-      .sort((a, b) => {
-        const ta = tabIndexOfControl(a.id);
-        const tb = tabIndexOfControl(b.id);
-        if (ta !== null && tb !== null && ta !== tb) return ta - tb;
-        if (ta !== null && tb === null) return -1;
-        if (ta === null && tb !== null) return 1;
-        return 0; // document order already from layout
-      });
+    const editable = controls.filter((control) => contentLockedOrBound(control) === null);
+    return controlsInTabOrder(editable, tabIndexOfControl); // Layout gives document order.
   }
 
   /**

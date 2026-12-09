@@ -69,6 +69,21 @@ export interface ResolvedRunStyle {
    */
   readonly eastAsianFontAuthored?: true;
   /**
+   * `w:noProof` (ECMA-376 Part 1, 17.3.2.21, `CT_OnOff`): proofing tools skip the run. Present
+   * only when on. Paint marks the run's text `spellcheck="false"`.
+   */
+  readonly noProof?: true;
+  /**
+   * `w:lang/@w:val` (ECMA-376 Part 1, 17.3.2.20, `CT_Language`): the language tag of the run's
+   * Latin text. Absent when no level of the cascade sets a valid tag. Paint writes the tag of
+   * each span's font slot as `lang`.
+   */
+  readonly languageLatin?: string;
+  /** `w:lang/@w:eastAsia` (17.3.2.20): the language tag of the run's East Asian text. */
+  readonly languageEastAsia?: string;
+  /** `w:lang/@w:bidi` (17.3.2.20): the language tag of the run's complex-script text. */
+  readonly languageComplex?: string;
+  /**
    * Present only on a `w:rtl` or `w:cs` run: the LATIN lane that the complex-script values
    * replaced in `fontFamily`, `fontSizePt`, `bold` and `italic`. Nothing draws with it; it
    * lets a copy of the formatting (the format painter) write each lane back separately.
@@ -317,6 +332,11 @@ export function resolveRunStyle(
   // Each effect is one element, so a later level replaces the whole effect of an earlier one.
   let shadowExtent: TextEffectExtent | undefined;
   let glowExtent: TextEffectExtent | undefined;
+  // Proofing settings: later levels of the cascade come later in `props`, so the last wins.
+  let noProof = false;
+  let latinLanguage: string | null = null;
+  let eastAsiaLanguage: string | null = null;
+  let bidiLanguage: string | null = null;
   for (const property of props) {
     switch (property.localName) {
       case RUN_FONT_DEFAULTS: {
@@ -399,6 +419,14 @@ export function resolveRunStyle(
         break;
       case 'rtl':
         complex.rtl = toggle(property);
+        break;
+      case 'noProof':
+        noProof = onOff(property);
+        break;
+      case 'lang':
+        latinLanguage = languageTag(property.attributes?.val) ?? latinLanguage;
+        eastAsiaLanguage = languageTag(property.attributes?.eastAsia) ?? eastAsiaLanguage;
+        bidiLanguage = languageTag(property.attributes?.bidi) ?? bidiLanguage;
         break;
       case 'cs':
         complex.forced = toggle(property);
@@ -540,7 +568,27 @@ export function resolveRunStyle(
     style.bold = complex.bold;
     style.italic = complex.italic;
   }
+  if (noProof) style.noProof = true;
+  if (latinLanguage) style.languageLatin = latinLanguage;
+  if (eastAsiaLanguage) style.languageEastAsia = eastAsiaLanguage;
+  if (bidiLanguage) style.languageComplex = bidiLanguage;
   return style;
+}
+
+/** `CT_OnOff` (ECMA-376 Part 1, 17.17.4): on unless `w:val` is false, 0, or off. */
+function onOff(property: OoxmlProperty): boolean {
+  const value = property.attributes?.val;
+  return value === undefined || !['0', 'false', 'off'].includes(String(value).toLowerCase());
+}
+
+/**
+ * An `ST_Lang` value (ECMA-376 Part 1, 22.9.2.6) that is a language tag, or null. A file can
+ * hold any string here, so only a short ASCII tag passes.
+ */
+function languageTag(value: unknown): string | null {
+  return typeof value === 'string' && /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,4}$/.test(value)
+    ? value
+    : null;
 }
 
 const derivedFamilyStyles = new WeakMap<ResolvedRunStyle, Map<string, ResolvedRunStyle>>();
@@ -609,6 +657,10 @@ export function runStylesEqual(a: ResolvedRunStyle, b: ResolvedRunStyle): boolea
     a.shaping?.context?.after === b.shaping?.context?.after &&
     a.fontFamily === b.fontFamily &&
     a.fontFamilyEastAsia === b.fontFamilyEastAsia &&
+    a.noProof === b.noProof &&
+    a.languageLatin === b.languageLatin &&
+    a.languageEastAsia === b.languageEastAsia &&
+    a.languageComplex === b.languageComplex &&
     a.eastAsianFontAuthored === b.eastAsianFontAuthored &&
     a.latinLane?.fontFamily === b.latinLane?.fontFamily &&
     a.latinLane?.fontFamilyEastAsia === b.latinLane?.fontFamilyEastAsia &&

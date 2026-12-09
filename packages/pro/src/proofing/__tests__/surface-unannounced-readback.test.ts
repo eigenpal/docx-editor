@@ -210,4 +210,14 @@ describe('bindUnannouncedInputReadback', () => {
     expect(mounted.calls).toEqual(['repaint']);
     expect(mounted.text()).toBe('I will recieve it');
   });
+
+  test('ignores input from a form control in the pages', () => {
+    mounted = mount();
+    const input = document.createElement('input');
+    mounted.pages.append(input);
+    input.dispatchEvent(
+      new InputEvent('input', { bubbles: true, inputType: 'insertText', data: 'x' })
+    );
+    expect(mounted.calls).toEqual([]);
+  });
 });

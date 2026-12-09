@@ -76,6 +76,7 @@ export function bindUnannouncedInputReadback(deps: UnannouncedInputDeps): { dest
     const own = announced !== null && (!announced.defaultPrevented || sameEdit(announced, input));
     announced = null;
     if (own || input.isComposing || !TEXT_INPUT.test(input.inputType ?? '')) return;
+    if (isFormControlInput(event, pagesLayer)) return;
     deps.around(event, () => readBack(input));
   };
   const readBack = (input: InputEvent): void => {
@@ -146,6 +147,19 @@ export function bindUnannouncedInputReadback(deps: UnannouncedInputDeps): { dest
       pagesLayer.removeEventListener('focus', observe);
     },
   };
+}
+
+/**
+ * Whether an `input` comes from a form control or from content that is not editable text: a
+ * picker, a host component in a custom element slot. Tag names, not `instanceof`: the pages can
+ * be in another window.
+ */
+function isFormControlInput(event: Event, pages: HTMLElement): boolean {
+  const target = event.target as Element | null;
+  if (!target || target.nodeType !== 1) return false;
+  if (/^(INPUT|SELECT|TEXTAREA)$/.test(target.tagName)) return true;
+  const locked = target.closest('[contenteditable="false"]');
+  return locked !== null && pages.contains(locked);
 }
 
 /**

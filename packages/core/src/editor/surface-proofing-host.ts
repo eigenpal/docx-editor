@@ -7,6 +7,7 @@ import type { ProofingBinding, ProofingModuleContribution } from '../contracts/m
 import { discardRetainedPaint } from '../output/semantic-paint.ts';
 import { paintedTextOf } from './surface-input.ts';
 import type { SurfaceSelectionSync } from './surface-selection-sync.ts';
+import { bindStrayInputRepaint } from './surface-stray-input-repaint.ts';
 
 export interface ProofingHostDeps {
   readonly pages: HTMLElement;
@@ -14,7 +15,11 @@ export interface ProofingHostDeps {
     SurfaceSelectionSync,
     'mirrorToDom' | 'adoptBeforeInput' | 'holdDomSelection' | 'isComposing'
   >;
-  readonly surface: { type(text: string): void; deleteSelection(): void };
+  readonly surface: {
+    type(text: string): void;
+    deleteSelection(): void;
+    flushPendingInput(): void;
+  };
   textOf(paragraphId: string): string;
   selection(): SemanticSelection;
   /** Set the model selection without a scroll. */
@@ -26,13 +31,28 @@ export interface ProofingHostDeps {
   typingPending(): boolean;
 }
 
-/** Bind a registered proofing module to the surface, or return null. @internal */
+/**
+ * Bind a registered proofing module to the surface. Without one, bind the lane that repaints
+ * a write with no `beforeinput` (`surface-stray-input-repaint.ts`); it never takes focus.
+ * @internal
+ */
 export function bindProofingModule(
   proofing: ProofingModuleContribution | undefined,
   deps: ProofingHostDeps
 ): ProofingBinding | null {
-  if (!proofing) return null;
   const { pages, sync, surface } = deps;
+  if (!proofing) {
+    const stray = bindStrayInputRepaint({
+      pages,
+      isComposing: () => sync.isComposing(),
+      repaint: () => {
+        surface.flushPendingInput();
+        discardRetainedPaint(pages);
+        deps.render(false);
+      },
+    });
+    return { takeNativeFocus: () => false, destroy: () => stray.destroy() };
+  }
   return proofing.bind({
     pages,
     textOf: deps.textOf,

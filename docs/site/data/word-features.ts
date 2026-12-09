@@ -158,7 +158,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      'The browser spellchecker and proofing extensions check the pages. An accepted fix is an ordinary edit with undo and collaboration. Run language and no-proofing settings do not reach the browser.',
+      'The browser spellchecker and proofing extensions check the pages, with each run\'s language and no-proofing setting. An accepted fix is an ordinary edit with undo and collaboration. Each browser decides whether it uses the run language.',
   },
   {
     id: 'text.format-painter',
