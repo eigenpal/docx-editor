@@ -6816,6 +6816,15 @@ export interface DocxEditorMenuProps {
 // @public (undocumented)
 export interface DocxEditorNamespace {
     (props: DocxEditorProps, context?: {
+        emit: {
+            (event: 'ready', editor: Editor): void;
+            (event: 'change', change: DocumentChange): void;
+            (event: 'revisionMarkupChange', settings: ResolvedRevisionMarkup): void;
+            (event: 'fontError', error: EditorFontError): void;
+            (event: 'save'): void;
+            (event: 'open'): void;
+            (event: 'titleChange', title: string): void;
+        };
         slots: {
             default?: () => VNode[];
             fontNotice?: (context: DocxEditorFontNoticeContext) => VNode[];
