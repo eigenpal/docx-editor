@@ -30,6 +30,10 @@ export interface SurfaceCharacterDeletionDeps<R> {
   partOf(paragraphId: string): OoxmlPart | null;
   /** Applies `ops` with the selection mark, and with `caret` as the redo caret when named. */
   applyOps(ops: readonly TreeDocOp[], caret?: SemanticPosition): R;
+  /** Whether edits are tracked: suggesting mode with an author. */
+  tracking(): boolean;
+  /** Whether two paragraphs sit in different table cells. */
+  crossesTableCell(first: string, second: string): boolean;
   commit(
     run: () => R,
     after: (() => SemanticSelection) | undefined,
@@ -115,13 +119,20 @@ export function createSurfaceCharacterDeletion<R>(deps: SurfaceCharacterDeletion
     },
 
     /**
-     * Whether the paragraph's mark is already deleted or moved away (ECMA-376 Part 1,
-     * 17.13.5.15 del and 17.13.5.21 moveFrom, both `CT_TrackChange`). A suggestion steps over it, as it steps over deleted text, instead of
-     * deleting it again under a new author.
+     * Backspace or Delete across the mark that ends `first`, toward `second`, in suggesting
+     * mode. A mark that is already deleted or moved away (ECMA-376 Part 1, 17.13.5.15 del and
+     * 17.13.5.21 moveFrom, both `CT_TrackChange`) is stepped over, as deleted text is, instead
+     * of deleted again under a new author. Returns the caret at `landing`, `'stay'` when the
+     * mark ends a table cell, or null when the mark is live and the key deletes it.
      */
-    markStruck(paragraphId: string): boolean {
-      const paragraph = nodeOf(paragraphId);
-      return paragraph !== null && paragraphMarkDeleted(paragraph);
+    stepOverStruckMark(
+      first: string,
+      second: string,
+      landing: SemanticPosition
+    ): SemanticSelection | 'stay' | null {
+      const paragraph = deps.tracking() ? nodeOf(first) : null;
+      if (!paragraph || !paragraphMarkDeleted(paragraph)) return null;
+      return deps.crossesTableCell(first, second) ? 'stay' : collapsedAt(landing);
     },
 
     /**

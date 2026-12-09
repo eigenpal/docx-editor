@@ -199,6 +199,30 @@ describe('Delete in suggesting mode', () => {
     expect(struck(host.xml())).toEqual(['c']);
   });
 
+  test('a mark moved away is stepped over like a deleted one', () => {
+    const movedMark =
+      '<w:pPr><w:rPr><w:moveFrom w:id="4" w:author="Ann" w:date="2024-01-01T00:00:00Z"/></w:rPr></w:pPr>';
+    const host = mount(paragraph(movedMark + run('Ab')) + paragraph(run('cd')));
+    host.place(2);
+    host.surface.deleteForward();
+    expect(host.caret()).toEqual([1, 0]);
+    expect(host.xml()).not.toContain('w:author="Bob"');
+  });
+
+  test('a deleted mark before a block content control steps into the control', () => {
+    const struckMark = '<w:pPr><w:rPr><w:del w:id="3" w:author="Ann"/></w:rPr></w:pPr>';
+    const control =
+      '<w:sdt><w:sdtPr><w:id w:val="6"/></w:sdtPr>' +
+      `<w:sdtContent>${paragraph(run('cd'))}</w:sdtContent></w:sdt>`;
+    const host = mount(paragraph(struckMark + run('Ab')) + control);
+    host.place(2);
+    host.surface.deleteForward();
+    expect(host.caret()).toEqual([1, 0]);
+    host.surface.deleteForward();
+    expect(struck(host.xml())).toEqual(['c']);
+    expect(host.surface.state().lastRejection).toBeFalsy();
+  });
+
   test('typing still waiting to land goes first, and Delete strikes the character after it', () => {
     const host = mount(paragraph(run('abcd')));
     host.place(1);

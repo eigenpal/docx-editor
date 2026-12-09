@@ -218,3 +218,25 @@ test('Delete at a paragraph end strikes the mark, then continues in the next par
     r.close();
   }
 });
+
+test('Delete steps over a mark another author deleted, and the mark keeps that author', async () => {
+  const struckMark =
+    '<w:pPr><w:rPr><w:del w:id="3" w:author="Ann" w:date="2024-01-01T00:00:00Z"/></w:rPr></w:pPr>';
+  const r = await room(
+    `<w:p>${struckMark}<w:r><w:t>Head tail</w:t></w:r></w:p><w:p><w:r><w:t>Next</w:t></w:r></w:p>`
+  );
+  try {
+    caret(r.bob, 9);
+    r.bob.surface!.deleteForward();
+    r.bob.surface!.deleteForward();
+    expectConverged(r);
+    const xml = await markup(r.alice);
+    expect(xml).toMatch(/<w:pPr><w:rPr><w:del [^>]*w:author="Ann"/);
+    expect(await struck(r.alice)).toEqual(['N']);
+    expect(r.alice.exec({ type: 'acceptAllRevisions' }).ok).toBe(true);
+    expectConverged(r);
+    expect(text(r.bob)).toBe('Head tailext');
+  } finally {
+    r.close();
+  }
+});

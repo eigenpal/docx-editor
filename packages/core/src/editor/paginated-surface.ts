@@ -3220,6 +3220,8 @@ export function mountPaginatedSurface(
     textOf: (id) => textOf(id),
     partOf: (id) => partOfNodeId(session, id) ?? session.part(),
     applyOps: (ops, caret) => applyOps(ops, selectionMark(), caret && caretMark(caret)),
+    tracking: () => trackedAuthorOrNone() !== undefined,
+    crossesTableCell: (first, second) => crossesTableCellBoundary(session, first, second),
     commit: (run, after, options) => void commit(run, after, options),
   });
   const { deleteCharacter } = characterDeletion;
@@ -4605,8 +4607,9 @@ export function mountPaginatedSurface(
           return;
         }
         const joinAt = textOf(previous).length;
-        if (trackedAuthorOrNone() && characterDeletion.markStruck(previous))
-          return setSelection(collapsedAt({ paragraphId: previous, offset: joinAt }));
+        const landing = { paragraphId: previous, offset: joinAt };
+        const step = characterDeletion.stepOverStruckMark(previous, position.paragraphId, landing);
+        if (step) return void (step === 'stay' || setSelection(step));
         commit(
           () =>
             applyOps(joins, selectionMark(), caretMark({ paragraphId: previous, offset: joinAt })),
@@ -4837,15 +4840,11 @@ export function mountPaginatedSurface(
       const join = forwardJoinAt(session, hiddenMarks, position, next, trackedAuthorOrNone());
       if (join === 'step') return setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
       if (join === 'stay') return; // Suggesting cannot join into a table; nothing else to do.
-      // A mark that is already deleted is stepped over, but never into another table cell.
-      if (
-        !join.caret &&
-        trackedAuthorOrNone() &&
-        characterDeletion.markStruck(position.paragraphId)
-      )
-        return crossesTableCellBoundary(session, position.paragraphId, next)
-          ? undefined
-          : setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
+      const landing = { paragraphId: next, offset: 0 };
+      const step = join.caret
+        ? null
+        : characterDeletion.stepOverStruckMark(position.paragraphId, next, landing);
+      if (step) return void (step === 'stay' || setSelection(step));
       commit(
         () => applyOps(join.ops, selectionMark(), join.caret && caretMark(join.caret)),
         () => collapsedAt(join.caret ?? characterDeletion.pastKeptMark(position, next)),
