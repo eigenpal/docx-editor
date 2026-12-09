@@ -37,6 +37,8 @@ if (!result.ok) {
 
 `normalizeImageBytes` is the synchronous form of the same check. It accepts PNG, JPEG, and GIF only, and refuses a TIFF with `unsupportedFormat`.
 
+The shipped insert action, a drop, and a pasted image file run `prepareImageBytes`. While one picture is read or converted, a second insert is refused with `imageInsert.errors.busy`. A very large TIFF can take about a second to convert.
+
 `widthPoints` and `heightPoints` are maximums. An image that does not fit its cell, column, or page scales down proportionally. Read the committed size from `snapshot().image`.
 
 | Format | Insert | Display |
