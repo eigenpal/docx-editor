@@ -240,3 +240,41 @@ test('Delete steps over a mark another author deleted, and the mark keeps that a
     r.close();
   }
 });
+
+test('Backspace steps back over a mark another author deleted', async () => {
+  const struckMark =
+    '<w:pPr><w:rPr><w:del w:id="3" w:author="Ann" w:date="2024-01-01T00:00:00Z"/></w:rPr></w:pPr>';
+  const r = await room(
+    `<w:p>${struckMark}<w:r><w:t>Head tail</w:t></w:r></w:p><w:p><w:r><w:t>Next</w:t></w:r></w:p>`
+  );
+  try {
+    const next = r.bob.surface!.session.paragraphIds()[1]!;
+    r.bob.surface!.setSelection({
+      anchor: { paragraphId: next, offset: 0 },
+      head: { paragraphId: next, offset: 0 },
+    });
+    r.bob.surface!.deleteBackward();
+    r.bob.surface!.deleteBackward();
+    expectConverged(r);
+    expect(await markup(r.alice)).toMatch(/<w:pPr><w:rPr><w:del [^>]*w:author="Ann"/);
+    expect(await struck(r.alice)).toEqual(['l']);
+  } finally {
+    r.close();
+  }
+});
+
+test('word deletion forward removes your own insertion and strikes the original text', async () => {
+  const r = await room('<w:p><w:r><w:t xml:space="preserve">Head tail</w:t></w:r></w:p>');
+  try {
+    caret(r.bob, 0);
+    r.bob.surface!.type('Ne');
+    caret(r.bob, 0); // Before "NeHead": the word holds the insertion and original text.
+    r.bob.surface!.deleteWordForward();
+    expectConverged(r);
+    expect(text(r.alice)).toBe('Head tail');
+    expect(await struck(r.alice)).toEqual(['Head']);
+    expect(caretOffset(r.bob)).toBe(4);
+  } finally {
+    r.close();
+  }
+});

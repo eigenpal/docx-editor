@@ -9,10 +9,8 @@
 import {
   wordBoundary,
   type SemanticLayout,
-  type SemanticPosition,
   type SemanticSelection,
 } from '@docx-editor.dev/core/layout';
-import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import { wordMotionBoundaries } from '../layout/word-navigation-boundaries.ts';
 
 type Direction = 'backward' | 'forward';
@@ -33,8 +31,8 @@ export interface SurfaceWordDeletionDeps {
   deleteCharacter(direction: Direction): void;
   /** The prompt and atomic-control lane for a word ending at `reach`; true when it acted. */
   deleteAtomicControl(direction: Direction, reach: number): boolean;
-  /** Commits the word's deletion; the caret lands at `caret` when one is named. */
-  commitWord(ops: readonly TreeDocOp[], caret: SemanticPosition | undefined): void;
+  /** Commits the deletion of `start` to `end`, a word before or after the caret. */
+  commitWord(paragraphId: string, start: number, end: number, direction: Direction): void;
 }
 
 export function createSurfaceWordDeletion(deps: SurfaceWordDeletionDeps): {
@@ -55,10 +53,7 @@ export function createSurfaceWordDeletion(deps: SurfaceWordDeletionDeps): {
     if (target === head.offset) return deps.deleteCharacter(direction);
     if (deps.deleteAtomicControl(direction, target)) return;
     const [start, end] = backward ? [target, head.offset] : [head.offset, target];
-    deps.commitWord(
-      [{ op: 'deleteText', paragraphId: head.paragraphId, start, end }],
-      backward ? { ...head, offset: target } : undefined
-    );
+    deps.commitWord(head.paragraphId, start, end, direction);
   }
   return { deleteWord };
 }

@@ -3,9 +3,8 @@
 //
 // Removed content closes up. A tracked deletion keeps the content as struck text or a struck
 // paragraph mark, and content that was already deleted stays too. Backspace always lands
-// before the reach, so it walks over kept content on its own. Delete has to move the caret past
-// the kept content: a caret left in front of it aims the next Delete at it again, so repeated
-// Delete stopped after the first strike.
+// before the reach, so it walks over kept content on its own. Delete moves the caret past the
+// kept content, so the next Delete reaches the next live character.
 
 import { characterReach } from '../layout/grapheme.ts';
 import type { SemanticPosition, SemanticSelection } from '@docx-editor.dev/core/layout';
@@ -106,16 +105,25 @@ export function createSurfaceCharacterDeletion<R>(deps: SurfaceCharacterDeletion
       );
     },
 
-    /** A word deletion. Backward names its caret. Forward names none: one `deleteText`. */
-    commitWord(ops: readonly TreeDocOp[], caret: SemanticPosition | undefined, armed: Armed): void {
-      const [op] = ops;
-      if (!caret && ops.length === 1 && op?.op === 'deleteText') {
-        const position = { paragraphId: op.paragraphId, offset: op.start };
-        return commitForward(ops, position, op.end, { rearmPending: armed });
+    /** Ctrl+Backspace or Ctrl+Delete of `start` to `end`. The caret lands as for one character. */
+    commitWord(
+      paragraphId: string,
+      start: number,
+      end: number,
+      direction: Direction,
+      armed: Armed
+    ): void {
+      const ops: TreeDocOp[] = [{ op: 'deleteText', paragraphId, start, end }];
+      const options = { rearmPending: armed };
+      if (direction === 'forward') {
+        return commitForward(ops, { paragraphId, offset: start }, end, options);
       }
-      deps.commit(() => deps.applyOps(ops), caret && (() => collapsedAt(caret)), {
-        rearmPending: armed,
-      });
+      const target = { paragraphId, offset: start };
+      deps.commit(
+        () => deps.applyOps(ops),
+        () => collapsedAt(target),
+        options
+      );
     },
 
     /**
@@ -137,8 +145,8 @@ export function createSurfaceCharacterDeletion<R>(deps: SurfaceCharacterDeletion
 
     /**
      * The caret after Delete at the end of `position`'s paragraph. A join closes up and the
-     * caret stays. A tracked deletion keeps both paragraphs and strikes the mark, so the caret
-     * moves to the start of the next one.
+     * caret stays: the join removes `nextId`, which is how this tells the two apart. A tracked
+     * deletion keeps both paragraphs and strikes the mark, so the caret moves to the next one.
      */
     pastKeptMark(position: SemanticPosition, nextId: string): SemanticPosition {
       const paragraph = nodeOf(position.paragraphId);

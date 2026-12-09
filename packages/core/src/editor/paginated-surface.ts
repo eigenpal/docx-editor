@@ -3198,8 +3198,8 @@ export function mountPaginatedSurface(
     deleteCharacter: (direction) =>
       direction === 'backward' ? surface.deleteBackward() : surface.deleteForward(),
     deleteAtomicControl,
-    commitWord: (ops, caret) =>
-      characterDeletion.commitWord(ops, caret, armedAtCaret() ?? undefined),
+    commitWord: (paragraphId, start, end, direction) =>
+      characterDeletion.commitWord(paragraphId, start, end, direction, armedAtCaret() ?? undefined),
   });
 
   /** Backspace / Delete at a chip or a prompt; see `surface-locked-control-delete.ts`. */
@@ -4609,7 +4609,10 @@ export function mountPaginatedSurface(
         const joinAt = textOf(previous).length;
         const landing = { paragraphId: previous, offset: joinAt };
         const step = characterDeletion.stepOverStruckMark(previous, position.paragraphId, landing);
-        if (step) return void (step === 'stay' || setSelection(step));
+        if (step) {
+          if (step !== 'stay') setSelection(step);
+          return;
+        }
         commit(
           () =>
             applyOps(joins, selectionMark(), caretMark({ paragraphId: previous, offset: joinAt })),
@@ -4844,7 +4847,10 @@ export function mountPaginatedSurface(
       const step = join.caret
         ? null
         : characterDeletion.stepOverStruckMark(position.paragraphId, next, landing);
-      if (step) return void (step === 'stay' || setSelection(step));
+      if (step) {
+        if (step !== 'stay') setSelection(step);
+        return;
+      }
       commit(
         () => applyOps(join.ops, selectionMark(), join.caret && caretMark(join.caret)),
         () => collapsedAt(join.caret ?? characterDeletion.pastKeptMark(position, next)),

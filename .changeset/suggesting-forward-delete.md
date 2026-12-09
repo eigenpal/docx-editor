@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Delete in suggesting mode moves the cursor past each character it strikes, so repeated presses strike the following characters instead of stopping after the first. Ctrl+Delete and Delete at a paragraph end do the same, and Delete and Backspace step over a paragraph mark that is already deleted.
+Delete in suggesting mode moves the cursor past each character it strikes, so repeated presses strike the following characters instead of stopping after the first. Word deletion forward and Delete at a paragraph end do the same, and Delete and Backspace step over a paragraph mark that is already deleted or moved.
