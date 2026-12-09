@@ -187,7 +187,8 @@ for (const order of [
     });
 
     for (const [first, last, start, end, expected] of [
-      ['Hello foo world', 'Hello foo world', 6, 9, 'Hello  world\nfooEnd.'],
+      ['Hello foo world', 'Hello foo world', 6, 9, 'Hello world\nfoo End.'],
+      ['Hello foo world', 'Hello foo world', 6, 8, 'Hello o world\nfoEnd.'],
       ['Alpha one', 'Beta two', 6, 4, 'Alpha \n two\none\nBetaEnd.'],
     ] as const) {
       test(`a partial cut from ${first} leaves the unselected text in place`, async () => {
@@ -206,6 +207,34 @@ for (const order of [
         await reopenMatches(bob);
       });
     }
+
+    test('a word cut and paste keep spacing after a concurrent edit and undo', async () => {
+      const room = await peers(p('red green blue.'));
+      const { alice, bob, pair, converge, flush } = room;
+      const body = 'red green blue.';
+      caretIn(alice, body, 4);
+      alice.surface!.navigate('wordRight', true);
+      pair.pause();
+      const cut = clipboardEvent(alice, 'cut');
+      expect(cut.getData('text/plain')).toBe('green');
+      caretIn(bob, body, body.length);
+      bob.surface!.type('!');
+      flush();
+      pair.resume();
+      converge();
+      expect(text(alice)).toBe('red blue.!');
+      caretIn(alice, text(alice), text(alice).length);
+      clipboardEvent(alice, 'paste', cut);
+      converge();
+      expect(text(bob)).toBe('red blue.! green');
+      expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+      converge();
+      expect(text(bob)).toBe('red blue.!');
+      expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+      converge();
+      expect(text(bob)).toBe('red blue.! green');
+      await reopenMatches(bob);
+    });
 
     test('typing that arrives before the paste shows in the pasted table on both peers', async () => {
       const { alice, bob } = await racedMove();

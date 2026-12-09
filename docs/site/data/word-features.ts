@@ -1348,6 +1348,17 @@ export const wordFeatures: WordFeature[] = [
       'Scroll to paragraphs by ID without changing selection, focus, or undo history. Highlight body paragraphs, table cells, and block content controls. Text boxes and invalid or ambiguous references are unsupported.',
   },
   {
+    id: 'text.cut-word-spacing',
+    name: 'Spacing when moving words with the clipboard',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'community',
+    notes:
+      'Cut and paste whole words with automatic spacing in ordinary body text and table cells. Paste at a caret in the same editor.',
+  },
+  {
     id: 'collab.clipboard',
     name: 'Rich copy/paste (HTML clipboard)',
     category: 'collaboration',
