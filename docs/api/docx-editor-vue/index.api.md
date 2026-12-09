@@ -6816,6 +6816,15 @@ export interface DocxEditorMenuProps {
 // @public (undocumented)
 export interface DocxEditorNamespace {
     (props: DocxEditorProps, context?: {
+        emit: {
+            (event: 'ready', editor: Editor): void;
+            (event: 'change', change: DocumentChange): void;
+            (event: 'revisionMarkupChange', settings: ResolvedRevisionMarkup): void;
+            (event: 'fontError', error: EditorFontError): void;
+            (event: 'save'): void;
+            (event: 'open'): void;
+            (event: 'titleChange', title: string): void;
+        };
         slots: {
             default?: () => VNode[];
             fontNotice?: (context: DocxEditorFontNoticeContext) => VNode[];
@@ -8272,7 +8281,7 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
     [key: string]: any;
 }>, {}, {}, {}, vue.ComponentOptionsMixin, vue.ComponentOptionsMixin, {
     change: (_change: DocumentChange) => true;
-    fontError: (_error: unknown) => true;
+    fontError: (_error: EditorFontError) => true;
     ready: (_editor: Editor) => true;
     revisionMarkupChange: (_settings: ResolvedRevisionMarkup) => true;
 }, string, vue.PublicProps, Readonly<vue.ExtractPropTypes<{
@@ -8362,7 +8371,7 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
     };
 }>> & Readonly<{
     onChange?: ((_change: DocumentChange) => any) | undefined;
-    onFontError?: ((_error: unknown) => any) | undefined;
+    onFontError?: ((_error: EditorFontError) => any) | undefined;
     onReady?: ((_editor: Editor) => any) | undefined;
     onRevisionMarkupChange?: ((_settings: ResolvedRevisionMarkup) => any) | undefined;
 }>, {

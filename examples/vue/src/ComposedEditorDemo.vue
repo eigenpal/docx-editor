@@ -131,6 +131,7 @@ import {
   DocxEditorLoading,
   LocaleProvider,
   useDocxSource,
+  type EditorFontError,
 } from '@docx-editor.dev/vue';
 import {
   browserSpellcheckModule,
@@ -220,7 +221,7 @@ const {
   fonts: [packagedFonts(), googleFonts({ cjk: true })],
 });
 
-function onFontError(error: { code: string; message: string }): void {
+function onFontError(error: EditorFontError): void {
   console.warn(`[fonts] ${error.code}: ${error.message}`);
 }
 

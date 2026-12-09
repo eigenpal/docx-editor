@@ -107,7 +107,12 @@ import type { DocxEditorContextMenuProps } from '../editor/contextmenu';
 import type { DocxEditorMenuProps } from '../editor/menu';
 import type { DocxEditorProps, DocxEditorRef } from '../types';
 import { createDocxEditorRefApi } from './DocxEditor/useDocxEditorRefApi';
-import type { TableInteractionLabelKey } from '@docx-editor.dev/core/contracts/editor';
+import type {
+  DocumentChange,
+  Editor,
+  EditorFontError,
+  TableInteractionLabelKey,
+} from '@docx-editor.dev/core/contracts/editor';
 import { isDateValue } from '../editor/field-date-warning';
 
 const CONTAINER_STYLE: CSSProperties = {
@@ -215,10 +220,20 @@ export interface DocxEditorNamespace {
    * The packaged editor. The second parameter types its slots for templates:
    * `#openFailureActions` receives the refused open, the packaged message, and `dismiss`.
    * `#fontNotice` receives the substituted families, the packaged message, and `dismiss`.
+   * `emit` types the events, so `@ready`, `@font-error`, and the other handlers get their payloads.
    */
   (
     props: DocxEditorProps,
     context?: {
+      emit: {
+        (event: 'ready', editor: Editor): void;
+        (event: 'change', change: DocumentChange): void;
+        (event: 'revisionMarkupChange', settings: ResolvedRevisionMarkup): void;
+        (event: 'fontError', error: EditorFontError): void;
+        (event: 'save'): void;
+        (event: 'open'): void;
+        (event: 'titleChange', title: string): void;
+      };
       slots: {
         default?: () => VNode[];
         titleBarLeft?: () => VNode[];
@@ -441,19 +456,23 @@ const docxEditorSugarProps = {
   onTitleChange: { type: Function as PropType<(title: string) => void>, default: undefined },
 } as const;
 
+// The payload of each event, so `@ready`, `@font-error`, and the other handlers are typed.
+// The validators always pass; they exist only to carry the types.
+const docxEditorEmits = {
+  ready: (_editor: Editor) => true,
+  change: (_change: DocumentChange) => true,
+  revisionMarkupChange: (_settings: ResolvedRevisionMarkup) => true,
+  fontError: (_error: EditorFontError) => true,
+  save: () => true,
+  open: () => true,
+  titleChange: (_title: string) => true,
+};
+
 const DocxEditorFrame = defineComponent({
   name: 'DocxEditorFrame',
   inheritAttrs: false,
   props: docxEditorFrameProps,
-  emits: [
-    'ready',
-    'change',
-    'revisionMarkupChange',
-    'fontError',
-    'save',
-    'open',
-    'titleChange',
-  ] as const,
+  emits: docxEditorEmits,
   setup(props, { attrs, emit, slots, expose }) {
     const hostSave = computed(
       () =>
@@ -699,9 +718,9 @@ const DocxEditorFrame = defineComponent({
             emit('revisionMarkupChange', settings),
           ...(props.zoomMode !== undefined ? { zoomMode: props.zoomMode } : {}),
           tableInteractionLabel,
-          onReady: (editor: unknown) => emit('ready', editor),
-          onChange: (change: unknown) => emit('change', change),
-          onFontError: (error: unknown) => emit('fontError', error),
+          onReady: (editor: Editor) => emit('ready', editor),
+          onChange: (change: DocumentChange) => emit('change', change),
+          onFontError: (error: EditorFontError) => emit('fontError', error),
         },
         {
           default: () => [
@@ -739,15 +758,7 @@ const DocxEditorImpl = defineComponent({
   name: 'DocxEditor',
   inheritAttrs: false,
   props: docxEditorSugarProps,
-  emits: [
-    'ready',
-    'change',
-    'revisionMarkupChange',
-    'fontError',
-    'save',
-    'open',
-    'titleChange',
-  ] as const,
+  emits: docxEditorEmits,
   setup(props, { attrs, emit, slots, expose }) {
     const hostSaveProp = () =>
       props.saveHandler ??
@@ -792,11 +803,11 @@ const DocxEditorImpl = defineComponent({
                     ? (ref as unknown as DocxEditorRef)
                     : null;
               },
-              onReady: (editor: unknown) => emit('ready', editor),
-              onChange: (change: unknown) => emit('change', change),
+              onReady: (editor: Editor) => emit('ready', editor),
+              onChange: (change: DocumentChange) => emit('change', change),
               onRevisionMarkupChange: (settings: ResolvedRevisionMarkup) =>
                 emit('revisionMarkupChange', settings),
-              onFontError: (error: unknown) => emit('fontError', error),
+              onFontError: (error: EditorFontError) => emit('fontError', error),
               saveHandler:
                 hostSaveProp() !== undefined
                   ? () => {
