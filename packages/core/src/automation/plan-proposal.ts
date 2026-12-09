@@ -188,10 +188,12 @@ export function planProposal(
       // a control whole when the deletion reaches past both of its boundaries
       // (`tree-op-control-strike.ts`). A paragraph struck from its start through its mark goes
       // whole on Accept (ECMA-376 Part 1, 17.13.5.15), so nothing before its controls stays.
+      // Only a piece that strikes its mark says so: `markStrikeRefusal` checks the controls of
+      // those pieces, and the last piece strikes a control from inside, keeping its markers.
       const piece = {
         start,
         end,
-        continuesBefore: index > 0 || (start === 0 && strikesMark),
+        continuesBefore: strikesMark && (index > 0 || start === 0),
         continuesAfter: strikesMark,
       };
       const error =

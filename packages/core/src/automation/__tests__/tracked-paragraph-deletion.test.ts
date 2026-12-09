@@ -241,6 +241,30 @@ describe('inline content controls that a tracked deletion strikes whole', () => 
       expect(savedMainXml(accepted.host)).not.toContain('<w:sdt>');
     }
   });
+
+  test('a control in the last paragraph of a range is struck from inside', () => {
+    // The range strikes no mark there, so the control stays on Accept with its bookmark start.
+    const bookmarked =
+      '<w:sdt><w:sdtPr/><w:sdtContent><w:bookmarkStart w:id="1" w:name="mark"/>' +
+      '<w:r><w:t>Control</w:t></w:r></w:sdtContent></w:sdt>' +
+      '<w:r><w:t xml:space="preserve"> Ta</w:t></w:r><w:bookmarkEnd w:id="1"/><w:r><w:t>il</w:t></w:r>';
+    const nested =
+      '<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t xml:space="preserve">Outer </w:t></w:r>' +
+      `${inlineControl('Inner', '<w:lock w:val="sdtLocked"/>')}</w:sdtContent></w:sdt>` +
+      '<w:r><w:t xml:space="preserve"> Tail</w:t></w:r>';
+    for (const [content, end, kept] of [
+      [bookmarked, 9, '<w:bookmarkStart '],
+      [nested, 13, '<w:sdt>'],
+    ] as const) {
+      const host = open(docx(p('Head') + `<w:p>${content}</w:p>`));
+      const { body } = roots(host);
+      run(host, [deleteBetween(paragraphsOf(host, body), [0, 2], [1, end])]);
+      expect(savedMainXml(host)).not.toMatch(STRUCK_CONTROL);
+      const accepted = reopen(host);
+      decide(accepted.host, accepted.body, true);
+      expect(savedMainXml(accepted.host)).toContain(kept);
+    }
+  });
 });
 
 describe('marks a tracked deletion does not strike', () => {
