@@ -17,8 +17,8 @@ import type { ExecResult } from '../contracts/types.ts';
 import type { CommandSupport } from './docx-editor-support.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import {
+  areInsertableTexts,
   holdsHyphenCharacter,
-  isInsertableText,
   MAX_INSERTED_HYPHENS,
 } from '../store/store/tree-op-inline-elements.ts';
 import { isValidXmlText } from '../store/package/sinks.ts';
@@ -48,11 +48,12 @@ export function insertTextArgumentRefusal(text: unknown): CommandSupport | null 
   });
   if (typeof text !== 'string') return invalid(INSERT_TEXT_REQUIRES_TEXT);
   const breaks = PARAGRAPH_BREAK_IN_TEXT.test(text);
-  // A form feed is not an XML character either; as a paragraph break, it is never stored.
-  const stored = breaks ? text.replace(PARAGRAPH_BREAKS, '') : text;
-  if (!isInsertableText(stored)) {
+  // Each line on its own: a break between two halves of a surrogate pair leaves each alone. A
+  // form feed is not an XML character either; as a paragraph break, it is never stored.
+  const lines = breaks ? text.split(PARAGRAPH_BREAKS) : [text];
+  if (!areInsertableTexts(lines)) {
     // Each element character counts as a letter here, so a surrogate it splits stays alone.
-    const characters = isValidXmlText(stored.replace(ELEMENT_CHARACTERS, 'x'));
+    const characters = lines.every((line) => isValidXmlText(line.replace(ELEMENT_CHARACTERS, 'x')));
     return invalid(characters ? INSERT_TEXT_ELEMENT_LIMIT_REFUSAL : INSERT_TEXT_CHARACTER_REFUSAL);
   }
   if (breaks && holdsHyphenCharacter(text)) return invalid(INSERT_TEXT_MIXED_BREAKS_REFUSAL);
