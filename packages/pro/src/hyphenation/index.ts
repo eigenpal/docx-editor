@@ -35,7 +35,7 @@ export interface HyphenationOptions extends ProLicenseOptions {
   readonly preload?: readonly string[];
   /**
    * Languages that your app supplies, keyed by primary language subtag, such as
-   * `{ sv: () => import('./sv-patterns.js') }`. Each loader returns Liang pattern data. A
+   * `{ sv: () => fetchPatterns('sv') }`. Each loader returns Liang pattern data. A
    * supplied language replaces a bundled language with the same subtag. You are responsible for
    * the license of the data that you supply. Pass the same object each time: a new object
    * installs a new provider, and open documents lay out again.

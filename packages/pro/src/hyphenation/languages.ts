@@ -54,8 +54,8 @@ export const HYPHENATION_LANGUAGES: readonly string[] = Object.freeze(
 );
 
 /**
- * Pattern data for one language, or a module whose default export is that data, such as
- * `import('./sv-patterns.js')`.
+ * Pattern data for one language, or a module whose default export is that data, such as the
+ * result of a dynamic `import()` of a pattern module.
  *
  * @public
  */

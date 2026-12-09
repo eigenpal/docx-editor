@@ -141,7 +141,7 @@ test('values that are not language tags are left out, and keys stay safe', () =>
   ];
   const report = inspectHyphenationSupport(
     packageOf({
-      body: hostile.map((tag) => run(`<w:lang w:val="${tag.replace('<', '&lt;')}"/>`)).join(''),
+      body: hostile.map((tag) => run(`<w:lang w:val="${tag.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}"/>`)).join(''),
     })
   );
   expect(report.languages).toEqual([]);
