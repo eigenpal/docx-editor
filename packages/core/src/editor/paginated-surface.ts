@@ -798,8 +798,7 @@ export function mountPaginatedSurface(
       options.onChange?.(currentState());
       return;
     }
-    // Batched typing becomes its own undo step BEFORE the rewind, so undo
-    // first removes what was just typed rather than skipping past it.
+    // Batched typing becomes its own undo step BEFORE the rewind: undo removes it first.
     const step = () => moveDocumentHistory(direction);
     finishThenThrowHeld(
       () =>
@@ -808,6 +807,7 @@ export function mountPaginatedSurface(
           typingHistory.end();
           collaborationSession?.flushPendingJournals();
           caretFormatHistory.step(direction, restoreCaretFormat, step);
+          typingContinuation.clear(); // A history step carries the caret; typing starts anew.
         }),
       typeBuffer.takeHostError
     );
@@ -4541,7 +4541,7 @@ export function mountPaginatedSurface(
           return collapsedAt({ paragraphId: target.paragraphId, offset: landing });
         }
       );
-      if (refused === null) typingContinuation.landed(selection, text.length, plan.ops.length > 0);
+      if (refused === null) typingContinuation.landed(selection, text.length);
       // A caret whose paragraph is gone has nowhere to put the text. Say so in words. The
       // commit reports the store code as its user sentence (`STORE_REJECTION_REASONS`).
       if (

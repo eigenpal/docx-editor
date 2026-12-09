@@ -217,13 +217,25 @@ describe('a typo at a caret placed at the end of a link', () => {
     });
   }
 
-  test('Backspace over all typed letters of a replacement keeps the retyped letters inside', () => {
-    withSurface(link(run('see teh')), 'edit', (surface) => {
-      select(surface, 10, 12);
-      typeEach(surface, 'x');
+  test('Backspace over a replacement just after a link types after the link', () => {
+    withSurface(link(run('see')) + run('.tail'), 'edit', (surface) => {
+      select(surface, 8, 9);
+      typeEach(surface, ',');
       surface.deleteBackward();
-      typeEach(surface, 'he');
-      expect(inside(surface, 'w:hyperlink')).toBe('see the');
+      typeEach(surface, ';');
+      expect(inside(surface, 'w:hyperlink')).toBe('see');
+      expect(shown(surface)).toBe('Head see;tail cat');
+    });
+  });
+
+  test('undo between keystrokes ends the continuation', () => {
+    withSurface(link(run('see teh')), 'edit', (surface) => {
+      select(surface, 12);
+      typeEach(surface, 'a');
+      surface.undo();
+      typeEach(surface, 'b');
+      expect(inside(surface, 'w:hyperlink')).toBe('see teh');
+      expect(shown(surface)).toBe('Head see tehb cat');
     });
   });
 });

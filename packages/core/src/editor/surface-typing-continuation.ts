@@ -10,9 +10,9 @@
 // So the surface remembers the caret a keystroke left. Text typed at that same caret, with
 // no move and no other edit between, asks the store to join the run that ends there
 // (`bias: 'preceding'`). Backspace and Delete from that caret keep it while typed text of
-// the same streak stays before the caret, so fixing a typo does not end the word. Deleting
-// back to where the streak began keeps it only when the streak began by replacing text.
-// Any caret move or other edit forgets it, so a caret the reader places at a link's end
+// the same streak stays before the caret, so fixing a typo does not end the word. At the
+// streak's start the run that ends there is not the typed one, so the memory ends. Any
+// caret move, undo, or other edit forgets it, so a caret the reader places at a link's end
 // still types after the link, also after a typo there and Backspace. A peer's edit that
 // carries the caret carries the memory with it. Text form fields (`w:ffData`, §17.16.17)
 // own their insertion rules, so the memory stays out of them.
@@ -22,11 +22,8 @@ import type { SemanticPosition, SemanticSelection } from '../layout/semantic-int
 
 /** The caret a keystroke left, for the next keystroke. */
 export interface TypingContinuation {
-  /**
-   * Record the caret a typed insertion of `length` characters left. `replaced` tells that
-   * the insertion replaced a selection. A range forgets instead.
-   */
-  landed(selection: SemanticSelection, length?: number, replaced?: boolean): void;
+  /** Record the caret a typed insertion of `length` characters left. A range forgets. */
+  landed(selection: SemanticSelection, length?: number): void;
   /**
    * Forget the caret: the reader moved it, or another edit ran. A deletion passes the
    * selection it starts from, and a deletion from the remembered caret keeps it.
@@ -54,12 +51,11 @@ export function createTypingContinuation(
   // A deletion from the remembered caret: text typed at or before it, in its paragraph,
   // continues while it stays after the streak's start. Typing records an exact caret again.
   let deleted: SemanticPosition | null = null;
-  // Where the streak's first keystroke landed, and whether it replaced a selection.
+  // Where the streak's first keystroke landed.
   let start: SemanticPosition | null = null;
-  let replaced = false;
-  // The streak a continuing insertion extends, read when its op is built: the commit that
-  // follows clears the caret before `landed` records the new one.
-  let extending: { start: SemanticPosition; replaced: boolean } | null = null;
+  // The streak a continuing insertion at `at` extends, read when its op is built: the
+  // commit that follows clears the caret before `landed` records the new one.
+  let extending: { at: SemanticPosition; start: SemanticPosition } | null = null;
   const caretOf = (selection: SemanticSelection): SemanticPosition | null =>
     selection.anchor.paragraphId === selection.head.paragraphId &&
     selection.anchor.offset === selection.head.offset
@@ -74,23 +70,18 @@ export function createTypingContinuation(
       (deleted !== null &&
         deleted.paragraphId === position.paragraphId &&
         position.offset <= deleted.offset &&
-        (position.offset > start.offset || (replaced && position.offset === start.offset))));
+        position.offset > start.offset));
   const forget = (): void => {
     caret = deleted = start = null;
   };
   return {
-    landed(selection, length = 0, replacing = false) {
+    landed(selection, length = 0) {
       const head = caretOf(selection);
-      if (head === null) return forget();
-      const from = { paragraphId: head.paragraphId, offset: head.offset - length };
       const kept = extending;
       extending = null;
-      if (replacing || kept === null || kept.start.paragraphId !== from.paragraphId) {
-        start = from;
-        replaced = replacing;
-      } else {
-        ({ start, replaced } = kept);
-      }
+      if (head === null) return forget();
+      const from = { paragraphId: head.paragraphId, offset: head.offset - length };
+      start = kept !== null && same(kept.at, from) ? kept.start : from;
       caret = head;
       deleted = null;
     },
@@ -118,7 +109,10 @@ export function createTypingContinuation(
     continuesAt,
     continued(op, eligible) {
       const continues = op.op === 'insertText' && continuesAt(op);
-      extending = continues && start !== null ? { start, replaced } : null;
+      extending =
+        continues && start !== null
+          ? { at: { paragraphId: op.paragraphId, offset: op.offset }, start }
+          : null;
       return continues &&
         eligible &&
         op.bias === undefined &&

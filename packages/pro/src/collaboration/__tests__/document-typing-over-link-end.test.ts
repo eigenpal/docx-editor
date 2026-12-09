@@ -155,6 +155,17 @@ for (const mode of ['editing', 'suggesting'] as const) {
     sync();
     expect(inLink(bob)).toBe('see the');
   });
+
+  test(`undo at a caret placed at the link end ends the continuation (${mode})`, async () => {
+    const { alice, bob, sync } = await room(mode);
+    select(alice, 12);
+    alice.surface!.type('a');
+    alice.exec({ type: 'undo' });
+    alice.surface!.type('b');
+    sync();
+    for (const editor of [alice, bob]) expect(inLink(editor)).toBe('see teh');
+    expect(text(bob)).toBe('Head see tehb cat');
+  });
 }
 
 for (const action of ['accept', 'reject'] as const) {
