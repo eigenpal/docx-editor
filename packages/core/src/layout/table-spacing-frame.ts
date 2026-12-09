@@ -187,6 +187,47 @@ export function separatedCellBorders(
 }
 
 /**
+ * The borders of a vertically merged cell in a spaced table. A merge (`w:vMerge`, ECMA-376
+ * Part 1 §17.4.84) keeps each member's own `w:tcBorders` (§17.4.66) with cell spacing
+ * (`w:tblCellSpacing`, §17.4.43) as without it: the first member gives the top edge, each
+ * row's member the side edges beside that row, and the last member the bottom edge.
+ * `memberTops` are the members' offsets from the cell's top, in order, starting at 0.
+ * @internal
+ */
+export function separatedMergedCellBorders(
+  members: readonly Pick<CellBorderBox, 'top' | 'left' | 'bottom' | 'right'>[],
+  memberTops: readonly number[],
+  width: number,
+  height: number
+): ResolvedCellBorders {
+  const first = members[0];
+  const last = members[members.length - 1];
+  if (!first || !last || members.length !== memberTops.length) {
+    return first ? separatedCellBorders(first, width, height) : {};
+  }
+  const offsets = [...memberTops.map((top) => Math.min(height, Math.max(0, top))), height];
+  for (let index = 1; index < offsets.length; index += 1) {
+    offsets[index] = Math.max(offsets[index]!, offsets[index - 1]!);
+  }
+  const perRow = (side: 'left' | 'right'): RawInterval[] =>
+    members.flatMap((member, index) =>
+      member[side].state === 'edge'
+        ? [{ gridStart: index, gridEnd: index + 1, edge: member[side] }]
+        : []
+    );
+  return publishSeparatedIntervals(
+    whole(first.top),
+    perRow('left'),
+    whole(last.bottom),
+    perRow('right'),
+    width,
+    height,
+    offsets,
+    true
+  );
+}
+
+/**
  * The strokes of the frame a spaced table draws around `fragment`, in the fragment box's own
  * coordinates, or undefined when it has no outer border. The left and top rules run inward
  * from the box, the bottom rule inward from its foot, and the right rule outward. @internal
@@ -246,18 +287,47 @@ function publishSeparatedBox(
   height: number,
   rightInside = false
 ): ResolvedCellBorders {
-  const whole = (side: TableBorderSide): RawInterval[] =>
-    side.state === 'edge' ? [{ gridStart: 0, gridEnd: 1, edge: side }] : [];
-  const box = publishFromIntervals(
+  return publishSeparatedIntervals(
     whole(sides.top),
     whole(sides.left),
     whole(sides.bottom),
     whole(sides.right),
     width,
     height,
+    [0, height],
+    rightInside
+  );
+}
+
+/** A whole side as one interval, or none when it draws nothing. */
+function whole(side: TableBorderSide): RawInterval[] {
+  return side.state === 'edge' ? [{ gridStart: 0, gridEnd: 1, edge: side }] : [];
+}
+
+/**
+ * The separated box of `publishSeparatedBox`, with side rules given per row: `left` and
+ * `right` intervals index `rowOffsets`, which run from 0 to `height`.
+ */
+function publishSeparatedIntervals(
+  top: RawInterval[],
+  left: RawInterval[],
+  bottom: RawInterval[],
+  right: RawInterval[],
+  width: number,
+  height: number,
+  rowOffsets: readonly number[],
+  rightInside: boolean
+): ResolvedCellBorders {
+  const box = publishFromIntervals(
+    top,
+    left,
+    bottom,
+    right,
+    width,
+    height,
     [width],
     0,
-    [0, height],
+    rowOffsets,
     0,
     false,
     false,
@@ -298,12 +368,36 @@ function publishSeparatedBox(
           y: stroke.y + shift[stroke.side],
           width: stroke.width + shift.right - shift.left,
         }
-      : {
-          ...stroke,
-          x: stroke.x + shift[stroke.side],
-          y: stroke.y + shift.top,
-          height: stroke.height + shift.bottom - shift.top,
-        }
+      : verticalStroke(stroke, shift, rowOffsets)
   );
   return { ...box, strokes };
+}
+
+/**
+ * A side rule moved against its edge. A rule in the first row starts at the top band, and a
+ * rule in the last row ends at the bottom band; a rule between two rows keeps its span.
+ */
+function verticalStroke<T extends { x: number; y: number; height: number; side: string }>(
+  stroke: T,
+  shift: {
+    readonly top: number;
+    readonly left: number;
+    readonly bottom: number;
+    readonly right: number;
+  },
+  rowOffsets: readonly number[]
+): T {
+  const epsilon = 0.001;
+  const firstRowEnd = rowOffsets[1] ?? Infinity;
+  const lastRowStart = rowOffsets[rowOffsets.length - 2] ?? -Infinity;
+  const atTop = stroke.y < firstRowEnd - epsilon;
+  const atBottom = stroke.y + stroke.height > lastRowStart + epsilon;
+  const top = atTop ? shift.top : 0;
+  const bottom = atBottom ? shift.bottom : 0;
+  return {
+    ...stroke,
+    x: stroke.x + shift[stroke.side as 'left' | 'right'],
+    y: stroke.y + top,
+    height: stroke.height + bottom - top,
+  };
 }

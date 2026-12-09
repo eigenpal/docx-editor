@@ -91,6 +91,7 @@ import {
 import { type CellVerticalAlign } from './table-cell-vertical-align.ts';
 import { tableRowIsHeader } from './table-row-header-style.ts';
 import { withMergedHeaderRows } from './table-header-merged-rows.ts';
+import { withMergedCellBottomMargins } from './table-merged-cell-margins.ts';
 import { uniformRowCellSpacingPt } from './table-row-cell-spacing.ts';
 import { modernSharedPercentWidth, resolveTableWidthPlacement } from './table-width-placement.ts';
 import {
@@ -707,7 +708,8 @@ function readTableRows(
     tblPr
   );
   // A merge from a `w:tblHeader` row (17.4.49) extends the header group through its last row.
-  const rows = withMergedHeaderRows(resolvedRows);
+  // A merged cell ends in the last row of its merge and takes that row's bottom margin.
+  const rows = withMergedCellBottomMargins(withMergedHeaderRows(resolvedRows));
 
   const style = readStyleTableProperties(tableStyle.tablePropertyNodes, {
     indentPt: MAX_TABLE_INDENT_PT,
