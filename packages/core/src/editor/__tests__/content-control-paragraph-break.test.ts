@@ -189,6 +189,61 @@ test('an edit-mode rich paste over a range from the control start lands before t
 test('an edit-mode table of contents inside a control refuses with the same reason', () => {
   const { editor, surface, select } = mount('edit');
   select(4);
+  expect(editor.can({ type: 'insertToc' })).toEqual({
+    ok: false,
+    code: 'unsupported',
+    reason: REASON,
+  });
   expect(editor.exec({ type: 'insertToc' })).toMatchObject({ ok: false, reason: REASON });
+  expect(surface.layout().contentControls).toHaveLength(1);
+});
+
+/** The same paragraph in a default header, with an empty body paragraph. */
+function docxWithHeader(): Uint8Array {
+  const HDR = `${R}/header`;
+  return zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/></Types>'
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
+    ),
+    'word/_rels/document.xml.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rIdH" Type="${HDR}" Target="header1.xml"/></Relationships>`
+    ),
+    'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}"><w:p>${paragraph()}</w:p></w:hdr>`),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body><w:p>${run('Body')}</w:p>` +
+        '<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/></w:sectPr></w:body></w:document>'
+    ),
+  });
+}
+
+test('in a header, a break inside a control refuses and a table of contents names the body rule', () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  containers.push(container);
+  const editor = createDocxEditor({ container, document: docxWithHeader() });
+  mounted.push(editor);
+  const surface = editor.surface!;
+  expect(surface.enterHeaderFooter({ rId: 'rIdH' })).toBe(true);
+  const paragraphId = surface.session.paragraphIdsIn({ kind: 'headerFooter', rId: 'rIdH' })[0]!;
+  surface.setSelection({
+    anchor: { paragraphId, offset: 4 },
+    head: { paragraphId, offset: 4 },
+  });
+  const before = surface.refusalCount();
+  surface.splitParagraph();
+  expect(surface.refusalSince(before)).toBe(REASON);
+  expect(editor.exec({ type: 'insertTable', rows: 1, cols: 1 })).toMatchObject({
+    ok: false,
+    reason: REASON,
+  });
+  // The body-only rule is the real blocker, so the control is not named.
+  const toc = editor.can({ type: 'insertToc' });
+  expect(toc.ok).toBe(false);
+  if (!toc.ok) expect(toc.reason).not.toBe(REASON);
   expect(surface.layout().contentControls).toHaveLength(1);
 });

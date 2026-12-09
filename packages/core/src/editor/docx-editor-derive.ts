@@ -559,7 +559,7 @@ export function gateCommand(
         ok: false,
         code: 'unsupported',
         reason:
-          caretInsideInlineControl(surface) ??
+          caretInsideInlineControl(surface, TABLE_SCOPES) ??
           'a table can only be inserted at a caret in editable body, cell, or note text',
       },
     };
@@ -573,7 +573,7 @@ export function gateCommand(
         ok: false,
         code: 'unsupported',
         reason:
-          caretInsideInlineControl(surface) ??
+          caretInsideInlineControl(surface, TOC_SCOPES) ??
           'a table of contents can only be inserted in the editable document body',
       },
     };
@@ -874,16 +874,29 @@ function selectedChartOf(surface: PaginatedSurface): boolean {
   return chartTargetIn(pkg, record.ownerPartName, record.drawingNodeId) !== null;
 }
 
+/** The stories that take a table, and the one that takes a table of contents. */
+const TABLE_SCOPES: ReadonlySet<string> = new Set(['body', 'headerFooter', 'note']);
+const TOC_SCOPES: ReadonlySet<string> = new Set(['body']);
+
 /**
- * The store's reason when the caret is strictly inside an inline content control. A table or a
- * table of contents splits the caret's paragraph there, and a split inside an inline `w:sdt`
- * (CT_SdtRun, ECMA-376 Part 1, 17.5.2.31) would leave two controls with one `w:id` (17.5.2.18).
+ * The store's reason when the caret is strictly inside an inline content control, in a story
+ * that takes the block. A table or a table of contents splits the caret's paragraph there, and
+ * a split inside an inline `w:sdt` (CT_SdtRun, ECMA-376 Part 1, 17.5.2.31) would leave two
+ * controls with one `w:id` (17.5.2.18). In another story, such as a text box, the story is the
+ * real blocker, so the caller names that instead.
  */
-function caretInsideInlineControl(surface: PaginatedSurface): string | null {
+function caretInsideInlineControl(
+  surface: PaginatedSurface,
+  scopes: ReadonlySet<string>
+): string | null {
+  if (!scopes.has(surface.activeScope().kind)) return null;
   const { head } = surface.state().selection;
   const part = partOfNodeId(surface.session, head.paragraphId) ?? surface.session.part();
   const paragraph = findNode(part, head.paragraphId);
   if (paragraph?.kind !== 'paragraph') return null;
+  // A text box paragraph sits inside a paragraph of the story that holds the drawing.
+  for (let up = parentNodeOf(part, paragraph.id); up; up = parentNodeOf(part, up.id))
+    if (up.kind === 'paragraph') return null;
   return paragraphBreakSplitsInlineControl(paragraph as OoxmlParagraphNode, head.offset)
     ? STORE_REJECTION_REASONS['indivisible-content']!
     : null;
