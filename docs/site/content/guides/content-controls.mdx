@@ -94,6 +94,12 @@ Select all the text inside a block-level control and press **Delete** or **Backs
 
 To cut all the text inside an unlocked control, press **Ctrl+X** (**Cmd+X** on macOS). The cut removes the control too: a block control leaves an empty paragraph, and an inline control leaves nothing. An `sdtLocked` control stays, emptied.
 
+### Break a line in an inline control
+
+An inline control stays in one paragraph. Inside it, the editor refuses Enter, a page or section break, a table, and a paste with paragraph breaks. The document does not change, and the editor shows why. This applies in editing and suggesting mode. The editing API refuses the same writes with `edit.indivisible-content`.
+
+At either edge of the control, a break goes beside the control. To start a new line inside a rich text control, press **Shift+Enter**.
+
 ## Inspect and create controls
 
 `useContentControl()` reports the control at the caret and whether you can write it:

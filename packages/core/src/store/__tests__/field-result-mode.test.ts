@@ -380,12 +380,6 @@ describe('splitting at the end of an atomic field', () => {
 
   for (const [label, open, close, name] of [
     ['a hyperlink', '<w:hyperlink w:anchor="target">', '</w:hyperlink>', 'w:hyperlink'],
-    [
-      'a content control',
-      '<w:sdt><w:sdtPr><w:id w:val="7"/></w:sdtPr><w:sdtContent>',
-      '</w:sdtContent></w:sdt>',
-      'w:sdt',
-    ],
   ] as const) {
     test(`cuts ${label} around the field once, after its end`, () => {
       // `ab ` + wrapper(field + ` x`) + ` cd`: the split after the field leaves one wrapper in each half.
@@ -401,4 +395,14 @@ describe('splitting at the end of an atomic field', () => {
       expect(first).toContain('w:fldCharType="end"');
     });
   }
+
+  test('refuses to cut a content control around the field', () => {
+    // Two halves would keep one `w:id` (CT_SdtPr, ECMA-376 Part 1, 17.5.2.18).
+    const { part, id } = paragraphWith(
+      '<w:sdt><w:sdtPr><w:id w:val="7"/></w:sdtPr><w:sdtContent>' +
+        `${complex(' DATE ', run('2020'))}${run(' x')}</w:sdtContent></w:sdt>`
+    );
+    const split = applyTreeOp(part, { op: 'splitParagraph', paragraphId: id, offset: 4 });
+    expect(split).toMatchObject({ ok: false, reason: 'indivisible-content' });
+  });
 });

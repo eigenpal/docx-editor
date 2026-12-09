@@ -198,7 +198,8 @@
     "rowsIntoHeaderMerge": "تعبر خلية مدمجة صفوف الرأس في الجدول التالي، لذلك لا يمكن وضع الصفوف أسفلها",
     "suggestingBelowHeader": "لا يمكن لوضع الاقتراح نقل هذه الصفوف أسفل صفوف الرأس في الجدول التالي. أوقف الاقتراح لنقلها",
     "pictureInsertPlaceholder": "لا يمكن أن تحل صورة محل النص النائب. حدّد نصًا خارج عنصر التحكم في المحتوى، أو اكتب فيه أولًا.",
-    "trackedControlOpenRange": null
+    "trackedControlOpenRange": null,
+    "indivisibleContent": null
   },
   "toolbar": {
     "ariaLabel": "شريط أدوات التنسيق",

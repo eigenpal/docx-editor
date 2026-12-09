@@ -1331,7 +1331,8 @@
     "rowsIntoHeaderMerge": "Scalona komórka przecina wiersze nagłówka następnej tabeli, więc wiersze nie mogą trafić pod nie",
     "suggestingBelowHeader": "Tryb sugestii nie może przenieść tych wierszy pod wiersze nagłówka następnej tabeli. Zakończ sugerowanie, aby je przenieść",
     "pictureInsertPlaceholder": "Obraz nie może zastąpić tekstu zastępczego. Zaznacz tekst poza kontrolką zawartości lub najpierw wpisz w niej tekst.",
-    "trackedControlOpenRange": null
+    "trackedControlOpenRange": null,
+    "indivisibleContent": null
   },
   "equationPopup": {
     "apply": "Zastosuj",

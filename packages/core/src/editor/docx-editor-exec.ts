@@ -709,23 +709,22 @@ export function execEditorCommand(
         return clipboardRefusal(refusal === 'chart' ? 'chart-content' : 'unsupported-content');
       }
       const before = mounted.refusalCount();
+      const revision = mounted.session.packageRevision();
       const result = mounted.pasteRich(command.text, command.html ?? null);
-      if (!result) {
-        // A copied drawing refuses where it cannot land, and a paste into a text box that the
-        // store refuses lands nothing: this paste published that refusal.
-        const refused = pasteRefusalSince(mounted, before);
-        if (refused) return { ok: false, code: 'unsupported', reason: refused };
-        return { ok: true, changed: false };
-      }
+      // A copied drawing refuses where it cannot land, and a lane can route the payload and
+      // then have the store refuse its write: this paste published that refusal.
+      const refused = pasteRefusalUnlessChanged(mounted, before, revision);
+      if (refused) return { ok: false, code: 'unsupported', reason: refused };
+      if (!result) return { ok: true, changed: false };
       break;
     }
     case 'pasteWithoutFormatting': {
       const before = mounted.refusalCount();
+      const revision = mounted.session.packageRevision();
       // The paste lane with no HTML, so a selected drawing places or refuses the text.
-      if (!mounted.pasteRich(command.text, null)) {
-        const refused = pasteRefusalSince(mounted, before);
-        if (refused) return { ok: false, code: 'unsupported', reason: refused };
-      }
+      mounted.pasteRich(command.text, null);
+      const refused = pasteRefusalUnlessChanged(mounted, before, revision);
+      if (refused) return { ok: false, code: 'unsupported', reason: refused };
       break;
     }
     case 'setSelection': {
@@ -814,11 +813,18 @@ function clipboardRefusal(
 }
 
 /**
- * Why a paste that landed nothing refused: the drawing clipboard's reason, or the store's
- * refusal of the write it tried. Counted, not read from the state: a paste can move the
- * selection without a refusal, and an earlier paste's rejection is still in the state then.
+ * Why a paste that left the document as it was refused: the drawing clipboard's reason, or the
+ * store's refusal of the write it tried. Counted, not read from the state: a paste can move the
+ * selection without a refusal, and an earlier paste's rejection is still in the state then. A
+ * paste that wrote something is not refused, even when one lane refused it before another took
+ * it.
  */
-function pasteRefusalSince(mounted: PaginatedSurface, before: number): string | null {
+function pasteRefusalUnlessChanged(
+  mounted: PaginatedSurface,
+  before: number,
+  revision: number
+): string | null {
+  if (mounted.session.packageRevision() !== revision) return null;
   return mounted.refusalSince(before);
 }
 

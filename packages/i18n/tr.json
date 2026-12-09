@@ -1331,7 +1331,8 @@
     "rowsIntoHeaderMerge": "Birleştirilmiş bir hücre sonraki tablonun başlık satırlarını kesiyor, bu yüzden satırlar onların altına yerleştirilemez",
     "suggestingBelowHeader": "Öneri modu bu satırları sonraki tablonun başlık satırlarının altına taşıyamaz. Taşımak için öneri yapmayı durdurun",
     "pictureInsertPlaceholder": "Resim, yer tutucu metnin yerini alamaz. İçerik denetiminin dışındaki metni seçin veya önce denetime yazın.",
-    "trackedControlOpenRange": null
+    "trackedControlOpenRange": null,
+    "indivisibleContent": null
   },
   "equationPopup": {
     "apply": "Uygula",

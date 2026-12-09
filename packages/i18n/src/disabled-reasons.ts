@@ -12,6 +12,10 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'editor is not ready': 'disabledReason.editorNotReady',
   // Keyed on `LOCKED_FORMAT_REASON` in the engine's content-lock admission.
   'this content is locked': 'disabledReason.contentLocked',
+  // Keyed on the `indivisible-content` sentence in the engine's `STORE_REJECTION_REASONS`
+  // (`command-protection.ts`); the sentences must stay the same.
+  'this position is inside content that cannot be divided, such as a content control, a link, or a field':
+    'disabledReason.indivisibleContent',
   // Keyed on `DATA_BOUND_REASON` in the engine's `command-protection.ts`.
   'this content is bound to data': 'disabledReason.dataBound',
   // Keyed on `STORE_REJECTION_DETAILS` in the engine's `command-protection.ts`.

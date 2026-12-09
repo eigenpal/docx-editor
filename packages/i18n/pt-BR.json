@@ -1331,7 +1331,8 @@
     "rowsIntoHeaderMerge": "Uma célula mesclada atravessa as linhas de cabeçalho da próxima tabela, então as linhas não podem ficar abaixo delas",
     "suggestingBelowHeader": "O modo de sugestão não pode mover estas linhas para baixo das linhas de cabeçalho da próxima tabela. Pare de sugerir para movê-las",
     "pictureInsertPlaceholder": "Uma imagem não pode substituir o texto de espaço reservado. Selecione um texto fora do controle de conteúdo ou digite nele primeiro.",
-    "trackedControlOpenRange": null
+    "trackedControlOpenRange": null,
+    "indivisibleContent": null
   },
   "equationPopup": {
     "apply": "Aplicar",

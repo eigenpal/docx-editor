@@ -1,0 +1,175 @@
+// Enter, a paste with paragraph breaks, and page or section breaks inside an inline content
+// control.
+//
+// An inline `w:sdt` (CT_SdtRun, ECMA-376 Part 1, 17.5.2.31) lives inside one paragraph. A break
+// inside it would make two controls with one `w:id` (CT_SdtPr, Part 1, 17.5.2.18), so the editor
+// refuses the break with a reason and leaves the document as it was, in editing and suggesting
+// mode. A break at an edge of the control lands beside it.
+
+import { GlobalRegistrator } from '@happy-dom/global-registrator';
+if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
+
+import { afterEach, expect, test } from 'bun:test';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { createDocxEditor } from '../docx-editor.ts';
+import { STORE_REJECTION_REASONS } from '../command-protection.ts';
+
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const REASON = STORE_REJECTION_REASONS['indivisible-content']!;
+
+function docx(paragraph: string): Uint8Array {
+  return zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>'
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
+    ),
+    'word/document.xml': strToU8(
+      `<w:document xmlns:w="${W}"><w:body><w:p>${paragraph}</w:p></w:body></w:document>`
+    ),
+  });
+}
+
+const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+const control = (properties: string) =>
+  `<w:sdt><w:sdtPr><w:id w:val="5"/>${properties}</w:sdtPr><w:sdtContent>${run('abcdefgh')}</w:sdtContent></w:sdt>`;
+/** `X ` + control(`abcdefgh`) + ` tail`: the control covers offsets 2 to 10. */
+const paragraph = (properties = '') => run('X ') + control(properties) + run(' tail');
+
+const mounted: { destroy(): void }[] = [];
+const containers: HTMLElement[] = [];
+afterEach(() => {
+  mounted.splice(0).forEach((editor) => editor.destroy());
+  containers.splice(0).forEach((container) => container.remove());
+});
+
+function mount(mode: 'edit' | 'suggest', properties = '') {
+  const container = document.createElement('div');
+  document.body.append(container);
+  containers.push(container);
+  const editor = createDocxEditor({ container, document: docx(paragraph(properties)) });
+  mounted.push(editor);
+  const surface = editor.surface!;
+  surface.setAuthor('Ada');
+  surface.setEditingMode(mode);
+  const select = (start: number, end = start) => {
+    const paragraphId = surface.session.paragraphIds()[0]!;
+    surface.setSelection({
+      anchor: { paragraphId, offset: start },
+      head: { paragraphId, offset: end },
+    });
+  };
+  const markup = async () =>
+    strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+  return { editor, surface, select, markup };
+}
+
+const MODES = ['edit', 'suggest'] as const;
+/** A caret, a range inside the content, and a range from the control's start. */
+const SELECTIONS = [
+  [4, 4],
+  [3, 5],
+  [2, 8],
+] as const;
+
+for (const mode of MODES) {
+  for (const properties of ['', '<w:text/>']) {
+    const kind = properties ? 'plain text' : 'rich text';
+
+    test(`${mode}: a paste with paragraph breaks inside a ${kind} control refuses`, async () => {
+      for (const [start, end] of SELECTIONS) {
+        for (const command of [
+          { type: 'pasteWithoutFormatting', text: 'A\nB' },
+          { type: 'paste', text: 'A\nB', html: '<p>A</p><p>B</p>' },
+        ] as const) {
+          // In editing mode the rich paste over a range from the control start lands before
+          // the control (tested below).
+          if (mode === 'edit' && command.type === 'paste' && start === 2) continue;
+          const { editor, surface, select, markup } = mount(mode, properties);
+          select(start, end);
+          const revision = surface.session.packageRevision();
+          expect(editor.exec(command)).toEqual({ ok: false, code: 'unsupported', reason: REASON });
+          expect(surface.session.packageRevision()).toBe(revision);
+          expect(surface.session.bodyText()).toBe('X abcdefgh tail');
+          const xml = await markup();
+          expect(xml.split('<w:sdt>')).toHaveLength(2);
+          expect(xml.split('<w:id w:val="5"/>')).toHaveLength(2);
+        }
+      }
+    });
+
+    test(`${mode}: Enter inside a ${kind} control refuses with a reason`, () => {
+      for (const [start, end] of mode === 'edit' ? SELECTIONS.slice(0, 2) : SELECTIONS) {
+        const { surface, select } = mount(mode, properties);
+        select(start, end);
+        const before = surface.refusalCount();
+        surface.splitParagraph();
+        expect(surface.refusalSince(before)).toBe(REASON);
+        expect(surface.session.bodyText()).toBe('X abcdefgh tail');
+        expect(surface.layout().contentControls).toHaveLength(1);
+      }
+    });
+  }
+
+  test(`${mode}: page and section breaks inside a control refuse`, () => {
+    for (const kind of ['page', 'section'] as const) {
+      const { editor, surface, select } = mount(mode);
+      select(4);
+      expect(editor.exec({ type: 'insertBreak', kind })).toMatchObject({
+        ok: false,
+        reason: REASON,
+      });
+      expect(surface.session.bodyText()).toBe('X abcdefgh tail');
+      expect(surface.layout().contentControls).toHaveLength(1);
+    }
+  });
+
+  test(`${mode}: Enter at either edge of a control splits beside it`, async () => {
+    for (const offset of [2, 10]) {
+      const { surface, select, markup } = mount(mode);
+      select(offset);
+      surface.splitParagraph();
+      expect(surface.session.paragraphIds()).toHaveLength(2);
+      const xml = await markup();
+      expect(xml.split('<w:sdt>')).toHaveLength(2);
+      expect(xml).toContain('<w:t>abcdefgh</w:t>');
+    }
+  });
+
+  test(`${mode}: a one-line paste inside a control still lands in it`, async () => {
+    const { editor, surface, select, markup } = mount(mode);
+    select(4);
+    expect(editor.exec({ type: 'pasteWithoutFormatting', text: 'Z' })).toEqual({
+      ok: true,
+      changed: true,
+    });
+    expect(surface.session.bodyText()).toBe('X abZcdefgh tail');
+    expect((await markup()).split('<w:sdt>')).toHaveLength(2);
+  });
+}
+
+test('an edit-mode Enter over a range from the control start splits before the control', async () => {
+  const { surface, select, markup } = mount('edit');
+  select(2, 8);
+  surface.splitParagraph();
+  expect(surface.session.bodyText()).toBe('X \ngh tail');
+  const xml = await markup();
+  expect(xml.split('<w:sdt>')).toHaveLength(2);
+  expect(xml.split('<w:id w:val="5"/>')).toHaveLength(2);
+});
+
+test('an edit-mode rich paste over a range from the control start lands before the control', async () => {
+  const { editor, surface, select, markup } = mount('edit');
+  select(2, 8);
+  const command = { type: 'paste', text: 'A\nB', html: '<p>A</p><p>B</p>' } as const;
+  expect(editor.exec(command)).toEqual({ ok: true, changed: true });
+  expect(surface.session.bodyText()).toBe('X A\nBgh tail');
+  const xml = await markup();
+  expect(xml.split('<w:sdt>')).toHaveLength(2);
+  expect(xml).toContain('<w:t>gh</w:t></w:r></w:sdtContent>');
+});

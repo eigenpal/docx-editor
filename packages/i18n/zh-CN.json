@@ -1331,7 +1331,8 @@
     "rowsIntoHeaderMerge": "合并单元格跨越了下一个表格的标题行，因此行无法放到标题行下方",
     "suggestingBelowHeader": "建议模式无法将这些行移到下一个表格的标题行下方。请停止建议后再移动",
     "pictureInsertPlaceholder": "图片无法替换占位符文本。请选择内容控件之外的文本，或先在控件中输入内容。",
-    "trackedControlOpenRange": null
+    "trackedControlOpenRange": null,
+    "indivisibleContent": null
   },
   "equationPopup": {
     "apply": "应用",

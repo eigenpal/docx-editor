@@ -18,6 +18,7 @@ import { coveredTextFormDefinitionRefusal } from './text-form-field-deletion.ts'
 import { validateTextFormFieldDefault } from './tree-op-field-results.ts';
 import { validateSetLegacyCheckbox } from './legacy-checkbox-fields.ts';
 import { validateInsertBuildingBlock } from './building-block-insert.ts';
+import { paragraphBreakSplitsInlineControl } from './tree-op-inline-control-spans.ts';
 // Pre-application validation for tree ops (tree-ops seam).
 //
 // `validateTreeOp` runs BEFORE any tree work so a rejected op leaves the tree, revision
@@ -780,6 +781,8 @@ export function validateTreeOp(
       if (rangePartiallyOverlapsDrawing(paragraph, op.offset, op.offset + 1)) {
         return 'invalid-range';
       }
+      // A break inside an inline control would leave two controls with one `w:id`.
+      if (paragraphBreakSplitsInlineControl(paragraph, op.offset)) return 'indivisible-content';
       // The reach classifier above distinguishes a split beside an inline control from one
       // inside it; reclassifying the zero-width point as text would move that boundary.
       return null;
@@ -797,6 +800,7 @@ export function validateTreeOp(
         if (offset < previous) return 'invalid-range';
         previous = offset;
         if (splitsSurrogate(paragraph, offset)) return 'splits-surrogate-pair';
+        if (paragraphBreakSplitsInlineControl(paragraph, offset)) return 'indivisible-content';
         const restriction = rejectContentEdit(part, paragraph, offset, offset);
         if (restriction) return restriction;
         if (rangePartiallyOverlapsDrawing(paragraph, offset, offset + 1)) return 'invalid-range';

@@ -198,7 +198,8 @@
     "rowsIntoHeaderMerge": "Una cella unita attraversa le righe di intestazione della tabella successiva, quindi le righe non possono finire sotto di esse",
     "suggestingBelowHeader": "La modalità suggerimenti non può spostare queste righe sotto le righe di intestazione della tabella successiva. Smetti di suggerire per spostarle",
     "pictureInsertPlaceholder": "Un’immagine non può sostituire il testo segnaposto. Seleziona del testo all’esterno del controllo contenuto o digita prima al suo interno.",
-    "trackedControlOpenRange": null
+    "trackedControlOpenRange": null,
+    "indivisibleContent": null
   },
   "toolbar": {
     "ariaLabel": "Barra degli strumenti di formattazione",

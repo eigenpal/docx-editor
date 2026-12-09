@@ -206,8 +206,9 @@ export const DATA_BOUND_REASON = 'this content is bound to data';
 export const STORE_REJECTION_REASONS: Readonly<Record<string, string>> = {
   bound: DATA_BOUND_REASON,
   'unknown-paragraph': 'the selection is not in the part of the document being edited',
+  // A paragraph break inside an inline content control refuses with this code too.
   'indivisible-content':
-    'this position is inside content that cannot be divided, such as a link or a field',
+    'this position is inside content that cannot be divided, such as a content control, a link, or a field',
   'field-structure': 'the selection crosses the edge of a field result',
   'field-result-unsupported': 'this edit is not supported inside a field result',
   'unsupported-revision:foreign-insertion':
