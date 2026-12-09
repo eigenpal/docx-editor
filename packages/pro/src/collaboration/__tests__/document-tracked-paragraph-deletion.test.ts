@@ -814,6 +814,33 @@ test('a tracked deletion of a paragraph that holds a content control undoes, red
   }
 });
 
+test('a peer rejects a tracked deletion of a paragraph that holds a content control', async () => {
+  const r = await room(fixture(CONTROL_MIDDLE));
+  try {
+    await r.peers[0]!.runtime.run(deleteMiddleParagraph);
+    r.sync();
+    await r.peers[1]!.runtime.run(async (c) => {
+      c.document.body.revisions.rejectAll();
+      await c.sync();
+    });
+    r.sync();
+    await converged(r);
+    for (const { editor, runtime } of r.peers) {
+      const xml = await mainXml(editor);
+      expect(xml.match(/<w:sdt>/g)).toHaveLength(1);
+      expect(xml).not.toContain('<w:del ');
+      await runtime.run(async (c) => {
+        expect(await text(c)).toBe('First clause\rMiddle clause\rLast clause');
+      });
+    }
+    // The restored control survives save and reopen.
+    const bytes = new Uint8Array(await r.peers[1]!.editor.save());
+    expect(await decided(bytes, 'acceptAll')).toBe('First clause\rMiddle clause\rLast clause');
+  } finally {
+    r.close();
+  }
+});
+
 test('collaboration still refuses a tracked replacement across paragraphs', async () => {
   const r = await room(fixture());
   try {

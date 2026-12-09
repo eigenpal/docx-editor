@@ -105,8 +105,8 @@ function holdsOpenRange(control: OoxmlNode): boolean {
  *   what the paragraph keeps with the next paragraph (ECMA-376 Part 1, 17.13.5.15). A control
  *   that `piece` strikes whole goes inside one `w:del` (ECMA-376 Part 1, 17.13.5.14), so
  *   Accept removes it. A control locked against removal refuses at any depth, and so does a
- *   control that holds one end of a bookmark or comment range. Controls inside a drawing or
- *   text box belong to that story and do not count.
+ *   control that holds one end of a range, or whose text a whole strike would nest too deeply.
+ *   Controls inside a drawing or text box belong to that story and do not count.
  * - A complex field that starts or ends in this paragraph and closes in another would take
  *   the next paragraph's text as its result.
  */
@@ -119,8 +119,7 @@ export function markStrikeRefusal(
   if (!paragraph || paragraph.kind !== 'paragraph') return null;
   if (namedChild(paragraphPropertiesNodeOf(paragraph), 'sectPr'))
     return refusal('a tracked deletion cannot remove a section break', 'section-mark');
-  // Outermost controls only, with their inline container depth: a control inside a control
-  // struck whole goes with it.
+  // Outermost controls only: a control inside a control struck whole goes with it.
   const controls: OoxmlNode[] = [];
   let strikeTooDeep = false;
   // Accept keeps a control whose own lock forbids its removal, at any depth, as an emptied
@@ -162,9 +161,6 @@ export function markStrikeRefusal(
   };
   for (const child of paragraph.children) visit(child, 0, false, 0);
   if (tooDeep) return refusal('the paragraph nests content too deeply to check', 'depth');
-  // The store refuses a whole strike that nests the control's text past the inline bound.
-  if (strikeTooDeep)
-    return refusal('the paragraph nests content too deeply to strike its controls', 'depth');
   if (controls.length > 0) {
     const offsets = paragraphOffsetIndex(paragraph);
     // The store decides a whole strike with the control's own lock (`w:lock`, ECMA-376 Part 1,
@@ -190,6 +186,9 @@ export function markStrikeRefusal(
         'a tracked paragraph deletion cannot remove an inline content control',
         'control'
       );
+    // The store refuses a whole strike that nests the control's text past the inline bound.
+    if (strikeTooDeep)
+      return refusal('the paragraph nests content too deeply to strike its controls', 'depth');
   }
   if (unbalanced || fieldDepth > 0)
     return refusal('a field crosses this paragraph mark', 'cross-paragraph-field');

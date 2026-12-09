@@ -213,7 +213,7 @@ The deletion can't remove an inline content control whole in these cases:
 - The control is empty, or holds a pending change or an equation.
 - The control is locked with `sdtLocked` or `sdtContentLocked`, or holds a control that is.
 - Content controls, links, and other inline wrappers nest the control's text 31 or more levels deep.
-- The control holds one end of a bookmark, comment, permission, move, or custom XML range, and the other end is outside it.
+- The control holds one end of a bookmark, comment, permission, or custom XML range, and the other end is outside it.
 - A `range.delete()` or a tracked `range.insertText(text, 'Replace')` starts inside the control or after it in the same paragraph, or starts at the control's start when text comes before it.
 
 ### Propose several structural edits in one run
