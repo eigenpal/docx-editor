@@ -7,6 +7,8 @@
  * License: All-permissive (copying and distribution, with or without modification). See @docx-editor.dev/pro/licenses/hyphenation.md.
  * Third-party data: this file is not covered by the EigenPal Pro License.
  *
+ * The license text of the source file, verbatim:
+ *
  * Copying and distribution of this file, with or without modification,
  * is permitted in any medium without royalty provided the copyright
  * notice and this notice are preserved.

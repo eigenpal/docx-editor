@@ -21,57 +21,90 @@ import { THIRD_PARTY_MARKER } from '../license-banner.mjs';
 const COMMIT = '5684c0f51c0b81133db2efbe60a408b4155a3ff5';
 const BASE = `https://raw.githubusercontent.com/hyphenation/tex-hyphen/${COMMIT}/hyph-utf8/tex/generic/hyph-utf8/patterns/tex`;
 
-/** Each module, its source file, and the copyright and license that the file states. */
+/**
+ * Each module and its source file. `license` names the license that this project uses the file
+ * under. The copyright lines and the license text come verbatim from the file's own header, and
+ * `expect` checks that the header still says what this project relies on.
+ */
 const LANGUAGES = [
   {
     module: 'de',
     file: 'hyph-de-1996.tex',
-    copyright:
-      'Copyright (c) 2013-2024 Stephan Hennig, Werner Lemberg, Günter Milde, Sander van Geloven, Georg Pfeiffer, Gisbert W. Selke, Tobias Wendorf, Keno Wehr',
     license: 'MIT',
-    notice: 'mit',
+    noticeAfter: /^\s*name:\s*MIT\s*$/,
+    expect: ['Permission is hereby granted', 'permission notice shall be'],
   },
   {
     module: 'da',
     file: 'hyph-da.tex',
-    copyright: 'Copyright (C) 1994 Frank Jensen',
     license: 'MIT (the file is available under MIT or LPPL 1.3 or later; MIT is used)',
-    notice: 'mit',
+    noticeAfter: /^\s*name:\s*MIT\s*$/,
+    expect: ['Permission is hereby granted', 'permission notice shall be'],
   },
   {
     module: 'no',
     file: 'hyph-no.tex',
-    copyright: 'Copyright (C) 2004, 2005 Rune Kleveland, Ole Michael Selberg',
     license: 'All-permissive (copying and distribution, with or without modification)',
-    notice: 'permissive',
+    noticeAfter: /^\s*licence:\s*$/,
+    expect: ['Copying and distribution of this file', 'notice and this notice are preserved.'],
   },
 ];
 
-/** The license notices that must stay with each copy, in the words of the source files. */
-const NOTICES = {
-  mit: [
-    'Permission is hereby granted, free of charge, to any person obtaining a copy of this',
-    'software and associated documentation files (the "Software"), to deal in the Software',
-    'without restriction, including without limitation the rights to use, copy, modify, merge,',
-    'publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons',
-    'to whom the Software is furnished to do so, subject to the following conditions:',
-    '',
-    'The above copyright notice and this permission notice shall be included in all copies or',
-    'substantial portions of the Software.',
-    '',
-    'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,',
-    'INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR',
-    'PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE',
-    'FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR',
-    'OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER',
-    'DEALINGS IN THE SOFTWARE.',
-  ],
-  permissive: [
-    'Copying and distribution of this file, with or without modification,',
-    'is permitted in any medium without royalty provided the copyright',
-    'notice and this notice are preserved.',
-  ],
-};
+/** The header of a pattern file: its leading comment lines, without the `%`. */
+function headerLines(source) {
+  const lines = [];
+  for (const line of source.split('\n')) {
+    if (!line.startsWith('%')) break;
+    lines.push(line.slice(1));
+  }
+  return lines;
+}
+
+const indentOf = (line) => line.length - line.trimStart().length;
+
+/** The `copyright:` entry of a header with its continuation lines, verbatim. */
+function copyrightOf(header, file) {
+  const start = header.findIndex((line) => /^\s*copyright:/.test(line));
+  if (start < 0) throw new Error(`${file}: no copyright line`);
+  const first = header[start].replace(/^\s*copyright:\s*/, '');
+  const valueIndent = header[start].indexOf(first);
+  const lines = [first];
+  for (let index = start + 1; index < header.length; index++) {
+    const line = header[index];
+    if (line.trim() === '' || indentOf(line) < valueIndent) break;
+    lines.push(line.trim());
+  }
+  if (!lines[0].startsWith('Copyright')) throw new Error(`${file}: unexpected copyright line`);
+  return lines;
+}
+
+/** The license text (`text: >` block) that follows `noticeAfter` in a header, verbatim. */
+function noticeOf(header, language) {
+  const anchor = header.findIndex((line) => language.noticeAfter.test(line));
+  const start = header.findIndex(
+    (line, index) => index > anchor && /^\s*(- )?text:\s*>\s*$/.test(line)
+  );
+  if (anchor < 0 || start < 0) throw new Error(`${language.file}: no license text`);
+  const body = [];
+  let indent = null;
+  for (let index = start + 1; index < header.length; index++) {
+    const line = header[index];
+    // A blank line separates paragraphs of the block; the block ends at a line indented less.
+    if (line.trim() === '') {
+      body.push('');
+      continue;
+    }
+    indent ??= indentOf(line);
+    if (indentOf(line) < indent) break;
+    body.push(line.slice(indent).trimEnd());
+  }
+  while (body.at(-1) === '') body.pop();
+  const text = body.join(' ');
+  for (const phrase of language.expect)
+    if (!text.includes(phrase)) throw new Error(`${language.file}: license text lacks "${phrase}"`);
+  if (text.includes('*/')) throw new Error(`${language.file}: comment terminator in license`);
+  return body;
+}
 
 /** Where the license texts are in the published package. */
 const LICENSES = '@docx-editor.dev/pro/licenses';
@@ -112,17 +145,22 @@ for (const language of LANGUAGES) {
   for (const word of [...patterns, ...exceptions])
     if (/['\\{}`]/.test(word)) throw new Error(`${language.file}: unexpected word ${word}`);
   const mins = hyphenMins(source);
+  const sourceHeader = headerLines(source);
+  const copyright = copyrightOf(sourceHeader, language.file);
+  const notice = noticeOf(sourceHeader, language);
   // A `/*!` comment is a legal comment: the minified build keeps it in the chunk of the module.
   const header = [
     `Generated by scripts/hyphenation/generate-patterns.mjs. Do not edit by hand.`,
     ``,
     `${source.match(/^% title: (.+)$/m)?.[1]?.trim() ?? language.file}`,
-    `${language.copyright}`,
+    ...copyright,
     `Source: hyph-utf8 ${language.file}, https://github.com/hyphenation/tex-hyphen at ${COMMIT}`,
     `License: ${language.license}. See ${LICENSES}/hyphenation.md.`,
     THIRD_PARTY_MARKER,
     ``,
-    ...NOTICES[language.notice],
+    `The license text of the source file, verbatim:`,
+    ``,
+    ...notice,
   ];
   const module = [
     `/*!`,
