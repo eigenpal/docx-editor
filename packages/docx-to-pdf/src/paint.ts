@@ -105,7 +105,7 @@ function decorations(
     if (block.kind === 'paragraph') {
       if (block.shading && block.shadingBox)
         out.push(
-          `${color(block.shading)} rg ${rect(block.shadingBox, x, y, pageHeight(page), true)} f`
+          `${color(block.shading)} rg ${rect(block.shadingBox, x, y, pageHeight(page), 'fill')} f`
         );
       for (const border of block.borders ??
         (block.bottomBorder ? [{ ...block.bottomBorder, side: 'bottom' }] : [])) {
@@ -118,25 +118,30 @@ function decorations(
             `Unsupported paragraph border: ${style}`,
             pageIndex
           );
-        out.push(rule(border.box, border.edge.color, style, x, y, pageHeight(page)));
+        // A bottom rule ends on the bottom of the paragraph's border box and a right rule on
+        // its right; every other rule starts on its edge (§17.3.1.24 pBdr, CT_PBdr).
+        const anchor = border.side === 'bottom' || border.side === 'right' ? 'end' : 'start';
+        out.push(rule(border.box, border.edge.color, style, x, y, pageHeight(page), anchor));
       }
     } else {
       // The table's own fill shows in the cell-spacing gaps: each band less its cells. On the
       // paint grid like the cell fills below, so a shaded cell meets the gap with no seam.
       for (const { fill, box, holes } of tableSpacingShadingRegions(block)) {
-        const paths = [box, ...holes].map((r) => rect(r, x, y, pageHeight(page), true));
+        const paths = [box, ...holes].map((r) => rect(r, x, y, pageHeight(page), 'fill'));
         out.push(`${color(fill)} rg ${paths.join(' ')} f*`);
       }
       // A spaced table's frame: its outer borders around the fragment, over the gap fill.
       for (const stroke of spacedTableFrameBorders(block)?.strokes ?? [])
-        out.push(strokeRule(stroke, x + block.box.x, y + block.box.y, pageHeight(page)));
+        out.push(strokeRule(stroke, x + block.box.x, y + block.box.y, pageHeight(page), block.box));
       // Complete the backgrounds before drawing shared borders. Later cells and
       // nested paragraph shading must not erase an earlier cell's owned edge.
       for (const row of block.rows)
         for (const cell of row.cells) {
           if (cell.paintInert || cell.vMergeContinue) continue;
           if (cell.shading)
-            out.push(`${color(cell.shading)} rg ${rect(cell.box, x, y, pageHeight(page), true)} f`);
+            out.push(
+              `${color(cell.shading)} rg ${rect(cell.box, x, y, pageHeight(page), 'fill')} f`
+            );
           if (markup && cell.revisionShading) {
             const shade = markup.cells[cell.revisionShading];
             // The default colors of inserted and deleted rows and cells are not printed: the
@@ -146,7 +151,7 @@ function decorations(
               shade !== DEFAULT_REVISION_MARKUP.cells[cell.revisionShading];
             if (shade !== 'none' && printed)
               out.push(
-                `${color(markupColor(shade, authorSlots?.get(cell.revisionShadingAuthor ?? '') ?? 0))} rg ${rect(cell.box, x, y, pageHeight(page), true)} f`
+                `${color(markupColor(shade, authorSlots?.get(cell.revisionShadingAuthor ?? '') ?? 0))} rg ${rect(cell.box, x, y, pageHeight(page), 'fill')} f`
               );
           }
           const inner = decorations(cell.blocks, x, y, page, work, pageIndex, markup, authorSlots);
@@ -159,7 +164,9 @@ function decorations(
           if (cell.paintInert || cell.vMergeContinue) continue;
           out.push(...cellDiagonalCommands(cell, x, y, pageHeight(page)));
           for (const stroke of cell.borders?.strokes ?? [])
-            out.push(strokeRule(stroke, x + cell.box.x, y + cell.box.y, pageHeight(page)));
+            out.push(
+              strokeRule(stroke, x + cell.box.x, y + cell.box.y, pageHeight(page), cell.box)
+            );
           const publishedSides = new Set(
             (cell.borders?.strokes ?? []).map((stroke) => stroke.side)
           );
@@ -174,7 +181,10 @@ function decorations(
               width: side === 'left' || side === 'right' ? width : b.width,
               height: side === 'top' || side === 'bottom' ? width : b.height,
             };
-            out.push(rule(box, edge.color, edge.style, x, y, pageHeight(page)));
+            // These bands lie inside the cell (§17.4.66 tcBorders, CT_TcBorders): a bottom or
+            // right band ends on its edge, where the cell shading ends (§17.4.32 shd, CT_Shd).
+            const anchor = side === 'bottom' || side === 'right' ? 'end' : 'start';
+            out.push(rule(box, edge.color, edge.style, x, y, pageHeight(page), anchor));
           }
         }
     }
