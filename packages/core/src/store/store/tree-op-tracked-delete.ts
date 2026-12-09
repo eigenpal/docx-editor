@@ -27,6 +27,7 @@ import {
 import { strikesWholeControl } from './tree-op-control-strike.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { TEXT_DEPS, fromEdit } from './tree-op-nodes.ts';
+import { holdsOpenRange } from './tree-op-control-strike.ts';
 import { paragraphOffsetIndex, type ParagraphOffsetIndex } from './tree-op-segments.ts';
 import { insertionAuthor, insideDeletion } from './tree-op-retraction.ts';
 import type { RevisionAttributionInput, TreeOpEffect, TreeOpResult } from './tree-op-validate.ts';
@@ -130,6 +131,8 @@ export function applyDeleteTracked(
   // A wholly struck control that holds a revision (a `w:del` cannot hold a `w:ins`) or an
   // equation (its runs have no deleted form).
   let strikesRevisedControl = false;
+  // A wholly struck control that holds one end of a range; see `strikesWholeControl`.
+  let splitsRange = false;
   const strike = (nodes: readonly OoxmlNode[], depth: number): OoxmlNode => {
     // A JOINED deletion is this transaction's strike too, though it minted nothing — a
     // replacement over words abutting a strike from a moment ago belongs after all of them.
@@ -197,6 +200,12 @@ export function applyDeleteTracked(
         const range = { start, end, ...continues };
         if (strikesWholeControl(span, range, resolveContentControlLock(locks), node)) {
           cursor.offset = to;
+          // Accept would take one end of a range and leave the other (`w:bookmarkStart`,
+          // ECMA-376 Part 1, 17.13.6.2). Only a control struck from inside keeps both ends.
+          if (holdsOpenRange(node)) {
+            splitsRange = true;
+            continue;
+          }
           // The author's own proposal is taken back, not struck.
           if (insertionAuthor(stack) === revision.author) continue;
           if (holdsRevision(node) || holdsMath(node)) {
@@ -282,6 +291,8 @@ export function applyDeleteTracked(
   if (strikesRevisedControl) {
     return { ok: false, reason: 'unsupported', detail: 'tracked-control-with-revisions' };
   }
+  if (splitsRange)
+    return { ok: false, reason: 'unsupported', detail: 'tracked-control-open-range' };
   return fromEdit(replaceChildren(part, paragraph.id, children, options), effect);
 }
 

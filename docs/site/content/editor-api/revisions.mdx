@@ -54,7 +54,7 @@ Never turn tracking off automatically to make a refused edit succeed. Report the
 | Breaks | `Range.insertBreak()` tracks line, page, and next-page section breaks. |
 | Lists | Tracks creation, membership, and level changes. You can configure newly proposed definitions. |
 | Tables | Tracks complete insertion, cell values, row additions, and partial row deletions. See [Tables and cells](/docs/2.x/editor-api/tables#row-suggestions). |
-| Content controls | Wraps nonempty ordinary text in `PlainText`, `RichText`, or `DatePicker` controls, outside collaboration. The author can set the pending control's `tag` and `title`. |
+| Content controls | Wraps nonempty ordinary text in `PlainText`, `RichText`, or `DatePicker` controls, outside collaboration. The author can set the pending control's `tag` and `title`. A deletion past both ends of an inline control in one paragraph proposes removing the control. An unlocked control that holds one end of a bookmark or other range directly, and no other control, keeps the control instead: only its content is proposed for deletion, so accept keeps both ends. |
 | Fields | Inserts an inert field as one tracked insertion. See [Fields and pagination](/docs/2.x/editor-api/fields#propose-a-field-as-a-tracked-change). |
 | Equations | Inserts one inline equation with `insertOoxml()` as one tracked insertion. A tracked deletion that covers an equation strikes the whole equation. |
 

@@ -214,10 +214,27 @@ export const STORE_REJECTION_REASONS: Readonly<Record<string, string>> = {
     "this edit would land inside another author's tracked insertion",
 };
 
+/**
+ * Store refusal details that reach the user, as sentences, for a reason too broad to explain
+ * itself (`unsupported`).
+ */
+export const TRACKED_CONTROL_OPEN_RANGE_REASON =
+  'a suggested deletion cannot remove a content control that holds one end of a bookmark or other range';
+export const STORE_REJECTION_DETAILS: Readonly<Record<string, string>> = {
+  'tracked-control-open-range': TRACKED_CONTROL_OPEN_RANGE_REASON,
+};
+
 export function writeRejectionReason(
   reason: string,
-  root: Parameters<typeof readDocumentProtection>[0]
+  root: Parameters<typeof readDocumentProtection>[0],
+  detail?: string
 ): string {
+  if (
+    reason === 'unsupported' &&
+    detail !== undefined &&
+    Object.hasOwn(STORE_REJECTION_DETAILS, detail)
+  )
+    return STORE_REJECTION_DETAILS[detail]!;
   if (reason !== 'locked') return STORE_REJECTION_REASONS[reason] ?? reason;
   const protection = readDocumentProtection(root);
   if (!protection.enforced) return 'this content is locked';

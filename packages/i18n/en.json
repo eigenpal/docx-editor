@@ -168,6 +168,7 @@
     "noGoToView": "Go To isn't available here",
     "noBookmarkDialog": "Bookmarks can't be added here",
     "dataBound": "This content is bound to data.",
+    "trackedControlOpenRange": "A suggested deletion can't remove this content control, because it holds one end of a bookmark or other range",
     "noSectionBreak": "The selection isn't at a section break",
     "lockedSectionBreakDelete": "This section break is in locked or linked content, so it can't be removed",
     "sectionBreakBeforeTable": "No paragraph follows this section break, so it can't be removed",

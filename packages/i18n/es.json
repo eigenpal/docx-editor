@@ -197,7 +197,8 @@
     "headerRowsStayOnTop": "Las filas de encabezado permanecen en la parte superior de la tabla. Desactive Repetir como fila de encabezado para moverlas",
     "rowsIntoHeaderMerge": "Una celda combinada cruza las filas de encabezado de la tabla siguiente, por lo que las filas no pueden quedar debajo de ellas",
     "suggestingBelowHeader": "El modo de sugerencias no puede mover estas filas debajo de las filas de encabezado de la tabla siguiente. Deje de sugerir para moverlas",
-    "pictureInsertPlaceholder": "Una imagen no puede reemplazar el texto de marcador de posición. Seleccione texto fuera del control de contenido o escriba en él primero."
+    "pictureInsertPlaceholder": "Una imagen no puede reemplazar el texto de marcador de posición. Seleccione texto fuera del control de contenido o escriba en él primero.",
+    "trackedControlOpenRange": null
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",

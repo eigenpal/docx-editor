@@ -643,6 +643,16 @@ function locksOf(chain: readonly OoxmlNode[]): readonly ContentControlLock[] {
   return chain.map((control) => contentControlPropertiesOf(control).lock);
 }
 
+/** Each control of a chain, outermost first, edited and not removed, with its own locks. */
+function editedChain(chain: readonly OoxmlNode[]): ControlTouch[] {
+  return chain.map((control, index) => ({
+    control,
+    locks: locksOf(chain.slice(0, index + 1)),
+    removed: false,
+    discarded: false,
+  }));
+}
+
 /**
  * Every control an op would affect, and every node it named that no control protects.
  *
@@ -723,14 +733,7 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
       target.range !== undefined
     ) {
       const enclosing = enclosingContentControls(part, targetNode.id);
-      for (let index = 0; index < enclosing.length; index += 1) {
-        touches.push({
-          control: enclosing[index]!,
-          locks: locksOf(enclosing.slice(0, index + 1)),
-          removed: false,
-          discarded: false,
-        });
-      }
+      touches.push(...editedChain(enclosing));
       const inherited = locksOf(enclosing);
       const offsets = paragraphOffsetIndex(targetNode);
       for (const entry of contentControlsIn(targetNode)) {
@@ -758,27 +761,13 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
           ? insertionLandingNodeId(targetNode, target.range.start, null, target.bias)
           : targetNode.id;
       const controls = enclosingContentControls(part, landing);
-      for (let index = 0; index < controls.length; index += 1) {
-        touches.push({
-          control: controls[index]!,
-          locks: locksOf(controls.slice(0, index + 1)),
-          removed: false,
-          discarded: false,
-        });
-      }
+      touches.push(...editedChain(controls));
       if (controls.length === 0) unprotected.push(target.nodeId);
       continue;
     }
     const chain = enclosingContentControls(part, target.nodeId);
     const enclosing = chain.filter((node) => node.id !== target.nodeId);
-    for (let index = 0; index < enclosing.length; index += 1) {
-      touches.push({
-        control: enclosing[index]!,
-        locks: locksOf(enclosing.slice(0, index + 1)),
-        removed: false,
-        discarded: false,
-      });
-    }
+    touches.push(...editedChain(enclosing));
     const node = targetNode;
     if (!node || node.kind === 'textValue') {
       if (enclosing.length === 0) unprotected.push(target.nodeId);
@@ -798,6 +787,9 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
       return offsets.spanOf(control);
     };
     let filling = false;
+    // Controls this tracked deletion strikes whole. The walk visits a control before the
+    // controls inside it.
+    const struck = new Set<string>();
     for (const entry of inside) {
       const span = spanOf(entry.node);
       const locks = [...inherited, ...locksOf([...entry.ancestors, entry.node])];
@@ -822,7 +814,15 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
         target.structural === true ||
         (target.range !== undefined && intersects(span, target.range, target.writes === true));
       if (!affected) continue;
-      const removed = target.removes === true || struckWhole;
+      if (struckWhole) struck.add(entry.node.id);
+      // A control inside a control struck whole goes with it on Accept, as it goes with an
+      // untracked deletion of the same range. So the lock check asks it the removal question:
+      // `sdtLocked` and `sdtContentLocked` (`w:lock`, CT_Lock, ECMA-376 Part 1, 17.5.2.23;
+      // ST_Lock, 17.18.49) refuse the strike.
+      const removed =
+        target.removes === true ||
+        struckWhole ||
+        entry.ancestors.some((ancestor) => struck.has(ancestor.id));
       touches.push({
         control: entry.node,
         locks,
@@ -1002,14 +1002,7 @@ function resolveRevisionReach(
     if (node.kind === 'textValue' || structural.size === 0) return;
     const removed = structural.get(node.id);
     if (removed !== undefined) {
-      for (let index = 0; index < controls.length; index += 1) {
-        touches.push({
-          control: controls[index]!,
-          locks: locksOf(controls.slice(0, index + 1)),
-          removed: false,
-          discarded: false,
-        });
-      }
+      touches.push(...editedChain(controls));
       for (const entry of contentControlsIn(node)) {
         touches.push({
           control: entry.node,

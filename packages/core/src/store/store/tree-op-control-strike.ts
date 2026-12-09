@@ -1,3 +1,5 @@
+import { WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
+import { wmlAttribute } from './revision-address.ts';
 import {
   contentControlPropertiesOf,
   lockForbidsEdit,
@@ -6,6 +8,63 @@ import {
 } from '../package/content-control-nodes.ts';
 import type { OoxmlNode } from '../package/ooxml-tree.ts';
 import type { OffsetSpan } from './tree-op-segments.ts';
+
+/**
+ * The start or end marker of a range: a bookmark (`w:bookmarkStart`, ECMA-376 Part 1,
+ * 17.13.6.2; `w:bookmarkEnd`, 17.13.6.1), a comment range (`w:commentRangeStart`, 17.13.4.4),
+ * a range permission (`w:permStart`, 17.13.7.2), a move range (`w:moveFromRangeStart`,
+ * 17.13.5.24, and its siblings), or a custom XML revision range.
+ */
+const RANGE_MARKER = /^(bookmark|perm|[A-Za-z]+Range)(Start|End)$/;
+
+/** Whether the node is a WordprocessingML range start or end marker. */
+function isRangeMarker(node: OoxmlNode): boolean {
+  return (
+    node.kind !== 'textValue' &&
+    node.namespaceUri === WML_NAMESPACE_URI &&
+    RANGE_MARKER.test(node.localName)
+  );
+}
+
+/**
+ * Whether the control holds one end of a range whose other end lies outside it. A whole strike
+ * puts the control inside one `w:del` (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.14), so
+ * Accept would remove one end and leave the other. A `w:bookmarkStart` without its
+ * `w:bookmarkEnd` is not conformant (17.13.6.2).
+ */
+export function holdsOpenRange(control: OoxmlNode): boolean {
+  const open = new Map<string, number>();
+  const visit = (node: OoxmlNode): void => {
+    if (node.kind === 'textValue') return;
+    const marker = node.namespaceUri === WML_NAMESPACE_URI && RANGE_MARKER.exec(node.localName);
+    if (marker) {
+      const key = `${marker[1]}:${wmlAttribute(node, 'id') ?? ''}`;
+      open.set(key, (open.get(key) ?? 0) + (marker[2] === 'End' ? -1 : 1));
+    }
+    for (const child of node.children) visit(child);
+  };
+  visit(control);
+  for (const count of open.values()) if (count !== 0) return true;
+  return false;
+}
+
+/**
+ * Whether Accept of a strike from inside could drop part of what the control holds: another
+ * control sits inside it, or a range marker sits inside a link or other inline wrapper rather
+ * than directly in `w:sdtContent`. Accept empties the control and restores its prompt, and
+ * that keeps only the markers directly in `w:sdtContent`.
+ */
+function nestsPartsInside(control: OoxmlNode): boolean {
+  const visit = (node: OoxmlNode, wrapped: boolean): boolean =>
+    node.kind !== 'textValue' &&
+    node.children.some(
+      (child) =>
+        child.kind === 'contentControl' ||
+        (wrapped && isRangeMarker(child)) ||
+        visit(child, wrapped || (node.kind === 'contentControlContent' && child.kind !== 'run'))
+    );
+  return visit(control, false);
+}
 
 /**
  * Whether a tracked deletion over `range` strikes this control WHOLE: the range covers all of
@@ -19,6 +78,16 @@ import type { OffsetSpan } from './tree-op-segments.ts';
  *   deletion of the same range removes the control (`w:sdt`, CT_SdtRun, ECMA-376 §17.5.2.31),
  *   so accepting this one does too. A range inside one boundary strikes only the content.
  *
+ * An unlocked control that {@link holdsOpenRange}, shows its own content, and nests nothing
+ * that Accept would drop (see `nestsPartsInside`) is not struck whole: Accept would split the
+ * range. It is struck from inside, as a range inside one boundary is, so Accept keeps the
+ * control and both ends, as it keeps the markers of struck text outside a control. Any other
+ * control that holds an open range stays a whole strike here, and the tracked-delete applier
+ * refuses it (`tracked-control-open-range`): a `contentLocked`, prompt-showing, or data-bound
+ * (`w:dataBinding`) control has no strike from inside that a reviewer could accept, and Accept
+ * empties a control and restores its prompt, which drops a nested control or a link with what
+ * it holds.
+ *
  * The tracked-delete applier writes such a control inside one `w:del`; every other control is
  * struck from inside, as before.
  */
@@ -31,18 +100,22 @@ export function strikesWholeControl(
     readonly continuesAfter?: boolean;
   },
   lock: ContentControlLock,
-  control?: OoxmlNode
+  control: OoxmlNode
 ): boolean {
+  if (
+    span === null ||
+    span.start >= span.end ||
+    range.start > span.start ||
+    span.end > range.end ||
+    lockForbidsRemoval(lock)
+  )
+    return false;
+  const properties = contentControlPropertiesOf(control);
+  if (lockForbidsEdit(lock) || properties.showingPlaceholder) return true;
   return (
-    span !== null &&
-    span.start < span.end &&
-    range.start <= span.start &&
-    span.end <= range.end &&
-    (lockForbidsEdit(lock) ||
-      (control !== undefined && contentControlPropertiesOf(control).showingPlaceholder) ||
-      (lock === 'unlocked' &&
-        (range.start < span.start || range.continuesBefore === true) &&
-        (span.end < range.end || range.continuesAfter === true))) &&
-    !lockForbidsRemoval(lock)
+    lock === 'unlocked' &&
+    (range.start < span.start || range.continuesBefore === true) &&
+    (span.end < range.end || range.continuesAfter === true) &&
+    (properties.dataBinding !== undefined || !holdsOpenRange(control) || nestsPartsInside(control))
   );
 }

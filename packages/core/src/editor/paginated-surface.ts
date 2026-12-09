@@ -3301,7 +3301,8 @@ export function mountPaginatedSurface(
       const rejection = typeof result === 'boolean' || !result.rejected ? null : result;
       if (rejection) {
         const raw = String(rejection.reason ?? UNEXPLAINED_WRITE_REFUSAL);
-        rejected = lastRejection = refuse(writeRejectionReason(raw, session.settingsRoot()), raw);
+        const said = writeRejectionReason(raw, session.settingsRoot(), rejection.detail);
+        rejected = lastRejection = refuse(said, raw);
       } else {
         if (!options?.runOwnsRejection) lastRejection = null;
         if (typeof result === 'boolean' ? result : result.committed)
