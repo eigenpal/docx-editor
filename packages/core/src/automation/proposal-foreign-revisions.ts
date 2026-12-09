@@ -16,6 +16,7 @@ import {
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import type { ReviewRevisionItem } from '../store/store/review-items.ts';
 import { trackedInsertionLanding } from '../store/store/tree-op-tracked-adjacency.ts';
+import { inlineContainersOf } from '../store/store/tree-op-nodes.ts';
 import type { AutomationStoryReads } from './reads.ts';
 
 interface Span {
@@ -165,8 +166,9 @@ export function retractedLength(
 
 /**
  * Where new words join the author's own inserted text in `[start, end)`: inside its first run
- * of text, or at that run's end when more of the range follows. Null when there is no such
- * place, such as text of one character at the range end, or no text at all.
+ * of text, or at that run's end when more of the range follows and no link or content control
+ * ends there. Null when there is no such place, such as one character alone in a link, or no
+ * text at all; the caller then deletes first, and the new words can land outside the link.
  *
  * New words written there join that run, so they take its formatting and stay in its
  * insertion and in any link or content control around it. The front edge of that text belongs
@@ -195,7 +197,14 @@ export function ownTextInterior(
   for (let index = 1; index < text.length; index++) {
     if (!isLowSurrogate(text.charCodeAt(index))) return first.start + index;
   }
-  return first.end < end ? first.end : null;
+  if (first.end >= end) return null;
+  // At the run's end, new words join the run only when no link or content control ends there.
+  const offsets = paragraphOffsetIndex(paragraph);
+  const closes = inlineContainersOf(paragraph, first.runId).some(
+    (container) =>
+      container.kind !== 'revisionInsert' && offsets.spanOf(container)?.end === first.end
+  );
+  return closes ? null : first.end;
 }
 
 const isLowSurrogate = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff;
