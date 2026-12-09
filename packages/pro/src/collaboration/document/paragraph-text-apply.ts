@@ -219,6 +219,8 @@ interface AttributeChange {
   readonly key: string;
   /** The signature of the attributes it changes from. */
   readonly from: string;
+  /** The wrappers other than revisions that the characters have after it (`w`). */
+  readonly wrap: string | undefined;
 }
 
 /** Write `after` into a paragraph's shared text by the edit script `steps` from `before`. */
@@ -248,11 +250,13 @@ function writeParagraphText(
     if (!row) compared.set(from, (row = new Map()));
     let change = row.get(to);
     if (change === undefined) {
-      const changes = attributeChanges(from, rebase(from, to, false));
+      const rebased = rebase(from, to, false);
+      const changes = attributeChanges(from, rebased);
       change = changes && {
         changes,
         key: JSON.stringify(changes),
         from: attributeSignature(from),
+        wrap: rebased.w,
       };
       row.set(to, change);
     }
@@ -299,7 +303,8 @@ function writeParagraphText(
               run.map(({ position }) => {
                 const [client, clock] = (identities.items[position] ?? '-1:-1').split(':');
                 return { client: Number(client), clock: Number(clock) };
-              })
+              }),
+              run[0]!.wrap
             )
           : run[0]!.changes!;
         formatDecision(text, changes, identities?.items, run);

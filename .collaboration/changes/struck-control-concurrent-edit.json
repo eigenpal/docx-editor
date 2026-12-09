@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A tracked deletion that held an inline content control whole wrote the control inside one w:del, and its strike recorded in s what its author saw. Text that a peer typed inside the control at the same time stayed out of the strike, so every replica showed the control as three w:sdt elements with one w:id: the struck start, the typed text, and the struck end. A reject in the room joined them again, but saved bytes kept three controls, and a reject after a reopen left them.",
+  "after": "A strike that sits around a wrapper of the characters it formats, such as a content control it removes whole, records no s. A strike without s covers every character inside it, as released readers already read it, so text a peer types inside the control at the same time joins the proposed deletion and the control stays one element. A reject restores the text in the control; an accept removes it with the control. Strikes of text outside such a wrapper, and strikes inside a control, still record s.",
+  "reason": "Only the local writer changes: it leaves out the optional s key on the strike values it writes around a whole wrapper. The reader is unchanged, and released readers of this format read a strike value without s as covering its whole range, which is how they read strikes from inserts and from earlier rooms. So released and fixed replicas give the same meaning to every value either one writes, and a mixed room converges. A released writer still records s around a whole control, so its strikes keep the earlier split until it upgrades. No stored field, identity, conflict rule, or canonical mapping changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-struck-control-concurrent-edit.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-typing-beside-concurrent-strike.test.ts"
+  ],
+  "changeset": "struck-control-concurrent-edit",
+  "migration": null
+}
