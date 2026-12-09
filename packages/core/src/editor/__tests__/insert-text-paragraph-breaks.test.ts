@@ -12,8 +12,10 @@ import { afterEach, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { STALE_CARET_REFUSAL } from '../surface-committed-caret.ts';
+import { boxTableDocx, drawingBoxRun } from './textbox-table-fixture.ts';
 import {
   INSERT_TEXT_CHARACTER_REFUSAL,
+  INSERT_TEXT_ELEMENT_LIMIT_REFUSAL,
   INSERT_TEXT_MIXED_BREAKS_REFUSAL,
   INSERT_TEXT_REQUIRES_TEXT,
 } from '../insert-text-command.ts';
@@ -165,10 +167,12 @@ for (const [text, reason] of [
   ['A\uDC00B', INSERT_TEXT_CHARACTER_REFUSAL],
   ['A￾B', INSERT_TEXT_CHARACTER_REFUSAL],
   ['A\n\u0007B', INSERT_TEXT_CHARACTER_REFUSAL],
+  ['A\uD800\vB', INSERT_TEXT_CHARACTER_REFUSAL],
+  ['\v'.repeat(4097), INSERT_TEXT_ELEMENT_LIMIT_REFUSAL],
   ['A\vB\nC', INSERT_TEXT_MIXED_BREAKS_REFUSAL],
   ['A\nB\u001fC', INSERT_TEXT_MIXED_BREAKS_REFUSAL],
 ] as const) {
-  test(`${JSON.stringify(text)} is refused and changes nothing`, async () => {
+  test(`${JSON.stringify(text.slice(0, 12))} is refused and changes nothing`, async () => {
     const { editor, surface, select, markup } = mount();
     select(1);
     const before = await markup();
@@ -221,4 +225,41 @@ test('paragraph breaks in an open header add header paragraphs', async () => {
   expect(header.split('<w:p ')).toHaveLength(3);
   for (const value of runTexts(header)) expect(value).not.toMatch(/[\r\n]/);
   expect(editor.surface!.session.bodyText()).toBe('body');
+});
+
+test('paragraph breaks at the trailing edge of an inline control land after the control', async () => {
+  const control =
+    '<w:sdt><w:sdtPr><w:id w:val="5"/></w:sdtPr><w:sdtContent>' +
+    '<w:r><w:t>value</w:t></w:r></w:sdtContent></w:sdt>';
+  const { editor, surface, select, markup } = mount(
+    `<w:p><w:r><w:t xml:space="preserve">A </w:t></w:r>${control}</w:p>`
+  );
+  select(7);
+  expect(editor.exec({ type: 'insertText', text: 'M\nN' })).toEqual({ ok: true, changed: true });
+  expect(surface.session.bodyText()).toBe('A valueM\nN');
+  const xml = await markup();
+  expect(xml.split('<w:sdt>')).toHaveLength(2);
+  expect(xml).toMatch(/<w:t>value<\/w:t><\/w:r><\/w:sdtContent><\/w:sdt><w:r><w:t>M<\/w:t>/);
+});
+
+test('paragraph breaks in a text box add paragraphs to the box story', async () => {
+  const container = document.createElement('div');
+  document.body.append(container);
+  containers.push(container);
+  const editor = createDocxEditor({
+    container,
+    document: boxTableDocx(drawingBoxRun()),
+    fonts: [],
+  });
+  editors.push(editor);
+  const surface = editor.surface!;
+  surface.layout();
+  const [after] = editor.findMatches('XAfter');
+  expect(surface.setActiveScope(after!.scope!)).toBe(true);
+  const end = { paragraphId: after!.blockId, offset: 6 };
+  surface.setSelection({ anchor: end, head: end });
+  expect(editor.exec({ type: 'insertText', text: 'P\nQ' })).toEqual({ ok: true, changed: true });
+  const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+  expect(xml).toMatch(/<w:txbxContent>.*XAfterP<\/w:t>.*<\/w:p><w:p[ >].*Q.*<\/w:txbxContent>/s);
+  for (const value of runTexts(xml)) expect(value).not.toMatch(/[\r\n]/);
 });

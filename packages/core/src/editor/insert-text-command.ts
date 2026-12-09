@@ -15,7 +15,12 @@
 import type { ExecResult } from '../contracts/types.ts';
 import type { CommandSupport } from './docx-editor-support.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
-import { holdsHyphenCharacter, isInsertableText } from '../store/store/tree-op-inline-elements.ts';
+import {
+  holdsHyphenCharacter,
+  isInsertableText,
+  MAX_INSERTED_HYPHENS,
+} from '../store/store/tree-op-inline-elements.ts';
+import { isValidXmlText } from '../store/package/sinks.ts';
 import { STORE_REJECTION_REASONS } from './command-protection.ts';
 import { FIELD_CODE_INPUT_REFUSAL } from './surface-field-code-input.ts';
 import { STALE_CARET_REFUSAL } from './surface-committed-caret.ts';
@@ -24,10 +29,13 @@ import { TOC_READ_ONLY_REFUSAL } from './surface-toc-ranges.ts';
 /** The characters that start a paragraph in inserted text, as in a plain-text paste. */
 const PARAGRAPH_BREAK_IN_TEXT = /[\r\n\f]/;
 const PARAGRAPH_BREAKS = /[\r\n\f]/g;
+/** The characters the store writes as elements: `\v`, U+001E, and U+001F. */
+const ELEMENT_CHARACTERS = /[\v\u001e\u001f]/g;
 
 export const INSERT_TEXT_REQUIRES_TEXT = 'insertText requires text';
 export const INSERT_TEXT_CHARACTER_REFUSAL =
   'insertText text holds a character that XML 1.0 does not allow, such as a control character or a lone surrogate';
+export const INSERT_TEXT_ELEMENT_LIMIT_REFUSAL = `insertText text holds more than ${MAX_INSERTED_HYPHENS} line breaks (\\v) and hyphen characters (U+001E, U+001F)`;
 export const INSERT_TEXT_MIXED_BREAKS_REFUSAL =
   'insertText cannot write a line break (\\v) or a hyphen character (U+001E, U+001F) in text with paragraph breaks; insert them with separate commands';
 
@@ -41,8 +49,11 @@ export function insertTextArgumentRefusal(text: unknown): CommandSupport | null 
   if (typeof text !== 'string') return invalid(INSERT_TEXT_REQUIRES_TEXT);
   const breaks = PARAGRAPH_BREAK_IN_TEXT.test(text);
   // A form feed is not an XML character either; as a paragraph break, it is never stored.
-  if (!isInsertableText(breaks ? text.replace(PARAGRAPH_BREAKS, '') : text)) {
-    return invalid(INSERT_TEXT_CHARACTER_REFUSAL);
+  const stored = breaks ? text.replace(PARAGRAPH_BREAKS, '') : text;
+  if (!isInsertableText(stored)) {
+    // Each element character counts as a letter here, so a surrogate it splits stays alone.
+    const characters = isValidXmlText(stored.replace(ELEMENT_CHARACTERS, 'x'));
+    return invalid(characters ? INSERT_TEXT_ELEMENT_LIMIT_REFUSAL : INSERT_TEXT_CHARACTER_REFUSAL);
   }
   if (breaks && holdsHyphenCharacter(text)) return invalid(INSERT_TEXT_MIXED_BREAKS_REFUSAL);
   return null;
@@ -50,8 +61,10 @@ export function insertTextArgumentRefusal(text: unknown): CommandSupport | null 
 
 /**
  * Insert `text` at the selection. Returns a refusal, or null when the caller derives the
- * result from the revision: a refusal for a lock or a protected range is published on the
- * surface and stays `ok` with no change, as it does for a keystroke.
+ * result from the revision. Text with a paragraph break lands where a plain-text paste lands:
+ * at the trailing edge of an inline content control, after the control. Another refusal that
+ * the surface publishes, such as a missing suggesting author, stays `ok` with no change, as it
+ * does for a keystroke; the facade's gate refuses locked content before this runs.
  */
 export function execInsertText(mounted: PaginatedSurface, text: string): ExecResult | null {
   const revision = mounted.session.packageRevision();
