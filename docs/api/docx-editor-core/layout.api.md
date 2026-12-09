@@ -3558,6 +3558,9 @@ export interface ResolvedRunStyle {
     readonly italic: boolean;
     readonly kerningEnabled?: boolean;
     readonly kerningMinPt: number;
+    readonly languageComplex?: string;
+    readonly languageEastAsia?: string;
+    readonly languageLatin?: string;
     readonly latinLane?: {
         readonly bold: boolean;
         readonly fontFamily: string | null;
@@ -3571,6 +3574,7 @@ export interface ResolvedRunStyle {
         readonly historical: boolean;
         readonly standard: boolean;
     };
+    readonly noProof?: true;
     readonly shading: string | null;
     readonly shaping?: {
         readonly baseLevel: number;
@@ -4800,6 +4804,9 @@ export interface SourceRange {
 
 // @internal
 export function spacedTableFrameBorders(fragment: Pick<TableFragmentRecord, 'rows' | 'box'>): ResolvedCellBorders | undefined;
+
+// @public
+export function spanLanguage(style: ResolvedRunStyle, slot: FontSlot | undefined, text: string): string | undefined;
 
 // @public
 export interface SpanLinkRecord {

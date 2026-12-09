@@ -120,6 +120,11 @@ export interface PointerHost {
   cellSelection(): CellSelection | null;
   setCellSelection(next: CellSelection | null): void;
   focus(): void;
+  /**
+   * Browser spellchecking: true when the browser takes focus from this press, so the press
+   * stays unprevented and the host does not focus the pages itself.
+   */
+  takeNativeFocus?(event: PointerEvent): boolean;
   /** When a header/footer scope is open, the story the pointer should resolve against. */
   activeHeaderFooter?(): ActiveHeaderFooterPointerState | null;
   /** When a footnote/endnote scope is open, the note the pointer should resolve against. */
@@ -813,11 +818,14 @@ export function createPointerController(
 
     if (clicks() === 2 && host.onTextFormDoubleClick?.(event)) return;
 
-    event.preventDefault();
     // Preventing the default cancels the browser's own focus transfer, and the surface only
     // writes the caret into the DOM when it owns the selection — so focus has to be taken
-    // explicitly, and BEFORE the selection is set.
-    host.focus();
+    // explicitly, and BEFORE the selection is set. With browser spellchecking on, the browser
+    // takes the focus instead, and the surface writes the selection at that focus.
+    if (!host.takeNativeFocus?.(event)) {
+      event.preventDefault();
+      host.focus();
+    }
     if (!event.shiftKey && clicks() === 1 && host.beginSelectionDrag?.(event, hit)) return;
 
     // Before the first `setSelection`: publishing a selection runs the host's own `onChange`,

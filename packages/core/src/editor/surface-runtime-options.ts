@@ -12,6 +12,7 @@ import type {
 import type { RevisionAuthorVisibility } from './revision-author-visibility.ts';
 import type { PendingTextFormInput } from './surface-text-form-fields.ts';
 import type { EditorPictureCache } from './editor-picture-cache.ts';
+import type { EditorModuleRegistry, ProofingModuleContribution } from '../contracts/modules.ts';
 
 /** The public mount options plus the engine-internal ones. @internal */
 export type PaginatedSurfaceRuntimeOptions = PaginatedSurfaceOptions & {
@@ -52,4 +53,17 @@ export type PaginatedSurfaceRuntimeOptions = PaginatedSurfaceOptions & {
    * published its collaboration journal: the error never leaves a half-applied edit.
    */
   readonly deferHostNotifications?: <T>(run: () => T) => T;
+  /**
+   * The registered browser proofing module (`EditorModule.proofing`). Without it, the pages
+   * have `spellcheck="false"` and no proofing lane is bound.
+   */
+  readonly proofing?: ProofingModuleContribution;
 };
+
+/** The mount options that registered modules turn on: collaboration and browser proofing. */
+export function moduleOptions(modules: EditorModuleRegistry): PaginatedSurfaceRuntimeOptions {
+  return {
+    ...(modules.collaboration ? { collaborationModel: modules.collaboration } : {}),
+    ...(modules.proofing ? { proofing: modules.proofing } : {}),
+  };
+}

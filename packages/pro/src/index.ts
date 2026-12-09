@@ -52,6 +52,10 @@ export {
   collaborationModule,
   type CollaborationModuleOptions,
 } from './collaboration/collaboration-module.ts';
+export {
+  browserSpellcheckModule,
+  type BrowserSpellcheckModuleOptions,
+} from './proofing/browser-spellcheck-module.ts';
 export { type ProLicenseOptions } from './license.ts';
 export {
   customNodesModule,

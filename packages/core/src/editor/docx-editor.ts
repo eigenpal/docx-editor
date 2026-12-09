@@ -12,7 +12,7 @@ import { createTocTabRefresh } from './docx-editor-toc-tab.ts';
 import { writeBlockRefusal } from './refresh-write-guard.ts';
 import { createWriteLockRead, editableNow } from './write-lock.ts';
 import { startEditorNotices } from './editor-refusal-notices.ts';
-import type { PaginatedSurfaceRuntimeOptions } from './surface-runtime-options.ts';
+import { moduleOptions, type PaginatedSurfaceRuntimeOptions } from './surface-runtime-options.ts';
 import { endEditorPreview, registerEditorPreviewHost } from './editor-preview.ts';
 import { registerRefreshHost, type RefreshHost } from './document-refresh-host.ts';
 import { reviewChangesLocked } from './command-protection.ts';
@@ -833,7 +833,7 @@ export function createDocxEditor(config: DocxEditorConfig): DocxEditorInstance {
       onInputRefusal: (reason) => notices.report(reason),
       tocRefresh: tocTab.options,
       ...preparedOpen.takePreparedOpen(bytes, config, openingFonts),
-      ...(modules.collaboration ? { collaborationModel: modules.collaboration } : {}),
+      ...moduleOptions(modules),
       onHostMoved: followHost,
       // Host listeners hear a commit after it completes, never from inside the store.
       deferHostNotifications: (run) => events.defer(run, true),

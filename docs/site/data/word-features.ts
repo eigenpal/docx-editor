@@ -150,6 +150,17 @@ export const wordFeatures: WordFeature[] = [
       'Type with your operating system input method, including in empty paragraphs, beside inline pictures, and in right-to-left text. Committed text supports undo, collaboration, and saving. Candidate-window placement depends on the browser and operating system.',
   },
   {
+    id: 'text.browser-spellcheck',
+    name: 'Browser spellcheck and proofing extensions',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'premium',
+    notes:
+      'The browser spellchecker and proofing extensions check the pages, with each run\'s language and no-proofing setting. An accepted fix is an ordinary edit with undo and collaboration. Each browser decides whether it uses the run language.',
+  },
+  {
     id: 'text.format-painter',
     name: 'Format painter',
     category: 'text',
