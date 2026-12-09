@@ -124,7 +124,8 @@ export const wordFeatures: WordFeature[] = [
     rendering: 'full',
     roundTrip: 'full',
     tier: 'community',
-    notes: 'In editing mode, select through a paragraph mark when another paragraph follows in the same container. At the cell end, select the cell.',
+    notes:
+      'In editing mode, Shift+End selects the paragraph mark when another paragraph follows. At a cell end, it selects the cell. Suggesting and viewing modes stop before the mark.',
   },
   {
     id: 'text.basic-formatting',

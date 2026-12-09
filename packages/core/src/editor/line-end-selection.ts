@@ -4,9 +4,12 @@ import { partOfNodeId } from './surface-scope.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import { cellAddressAt, cellSelectionBetween } from '../layout/semantic-cell-selection.ts';
 
-/** A final visual line includes the mark of its w:p (CT_P, ECMA-376 Part 1 §17.3.1.22).
- * The start of its next sibling represents that mark. At the end of a w:tc
- * (CT_Tc, §17.4.65), Word selects the cell instead. Neither case crosses a table.
+/**
+ * Selecting to the end of the final visual line of a `w:p` (CT_P, ECMA-376 Part 1 §17.3.1.22)
+ * includes its paragraph mark. The start of the next sibling paragraph stands for the end of
+ * that mark. The last paragraph of a `w:tc` (CT_Tc, §17.4.65) has no such sibling, so the
+ * selection takes the whole cell. Neither case crosses into a table, and a next sibling with no
+ * laid-out lines (hidden or merged by a hidden mark) keeps the selection before the mark.
  */
 export function lineEndSelection(
   session: Parameters<typeof partOfNodeId>[0],
