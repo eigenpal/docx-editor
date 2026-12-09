@@ -22,6 +22,12 @@ export interface ActivatedCustomNode {
 export type AnyCustomNodeDefinition = CustomNodeDefinition;
 
 // @public
+export function browserSpellcheckModule(options?: BrowserSpellcheckModuleOptions): EditorModule;
+
+// @public
+export type BrowserSpellcheckModuleOptions = ProLicenseOptions;
+
+// @public
 export function collaborationModule(options: CollaborationModuleOptions): EditorModule;
 
 // @public

@@ -357,6 +357,7 @@ import { historySelectionIn, storyCaretBand, type HistoryMark } from './surface-
 import { defaultTableLabel, type TableInteractionLabelKey } from './table-chrome.ts';
 import { createSurfaceTableInteraction } from './surface-table-interaction.ts';
 import { focusPagesLayerInPlace, focusSurfaceInPlace } from './surface-focus.ts';
+import { bindProofingModule } from './surface-proofing-host.ts';
 import { createSurfaceFormat } from './surface-format.ts';
 import { createSurfaceFormatPainter } from './surface-format-painter.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
@@ -545,6 +546,7 @@ export function mountPaginatedSurface(
   // translated into a tree op, and each commit repaints from layout records, so a stray
   // edit cannot survive. Geometry still comes only from layout.
   pagesLayer.contentEditable = 'true';
+  // Off unless a browser proofing module binds below: it turns the browser's checker on.
   pagesLayer.spellcheck = false;
   pagesLayer.setAttribute('role', 'textbox');
   pagesLayer.setAttribute('aria-multiline', 'true');
@@ -3549,6 +3551,7 @@ export function mountPaginatedSurface(
     session,
     storyScope,
     pagesLayer,
+    ...(runtimeOptions.proofing ? { adoptsScriptRanges: true } : {}),
     selection: () => selection,
     setSelection: (next) => setSelection(next),
     // The raw take-up, without the mirror or the report `setSelection` performs: the render
@@ -5675,6 +5678,7 @@ export function mountPaginatedSurface(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      proofing?.destroy();
       formatPainter.dropWaitingPaint();
       stopOpening();
       openingBlockLimit = null; // So cancelling a deferred pass clears the pending marker.
@@ -5745,6 +5749,17 @@ export function mountPaginatedSurface(
       }
     },
   };
+  const proofing = bindProofingModule(runtimeOptions.proofing, {
+    pages: pagesLayer,
+    sync: selectionSync,
+    surface,
+    textOf,
+    selection: () => selection,
+    setSelection: (next) => setSelection(next, false, 'none'),
+    render,
+    around: (event, run) => refusals.around(event, run),
+    typingPending: () => typeBuffer.pending() || selectionSync.composedPending(),
+  });
 
   /** After a shared undo: the selection the undone step was made from, else the change. */
   /**
@@ -6081,6 +6096,7 @@ export function mountPaginatedSurface(
       focus: () => {
         if (focusPagesLayerInPlace(pagesLayer)) selectionSync.mirrorToDom(true);
       },
+      ...(proofing ? { takeNativeFocus: proofing.takeNativeFocus } : {}),
       // An armed format painter paints the selection the gesture just produced. The standard
       // gesture exactly: arm, then drag over the text that should take the formatting.
       onSelectionSettled: (settle) => formatPainter.applyIfArmed(settle),

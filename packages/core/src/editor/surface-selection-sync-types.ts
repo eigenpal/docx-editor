@@ -23,6 +23,11 @@ export interface SurfaceSelectionSyncDeps {
    * window, and can move between them while mounted.
    */
   readonly pagesLayer: HTMLElement;
+  /**
+   * Browser spellchecking is on: a range selected from script, which this surface did not
+   * write, is taken up before an edit. Proofing extensions select the word they fix that way.
+   */
+  readonly adoptsScriptRanges?: boolean;
   /** The CURRENT model selection — read per call, never captured. */
   selection(): SemanticSelection;
   /** Publish a selection: mirrors it into the DOM and reports the new state. */
@@ -208,12 +213,20 @@ export interface SurfaceSelectionSync {
    * window synchronously or they edit the stale range.
    */
   adoptBeforeInput(): void;
+  /**
+   * While held, the browser's selection is not read back: a proofing lane has moved it for
+   * one task to start the browser's spellchecker (the pro proofing module). The lane
+   * writes the model selection back before it releases the hold.
+   */
+  holdDomSelection(hold: boolean): void;
   /** Whether an IME is composing, which suspends repainting. */
   isComposing(): boolean;
   /** Whether a composition at the caret would start over text the last one left unpainted. */
   continuesComposition(): boolean;
   /** Commit queued composed text: every flush point calls this before anything else. */
   landComposed(): void;
+  /** Whether composed text is queued, so the model does not hold it yet. */
+  composedPending(): boolean;
   /**
    * Record that the browser may park its own selection as the FIX-UP of a prevented input.
    *

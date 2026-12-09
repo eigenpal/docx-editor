@@ -132,7 +132,12 @@ import {
   LocaleProvider,
   useDocxSource,
 } from '@docx-editor.dev/vue';
-import { customNodesModule, reviewModule, type ActivatedCustomNode } from '@docx-editor.dev/pro';
+import {
+  browserSpellcheckModule,
+  customNodesModule,
+  reviewModule,
+  type ActivatedCustomNode,
+} from '@docx-editor.dev/pro';
 import { drawingModule } from '@docx-editor.dev/pro/drawing';
 import {
   CustomNodeChrome,
@@ -170,6 +175,8 @@ const proModules = [
   // The review settings panel's saved choice, or the example's start: initials markers for
   // comments and a manually opened pane for tracked changes.
   reviewModule({ pane: storedReviewPane() }),
+  // The browser's spellchecker and proofing extensions check the pages.
+  browserSpellcheckModule(),
   customNodesModule({
     nodes: [DEMO_CITATION],
     onDiagnostic: (diagnostic) => {

@@ -31,6 +31,7 @@
     "examples",
     "build-a-docx-agent",
     "collaboration",
+    "pro/spellcheck",
     "---Task recipes---",
     "recipes/index",
     "recipes/comment-on-found-text",

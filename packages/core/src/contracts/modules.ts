@@ -174,6 +174,114 @@ export interface ReviewModuleContribution {
 export type { CollaborationModuleContribution };
 
 /**
+ * A paragraph position in the model, for {@link ProofingHost}: a paragraph id and a UTF-16
+ * offset into its text.
+ *
+ * @public
+ */
+export interface ProofingPosition {
+  /** The paragraph's id, as in `data-paragraph-id` on its painted text. */
+  readonly paragraphId: string;
+  /** The UTF-16 offset into the paragraph's model text. */
+  readonly offset: number;
+}
+
+/**
+ * A model selection, for {@link ProofingHost}. A caret has `anchor` equal to `head`.
+ *
+ * @public
+ */
+export interface ProofingSelection {
+  /** Where the selection starts. */
+  readonly anchor: ProofingPosition;
+  /** Where the selection ends: the caret. */
+  readonly head: ProofingPosition;
+}
+
+/**
+ * What a write did to the painted spans of one paragraph, for {@link ProofingHost.paintedText}.
+ *
+ * @public
+ */
+export interface ProofingSpanChanges {
+  /** The model ranges (`start:end`) whose painted span the write removed. */
+  readonly erased: ReadonlySet<string>;
+  /** Whether the write added this span. Paint did not stamp it, so its range is not trusted. */
+  readonly added: (element: HTMLElement) => boolean;
+}
+
+/**
+ * The part of the editing surface that a browser proofing module drives. Every edit goes
+ * through the surface's typing path, so undo, tracked changes, protection, and collaboration
+ * apply to it.
+ *
+ * @public
+ */
+export interface ProofingHost {
+  /** The painted pages: the editable element that the browser and extensions check. */
+  readonly pages: HTMLElement;
+  /** The model text of a paragraph. */
+  textOf(paragraphId: string): string;
+  /** The model selection now. */
+  selection(): ProofingSelection;
+  /** Set the model selection, without a scroll. */
+  setSelection(next: ProofingSelection): void;
+  /** Replace the model selection with `text`, as typing does. */
+  type(text: string): void;
+  /** Delete the model selection, as the Delete key does. */
+  deleteSelection(): void;
+  /** Rebuild the painted pages from the document. A write by the browser is not kept. */
+  repaint(): void;
+  /** Run the handling of one event, and report a refusal that it caused. */
+  around(event: Event, run: () => void): void;
+  /** Write the model selection into the DOM. `claim` also takes the DOM selection. */
+  mirrorSelection(claim?: boolean): void;
+  /** Take up the browser's newest selection now, as before a keyboard command. */
+  adoptPendingSelection(): void;
+  /** While held, the surface does not read the browser's selection back. */
+  holdSelection(hold: boolean): void;
+  /** Whether an IME composition is in progress. */
+  isComposing(): boolean;
+  /** Whether typed or composed text is still queued, so the model does not hold it yet. */
+  typingPending(): boolean;
+  /**
+   * The text that the pages show for a paragraph, read from its painted spans, or null when
+   * the paragraph is not painted. `anchor` picks the copy of a repeated paragraph.
+   */
+  paintedText(
+    paragraphId: string,
+    anchor: Node | null,
+    changes?: ProofingSpanChanges
+  ): string | null;
+}
+
+/**
+ * What a bound proofing module gives back to the surface.
+ *
+ * @public
+ */
+export interface ProofingBinding {
+  /**
+   * Called at a press on body text, before the surface prevents it and focuses the pages.
+   * True: the surface leaves the press to the browser and does not focus the pages itself.
+   */
+  takeNativeFocus(event: PointerEvent): boolean;
+  /** Remove every listener and timer. The surface calls it when it is destroyed. */
+  destroy(): void;
+}
+
+/**
+ * Browser proofing: the browser's own spellchecker, and proofing extensions that read the
+ * editable text, check the painted pages. Without it, the pages have `spellcheck="false"`.
+ *
+ * @public
+ */
+export interface ProofingModuleContribution {
+  /** Bind to one editing surface. Called once, when the surface mounts. */
+  bind(host: ProofingHost): ProofingBinding;
+}
+
+/**
  * One registered capability module. Registration is construction-time
  * (`createDocxEditor({ modules })`) and immutable for the instance's lifetime.
  *
@@ -182,6 +290,8 @@ export type { CollaborationModuleContribution };
 export interface EditorModule {
   /** Diagnostic identity (`'review'`, `'custom-nodes'`); not a dispatch key. */
   readonly id: string;
+  /** Browser proofing. The first module that sets it wins. */
+  readonly proofing?: ProofingModuleContribution;
   /** Review capability: queue derivation, commands gate, display modes. */
   readonly review?: ReviewModuleContribution;
   /**
@@ -241,6 +351,8 @@ export interface EditorModule {
 export interface EditorModuleRegistry {
   readonly review: ReviewModuleContribution | null;
   readonly collaboration: CollaborationModuleContribution | null;
+  /** The first registered browser proofing contribution, or null. */
+  readonly proofing: ProofingModuleContribution | null;
   readonly customNodes: readonly unknown[];
   /** Every claimed payload namespace, deduplicated, in registration order. */
   readonly customNodePayloadNamespaces: readonly string[];
@@ -255,6 +367,7 @@ export interface EditorModuleRegistry {
 const EMPTY_REGISTRY: EditorModuleRegistry = Object.freeze({
   review: null,
   collaboration: null,
+  proofing: null,
   customNodes: Object.freeze([]) as readonly unknown[],
   customNodePayloadNamespaces: Object.freeze([]) as readonly string[],
   customNodeDiagnostics: Object.freeze([]) as readonly ((diagnostic: unknown) => void)[],
@@ -269,6 +382,7 @@ export function resolveEditorModules(
   if (!modules || modules.length === 0) return EMPTY_REGISTRY;
   let review: ReviewModuleContribution | null = null;
   let collaboration: CollaborationModuleContribution | null = null;
+  let proofing: ProofingModuleContribution | null = null;
   const customNodes: unknown[] = [];
   const namespaces = new Set<string>();
   const diagnostics: ((diagnostic: unknown) => void)[] = [];
@@ -288,6 +402,7 @@ export function resolveEditorModules(
     if (module.collaboration && collaboration === null) {
       collaboration = module.collaboration;
     }
+    if (module.proofing && proofing === null) proofing = module.proofing;
     if (module.customNodes) customNodes.push(...module.customNodes);
     for (const namespace of module.customNodePayloadNamespaces ?? []) namespaces.add(namespace);
     if (module.onCustomNodeDiagnostic) diagnostics.push(module.onCustomNodeDiagnostic);
@@ -299,6 +414,7 @@ export function resolveEditorModules(
   return {
     review,
     collaboration,
+    proofing,
     customNodes,
     customNodePayloadNamespaces: [...namespaces],
     customNodeDiagnostics: diagnostics,

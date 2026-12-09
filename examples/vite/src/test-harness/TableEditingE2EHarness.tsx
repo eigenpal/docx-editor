@@ -12,7 +12,29 @@ import { DocxEditor, useDocxEditor, useDocxSource } from '@docx-editor.dev/react
 // ready before the document is measured with its real fonts. `defaultFonts` settles before
 // the first layout, so every run measures the same thing.
 import { defaultFonts } from '@docx-editor.dev/fonts';
+import { browserSpellcheckModule } from '@docx-editor.dev/pro';
 import { createDocxEditorE2EHook } from './table-editing-e2e-hook.ts';
+import {
+  installProofingExtensionSimulator,
+  PROOFING_APPLY_STRATEGIES,
+  type ProofingApplyStrategy,
+  type ProofingExtensionSimulator,
+} from '../../../shared/proofing-extension-simulator.ts';
+
+declare global {
+  interface Window {
+    __PROOFING_SIMULATOR__?: ProofingExtensionSimulator;
+  }
+}
+
+// `&spellcheck=1` registers the browser spellcheck module. `&proofingSim=<strategy>` also
+// installs the proofing extension simulator with that fix strategy.
+const params = new URLSearchParams(window.location.search);
+const SPELLCHECK_MODULES =
+  params.get('spellcheck') === '1' ? [browserSpellcheckModule()] : undefined;
+const simulatorStrategy = PROOFING_APPLY_STRATEGIES.find(
+  (strategy) => strategy === params.get('proofingSim')
+) as ProofingApplyStrategy | undefined;
 
 function E2EBridge() {
   const editor = useDocxEditor();
@@ -21,8 +43,14 @@ function E2EBridge() {
 
   useEffect(() => {
     window.__DOCX_EDITOR_E2E__ = createDocxEditorE2EHook(() => editorRef.current);
+    const simulator = simulatorStrategy
+      ? installProofingExtensionSimulator({ strategy: simulatorStrategy })
+      : undefined;
+    if (simulator) window.__PROOFING_SIMULATOR__ = simulator;
     return () => {
       delete window.__DOCX_EDITOR_E2E__;
+      simulator?.dispose();
+      delete window.__PROOFING_SIMULATOR__;
     };
   }, []);
 
@@ -41,7 +69,11 @@ export function TableEditingE2EHarness({ fixtureUrl }: { fixtureUrl: string }) {
   return (
     <div className="docx-editor demo-app" data-testid="table-editing-e2e-mount">
       {bytes ? (
-        <DocxEditor.Root document={bytes} {...(fonts ? { fonts } : {})}>
+        <DocxEditor.Root
+          document={bytes}
+          {...(fonts ? { fonts } : {})}
+          {...(SPELLCHECK_MODULES ? { modules: SPELLCHECK_MODULES } : {})}
+        >
           <E2EBridge />
           <header className="demo-header" data-testid="table-editing-e2e-header">
             <strong>Table editing E2E harness</strong>
