@@ -216,6 +216,7 @@ export type {
   EditDiagnosticCode,
   FontDiagnosticCode,
   HistoryDiagnosticCode,
+  HyphenationDiagnosticCode,
   PerformanceDiagnosticCode,
   ReviewDiagnosticCode,
 } from './diagnostic-vocabulary.ts';

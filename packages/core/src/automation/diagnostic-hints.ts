@@ -226,6 +226,10 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
     'A font face uses a format or face index the editor does not support. The editor uses a substitute.',
   'font.browser-measured':
     'A font face loaded and paints with its own glyphs, but the browser measures it: the shaper cannot apply its shaping tables or a variation axis. Line breaks can differ between platforms. Nothing failed.',
+  'hyphenation.module-required':
+    'The document turns on automatic hyphenation, but no hyphenation module is installed, so words stay whole and lines can break differently from the original. Add hyphenationModule() from @docx-editor.dev/pro/hyphenation to the editor modules, or call installHyphenation() on a server.',
+  'hyphenation.unsupported-language':
+    'The document uses a language that the installed hyphenation module has no patterns for, so words in that language stay whole. Read inspectHyphenationSupport(pkg).languages for the tags and the languages that the module supports.',
   'performance.slow-interaction':
     'More than one key press or click in 20 took over 200 ms to reach the screen. Compare the layout and paint timings in this event: slow layout follows document size, slow paint follows the pages on screen.',
 };

@@ -90,6 +90,7 @@ Switch on `kind` to narrow the event. Every event also has `schemaVersion`, `edi
 | `font.failed` | A font did not load, or document text uses a family that has no font file. A substitute applies. | `code`. |
 | `history` | An undo step did not group as intended. Informational. | `code`. |
 | `custom-node` | A custom node payload could not be read. | `code`. The node name is not included. |
+| `hyphenation` | An opened document turns on automatic hyphenation, and its words stay whole. Informational. | `code`. Language tags are not included. |
 | `collab.status` | A collaboration session joined, disconnected, failed, or healed. | `status`, `previous`, `recovering`, and `code` when something is wrong. The first `ready` has `connectMs` when the editor observed the wait. |
 | `collab.participants` | The number of people in the room changed. | `count`, including this editor. |
 | `performance` | A timing summary after a minute, on page hide, or on close. | `windowMs`, optional `pagesBucket`, `interaction`, `layout`, and `paint`. Slow interactions add `code`. See [Measure performance](/docs/2.x/telemetry/performance). |
@@ -288,6 +289,15 @@ A diagnostic never names a font family. To find which families have no font file
 | --- | --- | --- |
 | <a id="custom-node-payload-invalid" />`custom-node.payload-invalid` | A payload does not match the node schema; the node opened without data. | Check the schema version that wrote the file. |
 | <a id="custom-node-payload-missing" />`custom-node.payload-missing` | A node points at a missing payload, often after a partial export or a manual edit. | None. The node opened without its data. |
+
+### Hyphenation
+
+The editor reports each code once for each opened document. It checks again when you install a hyphenation module after the open. A document that does not turn on automatic hyphenation reports nothing. The event never names a language. To list the language tags, call `inspectHyphenationSupport(pkg)` from `@docx-editor.dev/core/layout`. See [Check hyphenation support](/docs/2.x/pro/hyphenation#check-hyphenation-support).
+
+| Code | Cause | Action |
+| --- | --- | --- |
+| <a id="hyphenation-module-required" />`hyphenation.module-required` | The document turns on automatic hyphenation, and no hyphenation module is installed. Words stay whole. | Add `hyphenationModule()` from `@docx-editor.dev/pro/hyphenation`, or call `installHyphenation()` on a server. |
+| <a id="hyphenation-unsupported-language" />`hyphenation.unsupported-language` | The installed module has no patterns for a language that the document uses. Words in that language stay whole. | None, if the language does not need hyphenation. Read `inspectHyphenationSupport(pkg).languages` for the tags. |
 
 ### Performance
 

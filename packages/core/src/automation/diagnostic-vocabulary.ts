@@ -134,6 +134,16 @@ export type HistoryDiagnosticCode =
  */
 export type PerformanceDiagnosticCode = 'performance.slow-interaction';
 
+/**
+ * Why automatic hyphenation cannot work for an opened document. Informational: the words stay
+ * whole and nothing was refused. `hyphenation.module-required`: the document turns on
+ * automatic hyphenation (`w:autoHyphenation`), and no hyphenation module is installed.
+ * `hyphenation.unsupported-language`: the installed module has no patterns for a language that
+ * the document uses. The language tags are never reported. @public
+ */
+export type HyphenationDiagnosticCode =
+  'hyphenation.module-required' | 'hyphenation.unsupported-language';
+
 /** Why a custom node's stored payload could not be read. The node name is never reported. @public */
 export type CustomNodeDiagnosticCode =
   'custom-node.payload-invalid' | 'custom-node.payload-missing';
@@ -156,6 +166,7 @@ export type DiagnosticCode =
   | HistoryDiagnosticCode
   | CustomNodeDiagnosticCode
   | PerformanceDiagnosticCode
+  | HyphenationDiagnosticCode
   | CollaborationDiagnosticCode;
 
 /**

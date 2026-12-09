@@ -63,6 +63,11 @@ export function installHyphenationProvider(next: HyphenationProvider | null): vo
   notify();
 }
 
+/** Whether a hyphenation provider is installed. @internal */
+export function hyphenationProviderInstalled(): boolean {
+  return provider !== null;
+}
+
 /** The pattern set for a language tag such as `de-DE`, or undefined when none is available. */
 function patternSetOf(tag: string | null | undefined): string | undefined {
   if (!tag || !provider) return undefined;

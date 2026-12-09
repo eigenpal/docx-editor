@@ -733,6 +733,11 @@ export {
   type Hyphenator,
 } from './hyphenation/hyphenation-languages.ts';
 export {
+  inspectHyphenationSupport,
+  type HyphenationLanguageSupport,
+  type HyphenationSupportReport,
+} from './hyphenation/hyphenation-support.ts';
+export {
   cellSelectionBetween,
   cellSelectionRects,
   cellSelectionText,

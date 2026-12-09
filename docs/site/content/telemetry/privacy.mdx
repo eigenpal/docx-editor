@@ -22,6 +22,7 @@ Every event has `kind`, `schemaVersion`, `editorSessionId`, and `time`. The tele
 | `review.skipped` | `code`, `count`, `operation`, `changeKind`, `formattingKind`, `part`, `cause` | `operation` is `accept`, `reject`, or `reassign`. Never the author or the change. |
 | `font.failed` | `code` | Never the font family name. |
 | `history`, `custom-node` | `code` | Never a custom node's name or data. |
+| `hyphenation` | `code` | Never a language tag. |
 | `collab.status` | `status`, `previous`, `code`, `recovering`, `connectMs` | Never the room name. |
 | `collab.participants` | `count` | Never participant names. |
 | `performance` | `interaction`, `layout`, `paint`, `windowMs`, `pagesBucket`, `code` | Timing summaries and band counts. No key, character, or position. |

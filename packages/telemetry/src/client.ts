@@ -34,6 +34,7 @@ import {
  * - `fonts`: fonts that failed and were substituted (`font.failed`).
  * - `history`: undo steps that did not group as the gesture intended (`history`).
  * - `customNodes`: custom node payloads that could not be read (`custom-node`).
+ * - `hyphenation`: opened documents whose automatic hyphenation cannot work (`hyphenation`).
  * - `collaborationClient`: collaboration status changes and room size (`collab.*`).
  * - `performance`: how fast the editor responds: key presses and clicks to the next frame,
  *   and engine layout and paint times, as one summary per minute of use (`performance`).
@@ -52,6 +53,7 @@ export type TelemetryArea =
   | 'fonts'
   | 'history'
   | 'customNodes'
+  | 'hyphenation'
   | 'collaborationClient'
   | 'performance';
 
@@ -170,6 +172,7 @@ const ALL_AREAS: TelemetryInclude = {
   fonts: true,
   history: true,
   customNodes: true,
+  hyphenation: true,
   collaborationClient: true,
   performance: true,
 };
@@ -201,6 +204,8 @@ function areaOf(event: EditorDiagnostic): TelemetryArea | null {
       return 'history';
     case 'custom-node':
       return 'customNodes';
+    case 'hyphenation':
+      return 'hyphenation';
     case 'collab.status':
     case 'collab.participants':
       return 'collaborationClient';
@@ -227,7 +232,7 @@ function dedupeKey(event: EditorDiagnostic): string | null {
       event.command,
     ].join('|');
   if (event.kind === 'font.failed') return `${event.editorSessionId}|font|${event.code}`;
-  if (event.kind === 'history' || event.kind === 'custom-node')
+  if (event.kind === 'history' || event.kind === 'custom-node' || event.kind === 'hyphenation')
     return `${event.editorSessionId}|${event.kind}|${event.code}`;
   if (event.kind === 'collab.status')
     return `${event.editorSessionId}|status|${event.status}|${event.code ?? ''}|${event.recovering}`;
@@ -532,6 +537,9 @@ function recordMetrics(pipeline: Pipeline, event: EditorDiagnostic, labels: Attr
       return;
     case 'custom-node':
       labelled.metric(METRICS.customNodeDiagnostics, 1, { code: event.code });
+      return;
+    case 'hyphenation':
+      labelled.metric(METRICS.hyphenationDiagnostics, 1, { code: event.code });
       return;
     case 'collab.status':
       labelled.metric(METRICS.collabClientStatusTransitions, 1, {
