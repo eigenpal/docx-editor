@@ -533,7 +533,7 @@ Without the module, the editor renders revisions in their final state and keeps 
 ## Behavior notes
 
 - Tracked: text insertions, deletions, and replacements; paragraph marks; paragraph properties; run formatting; table rows and cells; image insertion and deletion.
-- In suggesting mode, Backspace and Delete strike one character per press, and the cursor moves past the struck text. Your own pending insertion is removed instead of struck. Delete at a paragraph end strikes the paragraph mark, and the next press continues in the next paragraph. Both keys step over text and paragraph marks that are already deleted, and the original author stays on them.
+- In suggesting mode, Backspace and Delete strike one character per press, and the cursor moves past the struck text. Your own pending insertion is removed instead of struck. Delete at a paragraph end strikes the paragraph mark, and the next press continues in the next paragraph. At the end of a table cell, Delete stays in the cell. Both keys step over text and paragraph marks that are already deleted, and the original author stays on them.
 - Not tracked: list changes, indent level, tab stops, and table property edits. These apply with no card. An existing `w:tblPrChange` still renders.
 - A formatting change records the old properties in `w:rPrChange` or `w:pPrChange`. Repeated edits on one run keep one record of its original properties. Rejecting restores them.
 - Restoring the properties in your own record removes it. Restoring the properties in another author's record keeps it, so accept or reject it instead.

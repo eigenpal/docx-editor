@@ -3222,6 +3222,7 @@ export function mountPaginatedSurface(
     applyOps: (ops, caret) => applyOps(ops, selectionMark(), caret && caretMark(caret)),
     tracking: () => trackedAuthorOrNone() !== undefined,
     crossesTableCell: (first, second) => crossesTableCellBoundary(session, first, second),
+    select: (next) => setSelection(next),
     commit: (run, after, options) => void commit(run, after, options),
   });
   const { deleteCharacter } = characterDeletion;
@@ -4608,11 +4609,7 @@ export function mountPaginatedSurface(
         }
         const joinAt = textOf(previous).length;
         const landing = { paragraphId: previous, offset: joinAt };
-        const step = characterDeletion.stepOverStruckMark(previous, position.paragraphId, landing);
-        if (step) {
-          if (step !== 'stay') setSelection(step);
-          return;
-        }
+        if (characterDeletion.stepOverStruckMark(previous, position.paragraphId, landing)) return;
         commit(
           () =>
             applyOps(joins, selectionMark(), caretMark({ paragraphId: previous, offset: joinAt })),
@@ -4815,8 +4812,8 @@ export function mountPaginatedSurface(
       if (textFormInteraction?.selectForDeletion('forward')) return;
       if (deleteAtomicControl('forward')) return;
       if (surface.deleteSelection() || removeCaretParagraph('forward')) return;
-      // Delete keeps the typing format like Backspace does — the caret does not move, so
-      // the armed format re-anchors in place.
+      // Delete keeps the typing format like Backspace does: the armed format re-anchors at
+      // the caret the deletion leaves.
       const armed = armedAtCaret() ?? undefined;
       const position = hiddenMarks.shown(selection.head);
       const text = textOf(position.paragraphId);
@@ -4844,13 +4841,8 @@ export function mountPaginatedSurface(
       if (join === 'step') return setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
       if (join === 'stay') return; // Suggesting cannot join into a table; nothing else to do.
       const landing = { paragraphId: next, offset: 0 };
-      const step = join.caret
-        ? null
-        : characterDeletion.stepOverStruckMark(position.paragraphId, next, landing);
-      if (step) {
-        if (step !== 'stay') setSelection(step);
+      if (!join.caret && characterDeletion.stepOverStruckMark(position.paragraphId, next, landing))
         return;
-      }
       commit(
         () => applyOps(join.ops, selectionMark(), join.caret && caretMark(join.caret)),
         () => collapsedAt(join.caret ?? characterDeletion.pastKeptMark(position, next)),

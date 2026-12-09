@@ -33,6 +33,8 @@ export interface SurfaceCharacterDeletionDeps<R> {
   tracking(): boolean;
   /** Whether two paragraphs sit in different table cells. */
   crossesTableCell(first: string, second: string): boolean;
+  /** Moves the caret without an edit. */
+  select(selection: SemanticSelection): void;
   commit(
     run: () => R,
     after: (() => SemanticSelection) | undefined,
@@ -130,17 +132,14 @@ export function createSurfaceCharacterDeletion<R>(deps: SurfaceCharacterDeletion
      * Backspace or Delete across the mark that ends `first`, toward `second`, in suggesting
      * mode. A mark that is already deleted or moved away (ECMA-376 Part 1, 17.13.5.15 del and
      * 17.13.5.21 moveFrom, both `CT_TrackChange`) is stepped over, as deleted text is, instead
-     * of deleted again under a new author. Returns the caret at `landing`, `'stay'` when the
-     * mark ends a table cell, or null when the mark is live and the key deletes it.
+     * of deleted again under a new author. The caret moves to `landing`, or stays when the
+     * mark ends a table cell. Returns false when the mark is live and the key deletes it.
      */
-    stepOverStruckMark(
-      first: string,
-      second: string,
-      landing: SemanticPosition
-    ): SemanticSelection | 'stay' | null {
+    stepOverStruckMark(first: string, second: string, landing: SemanticPosition): boolean {
       const paragraph = deps.tracking() ? nodeOf(first) : null;
-      if (!paragraph || !paragraphMarkDeleted(paragraph)) return null;
-      return deps.crossesTableCell(first, second) ? 'stay' : collapsedAt(landing);
+      if (!paragraph || !paragraphMarkDeleted(paragraph)) return false;
+      if (!deps.crossesTableCell(first, second)) deps.select(collapsedAt(landing));
+      return true;
     },
 
     /**

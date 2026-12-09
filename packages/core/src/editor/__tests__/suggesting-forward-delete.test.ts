@@ -273,6 +273,14 @@ describe('Delete in suggesting mode', () => {
     expect(host.surface.state().lastRejection).toBeFalsy();
   });
 
+  test('Ctrl+Backspace strikes the word before the caret and lands before it', () => {
+    const host = mount(paragraph(run('Head tail')));
+    host.place(9);
+    host.surface.deleteWordBackward();
+    expect(struck(host.xml())).toEqual(['tail']);
+    expect(host.caret()).toEqual([0, 5]);
+  });
+
   test('Backspace still strikes backward and moves before the struck text', () => {
     const host = mount(paragraph(run('Head tail')));
     host.place(4);
@@ -290,7 +298,12 @@ describe('Delete in editing mode', () => {
     expect(host.text()).toBe('H tail');
     expect(host.caret()).toEqual([0, 1]);
     host.surface.deleteWordForward();
+    expect(host.text()).toBe('H');
     expect(host.caret()).toEqual([0, 1]);
+    host.place(1);
+    host.surface.deleteWordBackward();
+    expect(host.text()).toBe('');
+    expect(host.caret()).toEqual([0, 0]);
   });
 
   test('joins the next paragraph and the caret stays at the join', () => {
