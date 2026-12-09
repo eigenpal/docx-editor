@@ -355,6 +355,20 @@ describe('a decision keeps the markers a tracked change holds directly', () => {
   });
 });
 
+test('accepting a deletion inside a simple field removes the emptied field and keeps its marker', () => {
+  const field =
+    `<w:fldSimple w:instr=" PAGE ">${BM_START}<w:del w:id="9" w:author="Bo" ` +
+    `w:date="2026-01-01T00:00:00Z"><w:r><w:delText>1</w:delText></w:r></w:del></w:fldSimple>`;
+  const accepted = xml(
+    apply(part(`<w:p>${run('ab')}${field}${run('cd')}${BM_END}</w:p>`), {
+      op: 'acceptRevision',
+      revision: { id: '9', author: 'Bo', date: '2026-01-01T00:00:00Z' },
+    })
+  );
+  expect(accepted).not.toContain('<w:fldSimple');
+  expect(accepted).toContain(`<w:r><w:t>ab</w:t></w:r>${BM_START}<w:r><w:t>cd</w:t></w:r>`);
+});
+
 test('accepting a deletion that empties one equation of several keeps the equation and its marker', () => {
   const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
   const math =
