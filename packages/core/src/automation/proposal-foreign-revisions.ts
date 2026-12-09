@@ -164,12 +164,14 @@ export function retractedLength(
 }
 
 /**
- * An offset strictly inside a text run of the author's own inserted text in `[start, end)`,
- * or null when that text has no run of two or more characters.
+ * Where new words join the author's own inserted text in `[start, end)`: inside its first run
+ * of text, or at that run's end when more of the range follows. Null when there is no such
+ * place, such as text of one character at the range end, or no text at all.
  *
- * New words written there join that run, so they stay in its insertion and in any link or
- * content control around it. An offset on the edge of that text belongs to the neighbouring
- * run, which can be outside the link or control.
+ * New words written there join that run, so they take its formatting and stay in its
+ * insertion and in any link or content control around it. The front edge of that text belongs
+ * to the run before it, which can be outside the link or control. The offset never splits a
+ * surrogate pair.
  */
 export function ownTextInterior(
   story: AutomationStoryReads,
@@ -181,14 +183,22 @@ export function ownTextInterior(
   const paragraph = findNode(story.part, paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph') return null;
   const retracted = retractedRangesOf(paragraph, start, end, author);
-  for (const segment of paragraphOffsetIndex(paragraph).segments) {
-    if (segment.node.kind !== 'textValue' || segment.end - segment.start < 2) continue;
-    if (segment.start < start || segment.end > end) continue;
-    const own = retracted.some((range) => range.start <= segment.start && segment.end <= range.end);
-    if (own) return segment.start + 1;
+  const first = paragraphOffsetIndex(paragraph).segments.find(
+    (segment) =>
+      segment.node.kind === 'textValue' &&
+      segment.start >= start &&
+      segment.end <= end &&
+      retracted.some((range) => range.start <= segment.start && segment.end <= range.end)
+  );
+  if (!first || first.node.kind !== 'textValue') return null;
+  const text = first.node.value;
+  for (let index = 1; index < text.length; index++) {
+    if (!isLowSurrogate(text.charCodeAt(index))) return first.start + index;
   }
-  return null;
+  return first.end < end ? first.end : null;
 }
+
+const isLowSurrogate = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff;
 
 /**
  * Whether tracked words aimed at `landing` would land inside a link, a content control, or

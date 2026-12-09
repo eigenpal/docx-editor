@@ -322,6 +322,44 @@ describe('your own insertion inside a link or content control', () => {
   }
 });
 
+describe('replacing all of your own insertion', () => {
+  const own = (inner: string) =>
+    docx(`<w:p>${run('Head ')}<w:ins w:id="7" ${STAMP}>${inner}</w:ins>${run(' tail')}</w:p>`);
+  for (const [text, replacement] of [
+    ['😀', 'NEW'],
+    ['😀ab', 'NEW'],
+    ['😀😀', '🎉'],
+    ['a😀', 'NEW'],
+  ] as const) {
+    test(`text ${text} that starts with or holds an emoji`, () => {
+      const host = open(own(run(text)));
+      const response = tracked(host, {
+        op: 'replaceSpan',
+        span: span(host, 5, 5 + text.length),
+        text: replacement,
+      });
+      expect(response.ok).toBe(true);
+      expect(answerText(host, response)).toBe(replacement);
+      expect(modelText(host)).toBe(`Head ${replacement} tail`);
+      expect(revisions(host)).toHaveLength(1);
+    });
+  }
+
+  test('the new text takes the formatting of the first run, whatever its length', () => {
+    const bold = (text: string) =>
+      `<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+    for (const first of ['B', 'Bold']) {
+      const host = open(own(bold(first) + run('plain')));
+      const length = first.length + 'plain'.length;
+      expect(
+        tracked(host, { op: 'replaceSpan', span: span(host, 5, 5 + length), text: 'NEW' }).ok
+      ).toBe(true);
+      expect(modelText(host)).toBe('Head NEW tail');
+      expect(bodyMarkup(host)).toMatch(/<w:r><w:rPr><w:b\/><\/w:rPr><w:t>NEW<\/w:t><\/w:r>/);
+    }
+  });
+});
+
 describe('your own insertion in other stories', () => {
   test('a header and a footnote revise it in place', () => {
     const owned = `<w:p>${run('Head ')}<w:ins w:id="7" ${STAMP}>${run('ABC')}</w:ins>${run('abc')}</w:p>`;

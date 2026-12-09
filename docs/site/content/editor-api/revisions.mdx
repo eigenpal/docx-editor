@@ -60,7 +60,7 @@ Never turn tracking off automatically to make a refused edit succeed. Report the
 
 Your edits can go inside or beside another author's pending text insertion or deletion. Each author's change stays a separate decision. New text inside their insertion splits it into two revisions with the same identity, so decide both, or pass both to `resolve()`.
 
-A deletion or replacement in one paragraph can also cover your own pending inserted text, such as a range that a tracked write returned. As when you type, those words leave rather than being struck, and the new text joins your insertion. This includes equations, fields, links, and tabs inside your insertion. When a link or content control holds your insertion, the new text stays inside it. The exception is inserted text there with no run of two or more characters, such as one character or only an equation.
+A deletion or replacement in one paragraph can also cover your own pending inserted text, such as a range that a tracked write returned. As when you type, those words leave rather than being struck, and the new text joins your insertion. This includes equations, fields, links, and tabs inside your insertion. When a link or content control holds your insertion, the new text stays inside it. The exception is inserted text there of one character, or of only an equation or field.
 
 These tracked edits fail with `NotImplemented`. `debugInfo.innerError.code` names the rule:
 
