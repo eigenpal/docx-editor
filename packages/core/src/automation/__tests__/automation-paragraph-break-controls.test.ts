@@ -136,6 +136,8 @@ describe('a break at the edge of a control, with text that lands in the control'
     ['a leading break over the start of its content', CONTENT, 'Enter', '\nX', false],
     ['a leading break over all of its content', CONTENT, 'Enter a system', '\nX', true],
     ['a trailing break over all of its content', CONTENT, 'Enter a system', 'X\n', false],
+    ['a trailing break over all of its content', CONTENT, 'Enter a system', 'X\n', true],
+    ['a trailing break over the end of its content', CONTENT, 'a system', 'X\n', true],
   ] as const)
     test(`refuses for ${name} (tracked: ${String(tracked)})`, () => {
       const host = open(docx(body));

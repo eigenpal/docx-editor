@@ -375,8 +375,8 @@ describe('refused paragraph breaks', () => {
     });
   }
 
-  // The browser surface attributes an untracked write after the planner checks it, so the
-  // check cannot read where the tracked text lands.
+  // The browser surface tracks a write that the runtime plans untracked. The check reads the ops
+  // as the surface writes them, so the text lands in the control after the struck words.
   test('a break inside a control refuses in browser suggesting mode with tracking Off', async () => {
     const editor = createDocxEditor({
       container: document.createElement('div'),

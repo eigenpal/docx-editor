@@ -55,8 +55,8 @@ export interface ParagraphBreakPlanning {
  *
  * A tracked write's own ops decide where its text goes, so its breaks are read in the paragraph
  * the ops leave. A tracked replacement of a whole prompt strikes the control and writes after
- * it, so a break there splits nothing. Text written into the content of a control that stays is
- * inside that control, also at the end of its content. The ops are the ones the owner writes: a
+ * it, so a break there splits nothing. A write whose text lands in a control that stays refuses,
+ * also when its break falls at the edge of the control. The ops are the ones the owner writes: a
  * browser surface in suggesting mode tracks a write that this runtime plans untracked.
  *
  * An untracked write keeps the caret rule, and its ops can only add a refusal.
@@ -66,6 +66,8 @@ function splitsInlineControl(
   ops: readonly TreeDocOp[],
   head: { readonly paragraphId: string; readonly offset: number },
   breaks: readonly number[],
+  /** The length of the text without its breaks, written from `head.offset`. */
+  length: number,
   tracked: boolean
 ): boolean {
   const paragraph = findNode(part, head.paragraphId);
@@ -88,7 +90,9 @@ function splitsInlineControl(
   const offsets = paragraphOffsetIndex(written);
   return contentControlsIn(written).some((entry) => {
     const span = offsets.spanOf(entry.node);
-    return !!span && breaks.some((at) => span.start < at && at < span.end);
+    if (!span) return false;
+    const holdsText = head.offset < span.end && span.start < head.offset + length;
+    return holdsText || breaks.some((at) => span.start < at && at < span.end);
   });
 }
 
@@ -159,7 +163,7 @@ export function planParagraphBreaks(
   }
   const effective = planning.trackedOps?.(planned.ops) ?? planned.ops;
   const tracked = effective.some((op) => 'revision' in op && op.revision !== undefined);
-  if (splitsInlineControl(story.part, effective, head, offsets, tracked))
+  if (splitsInlineControl(story.part, effective, head, offsets, segments.join('').length, tracked))
     return {
       ok: false,
       error: {
