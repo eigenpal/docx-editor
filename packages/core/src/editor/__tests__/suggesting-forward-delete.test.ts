@@ -233,6 +233,22 @@ describe('Delete in suggesting mode', () => {
     expect(host.caret()).toEqual([0, 2]);
   });
 
+  test('Delete at the end of a table cell whose mark is already deleted stays in the cell', () => {
+    const struckMark = '<w:pPr><w:rPr><w:del w:id="3" w:author="Ann"/></w:rPr></w:pPr>';
+    const cell = (inner: string) =>
+      `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>${inner}</w:tc>`;
+    const table =
+      '<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+      `<w:tr>${cell(paragraph(struckMark + run('Ab')))}${cell(paragraph(run('cd')))}</w:tr></w:tbl>`;
+    const host = mount(table + paragraph(run('z')));
+    host.place(2);
+    host.surface.deleteForward();
+    host.surface.deleteForward();
+    expect(host.caret()).toEqual([0, 2]);
+    expect(struck(host.xml())).toEqual([]);
+    expect(host.surface.state().lastRejection).toBeFalsy();
+  });
+
   test('Backspace still strikes backward and moves before the struck text', () => {
     const host = mount(paragraph(run('Head tail')));
     host.place(4);

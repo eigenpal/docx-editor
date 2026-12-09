@@ -4837,12 +4837,15 @@ export function mountPaginatedSurface(
       const join = forwardJoinAt(session, hiddenMarks, position, next, trackedAuthorOrNone());
       if (join === 'step') return setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
       if (join === 'stay') return; // Suggesting cannot join into a table; nothing else to do.
+      // A mark that is already deleted is stepped over, but never into another table cell.
       if (
         !join.caret &&
         trackedAuthorOrNone() &&
         characterDeletion.markStruck(position.paragraphId)
       )
-        return setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
+        return crossesTableCellBoundary(session, position.paragraphId, next)
+          ? undefined
+          : setSelection(collapsedAt({ paragraphId: next, offset: 0 }));
       commit(
         () => applyOps(join.ops, selectionMark(), join.caret && caretMark(join.caret)),
         () => collapsedAt(join.caret ?? characterDeletion.pastKeptMark(position, next)),

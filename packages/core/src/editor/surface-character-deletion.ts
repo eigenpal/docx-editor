@@ -115,8 +115,8 @@ export function createSurfaceCharacterDeletion<R>(deps: SurfaceCharacterDeletion
     },
 
     /**
-     * Whether the paragraph's mark is already deleted (ECMA-376 Part 1, 17.13.5.15 del,
-     * `CT_TrackChange`). A suggestion steps over it, as it steps over deleted text, instead of
+     * Whether the paragraph's mark is already deleted or moved away (ECMA-376 Part 1,
+     * 17.13.5.15 del and 17.13.5.21 moveFrom, both `CT_TrackChange`). A suggestion steps over it, as it steps over deleted text, instead of
      * deleting it again under a new author.
      */
     markStruck(paragraphId: string): boolean {
