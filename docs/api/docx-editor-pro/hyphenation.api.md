@@ -8,12 +8,29 @@
 export const HYPHENATION_LANGUAGES: readonly string[];
 
 // @public
+export type HyphenationLanguageLoader = () => HyphenationPatternSource | Promise<HyphenationPatternSource>;
+
+// @public
 export function hyphenationModule(options?: HyphenationOptions): EditorModule;
 
 // @public
 export interface HyphenationOptions extends ProLicenseOptions {
+    readonly patterns?: Readonly<Record<string, HyphenationLanguageLoader>>;
     readonly preload?: readonly string[];
 }
+
+// @public
+export interface HyphenationPatternData {
+    readonly exceptions: string;
+    readonly leftMin: number;
+    readonly patterns: string;
+    readonly rightMin: number;
+}
+
+// @public
+export type HyphenationPatternSource = HyphenationPatternData | {
+    readonly default: HyphenationPatternData;
+};
 
 // @public
 export function installHyphenation(options?: HyphenationOptions): Promise<void>;

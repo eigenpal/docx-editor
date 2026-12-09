@@ -133,6 +133,8 @@ import { IndentFormatting } from '@docx-editor.dev/core/contracts/editor';
 import { InputHTMLAttributes } from 'react';
 import { InvalidTextFormFieldSession } from '@docx-editor.dev/core/editor';
 import { isFontResolver } from '@docx-editor.dev/core/editor';
+import { LanguageChoice } from '@docx-editor.dev/core/editor';
+import { LanguageOption } from '@docx-editor.dev/core/editor';
 import { ListNumberingValue } from '@docx-editor.dev/core/contracts/editor';
 import { loadFonts } from '@docx-editor.dev/core/editor';
 import { LoadFontsRequest } from '@docx-editor.dev/core/editor';
@@ -2056,6 +2058,7 @@ export interface DocxEditorProps {
     hyperlinkPopup?: boolean;
     i18n?: Translations;
     imageDecodePort?: ImageDecodePort;
+    languages?: ReadonlyArray<string | LanguageOption>;
     limits?: OoxmlPackageLimits;
     readonly loadingIndicator?: DocxEditorChildren;
     locale?: string;
@@ -2200,6 +2203,7 @@ export interface DocxEditorRootProps {
     fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
+    languages?: ReadonlyArray<string | LanguageOption>;
     limits?: OoxmlPackageLimits;
     locale?: string;
     localFonts?: LocalFontsMode;
@@ -2495,6 +2499,7 @@ export interface DocxEditorToolbarNamespace {
     readonly Group: typeof ToolbarHostGroup;
     // (undocumented)
     readonly Highlight: ToolbarColorSplitComponent;
+    readonly Hyphenation: ToolbarPartComponent;
     // (undocumented)
     readonly ImageAltText: ImageAltTextPartComponent;
     // (undocumented)
@@ -2507,6 +2512,8 @@ export interface DocxEditorToolbarNamespace {
     readonly Indent: ToolbarPartComponent;
     // (undocumented)
     readonly Italic: ToolbarPartComponent;
+    // (undocumented)
+    readonly Language: typeof ToolbarLanguage;
     // (undocumented)
     readonly LeftToRight: ToolbarPartComponent;
     // (undocumented)
@@ -3008,6 +3015,10 @@ export interface IndentUpdate {
 export function isFieldLink(link: SurfaceHyperlink): boolean;
 
 export { isFontResolver }
+
+export { LanguageChoice }
+
+export { LanguageOption }
 
 // @public (undocumented)
 export interface ListState {
@@ -4043,6 +4054,15 @@ export const ToolbarImageProperties: typeof ImagePropertiesTrigger & {
     docxSlot: 'image.properties';
 };
 
+// @public
+export type ToolbarLanguageProps = {
+    asChild?: boolean;
+    children?: DocxEditorChildren;
+    className?: string;
+    hidden?: boolean;
+    icon?: DocxEditorChildren;
+};
+
 // @public (undocumented)
 export interface ToolbarPartComponent {
     // (undocumented)
@@ -4516,6 +4536,18 @@ export interface UseHyperlinkPopupResult {
     // (undocumented)
     readonly state: HyperlinkPopupState;
     unlink: () => boolean;
+}
+
+// @public
+export function useLanguagePicker(): UseLanguagePickerReturn;
+
+// @public
+export interface UseLanguagePickerReturn {
+    readonly disabledReason: string | null;
+    readonly isEnabled: boolean;
+    readonly options: readonly LanguageChoice[];
+    readonly setValue: (tag: string, options?: EditorExecOptions) => boolean;
+    readonly value: string | null;
 }
 
 // @public

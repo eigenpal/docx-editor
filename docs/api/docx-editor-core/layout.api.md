@@ -1934,10 +1934,24 @@ export interface HyperlinkFieldSpec {
 // @public
 export type HyperlinkProjector = (link: OoxmlNode) => SpanLinkRecord | null;
 
+// @public
+export interface HyphenationLanguageSupport {
+    readonly supported: boolean;
+    readonly tag: string;
+}
+
 // @internal
 export interface HyphenationProvider {
     readonly load: (patternSet: string) => Promise<Hyphenator>;
     readonly patternSetOf: (tag: string) => string | undefined;
+}
+
+// @public
+export interface HyphenationSupportReport {
+    readonly autoHyphenation: boolean;
+    readonly complete: boolean;
+    readonly languages: readonly HyphenationLanguageSupport[];
+    readonly moduleInstalled: boolean;
 }
 
 // @internal
@@ -2017,6 +2031,9 @@ export interface InlineDrawingRecord {
     // (undocumented)
     readonly y: number;
 }
+
+// @public
+export function inspectHyphenationSupport(pkg: OoxmlPackage): HyphenationSupportReport;
 
 // @internal
 export function installHyphenationProvider(next: HyphenationProvider | null): void;

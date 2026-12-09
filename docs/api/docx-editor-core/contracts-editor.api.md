@@ -496,7 +496,7 @@ export interface DiagnosticBase {
 }
 
 // @public
-export type DiagnosticCode = DocumentOpenDiagnosticCode | DocumentSaveDiagnosticCode | EditDiagnosticCode | ReviewDiagnosticCode | FontDiagnosticCode | HistoryDiagnosticCode | CustomNodeDiagnosticCode | PerformanceDiagnosticCode | CollaborationDiagnosticCode;
+export type DiagnosticCode = DocumentOpenDiagnosticCode | DocumentSaveDiagnosticCode | EditDiagnosticCode | ReviewDiagnosticCode | FontDiagnosticCode | HistoryDiagnosticCode | CustomNodeDiagnosticCode | PerformanceDiagnosticCode | HyphenationDiagnosticCode | CollaborationDiagnosticCode;
 
 // @public
 export type DiagnosticErrorName = 'Error' | 'TypeError' | 'RangeError' | 'ReferenceError' | 'SyntaxError' | 'other';
@@ -1266,6 +1266,9 @@ export interface EditorCommands extends EditorCommandShape<DocEdits>, EditorHead
     setAlignment: {
         align: 'left' | 'center' | 'right' | 'justify';
     };
+    setAutoHyphenation: {
+        enabled: boolean;
+    };
     setCellFill: {
         color: ColorValue | null;
     };
@@ -1402,7 +1405,7 @@ export type EditorCommandShape<T> = {
 };
 
 // @public
-export type EditorDiagnostic = DocumentOpenDiagnostic | EditRejectedDiagnostic | ReviewSkippedDiagnostic | FontFailedDiagnostic | HistoryDiagnosticEvent | CustomNodeDiagnosticEvent | CollaborationStatusDiagnostic | CollaborationParticipantsDiagnostic | PerformanceDiagnostic | DocumentSaveDiagnostic | SessionDiagnostic;
+export type EditorDiagnostic = DocumentOpenDiagnostic | EditRejectedDiagnostic | ReviewSkippedDiagnostic | FontFailedDiagnostic | HistoryDiagnosticEvent | CustomNodeDiagnosticEvent | HyphenationDiagnosticEvent | CollaborationStatusDiagnostic | CollaborationParticipantsDiagnostic | PerformanceDiagnostic | DocumentSaveDiagnostic | SessionDiagnostic;
 
 // @public
 export type EditorDiagnosticKind = EditorDiagnostic['kind'];
@@ -2237,6 +2240,17 @@ export interface HyperlinkInfo {
     // (undocumented)
     readonly range: DocRange;
     readonly tooltip?: string;
+}
+
+// @public
+export type HyphenationDiagnosticCode = 'hyphenation.module-required' | 'hyphenation.unsupported-language';
+
+// @public
+export interface HyphenationDiagnosticEvent extends DiagnosticBase {
+    // (undocumented)
+    readonly code: HyphenationDiagnosticCode;
+    // (undocumented)
+    readonly kind: 'hyphenation';
 }
 
 // @public
@@ -3144,6 +3158,7 @@ export interface RunFormatting {
     readonly indent?: IndentFormatting;
     // (undocumented)
     readonly italic?: boolean;
+    readonly language?: string;
     readonly lineSpacing?: {
         readonly rule: 'multiple' | 'exact' | 'atLeast';
         readonly value: number;

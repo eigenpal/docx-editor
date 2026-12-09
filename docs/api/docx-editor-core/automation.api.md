@@ -2159,7 +2159,7 @@ export function diagnosticCause(reason: string | undefined): string | undefined;
 export function diagnosticCauses(): readonly string[];
 
 // @public
-export type DiagnosticCode = DocumentOpenDiagnosticCode | DocumentSaveDiagnosticCode | EditDiagnosticCode | ReviewDiagnosticCode | FontDiagnosticCode | HistoryDiagnosticCode | CustomNodeDiagnosticCode | PerformanceDiagnosticCode | CollaborationDiagnosticCode;
+export type DiagnosticCode = DocumentOpenDiagnosticCode | DocumentSaveDiagnosticCode | EditDiagnosticCode | ReviewDiagnosticCode | FontDiagnosticCode | HistoryDiagnosticCode | CustomNodeDiagnosticCode | PerformanceDiagnosticCode | HyphenationDiagnosticCode | CollaborationDiagnosticCode;
 
 // @public
 export function diagnosticCodes(): readonly DiagnosticCode[];
@@ -2239,6 +2239,9 @@ export interface HistoryGroupOutcome {
     /** @deprecated No longer reported: writes that span document parts now extend the group. */
     | 'package-unit' | 'composition';
 }
+
+// @public
+export type HyphenationDiagnosticCode = 'hyphenation.module-required' | 'hyphenation.unsupported-language';
 
 // @public
 export function isAutomationCommand(operation: AutomationOperation): boolean;

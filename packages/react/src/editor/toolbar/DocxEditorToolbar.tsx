@@ -31,8 +31,9 @@ import type { ReactNode } from 'react';
 // group decides what collapses next and labels the panel section. `overflow={false}` wraps.
 
 import { REVIEW_NAMED_PARTS, REVIEW_SHAPED_PARTS } from './review-parts';
-import { Children, Fragment, isValidElement, useMemo } from 'react';
-import type { ReactElement } from 'react';
+import type { ToolbarLanguage } from './Language';
+import type { ToolbarReviewers } from './Reviewers';
+import { Children, Fragment, isValidElement, useMemo, type ReactElement } from 'react';
 import { unwrapFragment } from '../merge-arrangement';
 import {
   chartPaneAvailable,
@@ -918,8 +919,8 @@ export interface DocxEditorToolbarNamespace {
   readonly Zoom: ToolbarSlotPartComponent;
   readonly StylePicker: typeof ParagraphStyle;
   readonly EditingMode: ToolbarSlotPartComponent;
-  readonly Reviewers: typeof REVIEW_NAMED_PARTS.Reviewers;
-  readonly Language: typeof REVIEW_NAMED_PARTS.Language;
+  readonly Reviewers: typeof ToolbarReviewers;
+  readonly Language: typeof ToolbarLanguage;
   /** Automatic hyphenation (`layout.hyphenation`), a toggle; not in the default bar. */
   readonly Hyphenation: ToolbarPartComponent;
   readonly Save: ToolbarSlotPartComponent;

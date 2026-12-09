@@ -33,6 +33,7 @@ export const VUE_COMPOSABLES = [
   'useHistoryGroup',
   'useHyperlinkPopup',
   'useHyperlinkPopupInstance',
+  'useLanguagePicker',
   'useMeasurementUnit',
   'useNavigationPane',
   'useNavigationShift',
