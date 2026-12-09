@@ -114,9 +114,13 @@ export type {
  */
 export interface DocEdits {
   /**
-   * Type `text` at the selection, as the keyboard does. When the caret names a paragraph the
-   * document no longer holds, the editor returns `notFound` and changes nothing; place the
-   * caret again.
+   * Type `text` at the selection, as the keyboard does. `\n`, `\r`, `\r\n`, and a form feed
+   * start a new paragraph, as in `replaceText`. `\v` inserts a manual line break, and U+001E
+   * and U+001F insert hyphens. These return `invalidArgs` and change nothing: text with one of
+   * those characters and a paragraph break, and text with a character that XML 1.0 does not
+   * allow, such as another control character or a lone surrogate. When the caret names a
+   * paragraph the document no longer holds, the editor returns `notFound` and changes nothing;
+   * place the caret again.
    */
   insertText: { target: DocTarget; text: string };
   /**

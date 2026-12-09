@@ -7,9 +7,7 @@ import { execBookmarkCommand } from './docx-editor-bookmarks.ts';
 import { DRAWING_CLIPBOARD_REASONS } from './surface-drawing-clipboard.ts';
 import { CHART_CLIPBOARD_REASON, fragmentRefusalOf } from './clipboard-object-selection.ts';
 import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
-import { FIELD_CODE_INPUT_REFUSAL } from './surface-field-code-input.ts';
-import { TOC_READ_ONLY_REFUSAL } from './surface-toc-ranges.ts';
-import { STALE_CARET_REFUSAL } from './surface-committed-caret.ts';
+import { execInsertText } from './insert-text-command.ts';
 import { execReplaceMatch } from './docx-editor-replace-match.ts';
 import { execReplaceAcceptedText } from './docx-editor-replace-accepted-text.ts';
 import { execReplaceAllMatches } from './docx-editor-replace-all.ts';
@@ -441,17 +439,7 @@ export function execEditorCommand(
     case 'removeTabMark':
       return execSelectionEdit(mounted, command);
     case 'insertText':
-      mounted.type(command.text);
-      if (mounted.state().lastRejection === STALE_CARET_REFUSAL) {
-        return { ok: false, code: 'notFound', reason: STALE_CARET_REFUSAL };
-      }
-      if (
-        mounted.state().lastRejection === TOC_READ_ONLY_REFUSAL ||
-        mounted.state().lastRejection === FIELD_CODE_INPUT_REFUSAL
-      ) {
-        return { ok: false, code: 'invalidArgs', reason: mounted.state().lastRejection! };
-      }
-      break;
+      return execInsertText(mounted, command.text);
     case 'deleteText':
       if (resolveSelectedDrawingRecord(mounted)) {
         return execImageCommand(mounted, { type: 'deleteImage' }, options?.editor);

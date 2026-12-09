@@ -1,0 +1,73 @@
+// The `insertText` command: text typed at the selection.
+//
+// Run text (`w:t`, CT_Text, ECMA-376 Part 1 §17.3.3.31) holds no paragraph mark. A paragraph
+// is its own `w:p` (CT_P, §17.3.1.22). `type()` writes its text into one run, so a `\n` from
+// a host reached `w:t` as a raw line feed, and a `\r` as `&#xD;`. Text with a paragraph break
+// takes the plain-text lane instead, the lane of `replaceText` and of a plain-text paste: one
+// commit that starts a paragraph at each `\n`, `\r`, `\r\n`, or form feed.
+//
+// The store writes `\v` as a manual line break (`w:br`, CT_Br, §17.3.3.1), and U+001E and
+// U+001F as the two hyphen elements. The plain-text lane drops those characters, so text that
+// holds one of them and a paragraph break is refused, not changed. A character that XML 1.0
+// does not allow, such as another control character or a lone surrogate, is refused too: it
+// cannot be stored in a document, and the call says so instead of reporting no change.
+
+import type { ExecResult } from '../contracts/types.ts';
+import type { CommandSupport } from './docx-editor-support.ts';
+import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import { holdsHyphenCharacter, isInsertableText } from '../store/store/tree-op-inline-elements.ts';
+import { STORE_REJECTION_REASONS } from './command-protection.ts';
+import { FIELD_CODE_INPUT_REFUSAL } from './surface-field-code-input.ts';
+import { STALE_CARET_REFUSAL } from './surface-committed-caret.ts';
+import { TOC_READ_ONLY_REFUSAL } from './surface-toc-ranges.ts';
+
+/** The characters that start a paragraph in inserted text, as in a plain-text paste. */
+const PARAGRAPH_BREAK_IN_TEXT = /[\r\n\f]/;
+const PARAGRAPH_BREAKS = /[\r\n\f]/g;
+
+export const INSERT_TEXT_REQUIRES_TEXT = 'insertText requires text';
+export const INSERT_TEXT_CHARACTER_REFUSAL =
+  'insertText text holds a character that XML 1.0 does not allow, such as a control character or a lone surrogate';
+export const INSERT_TEXT_MIXED_BREAKS_REFUSAL =
+  'insertText cannot write a line break (\\v) or a hyphen character (U+001E, U+001F) in text with paragraph breaks; insert them with separate commands';
+
+/** The argument checks of `insertText`, shared by `can` and `exec`. Null when the text is valid. */
+export function insertTextArgumentRefusal(text: unknown): CommandSupport | null {
+  const invalid = (reason: string): CommandSupport => ({
+    supported: false,
+    code: 'invalidArgs',
+    reason,
+  });
+  if (typeof text !== 'string') return invalid(INSERT_TEXT_REQUIRES_TEXT);
+  const breaks = PARAGRAPH_BREAK_IN_TEXT.test(text);
+  // A form feed is not an XML character either; as a paragraph break, it is never stored.
+  if (!isInsertableText(breaks ? text.replace(PARAGRAPH_BREAKS, '') : text)) {
+    return invalid(INSERT_TEXT_CHARACTER_REFUSAL);
+  }
+  if (breaks && holdsHyphenCharacter(text)) return invalid(INSERT_TEXT_MIXED_BREAKS_REFUSAL);
+  return null;
+}
+
+/**
+ * Insert `text` at the selection. Returns a refusal, or null when the caller derives the
+ * result from the revision: a refusal for a lock or a protected range is published on the
+ * surface and stays `ok` with no change, as it does for a keystroke.
+ */
+export function execInsertText(mounted: PaginatedSurface, text: string): ExecResult | null {
+  const revision = mounted.session.packageRevision();
+  if (PARAGRAPH_BREAK_IN_TEXT.test(text)) mounted.insertPlainText(text);
+  else mounted.type(text);
+  if (mounted.session.packageRevision() !== revision) return null;
+  const rejection = mounted.state().lastRejection;
+  // `type()` names a caret whose paragraph is gone; the plain-text lane reports the store code.
+  if (
+    rejection === STALE_CARET_REFUSAL ||
+    rejection === STORE_REJECTION_REASONS['unknown-paragraph']
+  ) {
+    return { ok: false, code: 'notFound', reason: STALE_CARET_REFUSAL };
+  }
+  if (rejection === TOC_READ_ONLY_REFUSAL || rejection === FIELD_CODE_INPUT_REFUSAL) {
+    return { ok: false, code: 'invalidArgs', reason: rejection };
+  }
+  return null;
+}
