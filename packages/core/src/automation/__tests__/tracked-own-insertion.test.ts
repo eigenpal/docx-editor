@@ -193,6 +193,12 @@ describe('content inside your own insertion', () => {
         '<w:r><w:fldChar w:fldCharType="end"/></w:r>',
       1,
     ],
+    ['an empty simple field', '<w:fldSimple w:instr=" PAGE "/>', 1],
+    [
+      'a run, an empty simple field, and a run',
+      `${run('X')}<w:fldSimple w:instr=" PAGE "/>${run('Y')}`,
+      3,
+    ],
     ['a tab and a break', '<w:r><w:t>a</w:t><w:tab/><w:t>b</w:t><w:br/></w:r>', 4],
     ['a link', `<w:hyperlink w:anchor="x">${run('link')}</w:hyperlink>`, 4],
   ];
@@ -260,6 +266,60 @@ describe('content inside your own insertion', () => {
     expect(bodyMarkup(host)).not.toContain('mine12');
     expect(decideAll(host, 'accept')).toBe('NEW');
   });
+});
+
+describe('your own insertion inside a link or content control', () => {
+  const OWN = `<w:ins w:id="7" ${STAMP}>${run('ABC')}</w:ins>`;
+  const control = (inner: string) =>
+    `<w:sdt><w:sdtPr/><w:sdtContent>${inner}</w:sdtContent></w:sdt>`;
+  const link = (inner: string) => `<w:hyperlink w:anchor="x">${inner}</w:hyperlink>`;
+  const cases: readonly (readonly [string, string, number, string])[] = [
+    ['all of a control', control(OWN), 5, 'Head NEWabc'],
+    ['the start of a control', control(OWN + run('XY')), 5, 'Head NEWXYabc'],
+    ['the end of a control', control(run('XY') + OWN), 7, 'Head XYNEWabc'],
+    ['all of a link', link(OWN), 5, 'Head NEWabc'],
+    ['the start of a link', link(OWN + run('XY')), 5, 'Head NEWXYabc'],
+  ];
+  for (const [name, inner, from, expected] of cases) {
+    test(`replacing your words at ${name} keeps the new words inside it`, () => {
+      const host = open(docx(`<w:p>${run('Head ')}${inner}${run('abc')}</w:p>`));
+      const response = tracked(host, {
+        op: 'replaceSpan',
+        span: span(host, from, from + 3),
+        text: 'NEW',
+      });
+      expect(response.ok).toBe(true);
+      expect(answerText(host, response)).toBe('NEW');
+      expect(modelText(host)).toBe(expected);
+      const container = name.endsWith('control')
+        ? /<w:sdtContent>(.*)<\/w:sdtContent>/
+        : /<w:hyperlink[^>]*>(.*)<\/w:hyperlink>/;
+      expect(container.exec(bodyMarkup(host))?.[1]).toContain('NEW');
+      expect(bodyMarkup(host)).not.toContain('ABC');
+    });
+  }
+
+  for (const [name, wrap] of [
+    ['control', control],
+    ['link', link],
+  ] as const) {
+    test(`the range a tracked replacement in a ${name} returned can be replaced again inside it`, () => {
+      const host = open(docx(`<w:p>${run('Head ')}${wrap(run('ABC'))}${run('abc')}</w:p>`));
+      const first = tracked(host, { op: 'replaceSpan', span: span(host, 5, 8), text: 'NEW' });
+      expect(first.ok).toBe(true);
+      const second = tracked(host, { op: 'replaceSpan', span: spanAt(first, 1), text: 'TWO' });
+      expect(second.ok).toBe(true);
+      expect(answerText(host, second)).toBe('TWO');
+      const markup = bodyMarkup(host);
+      const inside =
+        name === 'control'
+          ? /<w:sdtContent>(.*)<\/w:sdtContent>/
+          : /<w:hyperlink[^>]*>(.*)<\/w:hyperlink>/;
+      expect(inside.exec(markup)?.[1]).toContain('TWO');
+      expect(markup).not.toContain('NEW');
+      expect(decideAll(host, 'accept')).toBe('Head TWOabc');
+    });
+  }
 });
 
 describe('your own insertion in other stories', () => {

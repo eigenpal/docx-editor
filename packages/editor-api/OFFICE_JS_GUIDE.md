@@ -486,7 +486,7 @@ These tracked edits fail with `NotImplemented`. Read `error.debugInfo.innerError
 | `edit.tracked-foreign-revision-unsupported` | An edit that touches another author's paragraph mark, formatting, move, or structural change, or new text inside a link or content control within their insertion |
 | `edit.tracked-own-pending-change` | An edit that borders your own pending change, covers one that is not your inserted text, or covers your inserted text across paragraphs |
 
-The range that a tracked `insertText()` returns names your own pending insertion. With tracking on, replacing or deleting that range, or any of your inserted text in one paragraph, revises your proposal as typing does: those words leave rather than being struck, and the new text joins your insertion.
+The range that a tracked `insertText()` returns names your own pending insertion. With tracking on, replacing or deleting that range, or any of your inserted text in one paragraph, revises your proposal as typing does: those words leave rather than being struck, and the new text joins your insertion. New text stays in a link or content control that holds your insertion, unless your text there has no run of two or more characters.
 
 ### Rewrite a paragraph word by word
 

@@ -30,9 +30,9 @@ const ADDRESS =
   '<w:r><w:t>1 Main Street</w:t></w:r></w:ins></w:p>' +
   '<w:p><w:r><w:t>Signed</w:t></w:r></w:p>';
 
-async function room() {
+async function room(body = ADDRESS) {
   const harness = createPeerHarness('tracked-own-insertion', { offlineEditing: true });
-  const pair = await harness.pair(zipDocument(ADDRESS));
+  const pair = await harness.pair(zipDocument(body));
   const peers = [pair.alice, pair.bob].map((peer, index) => {
     peer.detach();
     const container = document.createElement('div');
@@ -213,6 +213,35 @@ test("deleting the author's whole insertion replicates and leaves no revision", 
     const xml = await r.savedXml();
     expect(xml[0]).toBe(xml[1]!);
     expect(xml[0]).not.toMatch(/<w:(ins|del)\b/);
+  } finally {
+    r.close();
+  }
+});
+
+test('a rewrite inside a content control stays in the control on both peers', async () => {
+  const r = await room(
+    '<w:p><w:r><w:t xml:space="preserve">Party: </w:t></w:r><w:sdt><w:sdtPr/><w:sdtContent>' +
+      '<w:r><w:t>Acme Ltd</w:t></w:r></w:sdtContent></w:sdt></w:p>' +
+      '<w:p><w:r><w:t>Signed</w:t></w:r></w:p>'
+  );
+  try {
+    const [writer, reviewer] = r.peers;
+    await rewrite(writer!.runtime, 'Acme Ltd', 'Beta LLC');
+    r.sync();
+    r.pair.pause();
+    await rewrite(writer!.runtime, 'Beta LLC', 'Gamma Inc');
+    await reviewer!.runtime.run(async (context) => {
+      context.document.body.paragraphs.getLast().insertText(' here', 'End');
+      await context.sync();
+    });
+    r.pair.resume();
+    r.sync();
+    for (const peer of r.peers) expect(await proposed(peer.runtime)).toBe('Party: Gamma Inc');
+    const xml = await r.savedXml();
+    expect(xml[0]).toBe(xml[1]!);
+    expect(/<w:sdtContent>(.*)<\/w:sdtContent>/.exec(xml[0]!)?.[1]).toContain('Gamma Inc');
+    expect(xml[0]).not.toContain('Beta LLC');
+    expect(xml[0]).toContain('Signed here');
   } finally {
     r.close();
   }

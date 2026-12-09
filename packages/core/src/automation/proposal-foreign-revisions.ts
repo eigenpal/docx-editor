@@ -8,7 +8,11 @@
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { isInlineRunContainer } from '../store/package/ooxml-shared.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
-import { insertionAuthor, retractedLengthOf } from '../store/store/tree-op-retraction.ts';
+import {
+  insertionAuthor,
+  retractedLengthOf,
+  retractedRangesOf,
+} from '../store/store/tree-op-retraction.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import type { ReviewRevisionItem } from '../store/store/review-items.ts';
 import { trackedInsertionLanding } from '../store/store/tree-op-tracked-adjacency.ts';
@@ -157,6 +161,33 @@ export function retractedLength(
   const paragraph = findNode(story.part, paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph') return 0;
   return retractedLengthOf(paragraph, start, end, author);
+}
+
+/**
+ * An offset strictly inside a text run of the author's own inserted text in `[start, end)`,
+ * or null when that text has no run of two or more characters.
+ *
+ * New words written there join that run, so they stay in its insertion and in any link or
+ * content control around it. An offset on the edge of that text belongs to the neighbouring
+ * run, which can be outside the link or control.
+ */
+export function ownTextInterior(
+  story: AutomationStoryReads,
+  paragraphId: string,
+  start: number,
+  end: number,
+  author: string
+): number | null {
+  const paragraph = findNode(story.part, paragraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph') return null;
+  const retracted = retractedRangesOf(paragraph, start, end, author);
+  for (const segment of paragraphOffsetIndex(paragraph).segments) {
+    if (segment.node.kind !== 'textValue' || segment.end - segment.start < 2) continue;
+    if (segment.start < start || segment.end > end) continue;
+    const own = retracted.some((range) => range.start <= segment.start && segment.end <= range.end);
+    if (own) return segment.start + 1;
+  }
+  return null;
 }
 
 /**
