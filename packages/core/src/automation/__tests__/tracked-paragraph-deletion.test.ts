@@ -306,11 +306,13 @@ describe('marks a tracked deletion does not strike', () => {
 
   test('a control inside a control struck whole that is locked against removal refuses', () => {
     // Accept keeps a control that its lock keeps from removal, so it would stay as a shell.
-    for (const lock of ['sdtLocked', 'sdtContentLocked']) {
-      const inner = inlineControl('Inner', `<w:lock w:val="${lock}"/>`);
-      const outer = `<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t xml:space="preserve">Outer </w:t></w:r>${inner}</w:sdtContent></w:sdt>`;
-      expectRefused(docx(`<w:p>${outer}</w:p>` + p('Next')), 0, 'unsupported-capability');
-    }
+    // Also inside a `contentLocked` control, which the store otherwise strikes whole.
+    for (const outerLock of ['', '<w:lock w:val="contentLocked"/>'])
+      for (const lock of ['sdtLocked', 'sdtContentLocked']) {
+        const inner = inlineControl('Inner', `<w:lock w:val="${lock}"/>`);
+        const outer = `<w:sdt><w:sdtPr>${outerLock}</w:sdtPr><w:sdtContent><w:r><w:t xml:space="preserve">Outer </w:t></w:r>${inner}</w:sdtContent></w:sdt>`;
+        expectRefused(docx(`<w:p>${outer}</w:p>` + p('Next')), 0, 'unsupported-capability');
+      }
   });
 
   test('a control that holds one end of a bookmark, comment, permission, or custom XML range refuses', () => {
