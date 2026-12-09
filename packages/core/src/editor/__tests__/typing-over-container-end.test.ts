@@ -164,6 +164,18 @@ describe('a caret the reader places at the end of a link', () => {
     });
   });
 
+  test('a click at the caret the keystroke left ends the continuation', () => {
+    withSurface(link(run('see teh')), 'edit', (surface, container) => {
+      select(surface, 11, 12);
+      surface.type('x');
+      container.querySelector('.docx-pages')!.dispatchEvent(new Event('pointerdown'));
+      select(surface, 12);
+      surface.type('y');
+      expect(inside(surface, 'w:hyperlink')).toBe('see tex');
+      expect(shown(surface)).toBe('Head see texy cat');
+    });
+  });
+
   test('a paste between the keystrokes ends the continuation', () => {
     withSurface(link(run('see teh')), 'edit', (surface) => {
       select(surface, 9, 12);

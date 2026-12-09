@@ -12,9 +12,9 @@
 // (`bias: 'preceding'`). Backspace and Delete from that caret keep it while typed text of
 // the same streak stays before the caret, so fixing a typo does not end the word. At the
 // streak's start the run that ends there is not the typed one, so the memory ends. Any
-// caret move, undo, or other edit forgets it, so a caret the reader places at a link's end
-// still types after the link, also after a typo there and Backspace. A peer's edit that
-// carries the caret carries the memory with it. Text form fields (`w:ffData`, §17.16.17)
+// caret move or click, undo, or other edit forgets it, so a caret the reader places at a
+// link's end still types after the link, also after a typo there and Backspace. A peer's
+// edit that carries the caret carries the memory with it. Text form fields (`w:ffData`, §17.16.17)
 // own their insertion rules, so the memory stays out of them.
 
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
@@ -34,8 +34,10 @@ export interface TypingContinuation {
   /** Whether text typed at `position` continues the last keystroke. */
   continuesAt(position: SemanticPosition): boolean;
   /**
-   * A typed `insertText` with `bias: 'preceding'` when it continues the last keystroke and
-   * `eligible` (a caret with no prompt or named control), else the op as given.
+   * A typed `insertText` with `bias: 'preceding'` when it continues the last keystroke,
+   * else the op as given. Call it for every typed insertion, because it also notes the
+   * streak for `landed`. `eligible` is false when the insertion replaces a selection; an op
+   * that already names a bias, an owner (`inside`), or a text form field never changes.
    */
   continued(op: TreeDocOp, eligible: boolean): TreeDocOp;
 }

@@ -979,6 +979,7 @@ export function mountPaginatedSurface(
   // Timings for diagnostics. Layout is told per pass by the deferred layout, background slices
   // included; the opening layout is not told, because the open reports its own duration.
   const onInputTiming = (event: Event): void => {
+    if (event.type === 'pointerdown') typingContinuation.clear(); // A click places a new caret.
     if (timedPress(event)) options.onTiming?.('input', event.timeStamp);
   };
 
@@ -3438,11 +3439,10 @@ export function mountPaginatedSurface(
         !textboxEditing.contains(next.head.paragraphId))
     )
       textboxEditing.exit(false);
-    // Buffered typing lands at the OLD caret before a MOVE takes effect —
-    // typing then clicking must not teleport the typed text to the click. A
-    // same-position set (the selection mirror re-adopting the caret it painted,
-    // which a browser echoes after every keystroke) is not a move and must not
-    // break the batch. A move also ends the typing run, even one that comes back later.
+    // Buffered typing lands at the OLD caret before a MOVE takes effect: typing then clicking
+    // must not teleport the typed text to the click. A same-position set (the mirror re-adopting
+    // the caret it painted, which a browser echoes after every keystroke) is not a move and must
+    // not break the batch. A move also ends the typing run, even one that comes back later.
     if (moved) typeBuffer.flush();
     // A move is placed on the current revision: an outside change's pending pass runs first.
     // A remote commit noted on an older layout has no screen text to carry the caret by.
