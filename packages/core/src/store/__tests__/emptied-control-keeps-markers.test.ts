@@ -263,6 +263,98 @@ describe('removing a control keeps the markers whose partners stay', () => {
   });
 });
 
+describe('a block control removal moves its markers into the paragraphs beside it', () => {
+  const remove = (body: string) => {
+    const before = part(body);
+    return xml(
+      apply(before, {
+        op: 'removeContentControl',
+        controlId: findOuterControl(before)!,
+        keepContent: false,
+      })
+    );
+  };
+
+  test('a range end and the comment anchor go to the end of the previous paragraph', () => {
+    const removed = remove(
+      `<w:p><w:commentRangeStart w:id="3"/>${run('a')}</w:p>` +
+        sdt(
+          `<w:p>${run('X')}<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r></w:p>`
+        ) +
+        `<w:p>${run('b')}</w:p>`
+    );
+    expect(removed).toContain(
+      `${run('a').replace(' xml:space="preserve"', '')}<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r></w:p>`
+    );
+    expect(removed).not.toContain('<w:sdt>');
+  });
+
+  test('a range start goes to the start of the next paragraph', () => {
+    const removed = remove(
+      `<w:p>${run('a')}</w:p>${sdt(`<w:p>${BM_START}${run('X')}</w:p>`)}` +
+        `<w:p><w:pPr><w:jc w:val="center"/></w:pPr>${run('b')}${BM_END}</w:p>`
+    );
+    expect(removed).toContain(
+      `<w:pPr><w:jc w:val="center"/></w:pPr>${BM_START}<w:r><w:t>b</w:t></w:r>${BM_END}`
+    );
+    expectOneBookmarkPair(removed);
+  });
+
+  test('with a table on each side, a range marker stays at block level', () => {
+    const table = `<w:tbl><w:tr><w:tc><w:p>${run('t')}</w:p></w:tc></w:tr></w:tbl>`;
+    const removed = remove(
+      `${table}${sdt(`<w:p>${BM_START}${run('X')}</w:p>`)}${table}<w:p>${run('b')}${BM_END}</w:p>`
+    );
+    expect(removed).toContain(`</w:tbl>${BM_START}<w:tbl>`);
+    expectOneBookmarkPair(removed);
+  });
+});
+
+describe('a decision keeps the markers a tracked change holds directly', () => {
+  test('accepting a deletion that holds a bookmark start keeps it', () => {
+    const deleted =
+      `<w:del w:id="9" w:author="Bo" w:date="2026-01-01T00:00:00Z">${BM_START}` +
+      `<w:r><w:delText>gone</w:delText></w:r></w:del>`;
+    const accepted = xml(
+      apply(part(`<w:p>${run('ab')}${deleted}${run('cd')}${BM_END}</w:p>`), {
+        op: 'acceptRevision',
+        revision: { id: '9', author: 'Bo', date: '2026-01-01T00:00:00Z' },
+      })
+    );
+    expect(accepted).toContain(`<w:r><w:t>ab</w:t></w:r>${BM_START}<w:r><w:t>cd</w:t></w:r>`);
+  });
+
+  test('rejecting an insertion that holds a comment anchor keeps the anchor', () => {
+    const inserted =
+      `<w:ins w:id="9" w:author="Bo" w:date="2026-01-01T00:00:00Z">${run('new')}` +
+      `<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r></w:ins>`;
+    const rejected = xml(
+      apply(part(`<w:p><w:commentRangeStart w:id="3"/>${run('ab')}${inserted}</w:p>`), {
+        op: 'rejectRevision',
+        revision: { id: '9', author: 'Bo', date: '2026-01-01T00:00:00Z' },
+      })
+    );
+    expect(rejected).toContain(
+      '<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r>'
+    );
+    expect(rejected).not.toContain('new');
+  });
+
+  test('accepting a deletion inside a hyperlink removes the emptied link and keeps its marker', () => {
+    const linked =
+      `<w:hyperlink w:anchor="target">${BM_START}<w:del w:id="9" w:author="Bo" ` +
+      `w:date="2026-01-01T00:00:00Z"><w:r><w:delText>link</w:delText></w:r></w:del></w:hyperlink>`;
+    const accepted = xml(
+      apply(part(`<w:p>${run('ab')}${linked}${run('cd')}${BM_END}</w:p>`), {
+        op: 'acceptRevision',
+        revision: { id: '9', author: 'Bo', date: '2026-01-01T00:00:00Z' },
+      })
+    );
+    expect(accepted).not.toContain('<w:hyperlink');
+    expect(accepted).toContain(`<w:r><w:t>ab</w:t></w:r>${BM_START}<w:r><w:t>cd</w:t></w:r>`);
+  });
+});
+
 describe('the same rule in every story', () => {
   const stories: [string, (body: string) => OoxmlPart][] = [
     ['a table cell', (body) => part(`<w:tbl><w:tr><w:tc>${body}</w:tc></w:tr></w:tbl><w:p/>`)],

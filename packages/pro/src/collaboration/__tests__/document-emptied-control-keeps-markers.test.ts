@@ -154,3 +154,49 @@ test('a direct deletion of the whole control keeps the bookmark start on both pe
   converge();
   expect(await xml(bob)).toBe(before);
 });
+
+// A block control between two paragraphs: a bookmark starts in it, a comment range ends in it.
+const BLOCK =
+  `<w:p><w:commentRangeStart w:id="3"/>${run('before')}</w:p>` +
+  sdt(
+    `<w:p>${START}${run('X')}<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r></w:p>`
+  ) +
+  `<w:p>${run('after')}${END}</w:p>`;
+
+test('removing a block control moves its markers beside it on both peers', async () => {
+  const { alice, bob, converge } = await peers(BLOCK);
+  const before = await xml(bob);
+  const controlId = (() => {
+    const walk = (node: {
+      kind: string;
+      id: string;
+      children?: readonly unknown[];
+    }): string | undefined => {
+      if (node.kind === 'contentControl') return node.id;
+      for (const child of (node.children ?? []) as (typeof node)[]) {
+        const found = walk(child);
+        if (found) return found;
+      }
+      return undefined;
+    };
+    return walk(alice.surface!.session.part().root as never)!;
+  })();
+  expect(
+    alice.surface!.session.applyTreeOps([
+      { op: 'removeContentControl', controlId, keepContent: false },
+    ]).committed
+  ).toBe(true);
+  converge();
+  for (const editor of [alice, bob]) {
+    const saved = await xml(editor);
+    expect(saved).not.toContain('<w:sdt>');
+    expect(saved).toContain(
+      '<w:commentRangeEnd w:id="3"/><w:r><w:commentReference w:id="3"/></w:r></w:p>'
+    );
+    expect(saved).toMatch(/<w:bookmarkStart w:id="1" w:name="mark"\/><w:r><w:t>after<\/w:t>/);
+    expectOnePair(saved);
+  }
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(await xml(bob)).toBe(before);
+});

@@ -302,8 +302,8 @@ export function valueContent(
         : (paragraphs.find(hasLiveText) ?? paragraphs[0]));
     if (target) {
       if (node.children.some(isOtherBlock)) return 'refused';
-      // The paragraphs beside the display paragraph go; their markers move into it, on the
-      // side of the value they stood on.
+      // The paragraphs beside the display paragraph go; their markers move into it, those of
+      // earlier paragraphs after its properties and those of later ones at its end.
       const at = paragraphs.indexOf(target);
       const markersOf = (list: readonly OoxmlNode[]) =>
         list.flatMap((paragraph) => retainedRangeMarkers(paragraph));

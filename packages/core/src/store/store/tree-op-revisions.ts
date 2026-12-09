@@ -559,7 +559,11 @@ function rebuildChildren(
         child.localName === 'oMathPara' &&
         entry.namespaceUri === MATH_NAMESPACE &&
         entry.localName === 'oMathParaPr');
-    if (container && hollow?.children.every(empty)) continue;
+    // Range markers the container held take its place, so their partners keep them.
+    if (container && hollow?.children.every((entry) => empty(entry) || isInertMarker(entry))) {
+      for (const entry of hollow.children) if (isInertMarker(entry)) out.push(entry);
+      continue;
+    }
     if (
       hollow?.children.length === 0 &&
       heldOnlyResolvedMarks(child, plan.dropMarks, plan.acceptedMarks)

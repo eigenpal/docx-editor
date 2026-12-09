@@ -22,7 +22,7 @@ import {
   type CheckboxSymbol,
 } from './content-control-checkbox.ts';
 import { valueContent, withParagraphDiff } from './content-control-value-content.ts';
-import { removedControlLeftovers } from './retained-range-markers.ts';
+import { childrenAfterControl, removedControlLeftovers } from './retained-range-markers.ts';
 import { validateCommitTextFormField } from './tree-op-field-results.ts';
 import { enforcesFormsProtection, sectionProtectsForms } from './forms-protection.ts';
 export {
@@ -1725,7 +1725,7 @@ export function removeControlNode(
   const owner = parentOf(part, control.id);
   if (!owner) return { ok: false, reason: 'tree-invariant' };
   const content = contentControlContentNodeOf(control);
-  const kept = removedControlLeftovers(part, control.id, content, keepContent);
+  const kept = removedControlLeftovers(content, keepContent);
   // A story that ends with a paragraph keeps it: a whole control after a final table goes only
   // with block content kept (`ooxml-story-end-repair.ts`).
   if (
@@ -1741,12 +1741,8 @@ export function removeControlNode(
     removalLeavesContainerWithoutParagraph(control.id, (id) => parentNodeOf(part, id))
       ? emptyRequiredParagraph(part, owner, createNodeIdAllocator(part), `${control.id}:end-p`)
       : null;
-  const replacement: OoxmlNode[] = filler
-    ? [{ ...filler, children: [...filler.children, ...kept] } as OoxmlNode]
-    : kept;
-  const children = owner.children.flatMap((child) =>
-    child.id === control.id ? replacement : [child]
-  );
+  const after = childrenAfterControl(part, owner, control.id, kept, keepContent, filler);
+  const { children, touched } = after;
   // A control proposed as a tracked insertion goes with its `w:ins` when nothing else is in it
   // (an empty wrapper would stay as a review item); the markers kept take the wrapper's place.
   const alone = children.every((child) => !keepContent && kept.includes(child));
@@ -1762,7 +1758,8 @@ export function removeControlNode(
       contentControlEffect(outer.id, 'flow-structural')
     );
   }
-  const effect = contentControlEffect(owner.id, 'flow-structural');
+  const base = contentControlEffect(owner.id, 'flow-structural');
+  const effect = { ...base, dirty: [...base.dirty, ...touched] };
   return fromEdit(
     replaceChildren(part, owner.id, children, options),
     filler ? { ...effect, created: [filler.id] } : effect
