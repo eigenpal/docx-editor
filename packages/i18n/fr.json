@@ -1332,7 +1332,9 @@
     "suggestingBelowHeader": "Le mode suggestion ne peut pas déplacer ces lignes sous les lignes d'en-tête du tableau suivant. Arrêtez de suggérer pour les déplacer",
     "pictureInsertPlaceholder": "Une image ne peut pas remplacer un texte d’espace réservé. Sélectionnez du texte en dehors du contrôle de contenu, ou saisissez-y d’abord du texte.",
     "trackedControlOpenRange": null,
-    "indivisibleContent": null
+    "indivisibleContent": null,
+    "editLimit": null,
+    "revisionUnsupported": null
   },
   "equationPopup": {
     "apply": "Appliquer",

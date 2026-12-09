@@ -227,6 +227,10 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.pictureInsertForeign',
   'a picture cannot be inserted here; move the caret': 'disabledReason.pictureInsertRefused',
   'tracked changes need a non-empty author': 'disabledReason.trackedAuthor',
+  // Keyed on `STORE_REJECTION_REASONS` in the engine's `command-protection.ts`.
+  'this edit touches a tracked change that cannot be changed here':
+    'disabledReason.revisionUnsupported',
+  'this edit would exceed a size or nesting limit': 'disabledReason.editLimit',
   // Keyed on `TOC_READ_ONLY_REFUSAL` and `TOC_BLOCK_REFUSAL` in `surface-toc-ranges.ts`.
   'the table of contents is generated and read-only': 'disabledReason.tocReadOnly',
   'this would land inside the table of contents; add a paragraph after this line first':

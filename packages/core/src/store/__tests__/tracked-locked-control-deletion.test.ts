@@ -72,3 +72,47 @@ test('a tracked deletion over a whole sdtContentLocked control is still refused'
   });
   expect(result).toMatchObject({ ok: false, reason: 'locked' });
 });
+
+// A `w:del` (CT_RunTrackChange, ECMA-376 §17.13.5.14) cannot hold a `w:ins` (§17.13.5.18), so
+// a whole-control strike over a control that holds a tracked change names the revision as the
+// cause, and one that holds an equation names the content.
+test('a whole strike over a locked control holding a tracked change names the revision', () => {
+  const inserted = `<w:ins w:id="7" w:author="Peer" w:date="2026-01-01T00:00:00Z">${run('X')}</w:ins>`;
+  const before = part(
+    `<w:p>${run('ab')}<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr>` +
+      `<w:sdtContent>${run('RE')}${inserted}</w:sdtContent></w:sdt>${run('cd')}</w:p>`
+  );
+  const result = applyTreeOp(before, {
+    op: 'deleteText',
+    paragraphId: paragraphId(before),
+    start: 1,
+    end: 6,
+    revision: ADA,
+  });
+  expect(result).toMatchObject({
+    ok: false,
+    reason: 'unsupported-revision',
+    detail: 'tracked-control-with-revisions',
+  });
+});
+
+test('a whole strike over a locked control holding an equation names the content', () => {
+  const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+  const equation = `<m:oMath xmlns:m="${M}"><m:r><m:t>x</m:t></m:r></m:oMath>`;
+  const before = part(
+    `<w:p>${run('ab')}<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr>` +
+      `<w:sdtContent>${run('RE')}${equation}</w:sdtContent></w:sdt>${run('cd')}</w:p>`
+  );
+  const result = applyTreeOp(before, {
+    op: 'deleteText',
+    paragraphId: paragraphId(before),
+    start: 1,
+    end: 6,
+    revision: ADA,
+  });
+  expect(result).toMatchObject({
+    ok: false,
+    reason: 'unsupported',
+    detail: 'tracked-control-with-equation',
+  });
+});

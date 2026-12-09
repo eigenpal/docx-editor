@@ -214,6 +214,8 @@ export const STORE_REJECTION_REASONS: Readonly<Record<string, string>> = {
   'unsupported-revision:foreign-insertion':
     "this edit would land inside another author's tracked insertion",
   'deleted-content-control': 'this content control is deleted as a tracked change',
+  'unsupported-revision': 'this edit touches a tracked change that cannot be changed here',
+  'resource-limit': 'this edit would exceed a size or nesting limit',
 };
 
 /**

@@ -68,6 +68,9 @@ These tracked edits fail with `NotImplemented`. `debugInfo.innerError.code` name
 | An edit that touches another author's paragraph mark, formatting, move, or structural change | `edit.tracked-foreign-revision-unsupported` |
 | New text inside a link or content control within another author's insertion | `edit.tracked-foreign-revision-unsupported` |
 | An edit that covers or borders your own pending change, such as a range that a tracked write returned | `edit.tracked-own-pending-change` |
+| A deletion or replacement that covers a whole content-locked control that holds a tracked change | `edit.revision-unsupported` |
+
+A tracked edit of text nested 31 or more inline containers deep, such as links or content controls, fails with `GeneralException` and `edit.resource-limit`.
 
 These tracked edits also refuse:
 

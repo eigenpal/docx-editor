@@ -1332,7 +1332,9 @@
     "suggestingBelowHeader": "Tryb sugestii nie może przenieść tych wierszy pod wiersze nagłówka następnej tabeli. Zakończ sugerowanie, aby je przenieść",
     "pictureInsertPlaceholder": "Obraz nie może zastąpić tekstu zastępczego. Zaznacz tekst poza kontrolką zawartości lub najpierw wpisz w niej tekst.",
     "trackedControlOpenRange": null,
-    "indivisibleContent": null
+    "indivisibleContent": null,
+    "editLimit": null,
+    "revisionUnsupported": null
   },
   "equationPopup": {
     "apply": "Zastosuj",

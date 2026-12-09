@@ -1332,7 +1332,9 @@
     "suggestingBelowHeader": "建议模式无法将这些行移到下一个表格的标题行下方。请停止建议后再移动",
     "pictureInsertPlaceholder": "图片无法替换占位符文本。请选择内容控件之外的文本，或先在控件中输入内容。",
     "trackedControlOpenRange": null,
-    "indivisibleContent": null
+    "indivisibleContent": null,
+    "editLimit": null,
+    "revisionUnsupported": null
   },
   "equationPopup": {
     "apply": "应用",

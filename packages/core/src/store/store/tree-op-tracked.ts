@@ -824,7 +824,7 @@ function applyTrackedInsertion(
     }
     children = [...children, wrap(fieldDestination ? fieldProperties() : [], 0)];
   }
-  if (exceedsDepth) return { ok: false, reason: 'invalid-range' };
+  if (exceedsDepth) return { ok: false, reason: 'resource-limit', detail: 'depth' };
   return fromEdit(replaceChildren(part, paragraph.id, children, options), effect);
 }
 

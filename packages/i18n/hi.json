@@ -1332,7 +1332,9 @@
     "suggestingBelowHeader": "सुझाव मोड इन पंक्तियों को अगली तालिका की हेडर पंक्तियों के नीचे नहीं ले जा सकता। उन्हें ले जाने के लिए सुझाव देना बंद करें",
     "pictureInsertPlaceholder": "चित्र प्लेसहोल्डर टेक्स्ट की जगह नहीं ले सकता। सामग्री नियंत्रण के बाहर का टेक्स्ट चुनें, या पहले उसमें टाइप करें।",
     "trackedControlOpenRange": null,
-    "indivisibleContent": null
+    "indivisibleContent": null,
+    "editLimit": null,
+    "revisionUnsupported": null
   },
   "equationPopup": {
     "apply": "लागू करें",

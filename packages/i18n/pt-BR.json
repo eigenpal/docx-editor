@@ -1332,7 +1332,9 @@
     "suggestingBelowHeader": "O modo de sugestão não pode mover estas linhas para baixo das linhas de cabeçalho da próxima tabela. Pare de sugerir para movê-las",
     "pictureInsertPlaceholder": "Uma imagem não pode substituir o texto de espaço reservado. Selecione um texto fora do controle de conteúdo ou digite nele primeiro.",
     "trackedControlOpenRange": null,
-    "indivisibleContent": null
+    "indivisibleContent": null,
+    "editLimit": null,
+    "revisionUnsupported": null
   },
   "equationPopup": {
     "apply": "Aplicar",

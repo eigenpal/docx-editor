@@ -1134,7 +1134,9 @@
     "suggestingBelowHeader": "Режим предложений не может переместить эти строки под строки заголовка следующей таблицы. Выйдите из режима предложений, чтобы переместить их",
     "pictureInsertPlaceholder": "Рисунок не может заменить замещающий текст. Выделите текст вне элемента управления содержимым или сначала введите в него текст.",
     "trackedControlOpenRange": null,
-    "indivisibleContent": null
+    "indivisibleContent": null,
+    "editLimit": null,
+    "revisionUnsupported": null
   },
   "editingMode": {
     "editing": "Редактирование",

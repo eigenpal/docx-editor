@@ -1333,7 +1333,9 @@
     "suggestingBelowHeader": "מצב הצעות לא יכול להעביר שורות אלה אל מתחת לשורות הכותרת של הטבלה הבאה. הפסק להציע כדי להעביר אותן",
     "pictureInsertPlaceholder": "תמונה לא יכולה להחליף טקסט מציין מיקום. בחרו טקסט מחוץ לפקד התוכן, או הקלידו בו קודם.",
     "trackedControlOpenRange": null,
-    "indivisibleContent": null
+    "indivisibleContent": null,
+    "editLimit": null,
+    "revisionUnsupported": null
   },
   "equationPopup": {
     "apply": "החלה",
