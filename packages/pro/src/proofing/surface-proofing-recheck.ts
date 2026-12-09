@@ -14,8 +14,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // After typing stops, this lane moves the browser's selection to the start of the paragraph
 // for one task, then writes the model selection back. WebKit then checks the paragraph. The
 // engine paints its own caret, so the user sees no move. The selection sync does not read the
-// moved selection back (`ProofingHost.holdSelection`), so the model selection, the toolbar, and the
-// selection that collaborators see do not change.
+// moved selection back (`ProofingHost.holdSelection`), so the model selection, the toolbar,
+// and the selection that collaborators see do not change.
 //
 // Only WebKit needs this. Chromium and Gecko check text that the page writes, so the lane is
 // not bound there, and assistive technology in those browsers sees no selection move.

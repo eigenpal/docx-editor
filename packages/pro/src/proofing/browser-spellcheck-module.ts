@@ -29,18 +29,17 @@ export type BrowserSpellcheckModuleOptions = ProLicenseOptions;
  * custom context menu keeps that behavior with `opensBrowserContextMenu` from
  * `@docx-editor.dev/core/editor`.
  *
- * Register the module when the editor is created. Later changes to `modules` are ignored, so
- * to turn spellcheck off, create a new editor.
+ * Register the module when the editor is created. Later changes to `modules` are ignored. To
+ * turn spellcheck off, change `modules` and the root component's `key` together, so that the
+ * adapter creates a new editor.
  *
  * @example
- * ```tsx
- * import { DocxEditor } from '@docx-editor.dev/react';
+ * ```ts
  * import { browserSpellcheckModule } from '@docx-editor.dev/pro';
  *
- * // Keep the array stable: create it once, outside the component.
+ * // Create the array once and keep it stable. Pass it as `modules` to `<DocxEditor>` or to
+ * // the root component, in React or Vue.
  * const modules = [browserSpellcheckModule()];
- *
- * <DocxEditor document={bytes} modules={modules} />;
  * ```
  *
  * @public

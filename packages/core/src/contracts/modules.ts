@@ -212,9 +212,8 @@ export interface ProofingSpanChanges {
 
 /**
  * The part of the editing surface that a browser proofing module drives. For module authors
- * only: apps do not use it. Every edit goes
- * through the surface's typing path, so undo, tracked changes, protection, and collaboration
- * apply to it.
+ * only: apps do not use it. Every edit goes through the surface's typing path, so undo,
+ * tracked changes, protection, and collaboration apply to it.
  *
  * @public
  */
