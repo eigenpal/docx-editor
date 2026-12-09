@@ -17,7 +17,7 @@ import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import { SYMBOL_ENCODED_FAMILIES } from '../store/package/symbol-encoding.ts';
 import { englishFamily } from '../store/package/default-font-faces.ts';
-import { isSimilarSubstitution } from './font-fallback-rules.ts';
+import { classStandInMatch, isSimilarSubstitution } from './font-fallback-rules.ts';
 import { servedFontFamilies, unavailableFontFaces } from './served-font-families.ts';
 import { applicationRunDefaults } from './application-run-defaults.ts';
 import { readDocDefaults } from './style-definition-reader.ts';
@@ -350,13 +350,17 @@ export function applyDocumentFontSubstitutions(
   );
   const supply = (
     request: FontSourceSubstitution['from']
-  ): Pick<FontSourceSubstitution, 'to' | 'lineMetrics'> | undefined => {
+  ): Pick<FontSourceSubstitution, 'to' | 'lineMetrics' | 'match'> | undefined => {
     const direct = sources.get(fontRequestKey(request));
     if (direct) return { to: direct };
     const hosted = hostSubstitutions.get(fontRequestKey(request));
     const target = hosted && sources.get(fontRequestKey(hosted.to));
     if (!hosted || !target) return undefined;
-    return hosted.lineMetrics ? { to: target, lineMetrics: hosted.lineMetrics } : { to: target };
+    return {
+      to: target,
+      ...(hosted.lineMetrics ? { lineMetrics: hosted.lineMetrics } : {}),
+      ...(hosted.match ? { match: hosted.match } : {}),
+    };
   };
   // A family that the configuration serves for any face is available, so it gets no class
   // fallback; see `served-font-families.ts`.
@@ -377,7 +381,9 @@ export function applyDocumentFontSubstitutions(
       for (const style of ['normal', 'italic'] as const) {
         const from = { family, weight, style };
         if (sources.has(fontRequestKey(from))) continue;
-        const push = (supplied: Pick<FontSourceSubstitution, 'to' | 'lineMetrics'>): boolean => {
+        const push = (
+          supplied: Pick<FontSourceSubstitution, 'to' | 'lineMetrics' | 'match'>
+        ): boolean => {
           if (!existing.has(fontRequestKey(from))) {
             if (remaining === 0) return false;
             remaining--;
@@ -405,7 +411,12 @@ export function applyDocumentFontSubstitutions(
             if (!candidate || candidate.trim().toLowerCase() === key) continue;
             const supplied = supply({ family: candidate, weight, style });
             if (supplied) {
-              push(supplied);
+              // The class fallback of a family that no rule knows has other widths.
+              push(
+                candidate === fallback && !supplied.match
+                  ? { ...supplied, ...classStandInMatch(family) }
+                  : supplied
+              );
               break;
             }
           }

@@ -24,6 +24,7 @@ import { prepareOwnedLayoutFontConfiguration } from '../layout/layout-shaping.ts
 import { EXPORT_HARFBUZZ_SHAPER_POLICY } from '../layout/layout-shaper-policy.ts';
 import { fontShapingPolicy, type FontShapingOptions } from '../layout/font-shaping-policy.ts';
 import { HARD_MAX_AGGREGATE_FONT_BYTES, type FontRequest } from '../layout/font-resource.ts';
+import type { FontSubstituteMatch } from '../layout/font-substitution-table.ts';
 import {
   complexSymbolFieldFonts,
   usedNumberingFontFamilies,
@@ -108,7 +109,12 @@ export interface DocumentExportShapingOptions extends DocumentExportFontResoluti
   readonly glyphFallbacks?: readonly FontRequest[];
   /** Origins composed after the document-embedded font origin. */
   readonly lastResortFonts?: readonly FontOrigin[];
-  readonly reportsStandIn?: (family: string, sourceFamily: string) => boolean;
+  /** Whether a substitution draws `family` in a face of other widths; see `reportsSubstitution`. */
+  readonly reportsStandIn?: (
+    family: string,
+    sourceFamily: string,
+    match?: FontSubstituteMatch
+  ) => boolean;
   readonly signal?: AbortSignal;
   /** Maximum time for font origins and shaping initialization. Default: 60 seconds. */
   readonly timeoutMs?: number;
@@ -162,7 +168,12 @@ export interface OpenFontBackedDocumentForExportOptions extends Omit<
    * face for a family that no origin supplies. The report counts such a family as uncovered,
    * so a strict font policy refuses it. Absent: a substitution covers its family.
    */
-  readonly reportsStandIn?: (family: string, sourceFamily: string) => boolean;
+  /** Whether a substitution draws `family` in a face of other widths; see `reportsSubstitution`. */
+  readonly reportsStandIn?: (
+    family: string,
+    sourceFamily: string,
+    match?: FontSubstituteMatch
+  ) => boolean;
   /** Font provisioning deadline; defaults to `resourceTimeoutMs`, then 60 seconds. */
   readonly fontResolutionTimeoutMs?: number;
   /** Ordered admitted faces used when a complete text span lacks glyph coverage. Maximum 16. */
@@ -469,8 +480,14 @@ export async function acquireDocumentExportShaping(
         const standIns = new Set(
           hostChainedDocumentFallbacks(composed, configuration, documentFonts)
         );
-        for (const { from, to } of configuration.substitutions ?? [])
-          if (options.reportsStandIn?.(from.family, to.family))
+        // A face that its source marks `similar` or `coverage` does not cover the family, with
+        // or without a host predicate.
+        for (const { from, to, match } of configuration.substitutions ?? [])
+          if (
+            match === 'similar' ||
+            match === 'coverage' ||
+            options.reportsStandIn?.(from.family, to.family, match)
+          )
             standIns.add(from.family.trim().toLowerCase());
         const synthesized = synthesizedServedFaces(composed, configuration);
         if (configuration.sources.length === 0) {

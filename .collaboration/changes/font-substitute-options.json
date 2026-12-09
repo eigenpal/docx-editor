@@ -1,13 +1,15 @@
 {
   "impact": "no-impact",
   "fields": [],
-  "before": "Only the substitution table decided whether the font notice reported a substituted family. customFonts() had no substitute option, and googleFonts() substitute entries were plain family names.",
-  "after": "A font source substitution can carry a match. customFonts() and googleFonts() accept { family, match } substitute entries, googleFonts() accepts null to turn off a built-in substitute, and the font notice and PDF conversion report similar and coverage substitutes.",
+  "before": "Only the substitution table decided whether the font notice reported a substituted family, PDF conversion decided by family name, and export dropped font source fields it did not know. customFonts() had no substitute option, and googleFonts() substitute entries were plain family names.",
+  "after": "A font source substitution can carry a match, and composition, layout, and export keep it. customFonts() and googleFonts() accept { family, match } substitute entries, googleFonts() accepts null to stop loading a built-in substitute, and the editor font notice, PDF conversion, and Markdown conversion use one rule to report similar and coverage substitutes.",
   "reason": "Font sources and their substitutions are local to each participant: each peer resolves faces from its own font sources. Shared data, operation fields, text offsets, awareness state, and the stored representation stay unchanged; a family name in w:rFonts round-trips as written.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/similar-font-substitute-peers.test.ts",
     "packages/core/src/editor/__tests__/custom-font-substitutes.test.ts",
-    "packages/core/src/editor/__tests__/font-substitution-notice.test.ts"
+    "packages/core/src/editor/__tests__/font-substitution-notice.test.ts",
+    "packages/docx-to-pdf/test/font-substitute-options.test.ts",
+    "packages/docx-to-markdown/test/font-substitute-options.test.ts"
   ],
   "changeset": "font-substitute-options",
   "migration": null

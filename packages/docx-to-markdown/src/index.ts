@@ -38,7 +38,7 @@ import {
 } from '@docx-editor.dev/core/export';
 import {
   HARD_MAX_FONT_BYTES,
-  isGenericStandIn,
+  reportsSubstitution,
   namedFallbackFontResolver,
   prepareLayoutFontConfiguration,
   standInFontResolver,
@@ -407,7 +407,7 @@ export async function openDocumentForExport(
       // After the document's embedded fonts, so a stand-in never replaces one of them.
       lastResortFonts: [standInFonts],
       // A family in a generic stand-in face has another font's widths: report it uncovered.
-      reportsStandIn: isGenericStandIn,
+      reportsStandIn: reportsSubstitution,
       fontShaping,
       onFontResolution: options.onFontResolution,
     });

@@ -235,6 +235,8 @@ function substituteEntries(
   if (option === null || typeof option !== 'object')
     throw new TypeError('googleFonts: `substitute` must be an object of document families.');
   for (const [from, target] of Object.entries(option)) {
+    // An entry left `undefined` (`{ Tahoma: cond ? 'Lato' : undefined }`) is no entry.
+    if (target === undefined) continue;
     if (target === null) {
       map.set(from.toLowerCase(), null);
       continue;
@@ -250,6 +252,9 @@ function substituteEntries(
   }
   return map;
 }
+
+/** Substitute targets that a warning named already, case-folded. */
+const warnedTargets = new Set<string>();
 
 /** The `match` field of a substitution: omitted for `metric`, the default. */
 const matchField = (
@@ -343,14 +348,15 @@ export interface GoogleFontsOptions {
    * googleFonts({
    *   substitute: {
    *     Tahoma: { family: 'Open Sans', match: 'similar' },
-   *     Corbel: null, // do not serve Corbel at all
+   *     Constantia: null, // this source loads nothing for Constantia
    *   },
    * });
    * ```
    *
    * A family name alone means `metric`: the substitute keeps the same widths. Mark any
    * other substitute `similar`, so the font notice and PDF export report the family. `null`
-   * turns off the built-in substitute, and `supportedFamilies` then leaves the family out.
+   * stops this source from loading its built-in substitute, and `supportedFamilies` then
+   * leaves the family out; another source can still draw it. An `undefined` entry is ignored.
    * A family that the catalog does not list loads nothing and logs one warning.
    *
    * @throws TypeError when an entry is not a family name, `{ family, match }`, or `null`.
@@ -500,7 +506,10 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
     if (
       family !== undefined &&
       !catalogByFamily.has(family.toLowerCase()) &&
-      !googleCjkFaceFor(family)
+      !googleCjkFaceFor(family) &&
+      // Once per family: an app can create the resolver on each render.
+      !warnedTargets.has(family.toLowerCase()) &&
+      warnedTargets.add(family.toLowerCase())
     )
       console.warn(
         `[fonts] googleFonts: substitute[${JSON.stringify(from)}] names ${JSON.stringify(family)}, ` +

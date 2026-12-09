@@ -229,7 +229,7 @@ A document that uses Calibri loads Carlito, its metric-compatible substitute. Th
 
 Resolution checks these sources in order:
 
-1. Your `substitute` mappings, merged over the built-in substitutions. A value is a catalog family, `{ family, match }`, or `null` to turn off a built-in substitute.
+1. Your `substitute` mappings, merged over the built-in substitutions. A value is a catalog family, `{ family, match }`, or `null` to stop this source from loading its built-in substitute.
 2. Packaged assets for Cambria, Century Gothic, and Segoe UI, which need no third-party request.
 3. A direct match in the Google Fonts catalog.
 

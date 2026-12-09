@@ -75,6 +75,8 @@ function substituteMap(
   if (substitute === null || typeof substitute !== 'object')
     throw new TypeError('customFonts: `substitute` must be an object of document families.');
   for (const [documentFamily, target] of Object.entries(substitute)) {
+    // An entry left `undefined` (`{ Tahoma: cond ? 'Lato' : undefined }`) is no entry.
+    if (target === undefined) continue;
     const family = typeof target === 'string' ? target : target?.family;
     const match = typeof target === 'string' ? 'metric' : (target?.match ?? 'metric');
     if (typeof family !== 'string' || family.trim() === '' || !FONT_SUBSTITUTE_MATCHES.has(match))
@@ -158,10 +160,19 @@ function neededSources(
   return [...needed];
 }
 
+/** The four static faces a document family can ask for. */
+const STATIC_FACES: readonly (readonly [number, 'normal' | 'italic'])[] = [
+  [400, 'normal'],
+  [400, 'italic'],
+  [700, 'normal'],
+  [700, 'italic'],
+];
+
 /**
  * The listed faces that draw the substituted document families of a request, each with its
  * substitution. With `request.faces`, one face for each face the text uses in such a family.
- * Without it, every listed face of each requested family that has a substitute.
+ * Without it (an export asks so), the four static faces of each requested family that has a
+ * substitute, so an export draws every face where the editor draws it.
  */
 function substitutedFaces(
   byFamily: ReadonlyMap<string, readonly FontUrlSource[]>,
@@ -175,14 +186,11 @@ function substitutedFaces(
   if (substitutes.size === 0) return [];
   const wanted: Pick<FontFaceRequest, 'family' | 'weight' | 'style'>[] = request.faces
     ? [...request.faces]
-    : [...request.families, request.defaultFamily].flatMap((family) => {
-        const target = substitutes.get(familyKey(family));
-        return (target ? (byFamily.get(familyKey(target.family)) ?? []) : []).map((face) => ({
-          family,
-          weight: face.weight,
-          style: face.style,
-        }));
-      });
+    : [...request.families, request.defaultFamily].flatMap((family) =>
+        substitutes.has(familyKey(family))
+          ? STATIC_FACES.map(([weight, style]) => ({ family, weight, style }))
+          : []
+      );
   const planned = new Map<
     string,
     { source: FontUrlSource; substitution: FontSourceSubstitution }

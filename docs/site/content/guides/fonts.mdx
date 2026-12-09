@@ -177,16 +177,18 @@ export const brandFonts = customFonts({
 });
 ```
 
-Pass `substitute` to `googleFonts()` to draw a document font in a catalog family, or `null` to turn off a built-in substitute:
+Pass `substitute` to `googleFonts()` to draw a document font in a catalog family, or `null` to stop `googleFonts()` from loading its built-in substitute:
 
 ```ts
 googleFonts({
   substitute: {
     Tahoma: { family: 'Open Sans', match: 'similar' },
-    Corbel: null,
+    Constantia: null,
   },
 });
 ```
+
+`null` affects only `googleFonts()`. Another source, or the fallback faces of `packagedFonts()`, can still draw the family.
 
 `match` states how closely the substitute keeps the widths of the original font:
 
@@ -197,11 +199,15 @@ googleFonts({
 | `similar` | The same design class, with different widths. |
 | `coverage` | The face only supplies the glyphs. |
 
-The font notice and PDF conversion report a family drawn in a `similar` or `coverage` substitute, because its lines can break at other places. Mark a substitute `metric` only when its advance widths equal the original's. Otherwise, the notice hides a change in pagination.
+The font notice, PDF conversion, and Markdown conversion report a family drawn in a `similar` or `coverage` substitute, because its lines can break at other places. Strict PDF and Markdown conversion refuse such a family. Mark a substitute `metric` only when its advance widths equal the original's. Otherwise, the notice hides a change in pagination.
+
+A key matches one family name, without regard to case. To redirect a family that documents write under several names, such as Arial and Helvetica, add a key for each name. A substitute must name a family with font files: a substitute of a substitute is not followed.
 
 The first font source that supplies a face wins. In `useFonts(brandFonts, packagedFonts(), googleFonts())`, your `customFonts()` substitutes replace the built-in substitutes of the other sources. The built-in substitutes are in the [substitution table](/docs/2.x/guides/font-resolution#choose-a-font-source).
 
-Both functions check `substitute` when you create the source. They throw a `TypeError` for a value that is not a family name, `{ family, match }`, or, for `googleFonts()`, `null`. `customFonts()` also throws when a value names a family that `sources` does not list. `googleFonts()` logs one warning for a family that the catalog does not list.
+Both functions check `substitute` when you create the source. They throw a `TypeError` for a value that is not a family name, `{ family, match }`, or, for `googleFonts()`, `null`. An `undefined` value is ignored. `customFonts()` also throws when a value names a family that `sources` does not list. `googleFonts()` logs one warning for each family that the catalog does not list.
+
+Without a list of the faces in use, as in PDF and Markdown conversion, `customFonts()` maps all four faces of a substituted family to the nearest listed face. The editor and the converters then draw each face in the same font.
 
 To use the same substitutes for PDF conversion, pass the same font sources on the server. See [Use the same fonts in the browser and on the server](#use-the-same-fonts-in-the-browser-and-on-the-server).
 

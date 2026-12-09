@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import type { ExportFontResolutionReport } from '@docx-editor.dev/core/export';
 import type { Work } from './context.ts';
-import { isGenericSubstitution } from './font-provisioning.ts';
+import { reportsSubstitution } from '@docx-editor.dev/core/layout';
 /** Report font-source recovery and substitutions that can change pagination. */
 export function reportFontDiagnostics(resolution: ExportFontResolutionReport, work: Work): void {
   for (const failure of resolution.originFailures) {
@@ -22,6 +22,23 @@ export function reportFontDiagnostics(resolution: ExportFontResolutionReport, wo
     });
   }
   for (const family of resolution.families) {
+    // A face of other widths: a generic stand-in, or a substitute that its source marks
+    // `similar` or `coverage`. The editor's font notice uses the same rule.
+    const stand = family.faces.find(
+      (face) =>
+        face.via === 'substitution' &&
+        reportsSubstitution(family.family, face.sourceFamily, face.substitution?.match)
+    );
+    if (stand) {
+      // Not information: the stand-in's metrics move line breaks and page count, so a strict
+      // export refuses rather than paginate in another font. Best effort renders and says so.
+      // This also says why the family's coverage is incomplete, so nothing else repeats it.
+      work.report(
+        'font-substitution',
+        `${family.family} is not available; best-effort export renders it in ${stand.sourceFamily}`
+      );
+      continue;
+    }
     if (
       family.coverage !== 'complete' ||
       family.faces.some(
@@ -37,22 +54,6 @@ export function reportFontDiagnostics(resolution: ExportFontResolutionReport, wo
           : `Font variants use substitute faces from ${family.family}; inspect fontResolution`,
         undefined,
         'information'
-      );
-    // A generic stand-in, or a substitute that the font source marks as only resembling the
-    // family (`match` of `similar` or `coverage`).
-    const stand = family.faces.find(
-      (face) =>
-        face.via === 'substitution' &&
-        (isGenericSubstitution(family.family, face.sourceFamily) ||
-          face.substitution?.match === 'similar' ||
-          face.substitution?.match === 'coverage')
-    );
-    if (stand)
-      // Not information: the stand-in's metrics move line breaks and page count, so a strict
-      // export refuses rather than paginate in another font. Best effort renders and says so.
-      work.report(
-        'font-substitution',
-        `${family.family} is not available; best-effort export renders it in ${stand.sourceFamily}`
       );
   }
 }

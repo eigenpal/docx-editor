@@ -10,6 +10,7 @@ import {
   hasMetricCompatibleSubstitute,
   isGenericStandIn,
   isSimilarSubstitution,
+  reportsSubstitution,
   namedSubstituteFamily,
   standInLineBox,
 } from '../font-fallback-rules.ts';
@@ -140,3 +141,18 @@ describe('the fallback rules read the table', () => {
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 const sameMatches: Same<ContractMatch, TableMatch> = true;
 test('the contract and the table name the same matches', () => expect(sameMatches).toBe(true));
+
+test('one rule decides which substitutions every renderer reports', () => {
+  // A stated match decides.
+  expect(reportsSubstitution('Acme Sans', 'Brand Sans', 'similar')).toBe(true);
+  expect(reportsSubstitution('Acme Sans', 'Brand Sans', 'coverage')).toBe(true);
+  expect(reportsSubstitution('Corbel', 'Carlito', 'metric')).toBe(false);
+  expect(reportsSubstitution('Acme Sans', 'Brand Sans', 'near-metric')).toBe(false);
+  // Unmarked: a font source's substitution for a family that no rule knows keeps the widths.
+  expect(reportsSubstitution('Acme Sans', 'Brand Sans')).toBe(false);
+  // Unmarked: the table and the rules decide for the families that they know.
+  expect(reportsSubstitution('Corbel', 'Carlito')).toBe(true);
+  expect(reportsSubstitution('Calibri', 'Carlito')).toBe(false);
+  expect(reportsSubstitution('宋体', 'Liberation Sans')).toBe(true);
+  expect(reportsSubstitution('Acme Sans', 'acme sans ', 'coverage')).toBe(false);
+});

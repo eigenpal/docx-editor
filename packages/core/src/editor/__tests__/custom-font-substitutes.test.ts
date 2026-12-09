@@ -71,13 +71,22 @@ test('composition keeps the match of each substitution', async () => {
     families: ['Corbel'],
     defaultFamily: 'Corbel',
   });
-  expect(composed?.substitutions).toEqual([
-    {
-      from: { family: 'Corbel', weight: 400, style: 'normal' },
+  // Without a face list, as an export asks, each static face of Corbel maps onto the nearest
+  // listed face, where the editor maps it too.
+  expect(composed?.substitutions).toEqual(
+    (
+      [
+        [400, 'normal'],
+        [400, 'italic'],
+        [700, 'normal'],
+        [700, 'italic'],
+      ] as const
+    ).map(([weight, style]) => ({
+      from: { family: 'Corbel', weight, style },
       to: { family: 'Brand Sans', weight: 400, style: 'normal' },
       match: 'coverage',
-    },
-  ]);
+    }))
+  );
 });
 
 test('a face that an earlier origin paints gets no substitution and no download', async () => {
@@ -134,4 +143,8 @@ test('an invalid substitute entry throws a TypeError when the resolver is create
   expect(() => customFonts({ sources, substitute: { Calibri: '' } })).toThrow(TypeError);
   expect(() => customFonts({ sources, substitute: { Calibri: 7 as never } })).toThrow(TypeError);
   expect(() => customFonts({ sources, substitute: 'Calibri' as never })).toThrow(TypeError);
+  // An entry left undefined is no entry.
+  expect(() =>
+    customFonts({ sources, substitute: { Calibri: undefined as unknown as string } })
+  ).not.toThrow();
 });

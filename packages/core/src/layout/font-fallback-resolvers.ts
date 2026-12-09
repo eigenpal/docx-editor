@@ -6,6 +6,7 @@ import type { FontSource, FontSourceSubstitution } from '../contracts/editor.ts'
 import {
   CJK_FALLBACK_FAMILY,
   canonicalFontFamily,
+  classStandInMatch,
   genericStandInFamily,
   isCjkRuledFontFamily,
   isRuledFontFamily,
@@ -255,6 +256,7 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
               from: face(family, weight, style),
               to,
               ...(lineMetrics ? { lineMetrics } : {}),
+              ...classStandInMatch(family),
             })
           );
         }
@@ -277,6 +279,7 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
             italic || style === 'italic' ? 'italic' : 'normal'
           ),
           ...(lineMetrics ? { lineMetrics } : {}),
+          ...classStandInMatch(family),
         });
     }
     const faces = request.faces && [...targetFaces(request.faces, targets)!, ...slotFaces.values()];

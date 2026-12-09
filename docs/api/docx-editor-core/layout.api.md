@@ -2188,6 +2188,7 @@ export interface LayoutFontSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly to: FontRequest;
 }
@@ -3473,6 +3474,9 @@ export interface RegisteredFieldLink {
 
 // @internal
 export function remapCellSelection(layout: SemanticLayout, selection: CellSelection | null): CellSelection | null;
+
+// @public
+export function reportsSubstitution(family: string, sourceFamily: string, match?: FontSubstituteMatch): boolean;
 
 // @public
 export function resetGraphemeBoundary(): void;

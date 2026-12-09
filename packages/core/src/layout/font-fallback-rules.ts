@@ -18,6 +18,7 @@ import {
   keepsWidths,
   substituteFrom,
   substitutionLineBox,
+  type FontSubstituteMatch,
 } from './font-substitution-table.ts';
 
 /**
@@ -355,6 +356,39 @@ export function isRuledFontFamily(canonical: string): boolean {
 /** Whether the canonical family is the CJK fallback face or a family planned onto it. */
 export function isCjkRuledFontFamily(canonical: string): boolean {
   return CJK_RULED_FAMILIES.has(canonical);
+}
+
+/**
+ * The `match` of a class stand-in face for `family`: `coverage` for a family that no rule
+ * answers for. A ruled family's stand-in states none, so {@link reportsSubstitution} keeps the
+ * rules' verdict for it.
+ */
+export function classStandInMatch(family: string): { readonly match?: 'coverage' } {
+  return isRuledFontFamily(canonicalFontFamily(family).family) ? {} : { match: 'coverage' };
+}
+
+/**
+ * Whether a renderer reports `family` drawn in `sourceFamily`: its lines can break at other
+ * places than in the original font. One rule for the editor's font notice, PDF conversion, and
+ * Markdown conversion.
+ *
+ * A stated `match` decides: `similar` and `coverage` are reported, `metric` and `near-metric`
+ * are not. Without one, a pair that the substitution table lists as `similar` is reported, and
+ * the rules decide for a family that they know ({@link isGenericStandIn}). A font source's
+ * substitution for any other family keeps the widths, as `FontSourceSubstitution` states; the
+ * engine's own stand-in faces state `coverage` ({@link classStandInMatch}).
+ */
+export function reportsSubstitution(
+  family: string,
+  sourceFamily: string,
+  match?: FontSubstituteMatch
+): boolean {
+  if (family.trim().toLowerCase() === sourceFamily.trim().toLowerCase()) return false;
+  if (match !== undefined) return match === 'similar' || match === 'coverage';
+  if (isSimilarSubstitution(family, sourceFamily)) return true;
+  return (
+    isRuledFontFamily(canonicalFontFamily(family).family) && isGenericStandIn(family, sourceFamily)
+  );
 }
 
 /**

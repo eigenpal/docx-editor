@@ -288,7 +288,7 @@ googleFonts({
 | Option | Description |
 | --- | --- |
 | `allow` | Limits the families the resolver serves |
-| `substitute` | Redirects a family to a catalog family, a `{ family, match }` object, or `null` to turn off a built-in substitute. Your entries win over the substitution table. |
+| `substitute` | Redirects a family to a catalog family or a `{ family, match }` object. `null` stops this source from loading its built-in substitute. Your entries win over the substitution table. |
 | `source` | Loads the catalog files from your own server. See [Serve fonts from your own server](#serve-fonts-from-your-own-server). |
 | `fetcher` | Replaces `fetch`, for tests or a persistent cache. `packagedFonts()` and `defaultFonts()` accept it too. |
 | `onFailure` | Receives each dropped face. Defaults to a console warning. |
