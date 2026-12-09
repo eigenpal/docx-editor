@@ -488,6 +488,8 @@ These tracked edits fail with `NotImplemented`. Read `error.debugInfo.innerError
 
 The range that a tracked `insertText()` returns names your own pending insertion. With tracking on, replacing or deleting that range fails with `edit.tracked-own-pending-change`, because the edit would cover your own pending text. Write the final text in one call, or reject your revision and write again.
 
+A content control that a tracked deletion removes whole is deleted content. `ContentControl.insertText()` and `setValue()` on it fail with `NotImplemented` and `innerError.code` `edit.revision-unsupported`, with tracking on or off. Insert your text beside the control instead.
+
 ### Rewrite a paragraph word by word
 
 To propose a model's rewrite of a paragraph, use `prepareRewrite` from `@docx-editor.dev/editor-api/agent`. It reads the paragraph into text for your model. `draft.apply()` then applies the steps in this section for you, keeps fields, equations, note references, and locked controls whole, and rejects only its own changes if a write fails. You own the prompt and the model call:

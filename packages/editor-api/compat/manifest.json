@@ -778,7 +778,7 @@
     },
     {
       "uid": "Word.ContentControl#insertText",
-      "note": "Text-like controls accept all three locations and return the range of the written text. Replace goes through the control's own value path, so the prompt a control was showing is replaced whole and a w:temporary wrapper is removed \u2014 upstream's own behaviour, reached through the one write path the keyboard also takes, which is why a locked or custom-XML-bound control refuses this call with the same named reason a keystroke gets. Text-like controls support all locations; date, checkbox, and other typed controls refuse with NotSupported."
+      "note": "Text-like controls accept all three locations and return the range of the written text. Replace goes through the control's own value path, so the prompt a control was showing is replaced whole and a w:temporary wrapper is removed \u2014 upstream's own behaviour, reached through the one write path the keyboard also takes, which is why a locked or custom-XML-bound control refuses this call with the same named reason a keystroke gets. Text-like controls support all locations; date, checkbox, and other typed controls refuse with NotSupported. A control that a tracked deletion removes whole (w:del or w:moveFrom around w:sdt) is deleted content: every location, and setValue, refuses with NotImplemented (edit.revision-unsupported), with tracking on or off."
     },
     {
       "uid": "Word.ContentControlCollection",

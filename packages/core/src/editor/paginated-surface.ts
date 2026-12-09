@@ -3566,7 +3566,7 @@ export function mountPaginatedSurface(
       }),
     later: (task) => afterNextPaint(timers, fieldScope.wrap(landing.wrap(task))),
     modelTextOf: (id) => paragraphTextOf(partOfNodeId(session, id) ?? session.part(), id),
-    insertOwner: () => insertOwnerOf(contentControlAtCaret()),
+    insertOwner: () => insertOwnerOf(contentControlAtCaret(), session),
     compositionUsesTyping: () => typingSelectionPlan().composesAsTyping === true,
     compositionDropped: () => drawingKeys.selectedDrawingKeepsText(),
     promptLanding: typedLanding,
@@ -4296,7 +4296,7 @@ export function mountPaginatedSurface(
     typingSelectionPlan,
     orderReplacement,
     retainPromptBoundary,
-    insertOwner: () => insertOwnerOf(contentControlAtCaret()),
+    insertOwner: () => insertOwnerOf(contentControlAtCaret(), session),
     richPasteAllowed: () => !textboxEditing?.active(),
     paragraphIds: editingParagraphIds,
     layout: editingLayout,
@@ -4501,7 +4501,7 @@ export function mountPaginatedSurface(
       // default lands beside it (right for a link), but typing stays inside a control.
       const inside =
         !plan.outsidePromptId && plan.ops.length === 0
-          ? insertOwnerOf(contentControlAtCaret())
+          ? insertOwnerOf(contentControlAtCaret(), session)
           : undefined;
       const insertion = typedInsertText(target, text, inside);
       // Text that replaces a range goes into the first replaced character's run.

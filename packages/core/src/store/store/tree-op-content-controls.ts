@@ -92,6 +92,7 @@ import {
 } from './bound-paragraph-properties.ts';
 import { attributionTargets } from './revision-author-change.ts';
 import { revisionStructuralReach, type RevisionOpAction } from './tree-op-revisions.ts';
+import { isStruckControl } from './struck-control-owner.ts';
 import {
   isRevisionNode,
   revisionDecisionKeepsContent,
@@ -1785,6 +1786,8 @@ export function placeholderControlForInsertion(
   const index = paragraphOffsetIndex(paragraph);
   for (const entry of contentControlsIn(paragraph)) {
     if (!contentControlPropertiesOf(entry.node).showingPlaceholder) continue;
+    // A struck prompt is deleted content (`isStruckControl`): typing does not replace it.
+    if (isStruckControl(part, entry.node.id)) continue;
     const span = index.spanOf(entry.node);
     if (!span) continue;
     if (offset >= span.start && offset <= span.end)

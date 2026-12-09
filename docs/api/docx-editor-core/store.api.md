@@ -6363,7 +6363,13 @@ export type TreeOpRejection = 'unknown-op' | 'unknown-paragraph' | 'not-a-paragr
 * another author's pending insertion. The container cannot split, and nested words would
 * become part of that author's proposal.
 */
-| 'unsupported-revision:foreign-insertion' | 'tree-invariant'
+| 'unsupported-revision:foreign-insertion'
+/**
+* The write names an inline content control that a tracked deletion strikes whole, so the
+* control has no live place for new text. Text typed at a caret there lands beside the
+* deletion instead; a write that names the control as its target is refused.
+*/
+| 'deleted-content-control' | 'tree-invariant'
 /** No content control in this part carries the addressed node id. */
 | 'unknown-content-control'
 /** The addressed node exists and is not a `w:sdt`. */

@@ -78,6 +78,8 @@ These tracked edits also refuse:
 - Established list definitions, existing table properties and columns, pictures, page setup, and other structural edits.
 - Tracked table and cell value replacement in collaboration.
 
+A content control that a tracked deletion removes whole is deleted content. `ContentControl.insertText()` and `setValue()` on it fail with `NotImplemented` and `innerError.code` `edit.revision-unsupported`, with tracking on or off. Insert your text beside the control instead.
+
 ## Make several tracked edits
 
 Each tracked text edit claims its whole paragraph for its sync. A tracked deletion keeps the struck text in the paragraph, so the engine applies one tracked text edit per paragraph in each transaction. These rules decide which text edits share a sync:

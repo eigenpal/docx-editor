@@ -266,6 +266,7 @@ Style the default menus with the `docx-content-control-menu`, `docx-content-cont
 
 - Data-bound controls show the bound value when the document opens. Direct writes refuse with `bound`.
 - Commands that create, fill, or remove controls do not create revisions.
+- A control that a tracked deletion removes whole takes no new text. Typing, pasting, or composing inside it puts the text beside the deletion, as beside other deleted text. A lock or data binding on it still refuses typing inside it. A value command on it refuses with code `unsupported`.
 - In suggesting mode, delete gestures on a `contentLocked` control propose one tracked deletion.
 - In suggesting mode, a deletion past both ends of a control that holds an `sdtLocked` or `sdtContentLocked` control is refused with code `locked`, as it is without suggesting mode.
 - In suggesting mode, a deletion past both ends of an unlocked control that holds one end of a bookmark or other range proposes deleting the control's content. Accept keeps the control and both ends of the range.

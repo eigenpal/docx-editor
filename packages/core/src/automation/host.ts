@@ -99,6 +99,12 @@ function storeTransactionError(reason: string): AutomationError {
       "the new text would land inside a container within another author's pending insertion",
       reason
     );
+  if (reason === 'deleted-content-control')
+    return automationError(
+      'unsupported-revision',
+      'a tracked deletion removes that content control, so it takes no new text',
+      reason
+    );
   const unsupported =
     reason === 'unsupported-revision' || reason.startsWith('unsupported-revision:');
   return automationError(

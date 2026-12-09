@@ -159,6 +159,7 @@ const STORE_EDIT_CODES: Readonly<
   'unsupported-tracked-table-operation': 'edit.tracked-structure-unsupported',
   'unsupported-revision': 'edit.revision-unsupported',
   'unsupported-revision:foreign-insertion': 'edit.tracked-foreign-revision-unsupported',
+  'deleted-content-control': 'edit.revision-unsupported',
   'unknown-revision': 'edit.stale-target',
   'resource-limit': 'edit.resource-limit',
   'fragment-too-deep': 'edit.resource-limit',

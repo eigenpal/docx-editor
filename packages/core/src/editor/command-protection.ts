@@ -171,7 +171,7 @@ export function commandProtectionRefusal(
   // does. A multi-line paste lands beside the control, as the paste itself does.
   const inside =
     intent === 'text' && text !== undefined && !insertableText(text).includes('\n') && collapsed
-      ? insertOwnerOf(surface.contentControls.atCaret())
+      ? insertOwnerOf(surface.contentControls.atCaret(), surface.session)
       : undefined;
   const cells = surface.state().cellSelection;
   const selections =
@@ -212,6 +212,7 @@ export const STORE_REJECTION_REASONS: Readonly<Record<string, string>> = {
   'field-result-unsupported': 'this edit is not supported inside a field result',
   'unsupported-revision:foreign-insertion':
     "this edit would land inside another author's tracked insertion",
+  'deleted-content-control': 'this content control is deleted as a tracked change',
 };
 
 /**
