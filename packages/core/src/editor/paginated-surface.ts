@@ -206,7 +206,6 @@ import {
   contentControlsInLayout,
   createDocumentLinkProjectors,
   resolveNumberingLevel,
-  positionPastDeletion,
   withNumberingStyleLinks,
   type CellSelection,
   type ContentControlBoundaryRecord,
@@ -224,6 +223,7 @@ import { lineEndSelection } from './line-end-selection.ts';
 import { spacedCutRemoval } from './clipboard-cut-link.ts';
 import { cellSelectionForRange } from '../layout/semantic-cell-selection.ts';
 import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
+import { offsetPastDeletion, positionPastDeletion } from '../layout/paragraph-lines.ts';
 import { keyedRangeRectsWithTextboxes } from './textbox-presence-layout.ts';
 import { refreshSurfaceRefFieldResults } from './surface-ref-field-refresh.ts';
 import { createFieldUpdates } from './surface-field-update.ts';
@@ -1458,8 +1458,7 @@ export function mountPaginatedSurface(
     storyScope,
     // Non-null exactly when suggesting: the link lane then replaces with tracked ops.
     replacementLanding,
-    insertionLanding: (paragraphId, offset) =>
-      positionPastDeletion(editingLayout(), { paragraphId, offset }).offset,
+    insertionLanding: (id, at) => offsetPastDeletion(editingLayout(), id, at),
     selection: () => selection,
     orderedRange: () => orderedRange(),
     selectionMark: () => selectionMark(),
@@ -3566,6 +3565,7 @@ export function mountPaginatedSurface(
     typingContinuation,
     later: (task) => afterNextPaint(timers, fieldScope.wrap(landing.wrap(task))),
     modelTextOf: (id) => paragraphTextOf(partOfNodeId(session, id) ?? session.part(), id),
+    insertionLanding: (id, at) => offsetPastDeletion(editingLayout(), id, at),
     insertOwner: () => insertOwnerOf(contentControlAtCaret(), session),
     compositionUsesTyping: () => typingSelectionPlan().composesAsTyping === true,
     compositionDropped: () => drawingKeys.selectedDrawingKeepsText(),

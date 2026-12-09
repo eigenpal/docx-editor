@@ -296,12 +296,30 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     const insert = plan.ops.find(
       (op): op is Extract<(typeof plan.ops)[number], { op: 'insertText' }> => op.op === 'insertText'
     );
+    // A plain insertion inside struck text lands past the deletion, as typed text does
+    // (`w:del`, ECMA-376 Part 1, 17.13.5.14). The diff takes the longest common prefix, which
+    // runs past the deletion's end when the composed text repeats the live text after it, so
+    // the insert is taken from the caret whenever that gives the same paragraph text.
+    const caret = base?.caret ?? null;
+    const struck =
+      insert && !remove && owner === null && caret !== null && modelText === baseText
+        ? (deps.insertionLanding?.(paragraphId, caret) ?? caret) !== caret
+        : false;
+    const fromCaret = struck ? painted.slice(caret!, caret! + insert!.text.length) : null;
+    const aim =
+      fromCaret !== null &&
+      modelText.slice(0, caret!) + fromCaret + modelText.slice(caret!) === painted
+        ? { ...insert!, offset: caret!, text: fromCaret }
+        : insert;
     // The diff's offset is the pre-delete one. Suggesting keeps the struck characters, so
-    // that offset now points in FRONT of them.
+    // that offset now points in FRONT of them. An insertion is aimed where it lands, so the
+    // store does not move it, and the caret and the armed format follow it.
     const landing =
       insert && remove
         ? deps.replacementOffset?.(paragraphId, remove.start, remove.end)
-        : undefined;
+        : aim && owner === null
+          ? deps.insertionLanding?.(paragraphId, aim.offset)
+          : undefined;
     // Text composed at a text control's trailing edge belongs to the control, as typed text
     // does. An offset alone gives that boundary to the run after the control, which forms
     // protection refuses. The diff takes the longest common prefix, so composed text that
@@ -320,9 +338,9 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
         ? { ...insert, offset: owner.offset, text: anchored, inside: owner.controlId }
         : null;
     const ops =
-      insert && landing !== undefined && landing !== insert.offset
-        ? (deps.orderReplacement?.(paragraphId, relanded(plan.ops, insert, landing)) ??
-          relanded(plan.ops, insert, landing))
+      insert && landing !== undefined && (aim !== insert || landing !== insert.offset)
+        ? (deps.orderReplacement?.(paragraphId, relanded(plan.ops, insert, aim ?? insert, landing)) ??
+          relanded(plan.ops, insert, aim ?? insert, landing))
         : named
           ? plan.ops.map((op) => (op === insert ? named : op))
           : remove && insert
@@ -843,11 +861,15 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
   };
 }
 
-/** `ops` with `insert` moved to `offset`, where a suggested replacement lands. */
+/**
+ * `ops` with `insert` replaced by `aimed` at `offset`: where a suggested replacement lands, or
+ * where text composed inside struck text lands past the deletion.
+ */
 function relanded(
   ops: readonly TreeDocOp[],
   insert: Extract<TreeDocOp, { op: 'insertText' }>,
+  aimed: Extract<TreeDocOp, { op: 'insertText' }>,
   offset: number
 ): readonly TreeDocOp[] {
-  return ops.map((op) => (op === insert ? { ...insert, offset } : op));
+  return ops.map((op) => (op === insert ? { ...aimed, offset } : op));
 }

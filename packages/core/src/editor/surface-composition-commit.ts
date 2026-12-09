@@ -19,9 +19,9 @@
 //     next composed edit is the difference from it.
 //
 // Only an edit the page shows exactly takes this lane: one insertion at the caret, no change
-// from anyone else since, no control or prompt landing. Anything else commits and paints at
-// once. A queued insertion the store places elsewhere (past a tracked deletion it aimed into),
-// or refuses, is caught when it lands, and the caller repaints from the model.
+// from anyone else since, no control or prompt landing, and no caret inside struck text.
+// Anything else commits and paints at once. A queued insertion the store places elsewhere, or
+// refuses, is caught when it lands, and the caller repaints from the model.
 
 import type { TreeApplyResult, TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import type { SemanticPosition, SemanticSelection } from '@docx-editor.dev/core/layout';
@@ -247,6 +247,11 @@ export interface ComposedLaneDeps {
   ): string | null;
   /** The paragraph's text in the model's op offsets, read from the tree. */
   modelTextOf?(paragraphId: string): string | null;
+  /**
+   * Where text inserted at `offset` lands: past a tracked deletion (`w:del`, `CT_RunTrackChange`,
+   * ECMA-376 Part 1, 17.13.5.14) that the offset is inside, as typed text does.
+   */
+  insertionLanding?(paragraphId: string, offset: number): number;
   /** Run `task` on a later task: after the next paint (`afterNextPaint`). */
   later?(task: () => void): void;
   /** The painted layout's text of a paragraph (`ComposingBaseDeps`). */
@@ -350,6 +355,9 @@ export function createComposedLane(
       const { caret, text: modelText } = base;
       const text = insertionAtCaret(modelText, read, caret);
       if (text === null) return false;
+      // Inside struck text the store puts the text past the deletion, not where the page
+      // shows it: the readback commits it at once, with the caret at its landing.
+      if ((deps.insertionLanding?.(paragraphId, caret) ?? caret) !== caret) return false;
       if (queued.length === 0) later(land);
       queued.push({ paragraphId, modelText, caret, text });
       shown = {
