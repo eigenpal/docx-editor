@@ -211,7 +211,8 @@ export interface ProofingSpanChanges {
 }
 
 /**
- * The part of the editing surface that a browser proofing module drives. Every edit goes
+ * The part of the editing surface that a browser proofing module drives. For module authors
+ * only: apps do not use it. Every edit goes
  * through the surface's typing path, so undo, tracked changes, protection, and collaboration
  * apply to it.
  *
@@ -276,6 +277,9 @@ export interface ProofingBinding {
 /**
  * Browser proofing: the browser's own spellchecker, and proofing extensions that read the
  * editable text, check the painted pages. Without it, the pages have `spellcheck="false"`.
+ *
+ * `browserSpellcheckModule()` from `@docx-editor.dev/pro` implements it. Apps register that
+ * module and do not implement this contract. It and `ProofingHost` are for module authors.
  *
  * @public
  */

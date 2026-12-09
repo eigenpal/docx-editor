@@ -11,7 +11,7 @@ The browser spellcheck module lets the browser's own spellchecker and proofing e
 
 ## Register the module
 
-Pass `browserSpellcheckModule()` to the editor through `modules`:
+Pass `browserSpellcheckModule()` to the editor through `modules`. Import it from `@docx-editor.dev/pro`. The `/react` and `/vue` entry points do not export it. Pass `licenseKey` if you have one:
 
 <FrameworkTabs>
 <Framework value="react">
@@ -20,7 +20,7 @@ Pass `browserSpellcheckModule()` to the editor through `modules`:
 import { DocxEditor } from '@docx-editor.dev/react';
 import { browserSpellcheckModule } from '@docx-editor.dev/pro';
 
-// Next.js; with Vite, read import.meta.env.VITE_DOCX_LICENSE.
+// Optional. Next.js; with Vite, read import.meta.env.VITE_DOCX_LICENSE.
 const licenseKey = process.env.NEXT_PUBLIC_DOCX_LICENSE;
 const modules = [browserSpellcheckModule({ licenseKey })];
 
@@ -68,7 +68,11 @@ const modules = [browserSpellcheckModule({ licenseKey })];
 </Framework>
 </FrameworkTabs>
 
-Register the module when the editor is created. The setting applies for the life of the editor.
+The packaged `<DocxEditor>` component accepts the same `modules` prop.
+
+Register the module when the editor is created. The setting applies for the life of the editor. To let users turn spellcheck on and off, change the `modules` array and the `key` of the root component together. The adapter then creates a new editor.
+
+To check the setup, click in the pages and type a misspelled word, such as `teh`. The browser underlines it, and the `.docx-pages` element has `spellcheck="true"`.
 
 Without the module, the pages have `spellcheck="false"`. The browser shows no spelling marks. If an extension writes a fix into the page, the editor repaints the page from the document, so the page always shows the document text.
 
@@ -86,7 +90,18 @@ The editor passes each run's proofing settings to the browser:
 
 The editor applies each fix as typed text. Undo reverts the fix in one step, and a tracked change records it in suggesting mode. In a collaboration session, each participant sees suggestions from their own checker. Other participants receive the text change when someone accepts a suggestion.
 
-The packaged context menus of the React and Vue adapters keep the browser's menu on Shift+right-click. If you build your own context menu, call `opensBrowserContextMenu(event)` from `@docx-editor.dev/core/editor` in its `contextmenu` handler. When it returns `true`, return without `preventDefault()`.
+The packaged context menus of the React and Vue adapters keep the browser's menu on Shift+right-click. If you build your own context menu, call `opensBrowserContextMenu(event)` from `@docx-editor.dev/core/editor` in its `contextmenu` handler. When it returns `true`, return without `preventDefault()`. Attach the handler to the pages or to any ancestor of them. The function returns `false` when the pages are not spellchecked, so you can call it in every editor:
+
+```ts
+import { opensBrowserContextMenu } from '@docx-editor.dev/core/editor';
+
+viewport.addEventListener('contextmenu', (event) => {
+  // Shift+right-click on spellchecked pages: keep the browser's menu and its suggestions.
+  if (opensBrowserContextMenu(event)) return;
+  event.preventDefault();
+  openMyMenu(event.clientX, event.clientY);
+});
+```
 
 ## Supported browsers and extensions
 

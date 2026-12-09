@@ -13,8 +13,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // The lane reads the paragraph that holds the browser's caret, finds the differing middle with
 // `changedMiddle`, selects that range in the model, and replaces it through the surface's
 // own typing path. Undo, tracked changes, protection, and collaboration then apply as they do
-// to typed text. A loose text node that Gecko writes beside a paragraph is read back too. When the readback sees no change, the text that the event names replaces the
-// model selection. Else the paragraph is repainted from the document.
+// to typed text. A loose text node that Gecko writes beside a paragraph is read back too.
+// When the readback sees no change, the text that the event names replaces the model
+// selection. Otherwise the paragraph is repainted from the document.
 
 import type { ProofingHost, ProofingSpanChanges } from '@docx-editor.dev/core/editor';
 

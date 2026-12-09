@@ -25,14 +25,22 @@ export type BrowserSpellcheckModuleOptions = ProLicenseOptions;
  *
  * The browser marks misspelled words in the pages. A suggestion that the user picks from the
  * browser's menu becomes an ordinary edit, so undo, tracked changes, and collaboration apply.
- * Shift+right-click opens the browser's menu, because the editor's own menu replaces it.
+ * Shift+right-click opens the browser's menu, because the editor's own menu replaces it. A
+ * custom context menu keeps that behavior with `opensBrowserContextMenu` from
+ * `@docx-editor.dev/core/editor`.
+ *
+ * Register the module when the editor is created. Later changes to `modules` are ignored, so
+ * to turn spellcheck off, create a new editor.
  *
  * @example
- * ```ts
- * const editor = createDocxEditor({
- *   document: bytes,
- *   modules: [browserSpellcheckModule()],
- * });
+ * ```tsx
+ * import { DocxEditor } from '@docx-editor.dev/react';
+ * import { browserSpellcheckModule } from '@docx-editor.dev/pro';
+ *
+ * // Keep the array stable: create it once, outside the component.
+ * const modules = [browserSpellcheckModule()];
+ *
+ * <DocxEditor document={bytes} modules={modules} />;
  * ```
  *
  * @public

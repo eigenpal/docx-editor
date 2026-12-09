@@ -6,6 +6,10 @@
  * spelling suggestions: Shift is down, and the press is on pages that the browser
  * spellchecks. An editor context menu returns without `preventDefault()` for it.
  *
+ * Import it from `@docx-editor.dev/core/editor`. It returns false when the pages are not
+ * spellchecked: without `browserSpellcheckModule` from `@docx-editor.dev/pro`, or while an
+ * extension turns spellcheck off. So a menu can call it in every editor.
+ *
  * @public
  */
 export function opensBrowserContextMenu(event: MouseEvent): boolean {

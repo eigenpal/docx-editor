@@ -11,7 +11,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 //   (`surface-proofing-focus.ts`);
 // - a read back of an edit that the browser applied with no `beforeinput`, which is how
 //   extensions apply a fix (`surface-unannounced-input.ts`);
-// - a paste that first takes up a range that an extension selected from script;
+// - a paste that first takes up a range that an extension selected from script (the paste
+//   listener below);
 // - in WebKit only, a move of the browser's selection after typing stops, so that WebKit
 //   checks the typed text (`surface-proofing-recheck.ts`).
 
