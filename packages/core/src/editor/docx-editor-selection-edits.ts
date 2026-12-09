@@ -160,10 +160,19 @@ export function classifySelectionEdit(command: SelectionEditCommand): CommandSup
 const collapsed = ({ anchor, head }: SemanticSelection) =>
   anchor.paragraphId === head.paragraphId && anchor.offset === head.offset;
 
+/**
+ * Why the document refused a write: the refusal it published after `refusals` refusals, or
+ * `fallback`. The exec seam classifies it (`exec-document-refusal.ts`).
+ */
+export type WriteRefusalOf = (refusals: number, fallback: string) => Refusal;
+
 /** A verb that reports nothing: unchanged revision means the document refused it. */
-function verbRefusal(surface: PaginatedSurface, before: number, fallback: string): Refusal | null {
-  if (surface.session.packageRevision() !== before) return null;
-  return { ok: false, code: 'invalidArgs', reason: surface.state().lastRejection ?? fallback };
+function verbRefusal(
+  surface: PaginatedSurface,
+  before: number,
+  refused: () => Refusal
+): Refusal | null {
+  return surface.session.packageRevision() !== before ? null : refused();
 }
 
 /** Bind one history group across several commits: the caller's, or one minted here. */
@@ -174,8 +183,9 @@ function grouped(surface: PaginatedSurface): <T>(commit: () => T) => T {
 
 /**
  * A refused run format as a command result. A missing author or the generated table of
- * contents is the caller's to fix, as `insertText` reports it; a collaboration session that
- * is not ready is a retry, as the contract documents; anything else is a lock.
+ * contents is the caller's to fix, as `insertText` reports it (`exec-document-refusal.ts`); a
+ * collaboration session that is not ready is a retry, as the contract documents; anything
+ * else is a lock.
  */
 export function runFormatRefusal(reason: string): Refusal {
   if (isCollaborationFailureCode(reason)) return { ok: false, code: 'unsupported', reason };
@@ -236,9 +246,11 @@ function joinedCarry(
 /** Run one admitted selection edit. */
 export function execSelectionEdit(
   surface: PaginatedSurface,
-  command: SelectionEditCommand
+  command: SelectionEditCommand,
+  refusalOf: WriteRefusalOf
 ): ExecResult | null {
   const before = surface.session.packageRevision();
+  const refusals = surface.refusalCount();
   switch (command.type) {
     case 'replaceText': {
       const selection = surface.state().selection;
@@ -249,7 +261,9 @@ export function execSelectionEdit(
         // The paste lane: one commit, newlines as paragraph boundaries, tracked when suggesting.
         surface.insertPlainText(command.text);
       }
-      return verbRefusal(surface, before, 'the text could not be replaced here');
+      return verbRefusal(surface, before, () =>
+        refusalOf(refusals, 'the text could not be replaced here')
+      );
     }
     case 'applyFormatting': {
       const writes = runWritesOf(command.marks);
@@ -260,7 +274,9 @@ export function execSelectionEdit(
     }
     case 'splitParagraph':
       surface.splitParagraph();
-      return verbRefusal(surface, before, 'the paragraph could not be split here');
+      return verbRefusal(surface, before, () =>
+        refusalOf(refusals, 'the paragraph could not be split here')
+      );
     case 'mergeParagraphs': {
       const targets = mergeTargets(surface, surface.state().selection);
       if (typeof targets === 'string') return { ok: false, code: 'notFound', reason: targets };

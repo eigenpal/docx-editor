@@ -94,6 +94,24 @@ function pageLabel(editor: Editor): string {
 
 Stable snapshots let [`useEditorState`](/docs/2.x/react/hooks) skip deep compares.
 
+### Read a refused command
+
+`can()` checks a command before it runs. The document can still refuse the write, for example when the selection removes a locked content control. Then `exec()` returns `ok: false`, changes nothing, and gives the document's reason. The `code` tells a refused write from a wrong call:
+
+| Code | Meaning | Refusal notice |
+| --- | --- | --- |
+| `locked` | Protected content refuses the write: a content control lock, a data binding, or document protection. | Yes |
+| `unsupported` | The document cannot take this write at the selection, or a collaboration session is not ready. | Yes |
+| `invalidArgs` | The call must change: the arguments do not fit, or suggesting mode has no author. | No |
+| `notFound` | The target or the caret is no longer in the document. | No |
+
+The editor fires the `refusal` event and announces the reason for `locked` and `unsupported`. For the other codes, read the `exec()` result. For more information, see [Editing status](/docs/2.x/guides/editing-status#refused-actions).
+
+```ts
+const result = editor.exec({ type: 'insertBreak', kind: 'section' });
+if (!result.ok && result.code !== 'invalidArgs') showStatus(result.reason);
+```
+
 A change from outside the editor, such as a refresh update, an undo on a shared store, or a collaborator's edit, lays out its pages in a later task. Until that layout finishes, `snapshot()`, `can()`, `isActive()`, and `getSelectedTable()` answer from the last finished layout, so the page stays responsive. When the layout finishes, `selectionChange` fires and the snapshot shows the new pages. `exec()`, `getCurrentPage()`, and `getPageGeometry()` finish the pending layout first, so code that acts on their answers reads the current document.
 
 | Event | Fires when |

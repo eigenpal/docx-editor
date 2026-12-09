@@ -64,8 +64,8 @@ export function insertTextArgumentRefusal(text: unknown): CommandSupport | null 
  * Insert `text` at the selection. Returns a refusal, or null when the caller derives the
  * result from the revision. Text with a paragraph break lands where a plain-text paste lands:
  * at the trailing edge of an inline content control, after the control. Another refusal that
- * the surface publishes, such as a missing suggesting author, stays `ok` with no change, as it
- * does for a keystroke; the facade's gate refuses locked content before this runs.
+ * the surface publishes, such as a missing suggesting author or protected content, becomes the
+ * result in `execEditorCommand`, with the document's reason.
  */
 export function execInsertText(mounted: PaginatedSurface, text: string): ExecResult | null {
   const revision = mounted.session.packageRevision();
