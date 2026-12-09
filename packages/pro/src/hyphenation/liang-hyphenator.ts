@@ -13,7 +13,13 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 
 import type { Hyphenator } from '@docx-editor.dev/core/layout';
 
-/** The pattern data of one language, as `scripts/hyphenation/generate-patterns.mjs` writes it. */
+/**
+ * The Liang pattern data of one language, in the form that TeX hyphenation pattern files hold:
+ * patterns such as `.ab3a` or `n1d`, and exception words such as `Ant-wer-pen`.
+ * `scripts/hyphenation/generate-patterns.mjs` writes the bundled languages in this form.
+ *
+ * @public
+ */
 export interface HyphenationPatternData {
   /** The fewest letters before the first hyphen of a word. */
   readonly leftMin: number;

@@ -42,9 +42,10 @@ const PATTERNS_OF_LANGUAGE: Readonly<Record<string, PatternSet>> = {
 };
 
 /**
- * The primary language subtags that automatic hyphenation supports: Danish, German, and
- * Norwegian (`nb`, `nn`, and `no`). A run whose `w:lang` names another language keeps its
- * words whole.
+ * The primary language subtags that the module bundles patterns for: Danish, German, and
+ * Norwegian (`nb`, `nn`, and `no`). Add other languages with the `languages` option of
+ * `installHyphenation` or `hyphenationModule`. A run whose `w:lang` names a language without
+ * patterns keeps its words whole.
  *
  * @public
  */
@@ -52,24 +53,113 @@ export const HYPHENATION_LANGUAGES: readonly string[] = Object.freeze(
   Object.keys(PATTERNS_OF_LANGUAGE)
 );
 
+/**
+ * Pattern data for one language, or a module whose default export is that data, such as
+ * `import('./sv-patterns.js')`.
+ *
+ * @public
+ */
+export type HyphenationPatternSource =
+  HyphenationPatternData | { readonly default: HyphenationPatternData };
+
+/**
+ * Loads the patterns of one language that your app supplies. The engine calls it the first time
+ * a document needs the language.
+ *
+ * @public
+ */
+export type HyphenationLanguageLoader = () =>
+  HyphenationPatternSource | Promise<HyphenationPatternSource>;
+
+/** A primary language subtag, such as `sv` or `fi`. */
+const PRIMARY_SUBTAG = /^[a-z]{2,3}$/;
+/** The longest pattern or exception text that a supplied language may have, in characters. */
+const MAX_PATTERN_TEXT = 4_000_000;
+/** The largest letter count before or after a hyphen that a supplied language may ask for. */
+const MAX_HYPHEN_MIN = 10;
+
 /** A bundler can wrap the default export of a CommonJS chunk once more. */
-function patternDataOf(module: PatternModule): HyphenationPatternData {
-  const data = module.default as HyphenationPatternData & { default?: HyphenationPatternData };
-  return typeof data.patterns === 'string' ? data : data.default!;
+function patternDataOf(source: HyphenationPatternSource): HyphenationPatternData {
+  let data: unknown = source;
+  for (
+    let depth = 0;
+    depth < 2 && data && typeof (data as PatternModule).default === 'object';
+    depth++
+  )
+    data = (data as PatternModule).default;
+  const candidate = data as Partial<HyphenationPatternData> | null;
+  if (
+    !candidate ||
+    typeof candidate.patterns !== 'string' ||
+    typeof candidate.exceptions !== 'string' ||
+    candidate.patterns.length > MAX_PATTERN_TEXT ||
+    candidate.exceptions.length > MAX_PATTERN_TEXT ||
+    !Number.isInteger(candidate.leftMin) ||
+    !Number.isInteger(candidate.rightMin) ||
+    candidate.leftMin! < 1 ||
+    candidate.rightMin! < 1 ||
+    candidate.leftMin! > MAX_HYPHEN_MIN ||
+    candidate.rightMin! > MAX_HYPHEN_MIN
+  )
+    throw new TypeError('Invalid hyphenation pattern data');
+  return candidate as HyphenationPatternData;
 }
 
-/** The pattern set of a language tag such as `de-AT`, or undefined when none is bundled. */
-function patternSetOf(tag: string): PatternSet | undefined {
-  const primary = tag.split(/[-_]/, 1)[0]!.toLowerCase();
-  return Object.hasOwn(PATTERNS_OF_LANGUAGE, primary) ? PATTERNS_OF_LANGUAGE[primary] : undefined;
+/** The primary language subtag of a tag such as `de-AT`. */
+const primaryOf = (tag: string) => tag.split(/[-_]/, 1)[0]!.toLowerCase();
+
+/**
+ * A provider with the bundled languages, and the languages in `languages`, which replace a
+ * bundled language with the same primary subtag.
+ */
+function createProvider(
+  languages: Readonly<Record<string, HyphenationLanguageLoader>> = {}
+): HyphenationProvider {
+  const custom = new Map<string, HyphenationLanguageLoader>();
+  for (const [subtag, loader] of Object.entries(languages)) {
+    const key = subtag.toLowerCase();
+    if (!PRIMARY_SUBTAG.test(key))
+      throw new TypeError(
+        `Invalid hyphenation language "${subtag}": use a primary subtag, such as "sv"`
+      );
+    if (typeof loader !== 'function')
+      throw new TypeError(`The hyphenation language "${subtag}" needs a loader function`);
+    custom.set(key, loader);
+  }
+  return Object.freeze({
+    patternSetOf(tag: string) {
+      const primary = primaryOf(tag);
+      if (custom.has(primary)) return `custom:${primary}`;
+      return Object.hasOwn(PATTERNS_OF_LANGUAGE, primary)
+        ? PATTERNS_OF_LANGUAGE[primary]
+        : undefined;
+    },
+    async load(patternSet: string) {
+      const supplied = patternSet.startsWith('custom:')
+        ? custom.get(patternSet.slice(7))
+        : undefined;
+      if (supplied) return createHyphenator(patternDataOf(await supplied()));
+      if (!Object.hasOwn(LOADERS, patternSet)) throw new Error(`No patterns for ${patternSet}`);
+      return createHyphenator(patternDataOf(await LOADERS[patternSet as PatternSet]()));
+    },
+  });
 }
 
-/** The provider that `installHyphenation` gives the engine. */
-export const hyphenationProvider: HyphenationProvider = Object.freeze({
-  patternSetOf,
-  async load(patternSet: string) {
-    if (!Object.hasOwn(LOADERS, patternSet)) throw new Error(`No patterns for ${patternSet}`);
-    const module = await LOADERS[patternSet as PatternSet]();
-    return createHyphenator(patternDataOf(module));
-  },
-});
+/** The provider with the bundled languages only. */
+export const hyphenationProvider: HyphenationProvider = createProvider();
+
+/** One provider for each `languages` object, so that the same options install once. */
+const providers = new WeakMap<object, HyphenationProvider>();
+
+/** The provider for `languages`, or the bundled provider when there are none. */
+export function hyphenationProviderFor(
+  languages: Readonly<Record<string, HyphenationLanguageLoader>> | undefined
+): HyphenationProvider {
+  if (!languages) return hyphenationProvider;
+  let provider = providers.get(languages);
+  if (!provider) {
+    provider = createProvider(languages);
+    providers.set(languages, provider);
+  }
+  return provider;
+}

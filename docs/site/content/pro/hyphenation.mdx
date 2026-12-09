@@ -100,6 +100,25 @@ const modules = [hyphenationModule({ licenseKey, preload: ['de-DE'] })];
 - Installation applies to the whole page or process and persists after editor disposal.
 - An editor that is already open lays out its document again when the module is installed.
 
+## Add your own languages
+
+The module bundles patterns for Danish, German, and Norwegian. To hyphenate another language, pass its patterns in `languages`, keyed by the primary language subtag:
+
+```ts
+import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
+
+const languages = {
+  sv: () => import('./hyphenation/sv.js'),
+};
+const modules = [hyphenationModule({ licenseKey, languages })];
+```
+
+- Each loader returns `HyphenationPatternData`, or a module whose default export is that data: `leftMin`, `rightMin`, the Liang `patterns` separated by spaces, and the `exceptions` words with their hyphens.
+- The engine calls a loader the first time a document needs its language, so a dynamic `import()` keeps the data out of your main bundle.
+- A supplied language replaces a bundled language with the same subtag.
+- Define the `languages` object once, outside your component. A new object installs a new provider, and open documents lay out again.
+- You are responsible for the license of the patterns that you supply. Many TeX hyphenation pattern files have licenses that set conditions on distribution.
+
 ## Check hyphenation support
 
 Without the module, or for a language that the module has no patterns for, words stay whole and the layout can differ from the original. The editor and a headless check both tell you when this happens.

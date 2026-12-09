@@ -18,7 +18,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { installHyphenationProvider, loadHyphenationLanguages } from '@docx-editor.dev/core/layout';
 import type { EditorModule } from '@docx-editor.dev/core/editor';
 import { rememberLicenseKey, type ProLicenseOptions } from '../license.ts';
-import { hyphenationProvider } from './languages.ts';
+import { hyphenationProviderFor, type HyphenationLanguageLoader } from './languages.ts';
 
 /**
  * Options for {@link installHyphenation} and {@link hyphenationModule}.
@@ -33,6 +33,14 @@ export interface HyphenationOptions extends ProLicenseOptions {
    * already hyphenates. Tags without patterns are ignored.
    */
   readonly preload?: readonly string[];
+  /**
+   * Languages that your app supplies, keyed by primary language subtag, such as
+   * `{ sv: () => import('./sv-patterns.js') }`. Each loader returns Liang pattern data. A
+   * supplied language replaces a bundled language with the same subtag. You are responsible for
+   * the license of the data that you supply. Pass the same object each time: a new object
+   * installs a new provider, and open documents lay out again.
+   */
+  readonly languages?: Readonly<Record<string, HyphenationLanguageLoader>>;
 }
 
 /**
@@ -47,7 +55,7 @@ export interface HyphenationOptions extends ProLicenseOptions {
  */
 export function installHyphenation(options: HyphenationOptions = {}): Promise<void> {
   rememberLicenseKey(options.licenseKey);
-  installHyphenationProvider(hyphenationProvider);
+  installHyphenationProvider(hyphenationProviderFor(options.languages));
   return options.preload ? loadHyphenationLanguages(options.preload) : Promise.resolve();
 }
 
@@ -62,5 +70,10 @@ export function hyphenationModule(options: HyphenationOptions = {}): EditorModul
   return Object.freeze({ id: 'hyphenation' });
 }
 
-export { HYPHENATION_LANGUAGES } from './languages.ts';
+export {
+  HYPHENATION_LANGUAGES,
+  type HyphenationLanguageLoader,
+  type HyphenationPatternSource,
+} from './languages.ts';
+export type { HyphenationPatternData } from './liang-hyphenator.ts';
 export type { ProLicenseOptions } from '../license.ts';
