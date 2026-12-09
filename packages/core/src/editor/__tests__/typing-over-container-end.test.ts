@@ -176,6 +176,20 @@ describe('a caret the reader places at the end of a link', () => {
     });
   });
 
+  test('keys typed before a click land in the link first', () => {
+    for (const mode of ['edit', 'suggest'] as const) {
+      withSurface(link(run('see teh')), mode, (surface, container) => {
+        select(surface, 9, 12);
+        surface.type('t');
+        surface.enqueueType('h');
+        surface.enqueueType('e');
+        container.querySelector('.docx-pages')!.dispatchEvent(new Event('pointerdown'));
+        surface.flushPendingInput();
+        expect(inside(surface, 'w:hyperlink')).toBe('see the');
+      });
+    }
+  });
+
   test('a paste between the keystrokes ends the continuation', () => {
     withSurface(link(run('see teh')), 'edit', (surface) => {
       select(surface, 9, 12);
