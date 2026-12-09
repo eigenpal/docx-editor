@@ -11,7 +11,8 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
-import { serializeOoxmlPart } from '@docx-editor.dev/core/store';
+import { paragraphTextOf, serializeOoxmlPart } from '@docx-editor.dev/core/store';
+import { formFieldDocx } from './form-field-docx.fixture.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -186,6 +187,74 @@ describe('fixing a typo while typing', () => {
         expect(inside(surface, 'w:hyperlink')).toBe('see the');
         expect(shown(surface)).toBe('Head see the cat');
       });
+    });
+  }
+});
+
+describe('a typo at a caret placed at the end of a link', () => {
+  for (const mode of ['edit', 'suggest'] as const) {
+    test(`Backspace and retyping still types after the link (${mode})`, () => {
+      withSurface(link(run('see teh')), mode, (surface) => {
+        select(surface, 12);
+        typeEach(surface, 'a');
+        surface.deleteBackward();
+        typeEach(surface, 'b');
+        expect(inside(surface, 'w:hyperlink')).toBe('see teh');
+        expect(shown(surface)).toBe('Head see tehb cat');
+      });
+    });
+
+    test(`Backspace past the typed text into the link ends the continuation (${mode})`, () => {
+      withSurface(link(run('see teh')), mode, (surface) => {
+        select(surface, 12);
+        typeEach(surface, 'ab');
+        for (let i = 0; i < 3; i += 1) surface.deleteBackward();
+        typeEach(surface, 'Z');
+        expect(shown(surface)).toBe('Head see teZ cat');
+        // Suggesting keeps the struck "h" in the link, so "Z" lands mid-link before it.
+        expect(inside(surface, 'w:hyperlink')).toBe(mode === 'edit' ? 'see te' : 'see teZ');
+      });
+    });
+  }
+
+  test('Backspace over all typed letters of a replacement keeps the retyped letters inside', () => {
+    withSurface(link(run('see teh')), 'edit', (surface) => {
+      select(surface, 10, 12);
+      typeEach(surface, 'x');
+      surface.deleteBackward();
+      typeEach(surface, 'he');
+      expect(inside(surface, 'w:hyperlink')).toBe('see the');
+    });
+  });
+});
+
+describe('a protected text form field', () => {
+  // A text form field (`w:ffData`, §17.16.17) under forms protection owns its insertion
+  // rules; every typed letter lands in it.
+  for (const [start, end] of [
+    [1, 1],
+    [8, 10],
+  ] as const) {
+    test(`accepts every typed letter (${start}-${end})`, () => {
+      const container = document.createElement('div');
+      document.body.append(container);
+      const opened = mountPaginatedSurface(container, formFieldDocx(true), {});
+      if (!opened.ok) throw new Error(opened.reason);
+      try {
+        const { surface } = opened;
+        const paragraphId = surface.session.paragraphIds()[0]!;
+        surface.setSelection({
+          anchor: { paragraphId, offset: start },
+          head: { paragraphId, offset: end },
+        });
+        typeEach(surface, '45');
+        expect(surface.state().lastRejection).toBeNull();
+        const text = paragraphTextOf(surface.session.part(), paragraphId);
+        expect(text).toContain(start === end ? '045' : '01/02/2045');
+      } finally {
+        opened.surface.destroy();
+        container.remove();
+      }
     });
   }
 });

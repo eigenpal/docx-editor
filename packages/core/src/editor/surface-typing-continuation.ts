@@ -9,18 +9,24 @@
 //
 // So the surface remembers the caret a keystroke left. Text typed at that same caret, with
 // no move and no other edit between, asks the store to join the run that ends there
-// (`bias: 'preceding'`). Backspace and Delete from that caret keep it, at the caret they
-// leave, so fixing a typo does not end the word. Any caret move or other edit forgets it,
-// so a caret the reader places at a link's end still types after the link. A peer's edit
-// that carries the caret carries the memory with it.
+// (`bias: 'preceding'`). Backspace and Delete from that caret keep it while typed text of
+// the same streak stays before the caret, so fixing a typo does not end the word. Deleting
+// back to where the streak began keeps it only when the streak began by replacing text.
+// Any caret move or other edit forgets it, so a caret the reader places at a link's end
+// still types after the link, also after a typo there and Backspace. A peer's edit that
+// carries the caret carries the memory with it. Text form fields (`w:ffData`, §17.16.17)
+// own their insertion rules, so the memory stays out of them.
 
 import type { TreeDocOp } from '@docx-editor.dev/core/store';
 import type { SemanticPosition, SemanticSelection } from '../layout/semantic-interaction.ts';
 
 /** The caret a keystroke left, for the next keystroke. */
 export interface TypingContinuation {
-  /** Record the caret a typed insertion left. A range forgets instead. */
-  landed(selection: SemanticSelection): void;
+  /**
+   * Record the caret a typed insertion of `length` characters left. `replaced` tells that
+   * the insertion replaced a selection. A range forgets instead.
+   */
+  landed(selection: SemanticSelection, length?: number, replaced?: boolean): void;
   /**
    * Forget the caret: the reader moved it, or another edit ran. A deletion passes the
    * selection it starts from, and a deletion from the remembered caret keeps it.
@@ -37,11 +43,23 @@ export interface TypingContinuation {
   continued(op: TreeDocOp, eligible: boolean): TreeDocOp;
 }
 
-export function createTypingContinuation(): TypingContinuation {
+/**
+ * `suspended` is true while the caret is in a context with its own insertion rules (an
+ * active text form field); typed text there never continues.
+ */
+export function createTypingContinuation(
+  suspended: () => boolean = () => false
+): TypingContinuation {
   let caret: SemanticPosition | null = null;
   // A deletion from the remembered caret: text typed at or before it, in its paragraph,
-  // continues. Typing records an exact caret again.
+  // continues while it stays after the streak's start. Typing records an exact caret again.
   let deleted: SemanticPosition | null = null;
+  // Where the streak's first keystroke landed, and whether it replaced a selection.
+  let start: SemanticPosition | null = null;
+  let replaced = false;
+  // The streak a continuing insertion extends, read when its op is built: the commit that
+  // follows clears the caret before `landed` records the new one.
+  let extending: { start: SemanticPosition; replaced: boolean } | null = null;
   const caretOf = (selection: SemanticSelection): SemanticPosition | null =>
     selection.anchor.paragraphId === selection.head.paragraphId &&
     selection.anchor.offset === selection.head.offset
@@ -50,36 +68,65 @@ export function createTypingContinuation(): TypingContinuation {
   const same = (a: SemanticPosition | null, b: SemanticPosition | null): boolean =>
     a !== null && b !== null && a.paragraphId === b.paragraphId && a.offset === b.offset;
   const continuesAt = (position: SemanticPosition): boolean =>
-    same(caret, position) ||
-    (deleted !== null &&
-      deleted.paragraphId === position.paragraphId &&
-      position.offset <= deleted.offset);
+    start !== null &&
+    start.paragraphId === position.paragraphId &&
+    (same(caret, position) ||
+      (deleted !== null &&
+        deleted.paragraphId === position.paragraphId &&
+        position.offset <= deleted.offset &&
+        (position.offset > start.offset || (replaced && position.offset === start.offset))));
+  const forget = (): void => {
+    caret = deleted = start = null;
+  };
   return {
-    landed(selection) {
-      caret = caretOf(selection);
+    landed(selection, length = 0, replacing = false) {
+      const head = caretOf(selection);
+      if (head === null) return forget();
+      const from = { paragraphId: head.paragraphId, offset: head.offset - length };
+      const kept = extending;
+      extending = null;
+      if (replacing || kept === null || kept.start.paragraphId !== from.paragraphId) {
+        start = from;
+        replaced = replacing;
+      } else {
+        ({ start, replaced } = kept);
+      }
+      caret = head;
       deleted = null;
     },
     clear(deletingFrom) {
       const from = deletingFrom ? caretOf(deletingFrom) : null;
-      deleted = from !== null && continuesAt(from) ? from : null;
+      if (from === null || !continuesAt(from)) return forget();
+      deleted = from;
       caret = null;
     },
     carried(from, to) {
       const before = caretOf(from);
       const after = caretOf(to);
-      const follows = before !== null && continuesAt(before);
-      caret = caret !== null && follows ? after : null;
-      deleted = deleted !== null && follows ? after : null;
+      if (before === null || after === null || !continuesAt(before) || start === null) {
+        return forget();
+      }
+      if (after.paragraphId !== before.paragraphId) return forget();
+      // A peer's edit before the caret moves the streak's start by the same amount.
+      start = {
+        paragraphId: after.paragraphId,
+        offset: start.offset + after.offset - before.offset,
+      };
+      if (caret !== null) caret = after;
+      if (deleted !== null) deleted = after;
     },
     continuesAt,
-    continued: (op, eligible) =>
-      eligible &&
-      op.op === 'insertText' &&
-      op.bias === undefined &&
-      op.inside === undefined &&
-      op.textFormFieldId === undefined &&
-      continuesAt(op)
+    continued(op, eligible) {
+      const continues = op.op === 'insertText' && continuesAt(op);
+      extending = continues && start !== null ? { start, replaced } : null;
+      return continues &&
+        eligible &&
+        op.bias === undefined &&
+        op.inside === undefined &&
+        op.textFormFieldId === undefined &&
+        !suspended()
         ? { ...op, bias: 'preceding' }
-        : op,
+        : op;
+    },
   };
 }

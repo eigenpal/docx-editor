@@ -335,7 +335,7 @@ export function createComposedLane(
     if (refused !== null || session.packageRevision() === before || treeBefore === null) {
       return false;
     }
-    deps.typingContinuation?.landed({ anchor: landed, head: landed });
+    deps.typingContinuation?.landed({ anchor: landed, head: landed }, text.length);
     return (
       modelTextOf!(paragraphId) === treeBefore.slice(0, caret) + text + treeBefore.slice(caret)
     );

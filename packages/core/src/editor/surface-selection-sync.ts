@@ -370,7 +370,8 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
               : plan.caret,
       })
     );
-    if (insert && committed) deps.typingContinuation?.landed(deps.selection());
+    if (insert && committed)
+      deps.typingContinuation?.landed(deps.selection(), insert.text.length, !!remove);
     return false;
   }
 

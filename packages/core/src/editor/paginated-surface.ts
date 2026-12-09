@@ -697,7 +697,7 @@ export function mountPaginatedSurface(
   const reportEdit = (): void => options.onEdit?.(typeBuffer.flushing());
   const commitHistoryGroup = new CommitHistoryGroup();
   const typingHistory = new TypingHistory(() => session.currentPackage());
-  const typingContinuation = createTypingContinuation();
+  const typingContinuation = createTypingContinuation(() => !!textFormInteraction?.fieldId());
   const AUTHOR_WRITE_REFUSAL = 'suggesting needs an author before it can propose a change';
   /** Show-all content-control boundary chrome — surface furniture, never a layout input. */
   let showAllContentControls = false;
@@ -4541,7 +4541,7 @@ export function mountPaginatedSurface(
           return collapsedAt({ paragraphId: target.paragraphId, offset: landing });
         }
       );
-      if (refused === null) typingContinuation.landed(selection);
+      if (refused === null) typingContinuation.landed(selection, text.length, plan.ops.length > 0);
       // A caret whose paragraph is gone has nowhere to put the text. Say so in words. The
       // commit reports the store code as its user sentence (`STORE_REJECTION_REASONS`).
       if (
