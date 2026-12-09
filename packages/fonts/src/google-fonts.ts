@@ -191,10 +191,71 @@ export const GOOGLE_METRIC_SUBSTITUTES: Readonly<Record<string, string>> = Objec
   )
 );
 
-/** Every Google substitute of the table, metric or not, by document family. */
-const GOOGLE_TABLE_SUBSTITUTES: Readonly<Record<string, string>> = Object.fromEntries(
-  TABLE_SUBSTITUTES.map((entry) => [entry.from, entry.to] as const)
-);
+/**
+ * A face that stands in for a document font: a family name, or the family with how closely it
+ * keeps the document font's widths. A family name alone means `metric`, the same widths.
+ *
+ * Mark a substitute `similar` unless its advance widths equal the original's. The font notice
+ * and PDF export then report the family, because its lines can break at other places.
+ */
+export type FontSubstituteTarget =
+  string | { readonly family: string; readonly match?: FontSubstituteMatch };
+
+export type { FontSubstituteMatch };
+
+/** One resolved substitute: the family that serves a document family, and its match. */
+interface SubstituteEntry {
+  readonly family: string;
+  readonly match: FontSubstituteMatch;
+}
+
+const SUBSTITUTE_MATCHES: ReadonlySet<unknown> = new Set<FontSubstituteMatch>([
+  'metric',
+  'near-metric',
+  'similar',
+  'coverage',
+]);
+
+/**
+ * The table's Google substitutes with the `substitute` option over them, by case-folded
+ * document family. `null` turns a family off. A `Map` built from own entries, so a
+ * file-derived name such as `constructor` is an ordinary key.
+ *
+ * @throws TypeError when an option entry is not a family name, `{ family, match }`, or `null`.
+ */
+function substituteEntries(
+  option: GoogleFontsOptions['substitute']
+): ReadonlyMap<string, SubstituteEntry | null> {
+  const map = new Map<string, SubstituteEntry | null>(
+    TABLE_SUBSTITUTES.map(
+      (entry) => [entry.from.toLowerCase(), { family: entry.to, match: entry.match }] as const
+    )
+  );
+  if (option === undefined) return map;
+  if (option === null || typeof option !== 'object')
+    throw new TypeError('googleFonts: `substitute` must be an object of document families.');
+  for (const [from, target] of Object.entries(option)) {
+    if (target === null) {
+      map.set(from.toLowerCase(), null);
+      continue;
+    }
+    const family = typeof target === 'string' ? target : target?.family;
+    const match = typeof target === 'string' ? 'metric' : (target?.match ?? 'metric');
+    if (typeof family !== 'string' || family.trim() === '' || !SUBSTITUTE_MATCHES.has(match))
+      throw new TypeError(
+        `googleFonts: substitute[${JSON.stringify(from)}] must be a family name, null, or ` +
+          "{ family, match } with match 'metric', 'near-metric', 'similar', or 'coverage'."
+      );
+    map.set(from.toLowerCase(), { family, match });
+  }
+  return map;
+}
+
+/** The `match` field of a substitution: omitted for `metric`, the default. */
+const matchField = (
+  entry: SubstituteEntry | null | undefined
+): { readonly match?: FontSubstituteMatch } =>
+  entry && entry.match !== 'metric' ? { match: entry.match } : {};
 
 /**
  * One face that did not arrive. Non-fatal: the resolver returns whatever else succeeded,
@@ -273,12 +334,28 @@ export interface GoogleFontsOptions {
    */
   readonly allow?: readonly string[];
   /**
-   * Extra document-family -> catalog-family mappings, merged OVER the substitution table's
-   * Google substitutes ({@link GOOGLE_METRIC_SUBSTITUTES} and the substitutes of nearly the
-   * same or similar widths). Only metric-compatible pairs keep pagination layout-accurate;
-   * anything else trades line breaks for closer-looking glyphs.
+   * Document fonts to draw in a catalog family, keyed by the family name a document writes.
+   * Entries replace the substitution table's Google substitutes
+   * ({@link GOOGLE_METRIC_SUBSTITUTES} and the substitutes of nearly the same or similar
+   * widths). Family names match without regard to case.
+   *
+   * ```ts
+   * googleFonts({
+   *   substitute: {
+   *     Tahoma: { family: 'Open Sans', match: 'similar' },
+   *     Corbel: null, // do not serve Corbel at all
+   *   },
+   * });
+   * ```
+   *
+   * A family name alone means `metric`: the substitute keeps the same widths. Mark any
+   * other substitute `similar`, so the font notice and PDF export report the family. `null`
+   * turns off the built-in substitute, and `supportedFamilies` then leaves the family out.
+   * A family that the catalog does not list loads nothing and logs one warning.
+   *
+   * @throws TypeError when an entry is not a family name, `{ family, match }`, or `null`.
    */
-  readonly substitute?: Readonly<Record<string, string>>;
+  readonly substitute?: Readonly<Record<string, FontSubstituteTarget | null>>;
   /**
    * Load the catalog files from your own server instead of the public CDN. A string or a
    * `URL` is the base URL: `source: '/fonts'` requests `/fonts/<file.key>`. See
@@ -417,11 +494,19 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
    * below already does; an exact-case map left `w:ascii="calibri"` resolving to nothing at
    * all while `Calibri` resolved to four faces.
    */
-  const substitutes = new Map<string, string>(
-    Object.entries({ ...GOOGLE_TABLE_SUBSTITUTES, ...options.substitute }).map(
-      ([from, to]) => [from.toLowerCase(), to] as const
+  const substitutes = substituteEntries(options.substitute);
+  for (const [from, entry] of Object.entries(options.substitute ?? {})) {
+    const family = typeof entry === 'string' ? entry : entry?.family;
+    if (
+      family !== undefined &&
+      !catalogByFamily.has(family.toLowerCase()) &&
+      !googleCjkFaceFor(family)
     )
-  );
+      console.warn(
+        `[fonts] googleFonts: substitute[${JSON.stringify(from)}] names ${JSON.stringify(family)}, ` +
+          'which the Google Fonts catalog does not list. That family loads nothing.'
+      );
+  }
   const allowed = options.allow
     ? new Set(options.allow.map((family) => family.toLowerCase()))
     : null;
@@ -434,16 +519,18 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
       ...new Set([
         ...GOOGLE_FONT_FAMILIES,
         ...PACKAGED_ONLY_FAMILIES,
-        ...Object.keys({ ...GOOGLE_TABLE_SUBSTITUTES, ...options.substitute }),
+        ...TABLE_SUBSTITUTES.map((entry) => entry.from),
+        ...Object.keys(options.substitute ?? {}),
       ]),
     ]
       .filter((family) => {
         const target = substitutes.get(family.toLowerCase());
+        if (target === null) return false;
         const bundled =
           target === undefined ? PACKAGED_ONLY_BY_NAME.get(family.toLowerCase()) : undefined;
         const resolved = bundled
           ? FAMILY_PLANS.get(bundled)?.substitute
-          : catalogByFamily.get((target ?? family).toLowerCase())?.[0]?.family;
+          : catalogByFamily.get((target?.family ?? family).toLowerCase())?.[0]?.family;
         return resolved !== undefined && (!allowed || allowed.has(resolved.toLowerCase()));
       })
       .concat(
@@ -491,6 +578,8 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
 
     for (const declared of [request.defaultFamily, ...request.families]) {
       const target = substitutes.get(declared.toLowerCase());
+      // Turned off with `substitute: { [family]: null }`.
+      if (target === null) continue;
       // The bundled answer is a DEFAULT, so it is checked after the substitution map and
       // not before it. Checking it first made a packaged family the one name `substitute`
       // could not override — silently, and worse under `allow`, where naming the override
@@ -520,9 +609,9 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
         }
         continue;
       }
-      const faces = catalogByFamily.get((target ?? declared).toLowerCase());
+      const faces = catalogByFamily.get((target?.family ?? declared).toLowerCase());
       if (!faces) {
-        const regional = cjk ? googleCjkFaceFor(target ?? declared) : undefined;
+        const regional = cjk ? googleCjkFaceFor(target?.family ?? declared) : undefined;
         if (
           regional &&
           (!allowed || allowed.has(regional.family.toLowerCase())) &&
@@ -571,6 +660,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
           substitutions.push({
             from: { family: declared, weight: face.weight, style: face.style },
             to: { family: face.family, weight: face.weight, style: face.style },
+            ...matchField(target),
           });
         }
       }
@@ -780,6 +870,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
               into.substitutions.push({
                 from: { family: declared, weight: face.weight, style: face.style },
                 to: { family: face.family, weight: face.weight, style: face.style },
+                ...matchField(substitutes.get(declared.toLowerCase())),
               });
         }
         into.sources.sort((left, right) => left.id.localeCompare(right.id));

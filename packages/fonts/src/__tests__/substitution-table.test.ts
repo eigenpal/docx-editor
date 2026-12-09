@@ -4,7 +4,13 @@ import { staleSubstitutionFiles } from '../../scripts/substitution-sync.ts';
 import { FAMILY_PLANS, PACKAGED_ONLY_FAMILIES } from '../family-plans.ts';
 import { GOOGLE_CJK_FAMILY_NAMES } from '../google-cjk.ts';
 import { GOOGLE_FONT_FAMILIES, GOOGLE_METRIC_SUBSTITUTES } from '../google-fonts.ts';
-import { ALL_DEFAULT_FONT_FAMILIES, PACKAGED_FAMILY_ALIASES } from '../index.ts';
+import {
+  ALL_DEFAULT_FONT_FAMILIES,
+  PACKAGED_FAMILY_ALIASES,
+  type DefaultFontSubstitution,
+} from '../index.ts';
+import type { FontSubstituteMatch } from '../font-substitution-table.generated.ts';
+import type { FontSourceSubstitution } from '@docx-editor.dev/core/contracts/editor';
 
 describe('the font package reads core substitution table', () => {
   test('a packaged plan for each row with a packaged substitute', () => {
@@ -46,4 +52,15 @@ describe('the font package reads core substitution table', () => {
   test('the package copy of the table and the docs are current', () => {
     expect(staleSubstitutionFiles()).toEqual([]);
   });
+});
+
+// The package's substitution `match` and the editor contract's are one set of values.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const sameMatches: Same<
+  NonNullable<DefaultFontSubstitution['match']>,
+  NonNullable<FontSourceSubstitution['match']>
+> = true;
+const sameAsTable: Same<NonNullable<DefaultFontSubstitution['match']>, FontSubstituteMatch> = true;
+test('the package names the same substitution matches as the editor contract', () => {
+  expect([sameMatches, sameAsTable]).toEqual([true, true]);
 });

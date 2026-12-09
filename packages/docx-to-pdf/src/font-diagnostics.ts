@@ -38,9 +38,14 @@ export function reportFontDiagnostics(resolution: ExportFontResolutionReport, wo
         undefined,
         'information'
       );
+    // A generic stand-in, or a substitute that the font source marks as only resembling the
+    // family (`match` of `similar` or `coverage`).
     const stand = family.faces.find(
       (face) =>
-        face.via === 'substitution' && isGenericSubstitution(family.family, face.sourceFamily)
+        face.via === 'substitution' &&
+        (isGenericSubstitution(family.family, face.sourceFamily) ||
+          face.substitution?.match === 'similar' ||
+          face.substitution?.match === 'coverage')
     );
     if (stand)
       // Not information: the stand-in's metrics move line breaks and page count, so a strict

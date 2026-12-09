@@ -37,7 +37,13 @@
 // answer for `constructor` or `__proto__`.
 
 /**
- * How closely a substitute keeps the advance widths of the family it stands in for.
+ * How closely a substitute face keeps the advance widths of the font it stands in for. The
+ * widths decide where lines and pages break.
+ *
+ * - `metric`: the same advance widths. Lines break where they break in the original font.
+ * - `near-metric`: text widths within 1% of the original.
+ * - `similar`: a face of the same design class with close, but not the same, widths.
+ * - `coverage`: a face that draws the characters, with other widths.
  *
  * @public
  */

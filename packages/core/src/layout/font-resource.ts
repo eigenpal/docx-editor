@@ -2,6 +2,7 @@
 // byte-fingerprinting trust boundaries sit; this import + re-export keeps the layout entry
 // point and every shaping consumer unchanged. layout → store is a lane-legal edge.
 import { sha256FontBytes, sha256OwnedFontBytesAsync } from '../store/package/sha256.ts';
+import type { FontSubstituteMatch } from './font-substitution-table.ts';
 import { readFontVariationAxes, type FontVariationAxis } from './font-variation-axes.ts';
 export { sha256FontBytes };
 
@@ -31,6 +32,8 @@ export interface FontSubstitution {
     readonly heightEm: number;
     readonly baselineEm: number;
   };
+  /** How closely the resolved face keeps the requested face's widths. Omitted means `metric`. */
+  readonly match?: FontSubstituteMatch;
 }
 
 const RESOLVED_FONT_BRAND: unique symbol = Symbol('validated-resolved-font');
@@ -155,7 +158,26 @@ export interface DeclaredFontSubstitution {
     readonly heightEm: number;
     readonly baselineEm: number;
   };
+  /** How closely `to` keeps the widths of `from`. Omitted means `metric`. */
+  readonly match?: FontSubstituteMatch;
 }
+
+const SUBSTITUTE_MATCHES: ReadonlySet<unknown> = new Set<FontSubstituteMatch>([
+  'near-metric',
+  'similar',
+  'coverage',
+]);
+
+/**
+ * A substitution's `match` as a field to spread, kept only when it is a known value other than
+ * `metric`. The value comes from a host, so anything else reads as the default.
+ *
+ * @internal
+ */
+export const sampledMatch = (
+  match: unknown
+): { readonly match: Exclude<FontSubstituteMatch, 'metric'> } | Record<string, never> =>
+  SUBSTITUTE_MATCHES.has(match) ? { match: match as Exclude<FontSubstituteMatch, 'metric'> } : {};
 
 /** Whether bytes parse as a usable font, with a diagnostic when they do not. */
 export type FontValidationResult =
@@ -398,6 +420,7 @@ class OwnedResolvedFont implements ResolvedFont {
         ...(substitution.lineMetrics
           ? { lineMetrics: freezeLineMetrics(substitution.lineMetrics) }
           : {}),
+        ...sampledMatch(substitution.match),
       });
     }
     Object.freeze(this);
@@ -699,6 +722,7 @@ export const createFontResourceSnapshot = (
                 }),
               }
             : {}),
+          ...sampledMatch((substitution as { readonly match?: unknown }).match),
         })
       );
     }
@@ -719,6 +743,7 @@ export const createFontResourceSnapshot = (
     {
       readonly to: FontRequest;
       readonly lineMetrics?: NonNullable<FontSubstitution['lineMetrics']>;
+      readonly match?: FontSubstituteMatch;
     }
   >();
   for (const substitution of sampledSubstitutions) {
@@ -731,6 +756,7 @@ export const createFontResourceSnapshot = (
         ...(substitution.lineMetrics
           ? { lineMetrics: freezeLineMetrics(substitution.lineMetrics) }
           : {}),
+        ...sampledMatch(substitution.match),
       })
     );
   }
@@ -778,6 +804,7 @@ export const createFontResourceSnapshot = (
         requested: safeRequested,
         resolved: substituted.to,
         ...(substituted.lineMetrics ? { lineMetrics: substituted.lineMetrics } : {}),
+        ...sampledMatch(substituted.match),
       }
     );
   };

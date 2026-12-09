@@ -10,7 +10,10 @@
 
 // The package's copy of core's substitution table, kept equal by `substitutions:sync`, so
 // the published package imports no other package.
-import { FONT_SUBSTITUTIONS } from './font-substitution-table.generated.ts';
+import {
+  FONT_SUBSTITUTIONS,
+  type FontSubstituteMatch,
+} from './font-substitution-table.generated.ts';
 
 /** The common DOCX families this package can stand in for. */
 export type DefaultFontFamily =
@@ -31,6 +34,8 @@ export interface LineBox {
 /** One DOCX family's packaged substitute: the face, its filenames, and its line box. */
 export interface FamilyPlan {
   readonly substitute: string;
+  /** How closely the substitute keeps the family's widths, when not `metric`. */
+  readonly match?: Exclude<FontSubstituteMatch, 'metric'>;
   readonly filePrefix: string;
   readonly extension?: 'otf';
   /**
@@ -94,6 +99,7 @@ export const FAMILY_PLANS: ReadonlyMap<DefaultFontFamily, FamilyPlan> = new Map(
     if (!files) throw new Error(`fonts: no asset files for ${substitute.family}`);
     const plan: FamilyPlan = {
       substitute: substitute.family,
+      ...(substitute.match === 'metric' ? {} : { match: substitute.match }),
       ...files,
       ...(substitute.uprightOnly ? { uprightOnly: true as const } : {}),
       ...(row.lineBox ? { lineMetrics: row.lineBox } : {}),

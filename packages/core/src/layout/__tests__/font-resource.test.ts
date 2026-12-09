@@ -156,6 +156,25 @@ describe('font resource contracts', () => {
     expect(result.family).toBe(replacement.family);
   });
 
+  test('keeps a known substitution match and drops metric or an unknown value', () => {
+    const resolvedWith = (match: unknown) => {
+      const snapshot = createFontResourceSnapshot({
+        epoch: 4,
+        maxFontBytes: 64,
+        resources: [source(replacement)],
+        substitutions: [{ from: regular, to: replacement, match } as never],
+        validateFont: boundedStructuralFontValidator,
+      });
+      const result = snapshot.resolve(regular);
+      if (result instanceof FontResolutionError) throw result;
+      return result.substitution;
+    };
+    for (const match of ['near-metric', 'similar', 'coverage'])
+      expect(resolvedWith(match)).toEqual({ requested: regular, resolved: replacement, match });
+    for (const match of ['metric', 'close', { toString: () => 'similar' }, undefined])
+      expect(resolvedWith(match)).toEqual({ requested: regular, resolved: replacement });
+  });
+
   test('rejects every out-of-bounds substitution line metric', () => {
     // A substitution's line box comes from a host, and a host may compute it from a file.
     // Each branch is its own way to break layout: a zero or negative height collapses the

@@ -97,10 +97,15 @@ export function admittedDocumentSubstitutions(
       families.add(substitution.from.family.toLowerCase());
     }
   }
-  // A host face of similar widths (`similar` in the substitution table) draws the family in
-  // a face of its design class, but its lines can break at other places than the original's.
+  // A host face that only resembles the family draws its text, but its lines can break at
+  // other places than the original's: a substitution the host marks `similar` or `coverage`,
+  // or one to a face of similar widths in the substitution table.
   for (const substitution of hostSubstitutions ?? [])
-    if (isSimilarSubstitution(substitution.from.family, substitution.to.family))
+    if (
+      substitution.match === 'similar' ||
+      substitution.match === 'coverage' ||
+      isSimilarSubstitution(substitution.from.family, substitution.to.family)
+    )
       families.add(substitution.from.family.trim().toLowerCase());
   return families;
 }

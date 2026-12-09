@@ -109,6 +109,7 @@ export type {
   AnchoredDrawingLayoutFallback,
   FontRequest,
   FontSubstitution,
+  FontSubstituteMatch,
   SemanticArtifactRootStoryKind,
   SemanticArtifactStoryKind,
   SemanticCommentArtifactRecord,

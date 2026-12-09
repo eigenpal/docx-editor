@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import type { FontSubstituteMatch as ContractMatch } from '../../contracts/editor.ts';
+import type { FontSubstituteMatch as TableMatch } from '../font-substitution-table.ts';
 import { readFileSync } from 'node:fs';
 import {
   CJK_FALLBACK_FAMILY,
@@ -132,3 +134,9 @@ describe('the fallback rules read the table', () => {
     expect(canonicalFontFamily('궁서').family).toBe('Gungsuh');
   });
 });
+
+// The contract's `match` and the table's are one set of values: a font source can state every
+// match the table uses, and nothing else.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const sameMatches: Same<ContractMatch, TableMatch> = true;
+test('the contract and the table name the same matches', () => expect(sameMatches).toBe(true));

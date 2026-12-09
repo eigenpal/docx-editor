@@ -46,6 +46,7 @@ A DOCX file can embed a font with a bold slot that holds a copy of the regular f
 
 - **Same widths**: the substitute has the advance widths of the original font, so lines break at the same places. **Widths within 1%**: text widths stay within 1% of the original. **Similar widths**: a face of the same design whose widths are closer than the generic fallback face. **Different widths**: the face only draws the characters.
 - The font notice reports a family in a face of similar or different widths. Page and line counts are then approximate.
+- To replace a substitute or add your own, see [Define your own substitutes](/docs/2.x/guides/fonts#define-your-own-substitutes).
 - A dash (—) means that the source has no substitute. The [fallback face](#fallback-fonts) of the font's class draws the text.
 - `defaultFonts()` loads the packaged substitutes of Calibri, Cambria, Times New Roman, Arial, and Courier New.
 - To load all seven packaged families eagerly, call `defaultFonts({ families: ALL_DEFAULT_FONT_FAMILIES })`. The two extra families add about 797 KB.
@@ -273,7 +274,7 @@ Resolvers run when the editor resolves fonts and again when an edit adds a famil
 
 ### Configure Google Fonts
 
-`googleFonts()` uses a catalog pinned to immutable `google/fonts` commits with checked `sha256:` hashes. Pass `substitute` to redirect families.
+`googleFonts()` uses a catalog pinned to immutable `google/fonts` commits with checked `sha256:` hashes. Pass `substitute` to redirect families. See [Define your own substitutes](/docs/2.x/guides/fonts#define-your-own-substitutes).
 
 ```ts
 googleFonts({
@@ -287,7 +288,7 @@ googleFonts({
 | Option | Description |
 | --- | --- |
 | `allow` | Limits the families the resolver serves |
-| `substitute` | Redirects a family. Your entries win over the built-in metric map. |
+| `substitute` | Redirects a family to a catalog family, a `{ family, match }` object, or `null` to turn off a built-in substitute. Your entries win over the substitution table. |
 | `source` | Loads the catalog files from your own server. See [Serve fonts from your own server](#serve-fonts-from-your-own-server). |
 | `fetcher` | Replaces `fetch`, for tests or a persistent cache. `packagedFonts()` and `defaultFonts()` accept it too. |
 | `onFailure` | Receives each dropped face. Defaults to a console warning. |
@@ -297,7 +298,7 @@ googleFonts({
 - `googleFonts()` caches verified bytes in memory per fetcher, keyed by digest. The cache does not persist to disk or cross worker boundaries.
 - Packaged loaders read the requested assets on each call. Supply `fetcher` for a persistent or shared cache.
 - Cambria, Century Gothic, and Segoe UI come from packaged bytes, with no third-party request.
-- An arbitrary substitute can change pagination. Prefer a metric-compatible one.
+- An arbitrary substitute can change pagination. Prefer a metric-compatible one, and mark any other substitute `match: 'similar'` so that the font notice reports it.
 - Without network access, a dropped face falls back and page breaks move. Serve the files from your own server to keep catalog coverage.
 
 ## Handle font failures

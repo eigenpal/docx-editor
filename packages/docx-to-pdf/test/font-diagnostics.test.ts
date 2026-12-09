@@ -65,3 +65,36 @@ test('diagnostics tolerate unsafe causes and expose one-based page numbers', () 
   expect(work.diagnostics[1]).toMatchObject({ pageIndex: 0, pageNumber: 1 });
   expect(() => work.reserveContent(MAX_OUTPUT_BYTES + 1)).toThrow(PdfWorkLimitError);
 });
+
+test('a substitute that the font source marks similar is a font substitution, and a metric one is not', () => {
+  // Georgia has a rule of its own, so a redirect without a `match` keeps its widths.
+  const face = (sourceFamily: string, match?: 'similar' | 'coverage') => ({
+    weight: 400 as const,
+    style: 'normal' as const,
+    sourceFamily,
+    via: 'substitution' as const,
+    substitution: {
+      requested: { family: 'Georgia', weight: 400, style: 'normal' as const },
+      resolved: { family: sourceFamily, weight: 400, style: 'normal' as const },
+      ...(match ? { match } : {}),
+    },
+  });
+  const report = (sourceFamily: string, match?: 'similar' | 'coverage') => {
+    const work = new Work(new AbortController().signal);
+    reportFontDiagnostics(
+      {
+        requestedFamilies: ['Georgia'],
+        defaultFamily: 'Georgia',
+        originFailures: [],
+        families: [{ family: 'Georgia', coverage: 'complete', faces: [face(sourceFamily, match)] }],
+      },
+      work
+    );
+    return work.diagnostics.filter((entry) => entry.code === 'font-substitution');
+  };
+  expect(report('Brand Serif')).toHaveLength(0);
+  expect(report('Brand Serif', 'coverage')).toHaveLength(1);
+  expect(report('Brand Serif', 'similar')[0]).toMatchObject({
+    message: 'Georgia is not available; best-effort export renders it in Brand Serif',
+  });
+});

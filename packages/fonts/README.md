@@ -170,6 +170,20 @@ Every configured family appears in the picker before any download, including in 
 
 The helper uses `loadFonts` for validation and caching. `onFailure` receives each failed face and defaults to `console.warn`. Cancellation does not trigger `onFailure`. Core registers the supplied bytes under private names, without changing fonts elsewhere in your app.
 
+To draw a document font in one of your families, pass `substitute`. Each value names a family in `sources`. A family name alone means the same widths. Mark any other substitute `match: 'similar'`, so that the font notice reports the family:
+
+```ts
+customFonts({
+  sources: acmeSansFaces,
+  substitute: {
+    'Acme Sans Legacy': 'Acme Sans',
+    Corbel: { family: 'Acme Sans', match: 'similar' },
+  },
+});
+```
+
+Because `customFonts()` comes first, its substitutes replace the built-in substitutes of `packagedFonts()` and `googleFonts()`.
+
 `loadFonts()` from Core remains the lower-level eager loader. It starts loading every listed source when called and returns validated bytes with a typed `failures` list.
 
 ## Font registration
@@ -215,7 +229,7 @@ A document that uses Calibri loads Carlito, its metric-compatible substitute. Th
 
 Resolution checks these sources in order:
 
-1. Your `substitute` mappings, merged over the built-in substitutions.
+1. Your `substitute` mappings, merged over the built-in substitutions. A value is a catalog family, `{ family, match }`, or `null` to turn off a built-in substitute.
 2. Packaged assets for Cambria, Century Gothic, and Segoe UI, which need no third-party request.
 3. A direct match in the Google Fonts catalog.
 

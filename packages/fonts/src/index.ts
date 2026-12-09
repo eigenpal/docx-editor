@@ -130,6 +130,12 @@ export interface DefaultFontSource {
 export interface DefaultFontSubstitution {
   readonly from: DefaultFontFaceRequest;
   readonly to: DefaultFontFaceRequest;
+  /**
+   * How closely `to` keeps the widths of `from`. Omitted means `metric`, the same widths. The
+   * editor's font notice and PDF export report a family drawn in a `similar` or `coverage`
+   * face, because its lines can break at other places.
+   */
+  readonly match?: 'metric' | 'near-metric' | 'similar' | 'coverage';
   readonly lineMetrics?: {
     readonly heightEm: number;
     readonly baselineEm: number;
@@ -400,12 +406,7 @@ async function loadPackagedFaces(
     for (const face of faces) {
       const source = planSourceFace(plan, face);
       if (!manifestByFile.has(planFaceFile(plan, source.suffix))) continue;
-      const lineMetrics = planLineBox(plan, face.weight);
-      substitutions.push({
-        from: { family, weight: face.weight, style: face.style },
-        to: { family: plan.substitute, weight: source.weight, style: source.style },
-        ...(lineMetrics ? { lineMetrics } : {}),
-      });
+      substitutions.push(aliasSubstitution(family, plan, face));
     }
   }
   // Deterministic order regardless of fetch completion, so composed configurations
@@ -519,6 +520,7 @@ function aliasSubstitution(
     from: { family: from, weight: face.weight, style: face.style },
     to: { family: to ?? plan.substitute, weight: source.weight, style: source.style },
     ...(lineMetrics ? { lineMetrics } : {}),
+    ...(plan.match && !to ? { match: plan.match } : {}),
   };
 }
 

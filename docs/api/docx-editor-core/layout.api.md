@@ -775,6 +775,7 @@ export interface DeclaredFontSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly to: FontRequest;
 }
@@ -1580,6 +1581,7 @@ export interface FontSourceSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly to: FontFaceRequest;
 }
@@ -1605,6 +1607,7 @@ export interface FontSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly requested: FontRequest;
     // (undocumented)

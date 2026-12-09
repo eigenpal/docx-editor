@@ -2064,9 +2064,13 @@ export interface FontSourceSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly to: FontFaceRequest;
 }
+
+// @public
+export type FontSubstituteMatch = 'metric' | 'near-metric' | 'similar' | 'coverage';
 
 // @public
 export type FormatPainterLevel = 'none' | 'run' | 'paragraph';

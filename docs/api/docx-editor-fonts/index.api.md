@@ -82,6 +82,7 @@ export interface DefaultFontSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: 'metric' | 'near-metric' | 'similar' | 'coverage';
     // (undocumented)
     readonly to: DefaultFontFaceRequest;
 }

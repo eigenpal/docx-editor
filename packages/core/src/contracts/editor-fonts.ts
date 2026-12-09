@@ -1,5 +1,9 @@
 // The editor's font configuration contract. Split from `editor.ts`, which re-exports it.
 
+// One type with the substitution table, so each entry point names the same symbol.
+import type { FontSubstituteMatch } from '../layout/font-substitution-table.ts';
+export type { FontSubstituteMatch };
+
 /** A concrete font face requested by authored document content. */
 export interface FontFaceRequest {
   readonly family: string;
@@ -21,6 +25,12 @@ export interface FontSource {
 export interface FontSourceSubstitution {
   readonly from: FontFaceRequest;
   readonly to: FontFaceRequest;
+  /**
+   * How closely `to` keeps the widths of `from`. Omitted means `metric`. The font notice and
+   * PDF export report a family substituted with `similar` or `coverage`, because its line and
+   * page breaks can differ from the original.
+   */
+  readonly match?: FontSubstituteMatch;
   /** Line-box metrics of the requested face, expressed as em ratios. */
   readonly lineMetrics?: {
     readonly heightEm: number;

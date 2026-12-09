@@ -151,6 +151,7 @@ function admittedFontIdentityOf(resolved: ResolvedFont): ExportAdmittedFontIdent
           ...(substitution.lineMetrics
             ? { lineMetrics: Object.freeze({ ...substitution.lineMetrics }) }
             : {}),
+          ...(substitution.match ? { match: substitution.match } : {}),
         })
       : null,
   });

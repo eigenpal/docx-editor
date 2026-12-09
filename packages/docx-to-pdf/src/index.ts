@@ -53,6 +53,7 @@ export type {
   FontShapingOptions,
   FontRequest,
   FontSubstitution,
+  FontSubstituteMatch,
   RevisionDisplayMode,
 } from '@docx-editor.dev/core/layout';
 export type { HeadlessDocumentRejection } from '@docx-editor.dev/core/store';

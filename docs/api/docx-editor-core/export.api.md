@@ -226,12 +226,16 @@ export interface FontRequest {
 }
 
 // @public
+export type FontSubstituteMatch = 'metric' | 'near-metric' | 'similar' | 'coverage';
+
+// @public
 export interface FontSubstitution {
     // (undocumented)
     readonly lineMetrics?: {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly requested: FontRequest;
     // (undocumented)
