@@ -96,7 +96,7 @@ To cut all the text inside an unlocked control, press **Ctrl+X** (**Cmd+X** on m
 
 ### Break a line in an inline control
 
-An inline control stays in one paragraph. Inside it, the editor refuses Enter, a page or section break, a table, and a paste with paragraph breaks. The document does not change, and the editor shows why. This applies in editing and suggesting mode. The editing API refuses the same writes with `edit.indivisible-content`.
+An inline control stays in one paragraph. Inside it, the editor refuses Enter, a page or section break, a table, and a paste with paragraph breaks. In editing mode, it also refuses a table of contents. The document does not change, and the editor shows why. This applies in editing and suggesting mode. The editing API refuses the same writes with `edit.indivisible-content`.
 
 At either edge of the control, a break goes beside the control. To start a new line inside a rich text control, press **Shift+Enter**.
 

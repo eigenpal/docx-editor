@@ -242,8 +242,11 @@ test('in a header, a break inside a control refuses and a table of contents name
     reason: REASON,
   });
   // The body-only rule is the real blocker, so the control is not named.
-  const toc = editor.can({ type: 'insertToc' });
-  expect(toc.ok).toBe(false);
-  if (!toc.ok) expect(toc.reason).not.toBe(REASON);
+  expect(editor.can({ type: 'insertTable', rows: 1, cols: 1 })).toMatchObject({ reason: REASON });
+  expect(editor.can({ type: 'insertToc' })).toEqual({
+    ok: false,
+    code: 'unsupported',
+    reason: 'a table of contents can only be inserted in the editable document body',
+  });
   expect(surface.layout().contentControls).toHaveLength(1);
 });
