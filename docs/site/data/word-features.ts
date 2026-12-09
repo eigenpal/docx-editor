@@ -1344,7 +1344,8 @@ export const wordFeatures: WordFeature[] = [
     rendering: 'full',
     roundTrip: 'full',
     tier: 'community',
-    notes: 'Cut and paste whole words with automatic spacing in ordinary body text and table cells. Paste at a caret in the same editor.',
+    notes:
+      'Cut and paste whole words with automatic spacing in ordinary body text and table cells. Paste at a caret in the same editor.',
   },
   {
     id: 'collab.clipboard',
