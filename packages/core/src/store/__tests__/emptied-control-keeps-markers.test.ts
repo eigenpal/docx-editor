@@ -355,6 +355,23 @@ describe('a decision keeps the markers a tracked change holds directly', () => {
   });
 });
 
+test('accepting a deletion that empties one equation of several keeps the equation and its marker', () => {
+  const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+  const math =
+    `<m:oMathPara xmlns:m="${M}"><m:oMath>${BM_START}<w:del w:id="9" w:author="Bo" ` +
+    `w:date="2026-01-01T00:00:00Z"><m:r><m:t>x</m:t></m:r></w:del></m:oMath>` +
+    `<m:oMath><m:r><m:t>y</m:t></m:r></m:oMath></m:oMathPara>`;
+  const accepted = xml(
+    apply(part(`<w:p>${run('ab')}${math}${run('cd')}${BM_END}</w:p>`), {
+      op: 'acceptRevision',
+      revision: { id: '9', author: 'Bo', date: '2026-01-01T00:00:00Z' },
+    })
+  );
+  // `m:oMathPara` admits only `m:oMathParaPr` and `m:oMath` (ECMA-376 Part 1, 22.1.2.78).
+  expect(accepted).not.toMatch(/<m:oMathPara[^>]*><w:bookmarkStart/);
+  expectOneBookmarkPair(accepted);
+});
+
 describe('the same rule in every story', () => {
   const stories: [string, (body: string) => OoxmlPart][] = [
     ['a table cell', (body) => part(`<w:tbl><w:tr><w:tc>${body}</w:tc></w:tr></w:tbl><w:p/>`)],

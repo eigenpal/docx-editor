@@ -559,8 +559,11 @@ function rebuildChildren(
         child.localName === 'oMathPara' &&
         entry.namespaceUri === MATH_NAMESPACE &&
         entry.localName === 'oMathParaPr');
-    // Range markers the container held take its place, so their partners keep them.
-    if (container && hollow?.children.every((entry) => empty(entry) || isInertMarker(entry))) {
+    // Range markers a link or simple field held take its place, so their partners keep them.
+    // An equation keeps its markers: `m:oMathPara` (CT_OMathPara) admits only `m:oMath`.
+    const hoists = child.kind === 'hyperlink' || child.kind === 'fldSimple';
+    const hollowOf = (entry: OoxmlNode) => empty(entry) || (hoists && isInertMarker(entry));
+    if (container && hollow?.children.every(hollowOf)) {
       for (const entry of hollow.children) if (isInertMarker(entry)) out.push(entry);
       continue;
     }
