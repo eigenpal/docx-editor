@@ -116,7 +116,7 @@ for (const mode of MODES) {
     });
   }
 
-  test(`${mode}: page and section breaks inside a control refuse`, () => {
+  test(`${mode}: page and section breaks and tables inside a control refuse`, () => {
     for (const kind of ['page', 'section'] as const) {
       const { editor, surface, select } = mount(mode);
       select(4);
@@ -127,6 +127,18 @@ for (const mode of MODES) {
       expect(surface.session.bodyText()).toBe('X abcdefgh tail');
       expect(surface.layout().contentControls).toHaveLength(1);
     }
+    const { editor, surface, select } = mount(mode);
+    select(4);
+    expect(editor.can({ type: 'insertTable', rows: 1, cols: 1 })).toEqual({
+      ok: false,
+      code: 'unsupported',
+      reason: REASON,
+    });
+    expect(editor.exec({ type: 'insertTable', rows: 1, cols: 1 })).toMatchObject({
+      ok: false,
+      reason: REASON,
+    });
+    expect(surface.layout().contentControls).toHaveLength(1);
   });
 
   test(`${mode}: Enter at either edge of a control splits beside it`, async () => {
@@ -172,4 +184,11 @@ test('an edit-mode rich paste over a range from the control start lands before t
   const xml = await markup();
   expect(xml.split('<w:sdt>')).toHaveLength(2);
   expect(xml).toContain('<w:t>gh</w:t></w:r></w:sdtContent>');
+});
+
+test('an edit-mode table of contents inside a control refuses with the same reason', () => {
+  const { editor, surface, select } = mount('edit');
+  select(4);
+  expect(editor.exec({ type: 'insertToc' })).toMatchObject({ ok: false, reason: REASON });
+  expect(surface.layout().contentControls).toHaveLength(1);
 });

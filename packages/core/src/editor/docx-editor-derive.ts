@@ -3,6 +3,8 @@ import {
   TRACKED_TABLE_PAGE_BREAK_REFUSAL,
 } from './surface-section-breaks.ts';
 import { pageBreakSplitsTable } from '../store/store/tree-op-page-break-table.ts';
+import { paragraphBreakSplitsInlineControl } from '../store/store/tree-op-inline-control-spans.ts';
+import { partOfNodeId } from './surface-scope.ts';
 import { NO_SECTION_BREAK_REFUSAL } from './section-break-edits.ts';
 import { textboxInsertionRefusal } from './textbox-commands.ts';
 import { tocAtPosition } from './surface-toc-ranges.ts';
@@ -14,6 +16,7 @@ import {
   commandProtectionRefusal,
   contentLockPolicyFor,
   FORMS_WRITE_REASON,
+  STORE_REJECTION_REASONS,
 } from './command-protection.ts';
 import { contentLockEditRefusal, contentLockFormatRefusal } from './content-lock-format-refusal.ts';
 import { paragraphFormatLockRefusal } from './paragraph-format-lock-refusal.ts';
@@ -76,6 +79,7 @@ import {
 } from './table-command-plan.ts';
 import { suggestingAuthorOf } from './table-cell-structure-plan.ts';
 import { findNode, paragraphTextOf, parentNodeOf } from '@docx-editor.dev/core/store';
+import type { OoxmlParagraphNode } from '@docx-editor.dev/core/store';
 import { allParagraphs } from '../binding/tree-binding.ts';
 import { paragraphStyleId } from '../binding/document-outline.ts';
 import type { PaginatedSurface, ScaleMutableSurface } from './paginated-surface-contract.ts';
@@ -554,7 +558,9 @@ export function gateCommand(
       refusal: {
         ok: false,
         code: 'unsupported',
-        reason: 'a table can only be inserted at a caret in editable body, cell, or note text',
+        reason:
+          caretInsideInlineControl(surface) ??
+          'a table can only be inserted at a caret in editable body, cell, or note text',
       },
     };
   }
@@ -566,7 +572,9 @@ export function gateCommand(
       refusal: {
         ok: false,
         code: 'unsupported',
-        reason: 'a table of contents can only be inserted in the editable document body',
+        reason:
+          caretInsideInlineControl(surface) ??
+          'a table of contents can only be inserted in the editable document body',
       },
     };
   }
@@ -864,4 +872,19 @@ function selectedChartOf(surface: PaginatedSurface): boolean {
   if (!record) return false;
   const pkg = surface.session.currentPackage();
   return chartTargetIn(pkg, record.ownerPartName, record.drawingNodeId) !== null;
+}
+
+/**
+ * The store's reason when the caret is strictly inside an inline content control. A table or a
+ * table of contents splits the caret's paragraph there, and a split inside an inline `w:sdt`
+ * (CT_SdtRun, ECMA-376 Part 1, 17.5.2.31) would leave two controls with one `w:id` (17.5.2.18).
+ */
+function caretInsideInlineControl(surface: PaginatedSurface): string | null {
+  const { head } = surface.state().selection;
+  const part = partOfNodeId(surface.session, head.paragraphId) ?? surface.session.part();
+  const paragraph = findNode(part, head.paragraphId);
+  if (paragraph?.kind !== 'paragraph') return null;
+  return paragraphBreakSplitsInlineControl(paragraph as OoxmlParagraphNode, head.offset)
+    ? STORE_REJECTION_REASONS['indivisible-content']!
+    : null;
 }
