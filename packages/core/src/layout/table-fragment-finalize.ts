@@ -7,6 +7,8 @@
 // questions — row layout decides what fits, this decides what the result looks like — and
 // because a row cannot know its merged neighbour's box until every row of the span is down.
 
+import { cellAnchoredDrawingsBottom } from './cell-anchor-align-extent.ts';
+import { cellAnchorScope } from './cell-anchor-layout.ts';
 import { shiftInlineDrawingRecord } from './drawing-layout.ts';
 import { exactOpeningExtensionPt, exactTerminalBorderPt } from './table-exact-terminal-border.ts';
 import { rememberMovableCopy } from './table-row-geometry-reuse.ts';
@@ -249,6 +251,18 @@ export function finalizeTableRows(
               for (const block of blocks) {
                 contentTop = Math.min(contentTop, block.box.y);
                 contentBottom = Math.max(contentBottom, block.box.y + block.box.height);
+              }
+              const drawingDeps = anchorDeps ?? terminalDeps;
+              if (drawingDeps) {
+                contentBottom = Math.max(
+                  contentBottom,
+                  cellAnchoredDrawingsBottom(
+                    blocks,
+                    authored.blocks,
+                    drawingDeps.inlineDrawingLayout,
+                    cellAnchorScope(true, drawingDeps)
+                  )
+                );
               }
               if (Number.isFinite(contentTop) && Number.isFinite(contentBottom)) {
                 const vertical = authored.textDirection === 'btLr';

@@ -10,6 +10,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // `emf-converter` records the picture as an SVG tree; `metafile-svg-commands.ts` turns the tree
 // into drawing commands. No canvas is involved.
 
+import { clampMetafileBitmapSources } from '@docx-editor.dev/core/store';
 import type { MetafileRenderOptions, MetafileReplay } from '@docx-editor.dev/core/store';
 import { inEmfFrame } from './metafile-emf-frame.ts';
 import { metafileRecordChain } from './metafile-record-chain.ts';
@@ -32,7 +33,7 @@ export async function replayMetafile(
   let tree: SvgTreeNode | null;
   try {
     const { convertMetafileToSvgTree } = await import('emf-converter');
-    tree = await convertMetafileToSvgTree(bytes.slice(), {
+    tree = await convertMetafileToSvgTree(clampMetafileBitmapSources(bytes).slice(), {
       dpiScale: 1,
       maxWidth: CANVAS_EDGE,
       maxHeight: CANVAS_EDGE,

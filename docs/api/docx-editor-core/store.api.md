@@ -470,6 +470,9 @@ export function childElements(node: Extract<XmlNode, {
     type: 'element';
 }>[];
 
+// @internal
+export function clampMetafileBitmapSources(bytes: Uint8Array): Uint8Array;
+
 // @public
 export interface ClockPort {
     // (undocumented)
