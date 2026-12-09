@@ -23,8 +23,18 @@ import { isLegacyVmlAtom, projectLegacyVml } from '../store/package/legacy-vml-p
 
 /** Source content that cannot be certified by the layout snapshot. @public */
 export interface ExportContentWarning {
-  /** Content outside a supported layout subset stays preserved in the DOCX. */
-  readonly code: 'legacy-textbox' | 'legacy-drawing' | 'scan-limit' | 'unsupported-style-separator';
+  /**
+   * Content outside a supported layout subset stays preserved in the DOCX.
+   * `hyphenation-patterns-unavailable`: the settings part turns on `w:autoHyphenation`
+   * (ECMA-376 Part 1, §17.15.1.10, `CT_OnOff`), but the patterns of a language that layout needed
+   * failed to load or did not load by the export resource time limit, so those words stay whole.
+   */
+  readonly code:
+    | 'legacy-textbox'
+    | 'legacy-drawing'
+    | 'scan-limit'
+    | 'unsupported-style-separator'
+    | 'hyphenation-patterns-unavailable';
   /** Package part containing the content, or where the bounded scan stopped. */
   readonly partName: string;
 }

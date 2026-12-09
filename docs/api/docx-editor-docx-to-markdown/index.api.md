@@ -175,7 +175,7 @@ export type DrawingVerticalReferenceFrame = 'bottomMargin' | 'insideMargin' | 'l
 
 // @public
 export interface ExportContentWarning {
-    readonly code: 'legacy-textbox' | 'legacy-drawing' | 'scan-limit' | 'unsupported-style-separator';
+    readonly code: 'legacy-textbox' | 'legacy-drawing' | 'scan-limit' | 'unsupported-style-separator' | 'hyphenation-patterns-unavailable';
     readonly partName: string;
 }
 

@@ -137,14 +137,34 @@ export function hyphenationPatternsLoading(): Promise<void> | null {
   return loading.size === 0 ? null : Promise.all(loading.values()).then(() => undefined);
 }
 
+/** The pattern sets of the supported languages among `tags`; null names every set in use. */
+function patternSetsOf(tags: Iterable<string> | null): Set<string> {
+  if (tags === null) return new Set([...loading.keys(), ...failed]);
+  const keys = new Set<string>();
+  for (const tag of tags) {
+    const key = patternSetOf(tag);
+    if (key !== undefined) keys.add(key);
+  }
+  return keys;
+}
+
 /**
- * Give up the loads in flight, for a host that cannot wait longer. Their languages count as
- * failed, so layout keeps those words whole and does not wait for them again, until
- * `loadHyphenationLanguages` asks for them. A load that still arrives is used. @internal
+ * The loads in flight for the languages `tags`, or null when none is. A host that lays out one
+ * document waits for these, not for the loads that other documents started. `tags` null, for a
+ * document whose languages are not all known, names every load. @internal
  */
-export function abandonHyphenationLoads(): void {
-  for (const key of loading.keys()) failed.add(key);
-  loading.clear();
+export function hyphenationLoadsPendingFor(tags: Iterable<string> | null): Promise<void> | null {
+  const pending = [...patternSetsOf(tags)].flatMap((key) => loading.get(key) ?? []);
+  return pending.length === 0 ? null : Promise.all(pending).then(() => undefined);
+}
+
+/**
+ * Whether layout asked for the patterns of a language among `tags` and they are not there: the
+ * load is still in flight or failed. A language that no line needed yet does not count. @internal
+ */
+export function hyphenationPatternsUnavailableFor(tags: Iterable<string> | null): boolean {
+  for (const key of patternSetsOf(tags)) if (loading.has(key) || failed.has(key)) return true;
+  return false;
 }
 
 /**

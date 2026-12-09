@@ -3,12 +3,13 @@
 // them and lays out again, so the body, a table cell, and the header all hyphenate the first
 // time, as they do in a process with the patterns already loaded.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { strToU8, zipSync } from 'fflate';
+import { strToU8, unzipSync, zipSync } from 'fflate';
 import { forEachSemanticSpan } from '../../layout/export-traversal.ts';
 import {
   forgetHyphenationLanguageForTest,
   hyphenationPatternsLoading,
   installHyphenationProvider,
+  loadHyphenationLanguages,
 } from '../../layout/hyphenation/hyphenation-languages.ts';
 import { testHyphenationProvider } from '../../layout/__tests__/hyphenation-test-provider.ts';
 import { openDocumentForExport } from '../export-session.ts';
@@ -104,28 +105,70 @@ test('a pattern load that hangs does not hold an export without automatic hyphen
   }
 });
 
-test('a pattern load that hangs is given up at the resource time limit', async () => {
+test('an export stops waiting for a pattern load at the resource time limit and says so', async () => {
   installHyphenationProvider(hangingProvider);
-  const exported = async (resourceTimeoutMs: number) => {
-    const opened = openDocumentForExport(document(), { resourceTimeoutMs });
+  try {
+    const opened = openDocumentForExport(document(), { resourceTimeoutMs: 100 });
     if (!opened.ok) throw new Error('The document did not open');
     try {
+      const started = Date.now();
       const layout = await opened.session.layout();
+      expect(Date.now() - started).toBeLessThan(5_000);
       const spans: string[] = [];
       forEachSemanticSpan(layout, ({ span }) => spans.push(span.text));
-      return spans.join('|');
+      // No automatic hyphens, and a warning that the patterns did not arrive.
+      expect(spans.join('|')).not.toContain('|-');
+      expect(layout.contentWarnings).toContainEqual({
+        code: 'hyphenation-patterns-unavailable',
+        partName: '/word/settings.xml',
+      });
     } finally {
       opened.session.dispose();
     }
-  };
+    // The load goes on for other sessions and editors.
+    expect(hyphenationPatternsLoading()).not.toBeNull();
+  } finally {
+    installHyphenationProvider(testHyphenationProvider);
+  }
+});
+
+test('a stuck load for another language does not hold an export', async () => {
+  // German never loads; Danish and Norwegian load from the test dictionary.
+  installHyphenationProvider({
+    patternSetOf: (tag) =>
+      tag.toLowerCase().startsWith('de') ? 'de' : testHyphenationProvider.patternSetOf(tag),
+    load: (set) =>
+      set === 'de' ? new Promise<never>(() => {}) : testHyphenationProvider.load(set),
+  });
   try {
-    // The export ends at the limit and shows no automatic hyphens.
-    const started = Date.now();
-    expect(await exported(100)).not.toContain('|-');
-    expect(Date.now() - started).toBeLessThan(5_000);
-    expect(hyphenationPatternsLoading()).toBeNull();
-    // A later export does not wait for the load that was given up.
-    expect(await exported(60_000)).not.toContain('|-');
+    void loadHyphenationLanguages(['de-DE']);
+    const header = '<w:p><w:r><w:rPr><w:lang w:val="da-DK"/></w:rPr><w:t>x</w:t></w:r></w:p>';
+    const bytes = zipSync({
+      ...unzipSync(document()),
+      'word/document.xml': strToU8(
+        `<w:document xmlns:w="${W}"><w:body>` +
+          `<w:p>${run('Et forsikringsselskab og arbejdsmarkedet', 'da-DK')}</w:p>` +
+          '<w:sectPr><w:pgSz w:w="3000" w:h="9000"/>' +
+          '<w:pgMar w:left="400" w:right="400" w:top="200" w:bottom="200"/></w:sectPr>' +
+          '</w:body></w:document>'
+      ),
+      'word/header1.xml': strToU8(`<w:hdr xmlns:w="${W}">${header}</w:hdr>`),
+    });
+    const opened = openDocumentForExport(bytes, { resourceTimeoutMs: 60_000 });
+    if (!opened.ok) throw new Error('The document did not open');
+    try {
+      const started = Date.now();
+      const layout = await opened.session.layout();
+      expect(Date.now() - started).toBeLessThan(5_000);
+      const spans: string[] = [];
+      forEachSemanticSpan(layout, ({ span }) => spans.push(span.text));
+      expect(spans.join('|')).toContain('forsikrings|-');
+      expect(layout.contentWarnings ?? []).not.toContainEqual(
+        expect.objectContaining({ code: 'hyphenation-patterns-unavailable' })
+      );
+    } finally {
+      opened.session.dispose();
+    }
   } finally {
     installHyphenationProvider(testHyphenationProvider);
   }

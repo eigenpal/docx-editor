@@ -18,8 +18,8 @@ export function execSetAutoHyphenation(mounted: PaginatedSurface, enabled: boole
     return { ok: false, code: 'unsupported', reason: 'document settings are not available' };
   if (typeof enabled !== 'boolean')
     return { ok: false, code: 'invalidArgs', reason: 'enabled must be true or false' };
-  // A setting that is already as asked writes nothing; on in another form, such as `w:val="1"`
-  // or a duplicate element, is written once in its plain form. A refused real write is an error.
+  // A setting that is already as asked writes nothing, also when it is on in another form such
+  // as `w:val="1"`. A refused real write is an error.
   if (!autoHyphenationWriteChanges(mounted.session.currentPackage(), enabled))
     return { ok: true, changed: false };
   const op: SurfaceLifecycleOp = { op: 'setAutoHyphenation', on: enabled };

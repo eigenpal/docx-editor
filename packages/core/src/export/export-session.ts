@@ -12,6 +12,7 @@ import {
 
 import {
   openHeadlessDocument,
+  settingsPartOf,
   type HeadlessDocumentRejection,
   type HeadlessDocumentView,
   type ImageDecodePort,
@@ -22,9 +23,11 @@ import {
   type CreateDocumentFurnitureSourceOptions,
 } from '../layout/document-furniture-source.ts';
 import {
-  abandonHyphenationLoads,
-  hyphenationPatternsLoading,
+  hyphenationLoadsPendingFor,
+  hyphenationPatternsRevision,
+  hyphenationPatternsUnavailableFor,
 } from '../layout/hyphenation/hyphenation-languages.ts';
+import { inspectHyphenationSupport } from '../layout/hyphenation/hyphenation-support.ts';
 import { createDocumentLinkProjectors } from '../layout/document-link-projector.ts';
 import { createDocumentStyleDependencies } from '../layout/document-style-deps.ts';
 import { copyValidFieldDate } from '../layout/field-date.ts';
@@ -428,6 +431,9 @@ export function openDocumentForExport(
     furniture: new Map(),
   };
   const resourceAbort = new AbortController();
+  // The patterns revision at which a pass stopped waiting for hyphenation patterns. Passes at
+  // the same revision lay out without them; a load that arrives lets the next pass wait again.
+  let patternsGivenUpAt: number | undefined;
   const callerSignal = options.signal;
   let callerAborted = false;
   const unavailableError = (): ExportResourceError =>
@@ -657,11 +663,18 @@ export function openDocumentForExport(
       } satisfies LayoutDocumentViewOptions & Record<keyof LayoutDocumentViewOptions, unknown>);
       // The pass started to load hyphenation patterns for a language it needs. The load moves the
       // layout producer, so the next pass breaks those paragraphs again, headers and footers too.
-      // Only a document that turns on `w:autoHyphenation` waits, and never past the deadline.
+      // Only a document that turns on `w:autoHyphenation` waits, only for its own languages, and
+      // for at most half the time left.
+      const hyphenates = state.styles.styleCascade()?.autoHyphenation === true;
+      const languages = hyphenates ? documentLanguages(pkg) : [];
       const patterns =
-        state.styles.styleCascade()?.autoHyphenation === true ? hyphenationPatternsLoading() : null;
+        patternsGivenUpAt === hyphenationPatternsRevision()
+          ? null
+          : hyphenationLoadsPendingFor(languages);
       if (patterns) {
-        await patternsBefore(patterns, deadline, resourceAbort.signal);
+        const until = Date.now() + Math.max(0, deadline - Date.now()) / 2;
+        if (!(await patternsBefore(patterns, until, resourceAbort.signal)))
+          patternsGivenUpAt = hyphenationPatternsRevision();
         assertActive();
         continue;
       }
@@ -704,7 +717,15 @@ export function openDocumentForExport(
                   )
               )
           ),
-          contentWarnings: collectExportContentWarnings(state.view),
+          contentWarnings: hyphenationPatternsUnavailableFor(languages)
+            ? Object.freeze([
+                ...collectExportContentWarnings(state.view),
+                {
+                  code: 'hyphenation-patterns-unavailable' as const,
+                  partName: settingsPartOf(pkg)?.name ?? '/word/settings.xml',
+                },
+              ])
+            : collectExportContentWarnings(state.view),
           reviewArtifacts,
         };
         const published = publishImmutableSemanticLayout(enrichedLayout);
@@ -823,39 +844,57 @@ export function openDocumentForExport(
   return { ok: true, session: exportSession };
 }
 
+/** The language tags of each package, for the hyphenation pattern wait. */
+const languagesOfPackage = new WeakMap<object, readonly string[] | null>();
+
+/** The language tags that a package uses, or null when the bounded scan did not see them all. */
+function documentLanguages(
+  pkg: Parameters<typeof inspectHyphenationSupport>[0]
+): readonly string[] | null {
+  if (!languagesOfPackage.has(pkg)) {
+    const report = inspectHyphenationSupport(pkg);
+    languagesOfPackage.set(
+      pkg,
+      report.complete ? report.languages.map((entry) => entry.tag) : null
+    );
+  }
+  return languagesOfPackage.get(pkg) ?? null;
+}
+
 /** The longest delay that timers keep; a longer one fires at once. */
 const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 /**
- * Wait for hyphenation patterns until the export deadline. At the deadline the loads in flight
- * are given up, so the next pass keeps those words whole. An abort rejects with `aborted`.
+ * Wait for hyphenation patterns until the export deadline: true when they arrived, false at the
+ * deadline. The loads go on for other sessions. An abort rejects with `aborted`. The first check
+ * waits one task, so a load that settles in a microtask arrives after a slow layout pass too.
  */
 function patternsBefore(
   patterns: Promise<void>,
   deadline: number,
   signal: AbortSignal
-): Promise<void> {
+): Promise<boolean> {
   return new Promise((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let settled = false;
-    const finish = (error?: ExportResourceError): void => {
+    const finish = (arrived: boolean, error?: ExportResourceError): void => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       signal.removeEventListener('abort', aborted);
       if (error) reject(error);
-      else resolve();
+      else resolve(arrived);
     };
     const aborted = (): void =>
-      finish(new ExportResourceError('aborted', 'Export resource settlement was aborted'));
+      finish(false, new ExportResourceError('aborted', 'Export resource settlement was aborted'));
     const check = (): void => {
       const remaining = deadline - Date.now();
       if (remaining > 0) timer = setTimeout(check, Math.min(remaining, MAX_TIMER_DELAY_MS));
-      else (abandonHyphenationLoads(), finish());
+      else finish(false);
     };
     if (signal.aborted) return aborted();
     signal.addEventListener('abort', aborted, { once: true });
-    patterns.then(() => finish());
-    check();
+    patterns.then(() => finish(true));
+    timer = setTimeout(check, 0);
   });
 }

@@ -247,19 +247,13 @@ describe('with a hyphenation provider', () => {
     expect(hyphenated(reopened)).toBe(true);
   });
 
-  test('on in another form is written once in its plain form; a non-boolean is refused', async () => {
-    const editor = mount(document('<w:autoHyphenation w:val="1"/><w:autoHyphenation/>'));
-    expect(editor.exec({ type: 'setAutoHyphenation', enabled: true })).toEqual({
-      ok: true,
-      changed: true,
-    });
-    const settings = await savedPart(editor, 'word/settings.xml');
-    expect(settings.match(/autoHyphenation/g)).toHaveLength(1);
-    expect(settings).toContain('<w:autoHyphenation/>');
+  test('on in another form is already on; a non-boolean is refused', () => {
+    const editor = mount(document('<w:autoHyphenation w:val="true"/>'));
     expect(editor.exec({ type: 'setAutoHyphenation', enabled: true })).toEqual({
       ok: true,
       changed: false,
     });
+    expect(editor.can({ type: 'undo' }).ok).toBe(false);
     const refused = editor.exec({
       type: 'setAutoHyphenation',
       enabled: 'yes' as unknown as boolean,

@@ -98,20 +98,22 @@ interface LineEndHyphenation {
   readonly lineOrigin: number;
   readonly available: number;
   readonly room: number;
+  /** The gap before the word: a run border's room or automatic spacing. */
+  readonly gap: number;
 }
 
 /**
  * Hyphenate the word that does not fit at the end of `line`: place its first part and a hyphen
  * on the line, and return the length of that part. The caller closes the line and places the
- * rest. 0 when the word stays whole. `available` is the room of the whole line.
+ * rest. 0 when the word stays whole. `at.available` is the room of the whole line, and `at.gap`
+ * the room before the word that a run border or automatic spacing takes.
  */
 export type LineEndHyphenator = (
   line: PendingLine,
   pieceIndex: number,
   consumed: number,
   boundary: number,
-  lineOrigin: number,
-  available: number
+  at: { readonly origin: number; readonly available: number; readonly gap: number }
 ) => number;
 
 /** The `LineEndHyphenator` of one paragraph with the flow options `flow`. */
@@ -126,10 +128,10 @@ export function lineEndHyphenator(
   if (!hyphenation) return () => 0;
   // Rules for every alignment compress the line themselves; their lines keep the plain test.
   const spaceShrink = flow.spaceShrink?.everyAlignment ? undefined : flow.spaceShrink;
-  return (line, pieceIndex, consumed, boundary, lineOrigin, available) =>
+  return (line, pieceIndex, consumed, boundary, { origin: lineOrigin, available, gap }) =>
     hyphenateAtLineEnd({
       ...{ hyphenation, spaceShrink, line, lines, pieces, pieceIndex, consumed, boundary },
-      ...{ paragraphId, measurer, lineOrigin, available, room: available - line.width },
+      ...{ paragraphId, measurer, lineOrigin, available, gap, room: available - line.width - gap },
     });
 }
 
@@ -228,7 +230,7 @@ function shrinksToFit(
     {
       text: part + VISIBLE_OPTIONAL_HYPHEN,
       style: face,
-      lineWidth: line.width,
+      lineWidth: line.width + request.gap,
       available: request.available,
       wordEnds: true,
       objects: inlineObjectStarts(line.drawings),
@@ -254,9 +256,10 @@ function appendHyphenatedPart(
   const start = piece.start + request.consumed;
   const metrics = measurer.lineMetrics(face, lineBandText(piece, displayText(text, face)));
   const range = { paragraphId, start, end: start + length };
+  line.width += request.gap;
   const x = request.lineOrigin + line.width;
   line.spans.push(
-    automaticTextSpan(piece, range, text, piece.style, x, width, metrics.height, 0, false)
+    automaticTextSpan(piece, range, text, piece.style, x, width, metrics.height, request.gap, false)
   );
   const hyphenRange = { paragraphId, start: range.end, end: range.end };
   const hyphen = automaticTextSpan(

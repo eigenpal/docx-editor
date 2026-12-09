@@ -296,28 +296,21 @@ function autoHyphenationOn(root: OoxmlElement | undefined): boolean {
 }
 
 /**
- * Whether turning `w:autoHyphenation` on or off changes the settings part. On changes it unless
- * the setting is stated once with no value, its plain form. Off changes it only when it is on.
+ * Whether turning `w:autoHyphenation` on or off changes the effective setting. A setting that is
+ * already on in another form, such as `w:val="true"`, is on, so turning it on writes nothing.
  */
 export function autoHyphenationWriteChanges(pkg: OoxmlPackage, on: boolean): boolean {
-  const current = settingsPartOfPackage(pkg)?.root;
-  if (!on) return autoHyphenationOn(current);
-  const existing = (current?.children ?? []).filter(isAutoHyphenation);
-  return !(
-    existing.length === 1 &&
-    existing[0]!.attributes.length === 0 &&
-    autoHyphenationOn(current)
-  );
+  return autoHyphenationOn(settingsPartOfPackage(pkg)?.root) !== on;
 }
 
 /**
  * Turn `w:autoHyphenation` (ECMA-376 Part 1, §17.15.1.10, `CT_OnOff`) on or off.
  *
  * On writes one `<w:autoHyphenation/>` at its place in the `CT_Settings` sequence. Off removes
- * the element, because an absent element is off. Every duplicate goes, so the file states the
- * setting once. A write that changes nothing is refused as `no-change`, so it makes no undo
- * step: off is no change when the setting is already off, also with `w:val="0"`. The other hyphenation settings (`w:hyphenationZone`, `w:consecutiveHyphenLimit`,
- * `w:doNotHyphenateCaps`) stay as they are.
+ * the element, because an absent element is off. A write removes every duplicate, so the file
+ * then states the setting once. A write that does not change the effective setting is refused
+ * as `no-change`, so it makes no undo step and keeps the elements as they are. The other hyphenation settings (`w:hyphenationZone`,
+ * `w:consecutiveHyphenLimit`, `w:doNotHyphenateCaps`) stay as they are.
  */
 export function applyAutoHyphenation(
   pkg: OoxmlPackage,

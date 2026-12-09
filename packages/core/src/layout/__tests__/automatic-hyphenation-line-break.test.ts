@@ -238,13 +238,18 @@ test('a word that continues into another run, or holds an optional hyphen, is no
   expect(shown(soft)[0]!.replaceAll('\u00ad', '')).toBe('Die Sil');
 });
 
-test('a word that opens a run with a border keeps its word whole', () => {
-  // `w:bdr` (§17.3.2.4) puts an inset before the run. The word moves whole, with its inset.
+test('the first part of a hyphenated word keeps the room of its run border', () => {
+  // `w:bdr` (§17.3.2.4, `CT_Border`) puts room before the run; the first part starts after it.
   const bordered = linesOf(
     'Die </w:t></w:r><w:r><w:rPr><w:sz w:val="22"/><w:lang w:val="de-DE"/>' +
       '<w:bdr w:val="single" w:sz="4" w:space="4" w:color="000000"/></w:rPr><w:t>Silbentrennung'
   );
-  expect(shown(bordered).join('|')).not.toContain('-');
+  expect(shown(bordered)[0]).toMatch(/-$/);
+  const spans = bordered[0]!.spans;
+  const part = spans.at(-2)!;
+  const before = spans.at(-3)!;
+  expect(part.box.x).toBeGreaterThan(before.box.x + before.box.width + 1);
+  expect(bordered[0]!.box.width).toBeLessThanOrEqual(16 * 6 + 0.5);
   // A bordered word that fits on no line still hyphenates on its own line before a cut.
   const wide = linesOf(
     'Die </w:t></w:r><w:r><w:rPr><w:sz w:val="22"/><w:lang w:val="de-DE"/>' +

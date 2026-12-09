@@ -111,6 +111,7 @@ import {
   measureInlineDrawing,
 } from './drawing-layout.ts';
 import {
+  nextPassageAfterX,
   remainingWidthAtX,
   snapXToAvailableInterval,
   synthesizeParagraphTopAndBottomZones,
@@ -652,21 +653,11 @@ export function breakParagraph(
       (zone) => zone.anchorParagraphId !== paragraphId || line.end > zone.anchorModelStart
     );
     if (!zoneIsOpen) return false;
-    const intervals = availableIntervals(zones);
-    const currentX = lineOrigin() + line.width;
-    let foundCurrent = false;
-    for (const interval of intervals) {
-      if (!foundCurrent) {
-        foundCurrent =
-          currentX >= interval.start - 0.000_001 && currentX < interval.end - 0.000_001;
-        continue;
-      }
-      if (interval.end - interval.start > 0.001) {
-        if (fits === undefined) line.width = interval.start - lineOrigin();
-        return fits === undefined || interval.end - interval.start + 0.001 >= fits;
-      }
-    }
-    return false;
+    const next = nextPassageAfterX(lineOrigin() + line.width, availableIntervals(zones));
+    if (!next) return false;
+    if (fits !== undefined) return next.end - next.start + 0.001 >= fits;
+    line.width = next.start - lineOrigin();
+    return true;
   };
 
   const advancePastAnchorExclusionForPlacement = (modelStart: number): void => {
@@ -1447,12 +1438,16 @@ export function breakParagraph(
             canChopAfterTabs() &&
             wordFollowsOnlyTabs(line, wordStartSpan)));
       // An overflowing word hyphenates here, or on the next line before a cut at a character. It
-      // moves whole after a `w:bdr` (§17.3.2.4) or spacing gap, or into a later `wp:wrapSquare`
-      // passage (§20.4.2.17, `CT_WrapSquare`) on this line that holds it.
-      const hyphenates = (nextLine = false): boolean => {
+      // moves whole into a later `wp:wrapSquare` passage (§20.4.2.17, `CT_WrapSquare`) on this
+      // line that holds its ink. Its first part keeps the gap of a `w:bdr` (§17.3.2.4,
+      // `CT_Border`) or of automatic spacing before it.
+      const hyphenates = (): boolean => {
         const gap = automaticGap();
-        if ((!nextLine && gap > 0) || tryAdvanceToNextPassage(baseFitWidth + gap)) return false;
-        const part = hyphenate(line, pieceIndex, consumed, boundary, lineOrigin(), lineAvailable());
+        const ink =
+          clipsWordEnd && !opticalFit && lineEndSpaces.wordInkWidth(candidate, measureFace);
+        if (tryAdvanceToNextPassage((ink || baseFitWidth) + gap + borders.trailing)) return false;
+        const at = { origin: lineOrigin(), available: lineAvailable(), gap };
+        const part = hyphenate(line, pieceIndex, consumed, boundary, at);
         if (part === 0) return false;
         closeLine();
         lastEmitted = candidate.slice(0, part);
@@ -1481,7 +1476,7 @@ export function breakParagraph(
           } else {
             closeLine();
             if (!ensurePlacementWidth(placeWidth())) continue;
-            if (opensWord && !layoutOwned && hyphenates(true)) continue;
+            if (opensWord && !layoutOwned && hyphenates()) continue;
             wordStartSpan = 0;
             wordStartWidth = 0;
             wordStartEnd = line.end;
