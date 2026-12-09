@@ -16,10 +16,12 @@ import { packageFingerprint, saveReopenDigest } from './document-support.ts';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 const harness = createPeerHarness('line-end-selection-room', { offlineEditing: true });
 type Editor = ReturnType<typeof createDocxEditor>;
-const editors: Editor[] = [];
+const mounted: { editor: Editor; container: HTMLElement }[] = [];
 afterEach(() => {
-  for (const editor of editors.splice(0)) editor.destroy();
-  document.body.replaceChildren();
+  for (const { editor, container } of mounted.splice(0)) {
+    editor.destroy();
+    container.remove();
+  }
   harness.cleanup();
 });
 
@@ -38,7 +40,7 @@ test('a line-end selection through a paragraph mark replicates and converges', a
       document: peer.room.document,
       modules: [collaborationModule({ session: peer.room.session })],
     });
-    editors.push(editor);
+    mounted.push({ editor, container });
     return editor;
   }) as [Editor, Editor];
   const sync = () => {
@@ -103,7 +105,12 @@ test('a line-end selection through a paragraph mark replicates and converges', a
   sync();
   peers.resume();
   converged();
-  expect(alice.surface!.session.bodyText()).toBe(bob.surface!.session.bodyText());
+  expect(alice.surface!.session.bodyText()).toBe('red green\ntail');
+  alice.surface!.layout();
+  const survivingIds = alice.surface!.session.paragraphIds();
+  const { anchor, head } = alice.surface!.state().selection;
+  expect(survivingIds).toContain(anchor.paragraphId);
+  expect(survivingIds).toContain(head.paragraphId);
   const late = await harness.join(peers.alice, 'late-peer');
   expect(saveReopenDigest(late.store.currentPackage())).toEqual(
     saveReopenDigest(alice.surface!.session.currentPackage())
