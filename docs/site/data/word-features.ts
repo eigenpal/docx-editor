@@ -1193,7 +1193,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Find, create, fill, and remove controls through the interface or API. Clearing an unlocked inline text control restores its prompt when tracking is off. Locks, data bindings, temporary controls, and multi-paragraph block controls restrict edits.',
+      'Find, create, fill, and remove controls through the interface or API, also as tracked deletions with their paragraphs. Clearing an unlocked inline text control restores its prompt when tracking is off. Locks, data bindings, temporary controls, and multi-paragraph block controls restrict edits.',
     docsLink: '/docs/2.x/guides/content-controls',
   },
   {

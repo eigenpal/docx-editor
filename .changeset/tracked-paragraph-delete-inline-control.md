@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-A tracked paragraph deletion now removes a paragraph that holds an inline content control when the deletion holds the control whole. With `TrackMineOnly`, `Paragraph.delete()` and `Range.delete()` propose the control's removal as one deletion: accept removes it with the paragraph, and reject restores it. A control that the deletion holds only in part, an empty control, and a control locked with `sdtLocked` or `sdtContentLocked` still refuse. Fixes #2784
+With `TrackMineOnly`, `Paragraph.delete()`, `Range.delete()`, and `Range.insertText(text, 'Replace')` across paragraphs now propose the removal of an inline content control that the deletion holds whole, so accept removes the control with its paragraph and reject restores it. A control that the deletion can't remove whole, such as a locked, empty, or too deeply nested control, still refuses with `NotSupported`. Fixes #2784

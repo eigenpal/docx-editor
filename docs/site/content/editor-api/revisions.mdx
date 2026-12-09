@@ -191,7 +191,7 @@ await runtime.run(async (context) => {
 });
 ```
 
-Accept removes the text and marks. Reject restores them. Each inline content control in a deleted paragraph is proposed for removal as one deletion, so accept removes the control with its paragraph.
+Accept removes the text and marks. Reject restores them. Each inline content control in a deleted paragraph is proposed for removal as one deletion, so accept removes the control with its paragraph. In the last paragraph of a range, which keeps its mark, the deletion strikes only the control's text, and the control stays, unless it is locked with `contentLocked` or shows its prompt.
 
 One refused paragraph cancels every write in the sync. A `range.delete()` that covers one of these paragraph marks refuses with the same code:
 
@@ -200,13 +200,21 @@ One refused paragraph cancels every write in the sync. A `range.delete()` that c
 | The last paragraph of a story, table cell, or content control | `NotSupported` |
 | A paragraph directly before a table or block content control | `NotSupported` |
 | A paragraph whose mark ends a section | `NotSupported` |
-| A paragraph with an inline content control that the deletion doesn't strike whole | `NotSupported` |
+| A paragraph with an inline content control that the deletion can't remove whole (see the list after this table) | `NotSupported` |
 | A paragraph with a complex field boundary whose match is in another paragraph | `NotSupported` |
 | A paragraph that nests inline content more than 64 levels deep | `NotSupported` |
 | A paragraph with your own pending change | `NotImplemented` |
 | A paragraph with another author's paragraph mark, formatting, move, or structural change | `NotImplemented` |
 | A paragraph whose next paragraph starts with a pending change | `NotImplemented` |
 | A paragraph whose previous mark you already proposed deleting | `NotImplemented` |
+
+The deletion can't remove an inline content control whole in these cases:
+
+- The control is empty, or holds a pending change or an equation.
+- The control is locked with `sdtLocked` or `sdtContentLocked`, or holds a control that is.
+- Content controls, links, and other inline wrappers nest the control's text 31 or more levels deep.
+- The control holds one end of a bookmark, comment, permission, or move range, and the other end is outside it.
+- A `range.delete()` or a tracked `range.insertText(text, 'Replace')` starts inside the control or after it in the same paragraph, or starts at the control's start when text comes before it.
 
 ### Propose several structural edits in one run
 
