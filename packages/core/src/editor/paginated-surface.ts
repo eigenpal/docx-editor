@@ -219,6 +219,7 @@ import {
 } from '@docx-editor.dev/core/layout';
 import { attachListResolveChangeEvidence, sessionListItems } from '../layout/list-resolve.ts';
 import { rangesOnPages } from '../layout/selection-rects.ts';
+import { lineEndSelection } from './line-end-selection.ts';
 import { cellSelectionForRange } from '../layout/semantic-cell-selection.ts';
 import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
 import { keyedRangeRectsWithTextboxes } from './textbox-presence-layout.ts';
@@ -4760,6 +4761,11 @@ export function mountPaginatedSurface(
         selectionSync.selectionLineId()
       );
       if (!moved) return;
+      if (extend && command === 'lineEnd' && editingMode === 'edit') {
+        const edge = lineEndSelection(session, layout, selection.anchor, moved.position, textOf);
+        if (edge?.kind === 'cells') return setCellSelection(edge.cells);
+        if (edge?.kind === 'text') moved = { ...moved, position: edge.head, caret: undefined };
+      }
       // The paint-only placeholder of an empty TOC takes no caret: the motion steps past it.
       // A jump (Ctrl+Home, Page Up, ...) repeated would land on it again, and so would a step
       // at the edge of the story, so those settle on the nearest position past it instead.
