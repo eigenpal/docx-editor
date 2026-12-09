@@ -17,6 +17,9 @@ import { testHyphenationProvider } from './hyphenation-test-provider.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const measurer = createFixedMeasurer(6, 14);
+const MODE_15 =
+  '<w:compat><w:compatSetting w:name="compatibilityMode" ' +
+  'w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>';
 
 beforeAll(() => {
   installHyphenationProvider(testHyphenationProvider);
@@ -37,6 +40,8 @@ interface Options {
   readonly rPr?: string;
   /** The measure of the text column, in characters. */
   readonly chars?: number;
+  /** The compatibility mode that the settings declare and that layout receives. */
+  readonly mode?: 15;
 }
 
 function layoutOf(text: string, options: Options = {}) {
@@ -54,11 +59,13 @@ function layoutOf(text: string, options: Options = {}) {
     '/word/document.xml'
   );
   const settings = part(
-    `<w:settings xmlns:w="${W}">${options.settings ?? '<w:autoHyphenation/>'}</w:settings>`,
+    `<w:settings xmlns:w="${W}">${options.settings ?? '<w:autoHyphenation/>'}` +
+      `${options.mode ? MODE_15 : ''}</w:settings>`,
     '/word/settings.xml'
   );
   return layoutSemanticDocument(document, 1, {
     measurer,
+    ...(options.mode ? { compatibilityMode: options.mode } : {}),
     styleCascade: buildStyleCascadeTable(null, undefined, settings.root),
   });
 }
@@ -148,6 +155,28 @@ test('a word is not hyphenated when the room left is less than the hyphenation z
     'Die Silbentren-'
   );
   expect(shown(linesOf('Die Silbentrennung hilft', { settings: settings(1460) }))[0]).toBe('Die');
+});
+
+test('compatibility mode 15 does not read the hyphenation zone', () => {
+  const settings = '<w:autoHyphenation/><w:hyphenationZone w:val="1460"/>';
+  expect(shown(linesOf('Die Silbentrennung hilft', { settings, mode: 15 }))[0]).toBe(
+    'Die Silbentren-'
+  );
+});
+
+test('the part of a word after the hyphen keeps at least three letters', () => {
+  // "Verträge" breaks at "Ver-trä-ge". "Die Verträ-" fits in 11 characters, but "ge" is too short.
+  expect(shown(linesOf('Die Verträge', { chars: 11 }))).toEqual(['Die Ver-', 'träge']);
+});
+
+test('a justified line shrinks its spaces to keep a longer first part', () => {
+  // "a b c d e f Silben-" is 19 characters in a measure of 18. Its six spaces can give up 9pt.
+  const text = 'a b c d e f Silbentrennung';
+  const justified = { chars: 18, pPr: '<w:jc w:val="both"/>' };
+  expect(shown(linesOf(text, { ...justified, mode: 15 }))[0]).toBe('a b c d e f Silben-');
+  // Lines that keep natural spaces take the shorter part.
+  expect(shown(linesOf(text, justified))[0]).toBe('a b c d e f Sil-');
+  expect(shown(linesOf(text, { chars: 18, mode: 15 }))[0]).toBe('a b c d e f Sil-');
 });
 
 test('consecutiveHyphenLimit stops a hyphen on the line after the limit', () => {

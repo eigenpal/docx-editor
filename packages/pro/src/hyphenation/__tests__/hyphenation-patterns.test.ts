@@ -48,7 +48,8 @@ test('minimum letters before and after a hyphen, and exceptions, apply', () => {
   // The exception word keeps its own points instead of the pattern points `ab-b-b-bbb`.
   expect(hyphenated(hyphenator, 'aBBBBBB')).toBe('aB-BB-BBB');
   expect(hyphenated(hyphenator, 'abbb')).toBe('abbb');
-  expect(hyphenator.points('x'.repeat(65))).toEqual([]);
+  // A word longer than 160 letters is not hyphenated.
+  expect(hyphenator.points('x'.repeat(161))).toEqual([]);
 });
 
 test('the provider names one pattern set for each supported language', async () => {
@@ -65,6 +66,10 @@ test('German, Danish, and Norwegian patterns hyphenate long compounds', async ()
   const german = await patternsOf('de-CH');
   expect(hyphenated(german, 'Bundesverfassungsgericht')).toBe('Bun-des-ver-fas-sungs-ge-richt');
   expect(hyphenated(german, 'Straße')).toBe('Stra-ße');
+  // A compound of more than 64 letters still hyphenates.
+  expect(
+    hyphenated(german, 'Grundstücksverkehrsgenehmigungszuständigkeitsübertragungsverordnung')
+  ).toBe('Grund-stücks-ver-kehrs-ge-neh-mi-gungs-zu-stän-dig-keits-über-tra-gungs-ver-ord-nung');
   expect(hyphenated(await patternsOf('da-DK'), 'arbejdsmarkedet')).toBe('ar-bejds-mar-ke-det');
   const norwegian = await patternsOf('nb-NO');
   expect(hyphenated(norwegian, 'utviklingen')).toBe('ut-vik-lin-gen');

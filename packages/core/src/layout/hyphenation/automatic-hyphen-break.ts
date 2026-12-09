@@ -11,6 +11,10 @@
 // - it has no lowercase letter, or its run shows capitals, and `w:doNotHyphenateCaps` is on
 //   (§17.15.1.37).
 //
+// The part of a word that moves to the next line keeps at least three letters, also when the
+// patterns of the language allow two. On a justified line that may shrink its spaces
+// (`SpaceShrinkRule`), a first part fits when the spaces can make room for it.
+//
 // The hyphen is a layout-owned span with an empty model range at the break. It carries
 // `optionalHyphenBreak`, so paint and export draw it as the hyphen of an optional hyphen
 // break, and the text, the offsets, copy, and search do not change.
@@ -24,12 +28,14 @@ import { automaticTextSpan } from '../cjk-automatic-spacing.ts';
 import type { FieldAwarePiece } from '../field-pieces.ts';
 import { whiteSpaceTextOf } from '../fixed-width-spaces.ts';
 import { OVERFLOW_TOLERANCE_PT } from '../paragraph-alignment-tolerance.ts';
+import { inlineObjectStarts, spaceShrinkFit } from '../paragraph-space-shrink.ts';
 import { VISIBLE_OPTIONAL_HYPHEN } from '../optional-hyphen-break.ts';
 import { growLineMetricsForText, lineBandText, type PendingLine } from '../pending-line.ts';
 import { runTextLanguage } from '../run-proofing.ts';
 import { displayText } from '../run-style.ts';
 import { styleForFontSlot } from '../script-itemization.ts';
 import type { StyleSpanRecord, TextMeasurer } from '../semantic-records.ts';
+import type { SpaceShrinkRule } from '../space-shrink-rule.ts';
 import { hyphenatorForLanguage } from './hyphenation-languages.ts';
 
 /** Whether `span` is the hyphen that an automatic hyphenation break draws at a line end. */
@@ -49,6 +55,8 @@ export interface ParagraphHyphenation {
 
 /** `w:hyphenationZone` when the document sets none: 360 twips (§17.15.1.53). */
 const DEFAULT_ZONE_PT = 18;
+/** The fewest letters of a word that move to the next line after a hyphen. */
+const MIN_LETTERS_AFTER_HYPHEN = 3;
 const LETTER = /\p{L}/u;
 const LOWERCASE = /\p{Ll}/u;
 /** A letter, a mark, a digit, or an optional hyphen continues a word into the next run. */
@@ -74,6 +82,8 @@ export function paragraphHyphenation(
 /** What the line loop knows about the word that does not fit at the end of `line`. */
 interface LineEndHyphenation {
   readonly hyphenation: ParagraphHyphenation | undefined;
+  /** How the line may shrink its spaces to keep a first part, when it may. */
+  readonly spaceShrink: SpaceShrinkRule | undefined;
   readonly line: PendingLine;
   /** The lines of the paragraph that are already closed. */
   readonly lines: readonly PendingLine[];
@@ -84,8 +94,9 @@ interface LineEndHyphenation {
   readonly boundary: number;
   readonly paragraphId: string;
   readonly measurer: TextMeasurer;
-  /** Where the line starts, and the room left on it before the word. */
+  /** Where the line starts, the room of the whole line, and the room left before the word. */
   readonly lineOrigin: number;
+  readonly available: number;
   readonly room: number;
 }
 
@@ -103,19 +114,22 @@ export type LineEndHyphenator = (
   available: number
 ) => number;
 
-/** The `LineEndHyphenator` of one paragraph. */
+/** The `LineEndHyphenator` of one paragraph with the flow options `flow`. */
 export function lineEndHyphenator(
-  hyphenation: ParagraphHyphenation | undefined,
+  flow: { readonly hyphenation?: ParagraphHyphenation; readonly spaceShrink?: SpaceShrinkRule },
   lines: readonly PendingLine[],
   pieces: readonly FieldAwarePiece[],
   paragraphId: string,
   measurer: TextMeasurer
 ): LineEndHyphenator {
+  const { hyphenation } = flow;
   if (!hyphenation) return () => 0;
+  // Rules for every alignment compress the line themselves; their lines keep the plain test.
+  const spaceShrink = flow.spaceShrink?.everyAlignment ? undefined : flow.spaceShrink;
   return (line, pieceIndex, consumed, boundary, lineOrigin, available) =>
     hyphenateAtLineEnd({
-      ...{ hyphenation, line, lines, pieces, pieceIndex, consumed, boundary },
-      ...{ paragraphId, measurer, lineOrigin, room: available - line.width },
+      ...{ hyphenation, spaceShrink, line, lines, pieces, pieceIndex, consumed, boundary },
+      ...{ paragraphId, measurer, lineOrigin, available, room: available - line.width },
     });
 }
 
@@ -188,14 +202,42 @@ function hyphenateAtLineEnd(request: LineEndHyphenation): number {
   if (measure(candidate.trimEnd()) <= room) return 0;
   const hyphenWidth = measure(VISIBLE_OPTIONAL_HYPHEN);
   for (let index = points.length - 1; index >= 0; index -= 1) {
+    if (word.length - points[index]! < MIN_LETTERS_AFTER_HYPHEN) continue;
     const length = wordStart + points[index]! - consumed;
     if (length <= letters[0]) break;
     const width = measure(candidate.slice(0, length));
-    if (width + hyphenWidth > room) continue;
+    if (width + hyphenWidth > room && !shrinksToFit(request, candidate.slice(0, length), face))
+      continue;
     appendHyphenatedPart(request, length, width, hyphenWidth);
     return length;
   }
   return 0;
+}
+
+/** Whether the line can shrink its spaces to keep `part` and a hyphen after it. */
+function shrinksToFit(
+  request: LineEndHyphenation,
+  part: string,
+  face: ReturnType<typeof styleForFontSlot>
+): boolean {
+  const { line, spaceShrink } = request;
+  if (!spaceShrink) return false;
+  const fit = spaceShrinkFit(
+    line.spans,
+    request.measurer,
+    {
+      text: part + VISIBLE_OPTIONAL_HYPHEN,
+      style: face,
+      lineWidth: line.width,
+      available: request.available,
+      wordEnds: true,
+      objects: inlineObjectStarts(line.drawings),
+    },
+    spaceShrink
+  );
+  if (fit !== 'inside') return false;
+  line.borrowedSpace = true;
+  return true;
 }
 
 /** Put the first `length` units of the word on the line, then the hyphen after them. */

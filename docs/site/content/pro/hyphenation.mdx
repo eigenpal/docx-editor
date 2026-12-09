@@ -16,7 +16,7 @@ The document controls hyphenation. The editor reads the settings that the DOCX f
 | Setting | Element | Effect |
 | --- | --- | --- |
 | Automatic hyphenation | `w:autoHyphenation` in the settings part | Turns hyphenation on for the whole document |
-| Hyphenation zone | `w:hyphenationZone` | A word hyphenates only when the room left on the line is at least this wide. The default is 0.25 in |
+| Hyphenation zone | `w:hyphenationZone` | A word hyphenates only when the room left on the line is at least this wide. The default is 0.25 in. Documents in compatibility mode 15 or later do not use the zone |
 | Consecutive hyphen limit | `w:consecutiveHyphenLimit` | The most lines in a row that can end with a hyphen |
 | Capitals | `w:doNotHyphenateCaps` | Keeps words in capitals whole |
 | One paragraph | `w:suppressAutoHyphens` in the paragraph properties | Keeps the words of that paragraph whole |
@@ -33,6 +33,8 @@ Text in another language, or with no language, keeps its words whole. `HYPHENATI
 - When you edit a hyphenated word, the line breaks again at the new hyphenation points.
 - A word that continues into another run is not hyphenated. A word with an optional hyphen breaks only at its optional hyphens.
 - A word that does not fit on a full line hyphenates before the editor cuts it at a character.
+- The part of a word that moves to the next line has at least three letters.
+- A justified line can shrink its spaces a little to keep a longer first part.
 - In a collaboration session, each participant hyphenates the same text the same way.
 
 The patterns of a language load the first time a document needs them. Until they arrive, the first layout keeps words whole. Then the editor lays out the document again. To hyphenate in the first layout, preload the languages that you expect.

@@ -318,7 +318,7 @@ export function breakParagraph(
     largestTieLeft: flow?.largestWrapTieLeft === true,
   });
   const lines: PendingLine[] = [];
-  const hyphenate = lineEndHyphenator(flow?.hyphenation, lines, pieces, paragraphId, measurer);
+  const hyphenate = lineEndHyphenator(flow ?? {}, lines, pieces, paragraphId, measurer);
   let previousLineCut = false; // The last line closed inside a word the oversized cut split.
   // How far the text after the line's tabs may run (`TabFlowPolicy.segmentRight`); 0 without one.
   let segmentRight = 0;

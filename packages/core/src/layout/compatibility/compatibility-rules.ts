@@ -58,6 +58,10 @@ export const MODE_RULES = {
     'With automatic hyphenation on, an autofit column minimum lets a word break between letters; legacy modes keep each word whole',
     'ECMA-376 Part 1 §17.15.1.10 autoHyphenation'
   ),
+  hyphenationIgnoresZone: modern(
+    'Automatic hyphenation does not read the hyphenation zone: a word that does not fit hyphenates at any room left on the line',
+    'ECMA-376 Part 1 §17.15.1.53 hyphenationZone'
+  ),
   autofitRefitsNestedCells: modern(
     'A nested autofit table whose stated cell widths pass its room gives way above each column content minimum',
     'ECMA-376 Part 1 §17.4.52 tblLayout'

@@ -31,8 +31,11 @@ export interface HyphenationPatternData {
   readonly exceptions: string;
 }
 
-/** A longer word is not hyphenated. No dictionary word is this long. */
-const MAX_WORD_LENGTH = 64;
+/**
+ * A longer word is not hyphenated. Compounds can be long, so the cap is well above the longest
+ * dictionary word. It bounds the work for one word, which comes from the document.
+ */
+const MAX_WORD_LENGTH = 160;
 const DIGIT = /\d/;
 
 function compile(data: HyphenationPatternData) {

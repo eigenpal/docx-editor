@@ -15,6 +15,7 @@ const POINTS: Readonly<Record<string, Readonly<Record<string, readonly number[]>
     sowie: [2],
     bentrennung: [3, 7],
     trennung: [4],
+    verträge: [3, 6],
   },
   da: {
     forsikringsselskab: [3, 6, 11, 14],
