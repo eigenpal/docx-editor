@@ -7,8 +7,7 @@
 // questions — row layout decides what fits, this decides what the result looks like — and
 // because a row cannot know its merged neighbour's box until every row of the span is down.
 
-import { cellAnchoredDrawingsBottom } from './cell-anchor-align-extent.ts';
-import { cellAnchorScope } from './cell-anchor-layout.ts';
+import { cellAlignedContentBottom } from './cell-anchor-align-extent.ts';
 import { shiftInlineDrawingRecord } from './drawing-layout.ts';
 import { exactOpeningExtensionPt, exactTerminalBorderPt } from './table-exact-terminal-border.ts';
 import { rememberMovableCopy } from './table-row-geometry-reuse.ts';
@@ -17,7 +16,10 @@ import { separatedCellBorders } from './table-spacing-frame.ts';
 import { cellDiagonalRecords } from './table-cell-diagonals.ts';
 import { republishAnchoredParagraphsInBlocks } from './table-anchor-republish.ts';
 import type { CellContentInsets } from './table-cell-geometry.ts';
-import { outerBottomInsetFloor, sharedCellContentInsets } from './cell-content-insets-memo.ts';
+import {
+  mergedOuterBottomInsetFloor,
+  sharedCellContentInsets,
+} from './cell-content-insets-memo.ts';
 import {
   resolveTableCellBorderGrid,
   type BorderGridCell,
@@ -253,17 +255,13 @@ export function finalizeTableRows(
                 contentBottom = Math.max(contentBottom, block.box.y + block.box.height);
               }
               const drawingDeps = anchorDeps ?? terminalDeps;
-              if (drawingDeps) {
-                contentBottom = Math.max(
+              if (drawingDeps)
+                contentBottom = cellAlignedContentBottom(
                   contentBottom,
-                  cellAnchoredDrawingsBottom(
-                    blocks,
-                    authored.blocks,
-                    drawingDeps.inlineDrawingLayout,
-                    cellAnchorScope(true, drawingDeps)
-                  )
+                  authored,
+                  blocks,
+                  drawingDeps
                 );
-              }
               if (Number.isFinite(contentTop) && Number.isFinite(contentBottom)) {
                 const vertical = authored.textDirection === 'btLr';
                 const available =
@@ -332,9 +330,27 @@ export function finalizeTableRows(
 
   // Border grid from authored structure (same row/cell order as laid-out fragment rows).
   // Header repeats use the same authored header row; match by cell id.
-  const gridRows: BorderGridCell[][] = expanded.map((row) =>
+  // The authored member of a vertical merge in row `rowIndex` of this fragment, if any.
+  const mergeMember = (rowIndex: number, gridColumn: number): SemanticTableCell | undefined => {
+    const member = rows[rowIndex]?.cells.find(
+      (candidate) => candidate.vMergeContinue && candidate.gridColumn === gridColumn
+    );
+    return member ? authoredById.get(member.id) : undefined;
+  };
+  const gridRows: BorderGridCell[][] = expanded.map((row, rowIndex) =>
     row.cells.map((cell) => {
-      const authored = authoredById.get(cell.id);
+      // A merge carried onto this page is headed by a zero-height copy of its restart row. The
+      // first member placed here gives the merged cell its edges on this page: its own top, or
+      // the table's, never the restart cell's (`w:vMerge`, ECMA-376 Part 1 §17.4.84;
+      // `w:tcBorders`, §17.4.66).
+      const carriedHead =
+        row.isContinuation === true &&
+        !row.isHeaderRepeat &&
+        row.box.height === 0 &&
+        (cell.rowSpan ?? 1) > 1;
+      const authored =
+        (carriedHead ? mergeMember(rowIndex + 1, cell.gridColumn) : undefined) ??
+        authoredById.get(cell.id);
       return {
         gridColumn: cell.gridColumn,
         gridSpan: cell.gridSpan,
@@ -366,12 +382,18 @@ export function finalizeTableRows(
             sharedCellContentInsets(authored, structure.cellSpacingPt === 0));
         // Split/merged occurrences can decline the terminal re-probe. Do not move their
         // stroke into content until admission has reserved the complete outer inset.
+        // A merged cell's bottom edge is its last member's, as the border grid draws it.
+        const last =
+          authored && (cell.rowSpan ?? 1) > 1
+            ? (mergeMember(rowIndex + (cell.rowSpan ?? 1) - 1, cell.gridColumn) ?? authored)
+            : authored;
         const outerBottomInsetReserved =
-          authored && insets
+          authored && last && insets
             ? insets.bottom >=
-              outerBottomInsetFloor(
+              mergedOuterBottomInsetFloor(
                 authored,
-                (authored.rowTableBorders ?? structure.tableBorders).bottom
+                last,
+                (last.rowTableBorders ?? structure.tableBorders).bottom
               ) -
                 0.001
             : false;

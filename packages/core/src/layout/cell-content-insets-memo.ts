@@ -86,6 +86,23 @@ export function outerBottomInsetFloor(cell: SemanticTableCell, tableBottom: Tabl
   return value;
 }
 
+/**
+ * {@link outerBottomInsetFloor} of a vertically merged cell. Its content keeps the restart
+ * cell's margin, and its bottom edge is the last member's (`w:vMerge`, ECMA-376 Part 1
+ * §17.4.84; `w:tcBorders`, §17.4.66).
+ */
+export function mergedOuterBottomInsetFloor(
+  head: SemanticTableCell,
+  last: SemanticTableCell,
+  tableBottom: TableBorderSide
+) {
+  if (last === head) return outerBottomInsetFloor(head, tableBottom);
+  return borderContentInset(
+    head.margins.bottom,
+    effectiveBorderSide(last.borders.bottom, tableBottom)
+  );
+}
+
 /** `cellContentInsets(cell, collapsedBorders)`, shared per cell. */
 export function sharedCellContentInsets(
   cell: SemanticTableCell,

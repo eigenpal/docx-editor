@@ -21,7 +21,12 @@ const SHAPE_PT = 10;
 
 const measurer = createFixedMeasurer(6, 14);
 
-function cellDocument(vAlign: string, offsetPt: number, relativeFrom = 'paragraph'): string {
+function cellDocument(
+  vAlign: string,
+  offsetPt: number,
+  relativeFrom = 'paragraph',
+  deleted = false
+): string {
   const extent = `cx="${20 * EMU}" cy="${SHAPE_PT * EMU}"`;
   const anchor =
     '<w:r><w:drawing>' +
@@ -33,34 +38,48 @@ function cellDocument(vAlign: string, offsetPt: number, relativeFrom = 'paragrap
     `<a:graphic><a:graphicData uri="${PIC}"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name=""/><pic:cNvPicPr/></pic:nvPicPr>` +
     `<pic:blipFill><a:blip r:embed="rId14"/></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${extent}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic>` +
     '</wp:anchor></w:drawing></w:r>';
+  const run = deleted
+    ? `<w:del w:id="9" w:author="Reviewer" w:date="2026-01-01T00:00:00Z">${anchor}</w:del>`
+    : anchor;
   return (
     `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}"><w:body>` +
     '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
     '<w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>' +
     `<w:tr><w:trPr><w:trHeight w:val="${ROW_PT * 20}" w:hRule="exact"/></w:trPr>` +
     `<w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/><w:vAlign w:val="${vAlign}"/></w:tcPr>` +
-    `<w:p>${anchor}<w:r><w:t>Xg</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/></w:body></w:document>`
+    `<w:p>${run}<w:r><w:t>Xg</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/></w:body></w:document>`
   );
 }
 
 /** The cell's top, its paragraph's top, and the drawing's top and bottom, in page points. */
 function placement(vAlign: string, offsetPt: number, relativeFrom?: string) {
-  const part = load(cellDocument(vAlign, offsetPt, relativeFrom));
-  const page = layoutSemanticDocument(part, 1, {
+  const page = layoutPage(cellDocument(vAlign, offsetPt, relativeFrom));
+  const drawing = page.anchoredDrawings![0]!;
+  return {
+    ...textPlacement(page),
+    drawingTop: drawing.y,
+    drawingBottom: drawing.y + drawing.height,
+  };
+}
+
+function layoutPage(xml: string, displayMode?: 'proposed' | 'original') {
+  const part = load(xml);
+  return layoutSemanticDocument(part, 1, {
     measurer,
     inlineDrawingLayout: layoutContext(part),
+    ...(displayMode ? { displayMode } : {}),
   }).pages[0]!;
+}
+
+function textPlacement(page: ReturnType<typeof layoutPage>) {
   const table = page.fragments.find((block) => block.kind === 'table') as TableFragmentRecord;
   const cell = table.rows[0]!.cells[0]!;
   const paragraph = cell.blocks[0]!;
-  const drawing = page.anchoredDrawings![0]!;
   return {
     cellTop: cell.box.y,
     cellBottom: cell.box.y + cell.box.height,
     paragraphTop: paragraph.box.y,
     paragraphHeight: paragraph.box.height,
-    drawingTop: drawing.y,
-    drawingBottom: drawing.y + drawing.height,
   };
 }
 
@@ -95,5 +114,14 @@ describe('cell vertical alignment with drawings laid out in the cell', () => {
     const at = placement('top', 70);
     expect(at.paragraphTop).toBeCloseTo(at.cellTop, 3);
     expect(at.drawingBottom).toBeGreaterThan(at.cellBottom);
+  });
+
+  test('a drawing the display mode hides leaves the alignment to the text', () => {
+    // A tracked deletion (`w:del`, §17.13.5.14) hides the drawing in the proposed view only.
+    const xml = cellDocument('bottom', 30, 'paragraph', true);
+    const hidden = textPlacement(layoutPage(xml, 'proposed'));
+    expect(hidden.paragraphTop + hidden.paragraphHeight).toBeCloseTo(hidden.cellBottom, 3);
+    const shown = textPlacement(layoutPage(xml, 'original'));
+    expect(shown.paragraphTop).toBeCloseTo(shown.cellBottom - 30 - SHAPE_PT, 3);
   });
 });
