@@ -5,7 +5,9 @@ category: 'Pro'
 order: 68.5
 ---
 
-The browser spellcheck module lets the browser's own spellchecker and proofing extensions check the painted pages. A fix that the user accepts becomes an ordinary edit, so undo, tracked changes, protection, and collaboration apply to it. The module requires the EigenPal Pro License. Import it from `@docx-editor.dev/pro`.
+The browser spellcheck module lets the browser's own spellchecker and proofing extensions check the painted pages. A fix that the user accepts becomes an ordinary edit, so undo, tracked changes, protection, and collaboration apply to it. The module is part of `@docx-editor.dev/pro`.
+
+[Install the Pro package](/docs/2.x/pro#install-the-package) with your adapter and the core engine. Production use requires the [EigenPal Pro License](/docs/2.x/pro#configure-licensing). The `licenseKey` option is optional, and the module works the same without it.
 
 ## Register the module
 
@@ -74,25 +76,27 @@ Without the module, the pages have `spellcheck="false"`. The browser shows no sp
 
 The editor passes each run's proofing settings to the browser:
 
-- **Language (`w:lang`)**: each painted span gets a `lang` attribute. Latin text uses `w:val`, East Asian text uses `w:eastAsia`, and complex-script text such as Arabic or Hebrew uses `w:bidi`. The value comes from the run, its styles, or the document defaults.
+- **Language (`w:lang`)**: the editor sets `lang` on a painted span when it resolves a language for it. Otherwise, it omits the attribute. Latin text uses `w:val`, East Asian text uses `w:eastAsia`, and complex-script text such as Arabic or Hebrew uses `w:bidi`. The value comes from the run, its styles, or the document defaults.
 - **No proofing (`w:noProof`)**: the span gets `spellcheck="false"`, so the browser's checker skips it.
 
 ## How users accept a suggestion
 
-- **Browser spellchecker**: the editor's context menu replaces the browser's menu. Shift+right-click a marked word to open the browser's menu, then select a suggestion.
+- **Browser spellchecker**: the editor's context menu replaces the browser's menu. Shift+right-click a marked word to open the browser's menu, then select a suggestion. The editor does not show this shortcut, so mention it in your app's help text.
 - **Proofing extensions**: select a suggestion in the extension's own card, as on other pages.
 
-The editor applies each fix as typed text. Undo reverts the fix in one step, a tracked change records it in suggesting mode, and other participants in a collaboration session receive it.
+The editor applies each fix as typed text. Undo reverts the fix in one step, and a tracked change records it in suggesting mode. In a collaboration session, each participant sees suggestions from their own checker. Other participants receive the text change when someone accepts a suggestion.
 
 The packaged context menus of the React and Vue adapters keep the browser's menu on Shift+right-click. If you build your own context menu, call `opensBrowserContextMenu(event)` from `@docx-editor.dev/core/editor` in its `contextmenu` handler. When it returns `true`, return without `preventDefault()`.
 
 ## Supported browsers and extensions
 
-| Browser | Built-in spellcheck | Extensions |
+Users turn on the browser's checker in the browser. Each extension shows its own underlines and cards.
+
+| Browser | Turn on the built-in checker | Extensions to try |
 | --- | --- | --- |
-| Chrome and other Chromium-based browsers | Supported | Grammarly, LanguageTool, Harper, and other extensions that apply fixes through the browser's editing commands |
-| Firefox | Supported | Supported, except a fix that an extension applies as a synthetic paste event |
-| Safari | Supported | Grammarly and LanguageTool |
+| Chrome and other Chromium-based browsers | In **Settings > Languages**, turn on **Spell check**. | Grammarly, LanguageTool, Harper, and other extensions that apply fixes through the browser's editing commands |
+| Firefox | In **Settings > General**, select **Check your spelling as you type**. | Grammarly, LanguageTool, and Harper. A fix that arrives as a synthetic paste event is not applied. |
+| Safari | Select **Edit > Spelling and Grammar > Check Spelling While Typing**. | Grammarly and LanguageTool |
 
 ## Limitations
 
@@ -104,3 +108,9 @@ The packaged context menus of the React and Vue adapters keep the browser's menu
 - Each browser decides whether its checker uses the `lang` attribute, and it checks only in languages whose dictionaries it has. Proofing extensions can ignore `lang` and `spellcheck="false"`.
 - A fix that spans two paragraphs is not applied. The editor restores the text that the document holds.
 - Firefox removes the text from a synthetic paste event, so the editor cannot apply a fix that arrives this way.
+
+## See also
+
+- [Pro modules](/docs/2.x/pro)
+- [Tracked changes](/docs/2.x/pro/tracked-changes)
+- [DOCX collaboration](/docs/2.x/collaboration)
