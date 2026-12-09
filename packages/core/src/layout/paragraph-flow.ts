@@ -1442,6 +1442,7 @@ export function breakParagraph(
       // line that holds its ink. Its first part keeps the gap of a `w:bdr` (§17.3.2.4,
       // `CT_Border`) or of automatic spacing before it.
       const hyphenates = (): boolean => {
+        if (!flow?.hyphenation) return false;
         const gap = automaticGap();
         const ink =
           clipsWordEnd && !opticalFit && lineEndSpaces.wordInkWidth(candidate, measureFace);
