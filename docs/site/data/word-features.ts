@@ -117,6 +117,17 @@ export const wordFeatures: WordFeature[] = [
   },
   // --- Text & formatting -----------------------------------------------
   {
+    id: 'text.line-selection',
+    name: 'Select to the line end',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'community',
+    notes:
+      'In editing mode, Shift+End selects the paragraph mark when another paragraph follows. At a cell end, it selects the cell. Suggesting and viewing modes stop before the mark.',
+  },
+  {
     id: 'text.basic-formatting',
     name: 'Bold, italic, underline, strikethrough',
     category: 'text',
