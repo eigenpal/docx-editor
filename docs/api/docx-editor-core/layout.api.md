@@ -1372,6 +1372,9 @@ export const fixedPoint: (value: number) => FixedPoint;
 export type FixedPointRoundingMode = 'halfAwayFromZero' | 'halfToEven' | 'towardZero';
 
 // @public
+export const FONT_SUBSTITUTIONS: readonly FontSubstitutionRule[];
+
+// @public
 export type FontByteValidator = (bytes: Uint8Array, faceIndex: number) => FontValidationResult;
 
 // @public
@@ -1582,6 +1585,20 @@ export interface FontSourceSubstitution {
 }
 
 // @public
+export interface FontSubstitute {
+    readonly family: string;
+    readonly match: FontSubstituteMatch;
+    readonly source: FontSubstituteSource;
+    readonly uprightOnly?: true;
+}
+
+// @public
+export type FontSubstituteMatch = 'metric' | 'near-metric' | 'similar' | 'coverage';
+
+// @public
+export type FontSubstituteSource = 'packaged' | 'google' | 'fallback';
+
+// @public
 export interface FontSubstitution {
     // (undocumented)
     readonly lineMetrics?: {
@@ -1592,6 +1609,27 @@ export interface FontSubstitution {
     readonly requested: FontRequest;
     // (undocumented)
     readonly resolved: FontRequest;
+}
+
+// @public
+export function fontSubstitutionFor(family: string): FontSubstitutionRule | undefined;
+
+// @public
+export interface FontSubstitutionLineBox {
+    readonly baselineEm: number;
+    readonly heightEm: number;
+}
+
+// @public
+export interface FontSubstitutionRule {
+    readonly aliases?: readonly string[];
+    readonly averageWidths?: readonly [number, number, number, number];
+    readonly family: string;
+    readonly lineBox?: {
+        readonly 400: FontSubstitutionLineBox;
+        readonly 700?: FontSubstitutionLineBox;
+    };
+    readonly substitutes: readonly FontSubstitute[];
 }
 
 // @public

@@ -12,6 +12,13 @@
 
 import { LOCALIZED_EAST_ASIAN_FAMILIES } from '../store/package/default-font-faces.ts';
 import type { FontRequest } from './font-resource.ts';
+import {
+  FONT_SUBSTITUTIONS,
+  fontSubstitutionFor,
+  keepsWidths,
+  substituteFrom,
+  substitutionLineBox,
+} from './font-substitution-table.ts';
 
 /**
  * Localized names that documents saved in a Chinese, Japanese, or Korean locale write for
@@ -126,61 +133,42 @@ export const GLYPH_FALLBACK_FACES: readonly FontRequest[] = Object.freeze(
   )
 );
 
-/** East Asian families that the CJK fallback face stands in for. */
-export const CJK_SUBSTITUTED_FAMILIES: readonly string[] = Object.freeze([
-  'MS Gothic',
-  'MS PGothic',
-  'MS UI Gothic',
-  'MS Mincho',
-  'MS PMincho',
-  'Meiryo',
-  'Yu Gothic',
-  'Yu Mincho',
-  'SimSun',
-  'NSimSun',
-  'SimHei',
-  'FangSong',
-  'KaiTi',
-  'DengXian',
-  'Microsoft YaHei',
-  'Microsoft JhengHei',
-  'MingLiU',
-  'PMingLiU',
-  'Batang',
-  'Gulim',
-  'Dotum',
-  'Malgun Gothic',
-]);
+/** East Asian families that the CJK fallback face stands in for, from the substitution table. */
+export const CJK_SUBSTITUTED_FAMILIES: readonly string[] = Object.freeze(
+  FONT_SUBSTITUTIONS.filter(
+    (row) => substituteFrom(row, 'fallback')?.family === CJK_FALLBACK_FAMILY
+  ).map((row) => row.family)
+);
 
 /**
- * Families whose text a fallback face can carry when the family itself is absent.
- *
- * Helvetica is the one metric match here (Arial was drawn to its widths, and Liberation Sans
- * to Arial's). The others are coverage, not metrics.
+ * Families whose text a fallback face can carry when the family itself is absent: the
+ * `fallback` substitutes of the table, and each alias of a packaged family in that family's
+ * packaged face. An alias is a metric match (Helvetica shares Arial's widths); the `fallback`
+ * substitutes are coverage, not metrics.
  * A `Map`, not an object: the key is file-derived.
  */
-const NAMED_SUBSTITUTES: ReadonlyMap<string, string> = new Map([
-  ['Cambria Math', 'Noto Sans Math'],
-  ['Georgia', SERIF_STAND_IN_FAMILY],
-  ['Verdana', SANS_STAND_IN_FAMILY],
-  ['Helvetica', SANS_STAND_IN_FAMILY],
-  ...CJK_SUBSTITUTED_FAMILIES.map((family) => [family, CJK_FALLBACK_FAMILY] as const),
-]);
+const NAMED_SUBSTITUTES: ReadonlyMap<string, string> = new Map(
+  FONT_SUBSTITUTIONS.flatMap((row) => {
+    const named = substituteFrom(row, 'fallback');
+    const own = substituteFrom(row, 'packaged');
+    return [
+      ...(named ? [[row.family, named.family] as const] : []),
+      ...(own ? (row.aliases ?? []).map((alias) => [alias, own.family] as const) : []),
+    ];
+  })
+);
 
 /**
- * The metric-compatible substitute of each common family. A font package substitutes these
- * when the document names them exactly. Named through a style word or a localized name, they
- * resolve here instead.
+ * The packaged substitute of each family that has one, from the substitution table. A font
+ * package substitutes these when the document names them exactly. Named through a style word
+ * or a localized name, they resolve here instead.
  */
-const METRIC_SUBSTITUTES: ReadonlyMap<string, string> = new Map([
-  ['Calibri', 'Carlito'],
-  ['Cambria', 'Caladea'],
-  ['Times New Roman', SERIF_STAND_IN_FAMILY],
-  ['Arial', SANS_STAND_IN_FAMILY],
-  ['Courier New', MONO_STAND_IN_FAMILY],
-  ['Century Gothic', 'TeX Gyre Adventor'],
-  ['Segoe UI', 'Selawik'],
-]);
+const METRIC_SUBSTITUTES: ReadonlyMap<string, string> = new Map(
+  FONT_SUBSTITUTIONS.flatMap((row) => {
+    const own = substituteFrom(row, 'packaged');
+    return own ? [[row.family, own.family] as const] : [];
+  })
+);
 
 /**
  * The document families that a packaged font set serves, and the faces it carries for them:
@@ -255,13 +243,29 @@ export function namedSubstituteFamily(family: string): string | undefined {
 }
 
 /**
- * Whether the named substitute of `family` has the widths of the family: its metric-compatible
- * substitute, or the one named substitute that is a metric match (Helvetica). Text in such a
+ * Whether the packaged substitute of `family`, or of the family it is an alias of, keeps the
+ * family's widths (`metric` or `near-metric` in the substitution table). Text in such a
  * substitute wraps where the family's own face wraps, so a host need not report it.
  */
 export function hasMetricCompatibleSubstitute(family: string): boolean {
-  const canonical = canonicalFontFamily(family).family;
-  return canonical === 'Helvetica' || METRIC_SUBSTITUTES.has(canonical);
+  const row = fontSubstitutionFor(canonicalFontFamily(family).family);
+  return row !== undefined && keepsWidths(substituteFrom(row, 'packaged'));
+}
+
+/**
+ * Whether a substitution from `family` to `target` uses a substitute of `similar` widths in
+ * the substitution table: a face of the same design class whose widths are close but not the
+ * same. Line breaks can move, so a renderer reports the family even though a font source
+ * served it.
+ */
+export function isSimilarSubstitution(family: string, target: string): boolean {
+  const row = fontSubstitutionFor(canonicalFontFamily(family).family);
+  const folded = target.trim().toLowerCase();
+  return (
+    row?.substitutes.some(
+      (substitute) => substitute.match === 'similar' && substitute.family.toLowerCase() === folded
+    ) ?? false
+  );
 }
 
 /**
@@ -292,21 +296,6 @@ export function genericStandInFamily(family: string): string {
 }
 
 /**
- * The line box of a missing family whose stand-in has another one, as em ratios of the font
- * size. Symbols that the text faces lack draw in Segoe UI Symbol, at the head of the glyph
- * fallback list: its line is 1.33 em, where the symbol stand-in is 1.7 em. A missing ballot
- * box would otherwise make its line a third taller.
- * A `Map`, not an object: the key is file-derived.
- */
-const STAND_IN_LINE_BOXES: ReadonlyMap<string, FallbackLineBox> = new Map([
-  // hhea ascender 2210 and descender 514 of a 2048-unit em, no line gap.
-  ['Segoe UI Symbol', { heightEm: 2724 / 2048, baselineEm: 2210 / 2048 }],
-  // hhea ascender 1765 and descender 539, no line gap: the box the measurers record for the
-  // family in `authored-line-boxes.ts`, so every renderer breaks lines alike.
-  ['Garamond', { heightEm: 2304 / 2048, baselineEm: 1765 / 2048 }],
-]);
-
-/**
  * The line box of any other missing symbol family that the symbol stand-in draws: the box of
  * the Symbol face, hhea ascender 2059 and descender 450 of a 2048-unit em, no line gap. The
  * missing face's own metrics are unknown, and the stand-in's 1.7 em line would make every
@@ -324,10 +313,12 @@ const SYMBOL_STAND_IN_LINE_BOX: FallbackLineBox = Object.freeze({
  * draws it applies.
  */
 export function standInLineBox(canonical: string, target: string): FallbackLineBox | undefined {
-  return (
-    STAND_IN_LINE_BOXES.get(canonical) ??
-    (target === SYMBOL_STAND_IN_FAMILY ? SYMBOL_STAND_IN_LINE_BOX : undefined)
-  );
+  // The table keeps the line box of a family whose stand-in has another one: Segoe UI Symbol,
+  // whose symbols the symbol stand-in draws, and Garamond. Only rows with no named substitute
+  // carry it here; a packaged substitute's box travels with its faces.
+  const row = fontSubstitutionFor(canonical);
+  const own = row && row.substitutes.length === 0 ? substitutionLineBox(row, 400) : undefined;
+  return own ?? (target === SYMBOL_STAND_IN_FAMILY ? SYMBOL_STAND_IN_LINE_BOX : undefined);
 }
 
 /**
@@ -368,12 +359,13 @@ export function isCjkRuledFontFamily(canonical: string): boolean {
 
 /**
  * Whether `family` resolved through the generic stand-in rather than a metric-compatible
- * plan: a substitution whose family no rule answers for, or a CJK family in its stand-in
- * rather than the CJK face. A renderer reports these, since the page carries the text in
- * another font's metrics.
+ * plan: a substitution whose family no rule answers for, a substitute of only similar widths
+ * ({@link isSimilarSubstitution}), or a CJK family in its stand-in rather than the CJK face.
+ * A renderer reports these, since the page carries the text in another font's metrics.
  */
 export function isGenericStandIn(family: string, sourceFamily: string): boolean {
   if (family === sourceFamily) return false;
+  if (isSimilarSubstitution(family, sourceFamily)) return true;
   const canonical = canonicalFontFamily(family).family;
   if (isCjkRuledFontFamily(canonical)) return sourceFamily === genericStandInFamily(family);
   return !isRuledFontFamily(canonical);

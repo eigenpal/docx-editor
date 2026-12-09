@@ -64,6 +64,7 @@
 import {
   FACES,
   FAMILY_PLANS,
+  PACKAGED_ALIASES,
   facesNeeded,
   packagedFaces,
   planFaceFile,
@@ -278,8 +279,7 @@ export const DEFAULT_FONT_FAMILIES: readonly DefaultFontFamily[] = Object.freeze
  */
 export const ALL_DEFAULT_FONT_FAMILIES: readonly DefaultFontFamily[] = Object.freeze([
   ...DEFAULT_FONT_FAMILIES,
-  'Century Gothic',
-  'Segoe UI',
+  ...[...FAMILY_PLANS.keys()].filter((family) => !DEFAULT_FONT_FAMILIES.includes(family)),
 ]);
 
 /** @deprecated Use {@link DEFAULT_FONT_FAMILIES}. */
@@ -625,9 +625,9 @@ const defaultFamiliesByFoldedName: ReadonlyMap<string, DefaultFontFamily> = new 
  *
  * @public
  */
-export const PACKAGED_FAMILY_ALIASES: Readonly<Record<string, DefaultFontFamily>> = Object.freeze({
-  Helvetica: 'Arial',
-});
+export const PACKAGED_FAMILY_ALIASES: Readonly<Record<string, DefaultFontFamily>> = Object.freeze(
+  Object.fromEntries(PACKAGED_ALIASES)
+);
 
 /** {@link PACKAGED_FAMILY_ALIASES} by case-folded name; a `Map`, as the key is file-derived. */
 const aliasesByFoldedName: ReadonlyMap<string, DefaultFontFamily> = new Map(

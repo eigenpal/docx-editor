@@ -294,6 +294,7 @@ export const LOCALIZED_EAST_ASIAN_FAMILIES: ReadonlyMap<string, string> = new Ma
   ['微軟正黑體', 'Microsoft JhengHei'],
   ['新細明體', 'PMingLiU'],
   ['細明體', 'MingLiU'],
+  ['標楷體', 'DFKai-SB'],
   ['ＭＳ 明朝', 'MS Mincho'],
   ['ＭＳ Ｐ明朝', 'MS PMincho'],
   ['ＭＳ ゴシック', 'MS Gothic'],
@@ -306,6 +307,7 @@ export const LOCALIZED_EAST_ASIAN_FAMILIES: ReadonlyMap<string, string> = new Ma
   ['바탕', 'Batang'],
   ['굴림', 'Gulim'],
   ['돋움', 'Dotum'],
+  ['궁서', 'Gungsuh'],
 ]);
 
 /** The English name of a family: a localized East Asian name maps to it, others stay. */

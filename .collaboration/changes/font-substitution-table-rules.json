@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Font substitutes were listed separately in the fallback rules, the font package, and PDF export. Calibri Light and Corbel drew in Liberation Sans, and googleFonts() served no substitute for Arial, Helvetica, Georgia, Consolas, Lucida Console, Calibri Light, Corbel, or Constantia.",
+  "after": "One substitution table drives the fallback rules, the font package, and PDF export. Calibri Light and Corbel draw in Carlito, googleFonts() serves the table's Google substitutes, and the font notice reports a family drawn in a face of only similar widths.",
+  "reason": "Font substitution is local to each participant: each peer resolves faces from its own font sources. Shared data, operation fields, text offsets, and the stored representation stay unchanged; a family name in w:rFonts round-trips as written.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/similar-font-substitute-peers.test.ts",
+    "packages/core/src/layout/__tests__/font-substitution-table.test.ts",
+    "packages/core/src/editor/__tests__/font-substitution-notice.test.ts"
+  ],
+  "changeset": "font-substitution-table",
+  "migration": null
+}

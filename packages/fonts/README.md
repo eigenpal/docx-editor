@@ -12,17 +12,31 @@
 
 Exact line and page breaks require the font files your document uses. Start with `packagedFonts()` and `googleFonts()`. Add `customFonts()` for licensed families. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
 
-| Document font   | Substitute        | License           |
-| --------------- | ----------------- | ----------------- |
-| Calibri         | Carlito           | SIL OFL           |
-| Cambria         | Caladea           | Apache-2.0        |
-| Times New Roman | Liberation Serif  | SIL OFL           |
-| Arial           | Liberation Sans   | SIL OFL           |
-| Courier New     | Liberation Mono   | SIL OFL           |
-| Century Gothic  | TeX Gyre Adventor | GUST Font License |
-| Segoe UI        | Selawik           | SIL OFL           |
+<!-- font-substitutions:start — generated, edit the substitution table -->
 
-Helvetica shares Arial's advance widths, so `packagedFonts()` also serves Helvetica with Liberation Sans. The first five substitutes target matching advance widths for the glyphs they cover. The package ships Caladea 1.002, which keeps the advance widths and line height of Cambria. Later Caladea releases, including the Google Fonts build, change them. TeX Gyre Adventor is slightly narrower than Century Gothic; the measured difference stays within 1% in `bun run check:font-width-fidelity`. Selawik matches Segoe UI's advance widths and takes Segoe UI's line height. Selawik has no italic faces, so italic Segoe UI text uses the upright faces, slanted. Kerning and glyph differences can still change line breaks. For the original glyphs, supply licensed font bytes through `loadFonts()` from `@docx-editor.dev/core/editor`.
+| Document font    | `packagedFonts()`                    | `googleFonts()`                  |
+| ---------------- | ------------------------------------ | -------------------------------- |
+| Calibri          | Carlito (same widths)                | Carlito (same widths)            |
+| Cambria          | Caladea (same widths)                | Packaged face                    |
+| Times New Roman  | Liberation Serif (same widths)       | Tinos (same widths)              |
+| Arial, Helvetica | Liberation Sans (same widths)        | Arimo (same widths)              |
+| Courier New      | Liberation Mono (same widths)        | Cousine (same widths)            |
+| Century Gothic   | TeX Gyre Adventor (widths within 1%) | Packaged face                    |
+| Segoe UI         | Selawik (same widths)                | Packaged face                    |
+| Georgia          | Liberation Serif (different widths)  | Gelasio (same widths)            |
+| Consolas         | —                                    | Anonymous Pro (widths within 1%) |
+| Lucida Console   | —                                    | Cousine (widths within 1%)       |
+| Calibri Light    | Carlito (similar widths)             | Carlito (similar widths)         |
+| Corbel           | Carlito (similar widths)             | Carlito (similar widths)         |
+| Constantia       | —                                    | PT Serif (similar widths)        |
+| Verdana          | Liberation Sans (different widths)   | —                                |
+| Cambria Math     | Noto Sans Math (different widths)    | —                                |
+
+<!-- font-substitutions:end -->
+
+Same widths means that the substitute has the advance widths of the original font for the characters it covers, so lines break at the same places. Widths within 1% means that text stays within 1% of the original width. A face of similar widths has the design class of the original and closer widths than the generic fallback face; the font notice still reports it. A dash means that the fallback face of the font's class draws the text. Kerning and glyph differences can still change line breaks. For the original glyphs, supply licensed font bytes through `customFonts()` from `@docx-editor.dev/core/editor`.
+
+The package ships Caladea 1.002, which keeps the advance widths and line height of Cambria. Later Caladea releases, including the Google Fonts build, change them. TeX Gyre Adventor is slightly narrower than Century Gothic; the measured difference stays within 1% in `bun run check:font-width-fidelity`. Selawik takes Segoe UI's line height. Selawik has no italic faces, so italic Segoe UI text uses the upright faces, slanted.
 
 ## Fallback faces
 
@@ -31,7 +45,6 @@ A document can name a font that no source supplies, or use a character that its 
 | Text | Fallback face |
 | --- | --- |
 | A missing family with a serif, sans-serif, or monospaced name | Liberation Serif, Liberation Sans, or Liberation Mono |
-| Georgia, Verdana | Liberation Serif, Liberation Sans |
 | Cambria Math, mathematical operators and letters | Noto Sans Math |
 | Symbols, a missing symbol family | Noto Sans Symbols 2 |
 | Arabic | Noto Sans Arabic |
