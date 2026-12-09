@@ -9,13 +9,15 @@ The editor displays inline and floating DrawingML pictures (`w:drawing` with `pi
 
 ## Insert an image
 
-Check the bytes with `normalizeImageBytes`, then run `insertImage`. Import from `@docx-editor.dev/vue` in Vue.
+Check the bytes with `prepareImageBytes`, then run `insertImage`. Import from `@docx-editor.dev/vue` in Vue. Your application supplies `showError` to display a refusal.
 
 ```ts
-import { normalizeImageBytes } from '@docx-editor.dev/react';
+import { prepareImageBytes } from '@docx-editor.dev/react';
 
-const result = normalizeImageBytes(bytes);
-if (result.ok) {
+const result = await prepareImageBytes(bytes);
+if (!result.ok) {
+  showError(t(result.reasonKey)); // an imageInsert.errors.* key
+} else {
   await editor.executeImageCommand({
     type: 'insertImage',
     data: result.bytes,
@@ -26,13 +28,25 @@ if (result.ok) {
 }
 ```
 
+`prepareImageBytes` accepts PNG, JPEG, GIF, and TIFF:
+
+- A TIFF converts to PNG, and `result.bytes` holds the PNG, so the document stores a PNG. The editor uses the first page of a multi-page TIFF.
+- The size comes from the PNG `pHYs` chunk or the TIFF resolution tags. Other pictures, and files without a resolution, use 96 DPI.
+- A TIFF file can be up to 64 MB. The PNG that it converts to, and every other picture, can be up to 32 MB.
+- A refusal returns `reasonKey`: `oversize`, `invalidSignature`, `unsupportedFormat` (for example SVG), or `emptyFile`, under `imageInsert.errors`.
+
+`normalizeImageBytes` is the synchronous form of the same check. It accepts PNG, JPEG, and GIF only, and refuses a TIFF with `unsupportedFormat`.
+
+The shipped insert action, a drop, and a pasted image file run `prepareImageBytes`. While one picture is read or converted, a second insert is refused with `imageInsert.errors.busy`. A very large TIFF can take about a second to convert.
+
 `widthPoints` and `heightPoints` are maximums. An image that does not fit its cell, column, or page scales down proportionally. Read the committed size from `snapshot().image`.
 
 | Format | Insert | Display |
 | --- | --- | --- |
 | PNG, JPEG, GIF | Yes | Yes |
+| TIFF | Yes, stored as PNG | Rasterized when conversion succeeds, otherwise a labeled placeholder |
 | BMP, WebP, SVG | No | Yes, at the authored `wp:extent` |
-| TIFF, EMF, WMF | No | Rasterized when conversion succeeds, otherwise a labeled placeholder |
+| EMF, WMF | No | Rasterized when conversion succeeds, otherwise a labeled placeholder |
 | External `r:link` or `TargetMode="External"` | No | Placeholder; never loaded automatically |
 
 - If an inline drawing is selected, the new picture replaces it in one undo step. In suggesting mode, the drawing deletion and the new picture are tracked changes.
@@ -44,7 +58,7 @@ if (result.ok) {
 
 ## Drop an image
 
-Drag a PNG, JPEG, or GIF file onto text in either adapter. The drop caret shows the insertion position. The drop caret follows the pointer without changing your selection. Dropping inserts at that position, including inside table cells.
+Drag a PNG, JPEG, GIF, or TIFF file onto text in either adapter. The drop caret shows the insertion position. The drop caret follows the pointer without changing your selection. Dropping inserts at that position, including inside table cells.
 
 Open a header, footer, or note for editing before dropping into that region. Headers and footers accept drops only on the page where you opened them for editing. Page gaps, inactive regions, and protected content reject drops. Text boxes do not accept pointer drops.
 
@@ -94,7 +108,7 @@ const stopDrop = editor.on('drop', ({ event, position }) => {
 
 async function insertAsset(id: string, position: EditorPointPosition) {
   const bytes = await readAssetImage(id);
-  const image = normalizeImageBytes(bytes);
+  const image = await prepareImageBytes(bytes);
   if (!image.ok) {
     showDropError(image.reasonKey);
     return;

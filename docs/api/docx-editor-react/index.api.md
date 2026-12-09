@@ -3616,6 +3616,9 @@ export { ParagraphTextReadOptions }
 export { ParagraphTextSpan }
 
 // @public
+export function prepareImageBytes(bytes: Uint8Array): Promise<NormalizedImagePayload>;
+
+// @public
 export function provideDocxEditor(options: DocxEditorRootProps): ProvideDocxEditorResult;
 
 // @public

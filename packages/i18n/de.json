@@ -1091,7 +1091,7 @@
     "errors": {
       "readOnly": "Dieses Dokument ist schreibgeschützt.",
       "noTarget": "Ziehen Sie das Element auf bearbeitbaren Text.",
-      "unsupported": "Ziehen Sie ein PNG-, JPEG- oder GIF-Bild oder Text hierher.",
+      "unsupported": "Ziehen Sie ein PNG-, JPEG-, GIF- oder TIFF-Bild oder Text hierher.",
       "locked": "Text kann nicht in gesperrten Inhalt gezogen werden.",
       "otherStory": "Ziehen Sie den Text in den Haupttext des Dokuments."
     }
@@ -1100,8 +1100,9 @@
     "errors": {
       "title": "Das Bild kann nicht eingefügt werden",
       "emptyFile": "Die ausgewählte Datei ist leer.",
-      "invalidSignature": "Die Datei ist kein unterstütztes PNG-, JPEG- oder GIF-Bild.",
+      "invalidSignature": "Die Datei ist kein unterstütztes PNG-, JPEG-, GIF- oder TIFF-Bild.",
       "oversize": "Das Bild überschreitet die maximal zulässige Größe.",
+      "busy": "Ein anderes Bild wird noch eingefügt. Versuchen Sie es erneut, sobald es erscheint.",
       "refused": "Das Bild konnte nicht eingefügt werden.",
       "unsupportedFormat": "Dieses Bildformat wird beim Einfügen nicht unterstützt.",
       "staleTarget": "Das Dokument hat sich geändert, bevor das Bild eingefügt wurde. Fügen Sie das Bild erneut ein."

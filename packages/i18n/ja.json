@@ -1024,7 +1024,7 @@
     "errors": {
       "readOnly": "この文書は読み取り専用です。",
       "noTarget": "編集可能なテキスト上にドロップしてください。",
-      "unsupported": "PNG、JPEG、GIF画像、またはテキストをドロップしてください。",
+      "unsupported": "PNG、JPEG、GIF、TIFF画像、またはテキストをドロップしてください。",
       "locked": "ロックされたコンテンツにはテキストをドロップできません。",
       "otherStory": "テキストは文書の本文にドロップしてください。"
     }
@@ -1033,9 +1033,10 @@
     "errors": {
       "title": "画像を挿入できません",
       "emptyFile": "選択したファイルは空です。",
-      "invalidSignature": "このファイルは対応する PNG、JPEG、GIF 画像ではありません。",
+      "invalidSignature": "このファイルは対応する PNG、JPEG、GIF、TIFF 画像ではありません。",
       "unsupportedFormat": "この形式の画像は挿入できません。",
       "oversize": "画像のサイズが上限を超えています。",
+      "busy": "別の画像を挿入中です。表示されてからもう一度お試しください。",
       "refused": "画像を挿入できませんでした。",
       "staleTarget": "画像を挿入する前に文書が変更されました。画像をもう一度挿入してください。"
     }

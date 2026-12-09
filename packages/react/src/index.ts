@@ -464,6 +464,7 @@ export {
   ImagePropertiesTrigger,
   ToolbarImageProperties,
   normalizeImageBytes,
+  prepareImageBytes,
   type DocxEditorImagePropertiesDialogProps,
   type ImagePropertiesTriggerProps,
   type NormalizedImagePayload,

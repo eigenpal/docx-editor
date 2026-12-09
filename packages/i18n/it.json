@@ -1024,7 +1024,7 @@
     "errors": {
       "readOnly": "Questo documento è di sola lettura.",
       "noTarget": "Rilascia su un testo modificabile.",
-      "unsupported": "Rilascia un file PNG, JPEG, GIF o di testo.",
+      "unsupported": "Rilascia un file PNG, JPEG, GIF, TIFF o di testo.",
       "locked": "Impossibile rilasciare testo in un contenuto bloccato.",
       "otherStory": "Rilascia il testo nel testo principale del documento."
     }
@@ -1033,9 +1033,10 @@
     "errors": {
       "title": "Impossibile inserire l’immagine",
       "emptyFile": "Il file selezionato è vuoto.",
-      "invalidSignature": "Il file non è un’immagine PNG, JPEG o GIF supportata.",
+      "invalidSignature": "Il file non è un’immagine PNG, JPEG, GIF o TIFF supportata.",
       "unsupportedFormat": "Questo formato di immagine non è supportato per l’inserimento.",
       "oversize": "L’immagine supera la dimensione massima consentita.",
+      "busy": "È ancora in corso l’inserimento di un’altra immagine. Riprova quando compare.",
       "refused": "Non è stato possibile inserire l’immagine.",
       "staleTarget": "Il documento è cambiato prima dell’inserimento dell’immagine. Inserisci di nuovo l’immagine."
     }

@@ -1,9 +1,12 @@
-// Image authoring preflight — parity with the React adapter's PNG physical-density sizing.
+// Image authoring preflight — parity with the React adapter's PNG physical-density sizing and
+// TIFF conversion.
 
 import './dom-setup.ts';
 
 import { describe, expect, test } from 'bun:test';
-import { normalizeImageBytes } from '../src/editor/images/normalizeImageFile.ts';
+import { normalizeImageBytes, prepareImageBytes } from '../src/editor/images/normalizeImageFile.ts';
+import { validateRasterHeader } from '@docx-editor.dev/core/editor';
+import { baselineRgbTiff, extentOnlyTiff } from '../../core/src/store/__tests__/tiff-test-bytes.ts';
 
 const PNG_1X1 = Uint8Array.from(
   atob(
@@ -41,5 +44,40 @@ describe('inserts validated image files', () => {
     if (!normalized.ok) return;
     expect(normalized.widthPoints).toBe(72);
     expect(normalized.heightPoints).toBe(36);
+  });
+
+  test('converts a TIFF to PNG and sizes it from the TIFF resolution', async () => {
+    const tiff = baselineRgbTiff(288, 144, true, { x: [144, 1], y: [144, 1], unit: 2 });
+    const refused = normalizeImageBytes(tiff);
+    expect(refused.ok ? null : refused.reasonKey).toBe('imageInsert.errors.unsupportedFormat');
+    const prepared = await prepareImageBytes(tiff);
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    expect(prepared.mime).toBe('image/png');
+    expect(validateRasterHeader(prepared.bytes, 'image/png')).toMatchObject({
+      pixelWidth: 288,
+      pixelHeight: 144,
+    });
+    expect(prepared.widthPoints).toBeCloseTo(144, 1);
+    expect(prepared.heightPoints).toBeCloseTo(72, 1);
+  });
+
+  test('a TIFF larger than the default encoded limit converts, because the PNG is stored', async () => {
+    // 3000 × 3800 uncompressed RGB is about 34 MB, over the 32 MB default for stored pictures.
+    const tiff = baselineRgbTiff(3000, 3800, true, { x: [300, 1], y: [300, 1], unit: 2 });
+    expect(tiff.byteLength).toBeGreaterThan(32 * 1024 * 1024);
+    const prepared = await prepareImageBytes(tiff);
+    expect(prepared.ok).toBe(true);
+    if (!prepared.ok) return;
+    expect(prepared.mime).toBe('image/png');
+    expect(prepared.bytes.byteLength).toBeLessThan(32 * 1024 * 1024);
+    expect(prepared.widthPoints).toBeCloseTo(720, 0);
+  });
+
+  test('refuses a TIFF that is too large or unreadable', async () => {
+    const big = await prepareImageBytes(extentOnlyTiff(20_000, 20_000));
+    expect(big.ok ? null : big.reasonKey).toBe('imageInsert.errors.oversize');
+    const broken = await prepareImageBytes(extentOnlyTiff(4, 4));
+    expect(broken.ok ? null : broken.reasonKey).toBe('imageInsert.errors.invalidSignature');
   });
 });

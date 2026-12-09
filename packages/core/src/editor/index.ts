@@ -483,6 +483,7 @@ export {
   type SupportedImageMime,
   type VectorImageMime,
 } from '../store/package/image-resources.ts';
+export { convertTiffToPng, type TiffToPngResult } from '../store/package/tiff-png.ts';
 export {
   DEFAULT_IMAGE_RESOURCE_LIMITS,
   resolveImageResourceLimits,
