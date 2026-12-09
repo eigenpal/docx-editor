@@ -172,7 +172,11 @@ export function withTableContentBorders(
   ) => {
     const head = headById.get(cell.id) ?? cell;
     let candidate: TableBorderSide = { state: 'edge', ...edge };
-    if (row !== undefined && (side === 'left' || side === 'right') && row > headRow.get(head.id)!) {
+    if (
+      row !== undefined &&
+      (side === 'left' || side === 'right') &&
+      row > (headRow.get(head.id) ?? row)
+    ) {
       // Beside a later member row only the neighbor's own facing border moves the content.
       // The member's own side borders paint there and leave the merged cell's text in place.
       const facing = sideNeighborBorder(head, side, row);
@@ -195,8 +199,11 @@ export function withTableContentBorders(
     for (let c = 0; c < rows[r]!.cells.length; c++) {
       const cell = rows[r]!.cells[c]!;
       for (const segment of resolved[r]![c]!.edgeSegments ?? []) {
-        const vertical = segment.side === 'left' || segment.side === 'right';
-        include(cell, segment.side, segment.edge, vertical ? segment.gridStart : undefined);
+        if (segment.side === 'left' || segment.side === 'right') {
+          // Equal winners join across rows, so one segment can stand beside several members.
+          for (let row = segment.gridStart; row < segment.gridEnd; row++)
+            include(cell, segment.side, segment.edge, row);
+        } else include(cell, segment.side, segment.edge);
         if (segment.side === 'right') {
           const column = cell.gridColumn + cell.gridSpan;
           for (let neighborRow = segment.gridStart; neighborRow < segment.gridEnd; neighborRow++) {
