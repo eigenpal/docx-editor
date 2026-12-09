@@ -32,7 +32,7 @@ import { createCaretComplexScriptResolver } from './surface-complex-script.ts';
 import { applySurfaceStrings } from './surface-accessibility.ts';
 import { refreshWriteBlocked, registerRefreshComposition } from './refresh-write-guard.ts';
 import { refreshMeasuredFaces } from '../layout/measured-face-refresh-port.ts';
-import { backspaceBoundary, characterReach, nextGraphemeBoundary } from '../layout/grapheme.ts';
+import { backspaceBoundary } from '../layout/grapheme.ts';
 import { UNEXPLAINED_WRITE_REFUSAL, writeBlockReason } from './refresh-write-guard.ts';
 import { createLegacyDropdownInteraction } from './surface-legacy-dropdown.ts';
 import { listSeparatorEnter } from './list-separator-enter.ts';
@@ -166,6 +166,7 @@ import {
 import { createLegacyCheckboxInteraction } from './surface-legacy-checkbox.ts';
 import { createTextFormFieldInteraction } from './surface-text-form-fields.ts';
 import { formsProtectionEnabled, sectionProtectsForms } from '@docx-editor.dev/core/store';
+import { createSurfaceCharacterDeletion } from './surface-character-deletion.ts';
 // Engine-owned paginated paragraph surface (composition root).
 // Painted pages are the editable surface; seams live in sibling surface-*.ts modules.
 
@@ -3198,9 +3199,7 @@ export function mountPaginatedSurface(
       direction === 'backward' ? surface.deleteBackward() : surface.deleteForward(),
     deleteAtomicControl,
     commitWord: (ops, caret) =>
-      void commit(() => applyOps(ops, selectionMark()), caret && (() => collapsedAt(caret)), {
-        rearmPending: armedAtCaret() ?? undefined,
-      }),
+      characterDeletion.commitWord(ops, caret, armedAtCaret() ?? undefined),
   });
 
   /** Backspace / Delete at a chip or a prompt; see `surface-locked-control-delete.ts`. */
@@ -3217,24 +3216,13 @@ export function mountPaginatedSurface(
     return step !== null;
   }
 
-  function deleteCharacter(
-    position: SemanticPosition,
-    direction: 'backward' | 'forward',
-    armed: SurfaceCommitOptions['rearmPending']
-  ): void {
-    const { start, end } = characterReach(textOf(position.paragraphId), position.offset, direction);
-    const target = direction === 'backward' ? { ...position, offset: start } : undefined;
-    commit(
-      () =>
-        applyOps(
-          [{ op: 'deleteText', paragraphId: position.paragraphId, start, end }],
-          selectionMark(),
-          target && caretMark(target)
-        ),
-      target && (() => collapsedAt(target)),
-      { rearmPending: armed, deleteDirection: direction }
-    );
-  }
+  const characterDeletion = createSurfaceCharacterDeletion({
+    textOf: (id) => textOf(id),
+    partOf: (id) => partOfNodeId(session, id) ?? session.part(),
+    applyOps: (ops, caret) => applyOps(ops, selectionMark(), caret && caretMark(caret)),
+    commit: (run, after, options) => void commit(run, after, options),
+  });
+  const { deleteCharacter } = characterDeletion;
 
   /** The refusal (the refresh, reported, when the guard skips `run`), or null: landed or no-op. */
   function commit(...args: Parameters<typeof commitNow>): string | null {
@@ -4839,14 +4827,8 @@ export function mountPaginatedSurface(
       // side of the same invisible break — joining here would resolve a tracked decision the
       // keypress never named, and take the paragraph after it as well.
       if (mergedPredecessorsOf(editingLayout(), next).includes(position.paragraphId)) {
-        const following = textOf(next);
-        if (following.length === 0) return;
-        const end = nextGraphemeBoundary(following, 0); // A whole emoji or marked letter.
-        commit(
-          () => applyOps([{ op: 'deleteText', paragraphId: next, start: 0, end }], selectionMark()),
-          () => collapsedAt(position),
-          { rearmPending: armed }
-        );
+        if (textOf(next).length > 0)
+          deleteCharacter({ paragraphId: next, offset: 0 }, 'forward', armed, position);
         return;
       }
       // The join itself, into a table that follows too (`surface-table-join.ts`).
@@ -4855,7 +4837,7 @@ export function mountPaginatedSurface(
       if (join === 'stay') return; // Suggesting cannot join into a table; nothing else to do.
       commit(
         () => applyOps(join.ops, selectionMark(), join.caret && caretMark(join.caret)),
-        () => collapsedAt(join.caret ?? position),
+        () => collapsedAt(join.caret ?? characterDeletion.pastKeptMark(position, next)),
         { rearmPending: armed }
       );
     },
