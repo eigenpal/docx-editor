@@ -84,6 +84,10 @@ test('a border the right neighbor declares beside a later row still moves it', (
   expect(content({ right: { 1: thick('left') } }).right).toBeLessThan(content().right - 1);
 });
 
+test('a right border the left neighbor declares beside any row does not move it', () => {
+  expectSame(content({ left: { 0: thick('right'), 1: thick('right') } }), content());
+});
+
 test("the head row's own left border still insets the merged cell's text", () => {
   expect(content({ head: thick('left') }).left).toBeGreaterThan(content().left + 1);
 });

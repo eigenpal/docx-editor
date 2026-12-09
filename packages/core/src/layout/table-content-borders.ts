@@ -12,6 +12,7 @@ import { borderContentInset, ownTopBandWidthPt, simpleBandWidthPt } from './tabl
 import type { SemanticTableRow, SemanticTableCell } from './semantic-table.ts';
 import { buildColumnOwnershipIndexes, ownerAt } from './table-border-ownership.ts';
 import { resolveVMergeSpans } from './table-vmerge.ts';
+import { effectiveBorderSide } from './table-border-cascade.ts';
 
 /** Resolve physical coordinates without reversing the stored cell traversal order. */
 export function physicalTableRows(
@@ -222,6 +223,15 @@ export function withTableContentBorders(
       }
     }
   }
+  // A collapsed interior edge insets the text on its two sides differently. The cell on the
+  // left clears the winning rule (`w:tcBorders`, CT_TcBorders, ECMA-376 Part 1 §17.4.66). The
+  // cell on the right clears only its own left rule: its `w:left`, or the table's `w:insideV`
+  // (CT_Border, §17.4.22) when it omits one. The left cell's right rule paints on the edge and
+  // does not move the text beside it. A merged cell takes this rule from its first row.
+  const ownLeftRule = (cell: SemanticTableCell): TableBorderSide => {
+    const side = effectiveBorderSide(cell.borders.left, (cell.rowTableBorders ?? table).insideV);
+    return side.state === 'edge' ? side : { state: 'none' };
+  };
   const topBands = resolveRowTopBands(rows, table, resolved, merged, columns);
   // Content borders answer for the merged head's whole SPAN; band clearance answers for the
   // authored ROW, so a continuation cell carries one and not the other.
@@ -234,14 +244,18 @@ export function withTableContentBorders(
       // two rather than below both. This holds for `w:tcBorders` (ECMA-376 §17.4.66)
       // and `w:tcMar` (§17.4.68) in every compatibility mode, nested or not.
       const topBandClearancePt = ownsTop ? band : Math.max(0, band - cell.margins.top);
-      return cell.vMergeContinue
-        ? { ...cell, topBandClearancePt }
-        : {
-            ...cell,
-            topBandClearancePt,
-            contentBorders: boxes.get(cell.id)!,
-            contentBottomIsOuter: index + (merged.get(cell.id) ?? 1) === rows.length,
-          };
+      if (cell.vMergeContinue) return { ...cell, topBandClearancePt };
+      const contentBorders = boxes.get(cell.id)!;
+      const left = cell.gridColumn > 0 ? ownLeftRule(cell) : contentBorders.left;
+      return {
+        ...cell,
+        topBandClearancePt,
+        contentBorders,
+        ...(sameSide(left, contentBorders.left)
+          ? {}
+          : { insetBorders: { ...contentBorders, left } }),
+        contentBottomIsOuter: index + (merged.get(cell.id) ?? 1) === rows.length,
+      };
     }),
   }));
 }
@@ -303,4 +317,9 @@ function separatedContentBorders(
       };
     }),
   }));
+}
+
+function sameSide(a: TableBorderSide, b: TableBorderSide): boolean {
+  if (a.state !== 'edge' || b.state !== 'edge') return a.state !== 'edge' && b.state !== 'edge';
+  return a.widthPt === b.widthPt && a.style === b.style;
 }

@@ -29,7 +29,7 @@ export function widenedCellContentInsets(
   if (!known) {
     known = contentInsets(
       cell.margins,
-      cell.contentBorders ?? cell.borders,
+      cell.insetBorders ?? cell.contentBorders ?? cell.borders,
       false,
       collapsedBorders,
       cell.contentBottomIsOuter,
@@ -56,6 +56,7 @@ export function carryWidenedCellContentInsets(
     source.margins !== copy.margins ||
     source.borders !== copy.borders ||
     source.contentBorders !== copy.contentBorders ||
+    source.insetBorders !== copy.insetBorders ||
     source.contentBottomIsOuter !== copy.contentBottomIsOuter ||
     source.topBandClearancePt !== copy.topBandClearancePt
   )

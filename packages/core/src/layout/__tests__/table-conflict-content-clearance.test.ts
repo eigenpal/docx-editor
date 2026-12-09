@@ -36,18 +36,21 @@ for (const rtl of [false, true])
     [4, 48],
     [48, 4],
   ]) {
-    test(`both cells clear the shared vertical winner (${a}/${b}, RTL=${rtl})`, () => {
+    // The cell on the left of the edge clears the winning rule. The cell on the right clears
+    // only its own left rule (`w:tcBorders`, ECMA-376 Part 1 §17.4.66). In a right-to-left
+    // table that is the rule it declares as `w:right`.
+    test(`the cell left of a shared edge clears the winner, the right cell its own rule (${a}/${b}, RTL=${rtl})`, () => {
       const table = layout(
         `<w:tr>${cell(border('right', a!))}${cell(border('left', b!))}</w:tr>`,
         rtl
       );
       for (const [index, c] of table.rows[0]!.cells.entries()) {
         const block = c.blocks[0]!;
-        const left = (index === 0) === rtl;
-        const clearance = left
+        const right = (index === 0) === rtl;
+        const clearance = right
           ? block.box.x - c.box.x
           : c.box.x + c.box.width - block.box.x - block.box.width;
-        expect(clearance).toBeCloseTo(6, 6);
+        expect(clearance).toBeCloseTo(right ? (rtl ? a! : b!) / 8 : 6, 6);
       }
       const edges = table.rows[0]!.cells.flatMap((c) => c.borders?.edgeSegments ?? []);
       expect(edges).toHaveLength(1);
@@ -108,13 +111,14 @@ test('a merged head clears the strongest lower neighbor interval', () => {
   ).toBeCloseTo(6, 6);
 });
 
-test('a merged receiving cell clears a border owned beside its continuation', () => {
+test('a right border beside the continuation does not move a merged receiving cell', () => {
   const table = layout(
     `<w:tr>${cell(border('right', 4))}${cell('<w:vMerge w:val="restart"/>' + border('left', 4))}</w:tr><w:tr>${cell(border('right', 48))}${cell('<w:vMerge/>', '')}</w:tr>`
   );
   const head = table.rows[0]!.cells[1]!;
   expect(head.rowSpan).toBe(2);
-  expect(head.blocks[0]!.box.x - head.box.x).toBeCloseTo(6, 6);
+  // The merged cell clears only its own 0.5pt left rule from its first row.
+  expect(head.blocks[0]!.box.x - head.box.x).toBeCloseTo(0.5, 6);
 });
 
 test('merged clearance uses painted extent across compound intervals', () => {
