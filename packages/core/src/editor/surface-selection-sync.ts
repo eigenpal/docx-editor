@@ -57,6 +57,8 @@ export type {
  * keyboard moves on purpose (a cursor swipe) is taken up once the user pauses.
  */
 const INPUT_METHOD_ECHO_MS = 250;
+/** The longest time after a replacement that a DOM range can be read as the browser's park. */
+const PARKED_RANGE_MS = 1000;
 
 export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): SurfaceSelectionSync {
   const { pagesLayer, session } = deps;
@@ -66,6 +68,8 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
   const hostDocument = (): Document => pagesLayer.ownerDocument;
 
   let applyingSelection = false;
+  // See `holdDomSelection`.
+  let domSelectionHeld = false;
   let lastMirroredSelection: SemanticSelection | null = null;
   /**
    * What the browser reports for the last write when it differs from the model: a range end
@@ -370,7 +374,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
   function adoptPendingUserSelection(): void {
     // Engine-owned pointer drags and cell rectangles deliberately outrank the browser's
     // native selection. A composition already in flight has its own DOM readback.
-    if (applyingSelection || composing) return;
+    if (applyingSelection || domSelectionHeld || composing) return;
     if (deps.isGesturing?.()) return;
     if (deps.holdsCellSelection?.()) return;
     // Same window `onSelectionChange` guards: a deferred paint leaves the DOM caret at
@@ -387,8 +391,28 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
     // case always arms the flag first. Without the check, every keystroke re-read a browser
     // selection nobody had moved, so a caret the DOM had resolved onto a container after a
     // repaint pulled the model to the paragraph start on key after key.
-    if (!userSelectionGesture) return;
+    // After a replacement, until the park's echo or the time limit, a range is the browser's
+    // park, not a script range. See `scriptRangesBlockedUntil`.
+    const blocked = browserSelectionFixup && deps.now() < scriptRangesBlockedUntil;
+    if (!userSelectionGesture && (blocked || !scriptRangeIsNewer())) return;
     adoptDomSelection();
+  }
+
+  /**
+   * Whether the DOM holds a range that this surface did not write while the model has not
+   * moved: a proofing extension selected the word it is about to fix, and its
+   * `selectionchange` is still queued. Only with browser spellchecking on.
+   */
+  function scriptRangeIsNewer(): boolean {
+    if (!deps.adoptsScriptRanges || modelMoved) return false;
+    const dom = hostDocument().getSelection();
+    if (!dom || dom.isCollapsed || !pagesLayer.contains(dom.anchorNode)) return false;
+    const reported = semanticSelectionFromDom(pagesLayer, dom);
+    if (reported === null) return false;
+    // The narrower range the browser shows for the last mirror is this surface's own write.
+    if (mirroredEcho && selectionsEqual(reported, mirroredEcho)) return false;
+    // No baseline: the last mirror was refused, so the DOM range can be stale. Keep the model.
+    return lastMirroredSelection !== null && !selectionsEqual(reported, lastMirroredSelection);
   }
 
   /**
@@ -426,6 +450,14 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
    * `selectionchange` that touches the pages. See `noteBrowserSelectionFixup`.
    */
   let browserSelectionFixup = false;
+  /**
+   * While `browserSelectionFixup` is set and until this time, `scriptRangeIsNewer` is not
+   * asked. A replacement sets both: the browser can park its selection over the replaced text
+   * after the mirror, and a key before the park's `selectionchange` must not take the park up.
+   * That `selectionchange` clears the flag. The time limit ends the block when the browser
+   * does not park at all, which leaves the flag set.
+   */
+  let scriptRangesBlockedUntil = 0;
   /** Until when (on `deps.now()`) a gesture-less selection change may be an IME correction. */
   let inputMethodEchoUntil = Number.NEGATIVE_INFINITY;
   /**
@@ -572,6 +604,11 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
 
     adoptBeforeInput: adoptPendingUserSelection,
 
+    composedPending: () => composed.pending(),
+    holdDomSelection(hold) {
+      domSelectionHeld = hold;
+    },
+
     isComposing: () => composing,
 
     continuesComposition: () => composed.carried(baseOf) !== null,
@@ -580,6 +617,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
 
     noteBrowserSelectionFixup() {
       browserSelectionFixup = true;
+      scriptRangesBlockedUntil = deps.now() + PARKED_RANGE_MS;
     },
 
     noteInputMethodEdit() {
@@ -601,7 +639,7 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
       // rather than firing it from `setBaseAndExtent`, so clearing it in a `finally` would
       // leave it false by the time the echo arrives — and every programmatic selection would
       // be read straight back, fighting the user mid-drag.
-      if (applyingSelection) return;
+      if (applyingSelection || domSelectionHeld) return;
       if (composing) return;
       // Focus in other chrome (an open context menu, a popover field): a change here is a
       // repaint replacing the nodes the selection sat in, never a gesture. Adopting that

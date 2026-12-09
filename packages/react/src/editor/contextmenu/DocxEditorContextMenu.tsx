@@ -135,6 +135,7 @@ import {
   revealMenuItem,
   showInTopLayer,
   shapePaneAvailable,
+  opensBrowserContextMenu,
 } from '@docx-editor.dev/core/editor';
 import { useEditorCommand } from '../useEditorCommand';
 import { useEditorState } from '../useEditorState';
@@ -569,6 +570,8 @@ export function DocxEditorContextMenu({
       if (event.defaultPrevented) return;
       // Chrome in the scroller, such as the link popover, keeps the browser's own menu.
       if (!isDocumentContextMenuTarget(scroller, event.target)) return;
+      // Shift over spellchecked pages keeps the browser's menu and its spelling suggestions.
+      if (opensBrowserContextMenu(event)) return;
       event.preventDefault();
       const keyboard = isKeyboardContextMenu(event);
       // The engine's own listener sits INSIDE this one and has already recorded which table

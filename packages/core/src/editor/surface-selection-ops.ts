@@ -111,6 +111,15 @@ export function collapsedAt(position: SemanticPosition): SemanticSelection {
   return { anchor: position, head: position };
 }
 
+/** The caret of a collapsed selection, or null for a range. */
+export function caretPositionOf(
+  selection: SemanticSelection
+): { paragraphId: string; offset: number } | null {
+  const { anchor, head } = selection;
+  if (anchor.paragraphId !== head.paragraphId || anchor.offset !== head.offset) return null;
+  return { paragraphId: head.paragraphId, offset: head.offset };
+}
+
 /**
  * A selection as a history mark, or null when it spans paragraphs.
  *

@@ -2647,6 +2647,7 @@ export interface EditorModule {
     readonly id: string;
     readonly onCustomNodeDiagnostic?: (diagnostic: unknown) => void;
     readonly onDiagnostic?: (event: EditorDiagnostic) => void;
+    readonly proofing?: ProofingModuleContribution;
     readonly review?: ReviewModuleContribution;
     readonly wantsDiagnostic?: (kind: EditorDiagnosticKind) => boolean;
 }
@@ -2660,6 +2661,7 @@ export interface EditorModuleRegistry {
     // (undocumented)
     readonly customNodes: readonly unknown[];
     readonly diagnosticListeners: readonly ((event: EditorDiagnostic) => void)[];
+    readonly proofing: ProofingModuleContribution | null;
     // (undocumented)
     readonly review: ReviewModuleContribution | null;
     readonly wantsDiagnostic: (kind: EditorDiagnosticKind) => boolean;
@@ -3989,6 +3991,9 @@ export type OpenPaginatedResult = {
 };
 
 // @public
+export function opensBrowserContextMenu(event: MouseEvent): boolean;
+
+// @public
 export function openShapePane(editor: Editor, drawingNodeId?: string): boolean;
 
 // @internal
@@ -4875,6 +4880,53 @@ export function positionInputFromPropertiesCommand(command: {
 
 // @public
 export function probeTableChromeCommand(slot: TableChromeSlotId, draft?: TableChromeDraft): EditorCommand | null;
+
+// @public
+export interface ProofingBinding {
+    destroy(): void;
+    takeNativeFocus(event: PointerEvent): boolean;
+}
+
+// @public
+export interface ProofingHost {
+    adoptPendingSelection(): void;
+    around(event: Event, run: () => void): void;
+    deleteSelection(): void;
+    holdSelection(hold: boolean): void;
+    isComposing(): boolean;
+    mirrorSelection(claim?: boolean): void;
+    readonly pages: HTMLElement;
+    paintedText(paragraphId: string, anchor: Node | null, changes?: ProofingSpanChanges): string | null;
+    repaint(): void;
+    selection(): ProofingSelection;
+    setSelection(next: ProofingSelection): void;
+    textOf(paragraphId: string): string;
+    type(text: string): void;
+    typingPending(): boolean;
+}
+
+// @public
+export interface ProofingModuleContribution {
+    bind(host: ProofingHost): ProofingBinding;
+}
+
+// @public
+export interface ProofingPosition {
+    readonly offset: number;
+    readonly paragraphId: string;
+}
+
+// @public
+export interface ProofingSelection {
+    readonly anchor: ProofingPosition;
+    readonly head: ProofingPosition;
+}
+
+// @public
+export interface ProofingSpanChanges {
+    readonly added: (element: HTMLElement) => boolean;
+    readonly erased: ReadonlySet<string>;
+}
 
 // @public
 export function propertiesCommandHasPositionFields(command: {

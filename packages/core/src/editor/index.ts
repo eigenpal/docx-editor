@@ -34,6 +34,7 @@ export {
   toEditorFontError,
 } from './font-configuration.ts';
 export { LOADING_SNAPSHOT } from './loading-snapshot.ts';
+export { opensBrowserContextMenu } from './surface-browser-menu.ts';
 export {
   MAX_RESOLVER_FAMILIES,
   DEFAULT_FONT,
@@ -363,6 +364,12 @@ export {
   type ReviewModelInput,
   type ReviewDisplayMode,
   type ReviewModuleContribution,
+  type ProofingBinding,
+  type ProofingHost,
+  type ProofingModuleContribution,
+  type ProofingPosition,
+  type ProofingSelection,
+  type ProofingSpanChanges,
   type CollaborationModuleContribution,
 } from '../contracts/modules.ts';
 export {

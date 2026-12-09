@@ -131,8 +131,14 @@ import {
   DocxEditorLoading,
   LocaleProvider,
   useDocxSource,
+  type EditorFontError,
 } from '@docx-editor.dev/vue';
-import { customNodesModule, reviewModule, type ActivatedCustomNode } from '@docx-editor.dev/pro';
+import {
+  browserSpellcheckModule,
+  customNodesModule,
+  reviewModule,
+  type ActivatedCustomNode,
+} from '@docx-editor.dev/pro';
 import { drawingModule } from '@docx-editor.dev/pro/drawing';
 import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
 import {
@@ -172,6 +178,8 @@ const proModules = [
   // The review settings panel's saved choice, or the example's start: initials markers for
   // comments and a manually opened pane for tracked changes.
   reviewModule({ pane: storedReviewPane() }),
+  // The browser's spellchecker and proofing extensions check the pages.
+  browserSpellcheckModule(),
   customNodesModule({
     nodes: [DEMO_CITATION],
     onDiagnostic: (diagnostic) => {
@@ -215,7 +223,7 @@ const {
   fonts: [packagedFonts(), googleFonts({ cjk: true })],
 });
 
-function onFontError(error: { code: string; message: string }): void {
+function onFontError(error: EditorFontError): void {
   console.warn(`[fonts] ${error.code}: ${error.message}`);
 }
 

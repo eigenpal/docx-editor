@@ -27,7 +27,7 @@ import {
 // review module on the Root and mount the pane; without the module the same
 // document still opens (final-state view) and the review toolbar controls
 // disable with the engine's own "requires the pro review module" reason.
-import { customNodesModule, reviewModule } from '@docx-editor.dev/pro';
+import { browserSpellcheckModule, customNodesModule, reviewModule } from '@docx-editor.dev/pro';
 import { drawingModule } from '@docx-editor.dev/pro/drawing';
 import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
 import { CustomNodeContextMenu, DocxEditorReview } from '@docx-editor.dev/pro/react';
@@ -84,6 +84,8 @@ const PRO_MODULES = [
   // The example starts with the pane closed, so comments show as margin miniatures; the
   // header's settings panel saves other choices over that.
   reviewModule({ pane: storedReviewPane() }),
+  // The browser's spellchecker and proofing extensions check the pages.
+  browserSpellcheckModule(),
   customNodesModule({
     nodes: [DEMO_CITATION],
     // A payload comes from a file the sender wrote, so a mismatch is an ordinary property of an

@@ -1,13 +1,13 @@
 ---
 title: '@docx-editor.dev/pro'
-description: 'Add tracked changes, comments, collaboration, drawing rendering, and custom nodes to React or Vue through editor modules.'
+description: 'Add tracked changes, comments, collaboration, browser spellcheck, drawing rendering, and custom nodes to React or Vue through editor modules.'
 category: 'Pro'
 order: 60
 ---
 
 <PackageStats name="@docx-editor.dev/pro" />
 
-`@docx-editor.dev/pro` adds review, collaboration, drawing, and custom-node modules to the React and Vue editors. Production use requires the [EigenPal Pro License](#configure-licensing).
+`@docx-editor.dev/pro` adds review, collaboration, browser spellcheck, drawing, and custom-node modules to the React and Vue editors. Production use requires the [EigenPal Pro License](#configure-licensing).
 
 ## Install the package
 
@@ -34,7 +34,7 @@ The package has these main entry points:
 
 | Entry point | Contents |
 | --- | --- |
-| `@docx-editor.dev/pro` | Framework-neutral modules and functions, such as `reviewModule` and `customNodesModule` |
+| `@docx-editor.dev/pro` | Framework-neutral modules and functions, such as `reviewModule`, `customNodesModule`, and `browserSpellcheckModule` |
 | `@docx-editor.dev/pro/react` | React review rail, `useReview()`, and custom-node chrome |
 | `@docx-editor.dev/pro/vue` | Vue review rail, `useReview()`, and custom-node chrome |
 | `@docx-editor.dev/pro/drawing` | `drawingModule` and `installDrawing` |
@@ -116,6 +116,7 @@ The editor registers modules during creation, so keep the module array stable ac
 | Charts, DrawingML diagram layout, effects, VML text paths, EMF, and WMF | `drawingModule` | [Advanced drawing rendering](/docs/2.x/pro/drawing) |
 | Automatic hyphenation of Danish, German, and Norwegian text | `hyphenationModule` | [Automatic hyphenation](/docs/2.x/pro/hyphenation) |
 | Rooms, providers, presence, and recovery | `collaborationModule` | [DOCX collaboration reference](/docs/2.x/pro/collaboration) |
+| Spelling marks and fixes from the browser and from proofing extensions | `browserSpellcheckModule` | [Browser spellcheck](/docs/2.x/pro/spellcheck) |
 
 For the review hook, `useReview()`, see [Tracked changes](/docs/2.x/pro/tracked-changes).
 
@@ -146,7 +147,7 @@ The settings apply to one editor instance and are never saved to the document. `
 
 This package uses the [EigenPal Pro License](https://github.com/eigenpal/docx-editor/blob/main/packages/pro/LICENSE.md). Production use requires one. For license and support options, see [pricing](https://www.docx-editor.dev/pricing).
 
-`reviewModule`, `customNodesModule`, `collaborationModule`, `drawingModule`, `installDrawing`, `hyphenationModule`, and `installHyphenation` accept an optional `licenseKey`. Pass it once, to any of them:
+`reviewModule`, `customNodesModule`, `collaborationModule`, `browserSpellcheckModule`, `drawingModule`, `installDrawing`, `hyphenationModule`, and `installHyphenation` accept an optional `licenseKey`. Pass it once, to any of them:
 
 ```ts
 const MODULES = [reviewModule({ licenseKey: process.env.NEXT_PUBLIC_DOCX_LICENSE })];

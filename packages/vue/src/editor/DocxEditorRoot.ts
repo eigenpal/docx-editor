@@ -179,7 +179,7 @@ export const DocxEditorRoot = defineComponent({
   emits: {
     ready: (_editor: Editor) => true,
     change: (_change: DocumentChange) => true,
-    fontError: (_error: unknown) => true,
+    fontError: (_error: EditorFontError) => true,
     revisionMarkupChange: (_settings: ResolvedRevisionMarkup) => true,
   },
   setup(props, { emit, slots }) {

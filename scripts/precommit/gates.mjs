@@ -118,6 +118,9 @@ async function main() {
 
   // bun check keeps no cache, so every commit checks every workspace from source.
   gates.push(run('TypeScript type check', 'bun', ['run', 'typecheck']));
+  // bun check skips `.vue` files. vue-tsc runs only when the change touches Vue code, and keeps
+  // an incremental cache. The Nuxt example is skipped while packages/nuxt/dist is not current.
+  gates.push(run('Vue type check', 'node', ['scripts/typecheck-vue.mjs']));
   gates.push(run('parity gates', 'bun', ['run', 'check:parity']));
   gates.push(run('license header checks', 'bun', ['run', 'check:license-headers']));
 

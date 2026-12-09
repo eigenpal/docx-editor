@@ -101,6 +101,7 @@ export {
 export {
   UnsupportedScriptError,
   itemizeScriptFontSlots,
+  spanLanguage,
   styleForFontSlot,
   type FontSlot,
   type ScriptItem,

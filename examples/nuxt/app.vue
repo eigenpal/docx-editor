@@ -21,7 +21,7 @@
       -->
       <DocxEditor
         class="editor"
-        :document="bytes"
+        document="blank"
         :modules="proModules"
         :fonts="fonts"
         author="Demo Reviewer"
@@ -38,7 +38,6 @@ import { packagedFonts } from '@docx-editor.dev/fonts';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { reviewModule } from '@docx-editor.dev/pro';
 import { createT, en, type TranslationKey } from '@docx-editor.dev/i18n';
-import { emptyDocx } from '../shared/demoDocument';
 
 const tEnglish = createT(en);
 const translate = (key: string): string => tEnglish(key as TranslationKey);
@@ -50,7 +49,6 @@ const proModules = [reviewModule()];
 // from your own server with googleFonts({ source }); see the fonts guide.
 const fonts = useFonts(packagedFonts(), googleFonts());
 
-const bytes = emptyDocx();
 const title = ref('Untitled document');
 const editor = shallowRef<Editor | null>(null);
 
