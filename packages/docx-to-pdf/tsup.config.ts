@@ -9,7 +9,8 @@ export default defineConfig(
   withDeclarations(import.meta.url, {
     // Every script in dist/ opens with the license header.
     onSuccess: addLicenseHeaders(import.meta.url),
-    entry: ['src/index.ts'],
+    // The pool starts `pool-worker` as a worker thread, so it is a file of its own.
+    entry: ['src/index.ts', 'src/pool-worker.ts'],
     platform: 'node',
     format: ['esm', 'cjs'],
     declarations: {

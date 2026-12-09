@@ -35,6 +35,8 @@ import {
 } from '@docx-editor.dev/core/layout';
 import {
   color,
+  compressPage,
+  pageCompressionConcurrency,
   flateStream,
   number as n,
   pageHeight,
@@ -238,11 +240,20 @@ export async function paint(
   if (layout.displayMode === 'all-markup')
     forEachStoryBlocks((blocks) => indexRowRevisions(blocks, rowRevisions, () => work.tick()));
   // Match the visible document order before adding authors from resolved-away revisions.
-  forEachSemanticSpan(layout, (visit) => {
-    for (const revision of visit.span.revisions ?? []) addAuthor(revision.author);
-    const markup = spanMarkup(visit, revisionMarkup, rowRevisions.get(visit.paragraph));
-    if (markup) addAuthor(markup.author);
-  });
+  const spans: SemanticSpanVisit[] = [];
+  forEachSemanticSpan(
+    layout,
+    (visit) => {
+      work.tick();
+      spans.push(visit);
+      // A synthetic span carries only the marker from an empty paragraph.
+      if (!visit.line.spans.length) return;
+      for (const revision of visit.span.revisions ?? []) addAuthor(revision.author);
+      const markup = spanMarkup(visit, revisionMarkup, rowRevisions.get(visit.paragraph));
+      if (markup) addAuthor(markup.author);
+    },
+    { spanlessMarkers: true }
+  );
   const addCellAuthors = (blocks: readonly BlockFragmentRecord[]): void => {
     for (const block of blocks) {
       if (block.kind !== 'table') continue;
@@ -358,19 +369,9 @@ export async function paint(
       }
     }
   }
-  const spans: SemanticSpanVisit[] = [];
   const drawings: SemanticDrawingVisit[] = [];
   for (const warning of layout.contentWarnings ?? [])
     work.report(`core-${warning.code}`, warning.code);
-  // An empty numbered paragraph still shows its number: its marker rides an empty span.
-  forEachSemanticSpan(
-    layout,
-    (visit) => {
-      work.tick();
-      spans.push(visit);
-    },
-    { spanlessMarkers: true }
-  );
   forEachSemanticDrawing(layout, (visit) => {
     work.tick();
     drawings.push(visit);
@@ -830,31 +831,50 @@ export async function paint(
   // included, so it goes into the stream after them, not before.
   for (let i = 0; i < streams.length; i++) streams[i]!.push(...frontBorders[i]!);
   const fonts = places && (await pane.embedBalloonFonts(doc));
-  for (let i = 0; i < pages.length; i++) {
-    work.check();
-    const place = places?.[i];
-    const sheet = place && pane.paintMarkupPane(layout, i, place, fonts!, work, authorSlots);
-    const ranges = place
-      ? pane.commentRangeCommands(layout, i, pageHeight(pages[i]!), authorSlots)
-      : [];
-    if (ranges.length) {
-      streams[i]!.push(...ranges);
-      pane.addRangeBlend(pages[i]!);
+  // Reserve PDF references in page order, regardless of compression completion order.
+  const width = pageCompressionConcurrency(pages.length);
+  const maxInputPerWorker = (4 * 1024 * 1024) / width;
+  let nextPage = 0;
+  let stopped = false;
+  const compressNext = async (): Promise<void> => {
+    try {
+      while (!stopped && nextPage < pages.length) {
+        const i = nextPage++;
+        const page = pages[i]!;
+        work.check();
+        const place = places?.[i];
+        const sheet = place && pane.paintMarkupPane(layout, i, place, fonts!, work, authorSlots);
+        const ranges = place
+          ? pane.commentRangeCommands(layout, i, pageHeight(pages[i]!), authorSlots)
+          : [];
+        if (ranges.length) {
+          streams[i]!.push(...ranges);
+          pane.addRangeBlend(pages[i]!);
+        }
+        const layers = [backBorders, furnitureBehind, furniture, behindStreams, streams];
+        const body = layers.map((layer) => layer[i]!.join('\n')).join('\n');
+        for (const layer of layers) layer[i]!.length = 0;
+        const contents = place
+          ? `q ${pane.markupPaneMatrix(place, pageHeight(page))}\n${sheet!.under}\n${body}\n${sheet!.shapes.join('\n')}\nQ`
+          : body;
+        const ref = doc.context.nextRef();
+        page.node.addContentStream(ref);
+        sheet?.paintText(page);
+        const stream =
+          // Keep the worker pool input under 4 MiB per conversion.
+          pages.length < 4 || contents.length > maxInputPerWorker
+            ? flateStream(doc.context, contents)
+            : await compressPage(doc.context, contents);
+        doc.context.assign(ref, stream);
+      }
+    } catch (error) {
+      stopped = true;
+      throw error;
     }
-    const layers = [backBorders, furnitureBehind, furniture, behindStreams, streams];
-    const body = layers.map((layer) => layer[i]!.join('\n')).join('\n');
-    pages[i]!.node.addContentStream(
-      doc.context.register(
-        flateStream(
-          doc.context,
-          place
-            ? `q ${pane.markupPaneMatrix(place, pageHeight(pages[i]!))}\n${sheet!.under}\n${body}\n${sheet!.shapes.join('\n')}\nQ`
-            : body
-        )
-      )
-    );
-    sheet?.paintText(pages[i]!);
-  }
+  };
+  // All started zlib calls must finish before the owning session can be disposed.
+  const compressed = await Promise.allSettled(Array.from({ length: width }, compressNext));
+  for (const result of compressed) if (result.status === 'rejected') throw result.reason;
   const subsetTags = new Set<string>();
   for (const face of text.faces.values()) await face.finish(work, subsetTags);
   if (includeComments) comments(doc, pages, layout, work);

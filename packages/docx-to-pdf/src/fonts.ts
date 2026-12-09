@@ -85,8 +85,12 @@ export class EmbeddedFace {
   /** A `glyf` face, whose subset has a `loca` table; see {@link encodeSubset}. */
   private readonly trueType: boolean;
   private readonly glyphCount: number;
-  private readonly codes = new Map<string, number>();
+  // Most glyphs in Latin text repeat the same single character. Check both the
+  // character and glyph id because contextual forms can share their source text.
+  private readonly asciiCodes: { glyph: number; code: string }[] = [];
+  private readonly codes = new Map<string, string>();
   private readonly rows: { cid: number; text: string }[] = [];
+  private readonly declaredWidths = new Map<string, number>();
   private readonly widths = new Map<number, number>();
   constructor(
     readonly doc: PDFDocument,
@@ -169,6 +173,11 @@ export class EmbeddedFace {
   encode(glyph: number, text: string): string {
     if (!Number.isInteger(glyph) || glyph <= 0 || glyph >= this.glyphCount)
       throw new Error('Core produced a missing or invalid glyph');
+    const ascii = text.length === 1 ? text.charCodeAt(0) : 128;
+    if (ascii < 128) {
+      const known = this.asciiCodes[ascii];
+      if (known?.glyph === glyph) return known.code;
+    }
     text = mapSymbolPuaText(text, this.family);
     const key = `${glyph}:${text}`;
     let code = this.codes.get(key);
@@ -177,12 +186,15 @@ export class EmbeddedFace {
       const cid = this.cidFor(glyph, text);
       if (!Number.isInteger(cid) || cid < 0 || cid > 65535)
         throw new Error('Invalid subset glyph identifier');
-      code = this.rows.length + 1;
+      code = hex(this.rows.length + 1);
       this.rows.push({ cid, text });
       this.codes.set(key, code);
-      this.widths.set(cid, (this.font.getGlyph(glyph).advanceWidth * 1000) / this.font.unitsPerEm);
+      const width = (this.font.getGlyph(glyph).advanceWidth * 1000) / this.font.unitsPerEm;
+      this.widths.set(cid, width);
+      this.declaredWidths.set(code, Math.round(width * 1e5) / 1e5);
     }
-    return hex(code);
+    if (ascii < 128) this.asciiCodes[ascii] = { glyph, code };
+    return code;
   }
   /** The text each subset glyph first extracted as; see {@link cidFor}. */
   private readonly cidText = new Map<number, string>();
@@ -257,12 +269,10 @@ export class EmbeddedFace {
    * happen on the paint path because `encode` always runs first.
    */
   declaredWidth(code: string): number {
-    const row = this.rows[parseInt(code, 16) - 1];
-    const width = row === undefined ? 0 : (this.widths.get(row.cid) ?? 0);
     // As SERIALIZED, to five decimals. A caller predicting the viewer's pen has to advance
     // by the number this file actually carries; modelling the unrounded float instead lets a
     // tiny per-glyph difference accumulate across a run with no adjustment to absorb it.
-    return Math.round(width * 1e5) / 1e5;
+    return this.declaredWidths.get(code) ?? 0;
   }
   /** `subsetTags` holds the subset tags already used in this PDF; see {@link subsetTag}. */
   async finish(work: Work, subsetTags: Set<string> = new Set()): Promise<void> {

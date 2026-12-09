@@ -583,7 +583,8 @@ export function paragraphLayoutKey(inputs: ParagraphKeyInputs): ParagraphLayoutK
 
 function paragraphLayoutKeyInScope(
   inputs: ParagraphKeyInputs,
-  scope: LayoutKeyMemoScope
+  scope: LayoutKeyMemoScope,
+  identityOf = nodeLayoutIdentity
 ): ParagraphLayoutKey {
   // Width is quantized to a thousandth of a point: a width that differs by less than that
   // cannot move a break, and keying on the raw float would miss on every scroll that
@@ -595,7 +596,7 @@ function paragraphLayoutKeyInScope(
   const properties =
     immutablePropertyDigests.get(inputs.properties) ??
     reusableLayoutTokenDigest(propertiesToken(inputs.properties));
-  const nodeIdentity = nodeLayoutIdentity(inputs.paragraph, scope);
+  const nodeIdentity = identityOf(inputs.paragraph, scope);
   const producerIdentity = reusableLayoutTokenDigest(inputs.producer);
   const drawingIdentity = reusableLayoutTokenDigest(drawingToken);
   const projectionIdentity = reusableLayoutTokenDigest(projectionToken);
@@ -763,10 +764,33 @@ export function createParagraphLayoutCache<T>(
   return createBudgetedParagraphLayoutCache(options, DEFAULT_PARAGRAPH_CACHE_BUDGET);
 }
 
+// A byte export owns immutable nodes. Object identity distinguishes every change,
+// including two projections with the same authored id. A fresh projection may miss
+// the cache safely. Unique tokens keep retained layout keys distinct across cache clears.
+let nextExportNode = 0;
+function exportNodeIdentity(node: OoxmlNode, scope: LayoutKeyMemoScope): string {
+  let token = scope.nodeDigests.get(node);
+  if (token === undefined) {
+    token = `export-${++nextExportNode}`;
+    scope.nodeDigests.set(node, token);
+  }
+  return token;
+}
+
+/** Construction cache for an export that releases its incremental state after layout. */
+export function createExportParagraphLayoutCache<T>(): ParagraphLayoutCache<T> {
+  return createBudgetedParagraphLayoutCache(
+    { retainAcrossPasses: false },
+    DEFAULT_PARAGRAPH_CACHE_BUDGET,
+    exportNodeIdentity
+  );
+}
+
 /** @internal {@link createParagraphLayoutCache} with explicit byte budgets. */
 export function createBudgetedParagraphLayoutCache<T>(
   options: ParagraphLayoutCacheOptions,
-  budget: ParagraphLayoutCacheBudget
+  budget: ParagraphLayoutCacheBudget,
+  identityOf = nodeLayoutIdentity
 ): ParagraphLayoutCache<T> {
   const softEntries =
     options.maxEntries === undefined ? Number.POSITIVE_INFINITY : Math.max(1, options.maxEntries);
@@ -831,7 +855,7 @@ export function createBudgetedParagraphLayoutCache<T>(
   const cache: ParagraphLayoutCache<T> = {
     retainAcrossPasses,
     keyFor(inputs) {
-      return paragraphLayoutKeyInScope(inputs, keyMemoScope);
+      return paragraphLayoutKeyInScope(inputs, keyMemoScope, identityOf);
     },
     get(key) {
       const entry = entries.entry(key, true);

@@ -55,10 +55,7 @@ import {
   nextInlineContainerDepth,
   WML_NAMESPACE_URI,
 } from '../store/package/ooxml-shared.ts';
-import {
-  openHeadlessDocument,
-  type HeadlessDocumentView,
-} from '../store/headless-document-view.ts';
+import { openByteExportView, type HeadlessDocumentView } from '../store/headless-document-view.ts';
 import {
   ExportResourceError,
   openDocumentForExport,
@@ -262,7 +259,7 @@ export async function openFontBackedDocumentForExport(
   // mutates its own `Date` while fonts resolve cannot change the session's date.
   const fieldDate = copyValidFieldDate(options.fieldDate);
   if (options.signal?.aborted) return { ok: false, reason: 'aborted' };
-  const opened = openHeadlessDocument(source);
+  const opened = openByteExportView(source);
   if (!opened.ok) return opened;
   const {
     fonts,

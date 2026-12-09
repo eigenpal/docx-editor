@@ -88,7 +88,8 @@ export function withGlyphFallbacks(
     }
   };
   const resolved = requests.map(resolve);
-  const fonts = resolved.filter((font): font is ResolvedFont => !!font);
+  // Frozen, so the cluster fallback can keep one environment for each of these face orders.
+  const fonts = Object.freeze(resolved.filter((font): font is ResolvedFont => !!font));
   // A bold or italic run (`w:b`, `w:bCs`, `w:i`, `w:iCs`, ECMA-376 Part 1 §17.3.2.1, §17.3.2.2,
   // §17.3.2.16, §17.3.2.17) draws its fallback glyphs in the fallback family's face of that
   // weight and style, where the host holds one that draws them; otherwise in the regular face,
@@ -112,11 +113,13 @@ export function withGlyphFallbacks(
         seen.add(id);
         return [face];
       };
-      styled = requests.flatMap((request, index) => {
-        const regular = resolved[index];
-        if (!regular) return [];
-        return [...once(resolve({ ...request, weight, style })), ...once(regular)];
-      });
+      styled = Object.freeze(
+        requests.flatMap((request, index) => {
+          const regular = resolved[index];
+          if (!regular) return [];
+          return [...once(resolve({ ...request, weight, style })), ...once(regular)];
+        })
+      );
       styledFonts.set(key, styled);
     }
     return styled;

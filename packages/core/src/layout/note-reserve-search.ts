@@ -96,6 +96,11 @@ export interface ReserveSearchOptions {
   ) => ReserveComputeResult;
   readonly carryKey: (carry: unknown) => string;
   readonly stopped: () => boolean;
+  /**
+   * Cut every round on the finest block limit grid. For a pass that runs one time and keeps
+   * no state for a later pass, such as a byte export.
+   */
+  readonly fixedLimitStep?: boolean;
 }
 
 export interface ReserveSearchResult {
@@ -303,10 +308,16 @@ const MIN_LIMIT_STEP = 64;
  * round, so on the grid most rounds cut where the previous one did and prepare nothing again.
  * The blocks a coarser cut adds past the target are placed only once: the next round resumes
  * before them and stops where its flow meets the previous round's.
+ *
+ * `fixedStep` keeps the finest step. A new reserve moves every line after it, so the flow of
+ * the next round does not meet the previous one before the cut. A coarse cut on a long
+ * section then places up to an eighth of the section again in each round.
+ *
+ * @internal Exported for tests.
  */
-function onLimitGrid(limit: number, count: number): number {
+export function onLimitGrid(limit: number, count: number, fixedStep = false): number {
   let step = MIN_LIMIT_STEP;
-  while (step * 8 <= limit) step *= 2;
+  if (!fixedStep) while (step * 8 <= limit) step *= 2;
   return Math.min(count, Math.ceil(limit / step) * step);
 }
 
@@ -604,7 +615,9 @@ export function* searchFootnoteReserves(
       saved.restore();
       sessionUsed = probe.used;
     }
-    let limit = atSectionEnd(onLimitGrid(blockLimitThrough(throughPage + 1), blocks.length));
+    let limit = atSectionEnd(
+      onLimitGrid(blockLimitThrough(throughPage + 1), blocks.length, options.fixedLimitStep)
+    );
     for (;;) {
       const whole = limit >= blocks.length;
       const layout = yield* decidedProgress(
@@ -620,7 +633,9 @@ export function* searchFootnoteReserves(
       // last page of a cut-short layout is partial, so it does not count.
       const filled = Math.max(1, layout.pages.length - 1);
       const grown = Math.ceil((limit * (throughPage + 2)) / filled);
-      limit = atSectionEnd(onLimitGrid(Math.max(limit + 16, grown), blocks.length));
+      limit = atSectionEnd(
+        onLimitGrid(Math.max(limit + 16, grown), blocks.length, options.fixedLimitStep)
+      );
     }
   }
 

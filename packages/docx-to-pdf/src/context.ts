@@ -6,7 +6,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { ExportResourceError } from '@docx-editor.dev/core/export';
 import type { PdfDiagnostic } from './types.ts';
 import type { LayoutBox } from '@docx-editor.dev/core/layout';
-import { deflateSync } from 'node:zlib';
+import { deflate, deflateSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { availableParallelism } from 'node:os';
 import type { PDFContext, PDFPage, PDFRawStream } from 'pdf-lib';
 
 export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
@@ -28,11 +30,18 @@ export function positiveLimit(value: number, maximum: number, name: string): num
     throw new RangeError(`${name} must be an integer from 1 to ${maximum}`);
   return value;
 }
-export function number(value: number): string {
+export function roundedCoordinate(value: number): number {
   if (!Number.isFinite(value) || Math.abs(value) > 1_000_000)
     throw new RangeError('Invalid PDF coordinate');
-  if (Number.isInteger(value)) return String(value);
-  return String(Number(value.toFixed(6)));
+  if (Number.isInteger(value)) return value;
+  // Multiplication can round a number onto a half-integer. Only that case needs
+  // decimal conversion to determine which side the original binary value occupied.
+  const scaled = value * 1_000_000;
+  if (Math.abs(scaled % 1) === 0.5) return Number(value.toFixed(6));
+  return Math.round(scaled) / 1_000_000;
+}
+export function number(value: number): string {
+  return String(roundedCoordinate(value));
 }
 /**
  * Device grid that filled rectangles are painted on: 1/300 inch, the same grid
@@ -109,7 +118,30 @@ export function flateStream(
   dict: StreamDict = {}
 ): PDFRawStream {
   const bytes = typeof contents === 'string' ? Buffer.from(contents, 'latin1') : contents;
-  const deflated = deflateSync(bytes);
+  return compressedStream(context, deflateSync(bytes), dict);
+}
+
+// One document can use up to eight native compression workers. The server configures
+// libuv before Node starts. Keep short exports synchronous and bound total queued input.
+export function pageCompressionConcurrency(pages: number): number {
+  const configured = Number(process.env.UV_THREADPOOL_SIZE ?? 4);
+  const threads = Number.isSafeInteger(configured) && configured > 0 ? configured : 4;
+  return pages < 4 ? 1 : Math.min(pages, threads, availableParallelism(), 8);
+}
+
+const deflatePage = promisify(deflate);
+
+/** Compress a page on the Node worker pool. The caller bounds outstanding pages. */
+export async function compressPage(context: PDFContext, contents: string): Promise<PDFRawStream> {
+  const compressed = await deflatePage(Buffer.from(contents, 'latin1'));
+  return compressedStream(context, compressed, {});
+}
+
+function compressedStream(
+  context: PDFContext,
+  deflated: Uint8Array,
+  dict: StreamDict
+): PDFRawStream {
   // A small result is a view of zlib's 16 KiB output chunk. pdf-lib keeps every stream until
   // the save, so keep only the bytes rather than one chunk per page.
   const owned =
@@ -148,7 +180,8 @@ export function onDeviceGrid(value: number): number {
 }
 
 export function color(value: string | null | undefined): string {
-  const v = value && /^[a-f\d]{6}$/i.test(value) ? value : '000000';
+  if (!value || value === '000000') return '0 0 0';
+  const v = /^[a-f\d]{6}$/i.test(value) ? value : '000000';
   return [0, 2, 4].map((i) => number(parseInt(v.slice(i, i + 2), 16) / 255)).join(' ');
 }
 export class Work {
