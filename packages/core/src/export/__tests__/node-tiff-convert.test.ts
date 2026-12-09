@@ -58,10 +58,62 @@ describe('RGBA to PNG', () => {
     expect([...raw]).toEqual([0, 128, 255]);
   });
 
-  test('colour or transparency keeps RGBA', () => {
+  test('transparency keeps RGBA', () => {
     const rgba = new Uint8Array([255, 0, 0, 255, 0, 0, 0, 0]);
-    const { depth, colour, raw } = pngParts(encodeRgbaPng(rgba, 2, 1));
+    const { depth, colour } = pngParts(encodeRgbaPng(rgba, 2, 1));
     expect([depth, colour]).toEqual([8, 6]);
-    expect([...raw]).toEqual([0, ...rgba]);
+  });
+
+  test('opaque colour encodes as 8-bit RGB', () => {
+    const rgba = new Uint8Array([255, 0, 0, 255, 0, 0, 255, 255]);
+    const { depth, colour } = pngParts(encodeRgbaPng(rgba, 2, 1));
+    expect([depth, colour]).toEqual([8, 2]);
+  });
+
+  test.each([
+    ['RGBA', 4, (index: number) => (index % 4 === 3 ? (index * 7) & 0xff : (index * 31) & 0xff)],
+    ['RGB', 3, (index: number) => (index % 4 === 3 ? 255 : (index * 31 + (index >> 6)) & 0xff)],
+    ['grey', 1, (index: number) => (index % 4 === 3 ? 255 : ((index >> 2) * 13) & 0xff)],
+  ])('filtered %s rows decode back to the same pixels', (_name, channels, value) => {
+    const width = 37;
+    const height = 23;
+    const rgba = Uint8Array.from({ length: width * height * 4 }, (_, index) => value(index));
+    const { raw } = pngParts(encodeRgbaPng(rgba, width, height));
+    const decoded = unfilter(raw, width * channels, height, channels);
+    for (let pixel = 0; pixel < width * height; pixel += 1) {
+      for (let channel = 0; channel < 4; channel += 1) {
+        const expected = rgba[pixel * 4 + channel]!;
+        const actual =
+          channels === 4
+            ? decoded[pixel * 4 + channel]
+            : channel === 3
+              ? 255
+              : decoded[pixel * channels + (channels === 3 ? channel : 0)];
+        if (actual !== expected) throw new Error(`pixel ${pixel} channel ${channel} differs`);
+      }
+    }
+    // A smooth image picks predicting filters, not filter 0 on every row.
+    const types = Array.from({ length: height }, (_, row) => raw[row * (width * channels + 1)]!);
+    expect(types.some((type) => type !== 0)).toBe(true);
   });
 });
+
+/** Reverse PNG row filters 0–4, as a decoder does. */
+function unfilter(raw: Uint8Array, stride: number, height: number, bpp: number): Uint8Array {
+  const out = new Uint8Array(stride * height);
+  for (let y = 0; y < height; y += 1) {
+    const type = raw[y * (stride + 1)]!;
+    for (let x = 0; x < stride; x += 1) {
+      const filtered = raw[y * (stride + 1) + 1 + x]!;
+      const left = x >= bpp ? out[y * stride + x - bpp]! : 0;
+      const up = y > 0 ? out[(y - 1) * stride + x]! : 0;
+      const upLeft = x >= bpp && y > 0 ? out[(y - 1) * stride + x - bpp]! : 0;
+      const estimate = left + up - upLeft;
+      const [pa, pb, pc] = [estimate - left, estimate - up, estimate - upLeft].map(Math.abs);
+      const paeth = pa! <= pb! && pa! <= pc! ? left : pb! <= pc! ? up : upLeft;
+      const predicted = [0, left, up, (left + up) >> 1, paeth][type]!;
+      out[y * stride + x] = (filtered + predicted) & 0xff;
+    }
+  }
+  return out;
+}

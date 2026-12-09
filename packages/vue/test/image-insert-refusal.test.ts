@@ -126,4 +126,26 @@ describe('picture refusal (Vue)', () => {
     expect(inserted).toBeDefined();
     view.unmount();
   });
+
+  test('a second insert while a TIFF converts is refused with its own reason', async () => {
+    const view = mountEditorTree(() => h(DocxEditorToolbar), undefined, undefined, undefined, {
+      imageDecodePort: decodePort,
+    });
+    await flush();
+    const input = view.container.querySelector('.docx-image-insert__input') as HTMLInputElement;
+    const choose = (file: File) => {
+      Object.defineProperty(input, 'files', { value: [file], configurable: true });
+      input.dispatchEvent(new Event('change'));
+    };
+    choose(new File([new Uint8Array(baselineRgbTiff(16, 8))], 'scan.tif', { type: 'image/tiff' }));
+    choose(new File([new Uint8Array(baselineRgbTiff(4, 4))], 'small.tif', { type: 'image/tiff' }));
+    await flush();
+    expect(refusalDialog()?.textContent).toContain('Another picture is still being inserted.');
+    const parts = unzipSync(new Uint8Array(await view.editor().save()));
+    const widths = Object.keys(parts)
+      .filter((name) => name.startsWith('word/media/'))
+      .map((name) => validateRasterHeader(parts[name]!, 'image/png')?.pixelWidth);
+    expect(widths).toEqual([16]);
+    view.unmount();
+  });
 });

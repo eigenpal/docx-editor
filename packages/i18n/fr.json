@@ -1101,6 +1101,7 @@
       "emptyFile": "Le fichier sélectionné est vide.",
       "invalidSignature": "Le fichier n'est pas une image PNG, JPEG, GIF ou TIFF prise en charge.",
       "oversize": "L'image dépasse la taille maximale autorisée.",
+      "busy": "Une autre image est encore en cours d’insertion. Réessayez lorsqu’elle apparaît.",
       "refused": "L'image n'a pas pu être insérée.",
       "unsupportedFormat": "Ce format d'image n'est pas pris en charge pour l'insertion.",
       "staleTarget": "Le document a changé avant l’insertion de l’image. Insérez à nouveau l’image."

@@ -1101,6 +1101,7 @@
       "emptyFile": "File yang dipilih kosong.",
       "invalidSignature": "File tersebut bukan gambar PNG, JPEG, GIF, atau TIFF yang didukung.",
       "oversize": "Gambar melebihi ukuran maksimum yang diizinkan.",
+      "busy": "Gambar lain masih sedang disisipkan. Coba lagi setelah gambar itu muncul.",
       "refused": "Gambar tidak dapat disisipkan.",
       "unsupportedFormat": "Format gambar ini tidak didukung untuk penyisipan.",
       "staleTarget": "Dokumen berubah sebelum gambar disisipkan. Sisipkan gambar lagi."

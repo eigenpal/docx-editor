@@ -9,13 +9,15 @@ The editor displays inline and floating DrawingML pictures (`w:drawing` with `pi
 
 ## Insert an image
 
-Check the bytes with `prepareImageBytes`, then run `insertImage`. Import from `@docx-editor.dev/vue` in Vue.
+Check the bytes with `prepareImageBytes`, then run `insertImage`. Import from `@docx-editor.dev/vue` in Vue. Your application supplies `showError` to display a refusal.
 
 ```ts
 import { prepareImageBytes } from '@docx-editor.dev/react';
 
 const result = await prepareImageBytes(bytes);
-if (result.ok) {
+if (!result.ok) {
+  showError(t(result.reasonKey)); // an imageInsert.errors.* key
+} else {
   await editor.executeImageCommand({
     type: 'insertImage',
     data: result.bytes,
@@ -26,7 +28,14 @@ if (result.ok) {
 }
 ```
 
-`prepareImageBytes` converts a TIFF to PNG and returns the PNG bytes, so the document stores a PNG. It uses the first page of a multi-page TIFF and keeps the TIFF resolution. A TIFF can be up to 64 MB, because the stored PNG takes the usual 32 MB limit. A refusal returns an `imageInsert.errors.*` key for `t()`. `normalizeImageBytes` is the synchronous check for PNG, JPEG, and GIF only.
+`prepareImageBytes` accepts PNG, JPEG, GIF, and TIFF:
+
+- A TIFF converts to PNG, and `result.bytes` holds the PNG, so the document stores a PNG. The editor uses the first page of a multi-page TIFF.
+- The size comes from the PNG `pHYs` chunk or the TIFF resolution tags. Other pictures, and files without a resolution, use 96 DPI.
+- A TIFF file can be up to 64 MB. The PNG that it converts to, and every other picture, can be up to 32 MB.
+- A refusal returns `reasonKey`: `oversize`, `invalidSignature`, `unsupportedFormat` (for example SVG), or `emptyFile`, under `imageInsert.errors`.
+
+`normalizeImageBytes` is the synchronous form of the same check. It accepts PNG, JPEG, and GIF only, and refuses a TIFF with `unsupportedFormat`.
 
 `widthPoints` and `heightPoints` are maximums. An image that does not fit its cell, column, or page scales down proportionally. Read the committed size from `snapshot().image`.
 

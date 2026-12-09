@@ -114,7 +114,7 @@ describe('TIFF picture insert', () => {
       await new Promise((resolve) => setTimeout(resolve, 150));
     });
     expect(within(view.container).getByRole('alertdialog').textContent).toContain(
-      'The image could not be inserted.'
+      'Another picture is still being inserted.'
     );
     const parts = unzipSync(new Uint8Array(await editor.save()));
     const media = Object.keys(parts).filter((name) => name.startsWith('word/media/'));

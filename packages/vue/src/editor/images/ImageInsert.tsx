@@ -95,17 +95,28 @@ export const ImageInsertProvider = defineComponent({
       (a, b) => a.enabled === b.enabled && a.disabledReason === b.disabledReason
     );
 
-    const insertBytes = async (bytes: Uint8Array, at?: EditorPointPosition) => {
+    /**
+     * Read, check, convert, and insert one picture. The insert is busy from before the file read
+     * to the end of the insert, because a TIFF converts first and that takes time, so a second
+     * insert in that time is refused with its own reason.
+     */
+    const insertRead = async (read: () => Promise<ArrayBuffer>, at?: EditorPointPosition) => {
       const editor = editorRef.value;
       if (!editor) return;
       if (busyRef.value) {
-        showPictureRefusal(t('imageInsert.errors.refused'));
+        showPictureRefusal(t('imageInsert.errors.busy'));
         return;
       }
-      // Busy from the start: a TIFF converts before the insert, and that takes time.
       busyRef.value = true;
       try {
-        const normalized = await prepareImageBytes(bytes);
+        let buffer: ArrayBuffer;
+        try {
+          buffer = await read();
+        } catch {
+          showPictureRefusal(t('imageInsert.errors.refused'));
+          return;
+        }
+        const normalized = await prepareImageBytes(new Uint8Array(buffer));
         if (!normalized.ok) {
           showPictureRefusal(t(normalized.reasonKey as TranslationKey));
           return;
@@ -150,14 +161,7 @@ export const ImageInsertProvider = defineComponent({
     ) => {
       const file = files?.[0];
       if (!file) return;
-      let buffer: ArrayBuffer;
-      try {
-        buffer = await file.arrayBuffer();
-      } catch {
-        showPictureRefusal(t('imageInsert.errors.refused'));
-        return;
-      }
-      await insertBytes(new Uint8Array(buffer), at);
+      await insertRead(() => file.arrayBuffer(), at);
     };
 
     const insertFromDataTransfer = async (data: DataTransfer | null, at?: EditorPointPosition) => {

@@ -1101,6 +1101,7 @@
       "emptyFile": "Wybrany plik jest pusty.",
       "invalidSignature": "Plik nie jest obsługiwanym obrazem PNG, JPEG, GIF ani TIFF.",
       "oversize": "Obraz przekracza maksymalny dozwolony rozmiar.",
+      "busy": "Inny obraz jest nadal wstawiany. Spróbuj ponownie, gdy się pojawi.",
       "refused": "Nie można wstawić obrazu.",
       "unsupportedFormat": "Ten format obrazu nie jest obsługiwany przy wstawianiu.",
       "staleTarget": "Dokument zmienił się przed wstawieniem obrazu. Wstaw obraz ponownie."

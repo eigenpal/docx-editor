@@ -1,6 +1,7 @@
 // RGBA pixels as PNG bytes without a canvas, for the server image port and for TIFF pictures
 // that the editor converts on insert. A frame that is only black and white encodes as 1-bit
-// grey and an opaque grey one as 8-bit grey, so a scanned page stays small.
+// grey, an opaque grey one as 8-bit grey, and an opaque colour one as 8-bit RGB, with adaptive
+// row filters, so a scanned page stays small.
 
 import { zlibSync } from 'fflate';
 
@@ -30,32 +31,111 @@ function chunk(type: string, data: Uint8Array): Uint8Array {
   return out;
 }
 
-type PixelForm = 'bilevel' | 'grey' | 'rgba';
+type PixelForm = 'bilevel' | 'grey' | 'rgb' | 'rgba';
 
+/** The smallest PNG form that holds the frame exactly. */
 function pixelForm(rgba: Uint8Array): PixelForm {
   let bilevel = true;
+  let grey = true;
   for (let at = 0; at < rgba.length; at += 4) {
+    if (rgba[at + 3] !== 255) return 'rgba';
     const r = rgba[at]!;
-    if (rgba[at + 3] !== 255 || rgba[at + 1] !== r || rgba[at + 2] !== r) return 'rgba';
-    if (r !== 0 && r !== 255) bilevel = false;
+    if (grey && (rgba[at + 1] !== r || rgba[at + 2] !== r)) grey = false;
+    if (bilevel && r !== 0 && r !== 255) bilevel = false;
   }
+  if (!grey) return 'rgb';
   return bilevel ? 'bilevel' : 'grey';
 }
 
-/** Filter-0 scanlines of the frame in its smallest form, with the PNG bit depth and colour type. */
+/** Bytes per pixel of each 8-bit form, which the row filters step by. */
+const BYTES_PER_PIXEL: Readonly<Record<Exclude<PixelForm, 'bilevel'>, number>> = {
+  grey: 1,
+  rgb: 3,
+  rgba: 4,
+};
+
+/** The Paeth predictor of PNG filter type 4. */
+function paeth(left: number, up: number, upLeft: number): number {
+  const estimate = left + up - upLeft;
+  const toLeft = Math.abs(estimate - left);
+  const toUp = Math.abs(estimate - up);
+  const toUpLeft = Math.abs(estimate - upLeft);
+  if (toLeft <= toUp && toLeft <= toUpLeft) return left;
+  return toUp <= toUpLeft ? up : upLeft;
+}
+
+/**
+ * Filter each row in place with the PNG filter (0–4) whose output has the smallest sum of
+ * absolute signed bytes, the usual heuristic for a smaller deflate stream. `raw` holds rows of
+ * `stride` bytes, each after a filter-type byte that is still 0.
+ */
+function filterRows(raw: Uint8Array, stride: number, height: number, bpp: number): void {
+  const current = new Uint8Array(stride);
+  const previous = new Uint8Array(stride);
+  const candidate = new Uint8Array(stride);
+  const best = new Uint8Array(stride);
+  for (let y = 0; y < height; y += 1) {
+    const at = y * (stride + 1);
+    current.set(raw.subarray(at + 1, at + 1 + stride));
+    let bestType = 0;
+    let bestCost = Infinity;
+    for (let type = 0; type <= 4; type += 1) {
+      let cost = 0;
+      for (let x = 0; x < stride; x += 1) {
+        const left = x >= bpp ? current[x - bpp]! : 0;
+        const up = previous[x]!;
+        const upLeft = x >= bpp ? previous[x - bpp]! : 0;
+        const predicted =
+          type === 0
+            ? 0
+            : type === 1
+              ? left
+              : type === 2
+                ? up
+                : type === 3
+                  ? (left + up) >> 1
+                  : paeth(left, up, upLeft);
+        const value = (current[x]! - predicted) & 0xff;
+        candidate[x] = value;
+        cost += value < 128 ? value : 256 - value;
+        if (cost >= bestCost) break;
+      }
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestType = type;
+        best.set(candidate);
+      }
+    }
+    raw[at] = bestType;
+    raw.set(best, at + 1);
+    previous.set(current);
+  }
+}
+
+/**
+ * Scanlines of the frame in its smallest form, with the PNG bit depth and colour type. 8-bit
+ * rows carry an adaptive filter; 1-bit rows stay unfiltered.
+ */
 function scanlines(
   rgba: Uint8Array,
   width: number,
   height: number,
   form: PixelForm
 ): { raw: Uint8Array; depth: number; colour: number } {
-  const stride = form === 'bilevel' ? Math.ceil(width / 8) : form === 'grey' ? width : width * 4;
+  const bpp = form === 'bilevel' ? 0 : BYTES_PER_PIXEL[form];
+  const stride = form === 'bilevel' ? Math.ceil(width / 8) : width * bpp;
   const raw = new Uint8Array((stride + 1) * height);
   for (let y = 0; y < height; y += 1) {
     const row = y * (stride + 1) + 1;
     const source = y * width * 4;
     if (form === 'rgba') {
       raw.set(rgba.subarray(source, source + width * 4), row);
+    } else if (form === 'rgb') {
+      for (let x = 0; x < width; x += 1) {
+        raw[row + x * 3] = rgba[source + x * 4]!;
+        raw[row + x * 3 + 1] = rgba[source + x * 4 + 1]!;
+        raw[row + x * 3 + 2] = rgba[source + x * 4 + 2]!;
+      }
     } else if (form === 'grey') {
       for (let x = 0; x < width; x += 1) raw[row + x] = rgba[source + x * 4]!;
     } else {
@@ -64,9 +144,9 @@ function scanlines(
       }
     }
   }
-  return form === 'rgba'
-    ? { raw, depth: 8, colour: 6 }
-    : { raw, depth: form === 'bilevel' ? 1 : 8, colour: 0 };
+  if (form === 'bilevel') return { raw, depth: 1, colour: 0 };
+  filterRows(raw, stride, height, bpp);
+  return { raw, depth: 8, colour: form === 'grey' ? 0 : form === 'rgb' ? 2 : 6 };
 }
 
 /** Pixel density in dots per inch, for the PNG `pHYs` chunk. */

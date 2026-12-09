@@ -1034,6 +1034,7 @@
       "invalidSignature": "El archivo no es una imagen PNG, JPEG, GIF o TIFF compatible.",
       "unsupportedFormat": "No se admite insertar este formato de imagen.",
       "oversize": "La imagen supera el tamaño máximo permitido.",
+      "busy": "Todavía se está insertando otra imagen. Vuelve a intentarlo cuando aparezca.",
       "refused": "No se pudo insertar la imagen.",
       "staleTarget": "El documento cambió antes de insertar la imagen. Vuelva a insertar la imagen."
     }

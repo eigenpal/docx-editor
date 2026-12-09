@@ -1101,6 +1101,7 @@
       "emptyFile": "Seçilen dosya boş.",
       "invalidSignature": "Dosya desteklenen bir PNG, JPEG, GIF veya TIFF görüntüsü değil.",
       "oversize": "Görüntü izin verilen en büyük boyutu aşıyor.",
+      "busy": "Başka bir görüntü hâlâ ekleniyor. Göründüğünde yeniden deneyin.",
       "refused": "Görüntü eklenemedi.",
       "unsupportedFormat": "Bu görüntü biçimi ekleme için desteklenmiyor.",
       "staleTarget": "Görsel eklenmeden önce belge değişti. Görseli yeniden ekleyin."

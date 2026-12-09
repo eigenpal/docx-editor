@@ -110,9 +110,17 @@ const TIFF_INPUT_LIMITS = Object.freeze({
 });
 
 /**
- * {@link normalizeImageBytes} for any picture that the insert action accepts. A TIFF converts
- * to PNG first: the first page of a multi-page TIFF, at the TIFF resolution. The payload then
- * carries the PNG bytes, so the document stores a PNG. Other formats pass through unchanged.
+ * Check picture bytes for insert, and convert a TIFF to PNG. Accepts PNG, JPEG, GIF, and TIFF.
+ *
+ * - A TIFF converts to PNG: the first page of a multi-page TIFF. The payload carries the PNG
+ *   bytes, so the document stores a PNG. Other formats pass through unchanged.
+ * - The size comes from the PNG `pHYs` chunk or the TIFF resolution tags. Other pictures, and
+ *   files without a resolution, use 96 DPI.
+ * - A TIFF file can be up to 64 MB; the stored PNG, like every other picture, up to 32 MB.
+ * - A refusal carries an `imageInsert.errors.*` key for `t()`: `oversize`, `invalidSignature`,
+ *   `unsupportedFormat`, or `emptyFile`.
+ *
+ * Use {@link normalizeImageBytes} for a synchronous check without TIFF support.
  */
 export async function prepareImageBytes(bytes: Uint8Array): Promise<NormalizedImagePayload> {
   if (
