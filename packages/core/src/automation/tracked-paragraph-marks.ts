@@ -7,6 +7,7 @@ import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { fldCharType } from '../store/package/field-nodes.ts';
 import { isDrawingKnownKind } from '../store/package/ooxml-drawing-rules.ts';
+import { nextInlineContainerDepth } from '../store/package/ooxml-shared.ts';
 import {
   declaredLockOf,
   namedChild,
@@ -15,7 +16,11 @@ import {
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
 import { wmlAttribute } from '../store/store/revision-address.ts';
 import { paragraphMarkRevisionOf } from '../store/store/tree-op-tracked-marks.ts';
-import { hasNoDeletedForm, strikesWholeControl } from '../store/store/tree-op-control-strike.ts';
+import {
+  hasNoDeletedForm,
+  strikesWholeControl,
+  wholeStrikeExceedsDepth,
+} from '../store/store/tree-op-control-strike.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import {
   contentControlPropertiesOf,
@@ -109,15 +114,22 @@ export function markStrikeRefusal(
   if (!paragraph || paragraph.kind !== 'paragraph') return null;
   if (namedChild(paragraphPropertiesNodeOf(paragraph), 'sectPr'))
     return refusal('a tracked deletion cannot remove a section break', 'section-mark');
-  // Outermost controls only: a control inside a control struck whole goes with it.
+  // Outermost controls only, with their inline container depth: a control inside a control
+  // struck whole goes with it.
   const controls: OoxmlNode[] = [];
+  let strikeTooDeep = false;
   // Accept keeps a control whose own lock forbids its removal, at any depth, as an emptied
   // shell (`lockedControlShells`). A whole strike of its outer control cannot remove it.
   let removalLocked = false;
   let fieldDepth = 0;
   let unbalanced = false;
   let tooDeep = false;
-  const visit = (node: OoxmlNode, depth: number, inControl: boolean): void => {
+  const visit = (
+    node: OoxmlNode,
+    depth: number,
+    inControl: boolean,
+    containerDepth: number
+  ): void => {
     if (node.kind === 'textValue' || tooDeep) return;
     // Past the cap nothing below is checked, so the paragraph cannot be proven safe.
     if (depth > MAX_CHECK_DEPTH) {
@@ -127,7 +139,10 @@ export function markStrikeRefusal(
     // A drawing or text box holds its own story; its controls and fields stay inside it.
     if (isDrawingKnownKind(node.kind) || OWN_STORIES.has(node.localName)) return;
     const control = node.kind === 'contentControl';
-    if (control && !inControl) controls.push(node);
+    if (control && !inControl) {
+      controls.push(node);
+      if (wholeStrikeExceedsDepth(node, containerDepth)) strikeTooDeep = true;
+    }
     if (control && declaredLockOf(node).wrapper) removalLocked = true;
     if (node.kind === 'fldChar') {
       const type = fldCharType(node);
@@ -137,10 +152,14 @@ export function markStrikeRefusal(
         else fieldDepth -= 1;
       }
     }
-    for (const child of node.children) visit(child, depth + 1, inControl || control);
+    const next = nextInlineContainerDepth(node, containerDepth);
+    for (const child of node.children) visit(child, depth + 1, inControl || control, next);
   };
-  for (const child of paragraph.children) visit(child, 0, false);
+  for (const child of paragraph.children) visit(child, 0, false, 0);
   if (tooDeep) return refusal('the paragraph nests content too deeply to check', 'depth');
+  // The store refuses a whole strike that nests the control's text past the inline bound.
+  if (strikeTooDeep)
+    return refusal('the paragraph nests content too deeply to strike its controls', 'depth');
   if (controls.length > 0) {
     const offsets = paragraphOffsetIndex(paragraph);
     // The store decides a whole strike with the control's own lock (`w:lock`, ECMA-376 Part 1,

@@ -343,6 +343,25 @@ describe('marks a tracked deletion does not strike', () => {
     expect(savedMainXml(host)).not.toContain('bookmark');
   });
 
+  test('a control struck whole whose text the deletion would nest too deeply refuses', () => {
+    // The `w:del` around the control adds one container level. Text past the inline nesting
+    // bound drops out of the paragraph's offsets, so it would vanish from reads and layout.
+    const nested = (depth: number, lock = '') => {
+      let content = '<w:r><w:t>X</w:t></w:r>';
+      for (let level = 1; level <= depth; level++)
+        content = `<w:sdt><w:sdtPr>${level === depth ? lock : ''}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
+      return `<w:p>${content}</w:p>`;
+    };
+    for (const lock of ['', '<w:lock w:val="contentLocked"/>'])
+      expectRefused(docx(nested(31, lock) + p('Next')), 0, 'unsupported-capability');
+    const host = open(docx(nested(30) + p('Next')));
+    const { body } = roots(host);
+    run2(host, body, 0);
+    expect(storyText(host, body)).toBe('X\rNext');
+    decide(host, body, true);
+    expect(paragraphTexts(host, body)).toEqual(['Next']);
+  });
+
   test('an inline content control that holds an equation refuses', () => {
     // The equation's runs have no deleted form, so the store cannot strike the control whole.
     const math =

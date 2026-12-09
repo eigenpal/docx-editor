@@ -24,7 +24,11 @@ import {
   contentControlPropertiesOf,
   resolveContentControlLock,
 } from '../package/content-control-nodes.ts';
-import { hasNoDeletedForm, strikesWholeControl } from './tree-op-control-strike.ts';
+import {
+  hasNoDeletedForm,
+  strikesWholeControl,
+  wholeStrikeExceedsDepth,
+} from './tree-op-control-strike.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { TEXT_DEPS, fromEdit } from './tree-op-nodes.ts';
 import { paragraphOffsetIndex, type ParagraphOffsetIndex } from './tree-op-segments.ts';
@@ -203,6 +207,7 @@ export function applyDeleteTracked(
             strikesRevisedControl = true;
             continue;
           }
+          if (wholeStrikeExceedsDepth(node, containerDepth)) exceedsDepth = true;
           out.push(strike([deletedWhole(mint, node)], containerDepth));
           continue;
         }
