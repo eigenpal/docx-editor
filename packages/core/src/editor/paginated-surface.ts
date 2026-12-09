@@ -4433,6 +4433,7 @@ export function mountPaginatedSurface(
     }),
     automationWriteRefusal: (ops, edits) =>
       writeRefusal(ops.some(isDocumentEdit) || edits, ops, false),
+    automationTrackedOps: (ops) => trackedOps(ops),
     setScale(nextScale) {
       if (!(nextScale > 0) || !Number.isFinite(nextScale)) return false;
       if (nextScale === scale) return true;

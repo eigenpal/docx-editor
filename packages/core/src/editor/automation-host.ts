@@ -40,7 +40,7 @@ import type {
   AutomationPortApplyResult,
   AutomationStagedOps,
 } from '../automation/document-port.ts';
-import type { ReviewWriteIntent } from './paginated-surface-contract.ts';
+import type { ReviewWriteIntent, ScaleMutableSurface } from './paginated-surface-contract.ts';
 import { automationParagraphNodeId, createAutomationHost } from '../automation/host.ts';
 import type { HighlightRange } from '../contracts/editor-highlights.ts';
 import { replaceDocumentError } from '../automation/plan-replace-document.ts';
@@ -319,6 +319,9 @@ function sessionPort(
     trackedRangeReplacement: () => !editor.surface?.collaborationSession(),
     replacementLanding: (paragraphId, start, end) =>
       editor.surface?.replacementLanding(paragraphId, start, end) ?? null,
+    // The attribution `apply` gives the ops below, for a planner that reads where they land.
+    trackedOps: (ops) =>
+      (editor.surface as ScaleMutableSurface | null)?.automationTrackedOps(ops) ?? ops,
     apply(
       staged: AutomationStagedOps,
       scope: StoryScope,

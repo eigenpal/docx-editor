@@ -6,6 +6,7 @@
   "reason": "The planner emits the same deleteText, insertText, and splitParagraphMany operations that an accepted write already uses, with the same revision attribution. Shared nodes, operation encoding, and package serialization do not change; only the set of writes that the planner accepts or refuses changes.",
   "tests": [
     "packages/core/src/automation/__tests__/automation-paragraph-break-controls.test.ts",
+    "packages/core/src/editor/__tests__/automation-paragraph-break-suggesting.test.ts",
     "packages/editor-api/src/runtime/__tests__/runtime-insert-text-paragraph-breaks.test.ts",
     "packages/pro/src/collaboration/__tests__/document-paragraph-break-automation.test.ts"
   ],

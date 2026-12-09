@@ -371,3 +371,57 @@ test('undo and redo of a prompt replacement with a break replicate to the other 
     r.close();
   }
 });
+
+// In suggesting mode the editor tracks a write that the runtime plans untracked. The break check
+// reads the write as the editor makes it, on each peer.
+function suggest(peer: Room['peers'][number], author: string) {
+  peer.editor.setAuthor(author);
+  peer.editor.setMode('suggesting');
+}
+
+async function replaceUntracked(runtime: Runtime, find: string, text: string) {
+  await runtime.run(async (context) => {
+    const found = context.document.body.search(find).getFirst();
+    await context.sync();
+    found.insertText(text, 'Replace');
+    await context.sync();
+  });
+}
+
+test('in suggesting mode, a replacement of a whole prompt with a break converges', async () => {
+  const r = await room(PROMPT);
+  try {
+    suggest(r.peers[0]!, 'Alice');
+    await replaceUntracked(r.peers[0]!.runtime, 'Enter a system', 'Salesforce\nSAP');
+    r.sync();
+    const xml = await expectConverged(r, ['System: Enter a systemSalesforce', 'SAP', 'Signed']);
+    expect(xml).toMatch(/<w:del [^>]*><w:sdt>/);
+    expect(xml.match(/<w:sdt>/g)).toHaveLength(1);
+    for (const bytes of await r.saved()) {
+      expect(await decidedOnReopen(bytes, 'rejectAll')).toEqual(PROMPT_ORIGINAL);
+      expect(await decidedOnReopen(bytes, 'acceptAll')).toEqual(PROMPT_FILLED);
+    }
+  } finally {
+    r.close();
+  }
+});
+
+test('in suggesting mode, a break in a control that keeps content refuses on both peers', async () => {
+  const content =
+    '<w:p><w:sdt><w:sdtPr><w:id w:val="5"/></w:sdtPr><w:sdtContent><w:r><w:t>abcdefgh</w:t></w:r>' +
+    '</w:sdtContent></w:sdt><w:r><w:t xml:space="preserve"> trailing words</w:t></w:r></w:p>';
+  const r = await room(content);
+  try {
+    for (const [index, peer] of r.peers.entries()) {
+      suggest(peer, index === 0 ? 'Alice' : 'Bob');
+      await expect(replaceUntracked(peer.runtime, 'abcdefg', 'A\nB')).rejects.toMatchObject({
+        code: 'NotSupported',
+      });
+    }
+    r.sync();
+    const xml = await expectConverged(r, ['abcdefgh trailing words']);
+    expect(xml.match(/<w:sdt>/g)).toHaveLength(1);
+  } finally {
+    r.close();
+  }
+});

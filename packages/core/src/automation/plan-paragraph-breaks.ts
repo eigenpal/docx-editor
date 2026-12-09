@@ -40,6 +40,11 @@ export interface ParagraphBreakPlanning {
   ) => readonly { readonly id: string | null }[] | null;
   /** The runtime author when the write is tracked. */
   readonly trackingAuthor?: string;
+  /**
+   * The ops as the owner writes them. Suggesting mode tracks a write that this runtime plans
+   * untracked, so its deletion strikes text and its text lands after it.
+   */
+  readonly trackedOps?: (ops: readonly TreeDocOp[]) => readonly TreeDocOp[];
 }
 
 /**
@@ -51,11 +56,10 @@ export interface ParagraphBreakPlanning {
  * A tracked write's own ops decide where its text goes, so its breaks are read in the paragraph
  * the ops leave. A tracked replacement of a whole prompt strikes the control and writes after
  * it, so a break there splits nothing. Text written into the content of a control that stays is
- * inside that control, also at the end of its content.
+ * inside that control, also at the end of its content. The ops are the ones the owner writes: a
+ * browser surface in suggesting mode tracks a write that this runtime plans untracked.
  *
- * An untracked write can still become tracked after this check: a browser surface in suggesting
- * mode attributes its ops, and the tracked text then lands where the ops do not show. The caret
- * rule therefore still holds for it, and the ops can only add a refusal.
+ * An untracked write keeps the caret rule, and its ops can only add a refusal.
  */
 function splitsInlineControl(
   part: OoxmlPart,
@@ -153,7 +157,9 @@ export function planParagraphBreaks(
     at += segment.length;
     offsets.push(at);
   }
-  if (splitsInlineControl(story.part, planned.ops, head, offsets, !!planning.trackingAuthor))
+  const effective = planning.trackedOps?.(planned.ops) ?? planned.ops;
+  const tracked = effective.some((op) => 'revision' in op && op.revision !== undefined);
+  if (splitsInlineControl(story.part, effective, head, offsets, tracked))
     return {
       ok: false,
       error: {
