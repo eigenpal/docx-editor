@@ -62,15 +62,18 @@ const EMPTY = new Uint8Array(0);
 
 declare const __filename: string;
 
-/** The worker script beside this module: source, ESM build, or CommonJS build. */
+/**
+ * The worker script beside this module. The source runs `pool-worker.ts`. Both builds run the
+ * ES module `pool-worker.js`: a worker thread loads an ES module whatever the parent's format is,
+ * so the package ships the conversion code once and not a second time for CommonJS.
+ */
 function workerScript(): URL {
   // The source and the ESM build have `import.meta.url`. The CommonJS build has an empty
   // `import.meta`, and its own module-scoped `__filename`. A global `__filename` in an ES module
   // process, such as one from `node -e`, is never read.
   const meta: unknown = import.meta.url;
   const here = typeof meta === 'string' && meta !== '' ? meta : pathToFileURL(__filename).href;
-  const extension = /\.(ts|cjs|mjs|js)$/.exec(here)?.[1] ?? 'js';
-  return new URL(`./pool-worker.${extension}`, here);
+  return new URL(here.endsWith('.ts') ? './pool-worker.ts' : './pool-worker.js', here);
 }
 
 /**

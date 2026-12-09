@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, rmSync } from 'node:fs';
 import { defineConfig } from 'tsup';
 import { withDeclarations } from '../../scripts/build-declarations.mjs';
 import { addLicenseHeaders } from '../../scripts/license-banner.mjs';
@@ -8,7 +8,12 @@ const { version } = JSON.parse(
 export default defineConfig(
   withDeclarations(import.meta.url, {
     // Every script in dist/ opens with the license header.
-    onSuccess: addLicenseHeaders(import.meta.url),
+    onSuccess: async () => {
+      // CommonJS output cannot share code between entries, so its worker would hold a second
+      // copy of the conversion code. The CommonJS build of the pool starts the ES module worker.
+      rmSync(new URL('./dist/pool-worker.cjs', import.meta.url), { force: true });
+      await addLicenseHeaders(import.meta.url)();
+    },
     // The pool starts `pool-worker` as a worker thread, so it is a file of its own.
     entry: ['src/index.ts', 'src/pool-worker.ts'],
     platform: 'node',
