@@ -276,6 +276,7 @@ Style the default menus with the `docx-content-control-menu`, `docx-content-cont
 - Controls that wrap a whole table cell or row work like other controls. Value writes keep the table structure.
 - Controls inside a hyperlink are not surfaced.
 - Typing at the end of an unlocked text control stays inside it. Typing at the end of a hyperlink inside a control leaves only the hyperlink.
+- In suggesting mode, a deletion across paragraphs proposes an unlocked inline control as one tracked deletion when it reaches past both ends of the control. A deletion from the start of a paragraph through its paragraph mark reaches past a control at that start. Accept then removes the control. A control that the deletion does not reach past, or that holds another pending change or an equation, keeps its place, and Accept leaves its prompt.
 - Repeating sections round-trip without item add, remove, or configuration edits.
 - Building block galleries list only blocks in the document's own glossary part.
 - An inline control accepts only a one-paragraph building block. A block with several paragraphs or a table needs a block-level control.

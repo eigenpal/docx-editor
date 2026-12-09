@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A suggested deletion from the start of a paragraph through its paragraph mark struck an inline control at that start from inside, so Accept left an empty control in the joined paragraph.",
+  "after": "The first piece of such a deletion tells the store that the deletion reaches past the paragraph start, so the store proposes the control whole inside one deletion, and Accept removes it. A control that holds another revision or an equation keeps the strike from inside.",
+  "reason": "The editor plans existing deleteText fields (continuesBefore) that collaboration already carries. The operation vocabulary, shared data, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-suggested-leading-control-strike.test.ts",
+    "packages/core/src/editor/__tests__/suggesting-paragraph-start-control-strike.test.ts"
+  ],
+  "changeset": "suggesting-leading-control-strike",
+  "migration": null
+}

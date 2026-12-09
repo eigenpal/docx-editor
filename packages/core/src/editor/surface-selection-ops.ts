@@ -10,6 +10,7 @@ import type { TextMeasurer } from '../layout/semantic-records.ts';
 import type { TreeDocxSessionView } from '@docx-editor.dev/core/binding';
 import { hiddenMarkRemovedIds, type RevisionView } from './hidden-mark-joins.ts';
 import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
+import { leadingControlRefusesWholeStrike } from './tracked-leading-control.ts';
 import { coveredTocRemoval, type CoveredTocRemoval } from './range-toc-removal.ts';
 import {
   lockedBlockControlsHeldWhole,
@@ -619,6 +620,25 @@ export function planRangeDeletion(
     op: 'removeContentControl',
     controlId,
   }));
+  // Whether the deletion goes on across a paragraph mark before and after each piece. A
+  // tracked piece from offset 0 of the first paragraph also reaches past the paragraph start
+  // when the range goes on past that paragraph: a struck mark (`w:del` in `w:pPr/w:rPr`,
+  // ECMA-376 Part 1, §17.13.5.15) makes Accept remove the paragraph's content from its start.
+  // The store then strikes a control that starts there whole (`w:sdt`, CT_SdtRun, §17.5.2.31,
+  // inside one `w:del`, §17.13.5.14). Struck from inside, Accept left its empty shell in the
+  // joined paragraph. A control there that the store cannot strike whole keeps the strike from
+  // inside (`tracked-leading-control.ts`). Untracked, a range from a paragraph start keeps its
+  // own rules (`edgeParagraphRule`).
+  const reachesPastStart = (index: number, start: number): boolean =>
+    tracked &&
+    index === firstIndex &&
+    start === 0 &&
+    index < lastIndex &&
+    !leadingControlRefusesWholeStrike(part, effectiveOrder[index]!);
+  const continuation = (index: number, start: number): [boolean, boolean] => [
+    index > firstIndex || reachesPastStart(index, start),
+    index < lastIndex,
+  ];
   // Text first, and only for paragraphs that will still be there — a paragraph inside a
   // removed table needs no trimming, and trimming it would be work the removal undoes.
   for (let index = firstIndex; index <= lastIndex; index += 1) {
@@ -627,7 +647,7 @@ export function planRangeDeletion(
     const start = index === firstIndex ? from.offset : 0;
     const painted = index === lastIndex ? to.offset : textOf(id).length;
     const end = start < textOf(id).length || start === 0 ? endOf(id, painted) : painted;
-    if (start < end) ops.push(...trimmed(id, start, end, index > firstIndex, index < lastIndex));
+    if (start < end) ops.push(...trimmed(id, start, end, ...continuation(index, start)));
   }
   // Then the blocks the range fully contains. Nothing in the paragraph vocabulary can do
   // this: a body paragraph and a cell paragraph have different parents, so collapsing
