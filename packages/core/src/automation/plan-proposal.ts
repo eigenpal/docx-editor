@@ -23,6 +23,7 @@ import { proposalInputError, proposalRevisionError } from './proposals.ts';
 import {
   landsInForeignInsertionContainer,
   retractedLength,
+  trackedLanding,
   trackedLandingOffset,
 } from './proposal-foreign-revisions.ts';
 import {
@@ -262,20 +263,28 @@ export function planProposal(
   }
   const revision = { author: operation.author.trim(), date: revisionDateNow() };
   // The store places tracked words outside struck text, so the answer names where they land.
+  // A strike retracts the author's own inserted text, so a deletion's answer moves back by
+  // that length too; otherwise it would name an offset past the shortened paragraph.
   const aim = insertion ? start : end;
   const writes = tracked && !deletion && operation.text.length > 0;
   const landing = writes
-    ? trackedLandingOffset(
-        story.value,
-        paragraphId,
-        insertion ? null : { start, end },
-        aim,
-        revision
-      )
-    : aim;
+    ? trackedLanding(story.value, paragraphId, insertion ? null : { start, end }, aim, revision)
+    : {
+        beforeDeletion: aim,
+        offset:
+          tracked && !insertion
+            ? aim - retractedLength(story.value, paragraphId, start, end, revision.author)
+            : aim,
+      };
+  // Asked of the paragraph as it stands, so the offset must be the one before the deletion.
   if (
     writes &&
-    landsInForeignInsertionContainer(story.value, paragraphId, landing, revision.author)
+    landsInForeignInsertionContainer(
+      story.value,
+      paragraphId,
+      landing.beforeDeletion,
+      revision.author
+    )
   )
     return refuse(
       'unsupported-revision',
@@ -288,15 +297,11 @@ export function planProposal(
   if (!insertion && end > start) ops.push({ op: 'deleteText', paragraphId, start, end, revision });
   // Struck text keeps its offsets, but the author's own inserted text the deletion retracts
   // leaves, so the new words aim that much earlier.
-  const retracted =
-    tracked && !insertion
-      ? retractedLength(story.value, paragraphId, start, end, revision.author)
-      : 0;
   if (!deletion && operation.text.length > 0)
     ops.push({
       op: 'insertText',
       paragraphId,
-      offset: insertion ? start : end - retracted,
+      offset: insertion ? start : end - (landing.beforeDeletion - landing.offset),
       text: operation.text,
       revision,
     });
@@ -307,7 +312,7 @@ export function planProposal(
     story: story.value.story,
     answer: () => {
       if (!tracked) return { kind: 'applied' };
-      const at = { ...range.start, offset: landing };
+      const at = { ...range.start, offset: landing.offset };
       return {
         kind: 'span',
         span: spanOf({

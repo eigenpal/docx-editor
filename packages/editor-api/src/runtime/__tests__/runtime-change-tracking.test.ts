@@ -580,6 +580,34 @@ test('replacing the range a tracked write returned rewrites your proposal', asyn
   }
 });
 
+test('deleting the range a tracked write returned gives a range later writes can use', async () => {
+  for (const where of ['Replace', 'Start', 'End'] as const) {
+    const r = await reviewer(
+      docx('<w:p><w:r><w:t>Payment is due within 30 days.</w:t></w:r></w:p>')
+    );
+    try {
+      await r.run(async (c) => {
+        c.document.changeTrackingMode = 'TrackMineOnly';
+        const written = (await match(c, 'within')).insertText(' ninety', 'After');
+        await c.sync();
+        // Empty text with Replace removes your words; the returned range is where they were.
+        const emptied = written.insertText('', 'Replace');
+        await c.sync();
+        const again = emptied.insertText(' sixty', where);
+        again.load('text');
+        await c.sync();
+        expect(again.text).toBe(' sixty');
+        const current = c.document.body.paragraphs.getFirst().getReviewedText('Current');
+        await c.sync();
+        expect(current.value).toBe('Payment is due within sixty 30 days.');
+      });
+      expect(await markup(r)).not.toContain('ninety');
+    } finally {
+      r.dispose();
+    }
+  }
+});
+
 test("one resolve call rejects both halves of another author's split insertion", async () => {
   const r = await reviewer(counterpartyInsertion);
   try {

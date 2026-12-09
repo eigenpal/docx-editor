@@ -205,6 +205,26 @@ describe('typing over a pending suggestion', () => {
       expect(xml).not.toMatch(/New/);
     });
   });
+
+  test('typing over your own insertion that holds an equation lands where it was', () => {
+    // An equation (`m:oMath`) is one unit outside any run. It leaves with the rest of your
+    // insertion, so the typed words must land that much earlier too.
+    const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+    const own =
+      '<w:ins w:id="7" w:author="Ada Lovelace" w:date="2026-09-01T00:00:00Z">' +
+      `<w:r><w:t xml:space="preserve">sum </w:t></w:r><m:oMath xmlns:m="${M}"><m:r><m:t>x</m:t></m:r></m:oMath>` +
+      '<w:r><w:t xml:space="preserve"> is</w:t></w:r></w:ins>';
+    withSurface(
+      `<w:p><w:r><w:t xml:space="preserve">Head </w:t></w:r>${own}<w:r><w:t>abc</w:t></w:r></w:p>`,
+      (surface) => {
+        selectIn(surface, 0, 'Head '.length, 'Head sum x is'.length);
+        typeEach(surface, 'NEW');
+        expect(surface.state().lastRejection).toBeNull();
+        expect(paragraphTexts(surface)).toEqual(['Head NEWabc']);
+        expect(surface.state().selection.head.offset).toBe('Head NEW'.length);
+      }
+    );
+  });
 });
 
 // TAKING A BREAK BACK IS NOT A SECOND PROPOSAL.

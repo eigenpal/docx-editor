@@ -10,6 +10,7 @@ import type { AutomationOperation } from '../operations.ts';
 import type { AutomationHandle, AutomationHost } from '../protocol.ts';
 import {
   docx,
+  handleAt,
   handlesAt,
   open,
   paragraphTexts,
@@ -17,9 +18,19 @@ import {
   reopen,
   roots,
   savedMainXml,
+  savedPartBytes,
   spanAt,
   textAt,
 } from './support/protocol.ts';
+import {
+  furnitureRef,
+  headerPart,
+  noteReference,
+  notesPart,
+  REL_TYPES,
+  richDocx,
+  sectionProperties,
+} from './support/furniture.ts';
 
 const ME = 'Avery Chen';
 const TRACK = { op: 'setChangeTrackingMode', mode: 'TrackMineOnly', author: ME } as const;
@@ -153,6 +164,150 @@ describe('your own pending insertion', () => {
     expect(answerText(host, second)).toBe('ninety days');
     expect(decideAll(reopen(host).host, 'accept')).toBe(`${HEAD}ninety days${TAIL}`);
     expect(decideAll(host, 'reject')).toBe(`${HEAD}${MINE}${TAIL}`);
+  });
+});
+
+describe('content inside your own insertion', () => {
+  const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
+  const EQUATION = `<m:oMath xmlns:m="${M}"><m:r><m:t>x</m:t></m:r></m:oMath>`;
+  // "Head " + your insertion + "abc". Each case gives the length of the insertion in the
+  // paragraph's offsets, where an equation or a simple field counts as one character.
+  const own = (inner: string) =>
+    docx(`<w:p>${run('Head ')}<w:ins w:id="7" ${STAMP}>${inner}</w:ins>${run('abc')}</w:p>`);
+  const cases: readonly (readonly [string, string, number])[] = [
+    ['an equation (m:oMath)', `${run('sum ')}${EQUATION}${run(' is')}`, 8],
+    [
+      'a display equation (m:oMathPara)',
+      `<m:oMathPara xmlns:m="${M}"><m:oMath><m:r><m:t>y</m:t></m:r></m:oMath></m:oMathPara>`,
+      1,
+    ],
+    [
+      'a simple field with two result runs',
+      `<w:fldSimple w:instr=" PAGE ">${run('1')}${run('2')}</w:fldSimple>`,
+      1,
+    ],
+    [
+      'a complex field',
+      '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r>' +
+        `<w:r><w:fldChar w:fldCharType="separate"/></w:r>${run('1')}` +
+        '<w:r><w:fldChar w:fldCharType="end"/></w:r>',
+      1,
+    ],
+    ['a tab and a break', '<w:r><w:t>a</w:t><w:tab/><w:t>b</w:t><w:br/></w:r>', 4],
+    ['a link', `<w:hyperlink w:anchor="x">${run('link')}</w:hyperlink>`, 4],
+  ];
+
+  for (const [name, inner, length] of cases) {
+    test(`replacing an insertion with ${name} puts the new words in its place`, () => {
+      const host = open(own(inner));
+      const response = tracked(host, {
+        op: 'replaceSpan',
+        span: span(host, 5, 5 + length),
+        text: 'NEW',
+      });
+      expect(response.ok).toBe(true);
+      expect(answerText(host, response)).toBe('NEW');
+      expect(modelText(host)).toBe('Head NEWabc');
+      expect(bodyMarkup(host)).not.toContain('w:del');
+    });
+  }
+
+  test('a replacement over part of an equation insertion lands where the words were', () => {
+    const host = open(own(`${run('sum ')}${EQUATION}${run(' is')}`));
+    // "m", a space, and the equation.
+    const response = tracked(host, { op: 'replaceSpan', span: span(host, 7, 10), text: 'NEW' });
+    expect(response.ok).toBe(true);
+    expect(answerText(host, response)).toBe('NEW');
+    expect(modelText(host)).toBe('Head suNEW isabc');
+  });
+
+  test('deleting all of it returns a range that later edits can use', () => {
+    const host = open(
+      docx(`<w:p>${run('Head ')}<w:ins w:id="7" ${STAMP}>${run('ABC')}</w:ins></w:p>`)
+    );
+    const deleted = tracked(host, { op: 'replaceSpan', span: span(host, 5, 8), text: '' });
+    expect(deleted.ok).toBe(true);
+    const returned = spanAt(deleted, 1);
+    expect(returned.start.offset).toBe(5);
+    expect(returned.end.offset).toBe(5);
+    const next = tracked(host, { op: 'replaceSpan', span: returned, text: 'XYZ' });
+    expect(next.ok).toBe(true);
+    expect(modelText(host)).toBe('Head XYZ');
+  });
+
+  test('deleting words in the middle returns the place they left', () => {
+    const host = open(own(run('ABC')));
+    const deleted = tracked(host, { op: 'replaceSpan', span: span(host, 5, 8), text: '' });
+    expect(deleted.ok).toBe(true);
+    expect(spanAt(deleted, 1).start.offset).toBe(5);
+    expect(modelText(host)).toBe('Head abc');
+  });
+
+  test("a range over your insertion and another author's inserted link lands after the link", () => {
+    const other = 'w:author="Blake Ortiz" w:date="2026-09-01T00:00:00Z"';
+    const host = open(
+      docx(
+        `<w:p><w:ins w:id="7" ${STAMP}>${run('mine12')}</w:ins>` +
+          `<w:ins w:id="8" ${other}><w:hyperlink w:anchor="x">${run('link12')}</w:hyperlink></w:ins>` +
+          `${run('tail')}</w:p>`
+      )
+    );
+    const response = tracked(host, { op: 'replaceSpan', span: span(host, 0, 16), text: 'NEW' });
+    expect(response.ok).toBe(true);
+    expect(answerText(host, response)).toBe('NEW');
+    // Your words leave; the link text and "tail" are struck, and the new words follow them.
+    expect(modelText(host)).toBe('link12tailNEW');
+    expect(bodyMarkup(host)).not.toContain('mine12');
+    expect(decideAll(host, 'accept')).toBe('NEW');
+  });
+});
+
+describe('your own insertion in other stories', () => {
+  test('a header and a footnote revise it in place', () => {
+    const owned = `<w:p>${run('Head ')}<w:ins w:id="7" ${STAMP}>${run('ABC')}</w:ins>${run('abc')}</w:p>`;
+    const host = open(
+      richDocx({
+        body:
+          `<w:p>${run('Body')}${noteReference('footnote', 2)}</w:p>` +
+          sectionProperties([furnitureRef('header', 'rId10', 'default')]),
+        rels: [
+          { id: 'rId10', type: REL_TYPES.header, target: 'header1.xml' },
+          { id: 'rId20', type: REL_TYPES.footnotes, target: 'footnotes.xml' },
+        ],
+        parts: [
+          headerPart('word/header1.xml', owned),
+          notesPart('footnote', [{ id: 2, xml: owned }]),
+        ],
+      })
+    );
+    const { document } = roots(host);
+    const section = handlesAt(
+      host.execute({ operations: [{ op: 'getSections', document }] }),
+      0
+    )[0]!;
+    const header = handleAt(
+      host.execute({
+        operations: [{ op: 'getFurniture', section, kind: 'header', variant: 'default' }],
+      }),
+      0
+    );
+    const note = handlesAt(
+      host.execute({ operations: [{ op: 'getNotes', document, noteKind: 'footnote' }] }),
+      0
+    )[0]!;
+    const noteBody = handleAt(host.execute({ operations: [{ op: 'getNoteBody', note }] }), 0);
+    for (const story of [header, noteBody]) {
+      const paragraph = paragraphsOf(host, story)[0]!;
+      const response = tracked(host, {
+        op: 'replaceSpan',
+        span: { start: { paragraph, offset: 5 }, end: { paragraph, offset: 8 } },
+        text: 'NEW',
+      });
+      expect(response.ok).toBe(true);
+      expect(paragraphTexts(host, story)[0]).toBe('Head NEWabc');
+    }
+    expect(savedPartBytes(host, 'word/header1.xml')).not.toContain('ABC');
+    expect(savedPartBytes(host, 'word/footnotes.xml')).not.toContain('ABC');
   });
 });
 

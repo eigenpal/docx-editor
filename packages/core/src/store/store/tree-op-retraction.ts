@@ -13,6 +13,7 @@
 
 import type { OoxmlNode, OoxmlParagraphNode } from '../package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../package/ooxml-tree.ts';
+import { isOmmlEquationAtom } from '../package/omml-display.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 
 /** The author of the enclosing `w:ins`, when there is one. */
@@ -85,7 +86,13 @@ export function retractedRangesOf(
       // and a deletion leaves it standing — the same reading the writer gives a node of
       // length zero.
       if (!span || span.end <= start || span.start >= end) continue;
-      if (node.kind === 'run') {
+      // An equation (`m:oMath` `CT_OMath`, Part 1 §22.1.2.77; `m:oMathPara` `CT_OMathPara`,
+      // §22.1.2.78) is one unit outside any run. The writer removes it outright from the
+      // author's own insertion (`w:ins`, §17.13.5.18) when the range covers it whole, so it
+      // retracts like a run.
+      const equation = isOmmlEquationAtom(node);
+      if (node.kind === 'run' || equation) {
+        if (equation && (span.start < start || span.end > end)) continue;
         if (insideDeletion(stack) || insertionAuthor(stack) !== author) continue;
         ranges.push({ start: Math.max(start, span.start), end: Math.min(end, span.end) });
         continue;
@@ -94,5 +101,23 @@ export function retractedRangesOf(
     }
   };
   walk(paragraph.children, []);
-  return ranges;
+  return mergedRanges(ranges);
+}
+
+/**
+ * The ranges in document order with overlaps joined. A simple field (`w:fldSimple`
+ * `CT_SimpleField`, Part 1 §17.16.19) is one unit, and each of its result runs reports that
+ * same unit, so the unit is counted once.
+ */
+function mergedRanges(
+  ranges: readonly { readonly start: number; readonly end: number }[]
+): readonly { readonly start: number; readonly end: number }[] {
+  const sorted = [...ranges].sort((a, b) => a.start - b.start);
+  const merged: { start: number; end: number }[] = [];
+  for (const range of sorted) {
+    const last = merged.at(-1);
+    if (last && range.start < last.end) last.end = Math.max(last.end, range.end);
+    else merged.push({ ...range });
+  }
+  return merged;
 }

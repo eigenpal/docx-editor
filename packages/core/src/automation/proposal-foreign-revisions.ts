@@ -96,6 +96,14 @@ export function foreignTextRefusal(
   return coversLiveText(story, items, paragraphId, start, end) ? null : 'deleted-text-only';
 }
 
+/** Where tracked words land, before and after the same transaction's deletion applies. */
+export interface TrackedLanding {
+  /** The offset in the paragraph as it stands now, before anything is struck or retracted. */
+  readonly beforeDeletion: number;
+  /** The offset once the author's own retracted text has left: where the words land. */
+  readonly offset: number;
+}
+
 /**
  * Where tracked words aimed at `aim` land, from the store's own placement rule.
  *
@@ -104,15 +112,15 @@ export function foreignTextRefusal(
  * replacement also lands after a deletion its strike joins, and before any of the author's own
  * pending insertion it retracts, as `trackedReplacementLanding` places page typing.
  */
-export function trackedLandingOffset(
+export function trackedLanding(
   story: AutomationStoryReads,
   paragraphId: string,
   struck: Span | null,
   aim: number,
   revision: { readonly author: string; readonly date: string }
-): number {
+): TrackedLanding {
   const paragraph = findNode(story.part, paragraphId);
-  if (!paragraph || paragraph.kind !== 'paragraph') return aim;
+  if (!paragraph || paragraph.kind !== 'paragraph') return { beforeDeletion: aim, offset: aim };
   const { past, landing } = trackedInsertionLanding(
     paragraph,
     struck ?? { start: aim, end: aim },
@@ -120,10 +128,22 @@ export function trackedLandingOffset(
     revision.author,
     revision.date
   );
-  if (!struck || struck.end <= struck.start) return past;
+  if (!struck || struck.end <= struck.start) return { beforeDeletion: past, offset: past };
   const retracted = retractedLengthOf(paragraph, struck.start, past, revision.author);
   // A range of nothing but the author's own insertion strikes nothing to land after.
-  return (past - struck.start > retracted ? landing : past) - retracted;
+  const beforeDeletion = past - struck.start > retracted ? landing : past;
+  return { beforeDeletion, offset: beforeDeletion - retracted };
+}
+
+/** {@link trackedLanding}'s offset once the deletion has applied. */
+export function trackedLandingOffset(
+  story: AutomationStoryReads,
+  paragraphId: string,
+  struck: Span | null,
+  aim: number,
+  revision: { readonly author: string; readonly date: string }
+): number {
+  return trackedLanding(story, paragraphId, struck, aim, revision).offset;
 }
 
 /** How much of `[start, end)` a tracked deletion by `author` retracts: their own inserted text. */

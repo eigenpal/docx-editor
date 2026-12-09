@@ -134,3 +134,86 @@ test('a rewrite made while a peer accepts the insertion converges', async () => 
     r.close();
   }
 });
+
+test('a rewrite made while a peer rejects the insertion converges', async () => {
+  const r = await room();
+  try {
+    const [writer, reviewer] = r.peers;
+    r.pair.pause();
+    await rewrite(writer!.runtime, 'Main', 'High');
+    await reviewer!.runtime.run(async (context) => {
+      const revisions = context.document.body.revisions;
+      revisions.load('items');
+      await context.sync();
+      revisions.resolve('reject', revisions.items);
+      await context.sync();
+    });
+    r.pair.resume();
+    r.sync();
+    const texts = await Promise.all(r.peers.map((peer) => proposed(peer.runtime)));
+    expect(texts[0]).toBe(texts[1]!);
+    expect(texts[0]).not.toContain('Main');
+    const xml = await r.savedXml();
+    expect(xml[0]).toBe(xml[1]!);
+  } finally {
+    r.close();
+  }
+});
+
+test('a rewrite made while a peer strikes words in the insertion converges', async () => {
+  const r = await room();
+  try {
+    const [writer, reviewer] = r.peers;
+    r.pair.pause();
+    await rewrite(writer!.runtime, 'Main', 'High');
+    await rewrite(reviewer!.runtime, 'Street', 'Road');
+    r.pair.resume();
+    r.sync();
+    const texts = await Promise.all(r.peers.map((peer) => proposed(peer.runtime)));
+    expect(texts[0]).toBe(texts[1]!);
+    expect(texts[0]).toBe('Acme Ltd 1 High Road');
+    const xml = await r.savedXml();
+    expect(xml[0]).toBe(xml[1]!);
+    // The reviewer's strike of the writer's words stays a decision; the writer's own do not.
+    expect(xml[0]).toContain('Street');
+    expect(xml[0]).not.toContain('Main');
+  } finally {
+    r.close();
+  }
+});
+
+test('undo and redo move the rewrite on both peers in one step', async () => {
+  const r = await room();
+  try {
+    const [writer] = r.peers;
+    const before = await r.savedXml();
+    await rewrite(writer!.runtime, 'Main', 'High');
+    r.sync();
+    const after = await r.savedXml();
+    expect(after[1]).toBe(after[0]!);
+    expect(writer!.editor.exec({ type: 'undo' }).ok).toBe(true);
+    r.sync();
+    for (const peer of r.peers) expect(await proposed(peer.runtime)).toBe('Acme Ltd 1 Main Street');
+    expect(await r.savedXml()).toEqual(before);
+    expect(writer!.editor.exec({ type: 'redo' }).ok).toBe(true);
+    r.sync();
+    expect(await r.savedXml()).toEqual(after);
+  } finally {
+    r.close();
+  }
+});
+
+test("deleting the author's whole insertion replicates and leaves no revision", async () => {
+  const r = await room();
+  try {
+    const [writer] = r.peers;
+    await rewrite(writer!.runtime, '1 Main Street', '');
+    r.sync();
+    for (const peer of r.peers) expect(await proposed(peer.runtime)).toBe('Acme Ltd ');
+    const xml = await r.savedXml();
+    expect(xml[0]).toBe(xml[1]!);
+    expect(xml[0]).not.toMatch(/<w:(ins|del)\b/);
+  } finally {
+    r.close();
+  }
+});

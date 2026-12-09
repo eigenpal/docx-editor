@@ -484,9 +484,9 @@ These tracked edits fail with `NotImplemented`. Read `error.debugInfo.innerError
 | --- | --- |
 | `edit.tracked-deleted-text-only` | A deletion or replacement that covers only deleted text and no paragraph mark |
 | `edit.tracked-foreign-revision-unsupported` | An edit that touches another author's paragraph mark, formatting, move, or structural change, or new text inside a link or content control within their insertion |
-| `edit.tracked-own-pending-change` | An edit that borders your own pending change, or covers one that is not your inserted text |
+| `edit.tracked-own-pending-change` | An edit that borders your own pending change, covers one that is not your inserted text, or covers your inserted text across paragraphs |
 
-The range that a tracked `insertText()` returns names your own pending insertion. With tracking on, replacing or deleting that range, or any of your inserted text, revises your proposal as typing does: those words leave rather than being struck, and the new text joins your insertion.
+The range that a tracked `insertText()` returns names your own pending insertion. With tracking on, replacing or deleting that range, or any of your inserted text in one paragraph, revises your proposal as typing does: those words leave rather than being struck, and the new text joins your insertion.
 
 ### Rewrite a paragraph word by word
 
@@ -555,7 +555,7 @@ Without change tracking, a deletion across paragraphs keeps the first and last p
 
 Ranges follow the runtime's `revisionTextView`. Text that the view hides, such as a pending insertion in the `original` view, holds no ending mark, and a range starts and ends at characters that the view shows. Hidden text between two shown characters of one range stays inside the range, so an edit through that range also changes the hidden text.
 
-Do not split the paragraph again after tracked edits to plan more edits. A range over pending revisions can join deleted and inserted text, such as `two2` after you replace `two` with `2`. An edit that borders your own pending change, or covers one that is not your inserted text, fails with `NotImplemented`, and `error.debugInfo.innerError.code` is `edit.tracked-own-pending-change`. Read the proposed text with `getReviewedText('Current')`, then edit a range outside that change. Your own inserted text can be replaced or deleted in place.
+Do not split the paragraph again after tracked edits to plan more edits. A range over pending revisions can join deleted and inserted text, such as `two2` after you replace `two` with `2`. An edit that borders your own pending change, or covers one that is not your inserted text, fails with `NotImplemented`, and `error.debugInfo.innerError.code` is `edit.tracked-own-pending-change`. Read the proposed text with `getReviewedText('Current')`, then edit a range outside that change. Your own inserted text can be replaced or deleted in place, one paragraph at a time.
 
 Catch a refused word-range edit and read its rule from `debugInfo`:
 

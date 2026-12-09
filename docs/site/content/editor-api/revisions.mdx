@@ -60,7 +60,7 @@ Never turn tracking off automatically to make a refused edit succeed. Report the
 
 Your edits can go inside or beside another author's pending text insertion or deletion. Each author's change stays a separate decision. New text inside their insertion splits it into two revisions with the same identity, so decide both, or pass both to `resolve()`.
 
-A deletion or replacement can also cover your own pending inserted text, such as a range that a tracked write returned. As when you type, those words leave rather than being struck, and the new text joins your insertion.
+A deletion or replacement in one paragraph can also cover your own pending inserted text, such as a range that a tracked write returned. As when you type, those words leave rather than being struck, and the new text joins your insertion. This includes equations, fields, links, and tabs inside your insertion.
 
 These tracked edits fail with `NotImplemented`. `debugInfo.innerError.code` names the rule:
 
@@ -70,6 +70,7 @@ These tracked edits fail with `NotImplemented`. `debugInfo.innerError.code` name
 | An edit that touches another author's paragraph mark, formatting, move, or structural change | `edit.tracked-foreign-revision-unsupported` |
 | New text inside a link or content control within another author's insertion | `edit.tracked-foreign-revision-unsupported` |
 | An edit that borders your own pending change, or covers one that isn't your inserted text | `edit.tracked-own-pending-change` |
+| A range across paragraphs that covers your own pending inserted text | `edit.tracked-own-pending-change` |
 
 These tracked edits also refuse:
 

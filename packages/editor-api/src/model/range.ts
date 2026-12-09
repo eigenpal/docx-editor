@@ -504,8 +504,10 @@ export class Range extends ModelObject implements PromisedItem {
    * structural change, or a link or content control inside their insertion
    * (`edit.tracked-foreign-revision-unsupported`); and the edge of your own pending change, or
    * one that is not your inserted text (`edit.tracked-own-pending-change`). Deleting or replacing
-   * your own inserted text, such as a range a tracked write returned, removes those words rather
-   * than striking them. The same edits work in a collaboration session. Font and paragraph formatting support property revisions.
+   * your own inserted text in one paragraph, such as a range a tracked write returned, removes
+   * those words rather than striking them; across paragraphs it refuses with the same code. The
+   * same edits work in a collaboration session. Font and paragraph formatting support property
+   * revisions.
    * Empty text with `Replace` deletes the range; empty text at an insertion point is a no-op.
    * Agent tools that intend a replacement should validate non-empty model output first.
    *
