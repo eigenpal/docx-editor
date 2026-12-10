@@ -45,8 +45,8 @@ const lines = (body: string, width: number): string[] =>
     line.spans.map((span) => span.text).join('')
   );
 
-// A document with a settings part, as every Word document has one. The paragraph policy then
-// carries the settings, so the layout takes the same path as an opened file.
+// A document with a settings part, as most saved documents have. The paragraph policy
+// then carries the settings, so the layout takes the same path as an opened file.
 const settings = read(
   `<w:settings xmlns:w="${W}"><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`,
   '/word/settings.xml'
@@ -81,7 +81,7 @@ describe('a Latin opening bracket after East Asian text', () => {
         expect(line).not.toMatch(OPENS_INSIDE);
       }
     }
-    // The line still breaks before the bracket, which Word allows after an ideograph.
+    // The line still breaks before the bracket, which the default tables allow after an ideograph.
     expect(documentLines(body, 36)[0]).toBe('通勤不平等');
   });
 
@@ -98,6 +98,38 @@ describe('a Latin opening bracket after East Asian text', () => {
           expect(line).not.toMatch(ENDS_OPEN);
           expect(line).not.toMatch(OPENS_INSIDE);
         }
+      }
+    }
+  });
+
+  test('a bracket in its own run without a language stays with the next run', () => {
+    // Only the runs around the bracket declare an East Asian language (`w:lang`,
+    // ECMA-376 Part 1, 17.3.2.20), so the next run's no-line-end set applies.
+    const zh = (text: string) =>
+      `<w:r><w:rPr><w:sz w:val="22"/><w:lang w:eastAsia="zh-CN"/></w:rPr><w:t>${text}</w:t></w:r>`;
+    const body = `<w:p>${zh('通勤不平等')}${run('[')}${zh('3]。但前述综述认为')}</w:p>`;
+    for (const width of [30, 36, 42, 48]) {
+      for (const laid of [lines(body, width), documentLines(body, width)]) {
+        expect(laid.join('')).toBe('通勤不平等[3]。但前述综述认为');
+        for (const line of laid) {
+          expect(line).not.toMatch(ENDS_OPEN);
+          expect(line).not.toMatch(OPENS_INSIDE);
+        }
+      }
+    }
+  });
+
+  test('a full-width opening bracket without a language never ends a line', () => {
+    // The built-in no-line-end set still applies when the next run's table omits the mark.
+    for (const [mark, lang] of [
+      ['［', 'zh-TW'],
+      ['＜', 'zh-CN'],
+    ] as const) {
+      const body = `<w:p>${run(`中文中文中${mark}`)}<w:r><w:rPr><w:sz w:val="22"/><w:lang w:eastAsia="${lang}"/></w:rPr><w:t>注中文中文</w:t></w:r></w:p>`;
+      for (const width of [30, 36, 42]) {
+        const laid = lines(body, width);
+        expect(laid.join('')).toBe(`中文中文中${mark}注中文中文`);
+        for (const line of laid) expect(line.endsWith(mark)).toBe(false);
       }
     }
   });
