@@ -20,7 +20,7 @@ import { withFieldResultsProducer } from './field-results-producer.ts';
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import { emuToPoints } from './drawing-layout.ts';
-import { drawingResourceLayoutToken } from './inline-drawing-source.ts';
+import { pushDrawingRecordResourceTokens } from './drawing-resource-keys.ts';
 import { forEachStoryDrawing } from './semantic-record-queries.ts';
 import type { FieldPageContext } from './field-projection.ts';
 import { framedTokenJoin, type ParagraphLayoutCache } from './layout-cache.ts';
@@ -889,6 +889,6 @@ function collectDrawingResourceTokens(
   tokens: string[]
 ): void {
   forEachStoryDrawing({ fragments: blocks }, (drawing) => {
-    tokens.push(drawingResourceLayoutToken(drawing.resource));
+    pushDrawingRecordResourceTokens(drawing, tokens);
   });
 }

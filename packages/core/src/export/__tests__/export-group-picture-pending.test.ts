@@ -36,14 +36,26 @@ function member(id: number, relationshipId: string, x: number): string {
   );
 }
 
-function groupDocx(): Uint8Array {
-  const group =
+function groupDrawing(): string {
+  return (
     '<w:drawing><wp:inline><wp:extent cx="1828800" cy="914400"/><wp:docPr id="1" name="Group 1"/>' +
     `<a:graphic><a:graphicData uri="${WPG}"><wpg:wgp><wpg:cNvGrpSpPr/><wpg:grpSpPr>` +
     '<a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="914400"/>' +
     '<a:chOff x="0" y="0"/><a:chExt cx="2000" cy="1000"/></a:xfrm></wpg:grpSpPr>' +
     `${member(2, 'rFast', 0)}${member(3, 'rSlow', 1000)}</wpg:wgp></a:graphicData></a:graphic>` +
-    '</wp:inline></w:drawing>';
+    '</wp:inline></w:drawing>'
+  );
+}
+
+const NAMESPACES =
+  `xmlns:w="${W}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" ` +
+  `xmlns:r="${R}" xmlns:wpg="${WPG}"`;
+const IMAGE_RELATIONSHIPS =
+  `<Relationship Id="rFast" Type="${R}/image" Target="media/fast.png"/>` +
+  `<Relationship Id="rSlow" Type="${R}/image" Target="media/slow.svg"/>`;
+
+function groupDocx(): Uint8Array {
+  const group = groupDrawing();
   return zipSync({
     '[Content_Types].xml': strToU8(
       `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
@@ -56,19 +68,70 @@ function groupDocx(): Uint8Array {
       `<Relationships xmlns="${REL}"><Relationship Id="rDoc" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
     ),
     'word/_rels/document.xml.rels': strToU8(
-      `<Relationships xmlns="${REL}">` +
-        `<Relationship Id="rFast" Type="${R}/image" Target="media/fast.png"/>` +
-        `<Relationship Id="rSlow" Type="${R}/image" Target="media/slow.svg"/></Relationships>`
+      `<Relationships xmlns="${REL}">${IMAGE_RELATIONSHIPS}</Relationships>`
     ),
     'word/media/fast.png': PNG_1X1,
     'word/media/slow.svg': SVG,
     'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" ` +
-        `xmlns:r="${R}" xmlns:wpg="${WPG}"><w:body><w:p><w:r>${group}</w:r></w:p>` +
+      `<w:document ${NAMESPACES}><w:body><w:p><w:r>${group}</w:r></w:p>` +
         '<w:p><w:r><w:t>After the group</w:t></w:r></w:p></w:body></w:document>'
     ),
   });
 }
+
+/** The same group in the default header (`w:headerReference`, CT_HdrFtrRef, 17.10.5). */
+function headerGroupDocx(): Uint8Array {
+  return zipSync({
+    '[Content_Types].xml': strToU8(
+      `<Types xmlns="${CT}"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+        '<Default Extension="png" ContentType="image/png"/>' +
+        '<Default Extension="svg" ContentType="image/svg+xml"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' +
+        '</Types>'
+    ),
+    '_rels/.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rDoc" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
+    ),
+    'word/_rels/document.xml.rels': strToU8(
+      `<Relationships xmlns="${REL}"><Relationship Id="rHeader" Type="${R}/header" Target="header1.xml"/></Relationships>`
+    ),
+    'word/_rels/header1.xml.rels': strToU8(
+      `<Relationships xmlns="${REL}">${IMAGE_RELATIONSHIPS}</Relationships>`
+    ),
+    'word/media/fast.png': PNG_1X1,
+    'word/media/slow.svg': SVG,
+    'word/header1.xml': strToU8(
+      `<w:hdr ${NAMESPACES}><w:p><w:r>${groupDrawing()}</w:r></w:p></w:hdr>`
+    ),
+    'word/document.xml': strToU8(
+      `<w:document ${NAMESPACES}><w:body><w:p><w:r><w:t>Body text</w:t></w:r></w:p>` +
+        '<w:sectPr><w:headerReference w:type="default" r:id="rHeader"/></w:sectPr>' +
+        '</w:body></w:document>'
+    ),
+  });
+}
+
+test('a header group shows a picture layer that settles after its own picture', async () => {
+  // The header story is laid out again only when its drawing token moves. The group's own
+  // picture is ready in the first layout, so only the layer's settlement moves the token.
+  const opened = openDocumentForExport(headerGroupDocx());
+  if (!opened.ok) throw new Error(String(opened.reason));
+  try {
+    const layout = await opened.session.layout();
+    const groups: { resource: string; layers: string[] }[] = [];
+    forEachSemanticDrawing(layout, ({ drawing }) => {
+      if (!drawing.groupPictureLayers) return;
+      groups.push({
+        resource: drawing.resource.kind,
+        layers: drawing.groupPictureLayers.map((layer) => layer.resource.kind),
+      });
+    });
+    expect(groups).toEqual([{ resource: 'ready', layers: ['ready'] }]);
+  } finally {
+    opened.session.dispose();
+  }
+});
 
 test('an export waits for every picture layer of a group', async () => {
   // The first layout finds the group's own picture, a raster, ready and its vector layer
