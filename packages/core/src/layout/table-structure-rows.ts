@@ -55,7 +55,7 @@ import {
 } from './table-widths.ts';
 import {
   mergeMargins,
-  raiseRowTopMargins,
+  raiseRowMargins,
   readMarginSides,
   rowExceptionMargins,
   type CellMarginsPt,
@@ -560,7 +560,7 @@ function resolveRow(
       blocks,
     });
   }
-  raiseRowTopMargins(cells);
+  raiseRowMargins(cells);
   // A first cell with a left margin of its own does not take the style's.
   const firstCell = plan.cells.find((node) => node.kind === 'tableCell');
   const firstProperties = firstCell && childNamed(firstCell, 'tcPr');

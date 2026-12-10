@@ -126,20 +126,28 @@ export function readMarginSides(container: OoxmlElement | undefined): StatedMarg
 }
 
 /**
- * Give every cell of one row the row's largest top margin, in place.
+ * Give every cell of one row the row's largest top and largest bottom margin, in place.
  *
- * A row lays out its content below one top padding: a cell whose own `w:tcMar` top is
- * smaller still starts its text where the cell with the largest top margin does (0, 100
- * and 300 twips against 300 twips, with and without paragraph spacing, measured). Bottom
- * margins stay per cell.
+ * A row lays out its content between one top padding and one bottom padding. A cell whose
+ * own `w:tcMar` (ECMA-376 Part 1 §17.4.68, `CT_TcMar`) top (§17.4.77) is smaller still
+ * starts its text where the cell with the largest top margin does (0, 100 and 300 twips
+ * against 300 twips, with and without paragraph spacing, measured). The bottom margin
+ * (§17.4.2, `CT_TblWidth`) works the same way: the row is as tall as its tallest content
+ * plus the largest bottom margin, and a bottom-aligned cell ends its text above that margin
+ * (measured in compatibility modes 12 and 15).
  */
-export function raiseRowTopMargins<Cell extends { readonly margins: CellMarginsPt }>(
+export function raiseRowMargins<Cell extends { readonly margins: CellMarginsPt }>(
   cells: Cell[]
 ): void {
   let top = 0;
-  for (const cell of cells) top = Math.max(top, cell.margins.top);
+  let bottom = 0;
+  for (const cell of cells) {
+    top = Math.max(top, cell.margins.top);
+    bottom = Math.max(bottom, cell.margins.bottom);
+  }
   for (const [index, cell] of cells.entries())
-    if (cell.margins.top < top) cells[index] = { ...cell, margins: { ...cell.margins, top } };
+    if (cell.margins.top < top || cell.margins.bottom < bottom)
+      cells[index] = { ...cell, margins: { ...cell.margins, top, bottom } };
 }
 
 /**

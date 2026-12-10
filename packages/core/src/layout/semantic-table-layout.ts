@@ -50,6 +50,7 @@ import { emptyParagraphStyleFields } from './empty-paragraph-style.ts';
 
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import { withoutAnchorSinks } from './table-probe-deps.ts';
+import { cellAlignedContentHeight } from './cell-anchor-align-extent.ts';
 import { lineEffectRoom } from './run-text-effect-extent.ts';
 export { layoutOnePassRow, measureRowHeight } from './table-row-probes.ts';
 import {
@@ -1672,7 +1673,7 @@ export function layoutRowFragmentBounded(
       entry.cell.vAlign !== 'top' &&
       blocks.length > 0
     ) {
-      const contentHeight = entry.contentBottom - entry.contentTop;
+      const contentHeight = cellAlignedContentHeight(entry, deps);
       const available =
         entry.cell.textDirection === 'btLr'
           ? entry.width - entry.insets.left - entry.insets.right - contentHeight

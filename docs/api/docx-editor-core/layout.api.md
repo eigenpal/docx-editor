@@ -4428,6 +4428,7 @@ export interface SemanticTableCell {
     // (undocumented)
     readonly revisionShadingAuthor?: string;
     readonly rowTableBorders?: TableBorderBox;
+    readonly separatedSides?: CellBorderBox;
     readonly shading?: string;
     readonly styleFormatting: TableCellStyleFormatting;
     readonly textDirection: 'horizontal' | 'btLr';
