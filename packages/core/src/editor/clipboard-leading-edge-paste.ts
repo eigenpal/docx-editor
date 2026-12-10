@@ -9,8 +9,8 @@
 // after the control, so that case needs nothing here.
 //
 // So the paste is written in another order, in the same one transaction. The last line goes
-// first, where a one-line paste at this caret goes: into the control, or beside a locked
-// control nested at the same edge. Then the paragraph splits
+// first, where a keystroke at this caret goes: into the control, or beside a locked control
+// nested at the same edge. Then the paragraph splits
 // at the control's outer edge, which lands before the control, and the other lines go into the
 // paragraph before it and split there. Each split copies the paragraph properties, and the text
 // keeps its spaces and tabs, as the plain lane does everywhere else.
@@ -46,9 +46,9 @@ export function leadingControlAt(part: OoxmlPart, caret: Caret): string | null {
 
 /**
  * The ops of a plain paste of `lines` (two or more) at `caret`, the leading edge of an inline
- * control that {@link leadingControlAt} found: the last line where a one-line paste at the
- * caret goes, which is inside the control, a split at the control's edge, and the other lines
- * before it.
+ * control that {@link leadingControlAt} found: the last line where a keystroke at the caret
+ * goes, a split at the control's edge, and the other lines before it. `owner` is the control
+ * that owns a keystroke at the caret, so a tracked last line lands in it too.
  *
  * `formatOps` are the armed format and typed direction writes over the joined text, at the
  * offsets the plain lane gives it before any split. Each goes with the line it covers: the
@@ -57,7 +57,8 @@ export function leadingControlAt(part: OoxmlPart, caret: Caret): string | null {
 export function leadingEdgePasteOps(
   caret: Caret,
   lines: readonly string[],
-  formatOps: readonly TreeDocOp[] = []
+  formatOps: readonly TreeDocOp[] = [],
+  owner?: string
 ): TreeDocOp[] {
   const { paragraphId, offset } = caret;
   const last = lines[lines.length - 1]!;
@@ -65,7 +66,8 @@ export function leadingEdgePasteOps(
   const joined = head.join('');
   const ops: TreeDocOp[] = [];
   if (last.length > 0) {
-    ops.push({ op: 'insertText', paragraphId, offset, text: last });
+    const inside = owner === undefined ? {} : { inside: owner };
+    ops.push({ op: 'insertText', paragraphId, offset, text: last, ...inside });
     ops.push(...formatWithin(formatOps, paragraphId, offset + joined.length, last.length, offset));
   }
   ops.push({ op: 'splitParagraphMany', paragraphId, offsets: [offset] });

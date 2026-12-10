@@ -418,7 +418,13 @@ export function createSurfaceClipboardOps(
       boundaries.length > 0 && plan.ops.length === 0 && !plan.outsidePromptId
         ? leadingControlAt(partOfNodeId(session, target.paragraphId) ?? session.part(), target)
         : null;
-    if (leading) ops.splice(0, ops.length, ...leadingEdgePasteOps(target, lines, formatOps));
+    if (leading) {
+      ops.splice(
+        0,
+        ops.length,
+        ...leadingEdgePasteOps(target, lines, formatOps, deps.insertOwner?.())
+      );
+    }
     if (ops.length === 0) return;
 
     const before = new Set(deps.paragraphIds?.() ?? session.paragraphIdsIn(deps.storyScope()));

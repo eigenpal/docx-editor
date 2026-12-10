@@ -1331,7 +1331,7 @@
     "rowsIntoHeaderMerge": "Une cellule fusionnée traverse les lignes d'en-tête du tableau suivant : les lignes ne peuvent donc pas aller en dessous",
     "suggestingBelowHeader": "Le mode suggestion ne peut pas déplacer ces lignes sous les lignes d'en-tête du tableau suivant. Arrêtez de suggérer pour les déplacer",
     "pictureInsertPlaceholder": "Une image ne peut pas remplacer un texte d’espace réservé. Sélectionnez du texte en dehors du contrôle de contenu, ou saisissez-y d’abord du texte.",
-    "trackedControlOpenRange": "Une suppression suggérée ne peut pas retirer ce contrôle de contenu, car il contient une extrémité d’un signet ou d’une autre plage. Supprimez plutôt le texte dans le contrôle.",
+    "trackedControlOpenRange": "Une suppression suggérée ne peut pas retirer ce contrôle de contenu, car il contient une extrémité d’un signet ou d’une autre plage. Laissez le contrôle en dehors de la sélection.",
     "indivisibleContent": "Cette action est impossible dans un contrôle de contenu, un lien ou un champ. Placez le curseur en dehors.",
     "editLimit": "Cette modification est trop grande ou trop profondément imbriquée. Faites une modification plus petite, ou modifiez du texte en dehors des liens et contrôles de contenu imbriqués.",
     "revisionUnsupported": "Cette modification touche une modification suivie qui ne peut pas être changée ici. Modifiez plutôt le texte en dehors de cette modification.",

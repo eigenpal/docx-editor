@@ -401,7 +401,7 @@ A tracked paragraph deletion fails with `NotSupported` for these paragraphs. `de
 - The last paragraph of a story, table cell, or content control (`edit.tracked-structure-unsupported`).
 - A paragraph directly before a table or a block content control (`edit.tracked-structure-unsupported`).
 - A paragraph whose mark ends a section (`edit.section-mark`).
-- A paragraph with an inline content control (`edit.tracked-structure-unsupported`).
+- A paragraph with an inline content control that the deletion can't remove whole (`edit.tracked-structure-unsupported`).
 - A paragraph that holds a complex field boundary whose matching boundary is in another paragraph (`edit.field-structure`).
 - A paragraph that nests inline content more than 64 levels deep (`edit.resource-limit`).
 

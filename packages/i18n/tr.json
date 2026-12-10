@@ -1331,7 +1331,7 @@
     "rowsIntoHeaderMerge": "Birleştirilmiş bir hücre sonraki tablonun başlık satırlarını kesiyor, bu yüzden satırlar onların altına yerleştirilemez",
     "suggestingBelowHeader": "Öneri modu bu satırları sonraki tablonun başlık satırlarının altına taşıyamaz. Taşımak için öneri yapmayı durdurun",
     "pictureInsertPlaceholder": "Resim, yer tutucu metnin yerini alamaz. İçerik denetiminin dışındaki metni seçin veya önce denetime yazın.",
-    "trackedControlOpenRange": "Önerilen bir silme bu içerik denetimini kaldıramaz, çünkü denetim bir yer işaretinin veya başka bir aralığın bir ucunu içerir. Bunun yerine denetimin içindeki metni silin.",
+    "trackedControlOpenRange": "Önerilen bir silme bu içerik denetimini kaldıramaz, çünkü denetim bir yer işaretinin veya başka bir aralığın bir ucunu içerir. Denetimi seçimin dışında bırakın.",
     "indivisibleContent": "Bu işlem bir içerik denetimi, bağlantı veya alan içinde yapılamaz. İmleci bunun dışına taşıyın.",
     "editLimit": "Bu düzenleme çok büyük veya çok derin iç içe. Daha küçük bir düzenleme yapın ya da iç içe bağlantıların ve içerik denetimlerinin dışındaki metni düzenleyin.",
     "revisionUnsupported": "Bu düzenleme, burada değiştirilemeyen izlenen bir değişikliğe dokunuyor. Bunun yerine o değişikliğin dışında düzenleme yapın.",

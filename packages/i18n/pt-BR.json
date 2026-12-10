@@ -1331,7 +1331,7 @@
     "rowsIntoHeaderMerge": "Uma célula mesclada atravessa as linhas de cabeçalho da próxima tabela, então as linhas não podem ficar abaixo delas",
     "suggestingBelowHeader": "O modo de sugestão não pode mover estas linhas para baixo das linhas de cabeçalho da próxima tabela. Pare de sugerir para movê-las",
     "pictureInsertPlaceholder": "Uma imagem não pode substituir o texto de espaço reservado. Selecione um texto fora do controle de conteúdo ou digite nele primeiro.",
-    "trackedControlOpenRange": "Uma exclusão sugerida não pode remover este controle de conteúdo, porque ele contém uma extremidade de um indicador ou de outro intervalo. Em vez disso, exclua o texto dentro do controle.",
+    "trackedControlOpenRange": "Uma exclusão sugerida não pode remover este controle de conteúdo, porque ele contém uma extremidade de um indicador ou de outro intervalo. Deixe o controle fora da seleção.",
     "indivisibleContent": "Isso não pode ser feito dentro de um controle de conteúdo, um link ou um campo. Mova o cursor para fora dele.",
     "editLimit": "Esta edição é grande demais ou está aninhada profundamente demais. Faça uma edição menor ou edite o texto fora dos links e controles de conteúdo aninhados.",
     "revisionUnsupported": "Esta edição afeta uma alteração controlada que não pode ser modificada aqui. Em vez disso, edite fora dessa alteração.",

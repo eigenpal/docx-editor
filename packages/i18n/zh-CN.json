@@ -1331,7 +1331,7 @@
     "rowsIntoHeaderMerge": "合并单元格跨越了下一个表格的标题行，因此行无法放到标题行下方",
     "suggestingBelowHeader": "建议模式无法将这些行移到下一个表格的标题行下方。请停止建议后再移动",
     "pictureInsertPlaceholder": "图片无法替换占位符文本。请选择内容控件之外的文本，或先在控件中输入内容。",
-    "trackedControlOpenRange": "此内容控件包含书签或其他范围的一端，因此建议的删除无法移除它。请改为删除控件内的文本。",
+    "trackedControlOpenRange": "此内容控件包含书签或其他范围的一端，因此建议的删除无法移除它。请勿将控件包含在所选内容中。",
     "indivisibleContent": "无法在内容控件、链接或域内部执行此操作。请将光标移到其外部。",
     "editLimit": "此编辑过大或嵌套过深。请进行较小的编辑，或编辑嵌套链接和内容控件之外的文本。",
     "revisionUnsupported": "此编辑涉及无法在此处更改的修订。请改为编辑该修订之外的内容。",

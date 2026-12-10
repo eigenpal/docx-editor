@@ -165,37 +165,44 @@ for (const mode of MODES) {
   });
 }
 
-// A control that starts its paragraph has no run before it, so plain text at its leading edge
-// joins the control. A plain paste with paragraph breaks there writes its other lines before
-// the control, and its last line into the control, where a one-line paste goes.
+// Plain text at a text control's leading edge joins the control, as a keystroke there does. A
+// plain paste with paragraph breaks there writes its other lines before the control, and its
+// last line into the control, in editing and suggesting mode, with or without text before it.
 for (const mode of ['edit', 'suggest'] as const) {
-  for (const type of ['paste', 'pasteWithoutFormatting'] as const) {
-    test(`${mode}: a plain ${type} with breaks at a leading control keeps the control`, async () => {
-      const container = document.createElement('div');
-      document.body.append(container);
-      containers.push(container);
-      const editor = createDocxEditor({ container, document: docx(control('') + run(' tail')) });
-      mounted.push(editor);
-      const surface = editor.surface!;
-      surface.setAuthor('Ada');
-      surface.setEditingMode(mode);
-      const paragraphId = surface.session.paragraphIds()[0]!;
-      surface.setSelection({
-        anchor: { paragraphId, offset: 0 },
-        head: { paragraphId, offset: 0 },
+  for (const [where, before, offset] of [
+    ['a paragraph start', '', 0],
+    ['text', 'X ', 2],
+  ] as const) {
+    for (const type of ['paste', 'pasteWithoutFormatting'] as const) {
+      test(`${mode}: a plain ${type} with breaks at a control after ${where} keeps the control`, async () => {
+        const container = document.createElement('div');
+        document.body.append(container);
+        containers.push(container);
+        const body = (before ? run(before) : '') + control('') + run(' tail');
+        const editor = createDocxEditor({ container, document: docx(body) });
+        mounted.push(editor);
+        const surface = editor.surface!;
+        surface.setAuthor('Ada');
+        surface.setEditingMode(mode);
+        const paragraphId = surface.session.paragraphIds()[0]!;
+        const caret = { paragraphId, offset };
+        surface.setSelection({ anchor: caret, head: caret });
+        const command = { type, text: 'A  <b>\nB' } as const;
+        expect(editor.exec(command)).toEqual({ ok: true, changed: true });
+        expect(surface.session.bodyText()).toBe(`${before}A  <b>\nBabcdefgh tail`);
+        const ids = surface.session.paragraphIds();
+        expect(surface.state().selection.head).toEqual({ paragraphId: ids[1], offset: 1 });
+        const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+        expect(xml.split('<w:sdt>')).toHaveLength(2);
+        // The last line is the first text in the control.
+        expect(xml).toMatch(
+          /<w:sdtContent>(<w:ins [^>]*>)?<w:r><w:t>B<\/w:t>|<w:sdtContent><w:r><w:t>Babcdefgh/
+        );
+        expect(xml).toContain('A  &lt;b&gt;</w:t>');
+        surface.undo();
+        expect(surface.session.bodyText()).toBe(`${before}abcdefgh tail`);
       });
-      const command = { type, text: 'A  <b>\nB' } as const;
-      expect(editor.exec(command)).toEqual({ ok: true, changed: true });
-      expect(surface.session.bodyText()).toBe('A  <b>\nBabcdefgh tail');
-      const ids = surface.session.paragraphIds();
-      expect(surface.state().selection.head).toEqual({ paragraphId: ids[1], offset: 1 });
-      const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
-      expect(xml.split('<w:sdt>')).toHaveLength(2);
-      expect(xml).toMatch(/<w:t>B(abcdefgh)?<\/w:t>/);
-      expect(xml).toContain('A  &lt;b&gt;</w:t>');
-      surface.undo();
-      expect(surface.session.bodyText()).toBe('abcdefgh tail');
-    });
+    }
   }
 }
 

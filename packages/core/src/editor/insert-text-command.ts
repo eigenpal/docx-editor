@@ -1,11 +1,10 @@
 // The `insertText` command: text typed at the selection.
 //
 // Run text (`w:t`, CT_Text, ECMA-376 Part 1 §17.3.3.31) holds no paragraph mark. A paragraph
-// is its own `w:p` (CT_P, §17.3.1.22). `type()` wrote its text into one run, so a `\n` from a
-// host reached `w:t` as a raw line feed, and a `\r` as `&#xD;`. `type()` now takes text with a
-// paragraph break through the plain-text lane, the lane of `replaceText` and of a plain-text
-// paste: one commit that starts a paragraph at each `\n`, `\r`, `\r\n`, or form feed, with the
-// right-to-left direction that typed letters take.
+// is its own `w:p` (CT_P, §17.3.1.22). So `type()` takes text with a paragraph break through
+// the plain-text lane, the lane of `replaceText` and of a plain-text paste: one commit that
+// starts a paragraph at each `\n`, `\r`, `\r\n`, or form feed, with the right-to-left
+// direction that typed letters take.
 //
 // The store writes `\v` as a manual line break (`w:br`, CT_Br, §17.3.3.1), and U+001E and
 // U+001F as the two hyphen elements. The plain-text lane drops those characters, so text that
