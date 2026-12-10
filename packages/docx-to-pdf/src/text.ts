@@ -26,6 +26,7 @@ import {
   type SemanticSpanVisit,
   type ShapedRun,
 } from '@docx-editor.dev/core/layout';
+import { lineEndBlankWidth } from '@docx-editor.dev/core/output';
 import { ownedGapAfter } from './owned-gap.ts';
 import { paragraphGridOffsetX } from './paragraph-grid-origin.ts';
 import { EmbeddedFace } from './fonts.ts';
@@ -578,8 +579,15 @@ export class TextWriter {
     // across runs stays continuous.
     const onGrid = (value: number): number =>
       Math.round(value / PDF_PAINT_GRID_PT) * PDF_PAINT_GRID_PT;
-    // Every line mark runs on across the gap the span owns, as screen paint draws it.
-    const markWidth = absoluteBox.width + ownedGapAfter(visit);
+    // Every line mark runs on across the gap the span owns, as screen paint draws it. The
+    // spaces that end the line carry none: the marks stop at its last visible character.
+    const blank = this.lineEndBlank(visit);
+    const owned = ownedGapAfter(visit);
+    // A hanging mark's compressed blank comes as a negative gap; the larger blank wins.
+    const markWidth =
+      blank > 0
+        ? absoluteBox.width - Math.max(blank, -Math.min(0, owned))
+        : absoluteBox.width + owned;
     const lineRule = (
       y: number,
       thickness: number,
@@ -734,6 +742,17 @@ export class TextWriter {
     return out.join('\n');
   }
   /**
+   * The width at the end of a span that its highlight, shading, underline, and strikethrough
+   * leave unpainted: the spaces that end its line ({@link lineEndBlankWidth}). The absolute box
+   * may be scaled from the span box, so the blank scales with it.
+   */
+  lineEndBlank(visit: SemanticSpanVisit): number {
+    const { span, line, absoluteBox } = visit;
+    const blank = lineEndBlankWidth(line, span);
+    if (blank <= 0 || span.box.width <= 0) return 0;
+    return Math.min(absoluteBox.width, (blank * absoluteBox.width) / span.box.width);
+  }
+  /**
    * The band a highlight or character shading fills: the span's own face box, seated on the
    * line's baseline.
    *
@@ -760,7 +779,15 @@ export class TextWriter {
     const total = face
       ? above + Math.abs(face.font.descent)
       : line.box.height - leading - depthBelowGlyphs(line);
-    const faceBaseline = total > 0 ? (span.box.height * above) / total : span.box.height;
+    // A symbol-face character can paint in a glyph fallback face whose ascent splits the band
+    // at another height. Layout measured the named face and publishes its baseline.
+    const measured = span.style.border ? undefined : span.borderBaselinePt;
+    const faceBaseline =
+      measured !== undefined
+        ? Math.min(measured, span.box.height)
+        : total > 0
+          ? (span.box.height * above) / total
+          : span.box.height;
     const top =
       line.box.y +
       line.baseline -

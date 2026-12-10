@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The editor and PDF export painted run formatting across the spaces that end a line. PDF export floored each fill width apart from its left edge and split a symbol character's highlight band with its fallback face's ascent.",
+  "after": "Layout publishes the advance of a line's trailing spaces and a symbol span's face baseline. Both painters stop run formatting at the last visible character, PDF fills share grid edges, and a symbol band sits on the published baseline.",
+  "reason": "Only painted output and two measured span fields change. Stored content, operations, shared nodes, and serialization keep their shapes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-inline-characters.test.ts",
+    "packages/pro/src/collaboration/__tests__/text-collaboration-hyphens.test.ts"
+  ],
+  "changeset": "pdf-line-end-marks",
+  "migration": null
+}

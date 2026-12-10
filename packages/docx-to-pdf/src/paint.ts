@@ -651,14 +651,21 @@ export async function paint(
     if (fill) {
       // The band runs on across the gap the span owns, as screen paint draws it.
       const band = markupFill ? text.bandBox(visit) : text.characterFillBox(visit);
-      const gap = ownedFillGapAfter(visit);
-      const owned =
-        gap > 0
-          ? widenToGridEdge(band, -visit.page.box.x, band.x + band.width + gap)
-          : { ...band, width: band.width + gap };
-      out.push(
-        `${color(fill)} rg ${rect(owned, -visit.page.box.x, -visit.page.box.y, pageHeight(page), true)} f`
-      );
+      // A highlight or shading stops at the line's last visible character: the spaces that
+      // end the line carry none (`lineEndBlankWidth`).
+      const blank = text.lineEndBlank(visit);
+      const ownedGap = ownedFillGapAfter(visit);
+      const gap = blank > 0 ? -Math.max(blank, -Math.min(0, ownedGap)) : ownedGap;
+      const right = band.x + band.width + gap;
+      // Both ends on the grid, so the fills of two abutting spans share one edge. Rounding the
+      // left edge and flooring the width apart left a hairline between them. A fill narrower
+      // than one grid step keeps the one step it always drew.
+      const widened = widenToGridEdge(band, -visit.page.box.x, right);
+      const owned = widened !== band ? widened : { ...band, width: right - band.x };
+      if (owned.width > 0.001)
+        out.push(
+          `${color(fill)} rg ${rect(owned, -visit.page.box.x, -visit.page.box.y, pageHeight(page), true)} f`
+        );
     }
     const clipping = visit.paragraph.clipToBox;
     if (clipping)
