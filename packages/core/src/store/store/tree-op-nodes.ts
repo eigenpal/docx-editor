@@ -231,9 +231,21 @@ export function declaredLockOf(control: OoxmlNode): ContentControlLockFlags {
   return lockFlagsFromValue(attributeValueOf(lock, 'val'));
 }
 
-/** Whether the control declares `w:dataBinding`. */
+/** The `w:sdtPr` children that make a binding two-way (`isValueBoundKind`). */
+const VALUE_TYPE_CHILDREN = ['text', 'date', 'comboBox', 'dropDownList', 'checkbox'] as const;
+
+/**
+ * Whether the control's `w:dataBinding` (§17.5.2.6) makes its content read-only.
+ *
+ * A bound plain text (`w:text`, §17.5.2.44), date, combo box, drop-down list or check box
+ * control is two-way: an edit writes its value back to the store node
+ * (`bound-value-write-back.ts`), so the binding refuses nothing. Any other bound control,
+ * such as rich text, stays read-only.
+ */
 export function isBoundContentControl(control: OoxmlNode): boolean {
-  return sdtPrChild(contentControlPropertiesOf(control), 'dataBinding') !== undefined;
+  const properties = contentControlPropertiesOf(control);
+  if (sdtPrChild(properties, 'dataBinding') === undefined) return false;
+  return !VALUE_TYPE_CHILDREN.some((name) => sdtPrChild(properties, name) !== undefined);
 }
 
 /** Whether the control declares a repeating-section extension (`w15:repeatingSection`). */
@@ -373,8 +385,9 @@ export function contentControlValueTypeOf(control: OoxmlNode): ContentControlVal
 
 /**
  * Whether typing can never enter this control: its content is locked (`contentLocked`,
- * `sdtContentLocked`), bound to a data store (`w:dataBinding`), or a glyph or picture rather
- * than text (`w14:checkbox`, `w:picture`).
+ * `sdtContentLocked`), bound to a data store (`w:dataBinding`), a glyph or picture rather
+ * than text (`w14:checkbox`, `w:picture`), or a drop-down list (`w:dropDownList`, ECMA-376
+ * Part 1, §17.5.2.15), whose value is one of its list items.
  *
  * An unowned insertion at the outer edge of such a control lands beside it (`insertionSite`),
  * and the keyboard never names one as the owner of a keystroke (`insertOwnerOf`). Entering it
@@ -383,7 +396,7 @@ export function contentControlValueTypeOf(control: OoxmlNode): ContentControlVal
 export function refusesTypedContent(control: OoxmlNode): boolean {
   if (declaredLockOf(control).content || isBoundContentControl(control)) return true;
   const type = contentControlValueTypeOf(control);
-  return type === 'checkbox' || type === 'picture';
+  return type === 'checkbox' || type === 'picture' || type === 'dropdown';
 }
 
 /** Ancestor content controls of a node, outermost first. */
@@ -633,7 +646,7 @@ export function parseCheckboxValue(value: string): boolean | null {
   return null;
 }
 
-/** True when this node or any enclosing content control declares `w:dataBinding`. */
+/** True when this node or any enclosing content control has a binding that locks its content. */
 export function isBoundAt(part: OoxmlPart, nodeId: string): boolean {
   const self = findContentControl(part, nodeId);
   if (self && isBoundContentControl(self)) return true;

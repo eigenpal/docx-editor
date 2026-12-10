@@ -350,7 +350,7 @@ describe('a script writes through the same refusals the keyboard meets', () => {
       docx(
         `<w:sdt><w:sdtPr><w:tag w:val="bound"/>` +
           `<w:dataBinding w:xpath="/root[1]/a[1]" w:storeItemID="{GUID}"/>` +
-          `<w:text/></w:sdtPr><w:sdtContent>` +
+          `<w:richText/></w:sdtPr><w:sdtContent>` +
           `<w:p><w:r><w:t>from xml</w:t></w:r></w:p></w:sdtContent></w:sdt>`
       )
     );
@@ -530,7 +530,7 @@ describe('a script writes through the same refusals the keyboard meets', () => {
       const host = open(
         docx(
           `<w:p><w:r><w:t>abc</w:t></w:r>` +
-            `<w:sdt><w:sdtPr><w:tag w:val="f"/><w:text/>` +
+            `<w:sdt><w:sdtPr><w:tag w:val="f"/><w:richText/>` +
             `<w:dataBinding w:xpath="/a/b" w:storeItemID="{2C0E8B1A-1111-2222-3333-444455556666}"/>` +
             `</w:sdtPr><w:sdtContent><w:r><w:t>MID</w:t></w:r></w:sdtContent></w:sdt>` +
             `<w:r><w:t>xyz</w:t></w:r></w:p>`

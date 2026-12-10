@@ -8,6 +8,7 @@ import { paragraphTextFromLayout, type SemanticPosition } from '@docx-editor.dev
 import type { ContentLockPolicy } from '../store/package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import {
+  bindingLocksContent,
   contentControlPropertiesOf,
   contentControlsIn,
   lockForbidsEdit,
@@ -129,16 +130,17 @@ export function selectedSpans(
 }
 
 /**
- * The refusal for a text or run write into a data-bound control. The control's content mirrors
- * a custom XML node that this engine does not evaluate (`dataBinding`, ECMA-376 §17.5.2.6;
- * `CT_DataBinding`), so the store refuses the write. Paragraph properties stay free. The reason
+ * The refusal for a text or run write into a read-only data-bound control: a rich text or
+ * other control whose content mirrors a custom XML node that one edit cannot write back
+ * (`dataBinding`, ECMA-376 §17.5.2.6; `CT_DataBinding`), so the store refuses the write.
+ * A bound plain text, date, list or check box control is two-way and is not refused. Paragraph properties stay free. The reason
  * is the sentence the store's own `bound` refusal reads (`STORE_REJECTION_REASONS`), so `can`,
  * `exec`, `lastRejection`, and `snapshot().writeLock` name the binding in the same words.
  */
 const BOUND_REFUSAL = { ok: false, code: 'locked', reason: DATA_BOUND_REASON } as const;
 
 function isBound(control: OoxmlNode): boolean {
-  return contentControlPropertiesOf(control).dataBinding !== undefined;
+  return bindingLocksContent(contentControlPropertiesOf(control));
 }
 
 /**
@@ -171,7 +173,7 @@ function selectionReachesBoundContent(
 }
 
 interface StoryControlFacts {
-  /** A control in the story binds its content to custom XML (`dataBinding`, §17.5.2.6). */
+  /** A control in the story has a read-only binding to custom XML (`dataBinding`, §17.5.2.6). */
   readonly bound: boolean;
   /** A control in the story locks its content (`lock`, §17.5.2.23; `ST_Lock`, §17.18.49). */
   readonly contentLock: boolean;
@@ -192,7 +194,7 @@ function storyControlFacts(part: OoxmlPart): StoryControlFacts {
   let contentLock = false;
   for (const entry of contentControlsIn(part.root)) {
     const properties = contentControlPropertiesOf(entry.node);
-    bound ||= properties.dataBinding !== undefined;
+    bound ||= bindingLocksContent(properties);
     contentLock ||= lockForbidsEdit(properties.lock);
     if (bound && contentLock) break;
   }

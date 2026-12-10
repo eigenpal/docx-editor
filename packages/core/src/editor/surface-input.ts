@@ -22,6 +22,7 @@ import {
 import { hostWindowOf, isDomNode } from './host-realm.ts';
 import { positionFromDomPoint, selectionsEqual, spanSearchRoots } from './dom-selection.ts';
 import { partOfNodeId } from './surface-scope.ts';
+import { controlLineBreak, controlWidgetKey, plainTextBreakAt } from './content-control-keys.ts';
 import { collapsedAt } from './surface-selection-ops.ts';
 import { paintedTextIn, type CompositionSpanChanges } from './surface-composition-readback.ts';
 import type { ImeDeletionPlan } from './surface-ime-deletion.ts';
@@ -298,6 +299,11 @@ export function createKeyDownHandler(
       event.preventDefault();
       return;
     }
+    // Alt+ArrowDown on a list or date control opens it before it can move the caret.
+    if (controlWidgetKey(surface, event)) {
+      event.preventDefault();
+      return;
+    }
     const command = caretKeyCommand(event);
     if (command) {
       surface.navigate(command, event.shiftKey);
@@ -337,6 +343,13 @@ export function createKeyDownHandler(
           return;
         }
       }
+      // From inside a control that is not rich text, Tab goes to the next control, even in a
+      // table cell (`content-control-tab.ts`). Queued typing lands first: it moves the caret.
+      surface.flushPendingInput();
+      if (surface.contentControls.tab(event.shiftKey ? 'previous' : 'next')) {
+        event.preventDefault();
+        return;
+      }
       // In a table cell, Tab and Shift+Tab move between cells; Option+Tab (Ctrl+Tab) types a
       // tab character there.
       if (tabTypesTabInCell(event)) {
@@ -371,7 +384,12 @@ export function createKeyDownHandler(
       //   Enter        end the paragraph and start a new one
       //   Shift+Enter  a line break INSIDE the paragraph (`w:br`)
       //   Ctrl+Enter   a hard page break (`w:br w:type="page"`)
-      if (accel) surface.insertPageBreak();
+      // A plain text control takes a line break, or nothing (`plain-text-control-enter.ts`).
+      const inControl = accel ? null : plainTextBreakAt(surface, event.shiftKey);
+      if (inControl === 'lineBreak') controlLineBreak(surface);
+      else if (inControl === 'none') {
+        // A single-line plain text control takes no break.
+      } else if (accel) surface.insertPageBreak();
       else if (event.shiftKey) surface.insertLineBreak();
       // Enter on an empty list item ends the list rather than making another empty one.
       else if (!surface.exitListOnEmptyItem()) surface.splitParagraph();
@@ -691,7 +709,9 @@ export function createBeforeInputHandler(
       return;
     }
     if (event.inputType === 'insertLineBreak') {
-      surface.insertLineBreak();
+      const inControl = plainTextBreakAt(surface, true);
+      if (inControl === 'lineBreak') controlLineBreak(surface);
+      else if (inControl === null) surface.insertLineBreak();
       return;
     }
     if (event.inputType === 'insertFromDrop' || event.inputType === 'insertFromPasteAsQuotation') {
@@ -706,7 +726,9 @@ export function createBeforeInputHandler(
       return;
     }
     if (event.inputType === 'insertParagraph') {
-      surface.splitParagraph();
+      const inControl = plainTextBreakAt(surface, false);
+      if (inControl === 'lineBreak') controlLineBreak(surface);
+      else if (inControl === null) surface.splitParagraph();
     }
   };
 }
@@ -931,3 +953,5 @@ export function paragraphReplacePlan(
   if (ops.length === 0) return null;
   return { ops, caret: prefix + inserted.length };
 }
+
+/** What a break key does at a collapsed caret in a plain text control, or null. */

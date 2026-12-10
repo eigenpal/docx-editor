@@ -115,12 +115,20 @@ describe('block, inline, and nested boundaries', () => {
       lock: 'contentLocked',
       effectiveLock: 'contentLocked',
       placeholder: true,
-      bound: true,
+      // A bound drop-down list is two-way (`w:dataBinding`, §17.5.2.6), so it is not read-only.
+      bound: false,
       nestingDepth: 0,
       level: 'block',
     });
     expect(control.fragments).toHaveLength(1);
     expect(layout.pages[0]!.contentControls?.[0]?.id).toBe(control.id);
+  });
+
+  test('a bound rich text control publishes the read-only bound state', () => {
+    const layout = lay(
+      sdt(`<w:dataBinding w:xpath="/a" w:storeItemID="{0}"/><w:richText/>`, p('Draft'))
+    );
+    expect(layout.contentControls![0]).toMatchObject({ controlType: 'richText', bound: true });
   });
 
   test('nested locks union onto the inner effectiveLock', () => {

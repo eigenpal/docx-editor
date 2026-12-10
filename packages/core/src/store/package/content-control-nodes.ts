@@ -785,6 +785,36 @@ export function contentControlTextOf(control: OoxmlNode, lineBreak?: string): st
 const MAX_TEXT_NODES = 100_000;
 
 /**
+ * The control kinds whose value is one string that a custom XML node can hold: plain text
+ * (`w:text`, §17.5.2.44), check box, drop-down list, combo box and date. A binding on one of
+ * these is two-way. An edit to the control writes its value back to the node it is bound to
+ * (`w:dataBinding`, §17.5.2.6), so the edit is allowed.
+ */
+const VALUE_BOUND_KINDS: ReadonlySet<ContentControlKind> = new Set([
+  'plainText',
+  'checkbox',
+  'dropDownList',
+  'comboBox',
+  'date',
+]);
+
+/** Whether a binding on a control of this kind writes edits back to its store node. */
+export function isValueBoundKind(kind: ContentControlKind): boolean {
+  return VALUE_BOUND_KINDS.has(kind);
+}
+
+/**
+ * Whether the control's `w:dataBinding` makes its content read-only.
+ *
+ * A binding on a value kind (see {@link isValueBoundKind}) is two-way, so it never locks.
+ * A binding on any other kind, such as rich text or a picture, mirrors a node that one edit
+ * cannot write back, so the content stays read-only.
+ */
+export function bindingLocksContent(properties: ContentControlProperties): boolean {
+  return properties.dataBinding !== undefined && !isValueBoundKind(properties.type);
+}
+
+/**
  * Resolve the lock a position inherits from the controls enclosing it.
  *
  * CONSERVATIVE, because a template that says a field cannot be edited and sits inside a

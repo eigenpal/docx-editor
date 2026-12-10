@@ -110,10 +110,11 @@ function planFor(properties: ContentControlProperties, raw: string): PlannedValu
   if (raw.length > MAX_BOUND_VALUE_LENGTH) return null;
   const input = inputFor(properties, raw);
   if (!input) return null;
-  // An empty value shows the document's own placeholder when the control names one, and
-  // otherwise an empty control: no prompt text stands in for a value the store holds.
+  // An empty value shows the document's own placeholder when the control names one or
+  // already shows one (`w:showingPlcHdr`, ECMA-376 Part 1, §17.5.2.39), and otherwise an empty
+  // control: no prompt text stands in for a value the store holds.
   if (input.kind === 'text' && input.text === '')
-    return properties.placeholderDocPart !== undefined
+    return properties.placeholderDocPart !== undefined || properties.showingPlaceholder
       ? { text: promptFor(properties.type), showingPlaceholder: true }
       : { text: '', showingPlaceholder: false };
   if (properties.type === 'checkbox') {
@@ -153,6 +154,16 @@ function alreadyShows(
   )
     return false;
   return contentControlTextOf(control, LINE_BREAK_TEXT) === planned.text;
+}
+
+/**
+ * Whether the control already shows the store value `value`. Null when the value cannot be
+ * placed in this control, so the two cannot be compared.
+ */
+export function controlShowsBoundValue(control: OoxmlElement, value: string): boolean | null {
+  const properties = contentControlSummaryOf(control);
+  const planned = planFor(properties, value);
+  return planned ? alreadyShows(control, properties, planned) : null;
 }
 
 /**
@@ -223,6 +234,17 @@ export function refreshBoundContentControls(
   return current;
 }
 
+/** The main document, its headers, footers and notes: the parts a bound control can sit in. */
+export function boundStoryPartNames(pkg: OoxmlPackage): string[] {
+  const names = [pkg.mainDocumentPart];
+  for (const rel of pkg.relationships.get(pkg.mainDocumentPart) ?? []) {
+    if (!STORY_RELS.has(rel.type) || rel.targetMode === 'External') continue;
+    const target = resolveInternalTarget(pkg.mainDocumentPart, rel.rawTarget);
+    if (target.ok && !names.includes(target.partName)) names.push(target.partName);
+  }
+  return names;
+}
+
 /**
  * The package with every data-bound content control in the main document, its headers,
  * footers and notes showing its store's current value.
@@ -237,12 +259,7 @@ export function refreshBoundContentControls(
  * @public
  */
 export function refreshBoundContent(pkg: OoxmlPackage): OoxmlPackage {
-  const names = [pkg.mainDocumentPart];
-  for (const rel of pkg.relationships.get(pkg.mainDocumentPart) ?? []) {
-    if (!STORY_RELS.has(rel.type) || rel.targetMode === 'External') continue;
-    const target = resolveInternalTarget(pkg.mainDocumentPart, rel.rawTarget);
-    if (target.ok && !names.includes(target.partName)) names.push(target.partName);
-  }
+  const names = boundStoryPartNames(pkg);
   // Most documents bind nothing, and then no store part is read.
   const found: { readonly part: OoxmlPart; readonly controls: OoxmlElement[] }[] = [];
   for (const name of names) {

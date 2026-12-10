@@ -1215,7 +1215,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Find, create, fill, and remove controls through the interface or API; a tracked paragraph deletion removes them too. Clearing an unlocked inline text control restores its prompt when tracking is off. Locks, data bindings, tracked deletions, temporary controls, and multi-paragraph block controls restrict edits; paragraph breaks cannot split inline controls.',
+      'Find, create, fill, and remove controls through the interface or API; a tracked paragraph deletion removes them too. Clearing an unlocked inline text control restores its prompt when tracking is off. Locks, rich text data bindings, tracked deletions, temporary controls, and multi-paragraph block controls restrict edits; paragraph breaks cannot split inline controls.',
     docsLink: '/docs/2.x/guides/content-controls',
   },
   {
@@ -1246,12 +1246,13 @@ export const wordFeatures: WordFeature[] = [
     id: 'structure.custom-xml',
     name: 'Custom XML parts & data binding',
     category: 'structure',
-    editing: 'none',
-    rendering: 'none',
-    roundTrip: 'preserved',
+    editing: 'partial',
+    rendering: 'partial',
+    roundTrip: 'full',
     tier: 'community',
     notes:
-      'The editor preserves custom XML parts and data-binding markup when you save. An unreadable custom XML part saves unchanged, and its bound controls keep their saved text. It does not evaluate general custom XML bindings.',
+      'Bound controls show their custom XML values, and edits to text, date, list, and checkbox controls update those values. Bound rich text controls stay read-only. XPath supports child and descendant steps with positions, not predicates or functions.',
+    docsLink: '/docs/2.x/guides/content-controls#data-bound-controls',
   },
   {
     id: 'structure.strict-conformance',

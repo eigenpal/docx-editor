@@ -185,6 +185,7 @@ import {
   clearPlaceholder,
   placeholderControlForInsertion,
 } from './tree-op-content-controls.ts';
+import { namedPlaceholderControl } from './named-placeholder-control.ts';
 import {
   carrySegmentsAcrossRunPropertyEdit,
   insertionDestination,
@@ -297,7 +298,12 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
   // caret: an automation call and a paste insert text too, and a prompt that survived them
   // would leave the typed characters appended to "Click here to enter text.".
   if (op.op === 'insertText' && !op.revision) {
-    const prompt = placeholderControlForInsertion(part, op.paragraphId, op.offset);
+    // A named owner decides the prompt, so the insert below, which names the emptied control,
+    // does not go on to empty the next prompt that now starts at the same offset.
+    const prompt =
+      op.inside === undefined
+        ? placeholderControlForInsertion(part, op.paragraphId, op.offset)
+        : namedPlaceholderControl(part, op.paragraphId, op.inside);
     const paragraph = findNode(part, op.paragraphId);
     const before =
       prompt &&
@@ -730,7 +736,8 @@ function applyInsertContent(
   // beside the deletion, so the control neither replaces its prompt nor unwraps as temporary.
   const atCaret = contentControlAtCaret(part, paragraph, offset, offset, bias);
   const control = atCaret && !isStruckControl(part, atCaret.id) ? atCaret : null;
-  if (control && isShowingPlaceholder(control)) {
+  // A named owner keeps the content: a prompt beside it at a shared edge is not replaced.
+  if (control && isShowingPlaceholder(control) && (inside === undefined || inside === control.id)) {
     return applyPlaceholderReplace(part, control, builders, options);
   }
 

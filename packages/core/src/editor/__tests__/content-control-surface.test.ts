@@ -550,7 +550,7 @@ describe('content-control surface chrome', () => {
   test('setValue and remove honour lock and bound', () => {
     const locked = sdt(`<w:lock w:val="sdtContentLocked"/><w:text/>`, p('L'));
     const bound = sdt(
-      `<w:dataBinding w:prefixMappings="" w:xpath="/x" w:storeItemID="{00000000-0000-0000-0000-000000000000}"/><w:text/>`,
+      `<w:dataBinding w:prefixMappings="" w:xpath="/x" w:storeItemID="{00000000-0000-0000-0000-000000000000}"/><w:richText/>`,
       p('B')
     );
     const open = sdt(`<w:text/>`, p('O'));
@@ -787,7 +787,7 @@ describe('typing beside and clearing a prompt', () => {
     expect(surface.state().selection.head.offset).toBe(8);
   });
 
-  test('deleting everything typed brings the prompt back and keeps the control', () => {
+  test('deleting everything typed brings the prompt back, and the next press removes the control', () => {
     const { surface } = mount(body);
     putCaret(surface, 8);
     surface.type('ab');
@@ -798,10 +798,30 @@ describe('typing beside and clearing a prompt', () => {
     const control = surface.layout().contentControls?.find((entry) => entry.alias === 'Name');
     expect(control?.placeholder).toBe(true);
     expect(surface.state().lastRejection ?? null).toBeNull();
-    // A third Backspace takes the character before the control; the control stays.
+    // The press after the prompt comes back removes the emptied control with its prompt.
     surface.deleteBackward();
-    expect(surface.layout().contentControls?.some((entry) => entry.alias === 'Name')).toBe(true);
+    expect(surface.layout().contentControls?.some((entry) => entry.alias === 'Name')).toBe(false);
+    expect(surface.session.bodyText()).toBe('Name: ');
+    // Undo brings the control back with its prompt.
+    surface.undo();
+    expect(surface.session.bodyText()).toBe(`Name: ${PROMPT}`);
+    // The press after that takes the text before the control.
+    surface.deleteBackward();
+    surface.deleteBackward();
+    expect(surface.session.bodyText()).toBe('Name:');
+  });
+
+  test('a caret put before an emptied prompt takes the text before it', () => {
+    const { surface } = mount(body);
+    putCaret(surface, 8);
+    surface.type('a');
+    surface.deleteBackward();
+    expect(surface.session.bodyText()).toBe(`Name: ${PROMPT}`);
+    putCaret(surface, 5);
+    putCaret(surface, 6);
+    surface.deleteBackward();
     expect(surface.session.bodyText()).toBe(`Name:${PROMPT}`);
+    expect(surface.layout().contentControls?.some((entry) => entry.alias === 'Name')).toBe(true);
   });
 });
 

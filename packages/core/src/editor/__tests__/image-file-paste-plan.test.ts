@@ -329,7 +329,7 @@ describe('a caret at a point the insert refuses', () => {
     '<w:r><w:fldChar w:fldCharType="end"/>';
   const bound =
     '</w:r><w:sdt><w:sdtPr><w:dataBinding w:xpath="/a" ' +
-    'w:storeItemID="{00000000-0000-0000-0000-000000000000}"/><w:text/></w:sdtPr>' +
+    'w:storeItemID="{00000000-0000-0000-0000-000000000000}"/><w:richText/></w:sdtPr>' +
     '<w:sdtContent><w:r><w:t>abcdef</w:t></w:r></w:sdtContent></w:sdt><w:r>';
   const cases = [
     ['the start of a field', field, 7, INSERT_POSITION_REASON],

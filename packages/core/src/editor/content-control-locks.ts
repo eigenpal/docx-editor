@@ -2,6 +2,9 @@
 import type { ContentControlBoundaryRecord } from '@docx-editor.dev/core/layout';
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 
+/** The `w:sdtPr` children that make a binding two-way. */
+const TWO_WAY_TYPE_CHILDREN = ['text', 'date', 'comboBox', 'dropDownList', 'checkbox'];
+
 /** Why the control's content refuses an edit: bound to custom XML, or content-locked. */
 export function contentLockedOrBound(control: ContentControlBoundaryRecord): string | null {
   if (control.bound) return 'bound';
@@ -32,7 +35,10 @@ export function treeLockRefusal(control: OoxmlElement, action: 'edit' | 'remove'
     ) {
       continue;
     }
-    if (child.children.some((c) => c.kind !== 'textValue' && c.localName === 'dataBinding')) {
+    // A binding on a value kind is two-way (`dataBinding`, §17.5.2.6) and locks nothing.
+    const has = (name: string): boolean =>
+      child.children.some((c) => c.kind !== 'textValue' && c.localName === name);
+    if (has('dataBinding') && !TWO_WAY_TYPE_CHILDREN.some(has)) {
       if (action === 'edit') return 'bound';
     }
     for (const prop of child.children) {

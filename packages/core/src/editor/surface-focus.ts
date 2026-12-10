@@ -48,3 +48,34 @@ export function focusSurfaceInPlace(pagesLayer: HTMLElement, mirrorClaimed: () =
   } else focusPagesLayerInPlace(pagesLayer);
   mirrorClaimed();
 }
+
+/** Pages layers whose content control popup opened while they had focus. */
+const openedFromPages = new WeakSet<HTMLElement>();
+
+/**
+ * Focus around a content control popup (`open` true when it opens, false when it closes).
+ *
+ * A popup opened from the pages gives focus back to them. When it closes while focus is
+ * still in it, or already fell to the page body, the surface takes focus back itself: the
+ * popup's text field held the document selection, so a plain focus lets the browser park its
+ * caret at the start of the pages, and the next key edits the first paragraph. Focus that
+ * went elsewhere (a click into other chrome) stays there, and a popup that opened from host
+ * chrome (a button) leaves focus to that host.
+ */
+export function popupFocus(
+  pagesLayer: HTMLElement,
+  open: boolean,
+  mirrorClaimed: () => void
+): void {
+  const active = pagesLayer.ownerDocument.activeElement;
+  if (open) {
+    if (active === pagesLayer) openedFromPages.add(pagesLayer);
+    else openedFromPages.delete(pagesLayer);
+    return;
+  }
+  if (!openedFromPages.delete(pagesLayer)) return;
+  const inPopup = !!active?.closest('[data-docx-part="popup"]');
+  if (inPopup || active === pagesLayer.ownerDocument.body) {
+    focusSurfaceInPlace(pagesLayer, mirrorClaimed);
+  }
+}

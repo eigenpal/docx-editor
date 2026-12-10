@@ -26,7 +26,7 @@ afterEach(() => {
 const fixture = () =>
   zipDocument(
     '<w:sdt><w:sdtPr><w:tag w:val="bound"/>' +
-      '<w:dataBinding w:storeItemID="{1}" w:xpath="/root/value"/><w:text/></w:sdtPr>' +
+      '<w:dataBinding w:storeItemID="{1}" w:xpath="/root/value"/><w:richText/></w:sdtPr>' +
       '<w:sdtContent><w:p><w:pPr><w:ind w:left="240"/></w:pPr>' +
       '<w:r><w:t>BOUND</w:t></w:r></w:p></w:sdtContent></w:sdt>' +
       '<w:p><w:r><w:t>outside</w:t></w:r></w:p><w:sectPr/>'

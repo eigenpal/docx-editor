@@ -67,7 +67,7 @@ const REMOVAL_LOCKED = docx(
 );
 const BOUND = docx(
   sdt(
-    `<w:alias w:val="Bound"/><w:dataBinding w:xpath="/a" w:storeItemID="{G}"/><w:text/>`,
+    `<w:alias w:val="Bound"/><w:dataBinding w:xpath="/a" w:storeItemID="{G}"/><w:richText/>`,
     p('from xml')
   )
 );
