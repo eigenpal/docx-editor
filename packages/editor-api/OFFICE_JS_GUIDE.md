@@ -333,7 +333,7 @@ await runtime.run(async (context) => {
 | Tracked edit | Supported behavior |
 | --- | --- |
 | Range text | Insert, replace, or delete text; deletions can span adjacent sibling paragraphs, and replacements across paragraphs work outside collaboration |
-| Paragraph deletion | `paragraph.delete()` records the text and the paragraph mark as deletions; accept removes the paragraph |
+| Paragraph deletion | `paragraph.delete()` records the text and the paragraph mark as deletions, and an inline content control as one deletion; accept removes the paragraph. A control that can't be removed whole refuses with `NotSupported` |
 | Font and paragraphs | Track font, paragraph-format, and paragraph-style edits as property revisions |
 | Paragraph insertion | Track inserted text and paragraph marks |
 | Paragraph split | `insertText()` with `\n` and `Paragraph.split()` track each new paragraph mark; reject joins the paragraphs again |
