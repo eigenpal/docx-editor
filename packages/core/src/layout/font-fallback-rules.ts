@@ -18,6 +18,7 @@ import {
   keepsWidths,
   substituteFrom,
   substitutionLineBox,
+  type FontSubstituteMatch,
 } from './font-substitution-table.ts';
 
 /**
@@ -172,7 +173,8 @@ const METRIC_SUBSTITUTES: ReadonlyMap<string, string> = new Map(
 
 /**
  * The document families that a packaged font set serves, and the faces it carries for them:
- * the metric substitutes above, each by both names. Helvetica reaches Liberation Sans.
+ * the packaged substitute of each table family, by its table name only. Aliases such as
+ * Helvetica resolve through `NAMED_SUBSTITUTES` instead. The map holds `near-metric` rows too.
  */
 export const PACKAGED_SUBSTITUTE_FAMILIES: ReadonlyMap<string, string> = METRIC_SUBSTITUTES;
 
@@ -355,6 +357,80 @@ export function isRuledFontFamily(canonical: string): boolean {
 /** Whether the canonical family is the CJK fallback face or a family planned onto it. */
 export function isCjkRuledFontFamily(canonical: string): boolean {
   return CJK_RULED_FAMILIES.has(canonical);
+}
+
+/**
+ * How closely the fallback face `target` keeps the widths of `family`: the substitution
+ * table's `match` for that pair, `metric` for the family itself, and `coverage` for any other
+ * face, such as a class stand-in. The engine states it on every fallback substitution it makes,
+ * so a renderer never guesses from names ({@link reportsSubstitution}).
+ */
+export function fallbackMatch(family: string, target: string): FontSubstituteMatch {
+  const canonical = canonicalFontFamily(family).family;
+  const folded = target.trim().toLowerCase();
+  if (canonical.toLowerCase() === folded || family.trim().toLowerCase() === folded) return 'metric';
+  const listed = fontSubstitutionFor(canonical)?.substitutes.find(
+    (substitute) => substitute.family.toLowerCase() === folded
+  );
+  return listed?.match ?? 'coverage';
+}
+
+/** {@link fallbackMatch} as a field to spread: omitted for `metric`, the default. */
+export function fallbackMatchField(
+  family: string,
+  target: string
+): { readonly match?: Exclude<FontSubstituteMatch, 'metric'> } {
+  const match = fallbackMatch(family, target);
+  return match === 'metric' ? {} : { match };
+}
+
+/** The script and symbol fallback faces, case-folded: each covers glyphs, not a text design. */
+const SCRIPT_FALLBACK_FACES: ReadonlySet<string> = new Set(
+  [
+    CJK_FALLBACK_FAMILY,
+    SYMBOL_STAND_IN_FAMILY,
+    'Noto Sans Math',
+    'Noto Sans Arabic',
+    'Twemoji Mozilla',
+    'Noto Emoji',
+  ].map((family) => family.toLowerCase())
+);
+
+/**
+ * Whether `target` is a script or symbol fallback face: the CJK face, the mathematics face, or
+ * a symbol, Arabic, or emoji face. A family drawn in one is reported like any other face of
+ * other widths, but a strict export accepts it: no text face could do better without the
+ * original font.
+ */
+export function isScriptFallbackFace(target: string): boolean {
+  return SCRIPT_FALLBACK_FACES.has(target.trim().toLowerCase());
+}
+
+/**
+ * Whether a renderer reports `family` drawn in `sourceFamily`: its lines can break at other
+ * places than in the original font. One rule for every renderer:
+ *   - the editor's font notice: `admittedDocumentSubstitutions` in
+ *     `layout/document-font-substitution.ts`, and `editor/shared-fallback-fonts.ts`;
+ *   - export coverage: the `standIns` loop in `export/document-export-shaping.ts`;
+ *   - the export reports: `fontSubstitutionNotice` in `export/font-report-text.ts`, which PDF
+ *     (`font-diagnostics.ts`) and Markdown conversion call;
+ *   - the `reportsStandIn` option that PDF and Markdown conversion pass to the export.
+ * A script fallback face is a separate check, {@link isScriptFallbackFace}, that each caller
+ * applies itself.
+ *
+ * A stated `match` decides: `similar` and `coverage` are reported, `metric` and `near-metric`
+ * are not. The engine states one on each fallback face it adds ({@link fallbackMatch}). A
+ * font source's substitution without one keeps the widths, as `FontSourceSubstitution`
+ * states, unless the substitution table lists the pair as `similar`.
+ */
+export function reportsSubstitution(
+  family: string,
+  sourceFamily: string,
+  match?: FontSubstituteMatch
+): boolean {
+  if (family.trim().toLowerCase() === sourceFamily.trim().toLowerCase()) return false;
+  if (match !== undefined) return match === 'similar' || match === 'coverage';
+  return isSimilarSubstitution(family, sourceFamily);
 }
 
 /**

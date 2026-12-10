@@ -62,7 +62,7 @@ Here, `docxBytes` contains the input. For deadlines, pool errors, monitoring, an
 
 | Option | Default | Behavior |
 | --- | --- | --- |
-| `fidelityPolicy` | `'strict'` | Reject unsupported or approximate PDF content. `'best-effort'` returns available output with diagnostics. |
+| `fidelityPolicy` | `'best-effort'` | Return available output with diagnostics. `'strict'` rejects unsupported or approximate PDF content. |
 | `displayMode` | `'all-markup'` | Choose `'all-markup'`, `'simple-markup'`, `'proposed'`, or `'original'` for tracked changes. `'all-markup'` shows insertions and deletions. |
 | `comments` | `true` | Include native PDF annotations. |
 | `fieldDate` | — | Show this valid `Date` in DATE and TIME fields that have a `\@` picture. Omit to show saved results. Set it when you open a reusable session. |
@@ -85,7 +85,7 @@ Here, `docxBytes` contains the input. For deadlines, pool errors, monitoring, an
 
 Resource and font deadlines must be positive, finite numbers no greater than `2147483647`. The conversion deadline also applies during those phases. `measurer`, `producer`, and `reuseAcrossRevisions` are unsupported and cause `TypeError`. PDF conversion requires the fonts used during layout to encode the positioned glyphs.
 
-See [Configure PDF fonts](fonts.md) for font sources and policy details.
+The package also exports `customFonts`, `createFontSource`, `defineFontResolver`, and `createPackagedFileFetch` to build `fonts`. See [Configure PDF fonts](fonts.md) for font sources and policy details.
 
 ## Result
 
@@ -111,7 +111,7 @@ Each `PdfDiagnostic` includes `code`, `message`, and `severity`. Page diagnostic
 | `approximation` | Rejected      | Output changes the requested presentation.                    |
 | `unsupported`   | Rejected      | The writer cannot reproduce the content.                      |
 
-Each `font-origin-failed` diagnostic identifies one failed source through `originIndex`, optional `originName`, and a guarded cause message. It appears even when another source supplies the font. `incomplete-font` identifies incomplete coverage or substituted face variants within a family. It has `information` severity; `fontPolicy: 'strict'` independently rejects the font failure. `font-substitution` reports generic substitutes that can change pagination. Other codes identify limitations such as `equation-fallback`, `image-clip`, or `core-*` source omissions. Handle unknown diagnostic codes by severity; the set can grow. Use messages for display, not program control.
+Each `font-origin-failed` diagnostic identifies one failed source through `originIndex`, optional `originName`, and a guarded cause message. It appears even when another source supplies the font. `incomplete-font` identifies incomplete coverage or substituted face variants within a family. It has `information` severity; `fontPolicy: 'strict'` independently rejects the font failure. `font-substitution` reports a face of other widths that draws a family, such as a fallback face or a substitute marked `similar` or `coverage`. It has `information` severity for the CJK, mathematics, symbol, Arabic, and emoji fallback faces. Other codes identify limitations such as `equation-fallback`, `image-clip`, or `core-*` source omissions. Handle unknown diagnostic codes by severity; the set can grow. Use messages for display, not program control.
 
 ## Errors
 
@@ -145,7 +145,7 @@ import {
 } from '@docx-editor.dev/docx-to-pdf';
 
 try {
-  const result = await exportPdf(docxBytes, { maxPages: 100 });
+  const result = await exportPdf(docxBytes, { maxPages: 100, fidelityPolicy: 'strict' });
   await savePdf(result.bytes);
 } catch (error) {
   if (error instanceof PdfFidelityError) {
@@ -160,7 +160,7 @@ try {
 }
 ```
 
-Here, `docxBytes` contains the input and `savePdf` is your storage function. Choose best-effort output explicitly after reviewing your application's fidelity requirements. Do not automatically retry a strict refusal with weaker settings.
+Here, `docxBytes` contains the input and `savePdf` is your storage function. The example sets `fidelityPolicy: 'strict'` to refuse unsupported content. Do not automatically retry a strict refusal with weaker settings.
 
 ## Resource boundaries
 

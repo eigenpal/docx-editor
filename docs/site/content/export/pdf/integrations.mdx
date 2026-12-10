@@ -29,6 +29,7 @@ export async function POST(request: Request): Promise<Response> {
       maxPages: 100,
       maxOutputBytes: 16 * 1024 * 1024,
       useSystemFonts: false,
+      fidelityPolicy: 'strict',
     });
     return new Response(new Uint8Array(result.bytes), {
       headers: {

@@ -34,6 +34,7 @@ export function tableCopy(): string {
 export const SUBSTITUTION_DOCS: readonly { readonly path: string; readonly mdx: boolean }[] = [
   { path: 'packages/fonts/README.md', mdx: false },
   { path: 'docs/site/content/guides/font-resolution.mdx', mdx: true },
+  { path: 'docs/site/content/recipes/configure-fonts.mdx', mdx: true },
 ];
 
 const MATCH_TEXT: Readonly<Record<FontSubstituteMatch, string>> = {
@@ -87,11 +88,11 @@ export function substitutionTable(): string {
 const markers = (mdx: boolean): readonly [string, string] =>
   mdx
     ? [
-        '{/* font-substitutions:start — generated, edit the substitution table */}',
+        '{/* font-substitutions:start — generated, edit packages/core/src/layout/font-substitution-table.ts */}',
         '{/* font-substitutions:end */}',
       ]
     : [
-        '<!-- font-substitutions:start — generated, edit the substitution table -->',
+        '<!-- font-substitutions:start — generated, edit packages/core/src/layout/font-substitution-table.ts -->',
         '<!-- font-substitutions:end -->',
       ];
 

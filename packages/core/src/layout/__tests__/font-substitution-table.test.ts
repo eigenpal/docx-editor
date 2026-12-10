@@ -1,4 +1,6 @@
 import { describe, expect, test } from 'bun:test';
+import type { FontSubstituteMatch as ContractMatch } from '../../contracts/editor.ts';
+import type { FontSubstituteMatch as TableMatch } from '../font-substitution-table.ts';
 import { readFileSync } from 'node:fs';
 import {
   CJK_FALLBACK_FAMILY,
@@ -7,7 +9,9 @@ import {
   canonicalFontFamily,
   hasMetricCompatibleSubstitute,
   isGenericStandIn,
+  fallbackMatch,
   isSimilarSubstitution,
+  reportsSubstitution,
   namedSubstituteFamily,
   standInLineBox,
 } from '../font-fallback-rules.ts';
@@ -131,4 +135,43 @@ describe('the fallback rules read the table', () => {
     expect(canonicalFontFamily('標楷體').family).toBe('DFKai-SB');
     expect(canonicalFontFamily('궁서').family).toBe('Gungsuh');
   });
+});
+
+// The contract's `match` and the table's are one set of values: a font source can state every
+// match the table uses, and nothing else.
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
+const sameMatches: Same<ContractMatch, TableMatch> = true;
+test('the contract and the table name the same matches', () => expect(sameMatches).toBe(true));
+
+test('one rule decides which substitutions every renderer reports', () => {
+  // A stated match decides.
+  expect(reportsSubstitution('Acme Sans', 'Brand Sans', 'similar')).toBe(true);
+  expect(reportsSubstitution('Acme Sans', 'Brand Sans', 'coverage')).toBe(true);
+  expect(reportsSubstitution('Corbel', 'Carlito', 'metric')).toBe(false);
+  expect(reportsSubstitution('Acme Sans', 'Brand Sans', 'near-metric')).toBe(false);
+  // Unmarked: a font source's substitution keeps the widths, unless the table lists the pair
+  // as similar.
+  expect(reportsSubstitution('Acme Sans', 'Brand Sans')).toBe(false);
+  expect(reportsSubstitution('Georgia', 'Brand Serif')).toBe(false);
+  expect(reportsSubstitution('Corbel', 'Carlito')).toBe(true);
+  expect(reportsSubstitution('Acme Sans', 'acme sans ', 'coverage')).toBe(false);
+});
+
+test('each fallback face states how closely it keeps the widths', () => {
+  expect(fallbackMatch('Times New Roman', 'Liberation Serif')).toBe('metric');
+  expect(fallbackMatch('Times New Roman Bold', 'Liberation Serif')).toBe('metric');
+  expect(fallbackMatch('Century Gothic', 'TeX Gyre Adventor')).toBe('near-metric');
+  expect(fallbackMatch('Calibri Light', 'Carlito')).toBe('similar');
+  expect(fallbackMatch('Georgia', 'Liberation Serif')).toBe('coverage');
+  expect(fallbackMatch('宋体', CJK_FALLBACK_FAMILY)).toBe('coverage');
+  expect(fallbackMatch('Acme Serif', 'Liberation Serif')).toBe('coverage');
+  expect(fallbackMatch('Acme Serif', 'acme serif')).toBe('metric');
+});
+
+test('the table and the fallback rules name the same CJK fallback face', () => {
+  // The table imports nothing, so it repeats the name; both copies must agree.
+  for (const family of ['SimSun', 'MS Gothic', 'Malgun Gothic', 'PMingLiU']) {
+    const row = fontSubstitutionFor(family);
+    expect(row && substituteFrom(row, 'fallback')?.family).toBe(CJK_FALLBACK_FAMILY);
+  }
 });

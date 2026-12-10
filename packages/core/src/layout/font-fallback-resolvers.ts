@@ -6,6 +6,7 @@ import type { FontSource, FontSourceSubstitution } from '../contracts/editor.ts'
 import {
   CJK_FALLBACK_FAMILY,
   canonicalFontFamily,
+  fallbackMatchField,
   genericStandInFamily,
   isCjkRuledFontFamily,
   isRuledFontFamily,
@@ -77,7 +78,10 @@ const STATIC_FACES = [
  */
 export function substitutionsToFallback(family: string, target: string): FontSourceSubstitution[] {
   const { bold, italic } = canonicalFontFamily(family);
+  // How closely the fallback face keeps the family's widths, stated on each substitution.
+  const match = fallbackMatchField(family, target);
   return STATIC_FACES.map(([weight, style]) => ({
+    ...match,
     from: face(family, weight, style),
     // The CJK, symbol and mathematics fallback faces come in one weight and one style.
     to: target.startsWith('Noto')
@@ -255,6 +259,7 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
               from: face(family, weight, style),
               to,
               ...(lineMetrics ? { lineMetrics } : {}),
+              ...fallbackMatchField(family, to.family),
             })
           );
         }
@@ -277,6 +282,7 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
             italic || style === 'italic' ? 'italic' : 'normal'
           ),
           ...(lineMetrics ? { lineMetrics } : {}),
+          ...fallbackMatchField(family, target),
         });
     }
     const faces = request.faces && [...targetFaces(request.faces, targets)!, ...slotFaces.values()];

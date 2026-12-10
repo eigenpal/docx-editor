@@ -10,8 +10,12 @@
 // this table. Add a substitute here, never in one of those lists.
 //
 // `@docx-editor.dev/fonts` imports no other package, so it reads a generated copy of this file.
-// After an edit, run `bun run substitutions:sync` in packages/fonts; a test fails until the
-// copy and the docs tables are current. The file must import nothing, for the same reason.
+// After an edit, run `bun run substitutions:sync` in packages/fonts. It rewrites the copy, the
+// tables in packages/fonts/README.md, docs/site/content/guides/font-resolution.mdx, and
+// docs/site/content/recipes/configure-fonts.mdx (then run `node scripts/sync-agent-docs.mjs`).
+// `packages/fonts/src/__tests__/substitution-table.test.ts` fails until they are current, and
+// `layout/__tests__/font-substitution-table.test.ts` pins the packaged rows: update its list
+// when you add one. The file must import nothing, for the same reason.
 //
 // WHAT A ROW SAYS. `match` states how closely a substitute keeps the advance widths of the
 // family it stands in for, because the widths decide where lines and pages break:
@@ -28,13 +32,26 @@
 // metric alias (fontconfig `conf.d/30-metric-aliases.conf`). Each pair is also checked against
 // the advance widths of the original face: `bun run --filter '@docx-editor.dev/fonts'
 // width:check` gates the packaged faces, and the measured text-width ratio is recorded next to
-// each `similar` row. Nothing here contains font data, only names and numbers.
+// each `similar` row. Measure a new candidate with the same method before you add it; no
+// script measures a Google candidate against an original face. Nothing here contains font
+// data, only names and numbers.
+//
+// WHERE A SOURCE APPLIES. A `packaged` substitute reaches every host. A `google` substitute
+// reaches only a host that configures `googleFonts()`: PDF export makes no network requests by
+// default, so it draws such a family in its `fallback` substitute or a class face, and reports
+// it. A `fallback` substitute is the engine's own choice when no source supplies a face.
 //
 // A `Map` lookup builds from these rows: the key is file-derived, and a plain object would
 // answer for `constructor` or `__proto__`.
 
 /**
- * How closely a substitute keeps the advance widths of the family it stands in for.
+ * How closely a substitute face keeps the advance widths of the font it stands in for. The
+ * widths decide where lines and pages break.
+ *
+ * - `metric`: the same advance widths. Lines break where they break in the original font.
+ * - `near-metric`: text widths within 1% of the original.
+ * - `similar`: a face of the same design class with close, but not the same, widths.
+ * - `coverage`: a face that draws the characters, with other widths.
  *
  * @public
  */
@@ -129,7 +146,10 @@ const fallback = (family: string, match: FontSubstituteMatch = 'coverage'): Font
   match,
 });
 
-/** The face that covers Chinese, Japanese, and Korean text when no other face does. */
+/**
+ * The face that covers Chinese, Japanese, and Korean text when no other face does. It must equal
+ * `CJK_FALLBACK_FAMILY` in `font-fallback-rules.ts` (a test checks it): this file imports nothing.
+ */
 const CJK_FALLBACK = 'Noto Sans CJK JP';
 
 /** East Asian families: their regional Google face, then the portable CJK face. */

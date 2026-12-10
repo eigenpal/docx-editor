@@ -34,7 +34,7 @@ import {
   GLYPH_FALLBACK_FAMILIES,
   glyphFallbackFamiliesFor,
   EMOJI_GLYPH_FALLBACK_FAMILIES,
-  hasMetricCompatibleSubstitute,
+  reportsSubstitution,
 } from '../layout/font-fallback-rules.ts';
 import {
   withGlyphFallbackAliases,
@@ -299,12 +299,12 @@ export async function resolveSharedFallbackFonts(input: {
   await readFallbackFaces(host, cache, demand, request);
   const { named, standIns } = await run(cachedReader(cache));
   const substituted = new Set<string>();
-  for (const { from, to } of [...named.substitutions, ...standIns.substitutions]) {
-    // A metric-compatible substitute keeps the line breaks: nothing to report. A family with a
-    // failed face has font files: the host hears of the failure itself (`loadFailed`).
+  for (const { from, to, match } of [...named.substitutions, ...standIns.substitutions]) {
+    // A face that keeps the widths has nothing to report: the rule that PDF and Markdown
+    // conversion use too (`reportsSubstitution`). A family with a failed face has font files:
+    // the host hears of the failure itself (`loadFailed`).
     if (partialFamilies.has(fold(from.family))) continue;
-    if (fold(from.family) !== fold(to.family) && !hasMetricCompatibleSubstitute(from.family))
-      substituted.add(fold(from.family));
+    if (reportsSubstitution(from.family, to.family, match)) substituted.add(fold(from.family));
   }
   const replaced = failed.replaced([...hostSubstitutions], standIns.substitutions);
   return {

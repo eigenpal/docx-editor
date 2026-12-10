@@ -80,7 +80,9 @@ test('a strict refusal does not dispose a caller-owned session', async () => {
   );
   if (!opened.ok) throw new Error(opened.reason);
   try {
-    await expect(exportPdfFrom(opened.session)).rejects.toBeInstanceOf(PdfFidelityError);
+    await expect(
+      exportPdfFrom(opened.session, { fidelityPolicy: 'strict' })
+    ).rejects.toBeInstanceOf(PdfFidelityError);
     expect((await exportPdfFrom(opened.session, { fidelityPolicy: 'best-effort' })).pageCount).toBe(
       1
     );

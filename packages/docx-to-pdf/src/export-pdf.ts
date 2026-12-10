@@ -103,7 +103,7 @@ async function renderSession(
   openMs: number
 ): Promise<PdfExportResult> {
   const { maxBytes, maxPages } = validateOptions(options);
-  const { comments = true, fidelityPolicy = 'strict' } = options;
+  const { comments = true, fidelityPolicy = 'best-effort' } = options;
   work.check();
   const layout = await waitForPdfWork(
     () => (options.displayMode ? session.layoutFor(options.displayMode) : session.layout()),
@@ -127,6 +127,8 @@ async function renderSession(
   await paint(doc, session, layout, work, comments);
   const paintMs = phase() - openMs - layoutMs;
   const diagnostics = Object.freeze([...work.diagnostics]);
+  // Strict refuses each diagnostic that is not `information`. `font-diagnostics.ts` decides the
+  // severity of font substitutes (a script fallback face is `information`).
   if (fidelityPolicy === 'strict' && diagnostics.some((d) => d.severity !== 'information'))
     throw new PdfFidelityError(diagnostics);
   work.check();

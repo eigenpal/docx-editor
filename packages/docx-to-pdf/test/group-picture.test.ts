@@ -130,7 +130,9 @@ async function pageCommands(
 
 async function refusedGroupCommands(bytes: Uint8Array, message: string) {
   const diagnostic = { code: 'drawing', severity: 'unsupported', message } as const;
-  const error = await exportPdf(bytes, { useSystemFonts: false }).catch((cause: unknown) => cause);
+  const error = await exportPdf(bytes, { useSystemFonts: false, fidelityPolicy: 'strict' }).catch(
+    (cause: unknown) => cause
+  );
   expect(error).toBeInstanceOf(PdfFidelityError);
   expect((error as PdfFidelityError).diagnostics).toEqual([expect.objectContaining(diagnostic)]);
   return pageCommands(bytes, 'best-effort', [diagnostic]);

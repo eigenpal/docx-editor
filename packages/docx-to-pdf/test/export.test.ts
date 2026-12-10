@@ -21,6 +21,7 @@ describe('exact PDF export', () => {
   });
   test('strict text export embeds glyphs with extractable Unicode', async () => {
     const result = await exportPdf(docx(paragraph('Hello office café!')), {
+      fidelityPolicy: 'strict',
       useSystemFonts: false,
     });
     expect(result.diagnostics).toEqual([]);
@@ -123,9 +124,9 @@ describe('exact PDF export', () => {
   });
   test('unsupported formatting refuses strict output', async () => {
     const input = docx(paragraph('Underlined', '<w:rPr><w:u w:val="unsupported"/></w:rPr>'));
-    await expect(exportPdf(input, { useSystemFonts: false })).rejects.toBeInstanceOf(
-      PdfFidelityError
-    );
+    await expect(
+      exportPdf(input, { fidelityPolicy: 'strict', useSystemFonts: false })
+    ).rejects.toBeInstanceOf(PdfFidelityError);
     expect(
       (await exportPdf(input, { fidelityPolicy: 'best-effort', useSystemFonts: false })).diagnostics
         .length
@@ -160,7 +161,9 @@ test('strict fidelity refuses missing glyphs after optional font execution rejec
     glyphFallbacks: [{ family, weight: 400, style: 'normal' as const }],
     useSystemFonts: false,
   };
-  await expect(exportPdf(input, options)).rejects.toBeInstanceOf(PdfFidelityError);
+  await expect(exportPdf(input, { ...options, fidelityPolicy: 'strict' })).rejects.toBeInstanceOf(
+    PdfFidelityError
+  );
   const result = await exportPdf(input, { ...options, fidelityPolicy: 'best-effort' });
   expect(result.diagnostics.some((entry) => entry.code === 'font-origin-failed')).toBe(true);
   expect(

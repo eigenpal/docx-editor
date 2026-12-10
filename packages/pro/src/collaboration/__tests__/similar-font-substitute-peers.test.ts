@@ -7,10 +7,17 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // local, never shared state. Corbel has a substitute of similar widths, Carlito, which the
 // packaged fallback faces carry. When one peer sets Corbel, the other peer's layout asks its
 // own host for Carlito, both lay the text out in it, and both font notices name Corbel.
+// An application substitute from `customFonts({ substitute })` behaves the same way.
 import { beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
-import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
+import {
+  composeFontOrigins,
+  createDocxEditor,
+  customFonts,
+  defineFontResolver,
+  type DocxEditorInstance,
+} from '@docx-editor.dev/core/editor';
 import { initializeHarfBuzz } from '@docx-editor.dev/core/layout';
 import { packagedFonts } from '../../../../fonts/src/index.ts';
 import { collaborationModule } from '../collaboration-module.ts';
@@ -37,8 +44,27 @@ const assetFetcher = (fetched: string[]) =>
     return Promise.resolve(new Response(new Uint8Array(readFileSync(new URL(file, assets)))));
   }) as typeof fetch;
 
-test('a family that one peer sets draws in its table substitute on both peers', async () => {
-  const harness = createPeerHarness('similar-font-substitute');
+/** The packaged faces, or an application face that `customFonts` puts first for Corbel. */
+type FontSetup = 'table' | 'application';
+const fontsFor = (setup: FontSetup, fetched: string[]) => {
+  const packaged = packagedFonts({ fetcher: assetFetcher(fetched), onFailure: () => {} });
+  if (setup === 'table') return packaged;
+  // The application face is Carlito's file under a brand name.
+  const brand = customFonts({
+    sources: [{ family: 'Brand Sans', weight: 400, style: 'normal', url: SUBSTITUTE_FACE }],
+    substitute: { Corbel: { family: 'Brand Sans', match: 'similar' } },
+    fetcher: assetFetcher(fetched),
+  });
+  return defineFontResolver((request) => composeFontOrigins([brand, packaged], request));
+};
+
+for (const setup of ['table', 'application'] as const)
+  test(`a family that one peer sets draws in its ${setup} substitute on both peers`, async () => {
+    await sharedSubstitute(setup);
+  });
+
+async function sharedSubstitute(setup: FontSetup) {
+  const harness = createPeerHarness(`similar-font-substitute-${setup}`);
   const views: { editor: DocxEditorInstance; container: HTMLElement; fetched: string[] }[] = [];
   const mount = (peer: Peer) => {
     peer.detach();
@@ -49,7 +75,7 @@ test('a family that one peer sets draws in its table substitute on both peers', 
       container,
       document: peer.room.document,
       modules: [collaborationModule({ session: peer.room.session })],
-      fonts: packagedFonts({ fetcher: assetFetcher(fetched), onFailure: () => {} }),
+      fonts: fontsFor(setup, fetched),
     });
     const view = { editor, container, fetched };
     views.push(view);
@@ -140,7 +166,7 @@ test('a family that one peer sets draws in its table substitute on both peers', 
       editor: createDocxEditor({
         container: cold,
         document: new Uint8Array(await left.editor.save()),
-        fonts: packagedFonts({ fetcher: assetFetcher([]), onFailure: () => {} }),
+        fonts: fontsFor(setup, []),
       }),
     };
     try {
@@ -157,4 +183,4 @@ test('a family that one peer sets draws in its table substitute on both peers', 
     }
     harness.cleanup();
   }
-});
+}

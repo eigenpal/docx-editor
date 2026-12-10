@@ -19,8 +19,19 @@ test('the editor demo exports with only packaged fonts and multilingual drawings
     fidelityPolicy: 'best-effort',
   });
   expect(source).toEqual(original);
-  // The demo names only fonts the packaged set serves, so nothing is substituted.
-  expect(result.diagnostics.map((entry) => entry.code)).toEqual([]);
+  // The demo's text fonts are all packaged. Its CJK and equation text draws in the script
+  // fallback faces, which the editor's font notice also names; a strict export accepts them.
+  expect(result.diagnostics.map((entry) => [entry.severity, entry.message])).toEqual(
+    [
+      ['SimSun', 'Noto Sans CJK JP'],
+      ['MS Gothic', 'Noto Sans CJK JP'],
+      ['Malgun Gothic', 'Noto Sans CJK JP'],
+      ['Cambria Math', 'Noto Sans Math'],
+    ].map(([family, face]) => [
+      'information',
+      `${family} is drawn in ${face}, a face with other widths; line and page breaks can differ`,
+    ])
+  );
   expect(result.pageCount).toBe(30);
   const pdf = await getDocument({ data: result.bytes.slice(), useSystemFonts: false }).promise;
   try {

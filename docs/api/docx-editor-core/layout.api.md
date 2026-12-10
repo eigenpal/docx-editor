@@ -775,6 +775,7 @@ export interface DeclaredFontSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly to: FontRequest;
 }
@@ -1309,6 +1310,9 @@ export interface FallbackLineBox {
 }
 
 // @public
+export function fallbackMatch(family: string, target: string): FontSubstituteMatch;
+
+// @public
 export interface FieldAtomMarker {
     readonly fixedResult?: true;
     readonly formControl?: {
@@ -1580,6 +1584,7 @@ export interface FontSourceSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly to: FontFaceRequest;
 }
@@ -1605,6 +1610,7 @@ export interface FontSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly requested: FontRequest;
     // (undocumented)
@@ -2079,6 +2085,9 @@ export function isMarkerOnlySeparatorNote(note: OoxmlNode, displayMode?: Revisio
 // @public
 export function isRuledFontFamily(canonical: string): boolean;
 
+// @public
+export function isScriptFallbackFace(target: string): boolean;
+
 // @public (undocumented)
 export function isValidStyleId(raw: string | undefined): raw is string;
 
@@ -2185,6 +2194,7 @@ export interface LayoutFontSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly to: FontRequest;
 }
@@ -3470,6 +3480,9 @@ export interface RegisteredFieldLink {
 
 // @internal
 export function remapCellSelection(layout: SemanticLayout, selection: CellSelection | null): CellSelection | null;
+
+// @public
+export function reportsSubstitution(family: string, sourceFamily: string, match?: FontSubstituteMatch): boolean;
 
 // @public
 export function resetGraphemeBoundary(): void;

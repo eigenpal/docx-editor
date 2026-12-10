@@ -40,6 +40,7 @@ export interface DefaultFontSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: 'metric' | 'near-metric' | 'similar' | 'coverage';
     // (undocumented)
     readonly to: DefaultFontFaceRequest;
 }
@@ -60,6 +61,15 @@ export interface FontOriginRequest {
 export interface FontResolverMark {
     readonly 'docx-editor.dev/font-resolver': true;
 }
+
+// @public
+export type FontSubstituteMatch = 'metric' | 'near-metric' | 'similar' | 'coverage';
+
+// @public
+export type FontSubstituteTarget = string | {
+    readonly family: string;
+    readonly match?: FontSubstituteMatch;
+};
 
 // @public
 export const GOOGLE_FONT_CATALOG: readonly GoogleFontFace[];
@@ -142,7 +152,7 @@ export interface GoogleFontsOptions {
     readonly loading?: FontLoading;
     readonly onFailure?: (failure: GoogleFontLoadFailure) => void;
     readonly source?: string | URL | GoogleFontsSource;
-    readonly substitute?: Readonly<Record<string, string>>;
+    readonly substitute?: Readonly<Record<string, FontSubstituteTarget | null>>;
 }
 
 // @public

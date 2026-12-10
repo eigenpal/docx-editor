@@ -10,9 +10,11 @@ import {
   prepareFontResourceDefinition,
   prepareFontResourceDefinitionAsync,
   preparedFontResourceActualHash,
+  sampledMatch,
   sha256FontBytes,
   type FontRequest,
 } from './font-resource.ts';
+import type { FontSubstituteMatch } from './font-substitution-table.ts';
 import {
   HARFBUZZ_SHAPING_LIBRARY,
   createHarfBuzzTextShaper,
@@ -63,6 +65,8 @@ export interface LayoutFontSubstitution {
   readonly from: FontRequest;
   readonly to: FontRequest;
   readonly lineMetrics?: { readonly heightEm: number; readonly baselineEm: number };
+  /** How closely `to` keeps the widths of `from`. Omitted means `metric`. */
+  readonly match?: FontSubstituteMatch;
 }
 
 /** Structural font configuration shared by browser and server hosts. @public */
@@ -274,6 +278,7 @@ function snapshotLayoutFontConfigurationInternal(
                 }),
               }
             : {}),
+          ...sampledMatch(substitution.match),
         })
       );
     }
@@ -404,6 +409,8 @@ function canonicalFontConfiguration(
                 Record<keyof NonNullable<LayoutFontSubstitution['lineMetrics']>, unknown>
               >)
             : null,
+          // Part of the identity: a cached export must not answer with another match.
+          match: sampledMatch(substitution.match).match ?? null,
         }) satisfies Readonly<Record<keyof LayoutFontSubstitution, unknown>>
     ),
     defaultFont: canonicalDefaultFont(configuration.defaultFont, includeOperationContext),

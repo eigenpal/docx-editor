@@ -20,7 +20,7 @@ import {
 } from '@docx-editor.dev/docx-to-pdf';
 
 try {
-  const result = await exportPdf(docxBytes, { maxPages: 100 });
+  const result = await exportPdf(docxBytes, { maxPages: 100, fidelityPolicy: 'strict' });
   await savePdf(result.bytes);
 } catch (error) {
   if (error instanceof PdfFidelityError) {
@@ -44,7 +44,7 @@ try {
 
 | Option | Default | Behavior |
 | --- | --- | --- |
-| `fidelityPolicy` | `'strict'` | Rejects unsupported or approximate content. `'best-effort'` returns output with diagnostics. |
+| `fidelityPolicy` | `'best-effort'` | Returns output with diagnostics. `'strict'` rejects unsupported or approximate content. |
 | `displayMode` | `'all-markup'` | `'proposed'`, `'original'`, `'all-markup'`, or `'simple-markup'`. |
 | `comments` | `true` | Native annotations. In `'all-markup'`, pages also shrink beside a balloon pane. |
 | `revisionMarkup` | Omitted | Viewer markup preferences. Set at session creation. |
@@ -66,6 +66,8 @@ try {
 | `maxOutputBytes` | `67108864` | An integer from `1` to `67108864`. Checked after encoding. |
 | `imageDecodePort` | Bounded built-in decoder | Supplies image metadata through the Core decoder interface. |
 | `convertPreservedImage` | Built-in TIFF conversion | Converts a preserved image format, replacing the TIFF conversion. |
+
+Before version 2.45, `fidelityPolicy` defaulted to `'strict'`. To keep refusing unsupported or approximate content, pass `fidelityPolicy: 'strict'`.
 
 - `fontResolutionTimeoutMs` and `resourceTimeoutMs` must be positive finite numbers up to `2147483647`. Other values throw `RangeError`. `timeoutMs` also applies during resource phases.
 - `measurer`, `producer`, and `reuseAcrossRevisions` are unsupported and throw `TypeError`.
@@ -102,7 +104,7 @@ Each `PdfDiagnostic` has `code`, `message`, and `severity`. Page diagnostics add
 | --- | --- | --- |
 | `font-origin-failed` | `information` | One font source failed: `originIndex`, optional `originName`, guarded cause. Reported even when another source recovers. |
 | `incomplete-font` | `information` | Incomplete coverage or substituted variants in a family. `fontPolicy: 'strict'` rejects incomplete coverage and required source failures. Substituted variants with complete coverage pass. |
-| `font-substitution` | `unsupported` | A generic substitute that can change pagination. |
+| `font-substitution` | `unsupported`, or `information` for the CJK, mathematics, symbol, Arabic, and emoji fallback faces | A face of other widths draws a family: a fallback face, or a substitute marked `similar` or `coverage`. |
 | `missing-glyph` | `unsupported` | No source covers a character. |
 | `drawing` | `unsupported` | A drawing cannot render and is left out, for example `Unsupported drawing: chart`. A shape group that renders without some members reports `Shape group paints without N of its members`. A group picture left out because its format cannot embed reports `information`. |
 | `metafile-limit`, `metafile-record` | `unsupported` | An EMF or WMF picture stopped early at a resource bound or a malformed record. |

@@ -33,6 +33,7 @@
     "collaboration",
     "---Task recipes---",
     "recipes/index",
+    "recipes/configure-fonts",
     "recipes/comment-on-found-text",
     "recipes/tracked-replacement",
     "recipes/propose-rewrite",

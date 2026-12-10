@@ -16,7 +16,9 @@ export function fontInstallKey(fonts: FontConfiguration): string {
         `${fontRequestKey(substitution.from)}>${fontRequestKey(substitution.to)}` +
         (substitution.lineMetrics
           ? `@${substitution.lineMetrics.heightEm}/${substitution.lineMetrics.baselineEm}`
-          : '')
+          : '') +
+        // The match changes what the font notice reports, so it is part of the identity.
+        (substitution.match ? `~${substitution.match}` : '')
     )
     .sort();
   return JSON.stringify([sources, substitutions, fonts.maxFontBytes ?? null]);

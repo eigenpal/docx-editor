@@ -142,7 +142,7 @@ test('a picture whose PNG data stops early is left out and reported', async () =
 }, 10_000);
 
 test('a strict export refuses a picture whose PNG data stops early', async () => {
-  await expect(exportPdf(truncatedPictureDocx(), { useSystemFonts: false })).rejects.toBeInstanceOf(
-    PdfFidelityError
-  );
+  await expect(
+    exportPdf(truncatedPictureDocx(), { useSystemFonts: false, fidelityPolicy: 'strict' })
+  ).rejects.toBeInstanceOf(PdfFidelityError);
 }, 10_000);

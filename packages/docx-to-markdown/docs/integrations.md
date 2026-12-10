@@ -42,7 +42,7 @@ const records = result.pages.map((page) => ({
 }));
 ```
 
-Map these fields to your pipeline's document schema. For Python applications, use the [Python package](../../../python/docx-to-markdown/README.md).
+Map these fields to your pipeline's document schema. For Python applications, use the Python package of the same name.
 
 ## Next.js
 
