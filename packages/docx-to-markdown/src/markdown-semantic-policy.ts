@@ -77,6 +77,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     syntheticBold: 'layout-only',
     glyphOffsetPt: 'layout-only',
     borderBaselinePt: 'layout-only',
+    lineEndBlankPt: 'layout-only',
     tabAlignment: 'layout-only',
   } satisfies Record<keyof StyleSpanRecord, MarkdownFieldPolicy>,
   sourceRange: {

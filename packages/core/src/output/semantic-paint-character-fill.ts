@@ -50,6 +50,12 @@ export function characterFillLayer(
       if (!fill) return;
       probe.backgroundColor = fill;
       if (painted.style.backgroundColor !== probe.backgroundColor) return;
+      // A negative gap is the blank of the spaces that end the line: the band stops before it.
+      const width = span.box.width + ownedGap;
+      if (!(width > 0.001)) {
+        painted.style.backgroundColor = '';
+        return;
+      }
       const backing = document.createElement('span');
       // Dark mode keeps a highlight's authored colour; shading inverts with the page.
       if (painted.dataset.highlight !== undefined)
@@ -57,7 +63,7 @@ export function characterFillLayer(
       backing.style.position = 'absolute';
       backing.style.top = `${band.top * scale}px`;
       backing.style.left = `${(span.box.x - line.contentX) * scale}px`;
-      backing.style.width = `${(span.box.width + ownedGap) * scale}px`;
+      backing.style.width = `${width * scale}px`;
       backing.style.height = `${band.height * scale}px`;
       backing.style.backgroundColor = painted.style.backgroundColor;
       painted.style.backgroundColor = '';

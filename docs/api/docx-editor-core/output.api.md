@@ -133,6 +133,32 @@ export interface HangingMarkSpan {
     };
 }
 
+// @internal
+export interface LineEndBlankLine {
+    // (undocumented)
+    readonly drawings?: readonly unknown[];
+    // (undocumented)
+    readonly spans: readonly LineEndBlankSpan[];
+}
+
+// @internal
+export interface LineEndBlankSpan {
+    // (undocumented)
+    readonly box: {
+        readonly width: number;
+    };
+    readonly lineEndBlankPt?: number;
+    // (undocumented)
+    readonly style: {
+        readonly shaping?: unknown;
+    };
+    // (undocumented)
+    readonly text: string;
+}
+
+// @internal
+export function lineEndBlankWidth(line: LineEndBlankLine, span: LineEndBlankSpan): number;
+
 // @public
 export interface LumTransfer {
     // (undocumented)
