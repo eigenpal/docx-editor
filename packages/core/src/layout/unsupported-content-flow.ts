@@ -68,7 +68,8 @@ export function appendBreakSpan(
     text: piece.text,
     props: piece.props,
     style: piece.style,
-    box: { x, y: 0, width: 0, height },
+    // A break that adds no box to a sized line spans that line, for paint and the caret.
+    box: { x, y: 0, width: 0, height: height > 0 ? height : line.height },
     ...(piece.link ? { link: piece.link } : {}),
     ...paragraphSpanMetadata(piece),
   });

@@ -953,7 +953,7 @@ export function breakParagraph(
     const piece = pieces[pieceIndex]!;
     if (piece.breakKind === 'column') {
       const opensParagraph: boolean = firstLineOpen && !line.spans.length && !line.drawings.length;
-      const metrics = measurer.lineMetrics(piece.style);
+      const metrics = breakLineBox(line, measurer, piece.style, true);
       appendBreakSpan(line, piece, paragraphId, lineOrigin() + line.width, metrics.height);
       growLineMetrics(line, metrics);
       closeLine();
@@ -1084,15 +1084,15 @@ export function breakParagraph(
       continue;
     }
     if (piece.text === PAGE_BREAK_CHAR) {
-      // An isolated page break (w:br, CT_Br, ECMA-376 Part 1 §17.3.3.1) ends at the
-      // paragraph mark (w:pPr/w:rPr, CT_ParaRPr, §17.3.1.29). A larger break-run
-      // font (w:sz, CT_HpsMeasure, §17.3.2.38) does not enlarge that empty line.
+      // An isolated page break (w:br, CT_Br, §17.3.3.1) takes the paragraph mark's size
+      // (CT_ParaRPr, §17.3.1.29), not a larger break-run font (w:sz, §17.3.2.38).
       const markSizesBreak =
         allPieces.length === 1 &&
         !pageBreaksIgnored &&
         !flow?.pageBreakMarkOnNextPage &&
         piece.style.fontSizePt > emptyStyle.fontSizePt;
-      const breakMetrics = measurer.lineMetrics(markSizesBreak ? emptyStyle : piece.style);
+      const breakStyle = markSizesBreak ? emptyStyle : piece.style;
+      const breakMetrics = breakLineBox(line, measurer, breakStyle, true);
       appendBreakSpan(line, piece, paragraphId, lineOrigin() + line.width, breakMetrics.height);
       if (pageBreaksIgnored || pieces[pieceIndex + 1]?.breakKind === 'line') continue;
       growLineMetrics(line, breakMetrics);

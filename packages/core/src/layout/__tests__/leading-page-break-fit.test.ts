@@ -88,11 +88,11 @@ describe('a paragraph that opens with a page break', () => {
       '',
       'after',
     ]);
-    // With visible text before the break, its run contributes its own line box.
+    // With visible text before the break, the text sizes the line and the larger break run
+    // adds nothing, as a line break does: the 14pt line fits, and the break opens the next page.
     const mixed = `<w:p>${mark}<w:r><w:t>before</w:t></w:r>${largeBreak}</w:p>`;
     expect(pageTexts(lay(load(fill(13) + mixed + after)))).toEqual([
-      lastFill(13),
-      'before',
+      `${lastFill(13)} before`,
       'after',
     ]);
   });

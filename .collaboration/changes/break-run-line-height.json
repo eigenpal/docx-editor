@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A page or column break added the line box of its own run to the line it ended, so a larger break run raised a line of smaller text.",
+  "after": "After text or an inline picture that sized the line, the break adds no box, as a line break already did.",
+  "reason": "The change is confined to line heights in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
+  "tests": [
+    "packages/core/src/layout/__tests__/break-run-line-height.test.ts",
+    "packages/core/src/layout/__tests__/leading-page-break-fit.test.ts"
+  ],
+  "changeset": "break-run-line-height",
+  "migration": null
+}

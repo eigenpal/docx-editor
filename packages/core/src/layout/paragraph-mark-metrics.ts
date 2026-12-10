@@ -42,6 +42,9 @@ export function lineBoxStyleOf(style: ResolvedRunStyle): ResolvedRunStyle {
  * but spaces, also takes the room of its run's text effects (`textEffectLineBox`), as the
  * paragraph mark does on an empty line. The break span on a sized line is no taller than that
  * line, because paint and the character fill band read span heights for the glyph band.
+ *
+ * A page or column break (`w:type` `page` or `column`) passes `ownBox`: on a line that its
+ * content has not sized, it adds the plain box of its run. After such content it adds nothing.
  */
 export function breakLineBox(
   line: {
@@ -50,7 +53,8 @@ export function breakLineBox(
     readonly drawings: readonly unknown[];
   },
   measurer: Pick<TextMeasurer, 'lineMetrics'>,
-  style: ResolvedRunStyle
+  style: ResolvedRunStyle,
+  ownBox = false
 ): { readonly height: number; readonly baseline: number } {
   const blank = (span: Pick<StyleSpanRecord, 'text'>) =>
     span.text === '\n' || isHeightlessSpan(span);
@@ -59,6 +63,7 @@ export function breakLineBox(
     (line.drawings.length > 0 ||
       line.spans.some((span) => !blank(span) && span.text !== PAGE_BREAK_CHAR));
   if (sizedByContent) return NO_BOX;
+  if (ownBox) return measurer.lineMetrics(style);
   const fullSize = lineBoxStyleOf(style);
   const alone = line.drawings.length === 0 && line.spans.every(blank);
   return alone ? lineBoxMetrics(measurer, fullSize) : measurer.lineMetrics(fullSize);
