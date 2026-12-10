@@ -1,0 +1,170 @@
+---
+title: 'Browser spellcheck'
+description: 'Let the browser spellchecker and proofing extensions such as Grammarly, LanguageTool, and Harper check the document.'
+category: 'Pro'
+order: 68.5
+---
+
+The browser spellcheck module lets the browser's own spellchecker and proofing extensions check the painted pages. A fix that the user accepts becomes an ordinary edit, so undo, tracked changes, protection, and collaboration apply to it. The module is part of `@docx-editor.dev/pro`.
+
+[Install the Pro package](/docs/2.x/pro#install-the-package) with your adapter and the core engine. Production use requires the [EigenPal Pro License](/docs/2.x/pro#configure-licensing). The `licenseKey` option is optional, and the module works the same without it.
+
+## Register the module
+
+Pass `browserSpellcheckModule()` to the editor through `modules`. Import it from `@docx-editor.dev/pro`. The `/react` and `/vue` entry points do not export it. Pass `licenseKey` if you have one:
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+import { DocxEditor } from '@docx-editor.dev/react';
+import { browserSpellcheckModule } from '@docx-editor.dev/pro';
+
+// Optional. With Next.js, read process.env.NEXT_PUBLIC_DOCX_LICENSE.
+const licenseKey = import.meta.env.VITE_DOCX_LICENSE;
+const modules = [browserSpellcheckModule({ licenseKey })];
+
+export function Editor({ bytes }: { bytes: Uint8Array }) {
+  return (
+    <DocxEditor.Root document={bytes} modules={modules}>
+      <DocxEditor.Toolbar />
+      <DocxEditor.Viewport>
+        <DocxEditor.Content />
+      </DocxEditor.Viewport>
+    </DocxEditor.Root>
+  );
+}
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<script setup lang="ts">
+import {
+  DocxEditorContent,
+  DocxEditorRoot,
+  DocxEditorToolbar,
+  DocxEditorViewport,
+} from '@docx-editor.dev/vue';
+import { browserSpellcheckModule } from '@docx-editor.dev/pro';
+
+defineProps<{ bytes: Uint8Array }>();
+
+const licenseKey = import.meta.env.VITE_DOCX_LICENSE;
+const modules = [browserSpellcheckModule({ licenseKey })];
+</script>
+
+<template>
+  <DocxEditorRoot :document="bytes" :modules="modules">
+    <DocxEditorToolbar />
+    <DocxEditorViewport>
+      <DocxEditorContent />
+    </DocxEditorViewport>
+  </DocxEditorRoot>
+</template>
+```
+
+</Framework>
+</FrameworkTabs>
+
+If your editor already has modules, add the spellcheck module to that array. The order does not matter. The packaged `<DocxEditor>` component accepts the same `modules` prop.
+
+Register the module when the editor is created. The setting applies for the life of the editor. To let users turn spellcheck on and off, change the `modules` array and the `key` of the root component together. The adapter then creates a new editor.
+
+To check the setup, click in the pages and type a misspelled word, such as `teh`. The browser underlines it, and the `.docx-pages` element has `spellcheck="true"`.
+
+Without the module, the pages have `spellcheck="false"`. The browser shows no spelling marks. If an extension writes a fix into the page, the editor repaints the page from the document, so the page always shows the document text.
+
+## Run language and no-proofing text
+
+The editor passes each run's proofing settings to the browser:
+
+- **Language (`w:lang`)**: the editor sets `lang` on a painted span when it resolves a language for it. Otherwise, it omits the attribute. Latin text uses `w:val`, East Asian text uses `w:eastAsia`, and complex-script text such as Arabic or Hebrew uses `w:bidi`. The value comes from the run, its styles, or the document defaults.
+- **No proofing (`w:noProof`)**: the span gets `spellcheck="false"`, so the browser's checker skips it.
+
+## How users accept a suggestion
+
+- **Browser spellchecker**: the editor's context menu replaces the browser's menu. Shift+right-click a marked word to open the browser's menu, then select a suggestion. The editor does not show this shortcut, so mention it in your app's help text.
+- **Proofing extensions**: select a suggestion in the extension's own card, as on other pages.
+
+The editor applies each fix as typed text. Undo reverts the fix in one step, and a tracked change records it in suggesting mode. In a collaboration session, each participant sees suggestions from their own checker. Other participants receive the text change when someone accepts a suggestion.
+
+The packaged context menus of the React and Vue adapters keep the browser's menu on Shift+right-click. ### Build your own context menu
+
+First remove the packaged menu. In a composed layout, leave out `DocxEditor.ContextMenu` (`DocxEditorContextMenu` in Vue), or pass it `disabled`. On the packaged `<DocxEditor>`, pass `contextMenu={false}` (`:context-menu="false"` in Vue).
+
+Then call `opensBrowserContextMenu(event)` from `@docx-editor.dev/core/editor` in your `contextmenu` handler. When it returns `true`, return without `preventDefault()`, so the browser's menu opens. Attach the handler to the pages or to any ancestor of them. The function returns `false` when the pages are not spellchecked, so you can call it in every editor:
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+import { opensBrowserContextMenu } from '@docx-editor.dev/core/editor';
+
+<div
+  onContextMenu={(event) => {
+    // Shift+right-click on spellchecked pages: keep the browser's menu and its suggestions.
+    if (opensBrowserContextMenu(event.nativeEvent)) return;
+    event.preventDefault();
+    openMyMenu(event.clientX, event.clientY);
+  }}
+>
+  <DocxEditor.Viewport>
+    <DocxEditor.Content />
+  </DocxEditor.Viewport>
+</div>;
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<script setup lang="ts">
+import { opensBrowserContextMenu } from '@docx-editor.dev/core/editor';
+
+function onMenu(event: MouseEvent) {
+  // Shift+right-click on spellchecked pages: keep the browser's menu and its suggestions.
+  if (opensBrowserContextMenu(event)) return;
+  event.preventDefault();
+  openMyMenu(event.clientX, event.clientY);
+}
+</script>
+
+<template>
+  <!-- The viewport passes listeners to its root element. -->
+  <DocxEditorViewport @contextmenu="onMenu">
+    <DocxEditorContent />
+  </DocxEditorViewport>
+</template>
+```
+
+</Framework>
+</FrameworkTabs>
+
+## Supported browsers and extensions
+
+Users turn on the browser's checker in the browser. Each extension shows its own underlines and cards.
+
+| Browser | Turn on the built-in checker | Extensions to try |
+| --- | --- | --- |
+| Chrome and other Chromium-based browsers | In **Settings > Languages**, turn on **Spell check**. | Grammarly, LanguageTool, Harper, and other extensions that apply fixes through the browser's editing commands |
+| Firefox | In **Settings > General**, select **Check your spelling as you type**. | Grammarly, LanguageTool, and Harper. A fix that arrives as a synthetic paste event is not applied. |
+| Safari | Select **Edit > Spelling and Grammar > Check Spelling While Typing**. | Grammarly and LanguageTool |
+
+## Limitations
+
+- The browser's checker starts on the first click in the pages, and not when your code focuses the editor.
+- Safari marks a misspelled word shortly after you stop typing, and not at each space. Safari checks only the paragraphs that the caret has been in.
+- Touch devices use the spellcheck of the on-screen keyboard.
+- Grammarly sets `spellcheck="false"` on the pages while it is active, so the browser's own marks do not show. Grammarly's underlines replace them. Shift+right-click then opens the editor's menu, because the browser has no spelling suggestions to show. To test the built-in checker, turn Grammarly off for the site.
+- A fix that replaces text in two formats, such as plain and bold, takes the format of its first character.
+- Each browser decides whether its checker uses the `lang` attribute, and it checks only in languages whose dictionaries it has. Proofing extensions can ignore `lang` and `spellcheck="false"`.
+- A fix that spans two paragraphs is not applied. The editor restores the text that the document holds.
+- Firefox removes the text from a synthetic paste event, so the editor cannot apply a fix that arrives this way.
+
+## See also
+
+- [Pro modules](/docs/2.x/pro)
+- [Tracked changes](/docs/2.x/pro/tracked-changes)
+- [DOCX collaboration](/docs/2.x/collaboration)

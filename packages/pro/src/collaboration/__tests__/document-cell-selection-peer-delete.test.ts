@@ -165,3 +165,16 @@ describe('a cell selection after a peer deletes cells', () => {
     expect(alice.surface!.state().cellSelection?.rows).toEqual({ from: 0, to: 0 });
   });
 });
+
+test('a keyboard-selected cell follows a row deletion on reconnect', async () => {
+  const { alice, bob, converged, pause, resume } = await pair();
+  putCaretIn(alice, 'a2');
+  alice.surface!.navigate('lineEnd', true);
+  expect(selectedTexts(alice)).toEqual(['a2']);
+  pause();
+  putCaretIn(bob, 'b2');
+  expect(bob.exec({ type: 'deleteRow' }).ok).toBe(true);
+  resume();
+  converged();
+  expect(alice.surface!.state().cellSelection).toBeNull();
+});

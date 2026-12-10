@@ -1090,7 +1090,7 @@
     "errors": {
       "readOnly": "Ten dokument jest tylko do odczytu.",
       "noTarget": "Upuść element na edytowalny tekst.",
-      "unsupported": "Upuść obraz PNG, JPEG, GIF lub tekst.",
+      "unsupported": "Upuść obraz PNG, JPEG, GIF, TIFF lub tekst.",
       "locked": "Nie można upuścić tekstu w zablokowanej zawartości.",
       "otherStory": "Upuść tekst w głównym tekście dokumentu."
     }
@@ -1099,8 +1099,9 @@
     "errors": {
       "title": "Nie można wstawić obrazu",
       "emptyFile": "Wybrany plik jest pusty.",
-      "invalidSignature": "Plik nie jest obsługiwanym obrazem PNG, JPEG ani GIF.",
+      "invalidSignature": "Plik nie jest obsługiwanym obrazem PNG, JPEG, GIF ani TIFF.",
       "oversize": "Obraz przekracza maksymalny dozwolony rozmiar.",
+      "busy": "Inny obraz jest nadal wstawiany. Spróbuj ponownie, gdy się pojawi.",
       "refused": "Nie można wstawić obrazu.",
       "unsupportedFormat": "Ten format obrazu nie jest obsługiwany przy wstawianiu.",
       "staleTarget": "Dokument zmienił się przed wstawieniem obrazu. Wstaw obraz ponownie."
@@ -1328,7 +1329,8 @@
     "bodyRowsAboveHeader": "Wierszy treści nie można przenieść nad wiersze nagłówka",
     "headerRowsStayOnTop": "Wiersze nagłówka pozostają na górze tabeli. Wyłącz Powtarzaj jako wiersz nagłówka, aby je przenieść",
     "rowsIntoHeaderMerge": "Scalona komórka przecina wiersze nagłówka następnej tabeli, więc wiersze nie mogą trafić pod nie",
-    "suggestingBelowHeader": "Tryb sugestii nie może przenieść tych wierszy pod wiersze nagłówka następnej tabeli. Zakończ sugerowanie, aby je przenieść"
+    "suggestingBelowHeader": "Tryb sugestii nie może przenieść tych wierszy pod wiersze nagłówka następnej tabeli. Zakończ sugerowanie, aby je przenieść",
+    "pictureInsertPlaceholder": "Obraz nie może zastąpić tekstu zastępczego. Zaznacz tekst poza kontrolką zawartości lub najpierw wpisz w niej tekst."
   },
   "equationPopup": {
     "apply": "Zastosuj",

@@ -58,7 +58,12 @@ import { linkDrag } from './clipboard-cut-link.ts';
 import { fragmentFromHtml, withOpenFragmentEnd } from './clipboard-fragment-codec.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { createWriteLockRead } from './write-lock.ts';
-import { holdsWholeWords, landingSpaces, spacedRemoval } from './surface-move-spacing.ts';
+import {
+  holdsWholeWords,
+  landingSpaces,
+  spacedLanding,
+  spacedRemoval,
+} from './surface-move-spacing.ts';
 
 /** A drop point in another story than the dragged text. */
 export const TEXT_DRAG_OTHER_STORY_REASON =
@@ -234,7 +239,7 @@ function moveInOneWrite(
     landing: (story) => {
       const partOf: PartOf = () => story;
       if (copy) {
-        const spaced = spacedLanding(plan, plan.drop, textOf(partOf, plan.drop.paragraphId));
+        const spaced = spacedLanding(plan.spaced, plan.drop, textOf(partOf, plan.drop.paragraphId));
         landed = spaced.at;
         return { ops: spaced.ops, ...landed };
       }
@@ -263,7 +268,7 @@ function moveInOneWrite(
         if (joined(carried.paragraphId)?.slice(carried.offset) !== following) return null;
         landed = carried;
       }
-      const spaced = spacedLanding(plan, landed, joined(landed.paragraphId));
+      const spaced = spacedLanding(plan.spaced, landed, joined(landed.paragraphId));
       landed = spaced.at;
       return { ops: [...ops, ...spaced.ops], ...landed };
     },
@@ -506,28 +511,6 @@ export function planMove(
     openEnd: lastMarkCovered && (!paragraphs || split),
     spaced,
   };
-}
-
-/**
- * The ops that put spaces beside whole words landing at `at` of the paragraph text `text`, and
- * the point the words then land at. No ops for a plan that is not whole words.
- */
-function spacedLanding(
-  plan: Pick<MovePlan, 'spaced'>,
-  at: SemanticPosition,
-  text: string | null
-): { readonly ops: TreeDocOp[]; readonly at: SemanticPosition } {
-  if (!plan.spaced || text === null) return { ops: [], at };
-  const { before, after } = landingSpaces(text, at.offset);
-  const space = (offset: number): TreeDocOp => ({
-    op: 'insertText',
-    paragraphId: at.paragraphId,
-    offset,
-    text: ' ',
-  });
-  // The space after goes in first, so the fragment lands before it.
-  const ops = [...(after ? [space(at.offset)] : []), ...(before ? [space(at.offset)] : [])];
-  return { ops, at: before ? { ...at, offset: at.offset + 1 } : at };
 }
 
 /**

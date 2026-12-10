@@ -125,24 +125,20 @@ function readTerminalBudget(structure: SemanticTableStructure): TerminalBorderBu
 // Each cell's bottom rule is its `w:tcBorders/w:bottom` (CT_Border, ECMA-376 Part 1, 17.4.3)
 // when the cell sets one, else the table's `w:tblBorders/w:bottom` (17.4.4): the cell border
 // always wins over the table border (17.4.66). A cell with no rule closes with none, and the
-// row still puts the rule of its other cells below the authored height. Rules of different
-// widths, and a row with a merge continuation and a cell without a rule, keep the rules inside.
+// row still puts the rule of its other cells below the authored height. A merge continuation
+// (`w:vMerge`, 17.4.84) closes with its own rule, the bottom of its merged cell, in the same
+// way. Rules of different widths keep the rules inside.
 function closingBudget(
   structure: SemanticTableStructure,
   row: SemanticTableRow
 ): TerminalBorderBudget | null {
-  // A row with a merge continuation keeps the stricter shape: every cell closes with a rule.
-  const merged = row.cells.some((cell) => cell.vMergeContinue);
   let width = 0;
   for (const cell of row.cells) {
     const edge = effectiveBorderSide(
       cell.borders.bottom,
       (cell.rowTableBorders ?? structure.tableBorders).bottom
     );
-    if (edge.state !== 'edge') {
-      if (merged) return null;
-      continue;
-    }
+    if (edge.state !== 'edge') continue;
     if (
       // Every line style (ECMA-376 §17.18.2) closes an exact row as a single rule as wide
       // as its band does: thick, the dash family, and the patterned and compound bands.
@@ -161,7 +157,8 @@ function closingBudget(
  * Deps in which the exact `row`, opening a continuation fragment, grows by `extensionPt` above
  * its authored box. The fragment's top rule replaces the narrower inside rule the row reserved
  * below the row above it, and only that difference is new. The table's first row already
- * reserves the top rule, so it gains nothing.
+ * reserves the top rule, so it gains nothing. A negative `extensionPt` shrinks the row: it held
+ * the band of the row above's bottom rule, which stays on the previous page.
  */
 export function withExactOpeningExtension(
   structure: SemanticTableStructure,
@@ -169,13 +166,20 @@ export function withExactOpeningExtension(
   deps: TableFlowDeps,
   extensionPt: number
 ): TableFlowDeps {
-  return extensionPt > 0.001 &&
-    row !== structure.rows[0] &&
-    exactShape(structure, row) &&
-    !deps.tableNestingOffset &&
-    !deps.textBoxStory
-    ? { ...deps, exactOpeningExtension: { row, pt: extensionPt } }
-    : deps;
+  if (
+    Math.abs(extensionPt) <= 0.001 ||
+    row === structure.rows[0] ||
+    row.height.rule === 'auto' ||
+    !exactShape(structure, row) ||
+    deps.tableNestingOffset ||
+    deps.textBoxStory
+  )
+    return deps;
+  // A shrink never takes the row below zero height.
+  return {
+    ...deps,
+    exactOpeningExtension: { row, pt: Math.max(extensionPt, -row.height.valuePt) },
+  };
 }
 
 export function exactOpeningExtensionPt(row: SemanticTableRow, deps: TableFlowDeps): number {

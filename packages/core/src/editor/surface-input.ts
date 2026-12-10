@@ -20,7 +20,7 @@ import {
   writeDeferredClipboardHtml,
 } from './clipboard-deferred-write.ts';
 import { hostWindowOf, isDomNode } from './host-realm.ts';
-import { selectionsEqual, spanSearchRoots } from './dom-selection.ts';
+import { positionFromDomPoint, selectionsEqual, spanSearchRoots } from './dom-selection.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { collapsedAt } from './surface-selection-ops.ts';
 import { paintedTextIn, type CompositionSpanChanges } from './surface-composition-readback.ts';
@@ -29,7 +29,7 @@ import { historyShortcutOf } from './history-shortcut.ts';
 import { caretKeyCommand } from './caret-key-command.ts';
 import { surfaceCrossNoteRefusal } from './surface-note-story.ts';
 import { selectionCutsRows } from './surface-cut-rows.ts';
-import { linkCut } from './clipboard-cut-link.ts';
+import { linkSurfaceCut } from './clipboard-cut-link.ts';
 import {
   moveByTabInTable,
   isRowMoveChord,
@@ -556,7 +556,7 @@ export function createClipboardHandlers(surface: PaginatedSurface): {
       return;
     }
     // The fragment names the cut, so a paste of it moves the cut content.
-    const cut = linkCut(surface.session, flavours);
+    const cut = linkSurfaceCut(surface, flavours);
     // A cut of whole rows removes them, and is a copy only when they go.
     if (selectionCutsRows(surface)) {
       if (cut.remove(() => surface.deleteSelection({ cut: true }))) write(event, cut.flavours);
@@ -734,6 +734,12 @@ interface ReplacementTarget {
   readonly text: string;
   /** The `data-paragraph-id` a CONNECTED target sits in; null for a detached (stale) node. */
   readonly paragraphId: string | null;
+  /** The model range that a connected target maps to through the painted spans, if any. */
+  readonly mapped: {
+    readonly paragraphId: string;
+    readonly start: number;
+    readonly end: number;
+  } | null;
 }
 
 /** The target of a replacement event, or null when it names none the model could act on. */
@@ -746,7 +752,30 @@ function replacementTarget(event: InputEvent): ReplacementTarget | null {
   const range = ranges[0]!;
   const text = staticRangeText(range);
   if (!text) return null;
-  return { text, paragraphId: targetParagraphId(range) };
+  return { text, paragraphId: targetParagraphId(range), mapped: mappedTargetRange(range) };
+}
+
+/**
+ * The model range of a connected target range, mapped through `data-paragraph-id` and
+ * `data-start` like a DOM selection. Null when an end maps to nothing or the ends name two
+ * paragraphs. The painted spans can be a paint behind the model, so the caller uses the range
+ * only when the model text in it is the target text.
+ */
+function mappedTargetRange(range: StaticRange): ReplacementTarget['mapped'] {
+  const { startContainer, endContainer } = range;
+  if (!startContainer.isConnected || !endContainer.isConnected) return null;
+  const element =
+    startContainer.nodeType === Node.ELEMENT_NODE
+      ? (startContainer as Element)
+      : startContainer.parentElement;
+  const root = element?.closest('.docx-pages');
+  if (!root) return null;
+  const start = positionFromDomPoint(startContainer, range.startOffset, root);
+  const end = positionFromDomPoint(endContainer, range.endOffset, root);
+  if (!start || !end || start.paragraphId !== end.paragraphId || end.offset <= start.offset) {
+    return null;
+  }
+  return { paragraphId: start.paragraphId, start: start.offset, end: end.offset };
 }
 
 /** The paragraph a connected target range sits in, or null when it cannot say. */
@@ -765,8 +794,10 @@ function targetParagraphId(range: StaticRange): string | null {
  * painted DOM, which sits a paint behind the model during a typing burst — mapping them would
  * edit characters the substitution never meant. Its TEXT is matched instead, against the model
  * characters before the caret once the buffered burst has landed: on agreement the substitution
- * replaces them (double space becomes "word. ", not "word . "); on anything else the
- * replacement inserts at the caret, which never edits text the browser did not target. A
+ * replaces them (double space becomes "word. ", not "word . "). Otherwise a target that maps
+ * through the painted spans replaces its range when the model text there is the target text,
+ * and is dropped when the model text differs. With no mapped target, the replacement inserts
+ * at the caret. Neither path edits text the browser did not target. A
  * connected target that names ANOTHER paragraph is never matched — same characters in the
  * caret's paragraph would be a coincidence, not the browser's target.
  */
@@ -800,7 +831,30 @@ function applyReplacementText(
           anchor: { paragraphId: caret.paragraphId, offset: caret.offset - replaced.length },
           head: caret,
         });
+        surface.type(replacement);
+        return;
       }
+    }
+    // A spelling suggestion from the browser's menu targets a word that need not end at the
+    // caret: the caret can sit inside the word. The target range then maps through the painted
+    // spans, and the replacement takes that range when the model text in it is the target
+    // text. As above, a target in another paragraph than the selection is never matched.
+    const { mapped } = target;
+    if (
+      mapped !== null &&
+      state.pendingFormat === null &&
+      mapped.paragraphId === caret.paragraphId &&
+      state.selection.anchor.paragraphId === caret.paragraphId
+    ) {
+      const part = partOfNodeId(surface.session, mapped.paragraphId) ?? surface.session.part();
+      const text = paragraphTextOf(part, mapped.paragraphId);
+      // The model text there differs: the paint is behind the model. Typing the suggestion
+      // at the caret would put it inside another word, so the suggestion is not applied.
+      if (text === null || text.slice(mapped.start, mapped.end) !== replaced) return;
+      surface.setSelection({
+        anchor: { paragraphId: mapped.paragraphId, offset: mapped.start },
+        head: { paragraphId: mapped.paragraphId, offset: mapped.end },
+      });
     }
   }
   surface.type(replacement);

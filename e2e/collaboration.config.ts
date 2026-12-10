@@ -5,7 +5,7 @@ const PORT = Number.parseInt(process.env.COLLAB_E2E_PORT ?? '5276', 10);
 export default defineConfig({
   testDir: '.',
   testMatch: [
-    '**/collaboration.{interaction,fulldocument,resilience,reviewwrites,presence,images}.spec.ts',
+    '**/collaboration.{interaction,fulldocument,resilience,reviewwrites,presence,images,proofing}.spec.ts',
     '**/editor-image-selection.spec.ts',
   ],
   fullyParallel: false,

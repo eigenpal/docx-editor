@@ -23,7 +23,7 @@ import { lumTransfer, type LumTransfer } from '@docx-editor.dev/core/output';
 import { MetafileForms } from './metafile-pdf.ts';
 import { decodeThroughTransfer } from './lum-decode.ts';
 import { gifToPng } from './gif-png.ts';
-import { embedPlainPng } from './png-passthrough.ts';
+import { embedPng, PngDataError } from './png-alpha.ts';
 import { reflectionMask, softEdgeMask } from './picture-effects.ts';
 
 const EMU_PER_POINT = 12_700;
@@ -51,11 +51,16 @@ function pdfImageKey(resource: Readonly<{ contentId: string; mime: string }>): s
   return `${resource.mime}\0${resource.contentId}`;
 }
 
-async function embedRaster(doc: PDFDocument, mime: string, bytes: Uint8Array): Promise<PDFImage> {
+async function embedRaster(
+  doc: PDFDocument,
+  mime: string,
+  bytes: Uint8Array,
+  pause: () => Promise<void>
+): Promise<PDFImage> {
   if (mime === 'image/jpeg') return doc.embedJpg(bytes);
   const png = mime === 'image/gif' ? gifToPng(bytes) : bytes;
   if (!png) throw new Error('GIF picture could not be decoded');
-  return (await embedPlainPng(doc, png)) ?? doc.embedPng(png);
+  return embedPng(doc, png, pause);
 }
 
 /**
@@ -76,6 +81,8 @@ function unpaintableBulletReason(picture: ListMarkerPictureRecord, box: LayoutBo
 
 export class ImageWriter {
   private readonly images = new Map<string, PDFImage>();
+  /** Image keys whose PNG data is not sound. Each picture is checked once per export. */
+  private readonly refused = new Set<string>();
   private readonly metafiles: MetafileForms;
   constructor(
     readonly doc: PDFDocument,
@@ -126,7 +133,18 @@ export class ImageWriter {
     const imageKey = pdfImageKey(picture.resource);
     let image = this.images.get(imageKey);
     if (!image) {
-      image = await embedRaster(this.doc, mime, bytes);
+      try {
+        image = await this.embedChecked(imageKey, mime, bytes);
+      } catch (error) {
+        if (!(error instanceof PngDataError)) throw error;
+        this.work.report(
+          'list-picture-bullet',
+          'Picture bullet drawn as its level text (PNG picture could not be decoded)',
+          pageIndex,
+          'information'
+        );
+        return '';
+      }
       this.images.set(imageKey, image);
     }
     const key = `Im${image.ref.objectNumber}`;
@@ -134,6 +152,20 @@ export class ImageWriter {
     const x = box.x;
     const y = pageHeight(page) - box.y - box.height;
     return `q ${n(box.width)} 0 0 ${n(box.height)} ${n(x)} ${n(y)} cm /${key} Do Q`;
+  }
+
+  /**
+   * Embed a raster picture; `imageKey` is its `pdfImageKey`. A picture whose PNG data is not
+   * sound throws `PngDataError` at each use, but its data is checked only at the first.
+   */
+  private async embedChecked(imageKey: string, mime: string, bytes: Uint8Array): Promise<PDFImage> {
+    if (this.refused.has(imageKey)) throw new PngDataError('the picture was refused before');
+    try {
+      return await embedRaster(this.doc, mime, bytes, () => this.work.yield());
+    } catch (error) {
+      if (error instanceof PngDataError) this.refused.add(imageKey);
+      throw error;
+    }
   }
 
   /** Shadow opacity resources: one object per opacity in the document, named once per page. */
@@ -423,7 +455,7 @@ export class ImageWriter {
     const plain = async () => {
       let image = this.images.get(resourceKey);
       if (!image) {
-        image = await embedRaster(this.doc, mime, bytes);
+        image = await this.embedChecked(resourceKey, mime, bytes);
         this.images.set(resourceKey, image);
       }
       return image;
@@ -432,7 +464,7 @@ export class ImageWriter {
     const key = `${resourceKey}\0lum:${transfer.slope}:${transfer.intercept}`;
     const cached = this.images.get(key);
     if (cached) return { image: cached, lum: true };
-    const image = await embedRaster(this.doc, mime, bytes);
+    const image = await this.embedChecked(resourceKey, mime, bytes);
     await image.embed();
     if (!decodeThroughTransfer(this.doc, image.ref, transfer)) {
       this.doc.context.delete(image.ref);
@@ -482,7 +514,14 @@ export class ImageWriter {
     if (!EMBEDDABLE_MIMES.has(mime)) return report(`Unsupported PDF image format: ${mime}`);
     if (mime === 'image/gif' && !gifToPng(bytes)) return report('GIF picture could not be decoded');
     const transfer = lumTransfer(d.effects.brightness, d.effects.contrast);
-    const embedded = await this.embedPicture(pdfImageKey(d.resource), mime, bytes, transfer);
+    let embedded: { image: PDFImage; lum: boolean };
+    try {
+      embedded = await this.embedPicture(pdfImageKey(d.resource), mime, bytes, transfer);
+    } catch (error) {
+      // Image data that does not decode leaves the picture out, as an undecodable GIF does.
+      if (error instanceof PngDataError) return report('PNG picture could not be decoded');
+      throw error;
+    }
     if (d.effects.grayscale || d.effects.bilevel !== undefined || (transfer && !embedded.lum))
       this.work.report(
         'image-effects',

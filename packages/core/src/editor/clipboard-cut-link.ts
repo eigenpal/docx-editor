@@ -21,6 +21,10 @@ import {
   runAsCut,
   runAsPasteOfCut,
 } from '../store/package/canonical-primitive-capture.ts';
+import type { TreeDocOp } from '@docx-editor.dev/core/store';
+import type { SemanticPosition } from '@docx-editor.dev/core/layout';
+import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import { wordCutRange } from './clipboard-word-spacing.ts';
 import type { CopyFlavours } from './clipboard-copy-payload.ts';
 import { cutIdFromHtml, withCutId } from './clipboard-fragment-codec.ts';
 
@@ -32,6 +36,66 @@ const landingDragOf = new WeakMap<object, string>();
 
 /** The ids of the drags whose landings run now. */
 const landingDrags = new Set<string>();
+
+type WordCut = NonNullable<ReturnType<typeof wordCutRange>>;
+const activeWordCuts = new WeakMap<object, WordCut>();
+const wordCutIds = new WeakMap<object, string>();
+
+interface CutRemoval {
+  readonly ops: readonly TreeDocOp[];
+  readonly collapseTo: SemanticPosition;
+}
+
+/** Expand only the exact text deletion that produced the clipboard fragment. */
+export function spacedCutRemoval(session: object, plan: CutRemoval): CutRemoval {
+  const word = activeWordCuts.get(session);
+  const deletion = plan.ops.length === 1 ? plan.ops[0] : null;
+  if (
+    !word ||
+    deletion?.op !== 'deleteText' ||
+    deletion.paragraphId !== word.paragraphId ||
+    deletion.start !== word.start ||
+    deletion.end !== word.end
+  )
+    return plan;
+  return {
+    ops: [{ ...deletion, start: word.from, end: word.to }],
+    collapseTo: { paragraphId: word.paragraphId, offset: word.from },
+  };
+}
+
+export function isWordPaste(session: object, html: string | null): boolean {
+  const id = wordCutIds.get(session);
+  return !!id && !!html && cutIdFromHtml(html) === id;
+}
+
+/** Partial words and complete blocks keep their existing clipboard behavior. A cut
+ * of whole words carries a local spacing hint, separate from a paragraph identity move.
+ */
+export function linkSurfaceCut(surface: PaginatedSurface, flavours: CopyFlavours): LinkedCut {
+  const session = surface.session;
+  const word =
+    flavours.html && !flavours.sourceParagraphIds?.length && wordCutRange(surface, flavours.text);
+  if (!word) return linkCut(session, flavours);
+  const id = newCutId();
+  const html = withCutId(flavours.html!, id);
+  if (cutIdFromHtml(html) !== id) return linkCut(session, flavours);
+  return {
+    flavours: { ...flavours, html },
+    remove(removal) {
+      const previous = activeWordCuts.get(session);
+      activeWordCuts.set(session, word);
+      try {
+        const removed = removal();
+        if (removed) wordCutIds.set(session, id);
+        return removed;
+      } finally {
+        if (previous) activeWordCuts.set(session, previous);
+        else activeWordCuts.delete(session);
+      }
+    },
+  };
+}
 
 function newCutId(): string {
   const bytes = new Uint8Array(16);

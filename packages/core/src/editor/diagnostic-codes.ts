@@ -47,6 +47,7 @@ import {
   FIELD_RESULT_REASON,
   INSERT_FIELD_RESULT_REASON,
   INSERT_TABLE_REASON,
+  INSERT_PROMPT_REASON,
   INSERT_FOREIGN_REASON,
   INSERT_POSITION_REASON,
   INSERT_REFUSED_REASON,
@@ -151,6 +152,7 @@ const EDIT_SENTENCES: ReadonlyMap<string, EditDiagnosticCode> = new Map([
   [INSERT_FOREIGN_REASON, 'edit.tracked-foreign-revision-unsupported'],
   [INSERT_FIELD_RESULT_REASON, 'edit.indivisible-content'],
   [INSERT_TABLE_REASON, 'edit.table-structure-unsupported'],
+  [INSERT_PROMPT_REASON, 'edit.indivisible-content'],
   [PICTURE_SELECTED_INSERT_REASON, 'edit.picture-selected'],
   // A paste while a drawing is selected that has no place in that drawing.
   [SHAPE_PASTE_TEXT_REASON, 'edit.unsupported-content'],

@@ -808,6 +808,17 @@ export function resolveTableCellBorderGrid(
       const isTop = rowIndex === 0;
       const isBottom = lastMergeRow === rowCount - 1;
       const lastCol = cell.gridColumn + cell.gridSpan - 1;
+      // A vertically merged cell (`w:vMerge`, ECMA-376 Part 1 §17.4.84) keeps each member's
+      // own `w:tcBorders` (§17.4.66): the restart cell gives the top edge, each row's member
+      // gives the left and right edges beside that row, and the last member gives the bottom.
+      const member = (r: number): BorderGridCell => {
+        if (r === rowIndex) return cell;
+        const owner = ownerAt(ownership, r, cell.gridColumn, work);
+        return owner?.cell.vMergeContinue && owner.cell.gridColumn === cell.gridColumn
+          ? owner.cell
+          : cell;
+      };
+      const last = member(lastMergeRow);
 
       // --- top (outer; interior owned by row above) — per grid column ---
       // A column with no cell above (`gridBefore`/`gridAfter` in the row above, ECMA-376 Part 1
@@ -825,7 +836,7 @@ export function resolveTableCellBorderGrid(
       const left: RawInterval[] = [];
       for (let r = rowIndex; r <= lastMergeRow; r += 1) {
         if (cell.gridColumn !== rowExtents[r]?.start) continue;
-        appendInterval(left, r, r + 1, effective(cell, 'left', false));
+        appendInterval(left, r, r + 1, effective(member(r), 'left', false));
       }
 
       // --- bottom (owned here; conflict with below.top per grid column) ---
@@ -833,7 +844,7 @@ export function resolveTableCellBorderGrid(
       for (let col = cell.gridColumn; col <= lastCol; col += 1) {
         let edge: TableBorderSide;
         if (isBottom) {
-          edge = effective(cell, 'bottom', false);
+          edge = effective(last, 'bottom', false);
         } else {
           const below = ownerAt(ownership, lastMergeRow + 1, col, work);
           // Suppress only intervals whose below cell is a vMerge continue covering this col.
@@ -841,10 +852,10 @@ export function resolveTableCellBorderGrid(
             edge = OMITTED;
           } else if (!below) {
             // No cell below this column: an outer edge, as the top edge above.
-            edge = effective(cell, 'bottom', false);
+            edge = effective(last, 'bottom', false);
           } else {
             edge = resolveBorderConflict(
-              effective(cell, 'bottom', true),
+              effective(last, 'bottom', true),
               effective(below.cell, 'top', true)
             );
           }
@@ -856,15 +867,16 @@ export function resolveTableCellBorderGrid(
       const right: RawInterval[] = [];
       for (let r = rowIndex; r <= lastMergeRow; r += 1) {
         let edge: TableBorderSide;
+        const own = member(r);
         if (lastCol >= (rowExtents[r]?.end ?? columnCount) - 1) {
-          edge = effective(cell, 'right', false);
+          edge = effective(own, 'right', false);
         } else {
           const neighbor = ownerAt(ownership, r, lastCol + 1, work);
           edge = resolveBorderConflict(
-            effective(cell, 'right', true),
+            effective(own, 'right', true),
             neighbor
               ? effective(neighbor.cell, 'left', true)
-              : (cell.rowTableBorders ?? table).insideV
+              : (own.rowTableBorders ?? table).insideV
           );
         }
         appendInterval(right, r, r + 1, edge);

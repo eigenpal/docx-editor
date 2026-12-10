@@ -525,13 +525,13 @@ describe('refusals name their rule', () => {
         'edit.tracked-foreign-revision-unsupported',
       ],
       [
-        'your own pending insertion',
+        'a strike that starts where your own deletion ends',
         () =>
           docx(
-            '<w:p><w:ins w:id="9" w:author="Avery Chen" w:date="2026-09-01T00:00:00Z">' +
-              `${run('mine')}</w:ins>${run(' rest')}</w:p>`
+            '<w:p><w:del w:id="9" w:author="Avery Chen" w:date="2026-09-01T00:00:00Z">' +
+              `<w:r><w:delText>mine</w:delText></w:r></w:del>${run(' rest')}</w:p>`
           ),
-        (paragraph) => ({ op: 'replaceSpan', span: span(paragraph, 0, 4), text: 'x' }),
+        (paragraph) => ({ op: 'replaceSpan', span: span(paragraph, 4, 9), text: 'x' }),
         'edit.tracked-own-pending-change',
       ],
     ];

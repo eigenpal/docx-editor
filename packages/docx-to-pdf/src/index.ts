@@ -6,6 +6,21 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 /** Node-first DOCX-to-PDF conversion and reusable font-backed sessions. @packageDocumentation */
 export { exportPdf, exportPdfFrom } from './export-pdf.ts';
 export { openDocumentForExport } from './pdf-session.ts';
+export { createPdfExportPool, exportPdfBatch } from './pool.ts';
+export { PdfPoolError, PdfPoolQueueFullError } from './pool-options.ts';
+export { warmUpPdfExport } from './pool-setup.ts';
+export type {
+  PdfBatchItem,
+  PdfExportBatchOptions,
+  PdfExportPool,
+  PdfExportPoolCloseOptions,
+  PdfExportPoolOptions,
+  PdfExportPoolState,
+  PdfExportPoolStats,
+  PdfPoolBatchOptions,
+  PdfPoolErrorReason,
+  PdfPoolExportOptions,
+} from './pool-options.ts';
 export {
   PdfDocumentOpenError,
   PdfEncodingError,

@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Backspace and Delete removed one UTF-16 unit, and the input method deletion plan counted one step per unit.",
+  "after": "Backspace removes an emoji cluster whole or the last code point of another cluster, Delete removes a whole grapheme cluster, and the input method deletion plan counts steps by the same rules in each direction.",
+  "reason": "The keys emit the existing deleteText operation with a different local range. Operation payloads, shared state shape, and the stored document format do not change.",
+  "tests": [
+    "packages/core/src/editor/__tests__/grapheme-caret-deletion.test.ts",
+    "packages/core/src/layout/__tests__/backspace-boundary.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-grapheme-backspace-editors.test.ts"
+  ],
+  "changeset": "emoji-caret-deletion",
+  "migration": null
+}

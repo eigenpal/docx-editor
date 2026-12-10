@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The insert-image preflight refuses a TIFF file.",
+  "after": "The preflight converts a TIFF file to PNG bytes before the existing insertImage command runs.",
+  "reason": "The conversion runs before the command. The command, its shared operations, identities, and the saved package format stay unchanged, and the inserted PNG replicates through the existing resource effects.",
+  "tests": [
+    "packages/core/src/store/package/__tests__/tiff-png.test.ts",
+    "packages/react/test/image-insert-tiff.test.tsx",
+    "packages/vue/test/image-insert-refusal.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-image-insert.test.ts"
+  ],
+  "changeset": "insert-tiff-pictures",
+  "migration": null
+}

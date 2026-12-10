@@ -97,7 +97,7 @@ test('a body range highlights its field results', async ({ page }) => {
   await page.keyboard.press('Home');
   await page.keyboard.press('Shift+End');
 
-  await expect.poll(() => nativeSelection(page)).toBe(LINE('Body'));
+  await expect.poll(() => nativeSelection(page)).toBe(LINE('Body') + '\n');
 });
 
 test('a footer range highlights its field results', async ({ page }) => {

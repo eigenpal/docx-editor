@@ -113,6 +113,10 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     hidden: 'layout-only',
     textOutline: 'layout-only',
     textEffectExtent: 'layout-only',
+    noProof: 'explicitly-omitted',
+    languageLatin: 'explicitly-omitted',
+    languageEastAsia: 'explicitly-omitted',
+    languageComplex: 'explicitly-omitted',
   } satisfies Record<keyof ResolvedRunStyle, MarkdownFieldPolicy>,
   link: {
     id: 'layout-only',

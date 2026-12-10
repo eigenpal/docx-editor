@@ -32,9 +32,11 @@ import { createCaretComplexScriptResolver } from './surface-complex-script.ts';
 import { applySurfaceStrings } from './surface-accessibility.ts';
 import { refreshWriteBlocked, registerRefreshComposition } from './refresh-write-guard.ts';
 import { refreshMeasuredFaces } from '../layout/measured-face-refresh-port.ts';
+import { backspaceBoundary, characterReach, nextGraphemeBoundary } from '../layout/grapheme.ts';
 import { UNEXPLAINED_WRITE_REFUSAL, writeBlockReason } from './refresh-write-guard.ts';
 import { createLegacyDropdownInteraction } from './surface-legacy-dropdown.ts';
 import { listSeparatorEnter } from './list-separator-enter.ts';
+import { pictureSelectionReplacement } from './surface-picture-replacement.ts';
 import { browserInputPending } from './surface-input-pending.ts';
 export { setPaginatedSurfaceScale } from './surface-scale.ts';
 import { REPLICABLE_REVIEW_WRITES } from './surface-review-writes.ts';
@@ -128,6 +130,7 @@ import {
   contentControlWidgetChecked,
   contentControlTabIndex,
   contentControlWidgetValue,
+  controlsInTabOrder,
 } from './content-control-widget-session.ts';
 import { createContentControlPictureWidget } from './content-control-picture-widget.ts';
 import {
@@ -217,6 +220,8 @@ import {
 } from '@docx-editor.dev/core/layout';
 import { attachListResolveChangeEvidence, sessionListItems } from '../layout/list-resolve.ts';
 import { rangesOnPages } from '../layout/selection-rects.ts';
+import { lineEndSelection } from './line-end-selection.ts';
+import { spacedCutRemoval } from './clipboard-cut-link.ts';
 import { cellSelectionForRange } from '../layout/semantic-cell-selection.ts';
 import { pastLeadingBreaks } from '../layout/paragraph-start-page.ts';
 import { keyedRangeRectsWithTextboxes } from './textbox-presence-layout.ts';
@@ -292,6 +297,7 @@ import {
   type SurfaceTableSelectHandle,
 } from './surface-table-select-handle.ts';
 import {
+  caretPositionOf,
   clampedToDocument,
   collapsedAt,
   cellsPlainText,
@@ -353,6 +359,7 @@ import { historySelectionIn, storyCaretBand, type HistoryMark } from './surface-
 import { defaultTableLabel, type TableInteractionLabelKey } from './table-chrome.ts';
 import { createSurfaceTableInteraction } from './surface-table-interaction.ts';
 import { focusPagesLayerInPlace, focusSurfaceInPlace } from './surface-focus.ts';
+import { bindProofingModule } from './surface-proofing-host.ts';
 import { createSurfaceFormat } from './surface-format.ts';
 import { createSurfaceFormatPainter } from './surface-format-painter.ts';
 import { authoredRunPropertiesAt, type SurfaceProperty } from './surface-formatting.ts';
@@ -437,7 +444,7 @@ import { resolveNotesPart } from '../store/package/note-references.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { contentLockedOrBound, removalLocked, treeLockRefusal } from './content-control-locks.ts';
 import { forwardJoinAt } from './surface-table-join.ts';
-import { cutControlRemovalOps } from './cut-control-removal.ts';
+import { cutControlRemovalOps, deletesLockedControl } from './cut-control-removal.ts';
 import { overlaySheet, sizeOverlaySheets } from './surface-overlay-sheet.ts';
 import type { SurfaceOverlayFrame, SurfaceOverlayPainter } from './surface-overlay-sheet.ts';
 
@@ -541,7 +548,7 @@ export function mountPaginatedSurface(
   // translated into a tree op, and each commit repaints from layout records, so a stray
   // edit cannot survive. Geometry still comes only from layout.
   pagesLayer.contentEditable = 'true';
-  pagesLayer.spellcheck = false;
+  pagesLayer.spellcheck = false; // A browser proofing module turns it on (`EditorModule.proofing`).
   pagesLayer.setAttribute('role', 'textbox');
   pagesLayer.setAttribute('aria-multiline', 'true');
   applySurfaceStrings(pagesLayer, options.translate);
@@ -1007,15 +1014,7 @@ export function mountPaginatedSurface(
    * `surface-caret.ts`, and are not consulted here — so field shading stays lit across a blur
    * and through a composition, which is the expected behavior for a field the caret is in.
    */
-  const collapsedCaretPosition = (): { paragraphId: string; offset: number } | null => {
-    if (
-      selection.anchor.paragraphId !== selection.head.paragraphId ||
-      selection.anchor.offset !== selection.head.offset
-    ) {
-      return null;
-    }
-    return { paragraphId: selection.head.paragraphId, offset: selection.head.offset };
-  };
+  const collapsedCaretPosition = () => caretPositionOf(selection);
   const shadeFormFields = createFormFieldShading(session);
   const paintImageUrlPort = createBrowserPaintImageUrlPort(
     {
@@ -2357,16 +2356,8 @@ export function mountPaginatedSurface(
     const controls = storyPart
       ? [...contentControlRecordsInPart(storyPart, withinNote)]
       : [...contentControlsInLayout(currentLayout)];
-    return controls
-      .filter((control) => contentLockedOrBound(control) === null)
-      .sort((a, b) => {
-        const ta = tabIndexOfControl(a.id);
-        const tb = tabIndexOfControl(b.id);
-        if (ta !== null && tb !== null && ta !== tb) return ta - tb;
-        if (ta !== null && tb === null) return -1;
-        if (ta === null && tb !== null) return 1;
-        return 0; // document order already from layout
-      });
+    const editable = controls.filter((control) => contentLockedOrBound(control) === null);
+    return controlsInTabOrder(editable, tabIndexOfControl); // Layout gives document order.
   }
 
   /**
@@ -3235,12 +3226,12 @@ export function mountPaginatedSurface(
     direction: 'backward' | 'forward',
     armed: SurfaceCommitOptions['rearmPending']
   ): void {
-    const start = direction === 'backward' ? position.offset - 1 : position.offset;
+    const { start, end } = characterReach(textOf(position.paragraphId), position.offset, direction);
     const target = direction === 'backward' ? { ...position, offset: start } : undefined;
     commit(
       () =>
         applyOps(
-          [{ op: 'deleteText', paragraphId: position.paragraphId, start, end: start + 1 }],
+          [{ op: 'deleteText', paragraphId: position.paragraphId, start, end }],
           selectionMark(),
           target && caretMark(target)
         ),
@@ -3545,6 +3536,7 @@ export function mountPaginatedSurface(
     session,
     storyScope,
     pagesLayer,
+    ...(runtimeOptions.proofing ? { adoptsScriptRanges: true } : {}),
     selection: () => selection,
     setSelection: (next) => setSelection(next),
     // The raw take-up, without the mirror or the report `setSelection` performs: the render
@@ -4360,12 +4352,7 @@ export function mountPaginatedSurface(
     // (`ST_Lock`, ECMA-376 Part 1 §17.18.49); a joining plan keeps its lock refusal. Then the
     // cut deletes as Delete does: the locked control goes, and the control around it stays.
     const deleting = deleteSelectionPlan(undefined, true);
-    const lockedGoesWhole = deleting.ops.some((op) => {
-      if (op.op !== 'removeContentControl') return false;
-      const control = findControl(op.controlId);
-      return control !== null && treeLockRefusal(control, 'edit') !== null;
-    });
-    if (removals.length === 0 || lockedGoesWhole) return deleting;
+    if (removals.length === 0 || deletesLockedControl(deleting.ops, findControl)) return deleting;
     const plan = deleteSelectionPlan(undefined, false);
     return { ops: [...plan.ops, ...removals], collapseTo: plan.collapseTo };
   }
@@ -4595,21 +4582,15 @@ export function mountPaginatedSurface(
         for (const member of mergedPredecessorsOf(editingLayout(), position.paragraphId)) {
           const text = textOf(member);
           if (text.length === 0) continue;
+          const start = backspaceBoundary(text, text.length); // A whole emoji, or one mark.
           commit(
             () =>
               applyOps(
-                [
-                  {
-                    op: 'deleteText',
-                    paragraphId: member,
-                    start: text.length - 1,
-                    end: text.length,
-                  },
-                ],
+                [{ op: 'deleteText', paragraphId: member, start, end: text.length }],
                 selectionMark(),
-                caretMark({ paragraphId: member, offset: text.length - 1 })
+                caretMark({ paragraphId: member, offset: start })
               ),
-            () => collapsedAt({ paragraphId: member, offset: text.length - 1 }),
+            () => collapsedAt({ paragraphId: member, offset: start }),
             { rearmPending: armed }
           );
           return;
@@ -4764,6 +4745,11 @@ export function mountPaginatedSurface(
         selectionSync.selectionLineId()
       );
       if (!moved) return;
+      if (extend && command === 'lineEnd' && editingMode === 'edit') {
+        const edge = lineEndSelection(session, layout, selection.anchor, moved.position, textOf);
+        if (edge?.kind === 'cells') return setCellSelection(edge.cells);
+        if (edge?.kind === 'text') moved = { ...moved, position: edge.head, caret: undefined };
+      }
       // The paint-only placeholder of an empty TOC takes no caret: the motion steps past it.
       // A jump (Ctrl+Home, Page Up, ...) repeated would land on it again, and so would a step
       // at the edge of the story, so those settle on the nearest position past it instead.
@@ -4853,9 +4839,9 @@ export function mountPaginatedSurface(
       if (mergedPredecessorsOf(editingLayout(), next).includes(position.paragraphId)) {
         const following = textOf(next);
         if (following.length === 0) return;
+        const end = nextGraphemeBoundary(following, 0); // A whole emoji or marked letter.
         commit(
-          () =>
-            applyOps([{ op: 'deleteText', paragraphId: next, start: 0, end: 1 }], selectionMark()),
+          () => applyOps([{ op: 'deleteText', paragraphId: next, start: 0, end }], selectionMark()),
           () => collapsedAt(position),
           { rearmPending: armed }
         );
@@ -5434,13 +5420,19 @@ export function mountPaginatedSurface(
       // A range that covers a content-locked control removes it, for every deleting lane.
       const ranged = !selectionsEqual(selection, collapsedAt(selection.head));
       if (ranged && deleteAtomicControl('backward')) return true;
-      const plan = rangeRemoval(!!options?.cut && ranged);
+      const removal = rangeRemoval(!!options?.cut && ranged);
+      const plan = options?.cut ? spacedCutRemoval(session, removal) : removal;
       if (plan.ops.length === 0) return false;
+      let removed = false;
       commit(
-        () => applyOps(plan.ops, selectionMark(), caretMark(plan.collapseTo)),
+        () => {
+          const result = applyOps(plan.ops, selectionMark(), caretMark(plan.collapseTo));
+          removed = result.committed;
+          return result;
+        },
         () => collapsedAt(plan.collapseTo)
       );
-      return true;
+      return options?.cut ? removed : true;
     },
 
     setCellSelection,
@@ -5633,6 +5625,17 @@ export function mountPaginatedSurface(
       historyGroup: () => commitHistoryGroup.value,
       inFieldScope: fieldScope.run,
       ...pictureInsertHooks(() => surface, documentSelectionHistory),
+      ...pictureSelectionReplacement({
+        selection: () => selection,
+        cellSelected: () => cellSelection !== null,
+        clearCellSelection: () => setCellSelection(null),
+        editingMode: () => editingMode,
+        typingSelectionPlan,
+        orderedRange,
+        trackedOps,
+        partOf: (id) => partOfNodeId(session, id) ?? null,
+        collaborationGate: (ops, scope) => collaborationSession?.gateOperations(ops, scope) ?? null,
+      }),
     }),
     ...createChartOps({
       session,
@@ -5660,6 +5663,7 @@ export function mountPaginatedSurface(
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      proofing?.destroy();
       formatPainter.dropWaitingPaint();
       stopOpening();
       openingBlockLimit = null; // So cancelling a deferred pass clears the pending marker.
@@ -5730,8 +5734,19 @@ export function mountPaginatedSurface(
       }
     },
   };
+  const proofing = bindProofingModule(runtimeOptions.proofing, {
+    pages: pagesLayer,
+    sync: selectionSync,
+    surface,
+    textOf,
+    selection: () => selection,
+    setSelection: (next) => setSelection(next, false, 'none'),
+    render,
+    around: (event, run) => refusals.around(event, run),
+    typingPending: () => typeBuffer.pending() || selectionSync.composedPending(),
+    paintOwed: () => commitPaintOwed || deferredPublishRender !== null || !!scheduler.pending(),
+  });
 
-  /** After a shared undo: the selection the undone step was made from, else the change. */
   /**
    * Put the caret back where a reversed history entry left it.
    *
@@ -6066,6 +6081,7 @@ export function mountPaginatedSurface(
       focus: () => {
         if (focusPagesLayerInPlace(pagesLayer)) selectionSync.mirrorToDom(true);
       },
+      ...(proofing ? { takeNativeFocus: proofing.takeNativeFocus } : {}),
       // An armed format painter paints the selection the gesture just produced. The standard
       // gesture exactly: arm, then drag over the text that should take the formatting.
       onSelectionSettled: (settle) => formatPainter.applyIfArmed(settle),

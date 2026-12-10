@@ -24,7 +24,9 @@ import {
   type OoxmlNode,
   type OoxmlPackage,
 } from '@docx-editor.dev/core/store';
+import { convertTiffToPng, DEFAULT_IMAGE_RESOURCE_LIMITS } from '@docx-editor.dev/core/editor';
 import { readCollaborationDocument } from '../document-read.ts';
+import { baselineRgbTiff } from '../../../../core/src/store/__tests__/tiff-test-bytes.ts';
 import { BODY, createPeerHarness, walk, zipDocument } from './document-peer-support.ts';
 
 const PNG_1X1 = Uint8Array.from(
@@ -127,6 +129,42 @@ describe('a live image insert reaches the peer', () => {
       expect(drawingCount(saved.package)).toBe(1);
     }
 
+    harness.expectConverged(alice, bob);
+  });
+
+  test('a TIFF converted on insert reaches the peer as the same PNG part', async () => {
+    const { alice, bob } = await harness.pair(textDocument());
+    const converted = await convertTiffToPng(
+      baselineRgbTiff(16, 8, true, { x: [144, 1], y: [144, 1], unit: 2 }),
+      DEFAULT_IMAGE_RESOURCE_LIMITS
+    );
+    if (!converted.ok) throw new Error(converted.reason);
+
+    const inserted = await alice.store.insertImage(BODY, {
+      paragraphId: harness.paragraphIdAt(alice, 0),
+      offset: 0,
+      bytes: converted.bytes,
+      mime: 'image/png',
+      widthPoints: 8,
+      heightPoints: 4,
+      decodePort: {
+        decode: async () => ({ pixelWidth: 16, pixelHeight: 8, dpiX: 144, dpiY: 144 }),
+      },
+      expectedPackageRevision: alice.store.packageRevision,
+    });
+    expect(inserted.ok).toBe(true);
+    alice.port.flushPendingJournals();
+
+    expect(drawingCount(harness.packageOf(bob))).toBe(1);
+    for (const peer of [alice, bob]) {
+      const saved = readOoxmlPackage(readCollaborationDocument(peer.ydoc));
+      if (!saved.ok) throw new Error(saved.reason);
+      const media = [...saved.package.partBytes.keys()].filter((name) => name.includes('/media/'));
+      expect(media).toHaveLength(1);
+      expect(media[0]!.endsWith('.png')).toBe(true);
+      expect(saved.package.contentTypes.overrides.get(partNameKey(media[0]!))).toBe('image/png');
+      expect(saved.package.partBytes.get(media[0]!)).toEqual(converted.bytes);
+    }
     harness.expectConverged(alice, bob);
   });
 

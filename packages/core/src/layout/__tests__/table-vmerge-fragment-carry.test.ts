@@ -279,7 +279,7 @@ describe('merged text across protected physical rows', () => {
   });
   for (const count of [98, 99, 120])
     for (const fields of [false, true])
-      test(`a grown final row carries all ${count} ${fields ? 'fields' : 'paragraphs'} when page cuts exceed a fresh page`, () => {
+      test(`a grown final row keeps all ${count} ${fields ? 'fields' : 'paragraphs'} whole when they exceed a fresh page`, () => {
         const part = fixture({ exact: false, rowTwips: 370, count, fixed: true, fields });
         const before = serializeOoxmlPart(part);
         const layout = layoutSemanticDocument(part, 0, { geometry, measurer });
@@ -287,13 +287,17 @@ describe('merged text across protected physical rows', () => {
         expect(content).toHaveLength(count);
         expect(new Set(content.map(({ block }) => block.paragraphId)).size).toBe(count);
         expect(rowsByPage(layout).reduce((sum, value) => sum + value, 0)).toBe(30);
-        // The last row holds the remaining merged text and is taller than a
-        // page, so it starts on a fresh page and splits from there.
-        expect(rowsByPage(layout)).toEqual([21, 8, 1, ...Array(layout.pages.length - 3).fill(0)]);
+        // The last row holds the remaining merged text and is taller than a page. Before
+        // mode 15 this `w:cantSplit` row (§17.4.6) closes the merge, so it starts on a fresh
+        // page and stays whole there: its text runs past the band and is clipped at the page.
+        expect(rowsByPage(layout)).toEqual([21, 8, 1, 0]);
         expect(new Set(content.map(({ cellId }) => cellId)).size).toBe(1);
         expect(new Set(content.map(({ rowId }) => rowId)).size).toBe(1);
+        expect(content.filter(({ page }) => page === 3)).toHaveLength(count - 44);
+        expect(Math.max(...content.map(({ block }) => block.box.y + block.box.height))).toBe(
+          12 * (count - 44)
+        );
         for (const { page, block } of content) {
-          expect(block.box.y + block.box.height).toBeLessThanOrEqual(640.001);
           expect(caretAt(layout, { paragraphId: block.paragraphId, offset: 0 })?.pageIndex).toBe(
             page - 1
           );

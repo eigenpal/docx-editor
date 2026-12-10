@@ -48,7 +48,7 @@ export async function exportPdf(
       maxPages: _pages,
       ...open
     } = options;
-    const opened = await openExportSession(source, open, work.signal);
+    const opened = await openExportSession(source, open, work.signal, true);
     if (!opened.ok) throw new PdfDocumentOpenError(opened.reason, opened.detail);
     try {
       return await renderSession(opened.session, options, work, phase, phase());

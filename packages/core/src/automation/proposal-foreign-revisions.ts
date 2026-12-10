@@ -8,10 +8,15 @@
 import { findNode } from '../store/package/ooxml-edit.ts';
 import { isInlineRunContainer } from '../store/package/ooxml-shared.ts';
 import type { OoxmlNode } from '../store/package/ooxml-tree.ts';
-import { insertionAuthor } from '../store/store/tree-op-retraction.ts';
+import {
+  insertionAuthor,
+  retractedLengthOf,
+  retractedRangesOf,
+} from '../store/store/tree-op-retraction.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import type { ReviewRevisionItem } from '../store/store/review-items.ts';
 import { trackedInsertionLanding } from '../store/store/tree-op-tracked-adjacency.ts';
+import { inlineContainersOf } from '../store/store/tree-op-nodes.ts';
 import type { AutomationStoryReads } from './reads.ts';
 
 interface Span {
@@ -20,7 +25,7 @@ interface Span {
 }
 
 /** The item's ranges clipped to one paragraph, each flagged when it is struck text. */
-function rangesIn(
+export function rangesIn(
   story: AutomationStoryReads,
   item: ReviewRevisionItem,
   paragraphId: string
@@ -96,22 +101,31 @@ export function foreignTextRefusal(
   return coversLiveText(story, items, paragraphId, start, end) ? null : 'deleted-text-only';
 }
 
+/** Where tracked words land, before and after the same transaction's deletion applies. */
+export interface TrackedLanding {
+  /** The offset in the paragraph as it stands now, before anything is struck or retracted. */
+  readonly beforeDeletion: number;
+  /** The offset once the author's own retracted text has left: where the words land. */
+  readonly offset: number;
+}
+
 /**
  * Where tracked words aimed at `aim` land, from the store's own placement rule.
  *
  * `struck` is the range the same transaction strikes, or null for an insertion that strikes
  * nothing. An insertion moves only out of a deletion that strictly contains its aim. A
- * replacement also lands after a deletion its strike joins.
+ * replacement also lands after a deletion its strike joins, and before any of the author's own
+ * pending insertion it retracts, as `trackedReplacementLanding` places page typing.
  */
-export function trackedLandingOffset(
+export function trackedLanding(
   story: AutomationStoryReads,
   paragraphId: string,
   struck: Span | null,
   aim: number,
   revision: { readonly author: string; readonly date: string }
-): number {
+): TrackedLanding {
   const paragraph = findNode(story.part, paragraphId);
-  if (!paragraph || paragraph.kind !== 'paragraph') return aim;
+  if (!paragraph || paragraph.kind !== 'paragraph') return { beforeDeletion: aim, offset: aim };
   const { past, landing } = trackedInsertionLanding(
     paragraph,
     struck ?? { start: aim, end: aim },
@@ -119,8 +133,81 @@ export function trackedLandingOffset(
     revision.author,
     revision.date
   );
-  return struck && struck.end > struck.start ? landing : past;
+  if (!struck || struck.end <= struck.start) return { beforeDeletion: past, offset: past };
+  const retracted = retractedLengthOf(paragraph, struck.start, past, revision.author);
+  // A range of nothing but the author's own insertion strikes nothing to land after.
+  const beforeDeletion = past - struck.start > retracted ? landing : past;
+  return { beforeDeletion, offset: beforeDeletion - retracted };
 }
+
+/** {@link trackedLanding}'s offset once the deletion has applied. */
+export function trackedLandingOffset(
+  story: AutomationStoryReads,
+  paragraphId: string,
+  struck: Span | null,
+  aim: number,
+  revision: { readonly author: string; readonly date: string }
+): number {
+  return trackedLanding(story, paragraphId, struck, aim, revision).offset;
+}
+
+/** How much of `[start, end)` a tracked deletion by `author` retracts: their own inserted text. */
+export function retractedLength(
+  story: AutomationStoryReads,
+  paragraphId: string,
+  start: number,
+  end: number,
+  author: string
+): number {
+  const paragraph = findNode(story.part, paragraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph') return 0;
+  return retractedLengthOf(paragraph, start, end, author);
+}
+
+/**
+ * Where new words join the author's own inserted text in `[start, end)`: inside its first run
+ * of text, or at that run's end when more of the range follows and no link or content control
+ * ends there. Null when there is no such place, such as one character alone in a link, or no
+ * text at all; the caller then deletes first, and the new words can land outside the link.
+ *
+ * New words written there join that run, so they take its formatting and stay in its
+ * insertion and in any link or content control around it. The front edge of that text belongs
+ * to the run before it, which can be outside the link or control. The offset never splits a
+ * surrogate pair.
+ */
+export function ownTextInterior(
+  story: AutomationStoryReads,
+  paragraphId: string,
+  start: number,
+  end: number,
+  author: string
+): number | null {
+  const paragraph = findNode(story.part, paragraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph') return null;
+  const retracted = retractedRangesOf(paragraph, start, end, author);
+  const first = paragraphOffsetIndex(paragraph).segments.find(
+    (segment) =>
+      segment.node.kind === 'textValue' &&
+      segment.start >= start &&
+      segment.end <= end &&
+      retracted.some((range) => range.start <= segment.start && segment.end <= range.end)
+  );
+  if (!first || first.node.kind !== 'textValue') return null;
+  const text = first.node.value;
+  for (let index = 1; index < text.length; index++) {
+    if (!isLowSurrogate(text.charCodeAt(index))) return first.start + index;
+  }
+  if (first.end >= end) return null;
+  // At the run's end, new words join the run only when no link or content control ends there.
+  const offsets = paragraphOffsetIndex(paragraph);
+  const closes = inlineContainersOf(paragraph, first.runId).some(
+    (container) =>
+      container.kind !== 'revisionInsert' && offsets.spanOf(container)?.end === first.end
+  );
+  return closes ? null : first.end;
+}
+
+const isLowSurrogate = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff;
 
 /**
  * Whether tracked words aimed at `landing` would land inside a link, a content control, or

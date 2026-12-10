@@ -229,7 +229,8 @@
         "packages/vue/src/**/*.{ts,tsx}",
         "packages/pro/src/react/**/*.{ts,tsx}",
         "packages/pro/src/vue/**/*.{ts,tsx}",
-        "packages/pro/src/review/**/*.{ts,tsx}"
+        "packages/pro/src/review/**/*.{ts,tsx}",
+        "packages/pro/src/proofing/**/*.ts"
       ],
       "rules": {
         "no-restricted-globals": [

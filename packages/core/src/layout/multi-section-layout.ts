@@ -633,6 +633,8 @@ export function* layoutMultiSectionDocumentSteps(
     const progressStart = section.properties.pageNumbering?.start ?? nextDisplayed;
     // Only a round of the footnote search reads these. A closure here instead would make the
     // engine keep every value it names in a heap context on each section of every pass.
+    // Each w:sectPr (CT_SectPr, ECMA-376 Part 1, 17.6.18) has a local body layout.
+    // Page-count fields finalize after sections are combined, below.
     const roundInputs = options.noteRoundContext
       ? sectionRoundInputs(options, retainKeys, continues, sectionSession, {
           blocks: slice,
@@ -647,7 +649,6 @@ export function* layoutMultiSectionDocumentSteps(
             balanceColumns,
             endsContinuous,
             markJoinsBreakSheet,
-            provisional,
           ],
         })
       : undefined;

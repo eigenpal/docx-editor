@@ -1090,7 +1090,7 @@
     "errors": {
       "readOnly": "此文档为只读。",
       "noTarget": "请拖放到可编辑的文本上。",
-      "unsupported": "请拖放 PNG、JPEG、GIF 图片或文本。",
+      "unsupported": "请拖放 PNG、JPEG、GIF、TIFF 图片或文本。",
       "locked": "无法将文本拖放到锁定的内容中。",
       "otherStory": "请将文本拖放到文档正文中。"
     }
@@ -1099,8 +1099,9 @@
     "errors": {
       "title": "无法插入图片",
       "emptyFile": "所选文件为空。",
-      "invalidSignature": "该文件不是受支持的 PNG、JPEG 或 GIF 图像。",
+      "invalidSignature": "该文件不是受支持的 PNG、JPEG、GIF 或 TIFF 图像。",
       "oversize": "图像超过允许的最大大小。",
+      "busy": "另一张图片仍在插入中。请在其出现后重试。",
       "refused": "无法插入图像。",
       "unsupportedFormat": "不支持插入此图像格式。",
       "staleTarget": "插入图片前文档已更改。请重新插入图片。"
@@ -1328,7 +1329,8 @@
     "bodyRowsAboveHeader": "正文行不能移到标题行上方",
     "headerRowsStayOnTop": "标题行保留在表格顶部。请关闭“重复标题行”后再移动",
     "rowsIntoHeaderMerge": "合并单元格跨越了下一个表格的标题行，因此行无法放到标题行下方",
-    "suggestingBelowHeader": "建议模式无法将这些行移到下一个表格的标题行下方。请停止建议后再移动"
+    "suggestingBelowHeader": "建议模式无法将这些行移到下一个表格的标题行下方。请停止建议后再移动",
+    "pictureInsertPlaceholder": "图片无法替换占位符文本。请选择内容控件之外的文本，或先在控件中输入内容。"
   },
   "equationPopup": {
     "apply": "应用",

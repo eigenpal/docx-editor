@@ -29,7 +29,7 @@ import {
   type TerminalRowAt,
 } from './table-terminal-border-plan.ts';
 import { fragmentRowContentDeps } from './table-fragment-content-insets.ts';
-import { tableRowRules } from './table-flow-row-rules.ts';
+import { closesItsMerges, tableRowRules } from './table-flow-row-rules.ts';
 import {
   headerGroupMoves,
   keptRowGroupMoves,
@@ -846,7 +846,7 @@ export function* paginateTableInFlowSteps(
           tallRowStaysWhole &&
           breaksPages &&
           !pinnedBreak &&
-          vMerge === undefined &&
+          closesItsMerges(vMerge) &&
           bandTop === 0 &&
           !tableDeps.pageExclusionZones?.().length &&
           row.cells.every((cell) => cell.blocks.every((block) => block.kind === 'paragraph'));

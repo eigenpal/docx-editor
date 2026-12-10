@@ -56,7 +56,9 @@ export type SessionOptions = Omit<
 export function openExportSession(
   source: Uint8Array,
   options: SessionOptions,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** `exportPdf` owns its session, paints the layout once, and does not change it. */
+  singleReaderLayout = false
 ): Promise<OpenFontBackedDocumentForExportResult> {
   // Charts and DrawingML diagram layout paint in every export.
   installDrawing();
@@ -78,6 +80,7 @@ export function openExportSession(
     // editor's 16 MiB default would drop them for a substitute with other metrics.
     fontShaping: exportFontShaping(options),
     reuseAcrossRevisions: false,
+    ...(singleReaderLayout ? { singleReaderLayout } : {}),
     // Every packaged fallback face is on offer. They are read lazily, only when a family the
     // document uses needs one, so offering the whole list costs a plain Latin document nothing.
     glyphFallbacks: options.glyphFallbacks ?? PDF_GLYPH_FALLBACKS,

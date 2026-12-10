@@ -592,7 +592,8 @@ describe('per-grid-interval conflict + stroke geometry', () => {
       2
     );
     expect(merged[1]![0]).toEqual({});
-    // Right of the vMerge restart conflicts per merge row against each neighbor.left.
+    // Right of the merged cell conflicts per merge row: each row's own member against that
+    // row's neighbor.left (ECMA-376 Part 1 §17.4.84, §17.4.66).
     const rightSegs = merged[0]![0]!.edgeSegments?.filter((s) => s.side === 'right') ?? [];
     expect(rightSegs).toEqual([
       {
@@ -609,9 +610,9 @@ describe('per-grid-interval conflict + stroke geometry', () => {
         gridEnd: 2,
         startPt: 1,
         endPt: 2,
-        // Equal width (1 eighth): style ranks the tie before colour does, and dashed
-        // outranks dotted.
-        edge: { style: 'dashed', color: 'CC3333', widthPt: 0.125 },
+        // The continuation states no right edge, so the neighbor's left edge draws. The
+        // restart cell's dashed right edge stays beside the restart row only.
+        edge: { style: 'dotted', color: '339933', widthPt: 0.125 },
       },
     ]);
     expect(merged[0]![0]!.right).toBeUndefined();

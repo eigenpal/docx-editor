@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An exact-height row that opened a continued table fragment kept the band of the bottom border left on the previous page inside its height.",
+  "after": "The row's height loses that band when it opens a continued fragment, unless the row owns its top edge.",
+  "reason": "Only local pagination geometry changes. Operations, shared nodes, and serialization keep their shapes, so peers render the same document state the same way.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-autofit.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-move-merged-rows-editors.test.ts"
+  ],
+  "changeset": "exact-row-continued-band",
+  "migration": null
+}

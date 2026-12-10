@@ -11,7 +11,7 @@ import { useTranslation, type TranslationKey } from '../../i18n';
 import { flattenChildren } from '../../lib/flattenChildren';
 import { useDocxEditor } from '../context';
 import { useEditorState } from '../useEditorState';
-import { normalizeImageBytes } from './normalizeImageFile';
+import { prepareImageBytes } from './normalizeImageFile';
 import { useToolbarLabel } from '../toolbar/toolbar-context';
 import { chromeControlForSlot, chromeIcon, guardToolbarMousedown } from '../toolbar/ToolbarButton';
 import { Slot } from '../toolbar/Slot';
@@ -20,7 +20,7 @@ import { usePopupConfig } from '../popup-config-context';
 import { renderPopup } from '../popup-renderer';
 import { DocxEditorImageInsertErrorDialog } from './ImageInsertErrorDialog';
 
-const ACCEPT = 'image/png,image/jpeg,image/gif';
+const ACCEPT = 'image/png,image/jpeg,image/gif,image/tiff,.tif,.tiff';
 
 /** @public */
 export interface ImageInsertContextValue {
@@ -95,29 +95,41 @@ export const ImageInsertProvider = defineComponent({
       (a, b) => a.enabled === b.enabled && a.disabledReason === b.disabledReason
     );
 
-    const insertBytes = async (bytes: Uint8Array, at?: EditorPointPosition) => {
+    /**
+     * Read, check, convert, and insert one picture. The insert is busy from before the file read
+     * to the end of the insert, because a TIFF converts first and that takes time, so a second
+     * insert in that time is refused with its own reason.
+     */
+    const insertRead = async (read: () => Promise<ArrayBuffer>, at?: EditorPointPosition) => {
       const editor = editorRef.value;
       if (!editor) return;
       if (busyRef.value) {
-        showPictureRefusal(t('imageInsert.errors.refused'));
+        showPictureRefusal(t('imageInsert.errors.busy'));
         return;
       }
-      const normalized = normalizeImageBytes(bytes);
-      if (!normalized.ok) {
-        showPictureRefusal(t(normalized.reasonKey as TranslationKey));
-        return;
-      }
-      const command = {
-        type: 'insertImage' as const,
-        data: normalized.bytes,
-        mime: normalized.mime,
-        widthPoints: normalized.widthPoints,
-        heightPoints: normalized.heightPoints,
-        ...(at ? { at } : {}),
-      };
-      // `executeImageCommand` applies the same checks and reports a refusal to diagnostics.
       busyRef.value = true;
       try {
+        let buffer: ArrayBuffer;
+        try {
+          buffer = await read();
+        } catch {
+          showPictureRefusal(t('imageInsert.errors.refused'));
+          return;
+        }
+        const normalized = await prepareImageBytes(new Uint8Array(buffer));
+        if (!normalized.ok) {
+          showPictureRefusal(t(normalized.reasonKey as TranslationKey));
+          return;
+        }
+        const command = {
+          type: 'insertImage' as const,
+          data: normalized.bytes,
+          mime: normalized.mime,
+          widthPoints: normalized.widthPoints,
+          heightPoints: normalized.heightPoints,
+          ...(at ? { at } : {}),
+        };
+        // `executeImageCommand` applies the same checks and reports a refusal to diagnostics.
         const result = await executeImageCommand(editor, command);
         if (!result.ok) {
           showPictureRefusal(
@@ -149,14 +161,7 @@ export const ImageInsertProvider = defineComponent({
     ) => {
       const file = files?.[0];
       if (!file) return;
-      let buffer: ArrayBuffer;
-      try {
-        buffer = await file.arrayBuffer();
-      } catch {
-        showPictureRefusal(t('imageInsert.errors.refused'));
-        return;
-      }
-      await insertBytes(new Uint8Array(buffer), at);
+      await insertRead(() => file.arrayBuffer(), at);
     };
 
     const insertFromDataTransfer = async (data: DataTransfer | null, at?: EditorPointPosition) => {

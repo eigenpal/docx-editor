@@ -1090,7 +1090,7 @@
     "errors": {
       "readOnly": "Bu belge salt okunurdur.",
       "noTarget": "Düzenlenebilir metnin üzerine bırakın.",
-      "unsupported": "PNG, JPEG, GIF görseli veya metin bırakın.",
+      "unsupported": "PNG, JPEG, GIF, TIFF görseli veya metin bırakın.",
       "locked": "Metin kilitli içeriğe bırakılamaz.",
       "otherStory": "Metni belgenin ana metnine bırakın."
     }
@@ -1099,8 +1099,9 @@
     "errors": {
       "title": "Resim eklenemiyor",
       "emptyFile": "Seçilen dosya boş.",
-      "invalidSignature": "Dosya desteklenen bir PNG, JPEG veya GIF görüntüsü değil.",
+      "invalidSignature": "Dosya desteklenen bir PNG, JPEG, GIF veya TIFF görüntüsü değil.",
       "oversize": "Görüntü izin verilen en büyük boyutu aşıyor.",
+      "busy": "Başka bir görüntü hâlâ ekleniyor. Göründüğünde yeniden deneyin.",
       "refused": "Görüntü eklenemedi.",
       "unsupportedFormat": "Bu görüntü biçimi ekleme için desteklenmiyor.",
       "staleTarget": "Görsel eklenmeden önce belge değişti. Görseli yeniden ekleyin."
@@ -1328,7 +1329,8 @@
     "bodyRowsAboveHeader": "Gövde satırları başlık satırlarının üstüne taşınamaz",
     "headerRowsStayOnTop": "Başlık satırları tablonun en üstünde kalır. Taşımak için Başlık satırı olarak yinele seçeneğini kapatın",
     "rowsIntoHeaderMerge": "Birleştirilmiş bir hücre sonraki tablonun başlık satırlarını kesiyor, bu yüzden satırlar onların altına yerleştirilemez",
-    "suggestingBelowHeader": "Öneri modu bu satırları sonraki tablonun başlık satırlarının altına taşıyamaz. Taşımak için öneri yapmayı durdurun"
+    "suggestingBelowHeader": "Öneri modu bu satırları sonraki tablonun başlık satırlarının altına taşıyamaz. Taşımak için öneri yapmayı durdurun",
+    "pictureInsertPlaceholder": "Resim, yer tutucu metnin yerini alamaz. İçerik denetiminin dışındaki metni seçin veya önce denetime yazın."
   },
   "equationPopup": {
     "apply": "Uygula",
