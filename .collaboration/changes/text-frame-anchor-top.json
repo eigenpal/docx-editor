@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A text frame positioned relative to its anchor paragraph measured its vertical offset from the first line of that paragraph, below its space before.",
+  "after": "The offset measures from the top of the anchor paragraph, above its space before, and the paragraph keeps its space before below a full-width frame.",
+  "reason": "The change is confined to frame placement in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
+  "tests": ["packages/core/src/layout/__tests__/paragraph-frame.test.ts"],
+  "changeset": "text-frame-anchor-top",
+  "migration": null
+}

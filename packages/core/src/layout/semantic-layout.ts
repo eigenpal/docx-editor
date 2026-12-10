@@ -1209,16 +1209,19 @@ function* layoutBlocksPass(
   const publishParagraphFrames = (
     anchorId: string,
     anchorY: number,
-    anchorLines: readonly LineRecord[] = []
+    anchorLines: readonly LineRecord[] = [],
+    anchorTop?: number
   ): void => {
     const inset = insetsFor(pages.length).top;
+    const text = { x: columnLeft(), y: anchorY, width: columnWidth() };
     for (const fragment of paragraphFrames.publish(
-      frameOrigins(pageIndexStart + pages.length + 1, geometryAt(pages.length), inset, {
-        x: columnLeft(),
-        y: anchorY,
-        width: columnWidth(),
-        height: contentHeight() - anchorY,
-      }),
+      frameOrigins(
+        pageIndexStart + pages.length + 1,
+        geometryAt(pages.length),
+        inset,
+        { ...text, height: contentHeight() - anchorY },
+        anchorTop
+      ),
       anchorId,
       flowColumnIndex,
       anchorLines,
@@ -2420,8 +2423,9 @@ function* layoutBlocksPass(
         ? { ...rawMarker, box: { ...rawMarker.box, x: rawMarker.box.x + regionX } }
         : undefined;
       if (!frame && fragmentIndex === 0) {
-        publishParagraphFrames(paragraphId, fragmentParagraphStartY, pending);
-        noteAnchor(paragraphId, fragmentParagraphStartY - fragmentBefore - fragmentTopExtent);
+        const top = fragmentParagraphStartY - fragmentBefore - fragmentTopExtent;
+        publishParagraphFrames(paragraphId, fragmentParagraphStartY, pending, top);
+        noteAnchor(paragraphId, top);
       }
       const publishedFragment: ParagraphFragmentRecord = {
         kind: 'paragraph',

@@ -163,7 +163,9 @@ export function createLineExclusionClearance(context: {
       context.top(),
       line.height > 0 ? line.height : metrics.height,
       zones,
-      context.spaceAbove?.() ?? 0
+      context.spaceAbove?.() ?? 0,
+      undefined,
+      context.paragraphId
     );
     if (skip > (withContent ? (line.exclusionSkipBefore ?? 0) : 0) + 0.001) {
       appliedLine = line;
@@ -299,7 +301,9 @@ export function createLineExclusionClearance(context: {
       context.top(),
       wrapTestHeight(line.height, contentHeight),
       zones,
-      context.spaceAbove?.() ?? 0
+      context.spaceAbove?.() ?? 0,
+      undefined,
+      context.paragraphId
     );
     // The early skip measured the paragraph mark, not the placed runs. When only full-width
     // bands are in play, the final height decides, so a line that ends up clear stays put.
