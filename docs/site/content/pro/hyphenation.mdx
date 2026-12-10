@@ -308,6 +308,37 @@ With this setup, text in Danish, German, Norwegian, and Swedish hyphenates. The 
 - Define the `patterns` object once, outside your component. A new object installs a new provider, and open documents lay out again.
 - You are responsible for the license of the patterns that you supply. Many TeX hyphenation pattern files have licenses that set conditions on distribution.
 
+### Use a TeX pattern file or a hyphen dictionary
+
+Most licensed pattern sets come as one of two files. Read them with the parser for their format, and return the result from a loader:
+
+| File | Parser | Letter counts without a setting |
+| --- | --- | --- |
+| TeX patterns, such as `hyph-sv.tex` from hyph-utf8, in UTF-8 | `parseTexPatterns(text)` | From the `hyphenmins` header, else 2 before and 3 after a hyphen |
+| Hyphen dictionary, such as `hyph_sv_SE.dic` | `parseHyphenDic(text)` | From `LEFTHYPHENMIN` and `RIGHTHYPHENMIN`, else 2 and 2 |
+
+```ts
+import {
+  hyphenationModule,
+  parseHyphenDic,
+  parseTexPatterns,
+} from '@docx-editor.dev/pro/hyphenation';
+
+const text = async (url: string) => (await fetch(url)).text();
+
+// Defined once, outside your components.
+const patterns = {
+  sv: async () => parseHyphenDic(await text('/hyphenation/hyph_sv_SE.dic')),
+  fi: async () => parseTexPatterns(await text('/hyphenation/hyph-fi.tex')),
+};
+const modules = [hyphenationModule({ licenseKey, patterns })];
+```
+
+- Decode a hyphen dictionary with the character set on its first line. `fetch().text()` decodes UTF-8. For `ISO8859-1`, use `new TextDecoder('iso-8859-1').decode(await response.arrayBuffer())`.
+- Both parsers take `{ leftMin, rightMin }` to override the letter counts of the file.
+- The engine applies standard Liang patterns. The parsers refuse what it cannot apply with a `TypeError` that names the feature: hyphen dictionary patterns with a replacement (`/`), `NEXTLEVEL`, `NOHYPHEN`, compound letter counts, and TeX `^^` escapes of 8-bit files.
+- A loader that throws keeps the words of its language whole. In an export, it reports `hyphenation-patterns-unavailable`.
+
 ## Check hyphenation support
 
 Without the module, or for a language that the module has no patterns for, words stay whole and the layout can differ from the original. The editor and a headless check both tell you when this happens.

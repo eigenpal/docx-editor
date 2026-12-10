@@ -109,4 +109,9 @@ export {
   type HyphenationPatternSource,
 } from './languages.ts';
 export type { HyphenationPatternData } from './liang-hyphenator.ts';
+export {
+  parseHyphenDic,
+  parseTexPatterns,
+  type HyphenationParseOptions,
+} from './pattern-formats.ts';
 export type { ProLicenseOptions } from '../license.ts';

@@ -18,6 +18,7 @@ import {
   readSources,
   sha256,
 } from '../hyphenation/pattern-source.mjs';
+import { parseTexPatterns } from '../../packages/pro/src/hyphenation/pattern-formats.ts';
 import {
   PATTERN_MODULE_DIR,
   assertPatternImports,
@@ -41,7 +42,9 @@ test('each vendored file is unchanged from the pinned upstream commit', () => {
 test('each JSON file is the conversion of its vendored file', () => {
   for (const entry of sources.files)
     expect(JSON.parse(json(entry.module))).toEqual(
-      JSON.parse(patternJson(convertPatternFile(sources, entry, vendored(entry.file))))
+      JSON.parse(
+        patternJson(convertPatternFile(sources, entry, vendored(entry.file), parseTexPatterns))
+      )
     );
   // The patterns folder holds the generated JSON files only.
   expect(readdirSync(PATTERNS_DIR).sort()).toEqual(
@@ -56,9 +59,9 @@ test('the notices file is generated from the sources and the data', () => {
 
 test('a changed vendored file is refused', () => {
   const entry = sources.files[0]!;
-  expect(() => convertPatternFile(sources, entry, `${vendored(entry.file)}\n% changed`)).toThrow(
-    /checksum/
-  );
+  expect(() =>
+    convertPatternFile(sources, entry, `${vendored(entry.file)}\n% changed`, parseTexPatterns)
+  ).toThrow(/checksum/);
 });
 
 test('each JSON file holds the copyright and the license text of its source verbatim', () => {

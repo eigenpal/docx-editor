@@ -27,6 +27,7 @@ import {
   readSources,
   sha256,
 } from './pattern-source.mjs';
+import { parseTexPatterns } from '../../packages/pro/src/hyphenation/pattern-formats.ts';
 
 const sources = readSources();
 
@@ -45,7 +46,7 @@ if (process.argv.includes('--fetch')) {
 const datas = [];
 for (const entry of sources.files) {
   const source = readFileSync(path.join(VENDOR_DIR, entry.file), 'utf8');
-  const data = convertPatternFile(sources, entry, source);
+  const data = convertPatternFile(sources, entry, source, parseTexPatterns);
   datas.push(data);
   writeFileSync(path.join(PATTERNS_DIR, `${entry.module}.json`), patternJson(data));
   console.log(

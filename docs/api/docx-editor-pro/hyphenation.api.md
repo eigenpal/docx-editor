@@ -25,6 +25,12 @@ export interface HyphenationOptions extends ProLicenseOptions {
 }
 
 // @public
+export interface HyphenationParseOptions {
+    readonly leftMin?: number;
+    readonly rightMin?: number;
+}
+
+// @public
 export interface HyphenationPatternData {
     readonly exceptions: string;
     readonly leftMin: number;
@@ -39,6 +45,12 @@ export type HyphenationPatternSource = HyphenationPatternData | {
 
 // @public
 export function installHyphenation(options?: HyphenationOptions): Promise<void>;
+
+// @public
+export function parseHyphenDic(text: string, options?: HyphenationParseOptions): HyphenationPatternData;
+
+// @public
+export function parseTexPatterns(text: string, options?: HyphenationParseOptions): HyphenationPatternData;
 
 // @public
 export interface ProLicenseOptions {
