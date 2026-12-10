@@ -4413,6 +4413,7 @@ export interface SemanticTableCell {
     readonly hideEndMark?: boolean;
     // (undocumented)
     readonly id: string;
+    readonly insetBorders?: CellBorderBox;
     readonly legacyContentAlignment?: true;
     readonly logicalGridColumn?: number;
     readonly margins: CellMarginsPt;
