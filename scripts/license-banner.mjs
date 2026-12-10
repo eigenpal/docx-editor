@@ -20,9 +20,9 @@ export function licenseComment(configUrl) {
 }
 
 /**
- * The line that a third-party data module states in its legal comment, such as a hyphenation
- * pattern module from `scripts/hyphenation/pattern-build.mjs`. Its file keeps its own
- * notice and gets no Pro header, because the EigenPal Pro License does not apply to it.
+ * The line that a third-party data module states in its legal comment, such as a module of
+ * `@docx-editor.dev/hyphenation-patterns`. A file with this line keeps its own notice and never
+ * gets the Pro header, because the EigenPal Pro License does not apply to it.
  */
 export const THIRD_PARTY_MARKER =
   'Third-party data: this file is not covered by the EigenPal Pro License.';

@@ -80,7 +80,10 @@ test('German, Danish, and Norwegian patterns hyphenate long compounds', async ()
 test('each pattern file keeps its license notice and says that the Pro license does not apply', () => {
   for (const language of ['de', 'da', 'no']) {
     const data = JSON.parse(
-      readFileSync(new URL(`../patterns/${language}.json`, import.meta.url), 'utf8')
+      readFileSync(
+        new URL(`../../../../hyphenation-patterns/src/${language}.json`, import.meta.url),
+        'utf8'
+      )
     );
     expect(data.copyright[0]).toStartWith('Copyright');
     expect(data.license).toBeString();
@@ -97,7 +100,10 @@ test('each pattern file keeps its license notice and says that the Pro license d
 
 test('each vendored source has a loader, and each loader has a vendored source', async () => {
   const sources = JSON.parse(
-    readFileSync(new URL('../../../vendor/hyphenation/sources.json', import.meta.url), 'utf8')
+    readFileSync(
+      new URL('../../../../hyphenation-patterns/vendor/sources.json', import.meta.url),
+      'utf8'
+    )
   ) as { files: { module: string }[] };
   const modules = sources.files.map((entry) => entry.module);
   expect([...BUNDLED_PATTERN_SETS].sort()).toEqual([...modules].sort());

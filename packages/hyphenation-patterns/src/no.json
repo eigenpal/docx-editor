@@ -12,7 +12,7 @@
   "source": {
     "file": "hyph-no.tex",
     "sha256": "05a2ac5fbf88bdc78c580e5cb8a158e6aa760d13756604f9523aa99feec3ec65",
-    "repository": "https://github.com/eigenpal/docx-editor/blob/main/packages/pro/vendor/hyphenation/hyph-no.tex",
+    "repository": "https://github.com/eigenpal/docx-editor/blob/main/packages/hyphenation-patterns/vendor/hyph-no.tex",
     "upstream": "https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-no.tex"
   },
   "conversion": "The comments and the TeX commands are removed. The patterns, the exception words, and the minimum letter counts are unchanged.",

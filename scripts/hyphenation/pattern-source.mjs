@@ -1,4 +1,4 @@
-// Convert one TeX hyphenation pattern file to the pattern data of `@docx-editor.dev/pro/hyphenation`.
+// Convert one TeX hyphenation pattern file to the data of `@docx-editor.dev/hyphenation-patterns`.
 //
 // The conversion removes the comments and the TeX commands. It keeps the patterns, the exception
 // words, and the minimum letter counts unchanged. The result also holds the copyright and the
@@ -6,8 +6,8 @@
 // the notice in all copies or substantial portions, and the Norwegian notice asks that changed
 // copies keep the copyright notice and the notice.
 //
-// The generator (`generate-patterns.mjs`), the build (`packages/pro/tsup.config.ts`), and the
-// tests use these functions.
+// The generator (`generate-patterns.mjs`), the build (`packages/hyphenation-patterns/scripts/build.mjs`),
+// and the tests use these functions.
 
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -15,13 +15,15 @@ import path from 'node:path';
 import { THIRD_PARTY_MARKER } from '../license-banner.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
+/** The package that holds the pattern data. */
+export const PACKAGE_DIR = path.join(ROOT, 'packages/hyphenation-patterns');
 /** The folder with the unchanged upstream files and `sources.json`. */
-export const VENDOR_DIR = path.join(ROOT, 'packages/pro/vendor/hyphenation');
+export const VENDOR_DIR = path.join(PACKAGE_DIR, 'vendor');
 /** The folder with the generated JSON files. */
-export const PATTERNS_DIR = path.join(ROOT, 'packages/pro/src/hyphenation/patterns');
+export const PATTERNS_DIR = path.join(PACKAGE_DIR, 'src');
 /** The vendored files in this repository, for the links in the generated data. */
 const REPOSITORY_FOLDER =
-  'https://github.com/eigenpal/docx-editor/blob/main/packages/pro/vendor/hyphenation';
+  'https://github.com/eigenpal/docx-editor/blob/main/packages/hyphenation-patterns/vendor';
 
 /**
  * How to find the license text in each file header, and the phrases that the text must
@@ -154,9 +156,9 @@ export function convertPatternFile(sources, entry, source, parse) {
 export const patternJson = (data) => `${JSON.stringify(data, null, 2)}\n`;
 
 /**
- * The module that the build writes to `dist/hyphenation/patterns/`: the data as one ES module,
- * with the copyright and the license text in a legal comment (`/*!`). A minifier keeps that
- * comment, and the license banner of the build leaves the file without the Pro header.
+ * The module that the build writes to `dist/<module>.js`: the data as one ES module, with the
+ * copyright and the license text in a legal comment (`/*!`). A minifier in a host app keeps that
+ * comment.
  */
 export function patternModule(data) {
   const lines = [
@@ -165,7 +167,7 @@ export function patternModule(data) {
     `Source: ${data.source.file} (sha256 ${data.source.sha256})`,
     `  ${data.source.repository}`,
     `  ${data.source.upstream}`,
-    `License: ${data.license}. See @docx-editor.dev/pro/licenses/hyphenation.md.`,
+    `License: ${data.license}. See @docx-editor.dev/hyphenation-patterns/LICENSE.md.`,
     data.notice,
     `Conversion: ${data.conversion}`,
     '',
@@ -179,17 +181,17 @@ export function patternModule(data) {
 }
 
 /** Where the notices are in the repository and in the package. */
-export const NOTICES_PATH = path.join(ROOT, 'packages/pro/licenses/hyphenation.md');
+export const NOTICES_PATH = path.join(PACKAGE_DIR, 'LICENSE.md');
 
 /**
- * The text of `packages/pro/licenses/hyphenation.md`: every notice of the shipped pattern data,
+ * The text of `packages/hyphenation-patterns/LICENSE.md`: every notice of the shipped pattern data,
  * from `sources.json` and the generated data, in the order of `sources.json`.
  */
 export function noticesMarkdown(sources, datas) {
   const lines = [
-    '# Hyphenation patterns',
+    '# Licenses of @docx-editor.dev/hyphenation-patterns',
     '',
-    '`@docx-editor.dev/pro/hyphenation` contains third-party hyphenation patterns. The EigenPal Pro License does not apply to them. Each language keeps the license of its source file, below. The patterns are converted to data modules without change.',
+    'This package contains third-party hyphenation patterns. Each language keeps the license of its source file, below. The EigenPal Pro License does not apply to this package. The patterns are converted to data modules without change.',
   ];
   sources.files.forEach((entry, index) => {
     const data = datas[index];

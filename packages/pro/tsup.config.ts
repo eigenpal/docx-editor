@@ -2,10 +2,6 @@ import { readFile } from 'node:fs/promises';
 import { defineConfig } from 'tsup';
 import { withDeclarations } from '../../scripts/build-declarations.mjs';
 import { addLicenseHeaders } from '../../scripts/license-banner.mjs';
-import {
-  assertPatternImports,
-  writePatternModules,
-} from '../../scripts/hyphenation/pattern-build.mjs';
 
 const shared = {
   platform: 'browser' as const,
@@ -34,6 +30,8 @@ const shared = {
     '@hocuspocus/provider',
     // Loaded on first use by the metafile renderer, never bundled.
     'emf-converter',
+    // The hyphenation pattern data: a separate package under its own licenses, loaded on demand.
+    /^@docx-editor\.dev\/hyphenation-patterns\//,
   ],
 };
 
@@ -72,32 +70,6 @@ const compareWorkerUrl = {
   },
 };
 
-/**
- * The hyphenation pattern data ships once, not in an ESM and a CJS chunk each. Each
- * `./patterns/<language>.json` import of `src/hyphenation/languages.ts` stays a dynamic import
- * of `./patterns/<language>.js`, a data module that `writePatternModules` writes next to the
- * chunk that imports it. Both builds load it with `import()`.
- */
-const hyphenationPatterns = {
-  name: 'hyphenation-patterns',
-  setup(build: {
-    onResolve(
-      options: { filter: RegExp },
-      callback: (args: { path: string; importer: string }) => { path: string; external: true }
-    ): void;
-  }) {
-    // Any JSON import below a `patterns/` folder: only `languages.ts` may import pattern data,
-    // or the data would be inlined into both formats under the Pro header.
-    build.onResolve({ filter: /(^|\/)patterns\/[^/]+\.json$/ }, (args) => {
-      if (!args.importer.replaceAll('\\', '/').endsWith('/src/hyphenation/languages.ts'))
-        throw new Error(`${args.importer}: only languages.ts may import ${args.path}`);
-      if (!/^\.\/patterns\/[a-z0-9-]+\.json$/.test(args.path))
-        throw new Error(`languages.ts: unexpected pattern import ${args.path}`);
-      return { path: args.path.replace(/\.json$/, '.js'), external: true };
-    });
-  },
-};
-
 const VUE_ENTRIES = {
   'vue/index': 'src/vue/index.ts',
   'vue/webrtc': 'src/vue/webrtc.ts',
@@ -111,20 +83,14 @@ const VUE_ENTRIES = {
 // modes per file, so the declarations come from two programs.
 export default defineConfig(
   withDeclarations(import.meta.url, {
-    // The pattern data modules first: they keep their own notice and get no Pro header. Then
-    // every other script in dist/ opens with the license header.
-    onSuccess: async () => {
-      writePatternModules(new URL('./dist/', import.meta.url));
-      assertPatternImports(new URL('./dist/', import.meta.url));
-      await addLicenseHeaders(import.meta.url)();
-    },
+    onSuccess: addLicenseHeaders(import.meta.url),
     ...shared,
     entry: { ...REACT_ENTRIES, ...VUE_ENTRIES },
     metafile: true,
     esbuildOptions(options) {
       options.jsx = 'automatic';
     },
-    esbuildPlugins: [compareWorkerUrl, hyphenationPatterns],
+    esbuildPlugins: [compareWorkerUrl],
     declarations: [
       { entry: REACT_ENTRIES },
       { entry: VUE_ENTRIES, compilerOptions: { jsx: 'preserve', jsxImportSource: 'vue' } },

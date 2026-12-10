@@ -29,7 +29,7 @@
   "source": {
     "file": "hyph-da.tex",
     "sha256": "23e0a50f0c20d632be06f973e700323463961eac737bb14f6c3787675a4f5575",
-    "repository": "https://github.com/eigenpal/docx-editor/blob/main/packages/pro/vendor/hyphenation/hyph-da.tex",
+    "repository": "https://github.com/eigenpal/docx-editor/blob/main/packages/hyphenation-patterns/vendor/hyph-da.tex",
     "upstream": "https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-da.tex"
   },
   "conversion": "The comments and the TeX commands are removed. The patterns, the exception words, and the minimum letter counts are unchanged.",

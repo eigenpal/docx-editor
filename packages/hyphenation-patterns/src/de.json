@@ -34,7 +34,7 @@
   "source": {
     "file": "hyph-de-1996.tex",
     "sha256": "374ad1ce3263f8a2791ec070ef9b516c532dae64456f3fb656e617e8ae53a9d3",
-    "repository": "https://github.com/eigenpal/docx-editor/blob/main/packages/pro/vendor/hyphenation/hyph-de-1996.tex",
+    "repository": "https://github.com/eigenpal/docx-editor/blob/main/packages/hyphenation-patterns/vendor/hyph-de-1996.tex",
     "upstream": "https://github.com/hyphenation/tex-hyphen/blob/5684c0f51c0b81133db2efbe60a408b4155a3ff5/hyph-utf8/tex/generic/hyph-utf8/patterns/tex/hyph-de-1996.tex"
   },
   "conversion": "The comments and the TeX commands are removed. The patterns, the exception words, and the minimum letter counts are unchanged.",

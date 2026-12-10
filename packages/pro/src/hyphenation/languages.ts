@@ -9,35 +9,28 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // `ST_Lang` tag (§22.9.2.6). The engine asks this provider for the pattern set of a tag. Each
 // language is a separate file, so a browser downloads only the languages that its documents use.
 //
-// The entry ships as ESM and as CJS, like the rest of the package. The CJS build of
-// `@docx-editor.dev/docx-to-pdf` requires this entry, and Node 20.16 cannot require an ES module.
-// The pattern data ships once, as one ES module per language in `dist/hyphenation/patterns/`,
-// which both builds load with a dynamic `import()`: a CJS file can import an ES module. The data
-// modules import nothing, so no second copy of core loads with them.
-//
-// The pattern data is third-party data under its own licenses. Each JSON file holds its
-// copyright and license text, `packages/pro/licenses/hyphenation.md` collects the notices, and
-// `packages/pro/vendor/hyphenation/` holds the unchanged source files. The EigenPal Pro License
-// does not apply to the data.
+// The pattern data is the separate package `@docx-editor.dev/hyphenation-patterns`, a regular
+// dependency of this package. It holds third-party data under its own licenses, with one ES
+// module per language. The EigenPal Pro License does not apply to it. This entry ships as ESM and
+// as CJS, like the rest of the package: the CJS build of `@docx-editor.dev/docx-to-pdf` requires
+// it, and Node 20.16 cannot require an ES module. Both builds load the data with a dynamic
+// `import()`, which a CJS file can use for an ES module.
 
 import type { HyphenationProvider } from '@docx-editor.dev/core/layout';
 import { createHyphenator, type HyphenationPatternData } from './liang-hyphenator.ts';
 
 type PatternModule = { readonly default: HyphenationPatternData };
 
-/**
- * One loader for each pattern file. The build replaces each path with the data module in
- * `dist/hyphenation/patterns/` (see `packages/pro/tsup.config.ts`).
- */
+/** One loader for each language of `@docx-editor.dev/hyphenation-patterns`. */
 const LOADERS = {
-  de: () => import('./patterns/de.json'),
-  da: () => import('./patterns/da.json'),
-  no: () => import('./patterns/no.json'),
+  de: () => import('@docx-editor.dev/hyphenation-patterns/de'),
+  da: () => import('@docx-editor.dev/hyphenation-patterns/da'),
+  no: () => import('@docx-editor.dev/hyphenation-patterns/no'),
 } satisfies Record<string, () => Promise<PatternModule>>;
 
 type PatternSet = keyof typeof LOADERS;
 
-/** The bundled pattern sets, one for each entry of `packages/pro/vendor/hyphenation/sources.json`. @internal */
+/** The bundled pattern sets, one for each entry of `packages/hyphenation-patterns/vendor/sources.json`. @internal */
 export const BUNDLED_PATTERN_SETS: readonly string[] = Object.freeze(Object.keys(LOADERS));
 
 /** The pattern set for each primary language subtag. Norwegian Bokmål and Nynorsk share one. */

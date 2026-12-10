@@ -12,6 +12,7 @@
       "@docx-editor.dev/pro",
       "@docx-editor.dev/fonts",
       "@docx-editor.dev/fonts-cjk",
+      "@docx-editor.dev/hyphenation-patterns",
       "@docx-editor.dev/docx-to-markdown",
       "@docx-editor.dev/docx-to-pdf",
       "@docx-editor.dev/telemetry"

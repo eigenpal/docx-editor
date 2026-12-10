@@ -268,6 +268,7 @@ try {
     packPackage('packages/vue'),
     packPackage('packages/fonts'),
     packPackage('packages/editor-api'),
+    packPackage('packages/hyphenation-patterns'),
     packPackage('packages/pro'),
     packPackage('packages/telemetry'),
   ];

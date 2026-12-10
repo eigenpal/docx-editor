@@ -12,9 +12,14 @@ import { createHyphenator } from '../liang-hyphenator.ts';
 import { hyphenationProviderFor } from '../languages.ts';
 
 const vendored = (file: string) =>
-  readFileSync(new URL(`../../../vendor/hyphenation/${file}`, import.meta.url), 'utf8');
+  readFileSync(new URL(`../../../../hyphenation-patterns/vendor/${file}`, import.meta.url), 'utf8');
 const bundled = (module: string) =>
-  JSON.parse(readFileSync(new URL(`../patterns/${module}.json`, import.meta.url), 'utf8'));
+  JSON.parse(
+    readFileSync(
+      new URL(`../../../../hyphenation-patterns/src/${module}.json`, import.meta.url),
+      'utf8'
+    )
+  );
 
 test('a vendored TeX file reads into the same data as the bundled language', () => {
   for (const [file, module] of [

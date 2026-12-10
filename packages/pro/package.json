@@ -122,6 +122,7 @@
     }
   },
   "dependencies": {
+    "@docx-editor.dev/hyphenation-patterns": "~2.44.0",
     "emf-converter": "5.0.4",
     "y-protocols": "^1.0.7"
   },

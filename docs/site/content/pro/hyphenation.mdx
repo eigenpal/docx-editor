@@ -389,7 +389,7 @@ See [Diagnostics](/docs/2.x/guides/diagnostics#hyphenation) for the codes.
 
 ## Bundle size
 
-Each language is a separate chunk. Your bundler splits it out, and the browser downloads only the languages that your documents use. The German chunk is the largest.
+The patterns ship in `@docx-editor.dev/hyphenation-patterns`, which `@docx-editor.dev/pro` installs as a dependency. Each language is a separate module. Your bundler puts it in a chunk of its own, and the browser downloads only the languages that your documents use. The German chunk is the largest. When you bundle a server, keep `@docx-editor.dev/hyphenation-patterns` external or include its modules.
 
 ## Use the module without an editor
 
@@ -405,7 +405,7 @@ To set the language of text with no language, pass `defaultLanguage` to the expo
 
 An export of a document that turns on hyphenation waits for the patterns of the languages that it hyphenates, so you do not have to await the call. The wait takes at most half of the export resource time limit (`resourceTimeoutMs`). When patterns fail to load or do not arrive in time, the export keeps those words whole and reports the content warning `hyphenation-patterns-unavailable`. In `@docx-editor.dev/docx-to-pdf`, this is an `approximation` diagnostic. To try a language again, call `installHyphenation` again with the same options and a `preload` list that names the language.
 
-The pattern files load with a dynamic `import()`, also from the CommonJS build. A test runner that runs CommonJS without ES module support, such as Jest without `--experimental-vm-modules`, cannot load them. Words then stay whole, and an export reports `hyphenation-patterns-unavailable` without a wait.
+The pattern modules load with a dynamic `import()`, also from the CommonJS build. A test runner that runs CommonJS without ES module support, such as Jest without `--experimental-vm-modules`, cannot load them. Words then stay whole, and an export reports `hyphenation-patterns-unavailable` without a wait.
 
 | Package | Hyphenation setup |
 | --- | --- |
@@ -415,4 +415,4 @@ The pattern files load with a dynamic `import()`, also from the CommonJS build. 
 
 ## Licenses of the patterns
 
-The bundled patterns are third-party data under their own licenses: MIT for Danish and German, and an all-permissive notice for Norwegian. The EigenPal Pro License does not apply to them. The notices are in `licenses/hyphenation.md` in the package.
+The patterns are in the separate package `@docx-editor.dev/hyphenation-patterns`, under their own licenses: MIT for Danish and German, and an all-permissive notice for Norwegian. The EigenPal Pro License does not apply to that package. Its `LICENSE.md` holds the notices.

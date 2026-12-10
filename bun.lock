@@ -698,6 +698,10 @@
         "typescript7": "npm:typescript@^7.0.2",
       },
     },
+    "packages/hyphenation-patterns": {
+      "name": "@docx-editor.dev/hyphenation-patterns",
+      "version": "2.44.0",
+    },
     "packages/i18n": {
       "name": "@docx-editor.dev/i18n",
       "version": "2.44.0",
@@ -737,6 +741,7 @@
       "name": "@docx-editor.dev/pro",
       "version": "2.44.0",
       "dependencies": {
+        "@docx-editor.dev/hyphenation-patterns": "~2.44.0",
         "emf-converter": "5.0.4",
         "y-protocols": "^1.0.7",
       },
@@ -1072,6 +1077,8 @@
     "@docx-editor.dev/fonts": ["@docx-editor.dev/fonts@workspace:packages/fonts"],
 
     "@docx-editor.dev/fonts-cjk": ["@docx-editor.dev/fonts-cjk@workspace:packages/fonts-cjk"],
+
+    "@docx-editor.dev/hyphenation-patterns": ["@docx-editor.dev/hyphenation-patterns@workspace:packages/hyphenation-patterns"],
 
     "@docx-editor.dev/i18n": ["@docx-editor.dev/i18n@workspace:packages/i18n"],
 

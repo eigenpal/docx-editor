@@ -1,24 +1,25 @@
 #!/usr/bin/env node
-// Check the hyphenation pattern data of the built `@docx-editor.dev/pro` package (run after
-// `bun run build:packages`):
+// Check the built `@docx-editor.dev/hyphenation-patterns` and `@docx-editor.dev/pro` packages
+// (run after `bun run build:packages`):
 //
-// - each language ships once, as `dist/hyphenation/patterns/<language>.js`, and no other file of
-//   `dist/` holds pattern data;
+// - the data package ships each language once, as `dist/<language>.js` with its declarations,
+//   and the Pro package holds no pattern data: it imports each language by package name;
 // - each data module keeps the copyright and the license text of its source file verbatim, and
 //   says that the EigenPal Pro License does not apply to it;
-// - the packed file list has the data modules and `licenses/hyphenation.md`, and leaves out the
-//   vendored source files and the JSON files;
-// - the ESM entry and the CJS entry both hyphenate Danish, German, and Norwegian text in Node.
+// - the packed file list of the data package has the modules and `LICENSE.md`, and leaves out
+//   the vendored source files and the JSON files;
+// - the ESM entry and the CJS entry of the Pro package both hyphenate Danish, German, and
+//   Norwegian text in Node.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { PATTERNS_DIR, readSources } from './pattern-source.mjs';
-import { PATTERN_MODULE_DIR } from './pattern-build.mjs';
+import { PACKAGE_DIR, PATTERNS_DIR, NOTICES_PATH, readSources } from './pattern-source.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const PRO = path.join(ROOT, 'packages/pro');
-const DIST = path.join(PRO, 'dist');
+const DATA_DIST = path.join(PACKAGE_DIR, 'dist');
+const PACKAGE_NAME = JSON.parse(readFileSync(path.join(PACKAGE_DIR, 'package.json'), 'utf8')).name;
 const errors = [];
 const sources = readSources();
 
@@ -30,13 +31,16 @@ function filesBelow(directory) {
 }
 
 // 1. One data module per language, with its notice, and no copy of the data anywhere else.
-const notices = readFileSync(path.join(PRO, 'licenses/hyphenation.md'), 'utf8');
-const scripts = filesBelow(DIST).filter((file) => /\.(c|m)?js$/.test(file));
+const notices = readFileSync(NOTICES_PATH, 'utf8');
+const scripts = [...filesBelow(DATA_DIST), ...filesBelow(path.join(PRO, 'dist'))].filter((file) =>
+  /\.(c|m)?js$/.test(file)
+);
+const proScripts = scripts.filter((file) => file.startsWith(path.join(PRO, 'dist')));
 for (const entry of sources.files) {
   const data = JSON.parse(readFileSync(path.join(PATTERNS_DIR, `${entry.module}.json`), 'utf8'));
-  const modulePath = path.join(DIST, PATTERN_MODULE_DIR, `${entry.module}.js`);
-  if (!existsSync(modulePath)) {
-    errors.push(`${entry.module}: no ${path.relative(PRO, modulePath)}`);
+  const modulePath = path.join(DATA_DIST, `${entry.module}.js`);
+  if (!existsSync(modulePath) || !existsSync(path.join(DATA_DIST, `${entry.module}.d.ts`))) {
+    errors.push(`${entry.module}: no dist/${entry.module}.js with its declarations`);
     continue;
   }
   const module = readFileSync(modulePath, 'utf8');
@@ -51,32 +55,46 @@ for (const entry of sources.files) {
   if (module.includes('EigenPal Pro Evaluation License 1.0'))
     errors.push(`${entry.module}.js: has the Pro license header`);
   for (const line of data.copyright)
-    if (!notices.includes(line)) errors.push(`licenses/hyphenation.md: lacks "${line}"`);
-  if (!notices.includes(entry.file)) errors.push(`licenses/hyphenation.md: lacks ${entry.file}`);
-  // A long run of patterns from the middle of the data: present in the module only.
+    if (!notices.includes(line)) errors.push(`LICENSE.md: lacks "${line}"`);
+  if (!notices.includes(entry.file)) errors.push(`LICENSE.md: lacks ${entry.file}`);
+  // A long run of patterns from the middle of the data: present in the data module only.
   const middle = data.patterns.split(' ');
   const probe = middle.slice(middle.length >> 1, (middle.length >> 1) + 12).join(' ');
   const holders = scripts.filter((file) => readFileSync(file, 'utf8').includes(probe));
   if (holders.length !== 1 || holders[0] !== modulePath)
     errors.push(
-      `${entry.module}: pattern data in ${holders.map((file) => path.relative(PRO, file)).join(', ') || 'no file'}`
+      `${entry.module}: pattern data in ${holders.map((file) => path.relative(ROOT, file)).join(', ') || 'no file'}`
     );
+  // Both builds of the Pro package import the language by package name.
+  const specifier = `${PACKAGE_NAME}/${entry.module}`;
+  for (const format of ['js', 'cjs'])
+    if (
+      !proScripts.some(
+        (file) =>
+          file.endsWith(`.${format}`) &&
+          new RegExp(`import\\((["'])${specifier.replace(/[./]/g, '\\$&')}\\1\\)`).test(
+            readFileSync(file, 'utf8')
+          )
+      )
+    )
+      errors.push(`pro: no .${format} file imports ${specifier} with import()`);
 }
 
-// 2. The packed file list.
+// 2. The packed file list of the data package.
 const packed = JSON.parse(
   execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
-    cwd: PRO,
+    cwd: PACKAGE_DIR,
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'ignore'],
   })
 )[0].files.map((file) => file.path);
 for (const entry of sources.files)
-  if (!packed.includes(`dist/${PATTERN_MODULE_DIR}/${entry.module}.js`))
-    errors.push(`npm pack: lacks dist/${PATTERN_MODULE_DIR}/${entry.module}.js`);
-if (!packed.includes('licenses/hyphenation.md')) errors.push('npm pack: lacks the notices');
+  for (const file of [`dist/${entry.module}.js`, `dist/${entry.module}.d.ts`])
+    if (!packed.includes(file)) errors.push(`npm pack: lacks ${file}`);
+for (const file of ['LICENSE.md', 'README.md', 'THIRD_PARTY_NOTICES.md', 'dist/types.d.ts'])
+  if (!packed.includes(file)) errors.push(`npm pack: lacks ${file}`);
 for (const file of packed)
-  if (file.startsWith('vendor/') || file.endsWith('.tex') || /patterns\/[a-z]+\.json$/.test(file))
+  if (file.startsWith('vendor/') || file.startsWith('src/') || file.endsWith('.tex'))
     errors.push(`npm pack: ships ${file}`);
 
 // 3. Both entries hyphenate in Node.
@@ -156,5 +174,5 @@ if (errors.length > 0) {
   process.exit(1);
 }
 console.log(
-  `Hyphenation package check passed: ${sources.files.length} languages, each shipped once, with notices, through ESM and CJS.`
+  `Hyphenation package check passed: ${sources.files.length} languages in ${PACKAGE_NAME}, each shipped once with its notice, loaded by the Pro ESM and CJS entries.`
 );

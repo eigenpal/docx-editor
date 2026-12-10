@@ -72,9 +72,14 @@ describe('how this package asks for the engine', () => {
     expect(manifest.devDependencies?.['@docx-editor.dev/i18n']).toBe('workspace:*');
   });
 
-  test('the runtime dependencies are the metafile rasterizer and y-protocols', () => {
-    // The drawing module loads `emf-converter` on first use, for a metafile picture.
-    expect(Object.keys(manifest.dependencies ?? {})).toEqual(['emf-converter', 'y-protocols']);
+  test('the runtime dependencies are the pattern data, the metafile rasterizer, and y-protocols', () => {
+    // The hyphenation module loads each language of `@docx-editor.dev/hyphenation-patterns` on
+    // first use. The drawing module loads `emf-converter` on first use, for a metafile picture.
+    expect(Object.keys(manifest.dependencies ?? {})).toEqual([
+      '@docx-editor.dev/hyphenation-patterns',
+      'emf-converter',
+      'y-protocols',
+    ]);
   });
 
   test('yjs and the network providers are optional peers and never regular dependencies', () => {

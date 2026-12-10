@@ -1,11 +1,11 @@
 #!/usr/bin/env bun
-// Generate the hyphenation pattern data of `packages/pro/src/hyphenation/patterns/` from the
-// unchanged source files in `packages/pro/vendor/hyphenation/`.
+// Generate the data of `@docx-editor.dev/hyphenation-patterns` (`packages/hyphenation-patterns/src/`)
+// and its `LICENSE.md` from the unchanged source files in `packages/hyphenation-patterns/vendor/`.
 //
-// Each pattern file has its own license, and the EigenPal Pro License does not apply to it. Add
-// a language only when its file is under a permissive license, such as MIT, that lets the data
-// ship inside the Pro package with its notice. Do not add a file whose only license is a copyleft
-// or LaTeX Project Public License. See `packages/pro/vendor/hyphenation/README.md`.
+// Each pattern file has its own license. Add a language only when its file is under a permissive
+// license, such as MIT, that lets the converted data ship with its notice. Do not add a file whose
+// only license is a copyleft license or the LaTeX Project Public License. See
+// `packages/hyphenation-patterns/vendor/README.md`.
 //
 // Usage:
 //   bun scripts/hyphenation/generate-patterns.mjs           write the JSON files and the notices
@@ -57,7 +57,7 @@ for (const entry of sources.files) {
 }
 
 writeFileSync(NOTICES_PATH, noticesMarkdown(sources, datas));
-console.log('licenses/hyphenation.md: written');
+console.log('LICENSE.md: written');
 
 // Format the JSON files as the repository's `bun run format` would.
 execFileSync(
