@@ -1,0 +1,29 @@
+{
+  "$comment": "The hyphenation pattern files in this folder, unchanged from the upstream commit below. scripts/hyphenation/generate-patterns.mjs reads this file. Change a checksum only when you update a file on purpose.",
+  "repository": "https://github.com/hyphenation/tex-hyphen",
+  "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
+  "path": "hyph-utf8/tex/generic/hyph-utf8/patterns/tex",
+  "files": [
+    {
+      "module": "de",
+      "language": "German, reformed spelling",
+      "file": "hyph-de-1996.tex",
+      "sha256": "374ad1ce3263f8a2791ec070ef9b516c532dae64456f3fb656e617e8ae53a9d3",
+      "license": "MIT"
+    },
+    {
+      "module": "da",
+      "language": "Danish",
+      "file": "hyph-da.tex",
+      "sha256": "23e0a50f0c20d632be06f973e700323463961eac737bb14f6c3787675a4f5575",
+      "license": "MIT (the file is available under MIT or LPPL 1.3 or later; MIT is used)"
+    },
+    {
+      "module": "no",
+      "language": "Norwegian, Bokmål and Nynorsk",
+      "file": "hyph-no.tex",
+      "sha256": "05a2ac5fbf88bdc78c580e5cb8a158e6aa760d13756604f9523aa99feec3ec65",
+      "license": "All-permissive (copying and distribution, with or without modification, provided the copyright notice and the notice are preserved)"
+    }
+  ]
+}

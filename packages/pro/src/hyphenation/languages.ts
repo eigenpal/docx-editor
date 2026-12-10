@@ -7,27 +7,32 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 //
 // `w:lang` (ECMA-376 Part 1, §17.3.2.20, `CT_Language`) names the language of a run as an
 // `ST_Lang` tag (§22.9.2.6). The engine asks this provider for the pattern set of a tag. Each
-// pattern module is a separate chunk of the build, so a browser downloads only the languages
-// that its documents use.
+// language is a separate file, so a browser downloads only the languages that its documents use.
 //
-// The entry and its pattern chunks ship as ESM and as CJS, like the rest of the package. The CJS
-// build of `@docx-editor.dev/docx-to-pdf` requires this entry, and Node 20.16 cannot require an
-// ES module. An ESM-only entry in a CJS host would also load the ESM copy of core next to the
-// CJS copy, and the provider would install into the copy that layout does not read.
+// The entry ships as ESM and as CJS, like the rest of the package. The CJS build of
+// `@docx-editor.dev/docx-to-pdf` requires this entry, and Node 20.16 cannot require an ES module.
+// The pattern data ships once, as one ES module per language in `dist/hyphenation/patterns/`,
+// which both builds load with a dynamic `import()`: a CJS file can import an ES module. The data
+// modules import nothing, so no second copy of core loads with them.
 //
-// The pattern data is third-party data under its own licenses, listed in
-// `packages/pro/licenses/hyphenation.md`. The EigenPal Pro License does not apply to it.
+// The pattern data is third-party data under its own licenses. Each JSON file holds its
+// copyright and license text, `packages/pro/licenses/hyphenation.md` collects the notices, and
+// `packages/pro/vendor/hyphenation/` holds the unchanged source files. The EigenPal Pro License
+// does not apply to the data.
 
 import type { HyphenationProvider } from '@docx-editor.dev/core/layout';
 import { createHyphenator, type HyphenationPatternData } from './liang-hyphenator.ts';
 
 type PatternModule = { readonly default: HyphenationPatternData };
 
-/** One loader for each pattern module. */
+/**
+ * One loader for each pattern file. The build replaces each path with the data module in
+ * `dist/hyphenation/patterns/` (see `packages/pro/tsup.config.ts`).
+ */
 const LOADERS = {
-  de: () => import('./patterns/de.ts'),
-  da: () => import('./patterns/da.ts'),
-  no: () => import('./patterns/no.ts'),
+  de: () => import('./patterns/de.json'),
+  da: () => import('./patterns/da.json'),
+  no: () => import('./patterns/no.json'),
 } satisfies Record<string, () => Promise<PatternModule>>;
 
 type PatternSet = keyof typeof LOADERS;

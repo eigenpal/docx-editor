@@ -77,19 +77,20 @@ test('German, Danish, and Norwegian patterns hyphenate long compounds', async ()
   expect(hyphenated(norwegian, 'Antwerpen')).toBe('Ant-wer-pen');
 });
 
-test('each pattern module keeps its license notice and says that the Pro license does not apply', () => {
+test('each pattern file keeps its license notice and says that the Pro license does not apply', () => {
   for (const language of ['de', 'da', 'no']) {
-    const source = readFileSync(new URL(`../patterns/${language}.ts`, import.meta.url), 'utf8');
-    // A `/*!` comment is a legal comment: the minifier keeps it in the chunk of the module.
-    expect(source.startsWith('/*!')).toBe(true);
-    const notice = source.slice(0, source.indexOf('*/'));
-    expect(notice).toContain('Copyright');
-    expect(notice).toContain('License:');
-    expect(notice).toContain(
+    const data = JSON.parse(
+      readFileSync(new URL(`../patterns/${language}.json`, import.meta.url), 'utf8')
+    );
+    expect(data.copyright[0]).toStartWith('Copyright');
+    expect(data.license).toBeString();
+    expect(data.notice).toBe(
       'Third-party data: this file is not covered by the EigenPal Pro License.'
     );
-    expect(notice).not.toContain('Eigenpal, Inc.');
-    if (language === 'no') expect(notice).toContain('this notice are preserved');
-    else expect(notice).toContain('Permission is hereby');
+    expect(data.source.upstream).toContain(data.source.file);
+    expect(JSON.stringify(data)).not.toContain('Eigenpal, Inc.');
+    const text = data.licenseText.join(' ');
+    if (language === 'no') expect(text).toContain('this notice are preserved');
+    else expect(text).toContain('Permission is hereby');
   }
 });

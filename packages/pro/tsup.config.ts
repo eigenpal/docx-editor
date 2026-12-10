@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { defineConfig } from 'tsup';
 import { withDeclarations } from '../../scripts/build-declarations.mjs';
 import { addLicenseHeaders } from '../../scripts/license-banner.mjs';
+import { writePatternModules } from '../../scripts/hyphenation/pattern-build.mjs';
 
 const shared = {
   platform: 'browser' as const,
@@ -68,6 +69,31 @@ const compareWorkerUrl = {
   },
 };
 
+/**
+ * The hyphenation pattern data ships once, not in an ESM and a CJS chunk each. Each
+ * `./patterns/<language>.json` import of `src/hyphenation/languages.ts` stays a dynamic import
+ * of `./patterns/<language>.js`, a data module that `writePatternModules` writes next to the
+ * chunk that imports it. Both builds load it with `import()`.
+ */
+const hyphenationPatterns = {
+  name: 'hyphenation-patterns',
+  setup(build: {
+    onResolve(
+      options: { filter: RegExp },
+      callback: (args: {
+        path: string;
+        importer: string;
+      }) => { path: string; external: true } | undefined
+    ): void;
+  }) {
+    build.onResolve({ filter: /^\.\/patterns\/[a-z]+\.json$/ }, (args) =>
+      args.importer.endsWith('/src/hyphenation/languages.ts')
+        ? { path: args.path.replace(/\.json$/, '.js'), external: true }
+        : undefined
+    );
+  },
+};
+
 const VUE_ENTRIES = {
   'vue/index': 'src/vue/index.ts',
   'vue/webrtc': 'src/vue/webrtc.ts',
@@ -81,15 +107,19 @@ const VUE_ENTRIES = {
 // modes per file, so the declarations come from two programs.
 export default defineConfig(
   withDeclarations(import.meta.url, {
-    // Every script in dist/ opens with the license header.
-    onSuccess: addLicenseHeaders(import.meta.url),
+    // The pattern data modules first: they keep their own notice and get no Pro header. Then
+    // every other script in dist/ opens with the license header.
+    onSuccess: async () => {
+      writePatternModules(new URL('./dist/', import.meta.url));
+      await addLicenseHeaders(import.meta.url)();
+    },
     ...shared,
     entry: { ...REACT_ENTRIES, ...VUE_ENTRIES },
     metafile: true,
     esbuildOptions(options) {
       options.jsx = 'automatic';
     },
-    esbuildPlugins: [compareWorkerUrl],
+    esbuildPlugins: [compareWorkerUrl, hyphenationPatterns],
     declarations: [
       { entry: REACT_ENTRIES },
       { entry: VUE_ENTRIES, compilerOptions: { jsx: 'preserve', jsxImportSource: 'vue' } },

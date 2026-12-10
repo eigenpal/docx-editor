@@ -88,7 +88,7 @@
     "check:i18n-bundle-size": "node scripts/check-i18n-bundle-size.mjs",
     "check:lane-boundaries": "node scripts/check-lane-boundaries.mjs",
     "check:core-css-compiled": "node scripts/check-core-css-compiled.mjs",
-    "check:package-artifacts": "node scripts/check-package-artifacts.mjs && node scripts/check-core-css-compiled.mjs",
+    "check:package-artifacts": "node scripts/check-package-artifacts.mjs && node scripts/check-core-css-compiled.mjs && node scripts/hyphenation/check-pattern-package.mjs",
     "check:package-size": "node scripts/check-package-size.mjs",
     "check:shipped-shaper": "node scripts/check-shipped-shaper.mjs",
     "check:adapter-mirror": "node scripts/check-adapter-mirror.mjs",

@@ -383,4 +383,8 @@ An export of a document that turns on hyphenation waits for the patterns of the 
 
 ## Licenses of the patterns
 
-The patterns come from the hyph-utf8 collection, under their own permissive licenses: MIT for Danish and German, and an all-permissive notice for Norwegian. The EigenPal Pro License does not apply to the pattern data. The notices are in `licenses/hyphenation.md` in the package.
+The patterns come from the hyph-utf8 collection, under their own permissive licenses: MIT for Danish and German, and an all-permissive notice for Norwegian. The EigenPal Pro License does not apply to the pattern data.
+
+- The notices are in `licenses/hyphenation.md` in the package.
+- Each language ships once, as `dist/hyphenation/patterns/<language>.js`, with its copyright and license text in a legal comment. Keep that comment when you bundle or minify the file.
+- Unchanged copies of the source files are in the [docx-editor repository](https://github.com/eigenpal/docx-editor/tree/main/packages/pro/vendor/hyphenation).

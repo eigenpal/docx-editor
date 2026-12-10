@@ -1,0 +1,160 @@
+#!/usr/bin/env node
+// Check the hyphenation pattern data of the built `@docx-editor.dev/pro` package (run after
+// `bun run build:packages`):
+//
+// - each language ships once, as `dist/hyphenation/patterns/<language>.js`, and no other file of
+//   `dist/` holds pattern data;
+// - each data module keeps the copyright and the license text of its source file verbatim, and
+//   says that the EigenPal Pro License does not apply to it;
+// - the packed file list has the data modules and `licenses/hyphenation.md`, and leaves out the
+//   vendored source files and the JSON files;
+// - the ESM entry and the CJS entry both hyphenate Danish, German, and Norwegian text in Node.
+
+import { execFileSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { PATTERNS_DIR, readSources } from './pattern-source.mjs';
+import { PATTERN_MODULE_DIR } from './pattern-build.mjs';
+
+const ROOT = path.resolve(import.meta.dirname, '../..');
+const PRO = path.join(ROOT, 'packages/pro');
+const DIST = path.join(PRO, 'dist');
+const errors = [];
+const sources = readSources();
+
+function filesBelow(directory) {
+  return readdirSync(directory).flatMap((name) => {
+    const file = path.join(directory, name);
+    return statSync(file).isDirectory() ? filesBelow(file) : [file];
+  });
+}
+
+// 1. One data module per language, with its notice, and no copy of the data anywhere else.
+const notices = readFileSync(path.join(PRO, 'licenses/hyphenation.md'), 'utf8');
+const scripts = filesBelow(DIST).filter((file) => /\.(c|m)?js$/.test(file));
+for (const entry of sources.files) {
+  const data = JSON.parse(readFileSync(path.join(PATTERNS_DIR, `${entry.module}.json`), 'utf8'));
+  const modulePath = path.join(DIST, PATTERN_MODULE_DIR, `${entry.module}.js`);
+  if (!existsSync(modulePath)) {
+    errors.push(`${entry.module}: no ${path.relative(PRO, modulePath)}`);
+    continue;
+  }
+  const module = readFileSync(modulePath, 'utf8');
+  const comment = module.slice(0, module.indexOf('*/'));
+  const commentText = comment
+    .split('\n')
+    .map((line) => line.replace(/^ \*( |$)/, ''))
+    .join('\n');
+  for (const line of [...data.copyright, ...data.licenseText.filter(Boolean), data.notice])
+    if (!commentText.includes(line))
+      errors.push(`${entry.module}.js: the legal comment lacks "${line}"`);
+  if (module.includes('EigenPal Pro Evaluation License 1.0'))
+    errors.push(`${entry.module}.js: has the Pro license header`);
+  for (const line of data.copyright)
+    if (!notices.includes(line)) errors.push(`licenses/hyphenation.md: lacks "${line}"`);
+  if (!notices.includes(entry.file)) errors.push(`licenses/hyphenation.md: lacks ${entry.file}`);
+  // A long run of patterns from the middle of the data: present in the module only.
+  const middle = data.patterns.split(' ');
+  const probe = middle.slice(middle.length >> 1, (middle.length >> 1) + 12).join(' ');
+  const holders = scripts.filter((file) => readFileSync(file, 'utf8').includes(probe));
+  if (holders.length !== 1 || holders[0] !== modulePath)
+    errors.push(
+      `${entry.module}: pattern data in ${holders.map((file) => path.relative(PRO, file)).join(', ') || 'no file'}`
+    );
+}
+
+// 2. The packed file list.
+const packed = JSON.parse(
+  execFileSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], {
+    cwd: PRO,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'ignore'],
+  })
+)[0].files.map((file) => file.path);
+for (const entry of sources.files)
+  if (!packed.includes(`dist/${PATTERN_MODULE_DIR}/${entry.module}.js`))
+    errors.push(`npm pack: lacks dist/${PATTERN_MODULE_DIR}/${entry.module}.js`);
+if (!packed.includes('licenses/hyphenation.md')) errors.push('npm pack: lacks the notices');
+for (const file of packed)
+  if (file.startsWith('vendor/') || file.endsWith('.tex') || /patterns\/[a-z]+\.json$/.test(file))
+    errors.push(`npm pack: ships ${file}`);
+
+// 3. Both entries hyphenate in Node.
+const program = (load) => `
+${load}
+const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
+const TEXT = {
+  'de-DE': 'Die Bundesverfassungsgerichtsentscheidung und die Donaudampfschifffahrt',
+  'da-DK': 'Forsikringsselskabet og arbejdsmarkedsforholdene og beskaeftigelsesministeriet',
+  'nb-NO': 'Forsikringsselskapet og arbeidsmarkedsdepartementet og kompetanseutviklingsprogrammene',
+};
+const run = (lang) => '<w:p><w:r><w:rPr><w:lang w:val="' + lang + '"/></w:rPr><w:t>' + TEXT[lang] + '</w:t></w:r></w:p>';
+const docx = (lang) => fflate.zipSync({
+  '[Content_Types].xml': fflate.strToU8('<Types xmlns="' + CT + '"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="' + MAIN + '.document.main+xml"/><Override PartName="/word/settings.xml" ContentType="' + MAIN + '.settings+xml"/></Types>'),
+  '_rels/.rels': fflate.strToU8('<Relationships xmlns="' + REL + '"><Relationship Id="rId1" Type="' + R + '/officeDocument" Target="word/document.xml"/></Relationships>'),
+  'word/_rels/document.xml.rels': fflate.strToU8('<Relationships xmlns="' + REL + '"><Relationship Id="rId2" Type="' + R + '/settings" Target="settings.xml"/></Relationships>'),
+  'word/settings.xml': fflate.strToU8('<w:settings xmlns:w="' + W + '"><w:autoHyphenation/></w:settings>'),
+  'word/document.xml': fflate.strToU8('<w:document xmlns:w="' + W + '"><w:body>' + run(lang) + '<w:sectPr><w:pgSz w:w="3000" w:h="9000"/><w:pgMar w:left="400" w:right="400" w:top="400" w:bottom="400"/></w:sectPr></w:body></w:document>'),
+});
+(async () => {
+  hyphenation.installHyphenation();
+  const result = {};
+  for (const lang of Object.keys(TEXT)) {
+    const opened = exporter.openDocumentForExport(docx(lang));
+    if (!opened.ok) throw new Error('open failed');
+    const spans = [];
+    layout.forEachSemanticSpan(await opened.session.layout(), ({ span }) => spans.push(span.text));
+    opened.session.dispose();
+    result[lang] = spans.includes('-');
+  }
+  console.log(JSON.stringify(result));
+})().catch((error) => { console.error(error); process.exit(1); });
+`;
+const variants = {
+  esm: [
+    '--input-type=module',
+    program(
+      "import * as fflate from 'fflate'; import * as hyphenation from '@docx-editor.dev/pro/hyphenation'; import * as exporter from '@docx-editor.dev/core/export'; import * as layout from '@docx-editor.dev/core/layout';"
+    ),
+  ],
+  cjs: [
+    '--input-type=commonjs',
+    program(
+      "const fflate = require('fflate'); const hyphenation = require('@docx-editor.dev/pro/hyphenation'); const exporter = require('@docx-editor.dev/core/export'); const layout = require('@docx-editor.dev/core/layout');"
+    ),
+  ],
+};
+for (const [name, [inputType, code]] of Object.entries(variants)) {
+  let output = '';
+  try {
+    output = execFileSync(process.execPath, [inputType, '-e', code], {
+      cwd: PRO,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+  } catch (error) {
+    errors.push(
+      `${name}: ${String(error.stderr || error.message)
+        .trim()
+        .split('\n')
+        .slice(0, 5)
+        .join(' ')}`
+    );
+    continue;
+  }
+  const result = JSON.parse(output.trim().split('\n').at(-1));
+  for (const [lang, hyphenates] of Object.entries(result))
+    if (!hyphenates) errors.push(`${name}: ${lang} text does not hyphenate`);
+}
+
+if (errors.length > 0) {
+  console.error(`Hyphenation package check failed:\n- ${errors.join('\n- ')}`);
+  process.exit(1);
+}
+console.log(
+  `Hyphenation package check passed: ${sources.files.length} languages, each shipped once, with notices, through ESM and CJS.`
+);

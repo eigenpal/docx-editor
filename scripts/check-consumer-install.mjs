@@ -12,6 +12,7 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  statSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -168,6 +169,38 @@ function packPackage(packagePath) {
   return path.join(packDir, packed.filename);
 }
 
+/**
+ * A host bundler keeps each hyphenation language in one chunk of its own, loaded on demand, and
+ * keeps the copyright notice of the data: in the chunk, or in the license file that the bundler
+ * extracts next to it.
+ */
+function assertHyphenationChunks(outDir, bundler) {
+  const files = (function below(directory) {
+    return readdirSync(directory).flatMap((name) => {
+      const file = path.join(directory, name);
+      return statSync(file).isDirectory() ? below(file) : [file];
+    });
+  })(outDir);
+  const scripts = files.filter((file) => /\.(c|m)?js$/.test(file));
+  const texts = new Map(scripts.map((file) => [file, readFileSync(file, 'utf8')]));
+  const extracted = files
+    .filter((file) => /LICENSE/i.test(path.basename(file)))
+    .map((file) => readFileSync(file, 'utf8'))
+    .join('\n');
+  for (const [language, probe, copyright] of [
+    ['de', 'Stephan Hennig', 'Copyright (c) 2013-2024'],
+    ['da', 'Frank Jensen', 'Copyright (C) 1994 Frank Jensen'],
+    ['no', 'Rune Kleveland', 'Copyright (C) 2004, 2005 Rune Kleveland, Ole Michael Selberg'],
+  ]) {
+    // The data object also names the authors, so the probe finds the chunk without the comment.
+    const holders = scripts.filter((file) => texts.get(file).includes(probe));
+    if (holders.length !== 1)
+      throw new Error(`${bundler}: ${language} patterns are in ${holders.length} chunks, not 1`);
+    if (!texts.get(holders[0]).includes(copyright) && !extracted.includes(copyright))
+      throw new Error(`${bundler}: the ${language} pattern notice did not survive the build`);
+  }
+}
+
 function assertNoConverters(appDir) {
   const lock = JSON.parse(readFileSync(path.join(appDir, 'package-lock.json'), 'utf8'));
   const installed = Object.keys(lock.packages ?? {}).filter((name) =>
@@ -277,6 +310,7 @@ import * as CollaborationWebrtc from '@docx-editor.dev/pro/collaboration/webrtc'
 import * as CollaborationHocuspocus from '@docx-editor.dev/pro/collaboration/hocuspocus';
 import * as Pro from '@docx-editor.dev/pro';
 import * as ProReact from '@docx-editor.dev/pro/react';
+import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
 import { createTelemetry, memoryExporter } from '@docx-editor.dev/telemetry';
 import * as TelemetryOtel from '@docx-editor.dev/telemetry/otel';
 import * as TelemetrySentry from '@docx-editor.dev/telemetry/sentry';
@@ -300,7 +334,9 @@ const exportedSurfaceChecks = [
 console.assert(exportedSurfaceChecks.every((entry) => typeof entry === 'object' && entry !== null));
 void exportedSurfaceChecks;
 
-createRoot(document.getElementById('root')!).render(<DocxEditor modules={[telemetry.module]} />);
+createRoot(document.getElementById('root')!).render(
+  <DocxEditor modules={[telemetry.module, hyphenationModule({ preload: ['de-DE'] })]} />
+);
 `
   );
   writeFileSync(
@@ -451,6 +487,7 @@ export const POST = telemetryRoute({ forward: async (events) => { validateTeleme
   if (/(^|[{},])\s*\[contenteditable/.test(minified)) {
     throw new Error('consumer CSS contains an unscoped [contenteditable] rule');
   }
+  assertHyphenationChunks(path.join(reactAppDir, 'dist'), 'Vite');
   console.log('Fresh React consumer install/build passed (CSS compiled and scoped).');
 
   mkdirSync(path.join(vueAppDir, 'src'), { recursive: true });
@@ -589,12 +626,14 @@ import * as Engine from '@docx-editor.dev/core';
 import * as EngineEditor from '@docx-editor.dev/core/editor';
 import * as Pro from '@docx-editor.dev/pro';
 import * as ProReact from '@docx-editor.dev/pro/react';
+import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
 
 const exportedSurfaceChecks = [Engine, EngineEditor, Pro, ProReact];
 console.assert(exportedSurfaceChecks.every((entry) => typeof entry === 'object' && entry !== null));
+const modules = [hyphenationModule()];
 
 export default function Editor() {
-  return <DocxEditor />;
+  return <DocxEditor modules={modules} />;
 }
 `
   );
@@ -657,8 +696,10 @@ export default function Page() {
   assertNoConverters(nextAppDir);
   const nextEnv = { NEXT_TELEMETRY_DISABLED: '1' };
   run('npm', ['run', 'build:webpack'], { cwd: nextAppDir, env: nextEnv });
+  assertHyphenationChunks(path.join(nextAppDir, '.next/static'), 'webpack');
   // Turbopack is the default bundler; build it last so `next start` serves its output.
   run('npm', ['run', 'build'], { cwd: nextAppDir, env: nextEnv });
+  assertHyphenationChunks(path.join(nextAppDir, '.next/static'), 'Turbopack');
   await assertNextPageRenders(nextAppDir, nextEnv);
   console.log('Fresh Next.js consumer build (Turbopack and webpack) and server render passed.');
 } finally {
