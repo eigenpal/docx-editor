@@ -31,7 +31,7 @@ npm install @docx-editor.dev/vue @docx-editor.dev/core @docx-editor.dev/fonts
 
 ## Quick start
 
-Import the stylesheet once and give the editor a container with a defined height. `@docx-editor.dev/vue/styles.css` imports the core stylesheet and adds no rules. The `fonts` option supplies font files for accurate line and page breaks. Omitted, the editor prints a setup error to the console; pass `:fonts="[]"` to use no font files on purpose. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
+Import the stylesheet once and give the editor a container with a defined height. `@docx-editor.dev/vue/styles.css` imports the core stylesheet and adds no rules. The `fonts` option supplies font files for accurate line and page breaks. Omitted, the editor prints a setup error to the console; pass `:fonts="[]"` to use no font files on purpose. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup). `googleFonts()` downloads missing faces from the Google Fonts network, which receives the requested family names. Leave it out to use only the packaged files.
 
 ```vue
 <script setup lang="ts">
@@ -58,13 +58,21 @@ Compose the editor root, viewport, and content when you need your own interface.
 
 ```vue
 <script setup lang="ts">
-import { DocxEditorRoot, DocxEditorViewport, DocxEditorContent } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import {
+  DocxEditorRoot,
+  DocxEditorViewport,
+  DocxEditorContent,
+  useFonts,
+} from '@docx-editor.dev/vue';
 import '@docx-editor.dev/vue/styles.css';
 import BoldButton from './BoldButton.vue';
+
+const fonts = useFonts(packagedFonts());
 </script>
 
 <template>
-  <DocxEditorRoot document="blank">
+  <DocxEditorRoot document="blank" :fonts="fonts">
     <BoldButton />
     <DocxEditorViewport style="height: 80vh">
       <DocxEditorContent />

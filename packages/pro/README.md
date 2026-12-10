@@ -36,14 +36,16 @@ The framework-neutral entry is `@docx-editor.dev/pro`. Framework chrome lives at
 Pass capability modules to the editor root. Keep the module array stable across renders to avoid rebuilding the editor.
 
 ```tsx
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import { reviewModule, DocxEditorReview } from '@docx-editor.dev/pro/react';
 
 const MODULES = [reviewModule()];
 
 export function Reviewer({ bytes }: { bytes: Uint8Array }) {
+  const fonts = useFonts(packagedFonts());
   return (
-    <DocxEditor.Root document={bytes} modules={MODULES} author="Jess Lin">
+    <DocxEditor.Root document={bytes} fonts={fonts} modules={MODULES} author="Jess Lin">
       <DocxEditor.Toolbar />
       <DocxEditor.Viewport>
         <DocxEditor.Content />

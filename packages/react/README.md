@@ -37,7 +37,7 @@ npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts
 
 ## Quick start
 
-Import the stylesheet once and give the editor a container with a defined height. `@docx-editor.dev/react/styles.css` is an alias of the same core stylesheet. The `fonts` option supplies font files for accurate line and page breaks. Omitted, the editor prints a setup error to the console; pass `fonts={[]}` to use no font files on purpose. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
+Import the stylesheet once and give the editor a container with a defined height. `@docx-editor.dev/react/styles.css` is an alias of the same core stylesheet. The `fonts` option supplies font files for accurate line and page breaks. Omitted, the editor prints a setup error to the console; pass `fonts={[]}` to use no font files on purpose. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup). `googleFonts()` downloads missing faces from the Google Fonts network, which receives the requested family names. Leave it out to use only the packaged files.
 
 ```tsx
 import { useState } from 'react';
@@ -70,6 +70,8 @@ export function App() {
 
 `<DocxEditor>` includes the title bar, menu, toolbar, navigation pane, context menu, and document pages. It fills its parent container.
 
+Without Vite or another bundler that types CSS imports, TypeScript reports `TS2882` for the stylesheet import. Add `declare module '*.css';` to a `.d.ts` file in your project.
+
 For Next.js and server-side rendering (SSR), load the editor in the browser. Use `dynamic(..., { ssr: false })` inside a Client Component.
 
 ## Build your own UI
@@ -77,7 +79,8 @@ For Next.js and server-side rendering (SSR), load the editor in the browser. Use
 Use components and hooks to build your own controls. Packaged controls use the same public API.
 
 ```tsx
-import { DocxEditor, useEditorCommand } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { DocxEditor, useEditorCommand, useFonts } from '@docx-editor.dev/react';
 
 function BoldButton() {
   const bold = useEditorCommand('text.bold');
@@ -94,8 +97,9 @@ function BoldButton() {
 }
 
 export function Editor({ bytes }: { bytes: Uint8Array }) {
+  const fonts = useFonts(packagedFonts());
   return (
-    <DocxEditor.Root document={bytes}>
+    <DocxEditor.Root document={bytes} fonts={fonts}>
       <BoldButton />
       <DocxEditor.Viewport>
         <DocxEditor.Content />

@@ -24,7 +24,7 @@ Use Node.js 20.16.0 or later in the 20.x release line, or Node.js 22.3.0 or late
 npm install @docx-editor.dev/docx-to-pdf @docx-editor.dev/core
 ```
 
-For Chinese, Japanese, or Korean text, supply suitable fonts or install the optional `@docx-editor.dev/fonts-cjk` package. The converter finds the package without configuration.
+For Chinese, Japanese, or Korean text, supply suitable fonts or install the optional `@docx-editor.dev/fonts-cjk` package. The converter finds the package without configuration. Install it on Linux servers and containers: they usually have no CJK fonts, and that text is then missing from the PDF.
 
 If you previously relied on bundled CJK coverage, add the optional package to your production dependencies. For installation and deployment details, see [Configure PDF fonts](docs/fonts.md).
 
@@ -41,9 +41,13 @@ const result = await exportPdf(source, {
 });
 
 await writeFile('document.pdf', result.bytes);
+
+// Content that the PDF draws differently or leaves out. `information` needs no action.
+for (const { severity, code, message } of result.diagnostics)
+  if (severity !== 'information') console.warn(`${code}: ${message}`);
 ```
 
-Conversion preserves the source DOCX. Browser applications must send the document to a Node.js server for conversion.
+The conversion succeeds and returns these diagnostics; it does not print them. A `missing-glyph` diagnostic means that no font supplied some characters, and that text is missing from the PDF. Pass `fidelityPolicy: 'strict'` to throw instead. Conversion preserves the source DOCX. Browser applications must send the document to a Node.js server for conversion.
 
 ## Reuse a layout
 

@@ -37,6 +37,9 @@ import { exportMarkdown } from '@docx-editor.dev/docx-to-markdown';
 const docxBytes = await readFile('document.docx');
 const result = await exportMarkdown(docxBytes);
 console.log(result.markdown);
+
+// Omitted content and font problems that can move page breaks.
+for (const { code, message } of result.warnings) console.warn(`${code}: ${message}`);
 ```
 
 ## Include images

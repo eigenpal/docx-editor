@@ -38,9 +38,13 @@ const result = await exportPdf(source, {
 });
 
 await writeFile('document.pdf', result.bytes);
+
+// Content that the PDF draws differently or leaves out. `information` needs no action.
+for (const { severity, code, message } of result.diagnostics)
+  if (severity !== 'information') console.warn(`${code}: ${message}`);
 ```
 
-Conversion preserves the source DOCX.
+The conversion succeeds and returns these diagnostics; it does not print them. A `missing-glyph` diagnostic means that no font supplied some characters, and that text is missing from the PDF. On Linux servers and containers, install `@docx-editor.dev/fonts-cjk` for Chinese, Japanese, and Korean text. Conversion preserves the source DOCX.
 
 ## Choose the output
 

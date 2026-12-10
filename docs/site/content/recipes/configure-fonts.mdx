@@ -33,7 +33,7 @@ The packaged and Google Fonts sources draw these document fonts in free faces. A
 
 {/* font-substitutions:end */}
 
-A family that is not in the table, such as Aptos or Garamond, draws in Liberation Sans or Liberation Serif. The editor then shows a font notice, and PDF and Markdown conversion report the family. Chinese, Japanese, and Korean fonts draw in the Noto face for their region. To fix a family, see [When the font notice appears](#when-the-font-notice-appears).
+A family that is not in the table, such as Aptos or Garamond, draws in Liberation Sans or Liberation Serif. The editor then shows a font notice, and PDF and Markdown conversion report the family. With `googleFonts()`, Chinese, Japanese, and Korean fonts draw in the Noto face for their region. Without it, they draw in the one CJK face of `@docx-editor.dev/fonts-cjk`, which has Japanese glyph forms. To fix a family, see [When the font notice appears](#when-the-font-notice-appears).
 
 ## Supply fonts in the editor
 

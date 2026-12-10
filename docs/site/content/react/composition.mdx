@@ -7,21 +7,25 @@ order: 32
 
 `<DocxEditor>` is a packaged arrangement of public components. Compose those components yourself when you need a different layout or your own controls.
 
+Each editor needs a `fonts` option, or it prints a setup error to the console. The first example passes it. The shorter examples on this page leave it out; add `fonts={fonts}` to each `DocxEditor.Root`, as in [Quick start](/docs/2.x/quickstart).
+
 ## Compose an editor
 
 This example mounts a toolbar and the document in a bounded flex column:
 
 ```tsx
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import '@docx-editor.dev/core/styles/editor.css';
 
 export function Editor({ bytes }: { bytes: Uint8Array }) {
+  const fonts = useFonts(packagedFonts());
   return (
     <div
       className="docx-editor"
       style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}
     >
-      <DocxEditor.Root document={bytes}>
+      <DocxEditor.Root document={bytes} fonts={fonts}>
         <DocxEditor.Toolbar />
         <DocxEditor.Viewport style={{ flex: 1, minHeight: 0 }}>
           <DocxEditor.Content />
@@ -39,6 +43,7 @@ export function Editor({ bytes }: { bytes: Uint8Array }) {
 | `DocxEditor.Root` | Owns the editor instance. It renders no DOM element, so its children sit in your flex column. |
 | `DocxEditor.Viewport` | Supplies the scroll container. `Content` must be inside it. |
 | `DocxEditor.Content` | Mounts the painted, editable pages. |
+| `fonts` | Supplies font files for accurate line and page breaks. |
 | Editor stylesheet | Styles the viewport and packaged parts. Import it once. |
 | Bounded height | Gives the viewport room. Use `flex: 1` and `min-height: 0` on the viewport and on any element between it and the container. |
 | `.docx-editor` wrapper | Makes editor styles and `--doc-*` tokens available to your own controls. |
