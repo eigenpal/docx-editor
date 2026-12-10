@@ -199,6 +199,40 @@ for (const mode of ['edit', 'suggest'] as const) {
   }
 }
 
+function mountLeading(body: string) {
+  const container = document.createElement('div');
+  document.body.append(container);
+  containers.push(container);
+  const editor = createDocxEditor({ container, document: docx(body) });
+  mounted.push(editor);
+  const surface = editor.surface!;
+  const paragraphId = surface.session.paragraphIds()[0]!;
+  surface.setSelection({ anchor: { paragraphId, offset: 0 }, head: { paragraphId, offset: 0 } });
+  const markup = async () =>
+    strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+  return { editor, surface, markup };
+}
+
+test('a plain paste at a leading control keeps the armed format on every line', async () => {
+  const { editor, markup } = mountLeading(control('') + run(' tail'));
+  expect(editor.exec({ type: 'toggleMark', mark: 'bold' }).ok).toBe(true);
+  expect(editor.exec({ type: 'paste', text: 'A\nB' })).toEqual({ ok: true, changed: true });
+  const xml = await markup();
+  expect(xml).toMatch(/<w:r><w:rPr><w:b\/><\/w:rPr><w:t>A<\/w:t><\/w:r>/);
+  expect(xml).toMatch(/<w:sdtContent><w:r><w:rPr><w:b\/><\/w:rPr><w:t>B<\/w:t><\/w:r>/);
+});
+
+test('a plain paste at a locked control inside a text control lands beside the locked one', async () => {
+  const inner = `<w:sdt><w:sdtPr><w:id w:val="6"/><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>${run('L')}</w:sdtContent></w:sdt>`;
+  const outer = `<w:sdt><w:sdtPr><w:id w:val="5"/></w:sdtPr><w:sdtContent>${inner}${run('o')}</w:sdtContent></w:sdt>`;
+  const { editor, surface, markup } = mountLeading(outer + run(' tail'));
+  expect(editor.exec({ type: 'paste', text: 'A\nB' })).toEqual({ ok: true, changed: true });
+  expect(surface.session.bodyText()).toBe('A\nBLo tail');
+  const xml = await markup();
+  expect(xml.split('<w:sdt>')).toHaveLength(3);
+  expect(xml).toContain('<w:t>L</w:t></w:r></w:sdtContent>');
+});
+
 test('an edit-mode Enter over a range from the control start splits before the control', async () => {
   const { surface, select, markup } = mount('edit');
   select(2, 8);

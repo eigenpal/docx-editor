@@ -413,13 +413,12 @@ export function createSurfaceClipboardOps(
       ops.push({ op: 'splitParagraphMany', paragraphId: target.paragraphId, offsets: boundaries });
     }
     // At a text control's leading edge, the joined insert would join the control and the
-    // splits would cut it: write the lines around the control instead. The armed format is
-    // not applied there.
+    // splits would cut it: write the lines around the control instead, with the armed format.
     const leading =
       boundaries.length > 0 && plan.ops.length === 0 && !plan.outsidePromptId
         ? leadingControlAt(partOfNodeId(session, target.paragraphId) ?? session.part(), target)
         : null;
-    if (leading) ops.splice(0, ops.length, ...leadingEdgePasteOps(target, lines, leading));
+    if (leading) ops.splice(0, ops.length, ...leadingEdgePasteOps(target, lines, formatOps));
     if (ops.length === 0) return;
 
     const before = new Set(deps.paragraphIds?.() ?? session.paragraphIdsIn(deps.storyScope()));
