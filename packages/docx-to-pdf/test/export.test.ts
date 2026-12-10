@@ -47,6 +47,28 @@ describe('exact PDF export', () => {
     expect(a.bytes).toEqual(b.bytes);
     await expect(exportPdf(new Uint8Array([1, 2, 3]))).rejects.toBeInstanceOf(PdfDocumentOpenError);
   });
+  test('compression worker counts preserve page order and PDF bytes', async () => {
+    const input = docx(
+      Array.from({ length: 10 }, (_, index) => {
+        const pageBreak = index ? '<w:pPr><w:pageBreakBefore/></w:pPr>' : '';
+        const text = ('Page ' + index + ' ').repeat(index * 9 + 1);
+        return `<w:p>${pageBreak}<w:r><w:t>${text}</w:t></w:r></w:p>`;
+      }).join('')
+    );
+    const original = process.env.UV_THREADPOOL_SIZE;
+    try {
+      process.env.UV_THREADPOOL_SIZE = '1';
+      const serial = await exportPdf(input, { useSystemFonts: false });
+      expect(serial.pageCount).toBe(10);
+      process.env.UV_THREADPOOL_SIZE = '8';
+      const parallel = await exportPdf(input, { useSystemFonts: false });
+      expect(parallel.bytes).toEqual(serial.bytes);
+      expect(parallel.diagnostics).toEqual(serial.diagnostics);
+    } finally {
+      if (original === undefined) delete process.env.UV_THREADPOOL_SIZE;
+      else process.env.UV_THREADPOOL_SIZE = original;
+    }
+  });
   test('legacy bullet markers draw their own face and still extract as Unicode', async () => {
     const levels = [
       ['Symbol', '\uF0B7'],

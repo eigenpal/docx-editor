@@ -9,7 +9,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { afterEach, expect, test } from 'bun:test';
 import { zlibSync } from 'fflate';
 import { PDFArray, PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from 'pdf-lib';
-import type { FontBackedExportCapabilities, MetafileReplay } from '@docx-editor.dev/core/export';
+import {
+  ExportResourceError,
+  type FontBackedExportCapabilities,
+  type MetafileReplay,
+} from '@docx-editor.dev/core/export';
 import { lumTransfer } from '@docx-editor.dev/core/output';
 import { installDrawingRenderers } from '@docx-editor.dev/core/store';
 import { Work } from '../src/context.ts';
@@ -44,6 +48,20 @@ function corruptPng(): Uint8Array {
     ...[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
     ...chunk('IHDR', [0, 0, 0, 2, 0, 0, 0, 2, 8, 2, 0, 0, 0]),
     ...chunk('IDAT', [0x78, 0x9c, 0xff, 0xff, 0xff, 0xff, 0x00, 0x01]),
+    ...chunk('IEND', []),
+  ]);
+}
+
+/** A palette PNG, with transparency when `alpha`, whose image data stops early. */
+function truncatedPalettePng(alpha: boolean): Uint8Array {
+  const rows = new Uint8Array(32 * 33).map((_, at) => (at % 33 === 0 ? 0 : (at * 7) & 1));
+  const data = zlibSync(rows);
+  return new Uint8Array([
+    ...[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    ...chunk('IHDR', [0, 0, 0, 32, 0, 0, 0, 32, 8, 3, 0, 0, 0]),
+    ...chunk('PLTE', [255, 0, 0, 0, 0, 255]),
+    ...(alpha ? chunk('tRNS', [0]) : []),
+    ...chunk('IDAT', [...data.subarray(0, data.length - 6)]),
     ...chunk('IEND', []),
   ]);
 }
@@ -160,3 +178,79 @@ test('images in a washed-out picture are washed out too', async () => {
   expect(await forms.form('/word/media/image1.emf', METAFILE, 0, transfer)).toBe(form as PDFRef);
   expect(await forms.form('/word/media/image1.emf', METAFILE, 0)).not.toBe(form);
 });
+
+for (const alpha of [false, true])
+  test(`a palette image${alpha ? ' with transparency' : ''} whose data stops early is left out`, async () => {
+    install(async () => ({
+      complete: true,
+      drawing: {
+        width: 10,
+        height: 10,
+        commands: [
+          {
+            kind: 'image',
+            matrix: [10, 0, 0, 10, 0, 0],
+            raster: {
+              kind: 'encoded',
+              mime: 'image/png',
+              width: 32,
+              height: 32,
+              bytes: truncatedPalettePng(alpha),
+            },
+          },
+        ],
+      },
+    }));
+    expect(await drawForm()).toEqual({ drawn: true, codes: ['metafile-image'] });
+  }, 5000);
+
+/** A 1024 × 1024 RGB PNG: 3 MiB of scanlines, more than one slice of the PNG loops. */
+function largePng(): Uint8Array {
+  const stride = 1024 * 3 + 1;
+  const data = zlibSync(new Uint8Array(1024 * stride));
+  // `chunk` writes one length byte; this IDAT needs two.
+  const idat = chunk('IDAT', [...data]);
+  idat[2] = data.length >> 8;
+  return new Uint8Array([
+    ...[0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+    ...chunk('IHDR', [0, 0, 4, 0, 0, 0, 4, 0, 8, 2, 0, 0, 0]),
+    ...idat,
+    ...chunk('IEND', []),
+  ]);
+}
+
+test("a metafile's PNG pauses through the work budget, so cancellation stops it", async () => {
+  install(async () => ({
+    complete: true,
+    drawing: {
+      width: 10,
+      height: 10,
+      commands: [
+        {
+          kind: 'image',
+          matrix: [10, 0, 0, 10, 0, 0],
+          raster: {
+            kind: 'encoded',
+            mime: 'image/png',
+            width: 1024,
+            height: 1024,
+            bytes: largePng(),
+          },
+        },
+      ],
+    },
+  }));
+  const doc = await PDFDocument.create();
+  const work = new Work(new AbortController().signal);
+  let pauses = 0;
+  // The export is cancelled while the PNG loops run.
+  work.yield = async () => {
+    pauses += 1;
+    throw new ExportResourceError('aborted', 'PDF conversion aborted');
+  };
+  const forms = new MetafileForms(doc, {} as FontBackedExportCapabilities, work);
+  const error = await forms.form('/word/media/image1.emf', METAFILE, 0).catch((e: unknown) => e);
+  expect(pauses).toBe(1);
+  expect(error).toBeInstanceOf(ExportResourceError);
+  expect((error as ExportResourceError).code).toBe('aborted');
+}, 10_000);

@@ -115,11 +115,12 @@ The writer embeds a variable font as a static instance at the weight that layout
 | `PdfOutputLimitError` | Encoded bytes exceeded `maxOutputBytes`. Inspect `limit` and `actual`. Extends `PdfEncodingError`. |
 | `PdfPageLimitError` | Layout exceeded `maxPages`. Inspect `limit` and `actual`. Extends `RangeError`. |
 | `PdfEncodingError` | PDF encoding failed. Inspect `cause`. |
+| `PdfPoolQueueFullError` | A worker pool refused a document because its queue is full. Its `code` is `poolQueueFull`. Retry later or raise `maxQueue`. |
 | `TypeError` or `RangeError` | An argument is invalid or a size limit was exceeded. |
 
 The writer compresses content streams and embeds font subsets. It retains layout records and font data until conversion finishes. Core's resource limits also apply.
 
-Cancellation is checked between layout, paint, and encoding batches. Synchronous font and image operations cannot be interrupted mid-call. For a hard deadline or heap limit, run conversion in a worker and configure `resourceLimits.maxOldGenerationSizeMb`.
+Cancellation is checked between layout, paint, and encoding batches. Synchronous font and image operations cannot be interrupted mid-call. For a hard deadline or a heap limit for each document, convert with a pool from `createPdfExportPool`. See [PDF export speed and scaling](docs/scaling.md).
 
 ## Developer guides
 
@@ -127,6 +128,7 @@ Cancellation is checked between layout, paint, and encoding batches. Synchronous
 - [PDF export API](docs/api.md): options, result fields, diagnostics, stable error codes, and resource boundaries.
 - [Configure PDF fonts](docs/fonts.md): custom files, source order, policies, and troubleshooting.
 - [Integrate PDF conversion](docs/integrations.md): HTTP responses, Next.js, deployment, and batches.
+- [PDF export speed and scaling](docs/scaling.md): warm-up, worker pools, deadlines, pool errors, monitoring, batches, and memory limits.
 
 ## Run the demo
 

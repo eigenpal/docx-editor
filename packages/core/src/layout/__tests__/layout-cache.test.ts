@@ -23,6 +23,7 @@ import {
 } from '../index.ts';
 import { sha256FontBytes } from '../../store/package/sha256.ts';
 import {
+  createExportParagraphLayoutCache,
   layoutNodeTokenVisitTestRecorder,
   PARAGRAPH_KEY_INPUT_ROLES,
   warmLayoutNodeDigests,
@@ -220,6 +221,18 @@ describe('the cache is bounded and self-pruning (task 9.2)', () => {
     } finally {
       recorder.dispose();
     }
+  });
+
+  test('export keys distinguish immutable projections with the same authored id', () => {
+    const cache = createExportParagraphLayoutCache();
+    const node = load(paragraph('first')).root;
+    const inputs = { paragraph: node, properties: [], producer: 'export', width: 100 };
+    const key = cache.keyFor!(inputs);
+    expect(cache.keyFor!(inputs)).toBe(key);
+    expect(cache.keyFor!({ ...inputs, paragraph: { ...node, children: [] } })).not.toBe(key);
+    expect(cache.keyFor!({ ...inputs, width: 101 })).not.toBe(key);
+    cache.clear();
+    expect(cache.keyFor!(inputs)).not.toBe(key);
   });
 
   test('a live cache keys a warmed node without reading its content again', () => {

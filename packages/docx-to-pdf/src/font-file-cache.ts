@@ -11,7 +11,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // its size and modification time. The bytes are never changed or transferred, so exports
 // share them. The total is bounded: the least recently used files leave first.
 
-import { readFile, stat } from 'node:fs/promises';
+import { open, stat } from 'node:fs/promises';
 import type { URL as NodeURL } from 'node:url';
 
 /** The largest font file an export reads. */
@@ -40,26 +40,58 @@ export interface FontFileCache {
 }
 
 async function readBytes(path: string | NodeURL, signal?: AbortSignal): Promise<Uint8Array> {
-  // Let the read itself observe the signal, so a cancelled export does not finish mapping a
-  // 16 MB face first. Node's fs accepts only its own realm's `AbortSignal`, and `instanceof`
-  // cannot tell: a DOM shim can install an `AbortSignal` global that passes the check and is
-  // still refused with `ERR_INVALID_ARG_TYPE`. So the read is asked, and a refused signal
-  // falls back to the bounded read with the signal checked around it.
-  let bytes: Uint8Array;
+  const handle = await open(path, 'r');
   try {
-    bytes = await readFile(path, signal ? { signal } : undefined);
-  } catch (error) {
-    if (!signal || (error as { code?: string }).code !== 'ERR_INVALID_ARG_TYPE') throw error;
-    bytes = await readFile(path);
+    const info = await handle.stat();
+    if (!info.isFile()) throw new Error('Expected a local font file');
+    const { size } = info;
+    if (size > MAX_FONT_FILE_BYTES) throw new RangeError('Local font exceeds 32 MiB');
+    if (signal?.aborted) throw signal.reason;
+    // Read straight into the cached array. Large readFile calls stage chunks before joining them.
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    while (offset < size) {
+      const length = Math.min(size - offset, 512 * 1024);
+      const { bytesRead } = await handle.read(bytes, offset, length, offset);
+      if (signal?.aborted) throw signal.reason;
+      if (bytesRead === 0) throw new Error('Local font changed while reading');
+      offset += bytesRead;
+    }
+    return bytes;
+  } finally {
+    await handle.close();
   }
-  if (signal?.aborted) throw signal.reason;
-  // A buffer of its own: a pooled read can share its memory with other reads.
-  return new Uint8Array(bytes);
+}
+
+interface PendingRead {
+  readonly stamp: string;
+  readonly controller: AbortController;
+  readonly result: Promise<CachedFontFile>;
+  waiters: number;
+}
+
+async function waitForFont(read: PendingRead, signal?: AbortSignal): Promise<CachedFontFile> {
+  read.waiters++;
+  let abort: (() => void) | undefined;
+  try {
+    if (!signal) return await read.result;
+    if (signal.aborted) throw signal.reason;
+    const cancelled = new Promise<never>((_, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener('abort', abort, { once: true });
+    });
+    return await Promise.race([read.result, cancelled]);
+  } finally {
+    if (abort) signal?.removeEventListener('abort', abort);
+    if (--read.waiters === 0) read.controller.abort();
+  }
 }
 
 export function createFontFileCache(maxBytes = DEFAULT_CACHE_BYTES): FontFileCache {
   const entries = new Map<string, Entry>();
+  const pending = new Map<string, PendingRead>();
   let size = 0;
+  let generation = 0;
   const drop = (key: string) => {
     const entry = entries.get(key);
     if (!entry) return;
@@ -70,8 +102,12 @@ export function createFontFileCache(maxBytes = DEFAULT_CACHE_BYTES): FontFileCac
     async read(path, signal) {
       if (signal?.aborted) throw signal.reason;
       // Check the local size before allocation; the size and time also tell a changed file.
+      const started = generation;
       const info = await stat(path);
+      if (signal?.aborted) throw signal.reason;
       if (info.size > MAX_FONT_FILE_BYTES) throw new RangeError('Local font exceeds 32 MiB');
+      if (started !== generation)
+        return { bytes: await readBytes(path, signal), derived: new Map() };
       const key = String(path);
       const stamp = `${info.size}:${info.mtimeMs}`;
       const cached = entries.get(key);
@@ -81,22 +117,41 @@ export function createFontFileCache(maxBytes = DEFAULT_CACHE_BYTES): FontFileCac
         entries.set(key, cached);
         return cached.file;
       }
+      const active = pending.get(key);
+      if (active?.stamp === stamp && !active.controller.signal.aborted)
+        return waitForFont(active, signal);
       drop(key);
-      const file: CachedFontFile = { bytes: await readBytes(path, signal), derived: new Map() };
-      if (file.bytes.byteLength <= maxBytes) {
-        for (const oldest of entries.keys()) {
-          if (size + file.bytes.byteLength <= maxBytes) break;
-          drop(oldest);
-        }
-        entries.set(key, { stamp, file });
-        size += file.bytes.byteLength;
-      }
-      return file;
+      const controller = new AbortController();
+      const result = readBytes(path, controller.signal)
+        .then((bytes) => {
+          const file: CachedFontFile = { bytes, derived: new Map() };
+          if (
+            pending.get(key)?.controller === controller &&
+            !controller.signal.aborted &&
+            bytes.byteLength <= maxBytes
+          ) {
+            for (const oldest of entries.keys()) {
+              if (size + file.bytes.byteLength <= maxBytes) break;
+              drop(oldest);
+            }
+            entries.set(key, { stamp, file });
+            size += file.bytes.byteLength;
+          }
+          return file;
+        })
+        .finally(() => {
+          if (pending.get(key)?.controller === controller) pending.delete(key);
+        });
+      const read = { stamp, controller, result, waiters: 0 };
+      pending.set(key, read);
+      return waitForFont(read, signal);
     },
     get size() {
       return size;
     },
     clear() {
+      generation++;
+      pending.clear();
       entries.clear();
       size = 0;
     },

@@ -85,3 +85,25 @@ test('an n-ary equation region carries the operator it draws', async () => {
   // Without m:chr the operator is an integral, and copied PDF text includes it.
   expect(texts).toEqual(['∫aby']);
 });
+
+test('repeated tab leaders keep the glyph positions of the decorated paint path', async () => {
+  async function positions(decoration: string) {
+    const body =
+      '<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="3000" w:leader="dot"/></w:tabs></w:pPr>' +
+      run('Contents') +
+      `<w:r><w:rPr>${ARIAL}${decoration}</w:rPr><w:tab/></w:r>` +
+      run('1') +
+      '</w:p>';
+    const stream = await pageStream((await exportPdf(docx(body), { useSystemFonts: false })).bytes);
+    const leader = stream.match(/ re W n\n([\s\S]*?)\nQ(?:\n|$)/)?.[1] ?? '';
+    return Array.from(leader.matchAll(/1 0 0 1 ([\d.-]+) ([\d.-]+) Tm <([\da-f]+)> Tj/gi), (m) => ({
+      x: Number(m[1]),
+      y: Number(m[2]),
+      code: m[3],
+    }));
+  }
+  const plain = await positions('');
+  expect(plain.length).toBeGreaterThan(10);
+  expect(plain).toEqual(await positions('<w:strike/>'));
+  for (let i = 1; i < plain.length; i++) expect(plain[i]!.x).toBeGreaterThan(plain[i - 1]!.x);
+});

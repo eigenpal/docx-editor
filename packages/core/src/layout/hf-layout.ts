@@ -37,7 +37,7 @@ import {
 } from './field-projection.ts';
 import { framedTokenJoin, type ParagraphLayoutCache } from './layout-cache.ts';
 import type { PendingLine } from './paragraph-flow.ts';
-import { drawingResourceLayoutToken } from './inline-drawing-source.ts';
+import { pushDrawingRecordResourceTokens } from './drawing-resource-keys.ts';
 import { DEFAULT_REVISION_DISPLAY_MODE } from './revision-projection.ts';
 import type { RevisionDisplayMode } from './revision-projection.ts';
 import type { AnchoredDrawingRecord } from './drawing-layout.ts';
@@ -912,7 +912,7 @@ export function storyDrawingResourceToken(story: HeaderFooterStoryLayout): strin
   if (cached !== undefined) return cached;
   const tokens: string[] = [];
   forEachStoryDrawing(story, (drawing) => {
-    tokens.push(drawingResourceLayoutToken(drawing.resource));
+    pushDrawingRecordResourceTokens(drawing, tokens);
     for (const owned of ownedTextboxStories(drawing)) {
       const clipped = owned.story.clippedResourceToken;
       if (clipped) tokens.push(`clip:${clipped}`);

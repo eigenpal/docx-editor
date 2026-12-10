@@ -112,6 +112,15 @@ function relatedPart(
  * @public
  */
 export function openHeadlessDocument(bytes: Uint8Array): OpenHeadlessDocumentResult {
+  return openView(bytes, true);
+}
+
+/** Immutable exports address paragraphs by their canonical structural ids. @internal */
+export function openByteExportView(bytes: Uint8Array): OpenHeadlessDocumentResult {
+  return openView(bytes, false);
+}
+
+function openView(bytes: Uint8Array, normalizeIdentity: boolean): OpenHeadlessDocumentResult {
   const loaded = readOoxmlPackage(bytes);
   if (!loaded.ok) {
     return {
@@ -133,7 +142,10 @@ export function openHeadlessDocument(bytes: Uint8Array): OpenHeadlessDocumentRes
 
   const store = new TreePackageStore(
     pkg,
-    materializeGlossaryPlaceholders(pkg, normalizeParagraphIdentity(main))
+    materializeGlossaryPlaceholders(
+      pkg,
+      normalizeIdentity ? normalizeParagraphIdentity(main) : main
+    )
   );
   return { ok: true, view: headlessViewOfStore(store) };
 }

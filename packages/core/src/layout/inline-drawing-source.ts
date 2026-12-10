@@ -695,20 +695,30 @@ export function createInlineDrawingLayoutBundle(
   const slots = new Map<string, PartDrawingContextSlot>();
   const partByName = new Map<string, OoxmlPart>();
   const slotMintBySlot = new WeakMap<PartDrawingContextSlot, number>();
-  const handlesByKey = new Map<string, ValidatedImageBytesHandle>();
-  const releaseTokensByKey = new Map<string, ValidatedImageBytesReleaseToken>();
+  // Multiple a:blip elements (CT_Blip, ECMA-376 Part 1, 20.1.8.13) can refer
+  // to the same part. Each retained handle must remain usable until its last owner leaves.
+  const handles = new Map<
+    ValidatedImageBytesHandle,
+    { owners: number; token: ValidatedImageBytesReleaseToken }
+  >();
   const rememberReadyHandle = (handle: ValidatedImageBytesHandle): void => {
-    handlesByKey.set(handle.resourceKey, handle);
+    const known = handles.get(handle);
+    if (known) {
+      known.owners++;
+      return;
+    }
     const token = retainValidatedImageBytes(handle);
-    if (token) releaseTokensByKey.set(handle.resourceKey, token);
+    if (token) handles.set(handle, { owners: 1, token });
   };
   const forgetReadyHandle = (handle: ValidatedImageBytesHandle): void => {
-    handlesByKey.delete(handle.resourceKey);
-    const token = releaseTokensByKey.get(handle.resourceKey);
-    if (token) {
-      releaseValidatedImageBytesToken(token);
-      releaseTokensByKey.delete(handle.resourceKey);
-    }
+    const known = handles.get(handle);
+    if (!known || --known.owners > 0) return;
+    releaseValidatedImageBytesToken(known.token);
+    handles.delete(handle);
+  };
+  const releaseHandles = (): void => {
+    for (const { token } of handles.values()) releaseValidatedImageBytesToken(token);
+    handles.clear();
   };
   /** Settled pictures handed from a replaced part slot to the next slot for that part. */
   const carriedByPart = new Map<string, ReadonlyMap<string, ImageResourceState>>();
@@ -802,9 +812,7 @@ export function createInlineDrawingLayoutBundle(
     for (const slot of slots.values()) slot.dispose();
     slots.clear();
     partByName.clear();
-    for (const token of releaseTokensByKey.values()) releaseValidatedImageBytesToken(token);
-    releaseTokensByKey.clear();
-    handlesByKey.clear();
+    releaseHandles();
     pictureBullets.reset();
     if (!options.resourceLookup) lookup.dispose();
     pkgRevision = reader.packageRevision();
@@ -849,7 +857,7 @@ export function createInlineDrawingLayoutBundle(
       // A validated handle is a capability owned by the bundle that discovered and retained
       // it. The process registry can still mint a live handle belonging to another export
       // session, so check exact ownership before crossing the byte boundary.
-      if (handlesByKey.get(handle.resourceKey) !== handle) return null;
+      if (!handles.has(handle)) return null;
       return mintValidatedImageBytes(handle, expectedContentId);
     },
     sync(reader: InlineDrawingPackageReader) {
@@ -863,9 +871,7 @@ export function createInlineDrawingLayoutBundle(
       for (const slot of slots.values()) slot.dispose();
       slots.clear();
       partByName.clear();
-      for (const token of releaseTokensByKey.values()) releaseValidatedImageBytesToken(token);
-      releaseTokensByKey.clear();
-      handlesByKey.clear();
+      releaseHandles();
       if (!options.resourceLookup) lookup.dispose();
     },
   });

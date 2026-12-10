@@ -21,6 +21,7 @@ import {
 } from '@docx-editor.dev/core/export';
 import type { LumTransfer } from '@docx-editor.dev/core/output';
 import { decodeThroughTransfer } from './lum-decode.ts';
+import { embedPng } from './png-alpha.ts';
 import {
   DEFAULT_RUN_STYLE,
   shapedRunOutline,
@@ -370,11 +371,12 @@ class FormWriter {
     this.work.tick();
     if (raster.kind === 'encoded') {
       // The producer checks only the signature and header, so the image data can still be
-      // corrupt. Such an image is left out of the picture.
+      // corrupt. `embedPng` checks it and throws; such an image is left out of the picture.
       try {
         const image =
           raster.mime === 'image/png'
-            ? await this.doc.embedPng(raster.bytes)
+            ? // The work budget's pause applies the deadline and cancellation inside the PNG.
+              await embedPng(this.doc, raster.bytes, () => this.work.yield())
             : await this.doc.embedJpg(raster.bytes);
         if (this.transfer) {
           await image.embed();

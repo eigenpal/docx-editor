@@ -388,6 +388,8 @@ export interface OpenDocumentForExportOptions {
     readonly revisionAuthorSlots?: Readonly<Record<string, number>>;
     readonly revisionMarkup?: RevisionMarkupOptions;
     readonly signal?: AbortSignal;
+    // @internal
+    readonly singleReaderLayout?: boolean;
 }
 
 // @public

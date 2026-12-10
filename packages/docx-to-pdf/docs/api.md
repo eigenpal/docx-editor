@@ -20,6 +20,44 @@ The caller owns the session and must call `dispose()` in `finally`. An export fa
 
 For both formats from one layout, see [Compare PDF and Markdown conversion](markdown-contract.md#reuse-one-session).
 
+## Worker pool and warm-up
+
+| Export | Purpose |
+| --- | --- |
+| `createPdfExportPool(options?)` | Start a pool of worker threads that convert documents in parallel. Takes `PdfExportPoolOptions` and returns a `PdfExportPool`. |
+| `exportPdfBatch(sources, options?)` | Convert a batch with a temporary pool, then close the pool. Takes `PdfExportBatchOptions`: the pool options and `ordered`. Yields `PdfBatchItem` values. |
+| `warmUpPdfExport(options?)` | Do the one-time work of the first conversion in the calling thread. Never rejects. Later calls return the first call's promise, so the options of the first call apply. |
+| `PdfPoolQueueFullError` | The pool refused a document because its queue is full. Its `code` is `poolQueueFull`, and `limit` is the pool's `maxQueue`. |
+| `PdfPoolError` | The `cause` of each `ExportResourceError` that the pool makes itself. Its `reason`, of the type `PdfPoolErrorReason`, is `workerOutOfMemory`, `workerStopped`, `workerStartFailed`, `queueWaitTimeout`, `conversionTimeout`, `poolClosed`, or `batchStopped`. |
+
+`PdfExportPoolOptions` has `workers`, `maxQueue`, `maxQueueWaitMs`, `warmUp`, `defaults`, `optionsModule`, `maxJobsPerWorker`, `maxWorkerHeapBytes`, and `resourceLimits`. An unknown name throws a `TypeError` when you create the pool. For their defaults and ranges, see [Pool options](scaling.md#pool-options).
+
+| Member | Behavior |
+| --- | --- |
+| `pool.exportPdf(source, options?)` | Converts one document in the next free worker. Takes `PdfPoolExportOptions`: the plain-data export options and `signal`. Gives the same result and errors as `exportPdf`. The pool copies `source` when you call it. |
+| `pool.exportMany(sources, options?)` | Converts an iterable or async iterable of documents. Takes `PdfPoolBatchOptions`: the export options of each document and `ordered`. Yields `{ index, ok: true, result }` or `{ index, ok: false, error }`. Reads sources only when the pool can accept them, so it never yields `PdfPoolQueueFullError`. Stops reading and throws after `close()`, after a pool failure, or when the batch `signal` aborts. |
+| `pool.ready()` | Resolves when every started worker is ready, and keeps the process alive while it waits. Rejects with the options module's error or a `workerStartFailed` error when the pool failed, and with a `disposed` `ExportResourceError` after `close()`. With `warmUp: false`, it resolves at once, unless the pool waits to start a worker again after a failure. |
+| `pool.stats()` | Returns `PdfExportPoolStats`: `state`, `workers`, `active`, `queued`, `completed`, `failed`, `rejected`, `timedOut`, and `replacedWorkers`. |
+| `pool.close(options?)` | Refuses the documents that wait and waits for the documents in conversion. With `{ force: true }`, it stops the workers at once. Later calls to `exportPdf` reject with a `disposed` `ExportResourceError`. An unknown option name, or a `force` that is not boolean, rejects with a `TypeError`. |
+
+Options that hold functions or font sources go in the pool's `optionsModule`. The pool refuses them with a `TypeError`: in `defaults`, it throws when you create the pool, and in the options of one document, the returned promise rejects. `optionsModule` takes a file URL or an absolute path; a relative path throws a `TypeError`.
+
+```ts
+import { createPdfExportPool } from '@docx-editor.dev/docx-to-pdf';
+
+const pool = createPdfExportPool({
+  maxQueueWaitMs: 10_000,
+  defaults: { useSystemFonts: false, timeoutMs: 30_000 },
+});
+await pool.ready();
+
+const result = await pool.exportPdf(docxBytes);
+console.log(result.pageCount, pool.stats());
+await pool.close();
+```
+
+Here, `docxBytes` contains the input. For deadlines, pool errors, monitoring, and batches, see [PDF export speed and scaling](scaling.md).
+
 ## Options
 
 | Option | Default | Behavior |
@@ -85,6 +123,7 @@ Each `font-origin-failed` diagnostic identifies one failed source through `origi
 | `PdfOutputLimitError` | `outputTooLarge` | `limit` and `actual` byte counts. Extends `PdfEncodingError`. |
 | `PdfWorkLimitError` | `workLimitExceeded` | Content, operation, or diagnostic budget exceeded. `limitKind` and `limit` name the budget. |
 | `PdfEncodingError` | `encodingFailed` | Optional underlying `cause`. |
+| `PdfPoolQueueFullError` | `poolQueueFull` | `limit`, the pool's `maxQueue`. Only a worker pool throws it. |
 | `ExportResourceError` | Core resource code | Optional underlying `cause`. |
 | `TypeError`, `RangeError` | — | Invalid arguments or other internal size limits. |
 
@@ -92,7 +131,7 @@ Each error message states the cause in plain words and names the limit that the 
 
 PDF failure codes use Core's camelCase convention. Content diagnostic codes use kebab-case, as Markdown warnings do. Limit errors retain their previous base classes so existing `RangeError` and `PdfEncodingError` handlers still catch them.
 
-Core resource codes include `aborted`, `timedOut`, `nonConvergent`, `disposed`, `layoutInvariant`, and `layoutFailed`. A strict font refusal uses `ExportResourceError` with `code: 'layoutFailed'`. Use `onFontResolution` to retain its font evidence.
+Core resource codes include `aborted`, `timedOut`, `nonConvergent`, `disposed`, `layoutInvariant`, and `layoutFailed`. A strict font refusal uses `ExportResourceError` with `code: 'layoutFailed'`. Use `onFontResolution` to retain its font evidence. A worker pool also uses `layoutFailed` when a worker runs out of memory, stops, or does not start. Then `error.cause` is a `PdfPoolError` whose `reason` is `workerOutOfMemory`, `workerStopped`, or `workerStartFailed`. See [Handle pool errors](scaling.md#handle-pool-errors).
 
 Handle expected refusals and rethrow unexpected failures:
 
@@ -127,4 +166,4 @@ Here, `docxBytes` contains the input and `savePdf` is your storage function. Cho
 
 The writer limits diagnostics to `10000`. It limits paint operations to `2000000` or `6000` for each laid-out page, whichever is greater, up to `40000000`. It limits uncompressed content to `67108864` bytes or `196608` bytes for each page, whichever is greater, up to `536870912` bytes. Text shaping accepts font faces up to `41943040` bytes (40 MiB) unless you set `fontShaping`, so large installed CJK font collections are used rather than replaced. Core also bounds DOCX parsing, fonts, images, and layout. `maxPages` and `maxOutputBytes` do not impose a process memory limit. They check completed layout and completed encoding, respectively.
 
-Cancellation checks occur between batches. Synchronous parsing, font work, and image work cannot stop during a call. For hard deadlines, terminate a worker after your deadline. For memory isolation, configure the worker's `resourceLimits.maxOldGenerationSizeMb`. Bound concurrent conversions; each active document retains layout and font data.
+Cancellation checks occur between batches. Synchronous parsing, font work, and image work cannot stop during a call. For a hard deadline and a heap limit for each document, convert with a pool from `createPdfExportPool`, and set `timeoutMs` and `resourceLimits.maxOldGenerationSizeMb`. See [Set deadlines](scaling.md#set-deadlines). Bound concurrent conversions; each active document retains layout and font data.

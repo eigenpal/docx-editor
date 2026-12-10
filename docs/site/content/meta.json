@@ -89,6 +89,7 @@
     "export/pdf/fonts",
     "export/pdf/api",
     "export/pdf/integrations",
+    "export/pdf/scaling",
     "export/pdf/markdown-contract",
     "---Pro---",
     "pro/index",

@@ -1,0 +1,22 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A server export opened documents through the same view as the editor and decoded pictures through the shared decode memo.",
+  "after": "A byte export opens a read-only view without paragraph identity normalization, reads picture dimensions from validated headers, and takes export-only layout shortcuts. The editor's local layout also reuses glyph fallback shaping environments, counts the owners of a shared picture handle, and replays footnote round sections without the provisional flag in the key.",
+  "reason": "The local layout changes keep the same pages and painted output, and they change no document content, operation, or synchronized state. The other changes apply only to read-only byte exports.",
+  "tests": [
+    "packages/core/src/store/__tests__/image-decode-reuse.test.ts",
+    "packages/core/src/store/__tests__/xml-size-check.test.ts",
+    "packages/core/src/export/__tests__/export-session-one-shot.test.ts",
+    "packages/core/src/export/__tests__/export-layout-equals-reuse-path.test.ts",
+    "packages/core/src/export/__tests__/byte-export-view-identity.test.ts",
+    "packages/core/src/export/__tests__/export-group-picture-pending.test.ts",
+    "packages/core/src/layout/__tests__/note-reserve-limit-grid.test.ts",
+    "packages/core/src/layout/__tests__/note-round-section-replay.test.ts",
+    "packages/core/src/layout/__tests__/note-round-section-replay-export.test.ts",
+    "packages/core/src/layout/__tests__/glyph-fallback-environment-cache.test.ts",
+    "packages/core/src/layout/__tests__/inline-drawing-shared-handle.test.ts"
+  ],
+  "changeset": "faster-server-pdf",
+  "migration": null
+}
