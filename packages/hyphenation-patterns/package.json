@@ -4,6 +4,9 @@
   "description": "Hyphenation patterns for automatic hyphenation in @docx-editor.dev, one lazily loaded module per language.",
   "sideEffects": false,
   "type": "module",
+  "engines": {
+    "node": "^20.16.0 || >=22.3.0"
+  },
   "exports": {
     "./da": {
       "types": "./dist/da.d.ts",
