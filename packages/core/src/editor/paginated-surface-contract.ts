@@ -983,6 +983,8 @@ export type ScaleMutableSurface = PaginatedSurface &
      * commit would.
      */
     automationWriteRefusal(ops: readonly TreeDocOp[], packageEdits: boolean): string | null;
+    /** The ops as `applyAutomationOps` writes them: suggesting mode adds the reader's revision. */
+    automationTrackedOps(ops: readonly TreeDocOp[]): readonly TreeDocOp[];
     /**
      * The gated, attributed session write for command lanes that live OUTSIDE this file —
      * today the content-control commands. Same collaboration gate and actor attribution as

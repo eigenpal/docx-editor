@@ -7,6 +7,8 @@ import {
   type ContentControlLock,
 } from '../package/content-control-nodes.ts';
 import type { OoxmlNode } from '../package/ooxml-tree.ts';
+import { MAX_INLINE_CONTAINER_DEPTH, nextInlineContainerDepth } from '../package/ooxml-shared.ts';
+import { isOmmlEquationAtom } from '../package/omml-display.ts';
 import type { OffsetSpan } from './tree-op-segments.ts';
 
 /**
@@ -117,5 +119,58 @@ export function strikesWholeControl(
     (range.start < span.start || range.continuesBefore === true) &&
     (span.end < range.end || range.continuesAfter === true) &&
     (properties.dataBinding !== undefined || !holdsOpenRange(control) || nestsPartsInside(control))
+  );
+}
+
+/**
+ * Whether a control struck whole has no deleted form, so the store refuses to strike it: a
+ * revision wrapper sits inside it (a `w:del` cannot hold a `w:ins`), or an equation does (its
+ * runs have no deleted form).
+ */
+export function hasNoDeletedForm(control: OoxmlNode): boolean {
+  return holdsRevision(control) || holdsMath(control);
+}
+
+/**
+ * Whether striking this control whole, at inline container depth `depth`, puts its runs past
+ * `MAX_INLINE_CONTAINER_DEPTH`. The `w:del` around it adds one container level, and the
+ * paragraph's offsets do not reach content past the bound, so that text would drop out of
+ * reads and layout.
+ */
+export function wholeStrikeExceedsDepth(control: OoxmlNode, depth: number): boolean {
+  return deepestRunDepth(control, depth + 1) >= MAX_INLINE_CONTAINER_DEPTH;
+}
+
+/** The deepest inline container depth of a run in the node, capped at the bound. */
+function deepestRunDepth(node: OoxmlNode, depth: number): number {
+  if (node.kind === 'textValue' || node.kind === 'run' || depth >= MAX_INLINE_CONTAINER_DEPTH)
+    return depth;
+  const next = nextInlineContainerDepth(node, depth);
+  let deepest = depth;
+  for (const child of node.children) {
+    deepest = Math.max(deepest, deepestRunDepth(child, next));
+    if (deepest >= MAX_INLINE_CONTAINER_DEPTH) break;
+  }
+  return deepest;
+}
+
+/** Whether a revision wrapper sits anywhere inside the node. */
+export function holdsRevision(node: OoxmlNode): boolean {
+  return (
+    node.kind !== 'textValue' &&
+    node.children.some(
+      (child) =>
+        child.kind !== 'textValue' && (child.kind.startsWith('revision') || holdsRevision(child))
+    )
+  );
+}
+
+/** Whether an equation sits anywhere inside the node; its runs have no deleted form here. */
+export function holdsMath(node: OoxmlNode): boolean {
+  return (
+    node.kind !== 'textValue' &&
+    node.children.some(
+      (child) => child.kind !== 'textValue' && (isOmmlEquationAtom(child) || holdsMath(child))
+    )
   );
 }

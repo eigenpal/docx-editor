@@ -246,6 +246,12 @@ export interface SemanticTableCell {
   /** Resolved incident edges used for content clearance, preserving authored border provenance. */
   readonly contentBorders?: CellBorderBox;
   /**
+   * The rules that set the content insets, when they differ from `contentBorders`. On a
+   * collapsed interior edge the cell on the right clears only its own left rule, not the
+   * winning rule that paints there.
+   */
+  readonly insetBorders?: CellBorderBox;
+  /**
    * In a table with cell spacing, this cell's own painted sides. They differ from
    * `contentBorders` on a merged head, whose content box clears every member's edges.
    */

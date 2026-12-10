@@ -65,7 +65,7 @@ export function cellContentInsets(
 ): CellContentInsets {
   return contentInsets(
     cell.margins,
-    cell.contentBorders ?? cell.borders,
+    cell.insetBorders ?? cell.contentBorders ?? cell.borders,
     cell.legacyContentAlignment === true && collapsedBorders,
     collapsedBorders,
     cell.contentBottomIsOuter,

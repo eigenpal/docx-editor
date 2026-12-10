@@ -138,7 +138,7 @@ A write with breaks refuses in these cases, and nothing changes:
 
 | Error | `innerError.code` | Cause |
 | --- | --- | --- |
-| `NotSupported` | `edit.indivisible-content` | The break lands inside an inline content control. |
+| `NotSupported` | `edit.indivisible-content` | The break lands inside an inline content control. With `TrackMineOnly`, or in a browser editor in suggesting mode, a `Replace` that strikes a whole control, such as one over all of a prompt, writes after the control and doesn't refuse. |
 | `ConflictingChanges` | `edit.paragraph-conflict`, or `edit.tracked-paragraph-conflict` with tracking. Other conflicts have none. | Another edit in the sync changes the same paragraph. |
 | `InvalidArgument` | None | The text holds a form feed, U+2028, or U+2029. |
 | `NotSupported` | None | The break would add a paragraph mark inside the instruction of a field that spans paragraphs. This also applies to `insertParagraph()` and section breaks. |

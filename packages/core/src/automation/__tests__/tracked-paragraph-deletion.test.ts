@@ -157,6 +157,116 @@ function expectRefused(bytes: Uint8Array, index: number, code: string) {
 const ins = (text: string) =>
   `<w:ins w:id="9" w:author="Reviewer" w:date="2026-01-01T00:00:00Z"><w:r><w:t>${text}</w:t></w:r></w:ins>`;
 
+/** An inline content control (`w:sdt`, CT_SdtRun) that holds `text`. */
+const inlineControl = (text: string, properties = '') =>
+  `<w:sdt><w:sdtPr>${properties}</w:sdtPr><w:sdtContent><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:sdtContent></w:sdt>`;
+
+/** A tracked deletion from `offset` in the first paragraph to the second's start refuses. */
+function expectRangeRefused(bytes: Uint8Array, offset: number) {
+  const host = open(bytes);
+  const { body } = roots(host);
+  const before = oracles(host);
+  const response = host.execute({
+    operations: [TRACK, deleteBetween(paragraphsOf(host, body), [0, offset], [1, 0])],
+  });
+  expect(refusal(response)).toBe('unsupported-capability');
+  expect(oracles(host)).toEqual(before);
+}
+
+/** A `w:sdt` inside a deleted run content element (`w:del`), so Accept removes it whole. */
+const STRUCK_CONTROL = /<w:del [^>]*>(?:(?!<\/w:del>).)*<w:sdt>/;
+
+describe('inline content controls that a tracked deletion strikes whole', () => {
+  const LIST = '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>';
+
+  /** Deletes paragraph 0 as a tracked change, then decides it. Answers the reviewed host. */
+  function decided(bytes: Uint8Array, accept: boolean) {
+    const host = open(bytes);
+    const { body } = roots(host);
+    const before = oracles(host);
+    run2(host, body, 0);
+    const xml = savedMainXml(host);
+    // The control goes inside one deleted run content element, and the mark is deleted.
+    expect(xml).toMatch(STRUCK_CONTROL);
+    expect(xml).toContain('<w:rPr><w:del ');
+    decide(host, body, accept);
+    return { host, body, before };
+  }
+
+  test('a paragraph that holds only a control goes with the control on accept', () => {
+    const bytes = docx(`<w:p>${inlineControl('Control')}</w:p>` + p('Next'));
+    const accepted = decided(bytes, true);
+    expect(paragraphTexts(accepted.host, accepted.body)).toEqual(['Next']);
+    expect(savedMainXml(accepted.host)).not.toContain('<w:sdt>');
+    const again = reopen(accepted.host);
+    expect(oracles(again.host)).toEqual(oracles(accepted.host));
+
+    // Reject restores the paragraph and the control as they were.
+    const rejected = decided(bytes, false);
+    expect(paragraphTexts(rejected.host, rejected.body)).toEqual(['Control', 'Next']);
+    expect(oracles(rejected.host)).toEqual(rejected.before);
+  });
+
+  test('a list item that holds only a control goes on accept; the next item stays', () => {
+    const item = (text: string) => `<w:p>${LIST}${inlineControl(text)}</w:p>`;
+    const bytes = docx(item('One') + item('Two') + p('After'));
+    const accepted = decided(bytes, true);
+    expect(paragraphTexts(accepted.host, accepted.body)).toEqual(['Two', 'After']);
+    expect(savedMainXml(accepted.host).match(/<w:sdt>/g)).toHaveLength(1);
+    const rejected = decided(bytes, false);
+    expect(oracles(rejected.host)).toEqual(rejected.before);
+  });
+
+  test('a range deletion that reaches past both edges of a control strikes it whole', () => {
+    const bytes = docx(
+      `<w:p><w:r><w:t>Head </w:t></w:r>${inlineControl('Control')}</w:p>` + p('Next')
+    );
+    const host = open(bytes);
+    const { body } = roots(host);
+    run(host, [deleteBetween(paragraphsOf(host, body), [0, 2], [1, 0])]);
+    expect(savedMainXml(host)).toMatch(STRUCK_CONTROL);
+    decide(host, body, true);
+    expect(paragraphTexts(host, body)).toEqual(['HeNext']);
+    expect(savedMainXml(host)).not.toContain('<w:sdt>');
+  });
+
+  test('a content-locked control and a control nested in a control go whole', () => {
+    const locked = inlineControl('Locked', '<w:lock w:val="contentLocked"/>');
+    const nested =
+      '<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t xml:space="preserve">Outer </w:t></w:r>' +
+      `${inlineControl('Inner')}</w:sdtContent></w:sdt>`;
+    for (const content of [locked, nested]) {
+      const accepted = decided(docx(`<w:p>${content}</w:p>` + p('Next')), true);
+      expect(paragraphTexts(accepted.host, accepted.body)).toEqual(['Next']);
+      expect(savedMainXml(accepted.host)).not.toContain('<w:sdt>');
+    }
+  });
+
+  test('a control in the last paragraph of a range is struck from inside', () => {
+    // The range strikes no mark there, so the control stays on Accept with its bookmark start.
+    const bookmarked =
+      '<w:sdt><w:sdtPr/><w:sdtContent><w:bookmarkStart w:id="1" w:name="mark"/>' +
+      '<w:r><w:t>Control</w:t></w:r></w:sdtContent></w:sdt>' +
+      '<w:r><w:t xml:space="preserve"> Ta</w:t></w:r><w:bookmarkEnd w:id="1"/><w:r><w:t>il</w:t></w:r>';
+    const nested =
+      '<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t xml:space="preserve">Outer </w:t></w:r>' +
+      `${inlineControl('Inner', '<w:lock w:val="sdtLocked"/>')}</w:sdtContent></w:sdt>` +
+      '<w:r><w:t xml:space="preserve"> Tail</w:t></w:r>';
+    for (const [content, end, kept] of [
+      [bookmarked, 9, '<w:bookmarkStart '],
+      [nested, 13, '<w:sdt>'],
+    ] as const) {
+      const host = open(docx(p('Head') + `<w:p>${content}</w:p>`));
+      const { body } = roots(host);
+      run(host, [deleteBetween(paragraphsOf(host, body), [0, 2], [1, end])]);
+      expect(savedMainXml(host)).not.toMatch(STRUCK_CONTROL);
+      const accepted = reopen(host);
+      decide(accepted.host, accepted.body, true);
+      expect(savedMainXml(accepted.host)).toContain(kept);
+    }
+  });
+});
+
 describe('marks a tracked deletion does not strike', () => {
   test('a paragraph mark that ends a section refuses, by paragraph and by range', () => {
     const bytes = docx(p('One') + pWithSection('Two') + p('Three'));
@@ -169,10 +279,121 @@ describe('marks a tracked deletion does not strike', () => {
     expect(refusal(response)).toBe('unsupported-capability');
   });
 
-  test('a paragraph with an inline content control refuses', () => {
-    const control =
-      '<w:p><w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t>Control</w:t></w:r></w:sdtContent></w:sdt></w:p>';
-    expectRefused(docx(control + p('Next')), 0, 'unsupported-capability');
+  test('an inline content control that the deletion does not strike whole refuses', () => {
+    const control = inlineControl('Control');
+    // The control stays with its text after Accept: the deletion starts after it.
+    expectRangeRefused(docx(`<w:p>${control}<w:r><w:t>Tail</w:t></w:r></w:p>` + p('Next')), 7);
+    // The deletion starts inside the control, so it holds the control in part.
+    expectRangeRefused(docx(`<w:p>${control}</w:p>` + p('Next')), 3);
+    // The deletion starts at the control's start, so it does not reach past that edge.
+    expectRangeRefused(docx(`<w:p><w:r><w:t>Head </w:t></w:r>${control}</w:p>` + p('Next')), 5);
+    // An empty control has nothing to strike, so its shell would stay.
+    expectRefused(
+      docx('<w:p><w:sdt><w:sdtPr/><w:sdtContent/></w:sdt></w:p>' + p('Next')),
+      0,
+      'unsupported-capability'
+    );
+  });
+
+  test('an inline content control locked against removal refuses', () => {
+    for (const lock of ['sdtLocked', 'sdtContentLocked'])
+      expectRefused(
+        docx(`<w:p>${inlineControl('Control', `<w:lock w:val="${lock}"/>`)}</w:p>` + p('Next')),
+        0,
+        'unsupported-capability'
+      );
+  });
+
+  test('a control inside a control struck whole that is locked against removal refuses', () => {
+    // Accept keeps a control that its lock keeps from removal, so it would stay as a shell.
+    // Also inside a `contentLocked` control, which the store otherwise strikes whole.
+    for (const outerLock of ['', '<w:lock w:val="contentLocked"/>'])
+      for (const lock of ['sdtLocked', 'sdtContentLocked']) {
+        const inner = inlineControl('Inner', `<w:lock w:val="${lock}"/>`);
+        const outer = `<w:sdt><w:sdtPr>${outerLock}</w:sdtPr><w:sdtContent><w:r><w:t xml:space="preserve">Outer </w:t></w:r>${inner}</w:sdtContent></w:sdt>`;
+        expectRefused(docx(`<w:p>${outer}</w:p>` + p('Next')), 0, 'unsupported-capability');
+      }
+  });
+
+  test('a control that holds one end of a bookmark, comment, permission, or custom XML range refuses', () => {
+    // Accept would remove the start with the control and leave the end without it.
+    const holding = (start: string) =>
+      `<w:p><w:sdt><w:sdtPr/><w:sdtContent>${start}<w:r><w:t>Control</w:t></w:r>` +
+      `</w:sdtContent></w:sdt></w:p>`;
+    const next = (end: string) =>
+      `<w:p><w:r><w:t>Ne</w:t></w:r>${end}<w:r><w:t>xt</w:t></w:r></w:p>`;
+    for (const [start, end] of [
+      ['<w:bookmarkStart w:id="1" w:name="mark"/>', '<w:bookmarkEnd w:id="1"/>'],
+      ['<w:commentRangeStart w:id="2"/>', '<w:commentRangeEnd w:id="2"/>'],
+      ['<w:permStart w:id="3" w:edGrp="everyone"/>', '<w:permEnd w:id="3"/>'],
+      ['<w:customXmlInsRangeStart w:id="5" w:author="A"/>', '<w:customXmlInsRangeEnd w:id="5"/>'],
+    ])
+      expectRefused(docx(holding(start!) + next(end!)), 0, 'unsupported-capability');
+  });
+
+  test('a control that holds a whole bookmark goes with it', () => {
+    const bookmark = '<w:bookmarkStart w:id="1" w:name="mark"/><w:bookmarkEnd w:id="1"/>';
+    const host = open(
+      docx(
+        `<w:p><w:sdt><w:sdtPr/><w:sdtContent>${bookmark}<w:r><w:t>Control</w:t></w:r>` +
+          `</w:sdtContent></w:sdt></w:p>` +
+          p('Next')
+      )
+    );
+    const { body } = roots(host);
+    run2(host, body, 0);
+    decide(host, body, true);
+    expect(paragraphTexts(host, body)).toEqual(['Next']);
+    expect(savedMainXml(host)).not.toContain('bookmark');
+  });
+
+  test('a control struck whole whose text the deletion would nest too deeply refuses', () => {
+    // The `w:del` around the control adds one container level. Text past the inline nesting
+    // bound drops out of the paragraph's offsets, so it would vanish from reads and layout.
+    const nested = (depth: number, lock = '') => {
+      let content = '<w:r><w:t>X</w:t></w:r>';
+      for (let level = 1; level <= depth; level++)
+        content = `<w:sdt><w:sdtPr>${level === depth ? lock : ''}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
+      return `<w:p>${content}</w:p>`;
+    };
+    // The detail names the cause: a control that is never struck whole says `control` first.
+    for (const [lock, detail] of [
+      ['', 'depth'],
+      ['<w:lock w:val="contentLocked"/>', 'depth'],
+      ['<w:lock w:val="sdtLocked"/>', 'control'],
+    ] as const) {
+      const host = open(docx(nested(31, lock) + p('Next')));
+      const { body } = roots(host);
+      const response = host.execute({
+        operations: [TRACK, { op: 'deleteParagraph', paragraph: paragraphsOf(host, body)[0]! }],
+      });
+      const error = response.results.find((result) => result.status === 'error');
+      expect(error?.status === 'error' && error.error).toMatchObject({
+        code: 'unsupported-capability',
+        detail,
+      });
+    }
+    const host = open(docx(nested(30) + p('Next')));
+    const { body } = roots(host);
+    run2(host, body, 0);
+    expect(storyText(host, body)).toBe('X\rNext');
+    decide(host, body, true);
+    expect(paragraphTexts(host, body)).toEqual(['Next']);
+  });
+
+  test('an inline content control that holds an equation refuses', () => {
+    // The equation's runs have no deleted form, so the store cannot strike the control whole.
+    const math =
+      '<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math">' +
+      '<m:r><m:t>x</m:t></m:r></m:oMath>';
+    const control = `<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t xml:space="preserve">Eq </w:t></w:r>${math}</w:sdtContent></w:sdt>`;
+    expectRefused(docx(`<w:p>${control}</w:p>` + p('Next')), 0, 'unsupported-capability');
+  });
+
+  test('an inline content control that holds a pending change refuses', () => {
+    // A `w:del` cannot hold a `w:ins`, so the control has no deleted form.
+    const control = `<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t xml:space="preserve">Old </w:t></w:r>${ins('New')}</w:sdtContent></w:sdt>`;
+    expectRefused(docx(`<w:p>${control}</w:p>` + p('Next')), 0, 'unsupported-capability');
   });
 
   test('a content control inside a text box does not block the deletion', () => {

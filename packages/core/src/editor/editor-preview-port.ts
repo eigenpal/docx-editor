@@ -70,6 +70,7 @@ export function previewForkPort(
     collaborative: () => !!collaboration,
     trackedRangeReplacement: () => !collaboration,
     suggesting: () => surface.editingMode() === 'suggest',
+    trackedOps: attributed,
     revisionDisplayMode: () => layoutProjectionOf(surface.revisionDisplayMode()),
     replacementLanding(paragraphId, start, end) {
       const author = suggestingAuthor();

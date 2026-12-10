@@ -116,3 +116,26 @@ test('a whole strike over a locked control holding an equation names the content
     detail: 'tracked-control-with-equation',
   });
 });
+
+test('a whole strike that nests the control text past the inline bound is refused', () => {
+  // The `w:del` adds one container level. Text past `MAX_INLINE_CONTAINER_DEPTH` drops out of
+  // the paragraph offsets, so the struck control would vanish from reads and layout.
+  const nested = (depth: number) => {
+    let content = run('REF');
+    for (let level = 1; level <= depth; level++) {
+      const lock = level === depth ? '<w:lock w:val="contentLocked"/>' : '';
+      content = `<w:sdt><w:sdtPr>${lock}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
+    }
+    return part(`<w:p>${run('ab')}${content}${run('cd')}</w:p>`);
+  };
+  const deep = nested(31);
+  const op = { op: 'deleteText', paragraphId: paragraphId(deep), start: 1, end: 6 } as const;
+  // A nesting limit, not a bad range: the caller's offsets are valid (`edit.resource-limit`).
+  expect(applyTreeOp(deep, { ...op, revision: ADA })).toMatchObject({
+    ok: false,
+    reason: 'resource-limit',
+  });
+  const shallow = nested(30);
+  const struck = xml(apply(shallow, { ...op, paragraphId: paragraphId(shallow), revision: ADA }));
+  expect(struck).toContain('<w:delText>REF</w:delText>');
+});
