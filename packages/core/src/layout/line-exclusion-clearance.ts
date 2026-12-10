@@ -117,6 +117,27 @@ export function createLineExclusionClearance(context: {
   /** Page-content Y of the flow region's bottom, when the caller paginates. */
   regionBottom?: number;
 }) {
+  /**
+   * The width that the line holds in the passage where its pen stands. A pen that moved past a
+   * float to the passage beside it does not count that move: the passage only has to hold the
+   * text placed in it and the next object (§20.4.2.17 wrapSquare, CT_WrapSquare).
+   */
+  const passageUsedWidth = (
+    line: PendingLine,
+    top: number,
+    height: number,
+    zones: readonly ExclusionZone[]
+  ): number => {
+    const pen = context.left() + line.width;
+    const passage = mergeAvailableIntervalsAtY(
+      top,
+      zones,
+      context.left(),
+      context.right,
+      height
+    ).find((interval) => pen >= interval.start - 0.001 && pen <= interval.end + 0.001);
+    return passage ? Math.max(0, pen - passage.start) : line.width;
+  };
   let appliedLine: PendingLine | undefined;
   /** The line whose only skip is the estimate taken before it had content. */
   let estimatedLine: PendingLine | undefined;
@@ -193,15 +214,20 @@ export function createLineExclusionClearance(context: {
     applyTopAndBottomSkipIfNeeded();
     const zones = context.zones();
     if (zones.length === 0) return;
+    const top = context.top() + (line.exclusionSkipBefore ?? 0);
+    const extent = Math.max(line.height, height + Math.max(0, line.height - line.baseline));
     const skip = narrowRectangularWrapSkip(
-      context.top() + (line.exclusionSkipBefore ?? 0),
-      Math.max(line.height, height + Math.max(0, line.height - line.baseline)),
+      top,
+      extent,
       zones,
       context.left(),
       context.right,
       // An oversized inline object still has to clear a blocked column. This
       // clips only its clearance footprint, never its authored paint geometry.
-      Math.min(line.width + width, Math.max(0, context.right - context.left()))
+      Math.min(
+        passageUsedWidth(line, top, extent, zones) + width,
+        Math.max(0, context.right - context.left())
+      )
     );
     if (skip > 0.001) {
       line.exclusionSkipBefore = (line.exclusionSkipBefore ?? 0) + skip;
