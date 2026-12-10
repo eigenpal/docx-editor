@@ -1,0 +1,16 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The runtime link gate accepted http, https, and ftp values without a host, values with a leading control character, and relative external targets in copied HTML. Archive directory entries did not count toward the entry limit.",
+  "after": "Each participant refuses those link values at the runtime sinks and keeps the authored target for save. Archive directory entries count toward the entry limit, and a directory entry whose name leaves the archive refuses the archive.",
+  "reason": "The checks run locally when a participant opens a package or projects a link. Shared data, operation fields, text offsets, and stored relationship targets stay unchanged.",
+  "tests": [
+    "packages/core/src/store/__tests__/sinks.test.ts",
+    "packages/core/src/store/__tests__/opc-names.test.ts",
+    "packages/core/src/store/__tests__/package-open-names.test.ts",
+    "packages/core/src/editor/__tests__/clipboard-html-write.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-security.test.ts"
+  ],
+  "changeset": "stricter-input-checks",
+  "migration": null
+}

@@ -54,13 +54,15 @@
 // That is inherent to fetching them, which is why nothing here is a default: an app opts
 // in by passing `googleFonts()`, and `defaultFonts()` stays the zero-network answer.
 //
-// Metric compatibility is the reason the substitution map is short. Carlito/Tinos/
-// Cousine have the same advance widths as the faces they stand in for, so wrap
-// and pagination land as with the original faces. Century Gothic is answered from this package's
-// own bundled TeX Gyre Adventor, which is close rather than identical (within 1%).
+// The substitutes come from core's substitution table, the list that the editor's fallback
+// rules and the PDF export read too. Most are metric-compatible: Carlito, Tinos, Cousine,
+// Arimo, and Gelasio have the same advance widths as the faces they stand in for, so wrap and
+// pagination land as with the original faces. A few have nearly the same widths (within 1%),
+// and a few only similar widths: a face of the same design that a font list suggests and that
+// measures closer to the original than the generic fallback face in every style. The editor's
+// font notice still reports a family drawn in a face of similar widths.
 //
-// Anything else would be a guess that moves line breaks, so it is left to the app's own
-// `substitute` map rather than assumed here. A PANOSE-ranked substitute was tried and
+// A family name alone never picks a face here. A PANOSE-ranked substitute was tried and
 // removed: PANOSE states a CLASSIFICATION, never an advance width, so no threshold on it
 // bounds the width error — the ranking picked faces 22-24% wider than the family a
 // document named, which is worse than the fixed fallback it replaced.
@@ -80,9 +82,19 @@ import {
   type GoogleFontFace,
 } from './google-catalog.generated.ts';
 import { canIdle, fetchFontFile, fontFileFailure, idle } from './byte-cache.ts';
-import { GOOGLE_CJK_FAMILY_NAMES, googleCjkFaceFor } from './google-cjk.ts';
+import {
+  GOOGLE_CJK_FACE_FAMILIES,
+  GOOGLE_CJK_FAMILY_NAMES,
+  googleCjkFaceFor,
+} from './google-cjk.ts';
 import { googleFontFileOf, type GoogleFontFile } from './google-files.ts';
 import { loadDefaultFonts } from './index.ts';
+// The package's copy of core's substitution table, kept equal by `substitutions:sync`, so
+// the published package imports no other package.
+import {
+  FONT_SUBSTITUTIONS,
+  type FontSubstituteMatch,
+} from './font-substitution-table.generated.ts';
 import type {
   DefaultFontSource,
   DefaultFontSubstitution,
@@ -142,21 +154,47 @@ export const GOOGLE_FONT_FAMILIES: readonly string[] = Object.freeze([
 ]);
 
 /**
- * DOCX families with a METRIC-COMPATIBLE catalogued stand-in: identical advance widths,
- * so a document laid out on the substitute paginates like the original.
- *
- * Arial and Helvetica are absent on purpose. Their match is Arimo, which google/fonts now
- * ships variable-only, and the catalog lists static faces only (one file per weight).
- * `packagedFonts()` covers both from the bundle.
- *
- * Cambria is absent too. The catalog's Caladea is a later build with different advance
- * widths and line height, so `googleFonts()` answers Cambria from the packaged Caladea 1.002.
+ * Each document family with a Google substitute in core's substitution table, under the
+ * family and each of its aliases, with the substitute's `match`. The regional East Asian faces
+ * are `cjk`'s to serve, not this map's.
  */
-export const GOOGLE_METRIC_SUBSTITUTES: Readonly<Record<string, string>> = Object.freeze({
-  Calibri: 'Carlito',
-  'Times New Roman': 'Tinos',
-  'Courier New': 'Cousine',
+const TABLE_SUBSTITUTES: readonly {
+  readonly from: string;
+  readonly to: string;
+  readonly match: FontSubstituteMatch;
+}[] = FONT_SUBSTITUTIONS.flatMap((row) => {
+  const substitute = row.substitutes.find((one) => one.source === 'google');
+  if (!substitute || GOOGLE_CJK_FACE_FAMILIES.has(substitute.family)) return [];
+  return [row.family, ...(row.aliases ?? [])]
+    .filter((name) => name !== substitute.family)
+    .map((name) => ({ from: name, to: substitute.family, match: substitute.match }));
 });
+
+/**
+ * DOCX families with a METRIC-COMPATIBLE catalogued stand-in: identical advance widths,
+ * so a document laid out on the substitute paginates like the original. Read from core's
+ * substitution table: each row's `google` substitute whose `match` is `metric`, under the
+ * family and each of its aliases.
+ *
+ * Cambria is absent. The catalog's Caladea is a later build with different advance widths
+ * and line height, so `googleFonts()` answers Cambria from the packaged Caladea 1.002.
+ *
+ * `googleFonts()` also serves the table's substitutes of nearly the same widths (Anonymous Pro
+ * for Consolas) and of similar widths (Carlito for Calibri Light). The editor's font notice
+ * reports a family in a substitute of similar widths.
+ */
+export const GOOGLE_METRIC_SUBSTITUTES: Readonly<Record<string, string>> = Object.freeze(
+  Object.fromEntries(
+    TABLE_SUBSTITUTES.filter((entry) => entry.match === 'metric').map(
+      (entry) => [entry.from, entry.to] as const
+    )
+  )
+);
+
+/** Every Google substitute of the table, metric or not, by document family. */
+const GOOGLE_TABLE_SUBSTITUTES: Readonly<Record<string, string>> = Object.fromEntries(
+  TABLE_SUBSTITUTES.map((entry) => [entry.from, entry.to] as const)
+);
 
 /**
  * One face that did not arrive. Non-fatal: the resolver returns whatever else succeeded,
@@ -235,9 +273,10 @@ export interface GoogleFontsOptions {
    */
   readonly allow?: readonly string[];
   /**
-   * Extra document-family -> catalog-family mappings, merged OVER
-   * {@link GOOGLE_METRIC_SUBSTITUTES}. Only metric-compatible pairs keep pagination
-   * layout-accurate; anything else trades line breaks for closer-looking glyphs.
+   * Extra document-family -> catalog-family mappings, merged OVER the substitution table's
+   * Google substitutes ({@link GOOGLE_METRIC_SUBSTITUTES} and the substitutes of nearly the
+   * same or similar widths). Only metric-compatible pairs keep pagination layout-accurate;
+   * anything else trades line breaks for closer-looking glyphs.
    */
   readonly substitute?: Readonly<Record<string, string>>;
   /**
@@ -379,7 +418,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
    * all while `Calibri` resolved to four faces.
    */
   const substitutes = new Map<string, string>(
-    Object.entries({ ...GOOGLE_METRIC_SUBSTITUTES, ...options.substitute }).map(
+    Object.entries({ ...GOOGLE_TABLE_SUBSTITUTES, ...options.substitute }).map(
       ([from, to]) => [from.toLowerCase(), to] as const
     )
   );
@@ -395,7 +434,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
       ...new Set([
         ...GOOGLE_FONT_FAMILIES,
         ...PACKAGED_ONLY_FAMILIES,
-        ...Object.keys({ ...GOOGLE_METRIC_SUBSTITUTES, ...options.substitute }),
+        ...Object.keys({ ...GOOGLE_TABLE_SUBSTITUTES, ...options.substitute }),
       ]),
     ]
       .filter((family) => {

@@ -23,7 +23,7 @@ import {
   type OoxmlNode,
 } from '../store/package/ooxml-tree.ts';
 import { relationshipsOf } from '../store/package/package-edit.ts';
-import { resolveInternalTarget } from '../store/package/opc-names.ts';
+import { resolveInternalTarget, validateExternalTarget } from '../store/package/opc-names.ts';
 import type { RelationshipRecord } from '../store/package/relationships.ts';
 import { attributeValueOf } from '../store/store/tree-op-nodes.ts';
 import { contentControlContentOf } from '../store/package/content-control-walk.ts';
@@ -629,13 +629,18 @@ function renderInline(
         // external/fragment gate below is what actually protects the output.
         const record = relId ? ctx.docRels.find((r) => r.id === relId) : undefined;
         // An internal-mode rel target is a part path, not a URL — only its fragment
-        // form (a same-document anchor) survives into the interop flavour.
+        // form (a same-document anchor) survives into the interop flavour. An external
+        // `Target` (`CT_Relationship`, ECMA-376 Part 2, 6.5.3.4) may be a relative
+        // reference; in the pasted HTML that resolves against the RECEIVING application's
+        // origin, so a non-fragment external target must pass the absolute-URI gate too.
         const rawTarget =
           record === undefined
             ? undefined
-            : record.targetMode === 'External' || record.rawTarget.startsWith('#')
+            : record.rawTarget.startsWith('#')
               ? record.rawTarget
-              : undefined;
+              : record.targetMode === 'External' && validateExternalTarget(record.rawTarget).ok
+                ? record.rawTarget
+                : undefined;
         const target = clipboardHyperlinkTarget(
           rawTarget,
           attributeValueOf(child, 'anchor', WML_NAMESPACE_URI)

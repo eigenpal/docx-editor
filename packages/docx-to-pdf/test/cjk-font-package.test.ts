@@ -268,9 +268,16 @@ test('a CJK document exports in the installed package face', async () => {
 
 test('PDF export and the editor stand the CJK face in for the same families', () => {
   expect([...CJK_SUBSTITUTED_FAMILIES]).toEqual([...PACKAGE_CJK_FAMILIES]);
-  expect(Object.entries(localizedFamilies)).toEqual([...LOCALIZED_CJK_FAMILIES.entries()]);
-  // Layout reads the same names as one family with their English names.
-  expect([...LOCALIZED_EAST_ASIAN_FAMILIES.entries()]).toEqual([
-    ...LOCALIZED_CJK_FAMILIES.entries(),
-  ]);
+  expect(
+    Object.entries(localizedFamilies).filter(([, english]) =>
+      CJK_SUBSTITUTED_FAMILIES.includes(english)
+    )
+  ).toEqual([...LOCALIZED_CJK_FAMILIES.entries()]);
+  // Layout reads the same names as one family with their English names. Layout also knows
+  // the names of families that only a Google regional face serves (DFKai-SB, Gungsuh).
+  expect(
+    [...LOCALIZED_EAST_ASIAN_FAMILIES.entries()].filter(([, english]) =>
+      CJK_SUBSTITUTED_FAMILIES.includes(english)
+    )
+  ).toEqual([...LOCALIZED_CJK_FAMILIES.entries()]);
 });

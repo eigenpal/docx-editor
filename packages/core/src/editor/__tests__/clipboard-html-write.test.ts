@@ -510,6 +510,27 @@ describe('interopHtmlFromFragment', () => {
     expect(count(html, '<a ')).toBe(4);
   });
 
+  test('an external relative or hostless target keeps the text only', () => {
+    const html = interopHtmlFromFragment(
+      fragment({
+        docRels:
+          `<Relationship Id="rId5" Type="${R}/hyperlink" Target="/api/delete" TargetMode="External"/>` +
+          `<Relationship Id="rId6" Type="${R}/hyperlink" Target="https:api/delete" TargetMode="External"/>` +
+          `<Relationship Id="rId7" Type="${R}/hyperlink" Target="//evil.example/x" TargetMode="External"/>`,
+        body:
+          '<w:p>' +
+          '<w:hyperlink r:id="rId5"><w:r><w:t>relative</w:t></w:r></w:hyperlink>' +
+          '<w:hyperlink r:id="rId6"><w:r><w:t>hostless</w:t></w:r></w:hyperlink>' +
+          '<w:hyperlink r:id="rId7"><w:r><w:t>protocol</w:t></w:r></w:hyperlink>' +
+          '</w:p>',
+      })
+    );
+    expect(html).toContain('relative');
+    expect(html).toContain('hostless');
+    expect(html).toContain('protocol');
+    expect(count(html, '<a ')).toBe(0);
+  });
+
   test('an in-budget image inlines as a data: URI with px dimensions', () => {
     const bytes = strToU8('hello world!');
     const html = interopHtmlFromFragment(

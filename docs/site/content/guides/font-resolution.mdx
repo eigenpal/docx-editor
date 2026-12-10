@@ -20,20 +20,35 @@ Start with the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup
 
 A DOCX file can embed a font with a bold slot that holds a copy of the regular face. This happens when the font has no bold face. The editor reads the weight of each embedded face. Bold text in a face that is not bold draws with a synthesized bold. Each glyph of synthesized bold text advances 1/50 em further, and line breaks include that extra width.
 
-`@docx-editor.dev/fonts` ships these open-licensed, metric-compatible substitutes:
+`packagedFonts()` and `googleFonts()` substitute these open-licensed faces for common document fonts:
 
-| Original font   | Substitute        | License           | In `defaultFonts()` |
-| --------------- | ----------------- | ----------------- | ------------------- |
-| Calibri         | Carlito           | SIL OFL           | Yes                 |
-| Cambria         | Caladea           | Apache-2.0        | Yes                 |
-| Times New Roman | Liberation Serif  | SIL OFL           | Yes                 |
-| Arial           | Liberation Sans   | SIL OFL           | Yes                 |
-| Courier New     | Liberation Mono   | SIL OFL           | Yes                 |
-| Century Gothic  | TeX Gyre Adventor | GUST Font License | No                  |
-| Segoe UI        | Selawik           | SIL OFL           | No                  |
+{/* font-substitutions:start — generated, edit the substitution table */}
 
-- `packagedFonts()` covers all seven families. It also serves Helvetica with the Liberation Sans faces.
-- To load all seven eagerly, call `defaultFonts({ families: ALL_DEFAULT_FONT_FAMILIES })`. The two extra families add about 797 KB.
+| Document font    | `packagedFonts()`                    | `googleFonts()`                  |
+| ---------------- | ------------------------------------ | -------------------------------- |
+| Calibri          | Carlito (same widths)                | Carlito (same widths)            |
+| Cambria          | Caladea (same widths)                | Packaged face                    |
+| Times New Roman  | Liberation Serif (same widths)       | Tinos (same widths)              |
+| Arial, Helvetica | Liberation Sans (same widths)        | Arimo (same widths)              |
+| Courier New      | Liberation Mono (same widths)        | Cousine (same widths)            |
+| Century Gothic   | TeX Gyre Adventor (widths within 1%) | Packaged face                    |
+| Segoe UI         | Selawik (same widths)                | Packaged face                    |
+| Georgia          | Liberation Serif (different widths)  | Gelasio (same widths)            |
+| Consolas         | —                                    | Anonymous Pro (widths within 1%) |
+| Lucida Console   | —                                    | Cousine (widths within 1%)       |
+| Calibri Light    | Carlito (similar widths)             | Carlito (similar widths)         |
+| Corbel           | Carlito (similar widths)             | Carlito (similar widths)         |
+| Constantia       | —                                    | PT Serif (similar widths)        |
+| Verdana          | Liberation Sans (different widths)   | —                                |
+| Cambria Math     | Noto Sans Math (different widths)    | —                                |
+
+{/* font-substitutions:end */}
+
+- **Same widths**: the substitute has the advance widths of the original font, so lines break at the same places. **Widths within 1%**: text widths stay within 1% of the original. **Similar widths**: a face of the same design whose widths are closer than the generic fallback face. **Different widths**: the face only draws the characters.
+- The font notice reports a family in a face of similar or different widths. Page and line counts are then approximate.
+- A dash (—) means that the source has no substitute. The [fallback face](#fallback-fonts) of the font's class draws the text.
+- `defaultFonts()` loads the packaged substitutes of Calibri, Cambria, Times New Roman, Arial, and Courier New.
+- To load all seven packaged families eagerly, call `defaultFonts({ families: ALL_DEFAULT_FONT_FAMILIES })`. The two extra families add about 797 KB.
 - Narrow `packagedFonts()` and `googleFonts()` with `allow`, for example `packagedFonts({ allow: ['Calibri'] })`.
 - Substitutes match advance widths, but kerning can still change line breaks. Supply licensed bytes when pixels must match.
 - The package ships Caladea 1.002, which keeps the advance widths and line height of Cambria. Later Caladea releases, including the Google Fonts build, change them.
@@ -46,7 +61,6 @@ A document can name a font that no source supplies, or use a character that its 
 | Text | Fallback face |
 | --- | --- |
 | A missing family with a serif, sans-serif, or monospaced name | Liberation Serif, Liberation Sans, or Liberation Mono |
-| Georgia, Verdana | Liberation Serif, Liberation Sans |
 | Cambria Math, mathematical operators and letters | Noto Sans Math |
 | Symbols, a missing symbol family | Noto Sans Symbols 2 |
 | Arabic | Noto Sans Arabic |
