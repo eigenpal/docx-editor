@@ -9,6 +9,7 @@ import {
   type ShapedGlyph,
   type ShapedCluster,
   type ShapedFontSpan,
+  type ShapingEnvironment,
   type TextShaper,
 } from './shaped-run.ts';
 import { synthesizeSmallCaps } from './synthetic-small-caps.ts';
@@ -29,6 +30,36 @@ const MAX_FALLBACK_CLUSTERS = 2048;
  */
 const MAX_EMOJI_SEQUENCE = 64;
 
+/**
+ * The environment of a run with another face, or with a fallback order, kept per frozen
+ * environment. A run that needs fallback shapes each cluster in several faces. A new
+ * environment for each of those calls was validated, frozen, and fingerprinted again, which
+ * took more time than the shaping. A frozen environment cannot change, so its identity and
+ * the face give the same environment each time.
+ */
+const environmentsWithFont = new WeakMap<
+  ShapingEnvironment,
+  WeakMap<ResolvedFont, ShapingEnvironment>
+>();
+const environmentsWithFallbackOrder = new WeakMap<
+  ShapingEnvironment,
+  WeakMap<readonly ResolvedFont[], ShapingEnvironment>
+>();
+
+function derivedEnvironment<K extends object>(
+  cache: WeakMap<ShapingEnvironment, WeakMap<K, ShapingEnvironment>>,
+  environment: ShapingEnvironment,
+  key: K,
+  build: () => ShapingEnvironment
+): ShapingEnvironment {
+  if (!Object.isFrozen(environment) || !Object.isFrozen(key)) return build();
+  let byKey = cache.get(environment);
+  if (!byKey) cache.set(environment, (byKey = new WeakMap()));
+  let derived = byKey.get(key);
+  if (!derived) byKey.set(key, (derived = build()));
+  return derived;
+}
+
 export function shapeClusterGlyphFallback(
   shaper: TextShaper,
   input: ShapeInput,
@@ -44,7 +75,9 @@ export function shapeClusterGlyphFallback(
     const next = {
       ...plain,
       text,
-      environment: createShapingEnvironment({ ...input.environment, font }),
+      environment: derivedEnvironment(environmentsWithFont, input.environment, font, () =>
+        createShapingEnvironment({ ...input.environment, font })
+      ),
     };
     return smallCaps(shaper, next, shaper.shape(next));
   };
@@ -200,6 +233,8 @@ export function shapeClusterGlyphFallback(
         lineGap: fixedPoint(lineGap),
       },
     },
-    { ...input.environment, fallbackOrder: fonts }
+    derivedEnvironment(environmentsWithFallbackOrder, input.environment, fonts, () =>
+      createShapingEnvironment({ ...input.environment, fallbackOrder: fonts })
+    )
   );
 }

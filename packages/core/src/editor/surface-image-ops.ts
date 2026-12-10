@@ -8,12 +8,14 @@ import type { SemanticSelection } from '@docx-editor.dev/core/layout';
 import type { StoryScope } from '@docx-editor.dev/core/store';
 import type { ImageDecodePort, SupportedImageMime } from '../store/package/image-resources.ts';
 import { scopedInsertImageRefusal } from '../store/store/insert-image-scope.ts';
+import { applyTreeOp } from '../store/store/tree-ops.ts';
 import {
+  insertImageRefusal,
   type InsertImageInput,
   type ApplyImagePropertiesInput,
   type ImageIntentResult,
 } from '../store/store/tree-package-images.ts';
-import type { DrawingTreeDocOp } from '../store/store/tree-op-types.ts';
+import type { DrawingTreeDocOp, TreeDocOp } from '../store/store/tree-op-types.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 import { resizesDiagram } from '../store/store/tree-package-diagram-frame.ts';
 import { partOfNodeId } from './surface-scope.ts';
@@ -30,13 +32,25 @@ import {
  * could pass would be a second identity for the same mint, which is the thing actor-scoped
  * allocation exists to prevent.
  */
-export type SurfaceInsertImageInput = Omit<InsertImageInput, 'decodePort' | 'actorId'>;
+export type SurfaceInsertImageInput = Omit<
+  InsertImageInput,
+  'decodePort' | 'actorId' | 'priorOps'
+> & {
+  /**
+   * The picture replaces the selected range, as typed text does: the range goes in the same
+   * transaction, and the picture lands where the range collapses. `paragraphId` and `offset`
+   * are ignored while the selection is a range. In suggesting mode the range is struck and the
+   * picture goes after it.
+   */
+  readonly replaceSelection?: boolean;
+};
 
 /** Where a surface image insert goes, for its dry run. @internal */
 export type SurfaceInsertImagePoint = Pick<
   InsertImageInput,
   'paragraphId' | 'offset' | 'replaceDrawingNodeId'
->;
+> &
+  Pick<SurfaceInsertImageInput, 'replaceSelection'>;
 
 const VIEWING_REFUSAL = 'the document is open for viewing';
 /**
@@ -91,6 +105,24 @@ export function createImageOps(deps: {
     input: SurfaceInsertImageInput,
     started: SemanticSelection
   ) => void;
+  /**
+   * The deletion of the selected range and the point where its replacement lands, or null when
+   * the selection is collapsed. Read before the decode: the commit guard refuses the insert if
+   * the selection or the document moves before the picture commits. In suggesting mode the
+   * ops are tracked deletions dated `date`, the date of the picture's own insertion.
+   */
+  selectionReplacement?: (date: string) => {
+    readonly ops: readonly TreeDocOp[];
+    readonly at: { readonly paragraphId: string; readonly offset: number };
+    /** `left` when the range ends in a content-control prompt: the picture goes before it. */
+    readonly bias?: 'left';
+    /** A store-style refusal detail when the picture cannot replace this range. */
+    readonly refusal?: string;
+  } | null;
+  /** End a cell rectangle selection after a picture replaced its first cell. */
+  clearCellSelection?: () => void;
+  /** Why collaboration cannot carry these ops, or null. */
+  collaborationGate?: (ops: readonly TreeDocOp[], scope: StoryScope) => string | null;
 }): SurfaceEmbeddedObjectOps & {
   applyDrawingOps: (ops: readonly DrawingTreeDocOp[]) => TreeApplyResult;
   applyImageProperties: (input: ApplyImagePropertiesInput) => ImageIntentResult;
@@ -108,6 +140,42 @@ export function createImageOps(deps: {
   ) => Promise<ImageIntentResult>;
 } {
   let lastDryRun: { part: object; key: string; result: string | null } | null = null;
+  let lastRangeDryRun: { part: object; key: string; result: string | null } | null = null;
+  /**
+   * The dry run of a picture that replaces the selected range: the range's deletion ops, then
+   * the insert where the range collapses, on the part as it stands.
+   */
+  function rangeReplacementRefusal(
+    replacement: NonNullable<ReturnType<NonNullable<typeof deps.selectionReplacement>>>,
+    author: string | undefined
+  ): string | null {
+    const { at, ops, bias } = replacement;
+    if (replacement.refusal) return replacement.refusal;
+    const part = partOfNodeId(deps.session, at.paragraphId) ?? deps.session.part();
+    const gate = deps.collaborationGate?.(ops, deps.storyScope());
+    if (gate) return gate;
+    const key = JSON.stringify([ops, at, bias ?? '', author ?? '', currentFieldResultsMode()]);
+    if (lastRangeDryRun?.part === part && lastRangeDryRun.key === key)
+      return lastRangeDryRun.result;
+    let working = part;
+    let result: string | null = null;
+    for (const op of ops) {
+      const applied = applyTreeOp(working, op, { deferValidation: true });
+      if (!applied.ok) {
+        result = applied.reason;
+        break;
+      }
+      working = applied.part;
+    }
+    result ??= insertImageRefusal(working, {
+      paragraphId: at.paragraphId,
+      offset: at.offset,
+      ...(bias ? { bias } : {}),
+      ...(author ? { revision: { author, date: DRY_RUN_DATE } } : {}),
+    });
+    lastRangeDryRun = { part, key, result };
+    return result;
+  }
   function refuseViewing(): TreeApplyResult {
     return {
       committed: false,
@@ -209,11 +277,17 @@ export function createImageOps(deps: {
       return result;
     },
 
-    insertImageRefusal(input) {
+    insertImageRefusal(probe) {
       if (deps.editingMode() === 'view') return VIEWING_REFUSAL;
       const tracked = deps.editingMode() === 'suggest';
       const author = deps.author();
       if (tracked && !author) return TRACKED_AUTHOR_REFUSAL;
+      const { replaceSelection, ...point } = probe;
+      const replacement = replaceSelection
+        ? (deps.selectionReplacement?.(DRY_RUN_DATE) ?? null)
+        : null;
+      if (replacement) return rangeReplacementRefusal(replacement, tracked ? author! : undefined);
+      const input = point;
       const part = partOfNodeId(deps.session, input.paragraphId);
       if (!part) return 'unknown-paragraph';
       const bias = deps.outsidePromptAt?.(input.paragraphId, input.offset) ? 'left' : undefined;
@@ -254,22 +328,42 @@ export function createImageOps(deps: {
         });
       }
       const actorId = deps.actorId();
+      const date = deps.trackedDate();
+      const { replaceSelection, ...insert } = input;
+      const replacement = replaceSelection ? (deps.selectionReplacement?.(date) ?? null) : null;
+      if (replacement?.refusal) {
+        return Promise.resolve({ ok: false, reason: 'invalidArgs', detail: replacement.refusal });
+      }
+      if (replacement && replacement.ops.length > 0) {
+        const gate = deps.collaborationGate?.(replacement.ops, deps.storyScope());
+        if (gate) return Promise.resolve({ ok: false, reason: 'invalidArgs', detail: gate });
+      }
+      const target = replacement
+        ? {
+            ...insert,
+            paragraphId: replacement.at.paragraphId,
+            offset: replacement.at.offset,
+            ...(replacement.ops.length > 0 ? { priorOps: replacement.ops } : {}),
+          }
+        : insert;
       // Undo returns the selection to where the insert started, and redo to where it lands.
       const finish = deps.beginSelectionHistory?.();
       const started = deps.selection?.();
       return deps.session
         .insertImage(deps.storyScope(), {
-          ...input,
-          ...(deps.outsidePromptAt?.(input.paragraphId, input.offset)
+          ...target,
+          ...(replacement?.bias ||
+          (!replacement && deps.outsidePromptAt?.(target.paragraphId, target.offset))
             ? { bias: 'left' as const }
             : {}),
           decodePort: deps.decodePort(),
-          ...(tracked ? { revision: { author: author!, date: deps.trackedDate() } } : {}),
+          ...(tracked ? { revision: { author: author!, date } } : {}),
           ...(actorId ? { actorId } : {}),
         })
         .then((result) => {
           try {
-            if (result.ok && started) deps.afterInsert?.(result, input, started);
+            if (result.ok && replacement) deps.clearCellSelection?.();
+            if (result.ok && started) deps.afterInsert?.(result, target, started);
           } finally {
             finish?.();
           }

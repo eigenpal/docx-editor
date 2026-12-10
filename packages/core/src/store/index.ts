@@ -39,7 +39,14 @@ export * from './package/index.ts';
 export * from './store/index.ts';
 
 // Narrow read capability shared by browser layout and server exporters.
-export * from './headless-document-view.ts';
+export {
+  headlessViewOfStore,
+  openHeadlessDocument,
+  type HeadlessDocumentRejection,
+  type HeadlessDocumentView,
+  type HeadlessThemeFonts,
+  type OpenHeadlessDocumentResult,
+} from './headless-document-view.ts';
 
 export { TABLE_BORDER_STYLES, type TableBorderStyle } from './table-border-style.ts';
 

@@ -67,7 +67,7 @@ import { lineSpacingAttributes, spacingSideAttributes } from './paragraph-format
 import { execShapeFormatCommand, isShapeFormatCommand } from './shape-format-commands.ts';
 import { NO_SECTION_BREAK_REFUSAL } from './section-break-edits.ts';
 import { selectionCutsRows } from './surface-cut-rows.ts';
-import { linkCut } from './clipboard-cut-link.ts';
+import { linkSurfaceCut } from './clipboard-cut-link.ts';
 
 /**
  * Run one admitted command against the surface.
@@ -685,7 +685,7 @@ export function execEditorCommand(
         writeClipboardFlavours(flavours, view);
       } else if (selectionCutsRows(mounted)) {
         // Whole rows go as Delete row removes them; a refused cut is not a copy.
-        const cut = linkCut(mounted.session, flavours);
+        const cut = linkSurfaceCut(mounted, flavours);
         if (!cut.remove(() => mounted.deleteSelection({ cut: true }))) {
           cancelDeferredClipboardWrite(view);
           const reason = mounted.state().lastRejection ?? 'the rows were not cut';
@@ -694,7 +694,7 @@ export function execEditorCommand(
         writeClipboardFlavours(cut.flavours, view);
       } else {
         // The fragment names the cut, so a paste of it moves the cut content.
-        const cut = linkCut(mounted.session, flavours);
+        const cut = linkSurfaceCut(mounted, flavours);
         writeClipboardFlavours(cut.flavours, view);
         cut.remove(() => mounted.deleteSelection({ cut: true }));
       }

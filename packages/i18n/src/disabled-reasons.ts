@@ -243,6 +243,9 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.pictureInsertFieldResult',
   'a picture cannot be inserted inside text in a table cell; move the caret to the start or end of the cell text':
     'disabledReason.pictureInsertTableCell',
+  // Keyed on `INSERT_PROMPT_REASON` in `image-byte-command-gates.ts`.
+  'a picture cannot replace placeholder text; select text outside the content control, or type into it first':
+    'disabledReason.pictureInsertPlaceholder',
   // Keyed on `MODE_CHANGED_REASON` in the engine's `image-byte-command-gates.ts`.
   'the editing mode changed; run the command again': 'disabledReason.editingModeChanged',
   // Keyed on `FIELD_RESULT_REASON`, `REPLACE_POSITION_REASON`, and `CROWDED_PARAGRAPH_REASON`

@@ -7,15 +7,19 @@
 // questions — row layout decides what fits, this decides what the result looks like — and
 // because a row cannot know its merged neighbour's box until every row of the span is down.
 
+import { cellAlignedContentBottom } from './cell-anchor-align-extent.ts';
 import { shiftInlineDrawingRecord } from './drawing-layout.ts';
 import { exactOpeningExtensionPt, exactTerminalBorderPt } from './table-exact-terminal-border.ts';
 import { rememberMovableCopy } from './table-row-geometry-reuse.ts';
 import { relayOutMergedBottomToTop } from './table-cell-text-direction.ts';
-import { separatedCellBorders } from './table-spacing-frame.ts';
+import { separatedCellBorders, separatedMergedCellBorders } from './table-spacing-frame.ts';
 import { cellDiagonalRecords } from './table-cell-diagonals.ts';
 import { republishAnchoredParagraphsInBlocks } from './table-anchor-republish.ts';
 import type { CellContentInsets } from './table-cell-geometry.ts';
-import { outerBottomInsetFloor, sharedCellContentInsets } from './cell-content-insets-memo.ts';
+import {
+  mergedOuterBottomInsetFloor,
+  sharedCellContentInsets,
+} from './cell-content-insets-memo.ts';
 import {
   resolveTableCellBorderGrid,
   type BorderGridCell,
@@ -250,6 +254,14 @@ export function finalizeTableRows(
                 contentTop = Math.min(contentTop, block.box.y);
                 contentBottom = Math.max(contentBottom, block.box.y + block.box.height);
               }
+              const drawingDeps = anchorDeps ?? terminalDeps;
+              if (drawingDeps)
+                contentBottom = cellAlignedContentBottom(
+                  contentBottom,
+                  authored,
+                  blocks,
+                  drawingDeps
+                );
               if (Number.isFinite(contentTop) && Number.isFinite(contentBottom)) {
                 const vertical = authored.textDirection === 'btLr';
                 const available =
@@ -313,14 +325,35 @@ export function finalizeTableRows(
         }
   );
 
+  // The authored member of a vertical merge in row `rowIndex` of this fragment, if any.
+  const mergeMember = (rowIndex: number, gridColumn: number): SemanticTableCell | undefined => {
+    const member = rows[rowIndex]?.cells.find(
+      (candidate) => candidate.vMergeContinue && candidate.gridColumn === gridColumn
+    );
+    return member ? authoredById.get(member.id) : undefined;
+  };
+
   // A spaced table's cells draw their own whole boxes (`table-spacing-frame.ts`).
-  if (structure.cellSpacingPt > 0) return withSeparatedCellBorders(expanded, authoredById);
+  if (structure.cellSpacingPt > 0) {
+    return withSeparatedCellBorders(expanded, authoredById, mergeMember);
+  }
 
   // Border grid from authored structure (same row/cell order as laid-out fragment rows).
   // Header repeats use the same authored header row; match by cell id.
-  const gridRows: BorderGridCell[][] = expanded.map((row) =>
+  const gridRows: BorderGridCell[][] = expanded.map((row, rowIndex) =>
     row.cells.map((cell) => {
-      const authored = authoredById.get(cell.id);
+      // A merge carried onto this page is headed by a zero-height copy of its restart row. The
+      // first member placed here gives the merged cell its edges on this page: its own top, or
+      // the table's, never the restart cell's (`w:vMerge`, ECMA-376 Part 1 §17.4.84;
+      // `w:tcBorders`, §17.4.66).
+      const carriedHead =
+        row.isContinuation === true &&
+        !row.isHeaderRepeat &&
+        row.box.height === 0 &&
+        (cell.rowSpan ?? 1) > 1;
+      const authored =
+        (carriedHead ? mergeMember(rowIndex + 1, cell.gridColumn) : undefined) ??
+        authoredById.get(cell.id);
       return {
         gridColumn: cell.gridColumn,
         gridSpan: cell.gridSpan,
@@ -352,12 +385,18 @@ export function finalizeTableRows(
             sharedCellContentInsets(authored, structure.cellSpacingPt === 0));
         // Split/merged occurrences can decline the terminal re-probe. Do not move their
         // stroke into content until admission has reserved the complete outer inset.
+        // A merged cell's bottom edge is its last member's, as the border grid draws it.
+        const last =
+          authored && (cell.rowSpan ?? 1) > 1
+            ? (mergeMember(rowIndex + (cell.rowSpan ?? 1) - 1, cell.gridColumn) ?? authored)
+            : authored;
         const outerBottomInsetReserved =
-          authored && insets
+          authored && last && insets
             ? insets.bottom >=
-              outerBottomInsetFloor(
+              mergedOuterBottomInsetFloor(
                 authored,
-                (authored.rowTableBorders ?? structure.tableBorders).bottom
+                last,
+                (last.rowTableBorders ?? structure.tableBorders).bottom
               ) -
                 0.001
             : false;
@@ -391,16 +430,26 @@ export function finalizeTableRows(
 
 function withSeparatedCellBorders(
   rows: readonly TableRowFragmentRecord[],
-  authoredById: ReadonlyMap<string, SemanticTableCell>
+  authoredById: ReadonlyMap<string, SemanticTableCell>,
+  mergeMember: (rowIndex: number, gridColumn: number) => SemanticTableCell | undefined
 ): TableRowFragmentRecord[] {
-  return rows.map((row) => ({
+  // Paint each member's own sides. A merged head's `contentBorders` is its content box.
+  const sidesOf = (cell: SemanticTableCell | undefined) =>
+    cell?.separatedSides ?? cell?.contentBorders ?? cell?.borders;
+  return rows.map((row, rowIndex) => ({
     ...row,
     cells: row.cells.map((cell) => {
       if (paintsNothing(cell)) return inertCell(cell);
       const authored = authoredById.get(cell.id);
-      const sides = authored?.contentBorders ?? authored?.borders;
+      const sides = sidesOf(authored);
       const { width, height } = cell.box;
-      const borders = sides ? separatedCellBorders(sides, width, height) : {};
+      const span = cell.rowSpan ?? 1;
+      const borders =
+        sides && span > 1
+          ? separatedMergedBorders(rows, rowIndex, cell, sides, sidesOf, mergeMember)
+          : sides
+            ? separatedCellBorders(sides, width, height)
+            : {};
       const diagonals = authored ? cellDiagonalRecords(authored.borders, width, height) : [];
       return { ...cell, borders: diagonals.length > 0 ? { ...borders, diagonals } : borders };
     }),
@@ -408,6 +457,39 @@ function withSeparatedCellBorders(
 }
 
 type FragmentCell = TableRowFragmentRecord['cells'][number];
+type SeparatedSides = NonNullable<SemanticTableCell['contentBorders']>;
+
+/**
+ * A merged cell's separated borders from its members on this fragment: the restart, or on a
+ * later page the first member placed here, then each following member.
+ */
+function separatedMergedBorders(
+  rows: readonly TableRowFragmentRecord[],
+  rowIndex: number,
+  cell: FragmentCell,
+  headSides: SeparatedSides,
+  sidesOf: (cell: SemanticTableCell | undefined) => SeparatedSides | undefined,
+  mergeMember: (rowIndex: number, gridColumn: number) => SemanticTableCell | undefined
+) {
+  const span = cell.rowSpan ?? 1;
+  const row = rows[rowIndex]!;
+  // A merge carried onto this page is headed by a zero-height copy of its restart row.
+  const carried = row.isContinuation === true && !row.isHeaderRepeat && row.box.height === 0;
+  const members: SeparatedSides[] = [];
+  const tops: number[] = [];
+  for (let index = 0; index < span; index += 1) {
+    const r = rowIndex + index;
+    const own =
+      index === 0
+        ? carried
+          ? sidesOf(mergeMember(r + 1, cell.gridColumn))
+          : headSides
+        : undefined;
+    members.push(own ?? sidesOf(mergeMember(r, cell.gridColumn)) ?? headSides);
+    tops.push((rows[r]?.box.y ?? row.box.y) - row.box.y);
+  }
+  return separatedMergedCellBorders(members, tops, cell.box.width, cell.box.height);
+}
 
 /** A merged-over or continued cell: it keeps its box but paints no borders of its own. */
 const paintsNothing = (cell: FragmentCell): boolean =>

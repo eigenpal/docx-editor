@@ -325,8 +325,15 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
 
 /** Track releasable one-shot break entries until their paragraph has been placed. */
 export function createParagraphBreakRetention(
-  cache: ParagraphLayoutCache<readonly PendingLine[]> | undefined
+  cache: ParagraphLayoutCache<readonly PendingLine[]> | undefined,
+  /**
+   * A round of a footnote reserve walk can lay out the same section again with the same
+   * break keys (`w:footnoteReference`, CT_FtnEdnRef, ECMA-376 Part 1, 17.11.14). The breaks
+   * then stay until the owner clears the cache. The cache byte budget bounds them.
+   */
+  round: { readonly noteRoundContext?: object } = {}
 ) {
+  const keepPlacedBreaks = round.noteRoundContext !== undefined;
   // A one-shot cache releases a paragraph only after its final placement. This preserves
   // keep-with-next lookahead hits without retaining a second document-sized line tree beside
   // the published layout. Live caches implement `release` as a no-op.
@@ -342,7 +349,7 @@ export function createParagraphBreakRetention(
   const releasePlacedBreaks = (paragraphId: string): void => {
     const keys = breakKeysByParagraph.get(paragraphId);
     if (!keys || !cache) return;
-    for (const key of keys) cache.release?.(key);
+    if (!keepPlacedBreaks) for (const key of keys) cache.release?.(key);
     breakKeysByParagraph.delete(paragraphId);
   };
 

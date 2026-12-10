@@ -31,6 +31,7 @@ import {
   semanticSelectionFromDom,
 } from './dom-selection.ts';
 import type { HostTimers } from './host-realm.ts';
+import { backspaceStepsBetween, deleteStepsBetween } from '../layout/grapheme.ts';
 import { PAINTED_FURNITURE } from './surface-composition-readback.ts';
 import {
   createBrowserMutationRepair,
@@ -74,26 +75,30 @@ function samePosition(a: SemanticPosition, b: SemanticPosition): boolean {
 const MAX_BREAKS = 64;
 
 /**
- * How many single steps `[start, end)` holds in the model: one per UTF-16 unit, the unit one
- * Backspace removes, and one per paragraph break between them, which one Backspace joins. The
+ * How many single steps `[start, end)` holds in the model: one per unit that one Backspace or
+ * Delete removes in `direction`, and one per paragraph break between them, which one press joins. The
  * paragraphs are followed back through the story order, so a range whose start is not in the
  * same story before its end (a header painted between two pages, a note) is not counted.
  */
 function stepsBetween(
   start: SemanticPosition,
   end: SemanticPosition,
-  context: ImeDeletionContext
+  context: ImeDeletionContext,
+  direction: 'backward' | 'forward'
 ): number | null {
-  if (start.paragraphId === end.paragraphId) return end.offset - start.offset;
-  let steps = end.offset;
+  // Backspace takes one mark of a marked letter, and Delete takes the whole letter.
+  const count = direction === 'backward' ? backspaceStepsBetween : deleteStepsBetween;
+  if (start.paragraphId === end.paragraphId)
+    return count(context.textOf(end.paragraphId), start.offset, end.offset);
+  let steps = count(context.textOf(end.paragraphId), 0, end.offset);
   let paragraph = end.paragraphId;
   for (let breaks = 0; breaks < MAX_BREAKS; breaks += 1) {
     const previous = context.previousParagraph(paragraph);
     if (previous === undefined) return null;
     steps += 1;
-    if (previous === start.paragraphId)
-      return steps + context.textOf(previous).length - start.offset;
-    steps += context.textOf(previous).length;
+    const text = context.textOf(previous);
+    if (previous === start.paragraphId) return steps + count(text, start.offset, text.length);
+    steps += count(text, 0, text.length);
     paragraph = previous;
   }
   return null;
@@ -174,7 +179,7 @@ export function imeDeletionPlan(
   const atBrowserCaret =
     shown !== null && samePosition(shown.anchor, shown.head) && samePosition(shown.head, anchor);
   if (samePosition(anchor, selection.head) || atBrowserCaret) {
-    const steps = stepsBetween(start, end, context);
+    const steps = stepsBetween(start, end, context, direction);
     const painted = paintedLength(range);
     if (steps === null || painted === null) return ONE_STEP;
     const count = Math.min(steps, painted, MAX_IME_DELETION_STEPS);

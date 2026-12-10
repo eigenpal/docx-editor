@@ -196,7 +196,8 @@
     "bodyRowsAboveHeader": "Las filas del cuerpo no pueden moverse encima de las filas de encabezado",
     "headerRowsStayOnTop": "Las filas de encabezado permanecen en la parte superior de la tabla. Desactive Repetir como fila de encabezado para moverlas",
     "rowsIntoHeaderMerge": "Una celda combinada cruza las filas de encabezado de la tabla siguiente, por lo que las filas no pueden quedar debajo de ellas",
-    "suggestingBelowHeader": "El modo de sugerencias no puede mover estas filas debajo de las filas de encabezado de la tabla siguiente. Deje de sugerir para moverlas"
+    "suggestingBelowHeader": "El modo de sugerencias no puede mover estas filas debajo de las filas de encabezado de la tabla siguiente. Deje de sugerir para moverlas",
+    "pictureInsertPlaceholder": "Una imagen no puede reemplazar el texto de marcador de posición. Seleccione texto fuera del control de contenido o escriba en él primero."
   },
   "toolbar": {
     "ariaLabel": "Barra de formato",
@@ -1021,7 +1022,7 @@
     "errors": {
       "readOnly": "Este documento es de solo lectura.",
       "noTarget": "Suelta el elemento sobre texto editable.",
-      "unsupported": "Suelta una imagen PNG, JPEG, GIF o texto.",
+      "unsupported": "Suelta una imagen PNG, JPEG, GIF, TIFF o texto.",
       "locked": "No se puede soltar texto en contenido bloqueado.",
       "otherStory": "Suelta el texto en el texto principal del documento."
     }
@@ -1030,9 +1031,10 @@
     "errors": {
       "title": "No se puede insertar la imagen",
       "emptyFile": "El archivo seleccionado está vacío.",
-      "invalidSignature": "El archivo no es una imagen PNG, JPEG o GIF compatible.",
+      "invalidSignature": "El archivo no es una imagen PNG, JPEG, GIF o TIFF compatible.",
       "unsupportedFormat": "No se admite insertar este formato de imagen.",
       "oversize": "La imagen supera el tamaño máximo permitido.",
+      "busy": "Todavía se está insertando otra imagen. Vuelve a intentarlo cuando aparezca.",
       "refused": "No se pudo insertar la imagen.",
       "staleTarget": "El documento cambió antes de insertar la imagen. Vuelva a insertar la imagen."
     }

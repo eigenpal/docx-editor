@@ -3029,6 +3029,7 @@ export interface EditorModule {
     readonly id: string;
     readonly onCustomNodeDiagnostic?: (diagnostic: unknown) => void;
     readonly onDiagnostic?: (event: EditorDiagnostic) => void;
+    readonly proofing?: ProofingModuleContribution;
     readonly review?: ReviewModuleContribution;
     readonly wantsDiagnostic?: (kind: EditorDiagnosticKind) => boolean;
 }
@@ -4487,6 +4488,53 @@ export interface PopupChromeRegistrationOptions {
 
 // @public
 export type PreservedImageMime = 'image/tiff' | 'image/x-emf' | 'image/x-wmf';
+
+// @public
+export interface ProofingBinding {
+    destroy(): void;
+    takeNativeFocus(event: PointerEvent): boolean;
+}
+
+// @public
+export interface ProofingHost {
+    adoptPendingSelection(): void;
+    around(event: Event, run: () => void): void;
+    deleteSelection(): void;
+    holdSelection(hold: boolean): void;
+    isComposing(): boolean;
+    mirrorSelection(claim?: boolean): void;
+    readonly pages: HTMLElement;
+    paintedText(paragraphId: string, anchor: Node | null, changes?: ProofingSpanChanges): string | null;
+    repaint(): void;
+    selection(): ProofingSelection;
+    setSelection(next: ProofingSelection): void;
+    textOf(paragraphId: string): string;
+    type(text: string): void;
+    typingPending(): boolean;
+}
+
+// @public
+export interface ProofingModuleContribution {
+    bind(host: ProofingHost): ProofingBinding;
+}
+
+// @public
+export interface ProofingPosition {
+    readonly offset: number;
+    readonly paragraphId: string;
+}
+
+// @public
+export interface ProofingSelection {
+    readonly anchor: ProofingPosition;
+    readonly head: ProofingPosition;
+}
+
+// @public
+export interface ProofingSpanChanges {
+    readonly added: (element: HTMLElement) => boolean;
+    readonly erased: ReadonlySet<string>;
+}
 
 // @public
 export interface Rect {

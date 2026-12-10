@@ -81,6 +81,8 @@ export interface InsertImageInput {
    * after it; otherwise the drawing and its unused media go.
    */
   readonly replaceDrawingNodeId?: string;
+  /** Story ops applied first in the same transaction: a replaced range's deletion. */
+  readonly priorOps?: readonly TreeDocOp[];
   /**
    * Collaboration actor for the ids this insert mints — `wp:docPr/@id`, the image
    * relationship, and a hyperlink relationship when one is asked for.
@@ -409,6 +411,7 @@ export async function insertImage(
 
         if (!ctx.applyPackage(() => pkg)) return null;
         // After the package write, which replaces the story's package wholesale.
+        for (const op of input.priorOps ?? []) if (!ctx.apply(op)) return null;
         const replaced = input.replaceDrawingNodeId
           ? removeReplacedDrawing(ctx, store, owner, input.replaceDrawingNodeId, input)
           : null;

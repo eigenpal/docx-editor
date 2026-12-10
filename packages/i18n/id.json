@@ -1090,7 +1090,7 @@
     "errors": {
       "readOnly": "Dokumen ini hanya bisa dibaca.",
       "noTarget": "Lepaskan pada teks yang dapat diedit.",
-      "unsupported": "Lepaskan gambar PNG, JPEG, GIF, atau teks.",
+      "unsupported": "Lepaskan gambar PNG, JPEG, GIF, TIFF, atau teks.",
       "locked": "Teks tidak dapat dilepaskan di konten yang terkunci.",
       "otherStory": "Lepaskan teks di teks utama dokumen."
     }
@@ -1099,8 +1099,9 @@
     "errors": {
       "title": "Gambar tidak dapat disisipkan",
       "emptyFile": "File yang dipilih kosong.",
-      "invalidSignature": "File tersebut bukan gambar PNG, JPEG, atau GIF yang didukung.",
+      "invalidSignature": "File tersebut bukan gambar PNG, JPEG, GIF, atau TIFF yang didukung.",
       "oversize": "Gambar melebihi ukuran maksimum yang diizinkan.",
+      "busy": "Gambar lain masih sedang disisipkan. Coba lagi setelah gambar itu muncul.",
       "refused": "Gambar tidak dapat disisipkan.",
       "unsupportedFormat": "Format gambar ini tidak didukung untuk penyisipan.",
       "staleTarget": "Dokumen berubah sebelum gambar disisipkan. Sisipkan gambar lagi."
@@ -1328,7 +1329,8 @@
     "bodyRowsAboveHeader": "Baris isi tidak dapat dipindahkan ke atas baris header",
     "headerRowsStayOnTop": "Baris header tetap di bagian atas tabel. Nonaktifkan Ulangi sebagai baris header untuk memindahkannya",
     "rowsIntoHeaderMerge": "Sel gabungan melintasi baris header tabel berikutnya, sehingga baris tidak dapat ditempatkan di bawahnya",
-    "suggestingBelowHeader": "Mode saran tidak dapat memindahkan baris ini ke bawah baris header tabel berikutnya. Berhenti menyarankan untuk memindahkannya"
+    "suggestingBelowHeader": "Mode saran tidak dapat memindahkan baris ini ke bawah baris header tabel berikutnya. Berhenti menyarankan untuk memindahkannya",
+    "pictureInsertPlaceholder": "Gambar tidak dapat menggantikan teks placeholder. Pilih teks di luar kontrol konten, atau ketik di dalamnya terlebih dahulu."
   },
   "equationPopup": {
     "apply": "Terapkan",

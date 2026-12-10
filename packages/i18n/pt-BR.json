@@ -1090,7 +1090,7 @@
     "errors": {
       "readOnly": "Este documento é somente leitura.",
       "noTarget": "Solte sobre um texto editável.",
-      "unsupported": "Solte uma imagem PNG, JPEG, GIF ou um texto.",
+      "unsupported": "Solte uma imagem PNG, JPEG, GIF, TIFF ou um texto.",
       "locked": "Não é possível soltar texto em conteúdo bloqueado.",
       "otherStory": "Solte o texto no texto principal do documento."
     }
@@ -1099,8 +1099,9 @@
     "errors": {
       "title": "Não é possível inserir a imagem",
       "emptyFile": "O arquivo selecionado está vazio.",
-      "invalidSignature": "O arquivo não é uma imagem PNG, JPEG ou GIF compatível.",
+      "invalidSignature": "O arquivo não é uma imagem PNG, JPEG, GIF ou TIFF compatível.",
       "oversize": "A imagem excede o tamanho máximo permitido.",
+      "busy": "Outra imagem ainda está sendo inserida. Tente novamente quando ela aparecer.",
       "refused": "Não foi possível inserir a imagem.",
       "unsupportedFormat": "Este formato de imagem não é compatível para inserção.",
       "staleTarget": "O documento mudou antes de a imagem ser inserida. Insira a imagem novamente."
@@ -1328,7 +1329,8 @@
     "bodyRowsAboveHeader": "As linhas do corpo não podem ficar acima das linhas de cabeçalho",
     "headerRowsStayOnTop": "As linhas de cabeçalho ficam no topo da tabela. Desative Repetir como linha de cabeçalho para movê-las",
     "rowsIntoHeaderMerge": "Uma célula mesclada atravessa as linhas de cabeçalho da próxima tabela, então as linhas não podem ficar abaixo delas",
-    "suggestingBelowHeader": "O modo de sugestão não pode mover estas linhas para baixo das linhas de cabeçalho da próxima tabela. Pare de sugerir para movê-las"
+    "suggestingBelowHeader": "O modo de sugestão não pode mover estas linhas para baixo das linhas de cabeçalho da próxima tabela. Pare de sugerir para movê-las",
+    "pictureInsertPlaceholder": "Uma imagem não pode substituir o texto de espaço reservado. Selecione um texto fora do controle de conteúdo ou digite nele primeiro."
   },
   "equationPopup": {
     "apply": "Aplicar",

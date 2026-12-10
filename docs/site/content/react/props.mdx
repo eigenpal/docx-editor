@@ -55,7 +55,7 @@ For generated signatures, see the [React API reference](/docs/2.x/api/react).
 | `contentLockPolicy` | `ContentLockPolicy` | `{ allowFormattingInLockedContent: true }` allows formatting in content-locked controls. See [Formatting content-locked controls](/docs/2.x/guides/content-controls#formatting-content-locked-controls). |
 | `limits` | `OoxmlPackageLimits` | Budgets for reading each document: archive entries and size, XML parts, relationships, and XML bytes and elements. Raise one for a trusted document that a default refuses. Invalid values throw a `TypeError`. See [Set package limits](/docs/2.x/guides/open-failures#set-package-limits). |
 | `lockedControlNavigation` | `'characters' \| 'atomic'` | Caret movement through a locked inline control: per character (default) or as one unit. See [Caret movement](/docs/2.x/guides/content-controls#caret-movement-in-content-locked-controls). |
-| `modules` | `readonly EditorModule[]` | Capability modules from [`@docx-editor.dev/pro`](/docs/2.x/pro), such as `reviewModule()`. |
+| `modules` | `readonly EditorModule[]` | Capability modules from [`@docx-editor.dev/pro`](/docs/2.x/pro), such as `reviewModule()` and `browserSpellcheckModule()`. |
 
 ### Fonts
 

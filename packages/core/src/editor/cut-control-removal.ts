@@ -17,9 +17,15 @@ import {
   contentControlPropertiesOf,
   type ContentControlKind,
 } from '../store/package/content-control-nodes.ts';
-import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
+import type {
+  OoxmlElement,
+  OoxmlNode,
+  OoxmlParagraphNode,
+  OoxmlPart,
+} from '../store/package/ooxml-tree.ts';
 import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import type { TreeDocOp } from '../store/store/tree-op-types.ts';
+import { treeLockRefusal } from './content-control-locks.ts';
 import { partOfNodeId } from './surface-scope.ts';
 
 interface RangeEnd {
@@ -114,4 +120,16 @@ export function cutControlRemovalOps(
   walk(part.root, null, false);
   // Inner controls first: removing an outer one first would leave an inner id unresolved.
   return ops.reverse();
+}
+
+/** A deleting plan that takes a locked control whole keeps the enclosing control. */
+export function deletesLockedControl(
+  ops: readonly TreeDocOp[],
+  find: (id: string) => OoxmlElement | null
+): boolean {
+  return ops.some((op) => {
+    if (op.op !== 'removeContentControl') return false;
+    const control = find(op.controlId);
+    return control !== null && treeLockRefusal(control, 'edit') !== null;
+  });
 }

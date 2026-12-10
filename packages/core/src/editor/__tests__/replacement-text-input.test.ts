@@ -288,3 +288,43 @@ describe("the browser's selection fix-up around a substitution is not a gesture"
     }
   });
 });
+
+// A spelling suggestion from the browser's menu targets a whole word, and the caret can be
+// inside it. The target range maps through the painted spans to the model range.
+describe('a menu suggestion with the caret inside the word', () => {
+  const MISSPELLED = '<w:p><w:r><w:t xml:space="preserve">I recieve it</w:t></w:r></w:p>';
+
+  test('replaces the mapped word, not the text before the caret', () => {
+    const { surface, container } = mounted(MISSPELLED);
+    try {
+      const id = putCaret(surface, 5);
+      const span = container.querySelector<HTMLElement>(
+        `span[data-paragraph-id="${id}"][data-start="2"]`
+      )!;
+      dispatchReplacementRanges(container, 'receive', [rangeOver(span.firstChild!, 0, 7)]);
+      expect(paragraphTextOf(surface.session.part(), id)).toBe('I receive it');
+    } finally {
+      surface.destroy();
+      container.remove();
+    }
+  });
+
+  test('is not applied when the model text in the mapped range differs', () => {
+    const { surface, container } = mounted(MISSPELLED);
+    try {
+      const id = putCaret(surface, 5);
+      const span = container.querySelector<HTMLElement>(
+        `span[data-paragraph-id="${id}"][data-start="2"]`
+      )!;
+      // A stale paint: the node holds "recieve" one place later, so the range maps onto the
+      // model text "ecieve ", which is not the target.
+      span.firstChild!.textContent = 'xrecieve ';
+      dispatchReplacementRanges(container, 'receive', [rangeOver(span.firstChild!, 1, 8)]);
+      // Typed at the caret, the suggestion would land inside the word: "I recreceiveieve it".
+      expect(paragraphTextOf(surface.session.part(), id)).toBe('I recieve it');
+    } finally {
+      surface.destroy();
+      container.remove();
+    }
+  });
+});

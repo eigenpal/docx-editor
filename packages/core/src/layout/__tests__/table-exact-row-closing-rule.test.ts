@@ -114,8 +114,9 @@ for (const [name, options] of [
     expect(bodyShape(bodyLayout(table(options))).lastRow).toBeCloseTo(EXACT, 6);
   });
 
-// A merge continuation paints its head's bottom rule, so its own rule cannot size the row.
-test('an exact last row with a merge continuation and a cell without a rule keeps its rules inside', () => {
+// A merge continuation's own bottom rule closes its merged cell (`w:vMerge`, ECMA-376 Part 1
+// §17.4.84), so it puts the rule below the authored height as any cell rule does.
+test('an exact last row with a merge continuation and a cell without a rule puts its rule below', () => {
   const cell = (properties: string, content: string) =>
     `<w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/>${properties}</w:tcPr>${content}</w:tc>`;
   const exact = `<w:trPr><w:trHeight w:val="${EXACT * 20}" w:hRule="exact"/></w:trPr>`;
@@ -125,7 +126,7 @@ test('an exact last row with a merge continuation and a cell without a rule keep
     `<w:tr>${exact}${cell('<w:vMerge w:val="restart"/>', para('Head'))}${cell('', para('Beta'))}</w:tr>` +
     `<w:tr>${exact}${cell(`<w:vMerge/><w:tcBorders>${rule('bottom', 24)}</w:tcBorders>`, '<w:p/>')}` +
     `${cell('', para('Delta'))}</w:tr></w:tbl>`;
-  expect(bodyShape(bodyLayout(xml)).lastRow).toBeCloseTo(EXACT, 6);
+  expect(bodyShape(bodyLayout(xml)).lastRow).toBeCloseTo(EXACT + 3, 6);
 });
 
 // The table repeats its header row on each page and closes every page with its bottom rule.
@@ -271,10 +272,13 @@ test('an exact row that ends a page with one ruled cell puts its rule below the 
   );
   const fragments = layout.pages.map((page) => tableOf(page.fragments));
   expect(fragments.length).toBeGreaterThan(1);
-  for (const fragment of fragments) {
+  for (const [index, fragment] of fragments.entries()) {
     const heights = fragment.rows.map((row) => row.box.height);
     expect(heights.at(-1)).toBeCloseTo(EXACT + 2.25, 6);
-    for (const height of heights.slice(0, -1)) expect(height).toBeCloseTo(EXACT, 6);
+    // A continued page's first row left the rule above it on the previous page, and with it
+    // the band it held for that rule (`table-exact-row-continued-band.test.ts`).
+    expect(heights[0]).toBeCloseTo(index === 0 ? EXACT : EXACT - 2.25, 6);
+    for (const height of heights.slice(1, -1)) expect(height).toBeCloseTo(EXACT, 6);
   }
 });
 

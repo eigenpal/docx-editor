@@ -23,6 +23,7 @@ import {
   revealMenuItem,
   shapePaneAvailable,
   showInTopLayer,
+  opensBrowserContextMenu,
 } from '@docx-editor.dev/core/editor';
 import { useEditorCommand } from '../useEditorCommand';
 import { useEditorState } from '../useEditorState';
@@ -519,6 +520,8 @@ export const DocxEditorContextMenu = defineComponent({
           if (event.defaultPrevented) return;
           // Chrome in the scroller, such as the link popover, keeps the browser's own menu.
           if (!isDocumentContextMenuTarget(scroller, event.target)) return;
+          // Shift over spellchecked pages keeps the browser's menu and its spelling suggestions.
+          if (opensBrowserContextMenu(event)) return;
           event.preventDefault();
           const keyboard = isKeyboardContextMenu(event);
           menuScroller = scroller;

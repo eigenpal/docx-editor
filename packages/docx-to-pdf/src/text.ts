@@ -1,10 +1,11 @@
-import type { ResolvedRevisionMarkup } from '@docx-editor.dev/core/editor';
-import { markupColor, spanMarkup, type RowRevision } from './revision-markup.ts';
 /*
 Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
+import { createGlyphBatch } from './glyph-batch.ts';
+import type { ResolvedRevisionMarkup } from '@docx-editor.dev/core/editor';
+import { markupColor, spanMarkup, type RowRevision } from './revision-markup.ts';
 import { PDFName, type PDFDocument, type PDFPage, type PDFRef } from 'pdf-lib';
 import type {
   FontBackedExportCapabilities,
@@ -32,7 +33,15 @@ import { paintedBaselineUnits, PDF_PAINT_GRID_PT, shiftedBaselinePt } from './ba
 
 export { paintedBaselineFromTop, snapToGrid } from './baseline-grid.ts';
 import { colorGlyph, glyphOutline, type ColorGlyphLayer } from './color-glyphs.ts';
-import { color, flateStream, number as n, pageHeight, rect, Work } from './context.ts';
+import {
+  color,
+  flateStream,
+  number as n,
+  pageHeight,
+  rect,
+  roundedCoordinate,
+  Work,
+} from './context.ts';
 import { outlineOperators, type OutlinePlacement } from './outline-placement.ts';
 import { missingGlyphHint } from './font-provisioning.ts';
 import { composedPairOr } from './sound-mark-text.ts';
@@ -84,9 +93,6 @@ function rightToLeftOnly(line: SemanticSpanVisit['line']): boolean {
   return known;
 }
 
-/** Largest `TJ` adjustment the writer's number formatter accepts. */
-const MAX_TJ_ADJUSTMENT = 1_000_000;
-
 /**
  * Pen positions for a run, summed from the UNROUNDED advances.
  *
@@ -115,82 +121,6 @@ function penOrigins(run: ShapedRun): readonly number[] | undefined {
     pen += advance;
   }
   return origins;
-}
-
-/**
- * Collects consecutive glyphs on one baseline into a single `Tm` and one `TJ` array.
- *
- * A glyph per `Tm` writes an absolute text matrix — about 40 bytes — for every character on
- * the page. `TJ` carries the same positions in about 10: the viewer advances the pen by the
- * width this PDF declares for the code, and each number in the array nudges it by the
- * remainder. On a 521-page document that is the difference between 9.6 kB and 2.6 kB of
- * content stream per page.
- *
- * The positions are identical, not approximated. An adjustment moves the pen by
- * `-value / 1000 * size * horizontal`, so for a glyph that must land at `next` after one
- * declared at `x` with width `w` (1/1000 em), the value is
- * `1000 * (x - next) / (size * horizontal) + w`. Anything that changes how the pen advances
- * — a new face, a new size, a different baseline — ends the batch.
- */
-function createGlyphBatch(out: string[], horizontal: number) {
-  let face: EmbeddedFace | null = null;
-  let size = 0;
-  let baselineY = 0;
-  let startX = 0;
-  let penX = 0;
-  let parts: string[] = [];
-  // Synthetic style: skew (c), vertical scale (d) and a baseline rise, all paint only.
-  let skew = 0;
-  let vertical = 1;
-  let rise = 0;
-  const flush = (): void => {
-    if (parts.length === 0) return;
-    const show =
-      parts.length === 1 && parts[0]!.startsWith('<') ? `${parts[0]} Tj` : `[${parts.join('')}] TJ`;
-    out.push(
-      `${n(horizontal)} 0 ${n(skew * vertical)} ${n(vertical)} ${n(startX)} ${n(baselineY + rise)} Tm ${show}`
-    );
-    parts = [];
-    face = null;
-  };
-  return {
-    flush,
-    /** Change the synthetic matrix; the next glyph starts a new batch when it changes. */
-    matrix(nextSkew: number, nextVertical: number, nextRise: number): void {
-      if (nextSkew === skew && nextVertical === vertical && nextRise === rise) return;
-      flush();
-      skew = nextSkew;
-      vertical = nextVertical;
-      rise = nextRise;
-    },
-    add(nextFace: EmbeddedFace, nextSize: number, gx: number, gy: number, code: string): void {
-      const unit = nextSize * horizontal;
-      const continues = face === nextFace && size === nextSize && baselineY === gy && unit !== 0;
-      // An adjustment is a multiple of the em, so a tiny size turns an ordinary gap into a
-      // number the writer refuses. Start a new batch instead: the absolute matrix says the
-      // same thing, whatever the size.
-      const adjustment = continues ? (1000 * (penX - gx)) / unit : Number.NaN;
-      if (!Number.isFinite(adjustment) || Math.abs(adjustment) > MAX_TJ_ADJUSTMENT) {
-        flush();
-        face = nextFace;
-        size = nextSize;
-        baselineY = gy;
-        startX = gx;
-        penX = gx;
-      } else if (gx !== penX) {
-        // Positive moves the pen LEFT, so a glyph that must start further right than the
-        // previous advance left it takes a negative number.
-        const written = n(adjustment);
-        parts.push(written);
-        // Follow the pen the VIEWER will have, which is the one the WRITTEN number produces.
-        // Tracking the intended position instead lets the rounding in each number accumulate
-        // along the line rather than being absorbed by the next one.
-        penX -= (Number(written) / 1000) * unit;
-      }
-      parts.push(`<${code}>`);
-      penX += (nextFace.declaredWidth(code) / 1000) * unit;
-    },
-  };
 }
 
 export class TextWriter {
@@ -231,7 +161,12 @@ export class TextWriter {
     return units;
   }
   /** `marker`: a list marker, which a tracked row's revision does not mark. */
-  paint(visit: SemanticSpanVisit, page: PDFPage, marker = false): string {
+  paint(
+    visit: SemanticSpanVisit,
+    page: PDFPage,
+    marker = false,
+    repeat?: { at?: (absoluteX: number) => string }
+  ): string {
     const { span, line, storyOrigin, absoluteBox } = visit;
     if (span.style.hidden || !span.text) return '';
     if (span.noteSeparator) {
@@ -274,18 +209,14 @@ export class TextWriter {
     // superscripts once `glyphSizeFactorOf` reduces in half points: 11pt reduces to 7pt and
     // draws at 6.96. Paint only — the shaped advances keep the size layout used, which is the
     // same reduced size, so the run that follows a script still starts where it is painted.
-    const size = Number(
-      (
-        Math.max(
-          1,
-          Math.round(reducedHalfPoints(style.fontSizePt, factor) / 2 / PDF_PAINT_GRID_PT)
-        ) * PDF_PAINT_GRID_PT
-      ).toFixed(6)
+    const size = roundedCoordinate(
+      Math.max(1, Math.round(reducedHalfPoints(style.fontSizePt, factor) / 2 / PDF_PAINT_GRID_PT)) *
+        PDF_PAINT_GRID_PT
     );
     const horizontal = style.horizontalScalePercent / 100;
     const scale = factor / shaped.fixedPointScale;
-    const x =
-      absoluteBox.x - visit.page.box.x + (span.glyphOffsetPt ?? 0) + paragraphGridOffsetX(visit);
+    const gridOffset = paragraphGridOffsetX(visit);
+    const x = absoluteBox.x - visit.page.box.x + (span.glyphOffsetPt ?? 0) + gridOffset;
     // Every text baseline goes on a 0.24pt grid measured from the page top:
     // 109.44, 126.00, 141.84 and 168.72 are 456, 525, 591 and 703 units exactly.
     // `paintedBaselineUnits` holds the rule that picks the unit. The line's HEIGHT is never
@@ -319,6 +250,46 @@ export class TextWriter {
     const revisionStrike =
       markup !== null && (markup.mark === 'strikethrough' || markup.mark === 'doubleStrikethrough');
     const replacesAuthoredDecoration = markup !== null && (revisionUnderline || revisionStrike);
+    const only = shaped.run.glyphs.length === 1 ? shaped.run.glyphs[0] : undefined;
+    const cluster = only && shaped.run.clusters.length === 1 ? shaped.run.clusters[0] : undefined;
+    if (
+      only &&
+      cluster?.glyphStart === 0 &&
+      cluster.glyphEnd === 1 &&
+      !shaped.fonts &&
+      !face.colorLayers &&
+      !style.textOutline &&
+      (!style.bold || face.bold) &&
+      (!style.italic || face.slanted) &&
+      !revisionUnderline &&
+      !revisionStrike &&
+      !style.underline &&
+      !style.strike &&
+      !style.doubleStrike &&
+      (style.shaping?.level ?? 0) % 2 === 0 &&
+      (only.drawScale ?? 1) === 1
+    ) {
+      this.work.tick();
+      const origin = shaped.run.exactAdvancesX?.length === 1 ? 0 : only.originX;
+      const glyphOffset = (origin + only.offsetX) * scale * horizontal;
+      const gx = x + glyphOffset;
+      const gy = baseline + (only.originY + only.offsetY) * scale;
+      const encoded = face.encode(
+        only.id,
+        composedPairOr(shaped.run.text.slice(cluster.textStart, cluster.textEnd))
+      );
+      const prefix = `${color(foreground)} rg\nBT\n/${face.name} ${n(size)} Tf\n${n(horizontal)} 0 0 1 `;
+      const suffix = ` ${n(gy)} Tm <${encoded}> Tj\nET`;
+      if (repeat) {
+        const pageX = visit.page.box.x;
+        const spanOffset = span.glyphOffsetPt ?? 0;
+        repeat.at = (absoluteX) => {
+          this.work.tick();
+          return prefix + n(absoluteX - pageX + spanOffset + gridOffset + glyphOffset) + suffix;
+        };
+      }
+      return prefix + n(gx) + suffix;
+    }
     // A color face is selected as a text font only when it writes a monochrome glyph; its
     // color glyphs are painted as layers below.
     const out = [`${color(foreground)} rg`, 'BT'];
@@ -592,6 +563,14 @@ export class TextWriter {
       }
       out.push('Q');
     }
+    if (
+      !revisionUnderline &&
+      !revisionStrike &&
+      !style.underline &&
+      !style.strike &&
+      !style.doubleStrike
+    )
+      return out.join('\n');
     const metricScale = size / face.font.unitsPerEm;
     // Every edge of every thin filled rule lands on the device grid, so the
     // ends do too, not just the offset and the thickness. Rounding each end rather than the
@@ -959,32 +938,29 @@ export class TextWriter {
     const out = [
       `q ${n(x)} ${n(y)} ${n(visit.absoluteBox.width)} ${n(visit.line.box.height)} re W n`,
     ];
+    // w:tab (CT_TabStop, ECMA-376 Part 1, 17.3.1.37) repeats the same leader
+    // character. Its shape, font, and baseline stay fixed across the tab.
+    const absoluteBox = { ...visit.absoluteBox, width: advance };
+    const glyphVisit = {
+      ...visit,
+      absoluteBox,
+      span: {
+        ...visit.span,
+        text: glyph,
+        tabLeader: undefined,
+        style: {
+          ...visit.span.style,
+          characterSpacingPt: 0,
+          underline: null,
+          bold: visit.span.tabLeader === 'heavy' || visit.span.style.bold,
+        },
+      },
+    };
+    const repeat: { at?: (absoluteX: number) => string } = {};
     for (let i = 0; i < pattern.count; i++) {
       this.work.tick();
-      out.push(
-        this.paint(
-          {
-            ...visit,
-            absoluteBox: {
-              ...visit.absoluteBox,
-              x: visit.absoluteBox.x + pattern.offsetPt + i * advance,
-              width: advance,
-            },
-            span: {
-              ...visit.span,
-              text: glyph,
-              tabLeader: undefined,
-              style: {
-                ...visit.span.style,
-                characterSpacingPt: 0,
-                underline: null,
-                bold: visit.span.tabLeader === 'heavy' || visit.span.style.bold,
-              },
-            },
-          },
-          page
-        )
-      );
+      absoluteBox.x = visit.absoluteBox.x + pattern.offsetPt + i * advance;
+      out.push(repeat.at ? repeat.at(absoluteBox.x) : this.paint(glyphVisit, page, false, repeat));
     }
     out.push('Q');
     return out.join('\n');

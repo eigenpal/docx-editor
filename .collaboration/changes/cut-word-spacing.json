@@ -1,0 +1,12 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Cutting a whole word could leave an extra space. Pasting could join it to the next word.",
+  "after": "The editor adjusts adjacent spaces in the same cut or paste operation.",
+  "reason": "Peers apply existing text operations. The clipboard identifier stays local.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-cut-paste-typing.test.ts"
+  ],
+  "changeset": "cut-word-spacing",
+  "migration": null
+}

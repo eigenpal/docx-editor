@@ -199,6 +199,14 @@ async function main(pdf) {
     assert.deepEqual(result.diagnostics, []);
     const mincho = result.fontResolution.families.find((family) => family.family === 'MS Mincho');
     assert.equal(mincho.faces[0].sourceFamily, 'Noto Sans CJK JP');
+    // The worker pool finds its worker file in the installed package from both module systems.
+    const pool = pdf.createPdfExportPool({ workers: 1 });
+    try {
+      const pooled = await pool.exportPdf(source, options);
+      assert.equal(pooled.pageCount, result.pageCount);
+    } finally {
+      await pool.close();
+    }
   } else {
     const result = await pdf.exportPdf(source, { ...options, fidelityPolicy: 'best-effort' });
     const missing = result.diagnostics.filter((d) => d.code === 'missing-glyph');

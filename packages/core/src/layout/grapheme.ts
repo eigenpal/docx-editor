@@ -259,3 +259,95 @@ export function graphemeOffsetToUtf16(text: string, graphemeOffset: number): num
   if (clamped >= segments.length) return text.length;
   return segments[clamped]!.utf16From;
 }
+
+/** Whether a UTF-16 offset is a grapheme boundary of the text: never inside one character. */
+export function isGraphemeBoundary(text: string, utf16Offset: number): boolean {
+  if (utf16Offset <= 0 || utf16Offset >= text.length) return true;
+  return graphemeOffsetToUtf16(text, utf16OffsetToGrapheme(text, utf16Offset)) === utf16Offset;
+}
+
+/** The UTF-16 offset where the grapheme before `utf16Offset` starts: one Backspace's reach. */
+export function previousGraphemeBoundary(text: string, utf16Offset: number): number {
+  const index = utf16OffsetToGrapheme(text, utf16Offset);
+  const start = graphemeOffsetToUtf16(text, index);
+  return start < utf16Offset ? start : graphemeOffsetToUtf16(text, Math.max(0, index - 1));
+}
+
+/** The UTF-16 offset where the grapheme at `utf16Offset` ends: one Delete's reach. */
+export function nextGraphemeBoundary(text: string, utf16Offset: number): number {
+  if (utf16Offset >= text.length) return text.length;
+  return graphemeOffsetToUtf16(text, utf16OffsetToGrapheme(text, utf16Offset) + 1);
+}
+
+/** Whether a code point starts an emoji cluster: a pictograph or a flag half. */
+const EMOJI_START = /^[\p{Extended_Pictographic}\p{Regional_Indicator}]/u;
+/** Whether a cluster ends in a keycap mark, which makes a digit or a sign one emoji. */
+const KEYCAP_END = /\u20E3$/u;
+
+const isHighSurrogate = (unit: number) => unit >= 0xd800 && unit <= 0xdbff;
+const isLowSurrogate = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff;
+
+/**
+ * Whether the cluster `[start, end)` is one emoji: a pictograph or a flag half starts it, or a
+ * keycap mark ends it. The first code point is read whole, also when `end` is inside it. A
+ * skin-tone modifier after a letter does not make the letter an emoji.
+ */
+function isEmojiCluster(text: string, start: number, end: number): boolean {
+  const first = text.codePointAt(start);
+  if (first !== undefined && EMOJI_START.test(String.fromCodePoint(first))) return true;
+  return KEYCAP_END.test(text.slice(Math.max(start, end - 1), end));
+}
+
+/**
+ * The UTF-16 offset one Backspace deletes back to from `utf16Offset`.
+ *
+ * An emoji cluster goes whole: a pictograph with its modifiers, joiners, and selectors, a flag,
+ * or a keycap. Any other cluster loses only its last code point, so a combining mark goes before
+ * its base letter: a Devanagari vowel sign, a Thai vowel, a Hebrew point, or a decomposed accent.
+ * The deletion never splits a surrogate pair, also under a replaced grapheme boundary.
+ */
+export function backspaceBoundary(text: string, utf16Offset: number): number {
+  const offset = Math.max(0, Math.min(utf16Offset, text.length));
+  const start = previousGraphemeBoundary(text, offset);
+  if (start >= offset) return start;
+  const boundary = isEmojiCluster(text, start, offset) ? start : offset - 1;
+  const splitsPair =
+    boundary > 0 &&
+    isLowSurrogate(text.charCodeAt(boundary)) &&
+    isHighSurrogate(text.charCodeAt(boundary - 1));
+  return splitsPair ? boundary - 1 : boundary;
+}
+
+/** How many Backspace presses delete `[from, to)`, by {@link backspaceBoundary}. */
+export function backspaceStepsBetween(text: string, from: number, to: number): number {
+  let steps = 0;
+  for (let offset = Math.min(to, text.length); offset > from; steps += 1) {
+    offset = backspaceBoundary(text, offset);
+  }
+  return steps;
+}
+
+/** How many Delete presses delete `[from, to)`: one per grapheme cluster they reach. */
+export function deleteStepsBetween(text: string, from: number, to: number): number {
+  let steps = 0;
+  const end = Math.min(to, text.length);
+  for (let offset = Math.max(0, from); offset < end; steps += 1) {
+    offset = nextGraphemeBoundary(text, offset);
+  }
+  return steps;
+}
+
+/**
+ * The range one Backspace (`backward`) or Delete (`forward`) removes at `utf16Offset`. An emoji
+ * goes whole either way. Delete takes a marked letter whole, and Backspace takes its last
+ * combining mark only.
+ */
+export function characterReach(
+  text: string,
+  utf16Offset: number,
+  direction: 'backward' | 'forward'
+): { readonly start: number; readonly end: number } {
+  return direction === 'backward'
+    ? { start: backspaceBoundary(text, utf16Offset), end: utf16Offset }
+    : { start: utf16Offset, end: nextGraphemeBoundary(text, utf16Offset) };
+}

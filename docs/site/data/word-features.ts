@@ -117,6 +117,17 @@ export const wordFeatures: WordFeature[] = [
   },
   // --- Text & formatting -----------------------------------------------
   {
+    id: 'text.line-selection',
+    name: 'Select to the line end',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'community',
+    notes:
+      'In editing mode, Shift+End selects the paragraph mark when another paragraph follows. At a cell end, it selects the cell. Suggesting and viewing modes stop before the mark.',
+  },
+  {
     id: 'text.basic-formatting',
     name: 'Bold, italic, underline, strikethrough',
     category: 'text',
@@ -137,6 +148,17 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     notes:
       'Type with your operating system input method, including in empty paragraphs, beside inline pictures, and in right-to-left text. Committed text supports undo, collaboration, and saving. Candidate-window placement depends on the browser and operating system.',
+  },
+  {
+    id: 'text.browser-spellcheck',
+    name: 'Browser spellcheck and proofing extensions',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'premium',
+    notes:
+      'The browser spellchecker and proofing extensions check the pages, with each run\'s language and no-proofing setting. An accepted fix is an ordinary edit with undo and collaboration. Each browser decides whether it uses the run language.',
   },
   {
     id: 'text.format-painter',
@@ -618,7 +640,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters insert, paste, move, and resize inline PNG, JPEG, and GIF images within the active editing region. Arrow keys leave a selected inline image, typing leaves it selected, and a paste replaces it. Drops show a destination caret, explain blocked positions, scroll near viewport edges, and accept image bytes from custom handlers.',
+      'Both adapters insert, paste, move, and resize inline PNG, JPEG, GIF, and TIFF images within the active editing region. Arrow keys leave a selected inline image, typing leaves it selected, and a paste replaces it. Drops show a destination caret, explain blocked positions, scroll near viewport edges, and accept image bytes from custom handlers.',
   },
   {
     id: 'images.anchored',
@@ -672,13 +694,13 @@ export const wordFeatures: WordFeature[] = [
     id: 'images.tiff',
     name: 'TIFF images',
     category: 'images',
-    editing: 'none',
+    editing: 'partial',
     rendering: 'partial',
     roundTrip: 'full',
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Supported TIFF images display in the editor and PDF export; multi-page files show only their first page. Unsupported formats show a placeholder. You cannot insert TIFF images through the image controls.',
+      'Supported TIFF images display in the editor and PDF export; multi-page files show only their first page. The image controls insert a TIFF as a PNG of its first page. Unsupported TIFF formats show a placeholder.',
   },
   {
     id: 'images.tracked',
@@ -1335,6 +1357,17 @@ export const wordFeatures: WordFeature[] = [
     docsLink: '/docs/2.x/guides/navigation#scroll-to-a-paragraph-reference',
     notes:
       'Scroll to paragraphs by ID without changing selection, focus, or undo history. Highlight body paragraphs, table cells, and block content controls. Text boxes and invalid or ambiguous references are unsupported.',
+  },
+  {
+    id: 'text.cut-word-spacing',
+    name: 'Spacing when moving words with the clipboard',
+    category: 'text',
+    editing: 'partial',
+    rendering: 'full',
+    roundTrip: 'full',
+    tier: 'community',
+    notes:
+      'Cut and paste whole words with automatic spacing in ordinary body text and table cells. Paste at a caret in the same editor.',
   },
   {
     id: 'collab.clipboard',

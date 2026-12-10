@@ -1090,7 +1090,7 @@
     "errors": {
       "readOnly": "Dieses Dokument ist schreibgeschützt.",
       "noTarget": "Ziehen Sie das Element auf bearbeitbaren Text.",
-      "unsupported": "Ziehen Sie ein PNG-, JPEG- oder GIF-Bild oder Text hierher.",
+      "unsupported": "Ziehen Sie ein PNG-, JPEG-, GIF- oder TIFF-Bild oder Text hierher.",
       "locked": "Text kann nicht in gesperrten Inhalt gezogen werden.",
       "otherStory": "Ziehen Sie den Text in den Haupttext des Dokuments."
     }
@@ -1099,8 +1099,9 @@
     "errors": {
       "title": "Das Bild kann nicht eingefügt werden",
       "emptyFile": "Die ausgewählte Datei ist leer.",
-      "invalidSignature": "Die Datei ist kein unterstütztes PNG-, JPEG- oder GIF-Bild.",
+      "invalidSignature": "Die Datei ist kein unterstütztes PNG-, JPEG-, GIF- oder TIFF-Bild.",
       "oversize": "Das Bild überschreitet die maximal zulässige Größe.",
+      "busy": "Ein anderes Bild wird noch eingefügt. Versuchen Sie es erneut, sobald es erscheint.",
       "refused": "Das Bild konnte nicht eingefügt werden.",
       "unsupportedFormat": "Dieses Bildformat wird beim Einfügen nicht unterstützt.",
       "staleTarget": "Das Dokument hat sich geändert, bevor das Bild eingefügt wurde. Fügen Sie das Bild erneut ein."
@@ -1328,7 +1329,8 @@
     "bodyRowsAboveHeader": "Textzeilen können nicht über die Überschriftenzeilen verschoben werden",
     "headerRowsStayOnTop": "Überschriftenzeilen bleiben oben in der Tabelle. Deaktivieren Sie „Als Überschriftenzeile wiederholen“, um sie zu verschieben",
     "rowsIntoHeaderMerge": "Eine verbundene Zelle reicht über die Überschriftenzeilen der nächsten Tabelle, daher können Zeilen nicht darunter eingefügt werden",
-    "suggestingBelowHeader": "Im Vorschlagsmodus können diese Zeilen nicht unter die Überschriftenzeilen der nächsten Tabelle verschoben werden. Beenden Sie das Vorschlagen, um sie zu verschieben"
+    "suggestingBelowHeader": "Im Vorschlagsmodus können diese Zeilen nicht unter die Überschriftenzeilen der nächsten Tabelle verschoben werden. Beenden Sie das Vorschlagen, um sie zu verschieben",
+    "pictureInsertPlaceholder": "Ein Bild kann keinen Platzhaltertext ersetzen. Markieren Sie Text außerhalb des Inhaltssteuerelements, oder geben Sie zuerst Text darin ein."
   },
   "equationPopup": {
     "apply": "Übernehmen",

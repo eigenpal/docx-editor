@@ -71,7 +71,8 @@ let observer: PerformanceObserver | undefined;
 function refresh(): void {
   if (!open.value) return;
   const instance = editor.value;
-  const state = instance?.surface?.state();
+  if (!instance) return;
+  const state = instance.surface?.state();
   if (!state) return;
   const { perf } = state;
   const frameMs = frameMsRef.value;
