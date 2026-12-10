@@ -339,8 +339,10 @@ export function createSurfaceSelectionSync(deps: SurfaceSelectionSyncDeps): Surf
         : null;
     const ops =
       insert && landing !== undefined && (aim !== insert || landing !== insert.offset)
-        ? (deps.orderReplacement?.(paragraphId, relanded(plan.ops, insert, aim ?? insert, landing)) ??
-          relanded(plan.ops, insert, aim ?? insert, landing))
+        ? (deps.orderReplacement?.(
+            paragraphId,
+            relanded(plan.ops, insert, aim ?? insert, landing)
+          ) ?? relanded(plan.ops, insert, aim ?? insert, landing))
         : named
           ? plan.ops.map((op) => (op === insert ? named : op))
           : remove && insert
