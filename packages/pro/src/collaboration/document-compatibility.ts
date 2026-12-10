@@ -34,7 +34,7 @@ export const DOCUMENT_COLLABORATION_VERSIONS: DocumentCollaborationVersions = Ob
   protocolVersion: 1,
   sharedSchemaVersion: 6,
   repairVersion: 6,
-  canonicalModelVersion: 1,
+  canonicalModelVersion: 2,
 });
 
 /** @internal */

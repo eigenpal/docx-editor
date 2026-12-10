@@ -3,9 +3,11 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// "Upgrade rooms to format 1.6.6.1": a format 1.5.5.1 room is refused unchanged, and a room
+// "Upgrade rooms to format 1.6.6.2": a format 1.5.5.1 room is refused unchanged, and a room
 // seeded again from its export opens in the current format, with its paragraphs in order and
-// its records under the short root names.
+// its records under the short root names. Format 1.6.6.1 ships combined with a new canonical
+// model version as format 1.6.6.2, which no release before it has: the text element of a
+// character follows the tracked deletions that hold it.
 import { describe, expect, test } from 'bun:test';
 import * as Y from 'yjs';
 import { DOCUMENT_COLLABORATION_VERSIONS } from '../document-compatibility.ts';
@@ -40,6 +42,7 @@ const EARLIER_VERSIONS = {
   ...DOCUMENT_COLLABORATION_VERSIONS,
   sharedSchemaVersion: 5,
   repairVersion: 5,
+  canonicalModelVersion: 1,
 };
 
 /** Roots whose names stay, because they hold few entries or every release reads them. */
@@ -81,9 +84,23 @@ async function formatRoom1551(): Promise<{ state: Uint8Array; exported: Uint8Arr
 
 const paragraphs = (docx: Uint8Array) => collectKind(loadPackage(docx), 'paragraph').map(nodeText);
 
-describe('upgrade rooms to format 1.6.6.1', () => {
-  test('the current format is 1.6.6.1', () => {
-    expect(COLLABORATION_FORMAT_VERSION).toBe('docx-collaboration:1.6.6.1');
+describe('upgrade rooms to format 1.6.6.2', () => {
+  test('the current format is 1.6.6.2', () => {
+    expect(COLLABORATION_FORMAT_VERSION).toBe('docx-collaboration:1.6.6.2');
+  });
+
+  test('this build refuses a room of the unreleased format 1.6.6.1', async () => {
+    const { state } = await formatRoom1551();
+    const room = new Y.Doc();
+    Y.applyUpdate(room, state);
+    const meta = room.getMap(PACKAGE_META_KEY);
+    for (const [field, value] of Object.entries({
+      ...DOCUMENT_COLLABORATION_VERSIONS,
+      canonicalModelVersion: 1,
+    }))
+      meta.set(field, value);
+    expect(collaborationMigrationNeed(Y.encodeStateAsUpdate(room))).toBe('earlier-format');
+    expect(() => readCollaborationDocument(room)).toThrow(CollaborationSchemaError);
   });
 
   test('this build refuses a format 1.5.5.1 room before reading it, and leaves it unchanged', async () => {
