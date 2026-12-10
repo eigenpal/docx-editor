@@ -109,5 +109,8 @@ describe('validateExternalTarget (absolute-URI profile, no fetch)', () => {
     for (const bad of ['https:api/delete', 'https:/api/delete', 'https:\\api\\delete']) {
       expect(reason(validateExternalTarget(bad))).toBe('not-absolute-uri');
     }
+    for (const ok of ['https://[::1]/x', 'https://user@x.com:8443/a', 'ftp://h/f', 'tel:+1']) {
+      expect(validateExternalTarget(ok).ok).toBe(true);
+    }
   });
 });

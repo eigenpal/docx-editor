@@ -80,6 +80,21 @@ class ZipViolation extends Error {
   }
 }
 
+/** True when a directory entry name climbs out of the archive or names a drive or root path. */
+function isEscapingDirectoryName(name: string): boolean {
+  if (name.startsWith('\\') || /^[A-Za-z]:/.test(name)) return true;
+  return name
+    .replaceAll('\\', '/')
+    .split('/')
+    .some((segment) => {
+      try {
+        return decodeURIComponent(segment) === '..';
+      } catch {
+        return false;
+      }
+    });
+}
+
 /**
  * Inflate a ZIP archive with bounds + OPC name normalization. Entry name, count, archive
  * ratio, and total-uncompressed-size limits are enforced BEFORE each entry is decompressed
@@ -116,13 +131,12 @@ export function readZip(bytes: Uint8Array, limits: ZipLimits = DEFAULT_ZIP_LIMIT
           throw new ZipViolation('too-many-entries');
         }
         // A directory entry is never inflated. Some writers end it with `\`. It maps to no
-        // logical item (ECMA-376 Part 2, 7.3.5), but its name still passes the same checks, so a
-        // traversal or drive name is refused instead of skipped.
+        // logical item (ECMA-376 Part 2, 7.3.5), so only a name that escapes the archive (a `..`
+        // segment, a drive, or a root or UNC path) refuses it. A harmless odd name such as `./`
+        // is skipped, as before.
         if (file.name.endsWith('/') || file.name.endsWith('\\')) {
-          const dirName = file.name.replace(/[/\\]+$/, '');
-          const dirNorm = dirName === '' ? null : normalizeZipItemName(dirName);
-          if (dirNorm && !dirNorm.ok) {
-            badDetail = `${file.name}: ${dirNorm.reason}`;
+          if (isEscapingDirectoryName(file.name)) {
+            badDetail = `${file.name}: traversal-escape`;
             throw new ZipViolation('bad-name');
           }
           return false;

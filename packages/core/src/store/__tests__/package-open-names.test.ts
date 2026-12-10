@@ -84,8 +84,16 @@ describe('ZIP item names with a backslash separator', () => {
     expect(readZip(mixed, { maxEntries: 2, maxTotalBytes: 1024, maxRatio: 200 }).ok).toBe(true);
   });
 
+  test('a harmless odd directory entry is still skipped', () => {
+    for (const name of ['./', 'foo./', 'a//b/', '/']) {
+      const read = readZip(zipSync({ [name]: new Uint8Array(0), 'word/a.xml': strToU8('1') }));
+      expect(read.ok).toBe(true);
+      if (read.ok) expect([...read.entries.keys()]).toEqual(['/word/a.xml']);
+    }
+  });
+
   test('a directory entry with a traversal name refuses the archive', () => {
-    for (const name of ['../', '..\\', 'word/../../', 'C:\\']) {
+    for (const name of ['../', '..\\', 'word/../../', 'a/%2e%2e/../', 'C:\\', '\\\\srv\\']) {
       const read = readZip(zipSync({ [name]: new Uint8Array(0), 'word/a.xml': strToU8('1') }));
       expect(read.ok).toBe(false);
       if (!read.ok) expect(read.reason).toBe('bad-name');
