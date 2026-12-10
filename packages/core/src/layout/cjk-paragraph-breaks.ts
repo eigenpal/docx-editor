@@ -335,9 +335,12 @@ export function cjkParagraphBreaks(
         if (eastAsianContext[index - 1] || isCjk(after)) {
           const inferred = isHangul(before) || isHangul(after) ? 'ko-kr' : 'ja-jp';
           const table = tableFor(inferred);
+          // East Asian text on either side applies the no-line-end set (`w:kinsoku`,
+          // ECMA-376 Part 1, 17.3.1.16), as a declared East Asian language does: the `[` of
+          // `不平等[3]` stays with `3]`.
           forbidden ||=
             (eastAsianContext[index - 1]! && table.before.includes(String.fromCodePoint(after))) ||
-            (isCjk(after) && table.after.includes(String.fromCodePoint(before)));
+            table.after.includes(String.fromCodePoint(before));
         }
       }
     }
