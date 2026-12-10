@@ -14,6 +14,7 @@ import {
   CJK_FALLBACK_FAMILY as CJK_FAMILY,
   CJK_SUBSTITUTED_FAMILIES,
   FALLBACK_FACE_FAMILIES,
+  FONT_SUBSTITUTIONS,
   GLYPH_FALLBACK_FACES,
   LOCALIZED_FONT_FAMILIES,
   canonicalFontFamily,
@@ -111,11 +112,18 @@ const substituteFor = namedSubstituteFamily;
 /** The packaged face that stands in for a family nothing else resolved; a shared rule. */
 export const genericSubstituteFor = genericStandInFamily;
 
-/** The faces this package ships, by case-folded name: never read from a system copy. */
+/**
+ * The faces this package ships, by case-folded name: never read from a system copy. They are
+ * the fallback faces and every packaged substitute of the substitution table.
+ */
 const shippedFamilies = new Set<string>(
-  [...FALLBACK_FACE_FAMILIES, CJK_FAMILY, 'TeX Gyre Adventor', 'Selawik'].map((family) =>
-    family.toLowerCase()
-  )
+  [
+    ...FALLBACK_FACE_FAMILIES,
+    CJK_FAMILY,
+    ...FONT_SUBSTITUTIONS.flatMap((row) =>
+      row.substitutes.filter((one) => one.source === 'packaged').map((one) => one.family)
+    ),
+  ].map((family) => family.toLowerCase())
 );
 
 /** The optional package that carries the CJK face. */

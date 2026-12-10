@@ -17,6 +17,7 @@ import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import { SYMBOL_ENCODED_FAMILIES } from '../store/package/symbol-encoding.ts';
 import { englishFamily } from '../store/package/default-font-faces.ts';
+import { isSimilarSubstitution } from './font-fallback-rules.ts';
 import { servedFontFamilies, unavailableFontFaces } from './served-font-families.ts';
 import { applicationRunDefaults } from './application-run-defaults.ts';
 import { readDocDefaults } from './style-definition-reader.ts';
@@ -48,7 +49,10 @@ export interface DocumentFontSubstitutionPlan {
   readonly standIns?: ReadonlyMap<string, readonly string[]>;
 }
 
-/** Report admitted document substitutions without reporting generic host metric twins. */
+/**
+ * Report admitted document substitutions without reporting generic host metric twins, and the
+ * host substitutions to a face of only similar widths.
+ */
 export function admittedDocumentSubstitutions(
   configuration: FontConfiguration,
   plan: DocumentFontSubstitutionPlan,
@@ -93,6 +97,11 @@ export function admittedDocumentSubstitutions(
       families.add(substitution.from.family.toLowerCase());
     }
   }
+  // A host face of similar widths (`similar` in the substitution table) draws the family in
+  // a face of its design class, but its lines can break at other places than the original's.
+  for (const substitution of hostSubstitutions ?? [])
+    if (isSimilarSubstitution(substitution.from.family, substitution.to.family))
+      families.add(substitution.from.family.trim().toLowerCase());
   return families;
 }
 

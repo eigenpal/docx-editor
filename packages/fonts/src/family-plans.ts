@@ -1,8 +1,16 @@
 // Which packaged face stands in for which DOCX family, and how each one is named on disk.
 //
-// This lives apart from `index.ts` so the CI width-fidelity gate can IMPORT the table
-// rather than restate its numbers. A gate that repeats a `lineMetrics` literal asserts
+// The pairs and their line boxes come from core's substitution table
+// (`packages/core/src/layout/font-substitution-table.ts`), the one list that the editor, this
+// package, and the PDF export read. This file adds only the asset file names.
+//
+// This lives apart from `index.ts` so the CI width-fidelity gate can IMPORT the plans
+// rather than restate their numbers. A gate that repeats a `lineMetrics` literal asserts
 // that its own literal round-trips; only reading the shipped plan can catch a wrong one.
+
+// The package's copy of core's substitution table, kept equal by `substitutions:sync`, so
+// the published package imports no other package.
+import { FONT_SUBSTITUTIONS } from './font-substitution-table.generated.ts';
 
 /** The common DOCX families this package can stand in for. */
 export type DefaultFontFamily =
@@ -53,45 +61,46 @@ export const planLineBox = (plan: FamilyPlan, weight: number): LineBox | undefin
       ? (plan.lineMetrics[700] ?? plan.lineMetrics[400])
       : plan.lineMetrics[400];
 
-// A family added here also needs its authored average width in core's
-// `layout/authored-average-widths.ts`, or East Asian text after it loses its automatic gap.
-export const FAMILY_PLANS: ReadonlyMap<DefaultFontFamily, FamilyPlan> = new Map([
-  ['Calibri', { substitute: 'Carlito', filePrefix: 'Carlito' }],
-  ['Cambria', { substitute: 'Caladea', filePrefix: 'Caladea' }],
-  ['Times New Roman', { substitute: 'Liberation Serif', filePrefix: 'LiberationSerif' }],
-  ['Arial', { substitute: 'Liberation Sans', filePrefix: 'LiberationSans' }],
-  ['Courier New', { substitute: 'Liberation Mono', filePrefix: 'LiberationMono' }],
-  [
-    'Century Gothic',
-    {
-      substitute: 'TeX Gyre Adventor',
-      filePrefix: 'TeXGyreAdventor',
-      extension: 'otf',
-      // Century Gothic's own ascent/descent, read from the `hhea` of the subsets
-      // that saved PDFs embed, over 2048 units per em:
-      //   regular / italic  asc 1989  desc -451  gap 0
-      //   bold / bold italic asc 2032 desc -451  gap 0
-      // Adventor's own `hhea` is taller than either, so without this a Century Gothic
-      // line paginates about 3% short.
-      lineMetrics: {
-        400: { heightEm: 1.19140625, baselineEm: 0.97119140625 },
-        700: { heightEm: 1.21240234375, baselineEm: 0.9921875 },
-      },
-    },
-  ],
-  [
-    'Segoe UI',
-    {
-      // Selawik's advance widths equal Segoe UI's (checked against the subsets that saved
-      // PDFs embed). Its own `hhea` is 1.2 em; Segoe UI's line is
-      //   ascender 2210  descender -514  gap 0, over 2048 units per em.
-      substitute: 'Selawik',
-      filePrefix: 'Selawik',
-      uprightOnly: true,
-      lineMetrics: { 400: { heightEm: 2724 / 2048, baselineEm: 2210 / 2048 } },
-    },
-  ],
+/**
+ * The asset file stem and extension of each packaged substitute face. The faces themselves are
+ * named in core's substitution table; this maps a face name to its files on disk.
+ */
+const PACKAGED_FACE_FILES: ReadonlyMap<
+  string,
+  Pick<FamilyPlan, 'filePrefix' | 'extension'>
+> = new Map([
+  ['Carlito', { filePrefix: 'Carlito' }],
+  ['Caladea', { filePrefix: 'Caladea' }],
+  ['Liberation Serif', { filePrefix: 'LiberationSerif' }],
+  ['Liberation Sans', { filePrefix: 'LiberationSans' }],
+  ['Liberation Mono', { filePrefix: 'LiberationMono' }],
+  ['TeX Gyre Adventor', { filePrefix: 'TeXGyreAdventor', extension: 'otf' }],
+  ['Selawik', { filePrefix: 'Selawik' }],
 ]);
+
+/**
+ * The table rows with a packaged substitute, in table order. The substitution table is bundled
+ * into this package at build time, so the package keeps no runtime dependency on the engine.
+ */
+const PACKAGED_ROWS = FONT_SUBSTITUTIONS.flatMap((row) => {
+  const substitute = row.substitutes.find((one) => one.source === 'packaged');
+  return substitute ? [{ row, substitute }] : [];
+});
+
+/** Each packaged substitute's plan, read from core's substitution table. */
+export const FAMILY_PLANS: ReadonlyMap<DefaultFontFamily, FamilyPlan> = new Map(
+  PACKAGED_ROWS.map(({ row, substitute }) => {
+    const files = PACKAGED_FACE_FILES.get(substitute.family);
+    if (!files) throw new Error(`fonts: no asset files for ${substitute.family}`);
+    const plan: FamilyPlan = {
+      substitute: substitute.family,
+      ...files,
+      ...(substitute.uprightOnly ? { uprightOnly: true as const } : {}),
+      ...(row.lineBox ? { lineMetrics: row.lineBox } : {}),
+    };
+    return [row.family as DefaultFontFamily, plan] as const;
+  })
+);
 
 export const FACES: readonly {
   readonly suffix: string;
@@ -122,20 +131,27 @@ export const planFaceFile = (plan: FamilyPlan, suffix: string): string =>
 
 /**
  * Families this package substitutes for that the pinned Google catalog CANNOT serve, so
- * `googleFonts()` loads their packaged bytes rather than leaving them unresolved.
+ * `googleFonts()` loads their packaged bytes rather than leaving them unresolved: the table rows
+ * with a packaged substitute and no Google one.
  *
  * Cambria is here because the catalog's Caladea is a later build whose advance widths and
  * line height differ from Cambria's. The packaged Caladea 1.002 keeps them.
- *
- * Calibri, Times New Roman and Courier New are absent because the catalog has
- * metric-compatible answers for them (Carlito, Tinos, Cousine). Arial's would be Arimo,
- * which google/fonts now ships variable-only.
  */
-export const PACKAGED_ONLY_FAMILIES: readonly DefaultFontFamily[] = Object.freeze([
-  'Cambria',
-  'Century Gothic',
-  'Segoe UI',
-]);
+export const PACKAGED_ONLY_FAMILIES: readonly DefaultFontFamily[] = Object.freeze(
+  PACKAGED_ROWS.filter(({ row }) => !row.substitutes.some((one) => one.source === 'google')).map(
+    ({ row }) => row.family as DefaultFontFamily
+  )
+);
+
+/**
+ * Other names of each packaged family, with the same advance widths, served from its bytes:
+ * the aliases in the substitution table. Helvetica and Arial share every advance width.
+ */
+export const PACKAGED_ALIASES: ReadonlyMap<string, DefaultFontFamily> = new Map(
+  PACKAGED_ROWS.flatMap(({ row }) =>
+    (row.aliases ?? []).map((alias) => [alias, row.family as DefaultFontFamily] as const)
+  )
+);
 
 /** One of the four packaged faces for each requested weight and style, in `FACES` order. */
 export function packagedFaces(

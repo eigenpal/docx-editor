@@ -87,6 +87,10 @@ const PINNED_REVISIONS: readonly string[] = [
   'beaec0837bd21524b57ecb435158f9011fc03999',
   // Roboto: the last revision that shipped its `static/` directory.
   'ff11ed915971ee26c88f442f37308142d4217979',
+  // Arimo 1.23: the last hinted static build, with Arial's widths.
+  '5e49edbd1875f214e0decae1e24b200066780fa8',
+  // Gelasio 1.007: the last static build, with Georgia's widths.
+  '2d8576e38a5b75cd626f89be7a06a03702e94eed',
 ];
 
 describe('catalog', () => {
@@ -242,6 +246,33 @@ describe('googleFonts resolver', () => {
     expect(fragment.sources.every((source) => source.request.family !== 'Times New Roman')).toBe(
       true
     );
+  });
+
+  test('each Google substitute of the substitution table resolves', async () => {
+    const { fetcher } = fakeFetcher();
+    const expected: Readonly<Record<string, string>> = {
+      Arial: 'Arimo',
+      Helvetica: 'Arimo',
+      Georgia: 'Gelasio',
+      Consolas: 'Anonymous Pro',
+      'Lucida Console': 'Cousine',
+      'Calibri Light': 'Carlito',
+      Corbel: 'Carlito',
+      Constantia: 'PT Serif',
+    };
+    const fragment = await resolveOnly(Object.keys(expected), fetcher);
+    for (const [family, target] of Object.entries(expected)) {
+      const regular = fragment.substitutions.find(
+        (entry) =>
+          entry.from.family === family && entry.from.weight === 400 && entry.from.style === 'normal'
+      );
+      expect(regular?.to.family).toBe(target);
+    }
+    expect(GOOGLE_METRIC_SUBSTITUTES.Arial).toBe('Arimo');
+    expect(GOOGLE_METRIC_SUBSTITUTES.Georgia).toBe('Gelasio');
+    // Only the substitutes with the same widths are metric-compatible.
+    expect(GOOGLE_METRIC_SUBSTITUTES.Consolas).toBeUndefined();
+    expect(GOOGLE_METRIC_SUBSTITUTES['Calibri Light']).toBeUndefined();
   });
 
   test('a family the catalog cannot match resolves from the packaged assets', async () => {
