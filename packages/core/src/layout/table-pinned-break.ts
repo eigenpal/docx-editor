@@ -14,8 +14,10 @@
 //   it also ends at the bottom margin (`positionedTableBreaksAtMargin`); earlier modes run it
 //   to the page edge.
 // - Later fragments open at the top of the next page. Rows split at line boundaries,
-//   `w:cantSplit` rows included. The body flow resumes on the last page as after a breaking
-//   text-anchored table (`resumeAfterBreak` in `table-text-float-break.ts`): below the last row
+//   `w:cantSplit` rows included. A row with an exact height (`w:trHeight`, 17.4.80, with
+//   `w:hRule="exact"`, `ST_HeightRule`, 17.18.37) moves whole to the next page. On a page band
+//   that cannot hold it, it fills the band and is cut at the bottom margin. The body flow resumes
+//   on the last page as after a breaking text-anchored table (`resumeAfterBreak` in `table-text-float-break.ts`): below the last row
 //   and `w:bottomFromText`, or beside a last part that leaves a passage for text.
 // - When the start lies above the body cursor, the table would cover text already on the
 //   page, so it opens the next page and starts there by the same rule.
@@ -23,13 +25,15 @@
 // - Earlier modes break only a table that reaches below the page edge.
 //
 // Limits, each keeping the sheet-pinned placement:
-// - A table entirely outside the text column, or one with an exact-height row.
+// - A table entirely outside the text column.
 // - A table with a line, a minimum row height, or a nested row taller than the page band.
 // - A table whose authored top is already in the bottom margin.
 // - Multi-column sections, and `w:doNotBreakWrappedTables`.
 // - A table that the page band holds, below an anchor that keeps whole-table placement.
 // Further differences: `inside`/`outside` alignment resolve as top/bottom, and a nested table row
 // moves whole, as it does in every table, instead of splitting at line boundaries.
+// A table of one exact-height row that the room holds, but not at its authored top, opens the
+// next page at the top of the body instead of at its authored top.
 
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import type { TableFragmentRecord, TableRowFragmentRecord } from './semantic-records.ts';
@@ -250,8 +254,7 @@ export function pinnedTableBreak(
     // One column spans the margins; a narrower text frame is one of several columns.
     flow.frames.text.width < flow.frames.margin.width - 0.5 ||
     deps.styleCascade?.doNotBreakWrappedTables ||
-    structure.rows.length === 0 ||
-    structure.rows.some((row) => row.height.rule === 'exact')
+    structure.rows.length === 0
   )
     return undefined;
   const distances = float.distances ?? { top: 0, right: 0, bottom: 0, left: 0 };
