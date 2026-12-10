@@ -141,6 +141,15 @@ function recipePages() {
 }
 
 /** Every generated file and its expected content. */
+/** A line filter that drops MDX comment lines (`{/* … *\/}`) outside fenced code. */
+export function withoutMdxComments() {
+  let inCode = false;
+  return (line) => {
+    if (/^\s*```/.test(line)) inCode = !inCode;
+    return inCode || !/^\{\/\*.*\*\/\}$/.test(line.trim());
+  };
+}
+
 export function expectedOutputs() {
   const pages = recipePages();
   const outputs = new Map();
@@ -150,8 +159,8 @@ export function expectedOutputs() {
       const body = rewriteLinks(selectFramework(page.body, framework), 'package')
         .split('\n')
         .filter((line) => line !== `## ${page.title}`)
-        // An MDX comment line, such as a generated-table marker, is not Markdown.
-        .filter((line) => !/^\{\/\*.*\*\/\}$/.test(line.trim()))
+        // An MDX comment line outside code, such as a generated-table marker, is not Markdown.
+        .filter(withoutMdxComments())
         .join('\n')
         .replace(/\n{3,}/g, '\n\n')
         .trim();

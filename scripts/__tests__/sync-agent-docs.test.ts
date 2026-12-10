@@ -64,6 +64,10 @@ describe('agent docs sync', () => {
     const fonts = expectedOutputs().get('packages/core/docs/configure-fonts.md') ?? '';
     expect(fonts).toContain('| Calibri ');
     for (const content of expectedOutputs().values()) expect(content).not.toMatch(/^\{\/\*/m);
+    // A JSX comment inside a code block stays.
+    expect(expectedOutputs().get('packages/core/docs/comment-on-found-text.md')).toContain(
+      '{/* lastRefusal updates on the next render'
+    );
   });
 
   test('every committed copy matches the recipe sources', () => {

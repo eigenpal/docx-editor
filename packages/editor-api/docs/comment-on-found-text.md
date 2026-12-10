@@ -27,6 +27,7 @@ export function CommentOnTerm({ term }: { term: string }) {
   return (
     <>
       <button onClick={run}>Comment on {term}</button>
+      {/* lastRefusal updates on the next render, so read it here. */}
       <span role="status">{status === 'Refused' ? lastRefusal?.code : status}</span>
     </>
   );
