@@ -27,3 +27,18 @@ export function isStruckControl(part: OoxmlPart, controlId: string): boolean {
   }
   return false;
 }
+
+/**
+ * The refusal of a value written into a control that a tracked deletion strikes whole: the
+ * value would be live text under that deletion, tracked or not. Null for any other op.
+ */
+export function struckControlValueRefusal(
+  part: OoxmlPart,
+  op: { readonly op: string; readonly controlId?: string }
+): 'deleted-content-control' | null {
+  return op.op === 'setContentControlValue' &&
+    op.controlId !== undefined &&
+    isStruckControl(part, op.controlId)
+    ? 'deleted-content-control'
+    : null;
+}

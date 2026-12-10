@@ -124,7 +124,7 @@ import { validateMoveTableRowsOut } from './tree-op-move-table-rows-out.ts';
 import { judgedOnHealedTable } from './tree-op-table-heal.ts';
 import { validateInsertParagraphBesideTable } from './tree-op-paragraph-beside-table.ts';
 import { validateReplaceStoryBlocks } from './tree-op-story-replace.ts';
-import { isStruckControl } from './struck-control-owner.ts';
+import { isStruckControl, struckControlValueRefusal } from './struck-control-owner.ts';
 import {
   ACCEPTED_PARAGRAPH_PROPERTIES,
   ACCEPTED_RUN_PROPERTIES,
@@ -312,11 +312,8 @@ export function validateTreeOp(
     const owner = namedOwnerRefusal(part, op.paragraphId, op.offset, op.inside);
     if (owner) return owner;
   }
-  // A value written into a control a tracked deletion strikes whole would be live text under
-  // that deletion (`isStruckControl`), tracked or not.
-  if (op.op === 'setContentControlValue' && isStruckControl(part, op.controlId)) {
-    return 'deleted-content-control';
-  }
+  const struckValue = struckControlValueRefusal(part, op);
+  if (struckValue) return struckValue;
 
   // OPT-IN: restyling does not rewrite what a control SAYS, so a host that protects the words and
   // not their look lets it past the content half of the lock. Neither op it covers removes a
