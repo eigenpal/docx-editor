@@ -118,6 +118,15 @@ export interface FontResolverMark {
 }
 
 // @public
+export type FontSubstituteMatch = 'metric' | 'near-metric' | 'similar' | 'coverage';
+
+// @public
+export type FontSubstituteTarget = string | {
+    readonly family: string;
+    readonly match?: FontSubstituteMatch;
+};
+
+// @public
 export const GLYPH_FALLBACK_FACE_FAMILIES: readonly string[];
 
 // @public @deprecated

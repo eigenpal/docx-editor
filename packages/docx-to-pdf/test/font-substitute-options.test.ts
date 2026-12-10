@@ -57,9 +57,37 @@ test('a metric substitute for a family that no rule knows passes strict export',
   });
   expect(result.diagnostics.filter((entry) => entry.code === 'font-substitution')).toEqual([]);
   const family = result.fontResolution!.families.find((one) => one.family === 'Acme Sans Legacy')!;
-  expect(family.coverage).toBe('complete');
-  // Every face, italic included, draws in the listed family, as in the editor.
+  // Every face, italic included, draws in the listed family, as in the editor. No italic face
+  // is listed, so the italic faces are synthesized styles and the coverage is partial.
   expect(family.faces.map((face) => face.sourceFamily)).toEqual(Array(4).fill('Brand Sans'));
+  expect(family.coverage).toBe('partial');
+  expect(result.diagnostics.map((entry) => [entry.code, entry.severity])).toEqual([
+    ['incomplete-font', 'information'],
+  ]);
+});
+
+test('a bold drawn from the only listed regular face is a synthesized style', async () => {
+  const regularOnly = customFonts({
+    sources: [
+      {
+        url: 'https://fonts.test/Brand-400.ttf',
+        family: 'Brand Sans',
+        weight: 400,
+        style: 'normal',
+      },
+    ],
+    substitute: { 'Acme Sans Legacy': 'Brand Sans' },
+    fetcher,
+  });
+  const bold = docx(
+    paragraph(
+      'Bold text',
+      '<w:rPr><w:rFonts w:ascii="Acme Sans Legacy" w:hAnsi="Acme Sans Legacy"/><w:b/></w:rPr>'
+    )
+  );
+  await expect(
+    exportPdf(bold, { fonts: regularOnly, useSystemFonts: false, fontPolicy: 'strict' })
+  ).rejects.toThrow(/incomplete families: Acme Sans Legacy/);
 });
 
 test('a similar substitute keeps its match in the report and refuses strict export', async () => {

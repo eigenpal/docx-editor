@@ -36,7 +36,7 @@ Exact line and page breaks require the font files your document uses. Start with
 
 Same widths means that the substitute has the advance widths of the original font for the characters it covers, so lines break at the same places. Widths within 1% means that text stays within 1% of the original width. A face of similar widths has the design class of the original and closer widths than the generic fallback face; the font notice still reports it. A dash means that the fallback face of the font's class draws the text. Kerning and glyph differences can still change line breaks. For the original glyphs, supply licensed font bytes through `customFonts()` from `@docx-editor.dev/core/editor`.
 
-The package ships Caladea 1.002, which keeps the advance widths and line height of Cambria. Later Caladea releases, including the Google Fonts build, change them. TeX Gyre Adventor is slightly narrower than Century Gothic; the measured difference stays within 1% in `bun run check:font-width-fidelity`. Selawik takes Segoe UI's line height. Selawik has no italic faces, so italic Segoe UI text uses the upright faces, slanted.
+The package ships Caladea 1.002, which keeps the advance widths and line height of Cambria. Later Caladea releases, including the Google Fonts build, change them. TeX Gyre Adventor is slightly narrower than Century Gothic; the measured difference stays within 1% in `bun run --filter '@docx-editor.dev/fonts' width:check`. Selawik takes Segoe UI's line height. Selawik has no italic faces, so italic Segoe UI text uses the upright faces, slanted.
 
 ## Fallback faces
 
@@ -118,6 +118,22 @@ const editor = createDocxEditor({ document: bytes, fonts });
 
 ## Relocate packaged fonts in Node or Bun
 
+On Node.js, `fetch` cannot read `file:` URLs, so every packaged face fails with `fetch failed`. Pass a file fetcher:
+
+```ts
+import { createPackagedFileFetch } from '@docx-editor.dev/core/export';
+import { FONT_ASSET_ROOT, packagedFonts } from '@docx-editor.dev/fonts';
+
+const fonts = packagedFonts({
+  fetcher: createPackagedFileFetch({
+    trustedRoot: new URL('./', FONT_ASSET_ROOT),
+    maxBytes: 16 * 1024 * 1024,
+  }),
+});
+```
+
+`createPackagedFileFetch` reads any directory in `trustedRoot`, so the same helper reads your own font files. For the editor and PDF conversion with the same fonts, see [Configure fonts](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts).
+
 For a single-file executable, copy the contents of the fonts package's `assets/` directory into a dedicated directory. Set `DOCX_EDITOR_FONT_ASSET_ROOT` before starting the process:
 
 ```bash
@@ -173,6 +189,11 @@ The helper uses `loadFonts` for validation and caching. `onFailure` receives eac
 To draw a document font in one of your families, pass `substitute`. Each value names a family in `sources`. A family name alone means the same widths. Mark any other substitute `match: 'similar'`, so that the font notice reports the family:
 
 ```ts
+const acmeSansFaces = [
+  { url: '/fonts/AcmeSans-Regular.ttf', family: 'Acme Sans', weight: 400, style: 'normal' },
+  { url: '/fonts/AcmeSans-Bold.ttf', family: 'Acme Sans', weight: 700, style: 'normal' },
+] as const;
+
 customFonts({
   sources: acmeSansFaces,
   substitute: {
@@ -290,7 +311,7 @@ bun run google:catalog
 bun run google:verify
 ```
 
-From the repository root, run `bun run check:google-catalog` to check the committed catalog offline. CI runs the same check. `bun run check:font-width-fidelity` compares synthetic text measurements with font subsets embedded in reference PDF exports.
+From the repository root, run `bun run check:google-catalog` to check the committed catalog offline. CI runs the same check. `bun run --filter '@docx-editor.dev/fonts' width:check` compares synthetic text measurements with font subsets embedded in reference PDF exports.
 
 ## Licenses
 

@@ -72,7 +72,7 @@ function substituteMap(
 ): ReadonlyMap<string, { readonly family: string; readonly match: FontSubstituteMatch }> {
   const map = new Map<string, { family: string; match: FontSubstituteMatch }>();
   if (substitute === undefined) return map;
-  if (substitute === null || typeof substitute !== 'object')
+  if (substitute === null || typeof substitute !== 'object' || Array.isArray(substitute))
     throw new TypeError('customFonts: `substitute` must be an object of document families.');
   for (const [documentFamily, target] of Object.entries(substitute)) {
     // An entry left `undefined` (`{ Tahoma: cond ? 'Lato' : undefined }`) is no entry.
@@ -82,7 +82,8 @@ function substituteMap(
     if (typeof family !== 'string' || family.trim() === '' || !FONT_SUBSTITUTE_MATCHES.has(match))
       throw new TypeError(
         `customFonts: substitute[${JSON.stringify(documentFamily)}] must be a family name or ` +
-          "{ family, match } with match 'metric', 'near-metric', 'similar', or 'coverage'."
+          "{ family, match } with match 'metric', 'near-metric', 'similar', or 'coverage'; got " +
+          JSON.stringify(target)?.slice(0, 120)
       );
     const listed = byFamily.get(familyKey(family));
     if (!listed)
@@ -219,6 +220,20 @@ function substitutedFaces(
 }
 
 /**
+ * The fix for a face that a server could not read: Node.js `fetch` resolves neither a relative
+ * URL nor a `file:` URL. Empty in a page, or when a `fetcher` reads the files.
+ */
+function serverUrlHint(failure: FontLoadFailure, fetcher: typeof fetch | undefined): string {
+  if (fetcher || failure.reason !== 'networkError') return '';
+  if (typeof (globalThis as { readonly document?: unknown }).document !== 'undefined') return '';
+  if (/^https?:/i.test(failure.url)) return '';
+  return (
+    '. On a server, use an absolute https URL, or read local files with ' +
+    "`fetcher: createPackagedFileFetch({ trustedRoot, maxBytes })` from '@docx-editor.dev/core/export'"
+  );
+}
+
+/**
  * Supply application fonts without manual resolver wiring.
  *
  * Downloads only the faces that the document's text uses. Run fonts (`w:rFonts`, `CT_Fonts`,
@@ -286,7 +301,11 @@ export function customFonts(options: CustomFontsOptions): CustomFontsResolver {
     if (request.signal?.aborted) throw request.signal.reason;
     for (const failure of result.failures) {
       if (onFailure) onFailure(failure);
-      else console.warn(`[fonts] ${failure.request.family} (${failure.url}): ${failure.reason}`);
+      else
+        console.warn(
+          `[fonts] ${failure.request.family} (${failure.url}): ${failure.reason}` +
+            serverUrlHint(failure, loadOptions.fetcher)
+        );
     }
     // A substitution only to a face that loaded here or that an earlier origin paints.
     const loaded = new Set([

@@ -16,6 +16,7 @@ import {
   type ResolvedFont,
 } from '../layout/font-resource.ts';
 import { sameFontFamily } from '../store/package/default-font-faces.ts';
+import { isScriptFallbackFace } from '../layout/font-fallback-rules.ts';
 import { ExportResourceError } from './export-session.ts';
 
 /** One paintable face in an export font-resolution report. @public */
@@ -209,13 +210,18 @@ export function snapshotDroppedEmbeddedFonts(
   );
 }
 
-/** Whether `substitution` draws a face from another weight or style of its own family. */
-function sameFamilyOtherFace(substitution: FontSubstitution | null | undefined): boolean {
+/**
+ * Whether `substitution` draws a face from another weight or style: of its own family, or of
+ * a substitute (a bold drawn from the only listed regular face). The renderer synthesizes that
+ * style, so the face does not cover the family. A script fallback face (the CJK or mathematics
+ * face) comes in one face only and is reported on its own terms.
+ */
+function synthesizedStyle(substitution: FontSubstitution | null | undefined): boolean {
   if (!substitution) return false;
   const { requested, resolved } = substitution;
+  if (requested.weight === resolved.weight && requested.style === resolved.style) return false;
   return (
-    sameFontFamily(requested.family, resolved.family) &&
-    (requested.weight !== resolved.weight || requested.style !== resolved.style)
+    sameFontFamily(requested.family, resolved.family) || !isScriptFallbackFace(resolved.family)
   );
 }
 
@@ -258,7 +264,7 @@ export function fontResolutionReport(
     // style too, whichever origin supplied it (the PDF converter's stand-in origin does).
     const synthesized = (face: ExportFontFaceResolution): boolean =>
       synthesizedFaces.has(fontRequestKey({ family, weight: face.weight, style: face.style })) ||
-      sameFamilyOtherFace(face.substitution);
+      synthesizedStyle(face.substitution);
     const covering = standInFamilies.has(family.trim().toLowerCase())
       ? faces.filter((face) => face.via === 'direct').length
       : faces.filter((face) => !synthesized(face)).length;

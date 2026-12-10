@@ -407,8 +407,9 @@ export function isScriptFallbackFace(target: string): boolean {
 
 /**
  * Whether a renderer reports `family` drawn in `sourceFamily`: its lines can break at other
- * places than in the original font. One rule for the editor's font notice, PDF conversion, and
- * Markdown conversion.
+ * places than in the original font. One rule for the editor's font notice
+ * (`admittedDocumentSubstitutions`, `shared-fallback-fonts.ts`), PDF conversion
+ * (`font-diagnostics.ts` in docx-to-pdf), and Markdown conversion (`reportsStandIn`).
  *
  * A stated `match` decides: `similar` and `coverage` are reported, `metric` and `near-metric`
  * are not. The engine states one on each fallback face it adds ({@link fallbackMatch}). A

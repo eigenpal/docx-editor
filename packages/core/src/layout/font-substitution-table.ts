@@ -28,7 +28,14 @@
 // metric alias (fontconfig `conf.d/30-metric-aliases.conf`). Each pair is also checked against
 // the advance widths of the original face: `bun run --filter '@docx-editor.dev/fonts'
 // width:check` gates the packaged faces, and the measured text-width ratio is recorded next to
-// each `similar` row. Nothing here contains font data, only names and numbers.
+// each `similar` row. Measure a new candidate with the same method before you add it; no
+// script measures a Google candidate against an original face. Nothing here contains font
+// data, only names and numbers.
+//
+// WHERE A SOURCE APPLIES. A `packaged` substitute reaches every host. A `google` substitute
+// reaches only a host that configures `googleFonts()`: PDF export makes no network requests by
+// default, so it draws such a family in its `fallback` substitute or a class face, and reports
+// it. A `fallback` substitute is the engine's own choice when no source supplies a face.
 //
 // A `Map` lookup builds from these rows: the key is file-derived, and a plain object would
 // answer for `constructor` or `__proto__`.

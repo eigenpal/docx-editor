@@ -114,6 +114,37 @@ await writeFile('document.pdf', result.bytes);
 
 Register bold, italic, and bold-italic files separately when the document needs those faces. Use weights `400` and `700`, with styles `'normal'` and `'italic'`. Check your font license before embedding its bytes. The writer rejects prohibited embedding, prohibited subsetting, and unsupported font containers. It embeds a variable font as a static instance at the weight that layout used.
 
+## Draw a document font in another face
+
+To draw a family that a document names in one of your own fonts, pass `customFonts({ sources, substitute })` from `@docx-editor.dev/core/editor` in `fonts`. On a server, read the files through `createPackagedFileFetch`:
+
+```ts
+import { customFonts } from '@docx-editor.dev/core/editor';
+import { createPackagedFileFetch } from '@docx-editor.dev/core/export';
+import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
+
+const brandDirectory = new URL('./brand-fonts/', import.meta.url);
+const fonts = customFonts({
+  sources: [
+    {
+      url: new URL('AcmeSans-Regular.ttf', brandDirectory).href,
+      family: 'Acme Sans',
+      weight: 400,
+      style: 'normal',
+    },
+  ],
+  substitute: {
+    'Acme Sans Legacy': 'Acme Sans',
+    Corbel: { family: 'Acme Sans', match: 'similar' },
+  },
+  fetcher: createPackagedFileFetch({ trustedRoot: brandDirectory, maxBytes: 16 * 1024 * 1024 }),
+});
+
+const result = await exportPdf(docxBytes, { fonts, useSystemFonts: false });
+```
+
+A substitute marked `similar` or `coverage` gets a `font-substitution` diagnostic, the same families that the editor's font notice names. A family name alone means the same widths. Use the same sources in the browser editor for the same line breaks. See [Configure fonts](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts).
+
 ## Separate font policy from PDF policy
 
 `fontPolicy: 'strict'` rejects incomplete family coverage and required font-source failures. It can reject conversion even when a later source supplies the requested font.

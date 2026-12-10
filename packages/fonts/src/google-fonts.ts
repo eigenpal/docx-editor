@@ -191,17 +191,9 @@ export const GOOGLE_METRIC_SUBSTITUTES: Readonly<Record<string, string>> = Objec
   )
 );
 
-/**
- * A face that stands in for a document font: a family name, or the family with how closely it
- * keeps the document font's widths. A family name alone means `metric`, the same widths.
- *
- * Mark a substitute `similar` unless its advance widths equal the original's. The font notice
- * and PDF export then report the family, because its lines can break at other places.
- */
-export type FontSubstituteTarget =
-  string | { readonly family: string; readonly match?: FontSubstituteMatch };
+import type { FontSubstituteTarget } from './substitute-target.ts';
 
-export type { FontSubstituteMatch };
+export type { FontSubstituteMatch, FontSubstituteTarget } from './substitute-target.ts';
 
 /** One resolved substitute: the family that serves a document family, and its match. */
 interface SubstituteEntry {
@@ -232,7 +224,7 @@ function substituteEntries(
     )
   );
   if (option === undefined) return map;
-  if (option === null || typeof option !== 'object')
+  if (option === null || typeof option !== 'object' || Array.isArray(option))
     throw new TypeError('googleFonts: `substitute` must be an object of document families.');
   for (const [from, target] of Object.entries(option)) {
     // An entry left `undefined` (`{ Tahoma: cond ? 'Lato' : undefined }`) is no entry.
@@ -246,7 +238,8 @@ function substituteEntries(
     if (typeof family !== 'string' || family.trim() === '' || !SUBSTITUTE_MATCHES.has(match))
       throw new TypeError(
         `googleFonts: substitute[${JSON.stringify(from)}] must be a family name, null, or ` +
-          "{ family, match } with match 'metric', 'near-metric', 'similar', or 'coverage'."
+          "{ family, match } with match 'metric', 'near-metric', 'similar', or 'coverage'; got " +
+          JSON.stringify(target)?.slice(0, 120)
       );
     map.set(from.toLowerCase(), { family, match });
   }
@@ -347,7 +340,7 @@ export interface GoogleFontsOptions {
    * ```ts
    * googleFonts({
    *   substitute: {
-   *     Tahoma: { family: 'Open Sans', match: 'similar' },
+   *     'Acme Sans Legacy': { family: 'Open Sans', match: 'similar' },
    *     Constantia: null, // this source loads nothing for Constantia
    *   },
    * });

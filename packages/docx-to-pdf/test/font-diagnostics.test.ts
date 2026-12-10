@@ -98,3 +98,29 @@ test('a substitute that the font source marks similar is a font substitution, an
     message: 'Georgia is not available; best-effort export renders it in Brand Serif',
   });
 });
+
+test('a failed face names its family, URL, and reason', () => {
+  const work = new Work(new AbortController().signal);
+  reportFontDiagnostics(
+    {
+      requestedFamilies: [],
+      defaultFamily: 'Calibri',
+      families: [],
+      originFailures: [
+        {
+          originIndex: 0,
+          cause: {
+            url: 'file:///fonts/Brand.ttf',
+            request: { family: 'Brand Sans', weight: 400, style: 'normal' },
+            reason: 'networkError',
+            diagnostic: 'fetch failed',
+          },
+        },
+      ],
+    },
+    work
+  );
+  expect(work.diagnostics[0]?.message).toBe(
+    'A font source failed: Brand Sans (file:///fonts/Brand.ttf): networkError: fetch failed'
+  );
+});

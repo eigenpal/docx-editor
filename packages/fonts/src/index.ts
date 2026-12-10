@@ -61,6 +61,7 @@
 // `FontSourceSubstitution` — assignable by shape — so this package has no runtime or
 // type dependency on the engine and the engine has none on it.
 
+import { hintServerFetcher } from './server-hint.ts';
 import {
   FACES,
   FAMILY_PLANS,
@@ -196,7 +197,11 @@ export interface LoadDefaultFontsOptions {
    * regular, bold, italic, and bold italic. The fragment maps only the faces it loads.
    */
   readonly faces?: readonly DefaultFontStyle[];
-  /** Injectable for tests; defaults to global `fetch`. */
+  /**
+   * Reads the font files. Defaults to global `fetch`. On Node.js, pass
+   * `createPackagedFileFetch({ trustedRoot: new URL('./', FONT_ASSET_ROOT), maxBytes })` from the
+   * core package's `export` entry, because Node.js `fetch` cannot read `file:` URLs.
+   */
   readonly fetcher?: typeof fetch;
   /**
    * Cancels outstanding reads in `loadDefaultFonts` and `defaultFonts`. Cancellation rejects with
@@ -454,6 +459,7 @@ export async function defaultFonts(
     if (onFailure) onFailure(failure);
     else console.warn(`[fonts] ${failure.family} (${failure.file}): ${failure.diagnostic}`);
   }
+  if (!onFailure && !loadOptions.fetcher && fragment.failures.length > 0) hintServerFetcher();
   // Core owns private face registration. A public Arial→Liberation Sans registration
   // hides native Arial's Arabic glyphs, which Liberation Sans does not contain.
   return fragment;
@@ -549,7 +555,11 @@ export interface PackagedFontsOptions {
    * from PDF export.
    */
   readonly fallbackFaces?: boolean;
-  /** Injectable for tests; defaults to global `fetch`. */
+  /**
+   * Reads the font files. Defaults to global `fetch`. On Node.js, pass
+   * `createPackagedFileFetch({ trustedRoot: new URL('./', FONT_ASSET_ROOT), maxBytes })` from the
+   * core package's `export` entry, because Node.js `fetch` cannot read `file:` URLs.
+   */
   readonly fetcher?: typeof fetch;
   /**
    * Non-cancellation per-face failures. Defaults to a console warning; pass a handler to route
@@ -903,6 +913,7 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
       if (options.onFailure) options.onFailure(failure);
       else console.warn(`[fonts] ${failure.family} (${failure.file}): ${failure.diagnostic}`);
     }
+    if (!options.onFailure && failures.length > 0 && !options.fetcher) hintServerFetcher();
   }
 
   /**
@@ -971,3 +982,5 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
 }
 
 export { FONT_ASSET_MANIFEST, type FontAssetManifestEntry } from './manifest.generated.ts';
+
+export type { FontSubstituteMatch, FontSubstituteTarget } from './substitute-target.ts';

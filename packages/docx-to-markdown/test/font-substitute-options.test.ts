@@ -12,16 +12,22 @@ const regular = new Uint8Array(
   )
 );
 const fetcher = (() => Promise.resolve(new Response(regular.slice()))) as unknown as typeof fetch;
+// All four faces, so that no face of a substituted family is a synthesized style.
 const brand = (substitute: Record<string, FontSubstituteTarget>) =>
   customFonts({
-    sources: [
-      {
-        url: 'https://fonts.test/Brand-400.ttf',
-        family: 'Brand Sans',
-        weight: 400,
-        style: 'normal',
-      },
-    ],
+    sources: (
+      [
+        [400, 'normal'],
+        [700, 'normal'],
+        [400, 'italic'],
+        [700, 'italic'],
+      ] as const
+    ).map(([weight, style]) => ({
+      url: `https://fonts.test/Brand-${weight}-${style}.ttf`,
+      family: 'Brand Sans',
+      weight,
+      style,
+    })),
     substitute,
     fetcher,
   });

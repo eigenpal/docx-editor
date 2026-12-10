@@ -97,6 +97,11 @@ test('an invalid entry throws a TypeError when the resolver is created', () => {
     googleFonts({ substitute: { Calibri: { family: 'Carlito', match: 'close' as never } } })
   ).toThrow(/substitute\["Calibri"\] must be a family name, null, or \{ family, match \}/);
   expect(() => googleFonts({ substitute: 'Calibri' as never })).toThrow(TypeError);
+  expect(() => googleFonts({ substitute: ['Carlito'] as never })).toThrow(TypeError);
+  // The message shows the value, so a typo is easy to find.
+  expect(() =>
+    googleFonts({ substitute: { Calibri: { family: 'Carlito', match: 'simliar' as never } } })
+  ).toThrow(/got \{"family":"Carlito","match":"simliar"\}/);
 });
 
 test('a family that the catalog does not list warns once and loads nothing', async () => {

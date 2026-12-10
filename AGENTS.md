@@ -62,7 +62,7 @@ All public document automation APIs keep the Office.js shape: member names, sign
 | `pro` | Review module (comments, tracked changes) + custom nodes, as `EditorModule`s | published, Pro license |
 | `docx-to-markdown` | DOCX to Markdown conversion with pages and media | published |
 | `docx-to-pdf` | DOCX to PDF conversion on Node.js | release-enabled, EigenPal Pro License |
-| `fonts` | Metric-compatible substitutes for common DOCX default fonts | published |
+| `fonts` | Metric-compatible substitutes for common DOCX default fonts. All substitutes come from one table, `core/src/layout/font-substitution-table.ts`; run `bun run --filter '@docx-editor.dev/fonts' substitutions:sync` after you change it | published |
 | `vue` | The Vue 3 adapter twin, parity-gated against `react` | published |
 | `nuxt` | Nuxt module over the Vue adapter | WIP, private |
 

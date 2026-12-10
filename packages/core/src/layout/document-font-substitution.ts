@@ -17,7 +17,7 @@ import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import { SYMBOL_ENCODED_FAMILIES } from '../store/package/symbol-encoding.ts';
 import { englishFamily } from '../store/package/default-font-faces.ts';
-import { fallbackMatchField, isSimilarSubstitution } from './font-fallback-rules.ts';
+import { fallbackMatchField, reportsSubstitution } from './font-fallback-rules.ts';
 import { servedFontFamilies, unavailableFontFaces } from './served-font-families.ts';
 import { applicationRunDefaults } from './application-run-defaults.ts';
 import { readDocDefaults } from './style-definition-reader.ts';
@@ -98,14 +98,9 @@ export function admittedDocumentSubstitutions(
     }
   }
   // A host face that only resembles the family draws its text, but its lines can break at
-  // other places than the original's: a substitution the host marks `similar` or `coverage`,
-  // or one to a face of similar widths in the substitution table.
+  // other places than the original's. The rule that PDF and Markdown conversion use too.
   for (const substitution of hostSubstitutions ?? [])
-    if (
-      substitution.match === 'similar' ||
-      substitution.match === 'coverage' ||
-      isSimilarSubstitution(substitution.from.family, substitution.to.family)
-    )
+    if (reportsSubstitution(substitution.from.family, substitution.to.family, substitution.match))
       families.add(substitution.from.family.trim().toLowerCase());
   return families;
 }

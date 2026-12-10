@@ -143,6 +143,7 @@ test('an invalid substitute entry throws a TypeError when the resolver is create
   expect(() => customFonts({ sources, substitute: { Calibri: '' } })).toThrow(TypeError);
   expect(() => customFonts({ sources, substitute: { Calibri: 7 as never } })).toThrow(TypeError);
   expect(() => customFonts({ sources, substitute: 'Calibri' as never })).toThrow(TypeError);
+  expect(() => customFonts({ sources, substitute: ['Brand Sans'] as never })).toThrow(TypeError);
   // An entry left undefined is no entry.
   expect(() =>
     customFonts({ sources, substitute: { Calibri: undefined as unknown as string } })

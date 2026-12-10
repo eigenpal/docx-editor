@@ -11,8 +11,7 @@ export function reportFontDiagnostics(resolution: ExportFontResolutionReport, wo
   for (const failure of resolution.originFailures) {
     let detail = 'unknown error';
     try {
-      if (failure.cause instanceof Error && typeof failure.cause.message === 'string')
-        detail = failure.cause.message.slice(0, 1024);
+      detail = causeText(failure.cause) ?? detail;
     } catch {
       /* A diagnostic must not fail when a resolver throws an unsafe value. */
     }
@@ -59,4 +58,34 @@ export function reportFontDiagnostics(resolution: ExportFontResolutionReport, wo
         'information'
       );
   }
+}
+
+/**
+ * The text of a font source failure: an error's message, or the fields of a failed face
+ * (`FontLoadFailure`: family, URL, reason, and diagnostic). Only string fields are read, and
+ * the text is capped, because a resolver can hand over any value.
+ */
+function causeText(cause: unknown): string | undefined {
+  if (cause instanceof Error && typeof cause.message === 'string' && cause.message !== '')
+    return cause.message.slice(0, 1024);
+  if (!cause || typeof cause !== 'object') return undefined;
+  const fields = cause as {
+    readonly reason?: unknown;
+    readonly diagnostic?: unknown;
+    readonly url?: unknown;
+    readonly request?: { readonly family?: unknown };
+  };
+  const text = (value: unknown): string | undefined =>
+    typeof value === 'string' && value !== '' ? value.slice(0, 256) : undefined;
+  const reason = text(fields.reason);
+  if (!reason) return undefined;
+  const family = text(fields.request?.family);
+  const url = text(fields.url);
+  const diagnostic = text(fields.diagnostic);
+  return [
+    [family, url && `(${url})`].filter(Boolean).join(' '),
+    [reason, diagnostic].filter(Boolean).join(': '),
+  ]
+    .filter(Boolean)
+    .join(': ');
 }
