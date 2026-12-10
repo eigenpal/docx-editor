@@ -131,10 +131,7 @@ export function planParagraphBreaks(
   const { text } = operation;
   if (typeof text !== 'string' || !PARAGRAPH_BREAK_IN_TEXT.test(text)) return null;
   if (UNSUPPORTED_BREAK_IN_TEXT.test(text))
-    return refuse(
-      'text carrying a paragraph mark is not written by this host',
-      'paragraph-mark-in-text'
-    );
+    return refuse('text carrying a paragraph mark is not written by this host', 'invalid-text');
   const segments = text.split(PARAGRAPH_BREAK);
   const planned = planning.planJoined({ ...operation, text: segments.join('') });
   if (!planned.ok || planned.kind !== 'command') return planned;

@@ -89,7 +89,7 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'edit.tracked-drawing-delete-unsupported':
     'This operation cannot record a drawing deletion as a tracked change, so nothing was deleted. Leave the drawing and report it, or ask a person to delete it in the editor, which records the deletion as a tracked change.',
   'edit.tracked-structure-unsupported':
-    'This structural edit cannot be recorded as a tracked change. Edit the text inside the structure instead, or ask a person to make the change with tracking off.',
+    'This structural edit cannot be recorded as a tracked change. Edit the text inside the structure instead, or leave the change for a person. Never switch tracking off to make the edit succeed.',
   'edit.tracked-operation-unsupported':
     'This editing API operation cannot be recorded as a tracked change, so nothing was applied. Use text edits such as range.insertText or range.delete, which tracking records. Never switch tracking off to make the edit succeed.',
   'edit.tracking-mode-unsupported':
@@ -133,7 +133,7 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'edit.no-styles-defined':
     'The document has no styles part, so it defines no styles and no style name applies. Leave the style as it is, or start from a document whose styles part defines the style you need.',
   'edit.section-mark':
-    'The edit would remove a section break that holds page layout settings. Remove the section break on its own.',
+    'The edit would remove a section break that holds page layout settings. Without change tracking, remove the section break on its own. A tracked edit cannot remove it, so leave it for a person.',
   'edit.content-required':
     'The edit would remove the last paragraph of a body, note, comment, text box, or table cell, or the last row or column of a table. Each of them must keep that content. Clear the text instead, or delete the whole table.',
   'edit.table-structure-unsupported':
@@ -163,7 +163,7 @@ const HINTS: Readonly<Record<Exclude<DiagnosticCode, CollaborationDiagnosticCode
   'edit.invalid-argument':
     'The arguments are not valid for this target, such as text with a character the call does not take, a value out of range, or a range that spans more than the call allows. Check each argument against the method or editor command you called.',
   'edit.resource-limit':
-    'The edit would exceed a size or nesting limit. Split the change into smaller edits.',
+    'The edit would exceed a size or nesting limit. Split the change into smaller edits, or edit less deeply nested text.',
   'edit.refresh-in-progress':
     'An external document refresh is in progress. Retry the edit after the refresh completes.',
   'edit.preview-active':

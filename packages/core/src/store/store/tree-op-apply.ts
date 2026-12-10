@@ -10,6 +10,7 @@ import {
 import { withDisplayedHyphens } from '../package/hyphen-text.ts';
 import { withTailStyle } from './tree-op-paragraph-tail.ts';
 import { withInsertionHints } from './tree-op-text-splice-hints.ts';
+import { isStruckControl } from './struck-control-owner.ts';
 import { applySetFieldCode } from './tree-op-field-code.ts';
 import {
   checkboxContent,
@@ -194,6 +195,8 @@ import {
   segmentsOf,
   type Segment,
 } from './tree-op-segments.ts';
+import type { TextInsertionBias } from './text-edit-op-types.ts';
+import { effectiveTextBias } from './tree-op-trailing-edge-site.ts';
 import { formattingRunBesideRestrictedControl } from './tree-op-restricted-edge.ts';
 import {
   applyInsertToc,
@@ -454,9 +457,11 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
   const nextId = createNodeIdAllocator(part);
 
   switch (op.op) {
-    case 'insertText':
+    case 'insertText': {
+      // `'preceding'` with no run to join reads as the default rule (tree-op-trailing-edge-site.ts).
+      const bias = effectiveTextBias(paragraph, op.offset, op.bias);
       if (op.revision) {
-        const { offset, text, revision, bias } = op;
+        const { offset, text, revision } = op;
         const edge = op.inside && trackedTextAtControlEdge(part, paragraph, op, options);
         return edge || applyInsertTracked(part, paragraph, offset, text, revision, options, bias);
       }
@@ -467,8 +472,9 @@ function applyValidatedTreeOp(part: OoxmlPart, op: TreeDocOp, options?: EditOpti
         textWithHyphenBuilders(op.text),
         options,
         op.inside,
-        op.bias
+        bias
       );
+    }
     case 'insertTab':
     case 'insertHardBreak':
     case 'insertPageBreak': {
@@ -701,7 +707,7 @@ function applyInsertContent(
   options?: EditOptions,
   /** The content control the caller says this content belongs to, if it named one. */
   inside?: string,
-  bias?: 'left' | 'right'
+  bias?: TextInsertionBias
 ): TreeOpResult {
   // A field character in a wrapper with content on its far side moves to a copy of its own.
   const isolated = inside === undefined ? isolateFieldEdge(part, paragraph, offset, options) : null;
@@ -719,7 +725,10 @@ function applyInsertContent(
       ? { ...written, part: rejoinDividedInsertions(written.part, isolated.divided, options) }
       : written;
   }
-  const control = contentControlAtCaret(part, paragraph, offset, offset, bias);
+  // A control struck whole is deleted content (`isStruckControl`): the lanes below put the text
+  // beside the deletion, so the control neither replaces its prompt nor unwraps as temporary.
+  const atCaret = contentControlAtCaret(part, paragraph, offset, offset, bias);
+  const control = atCaret && !isStruckControl(part, atCaret.id) ? atCaret : null;
   if (control && isShowingPlaceholder(control)) {
     return applyPlaceholderReplace(part, control, builders, options);
   }
@@ -1137,12 +1146,19 @@ function insertBesideDeletion(
 ): TreeOpResult | null {
   let wrapper: OoxmlNode | null = null;
   let deleted = false;
+  // A control struck whole (`isStruckControl`) between the run and the outermost wrapper: its
+  // runs carry the control's own look, such as a prompt's style, which text beside it must not
+  // take.
+  let controlBelow = false;
+  let inControl = false;
   for (
     let ancestor = parentOf(part, run.id);
     ancestor && ancestor.id !== paragraph.id;
     ancestor = parentOf(part, ancestor.id)
   ) {
+    if (ancestor.kind === 'contentControl' && isStruckControl(part, ancestor.id)) inControl = true;
     if (!isContentRevisionKind(ancestor.kind)) continue;
+    controlBelow = inControl;
     wrapper = ancestor;
     if (ancestor.kind === 'revisionDelete' || ancestor.kind === 'revisionMoveFrom') {
       deleted = true;
@@ -1153,7 +1169,7 @@ function insertBesideDeletion(
   if (!holder) return { ok: false, reason: 'tree-invariant' };
   const at = holder.children.findIndex((child) => child.id === wrapper.id);
   if (at < 0) return { ok: false, reason: 'tree-invariant' };
-  const properties = (run.kind === 'textValue' ? [] : run.children)
+  const properties = (run.kind === 'textValue' || controlBelow ? [] : run.children)
     .filter((child) => isRunPropertiesNode(child))
     .map((child) => cloneWithNewIds(child, context.nextId));
   const inserted = fromEdit(

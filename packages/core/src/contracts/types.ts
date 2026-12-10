@@ -229,6 +229,13 @@ export type ExecResult =
  *
  * Deliberately finer-grained than a boolean: "no-op", "target not found" and "content control is
  * locked" are different outcomes, and a caller retrying the first should not retry the third.
+ *
+ * A write that the document refuses after `can()` allowed it returns the document's reason:
+ * `locked` for protected content, such as a content control lock, and `unsupported` when the
+ * document cannot take the write there. `invalidArgs` and `notFound` mean that the call must
+ * change, such as arguments that do not fit, a missing author, or a caret that is no longer in
+ * the document. `insertText` into the generated table of contents, or into a form value while
+ * field codes show, also returns `invalidArgs`.
  */
 export type ExecErrorCode =
   | 'notFound'

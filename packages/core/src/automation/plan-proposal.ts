@@ -83,7 +83,7 @@ export function trackedProposalOf(
       error: {
         code: 'unsupported-capability',
         message: 'a tracked paragraph deletion needs a next paragraph in the same container',
-        detail: 'paragraph',
+        detail: 'edit.tracked-structure-unsupported',
       },
     };
   return {
@@ -108,7 +108,7 @@ export function ownMarkDeletionRefusal(
     error: {
       code: 'unsupported-revision',
       message: "a deletion beside the author's pending deletion would review as one decision",
-      detail: 'span',
+      detail: 'edit.tracked-own-pending-change',
     },
   };
 }

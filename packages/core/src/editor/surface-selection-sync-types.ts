@@ -90,8 +90,10 @@ export interface SurfaceSelectionSyncDeps {
   textOf(paragraphId: string): string;
   /** A plain composed insertion commits on a later task: surface-composition-commit. */
   commitComposed?: ComposedLaneDeps['commitComposed'];
+  typingContinuation?: ComposedLaneDeps['typingContinuation'];
   modelTextOf?: ComposedLaneDeps['modelTextOf'];
   later?: ComposedLaneDeps['later'];
+  insertionLanding?: ComposedLaneDeps['insertionLanding'];
   /**
    * The ops that apply the surface's armed caret formatting (stored marks) to text the
    * readback is about to insert at `offset`, or `[]` when nothing is armed there. The engine

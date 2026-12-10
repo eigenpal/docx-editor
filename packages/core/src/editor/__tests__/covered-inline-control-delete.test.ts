@@ -372,6 +372,64 @@ describe('suggesting', () => {
     expect(xml).toContain('<w:sdtContent><w:del ');
     expect(xml).not.toMatch(STRUCK_WHOLE);
   });
+
+  test('a covering range over a control that holds a bookmark start proposes only the content', () => {
+    // A whole strike would take the start and leave the end (`w:bookmarkStart`, §17.13.6.2).
+    const marked =
+      `<w:p>${run('First.')}</w:p>` +
+      `<w:p>${run('He')}<w:sdt><w:sdtPr/><w:sdtContent><w:bookmarkStart w:id="1" w:name="m"/>` +
+      `${run('Control')}</w:sdtContent></w:sdt>${run(' Ta')}<w:bookmarkEnd w:id="1"/>${run('il')}</w:p>` +
+      `<w:p>${run('Last.')}</w:p>`;
+    const m = mount(marked, suggesting);
+    m.select([m.middle, 1], [m.middle, 11]);
+    m.surface.deleteBackward();
+    const xml = m.xmlNow();
+    expect(m.surface.state().lastRejection ?? null).toBeNull();
+    expect(xml).not.toMatch(STRUCK_WHOLE);
+    expect(xml).toMatch(/<w:sdtContent><w:bookmarkStart [^>]*\/><w:del /);
+  });
+
+  test('a covering range over a contentLocked control that holds a bookmark start is refused', () => {
+    // The lock protects the content, so no strike from inside can keep the start.
+    const m = mount(
+      `<w:p>${run('First.')}</w:p>` +
+        `<w:p>${run('He')}<w:sdt><w:sdtPr><w:lock w:val="contentLocked"/></w:sdtPr><w:sdtContent>` +
+        `<w:bookmarkStart w:id="1" w:name="m"/>${run('Control')}</w:sdtContent></w:sdt>` +
+        `${run(' Ta')}<w:bookmarkEnd w:id="1"/>${run('il')}</w:p>` +
+        `<w:p>${run('Last.')}</w:p>`,
+      suggesting
+    );
+    m.select([m.middle, 1], [m.middle, 11]);
+    const before = m.xmlNow();
+    m.surface.deleteBackward();
+    expect(m.surface.state().lastRejection).toBe(
+      'a suggested deletion cannot remove a content control that holds one end of a bookmark or other range'
+    );
+    expect(m.xmlNow()).toBe(before);
+  });
+
+  test('a covering range over a control that holds an sdtLocked control is refused', async () => {
+    const inner =
+      '<w:sdt><w:sdtPr><w:tag w:val="inner"/><w:lock w:val="sdtLocked"/></w:sdtPr>' +
+      `<w:sdtContent>${run('IN')}</w:sdtContent></w:sdt>`;
+    const m = mount(
+      `<w:p>${run('First.')}</w:p>` +
+        `<w:p>${run('ab')}<w:sdt><w:sdtPr><w:tag w:val="outer"/></w:sdtPr>` +
+        `<w:sdtContent>${run('x')}${inner}${run('y')}</w:sdtContent></w:sdt>${run('ef')}</w:p>` +
+        `<w:p>${run('Last.')}</w:p>`,
+      suggesting
+    );
+    m.select([m.middle, 1], [m.middle, 7]);
+    const before = m.xmlNow();
+    m.pages.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Backspace', bubbles: true, cancelable: true })
+    );
+    // The same refusal as an untracked deletion of the range, with the same notice.
+    expect(m.surface.state().lastRejection ?? null).not.toBeNull();
+    expect(m.xmlNow()).toBe(before);
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(m.announced()).toBe('This content is locked');
+  });
 });
 
 describe('a deletion that a lock refuses', () => {

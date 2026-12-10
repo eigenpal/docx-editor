@@ -27,8 +27,9 @@ export type InsertTextOp = {
    */
   readonly inside?: string;
   /**
-   * Which side of a run BOUNDARY the text joins. Default `'left'` — the standard typing rule:
-   * the next character takes the formatting of the character before the caret.
+   * Which side of a run BOUNDARY the text joins. Omitted: the standard typing rule, as
+   * `'left'`, where the next character takes the formatting of the character before the
+   * caret, except that an omitted bias may fill a placeholder.
    *
    * `'right'` is for a caller that is not typing but placing text inside the run that
    * STARTS at the offset — the hyperlink editor rewriting a link's display text, where
@@ -36,9 +37,22 @@ export type InsertTextOp = {
    * the offset falls strictly inside a run, which has no boundary to choose.
    * Explicit `'left'` keeps an inline placeholder at its leading edge outside the write.
    * An omitted bias retains the ordinary placeholder-filling rule. A named owner takes precedence.
+   *
+   * `'preceding'` joins the run that ENDS at the offset, inside every inline wrapper that
+   * holds it: a hyperlink (`w:hyperlink`, `CT_Hyperlink`, ECMA-376 Part 1 §17.16.22), a
+   * field result, or a content control (`w:sdt`, `CT_SdtRun`, §17.5.2.31). It is the rule
+   * for text that continues a keystroke that landed there, for example the next letters
+   * after the first one that replaced the end of a link. The default rule puts text
+   * typed at a wrapper's end after the wrapper. When no text run ends at the offset, or
+   * that run is struck or ends in field chrome, `'preceding'` acts as the default rule.
+   * The run's revision wrappers come with it: untracked text that joins another author's
+   * pending insertion (`w:ins`, §17.13.5.18) becomes part of that insertion.
    */
-  readonly bias?: 'left' | 'right';
+  readonly bias?: TextInsertionBias;
 };
+
+/** Which run an `insertText` at a run boundary joins; see {@link InsertTextOp.bias}. */
+export type TextInsertionBias = 'left' | 'right' | 'preceding';
 
 export type DeleteTextOp = {
   readonly op: 'deleteText';

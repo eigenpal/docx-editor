@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A paragraph break inside an inline content control split it into two controls with the same w:id, and peers replicated both halves.",
+  "after": "The store refuses splitParagraph and splitParagraphMany strictly inside an inline content control with indivisible-content. Nothing is written or replicated. Breaks at the control edges still apply.",
+  "reason": "The fix only stops a local writer from producing one structure. It adds no shared field and does not change how peers read updates; released readers apply the corrected writes unchanged, and an older writer's split still reads as before.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-control-paragraph-break.test.ts",
+    "packages/core/src/editor/__tests__/content-control-paragraph-break.test.ts"
+  ],
+  "changeset": "inline-control-paragraph-break",
+  "migration": null
+}

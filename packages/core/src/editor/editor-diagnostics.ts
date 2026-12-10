@@ -113,14 +113,15 @@ const FACADE_COMMANDS: ReadonlySet<string> = new Set<EditorCommand['type']>([
 function builtInCommand(command: EditorCommand): EditorCommand['type'] | undefined {
   if (FACADE_COMMANDS.has(command.type)) return command.type;
   // The classifier has a case for every built-in command, including one it refuses for bad
-  // arguments; only a type it has never heard of reaches its default branch.
+  // arguments; only a type it has never heard of reaches its default branch. A classifier that
+  // throws read the arguments of a built-in case, such as the text of `insertText`.
   try {
     const support = classifyCommand(command);
     return support.supported || support.reason !== unknownCommandReason(command.type)
       ? command.type
       : undefined;
   } catch {
-    return undefined;
+    return typeof command.type === 'string' ? command.type : undefined;
   }
 }
 

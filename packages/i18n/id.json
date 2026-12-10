@@ -1330,7 +1330,12 @@
     "headerRowsStayOnTop": "Baris header tetap di bagian atas tabel. Nonaktifkan Ulangi sebagai baris header untuk memindahkannya",
     "rowsIntoHeaderMerge": "Sel gabungan melintasi baris header tabel berikutnya, sehingga baris tidak dapat ditempatkan di bawahnya",
     "suggestingBelowHeader": "Mode saran tidak dapat memindahkan baris ini ke bawah baris header tabel berikutnya. Berhenti menyarankan untuk memindahkannya",
-    "pictureInsertPlaceholder": "Gambar tidak dapat menggantikan teks placeholder. Pilih teks di luar kontrol konten, atau ketik di dalamnya terlebih dahulu."
+    "pictureInsertPlaceholder": "Gambar tidak dapat menggantikan teks placeholder. Pilih teks di luar kontrol konten, atau ketik di dalamnya terlebih dahulu.",
+    "trackedControlOpenRange": "Penghapusan yang disarankan tidak dapat menghapus kontrol konten ini, karena kontrol ini memuat salah satu ujung bookmark atau rentang lain. Biarkan kontrol di luar pilihan.",
+    "indivisibleContent": "Ini tidak dapat dilakukan di dalam kontrol konten, tautan, atau bidang. Pindahkan kursor ke luar.",
+    "editLimit": "Pengeditan ini terlalu besar atau bersarang terlalu dalam. Lakukan pengeditan yang lebih kecil, atau edit teks di luar tautan dan kontrol konten yang bersarang.",
+    "revisionUnsupported": "Pengeditan ini menyentuh perubahan terlacak yang tidak dapat diubah di sini. Edit di luar perubahan itu sebagai gantinya.",
+    "deletedContentControl": "Kontrol konten ini dihapus sebagai perubahan yang disarankan. Ketik di samping kontrol sebagai gantinya."
   },
   "equationPopup": {
     "apply": "Terapkan",

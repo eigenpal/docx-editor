@@ -1330,7 +1330,12 @@
     "headerRowsStayOnTop": "Wiersze nagłówka pozostają na górze tabeli. Wyłącz Powtarzaj jako wiersz nagłówka, aby je przenieść",
     "rowsIntoHeaderMerge": "Scalona komórka przecina wiersze nagłówka następnej tabeli, więc wiersze nie mogą trafić pod nie",
     "suggestingBelowHeader": "Tryb sugestii nie może przenieść tych wierszy pod wiersze nagłówka następnej tabeli. Zakończ sugerowanie, aby je przenieść",
-    "pictureInsertPlaceholder": "Obraz nie może zastąpić tekstu zastępczego. Zaznacz tekst poza kontrolką zawartości lub najpierw wpisz w niej tekst."
+    "pictureInsertPlaceholder": "Obraz nie może zastąpić tekstu zastępczego. Zaznacz tekst poza kontrolką zawartości lub najpierw wpisz w niej tekst.",
+    "trackedControlOpenRange": "Sugerowane usunięcie nie może usunąć tej kontrolki zawartości, ponieważ zawiera ona jeden koniec zakładki lub innego zakresu. Pozostaw kontrolkę poza zaznaczeniem.",
+    "indivisibleContent": "Tej operacji nie można wykonać wewnątrz kontrolki zawartości, linku ani pola. Przenieś kursor poza nie.",
+    "editLimit": "Ta edycja jest zbyt duża lub zbyt głęboko zagnieżdżona. Wprowadź mniejszą edycję lub edytuj tekst poza zagnieżdżonymi linkami i kontrolkami zawartości.",
+    "revisionUnsupported": "Ta edycja dotyczy śledzonej zmiany, której nie można tu zmienić. Zamiast tego edytuj tekst poza tą zmianą.",
+    "deletedContentControl": "Ta kontrolka zawartości jest usunięta jako sugerowana zmiana. Zamiast tego wpisz tekst obok kontrolki."
   },
   "equationPopup": {
     "apply": "Zastosuj",

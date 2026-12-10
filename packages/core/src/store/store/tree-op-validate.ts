@@ -18,6 +18,7 @@ import { coveredTextFormDefinitionRefusal } from './text-form-field-deletion.ts'
 import { validateTextFormFieldDefault } from './tree-op-field-results.ts';
 import { validateSetLegacyCheckbox } from './legacy-checkbox-fields.ts';
 import { validateInsertBuildingBlock } from './building-block-insert.ts';
+import { paragraphBreakSplitsInlineControl } from './tree-op-inline-control-spans.ts';
 // Pre-application validation for tree ops (tree-ops seam).
 //
 // `validateTreeOp` runs BEFORE any tree work so a rejected op leaves the tree, revision
@@ -108,6 +109,7 @@ import {
   segmentsOf,
   splitsSurrogate,
 } from './tree-op-segments.ts';
+import { isTextInsertionBias } from './tree-op-trailing-edge-site.ts';
 import {
   validateInsertToc,
   validateReplaceTocResult,
@@ -122,6 +124,7 @@ import { validateMoveTableRowsOut } from './tree-op-move-table-rows-out.ts';
 import { judgedOnHealedTable } from './tree-op-table-heal.ts';
 import { validateInsertParagraphBesideTable } from './tree-op-paragraph-beside-table.ts';
 import { validateReplaceStoryBlocks } from './tree-op-story-replace.ts';
+import { isStruckControl, struckControlValueRefusal } from './struck-control-owner.ts';
 import {
   ACCEPTED_PARAGRAPH_PROPERTIES,
   ACCEPTED_RUN_PROPERTIES,
@@ -261,6 +264,8 @@ export function namedOwnerRefusal(
   const owner = findNode(part, inside);
   if (!owner) return 'unknown-content-control';
   if (owner.kind !== 'contentControl') return 'not-a-content-control';
+  // A control a tracked deletion strikes whole has no live place for text (`isStruckControl`).
+  if (isStruckControl(part, inside)) return 'deleted-content-control';
   const paragraph = findNode(part, paragraphId);
   if (!paragraph || !isParagraph(paragraph)) return null;
   const span = holds(owner, paragraphId)
@@ -307,6 +312,8 @@ export function validateTreeOp(
     const owner = namedOwnerRefusal(part, op.paragraphId, op.offset, op.inside);
     if (owner) return owner;
   }
+  const struckValue = struckControlValueRefusal(part, op);
+  if (struckValue) return struckValue;
 
   // OPT-IN: restyling does not rewrite what a control SAYS, so a host that protects the words and
   // not their look lets it past the content half of the lock. Neither op it covers removes a
@@ -679,7 +686,7 @@ export function validateTreeOp(
       // U+001E and U+001F insert hyphen elements, which is how a text read reports them.
       if (typeof op.text !== 'string' || !isInsertableText(op.text)) return 'invalid-text';
       if (splitsSurrogate(paragraph, op.offset)) return 'splits-surrogate-pair';
-      if (op.bias !== undefined && op.bias !== 'left' && op.bias !== 'right') return 'invalidArgs';
+      if (op.bias !== undefined && !isTextInsertionBias(op.bias)) return 'invalidArgs';
       // A named automation insertion was already resolved against that owner's exact landing
       // site above. Re-resolving the raw caret with editor boundary bias can select a sibling.
       if (op.inside !== undefined) return null;
@@ -771,6 +778,8 @@ export function validateTreeOp(
       if (rangePartiallyOverlapsDrawing(paragraph, op.offset, op.offset + 1)) {
         return 'invalid-range';
       }
+      // A break inside an inline control would leave two controls with one `w:id`.
+      if (paragraphBreakSplitsInlineControl(paragraph, op.offset)) return 'indivisible-content';
       // The reach classifier above distinguishes a split beside an inline control from one
       // inside it; reclassifying the zero-width point as text would move that boundary.
       return null;
@@ -788,6 +797,7 @@ export function validateTreeOp(
         if (offset < previous) return 'invalid-range';
         previous = offset;
         if (splitsSurrogate(paragraph, offset)) return 'splits-surrogate-pair';
+        if (paragraphBreakSplitsInlineControl(paragraph, offset)) return 'indivisible-content';
         const restriction = rejectContentEdit(part, paragraph, offset, offset);
         if (restriction) return restriction;
         if (rangePartiallyOverlapsDrawing(paragraph, offset, offset + 1)) return 'invalid-range';

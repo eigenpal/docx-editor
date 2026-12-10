@@ -147,7 +147,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Type with your operating system input method, including in empty paragraphs, beside inline pictures, and in right-to-left text. Committed text supports undo, collaboration, and saving. Candidate-window placement depends on the browser and operating system.',
+      'Type with your operating system input method, including in empty paragraphs, beside inline pictures, and in right-to-left text. Committed text supports undo, collaboration, and saving, and lands after deleted text at the caret. Candidate-window placement depends on the browser and operating system.',
   },
   {
     id: 'text.browser-spellcheck',
@@ -158,7 +158,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'premium',
     notes:
-      'The browser spellchecker and proofing extensions check the pages, with each run\'s language and no-proofing setting. An accepted fix is an ordinary edit with undo and collaboration. Each browser decides whether it uses the run language.',
+      "The browser spellchecker and proofing extensions check the pages, with each run's language and no-proofing setting. An accepted fix is an ordinary edit with undo and collaboration. Each browser decides whether it uses the run language.",
   },
   {
     id: 'text.format-painter',
@@ -1073,7 +1073,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Removing a link preserves other character styles and direct formatting. Links open only after user action and permit http, https, mailto, tel, and ftp targets. Field-based links remain read-only in the link panel.',
+      'Typing over link text keeps it linked; text typed at a caret placed after a link stays unlinked. Unlinking keeps other styles and formatting, and field-based links stay read-only in the link panel. Links open only after user action and permit http, https, mailto, tel, and ftp targets.',
   },
   {
     id: 'fields.bookmarks',
@@ -1215,7 +1215,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Find, create, fill, and remove controls through the interface or API; a tracked paragraph deletion removes them too. Clearing an unlocked inline text control restores its prompt when tracking is off. Locks, data bindings, temporary controls, and multi-paragraph block controls restrict edits.',
+      'Find, create, fill, and remove controls through the interface or API; a tracked paragraph deletion removes them too. Clearing an unlocked inline text control restores its prompt when tracking is off. Locks, data bindings, tracked deletions, temporary controls, and multi-paragraph block controls restrict edits; paragraph breaks cannot split inline controls.',
     docsLink: '/docs/2.x/guides/content-controls',
   },
   {

@@ -26,6 +26,7 @@ import { firstItem } from './yjs-items.ts';
 import { textDecisionsOf, type TextDecisions } from './paragraph-text-decisions.ts';
 import { isRecord } from './paragraph-text-codec.ts';
 import {
+  OUTSIDE_REVISIONS,
   parseJson,
   REVISION_PREFIX,
   SUPERSEDED_KEY,
@@ -81,17 +82,97 @@ function isStrike(value: unknown): boolean {
 }
 
 /**
+ * Whether the revision `key` sits around one of the wrappers of a `w` value, as `placeRevisions`
+ * places it: a wrapper whose `r` does not name it. A link or simple field holds every revision
+ * inside unless its `x` names it.
+ */
+function aroundWrapper(wrap: unknown, key: string): boolean {
+  const data = parseJson(wrap);
+  if (!Array.isArray(data)) return false;
+  const id = key.slice(REVISION_PREFIX.length);
+  const names = (list: unknown) => Array.isArray(list) && list.includes(id);
+  return data.some((entry) => {
+    if (!isRecord(entry) || names(entry.r)) return false;
+    const link = entry.n === undefined && OUTSIDE_REVISIONS.has(entry.l as string);
+    return !link || names(entry.x);
+  });
+}
+
+/** The new strikes in `changes` that sit around a wrapper of the characters, `wrap` their `w`. */
+function strikesAroundWrapper(
+  changes: Readonly<Record<string, string | null>>,
+  wrap: string | undefined
+): string[] {
+  const out: string[] = [];
+  for (const [key, value] of Object.entries(changes)) {
+    if (!key.startsWith(REVISION_PREFIX) || value === null || !isStrike(value)) continue;
+    if (aroundWrapper(wrap, key)) out.push(key);
+  }
+  return out;
+}
+
+const NONE: ReadonlySet<string> = new Set();
+
+/**
+ * Each changed position of a paragraph with the strikes that record nothing there, for
+ * `recordStrikesSeen`: a strike around a whole wrapper of the position, and that strike on a
+ * position right beside such a wrapper.
+ *
+ * A tracked deletion writes an inline content control (`w:sdt`, CT_SdtRun, ECMA-376 Part 1
+ * §17.5.2.31) that it removes whole inside one `w:del` (CT_RunTrackChange, §17.13.5.14). Text a
+ * peer types inside the control at the same time must join that strike. Left out of it, the
+ * text splits the control into `w:sdt` copies that share one `w:id`, which must identify one
+ * control (CT_SdtPr, §17.5.2.18). Text typed at an edge of the control can take the attributes
+ * of the struck character beside the control, so that character records nothing either. The
+ * rest of the struck text records what it saw, as before.
+ */
+export function withUnrecordedStrikes<
+  T extends {
+    readonly position: number;
+    readonly changes: Readonly<Record<string, string | null>>;
+    readonly wrap: string | undefined;
+  },
+>(entries: readonly T[]): (T & { readonly unrecorded: ReadonlySet<string> })[] {
+  const around = entries.map((entry) => strikesAroundWrapper(entry.changes, entry.wrap));
+  // One set for each list of keys, so the writer groups positions with equal sets into one run.
+  const shared = new Map<string, ReadonlySet<string>>();
+  const interned = (keys: Set<string>): ReadonlySet<string> => {
+    const name = [...keys].sort().join('\n');
+    let set = shared.get(name);
+    if (!set) shared.set(name, (set = keys));
+    return set;
+  };
+  return entries.map((entry, index) => {
+    let keys: Set<string> | null = around[index]!.length > 0 ? new Set(around[index]) : null;
+    for (const side of [index - 1, index + 1]) {
+      const other = entries[side];
+      if (!other || Math.abs(other.position - entry.position) !== 1) continue;
+      for (const key of around[side]!) {
+        if (entry.changes[key] !== undefined && entry.changes[key] !== null)
+          (keys ??= new Set()).add(key);
+      }
+    }
+    return { ...entry, unrecorded: keys ? interned(keys) : NONE };
+  });
+}
+
+/**
  * `changes` for a format over characters of the given clients and clocks, with what each new
  * strike saw recorded in it. Removals and other attributes are kept as they are.
+ *
+ * A strike that `unrecorded` names records nothing, so it covers every character inside it, as
+ * a strike without a record always did (`withUnrecordedStrikes`).
  */
 export function recordStrikesSeen(
   changes: Readonly<Record<string, string | null>>,
-  characters: readonly { readonly client: number; readonly clock: number }[]
+  characters: readonly { readonly client: number; readonly clock: number }[],
+  unrecorded: ReadonlySet<string> = new Set()
 ): Record<string, string | null> {
   let out: Record<string, string | null> | null = null;
   let seen: Record<string, number> | null = null;
   for (const [key, value] of Object.entries(changes)) {
     if (!key.startsWith(REVISION_PREFIX) || value === null || !isStrike(value)) continue;
+    if (unrecorded.has(key)) continue;
     const data = parseJson(value) as Record<string, unknown>;
     if (data[STRIKE_SEEN_FIELD] !== undefined) continue;
     if (!seen) {

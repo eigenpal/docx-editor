@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Typing with the caret inside an inline content control that a tracked deletion strikes whole named that control as the owner of the text. The store wrote the text into the struck run as w:t under the w:del, or nested a tracked insertion inside the deletion, so an accept of the deletion removed the typed text. A struck prompt was replaced by the typed text. Automation ContentControl.insertText and setValue wrote into such a control the same way.",
+  "after": "A control that a tracked deletion strikes whole owns no keystroke. Typed, pasted, and composed text lands beside the deletion through the ordinary insert ops, as from any struck text, and a struck prompt stays. An insertText op that names such a control as inside, and a setContentControlValue op on it, are refused with deleted-content-control before any write, and the automation host reports NotImplemented.",
+  "reason": "Only local op planning and validation change. The ops that reach the room are ordinary insertText ops without inside, with the same shape and meaning as typing beside struck text on released clients. No stored field, identity, conflict rule, or canonical mapping changes, and released replicas read every value the fixed editor writes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-struck-control-typing.test.ts",
+    "packages/core/src/editor/__tests__/struck-control-typing.test.ts"
+  ],
+  "changeset": "struck-control-typing",
+  "migration": null
+}

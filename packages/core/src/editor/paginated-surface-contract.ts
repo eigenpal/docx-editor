@@ -168,7 +168,7 @@ export interface PaginatedSurface
   flushPendingInput(): void;
   /**
    * Insert plain text from a paste or drop in one commit, using newlines as paragraph boundaries.
-   * `type()` inserts run text and rejects newline characters. Neither method interprets markup.
+   * `type()` sends text with a CR, LF, or form feed here too. Neither method interprets markup.
    */
   insertPlainText(text: string): void;
   deleteBackward(): void;

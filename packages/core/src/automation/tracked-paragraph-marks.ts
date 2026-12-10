@@ -7,17 +7,17 @@ import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { fldCharType } from '../store/package/field-nodes.ts';
 import { isDrawingKnownKind } from '../store/package/ooxml-drawing-rules.ts';
-import { nextInlineContainerDepth, WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
+import { nextInlineContainerDepth } from '../store/package/ooxml-shared.ts';
 import {
   declaredLockOf,
   namedChild,
   paragraphPropertiesNodeOf,
 } from '../store/store/tree-op-nodes.ts';
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
-import { wmlAttribute } from '../store/store/revision-address.ts';
 import { paragraphMarkRevisionOf } from '../store/store/tree-op-tracked-marks.ts';
 import {
   hasNoDeletedForm,
+  holdsOpenRange,
   strikesWholeControl,
   wholeStrikeExceedsDepth,
 } from '../store/store/tree-op-control-strike.ts';
@@ -52,6 +52,7 @@ function positionIn(parent: OoxmlNode, childId: string): number {
 /** Containers whose content is a separate story, not part of the paragraph's text. */
 const OWN_STORIES = new Set(['drawing', 'pict', 'object', 'AlternateContent', 'txbxContent']);
 
+/** `detail` is a reason token or public code, so the refusal names a stable `edit.*` code. */
 const refusal = (message: string, detail: string): AutomationError => ({
   code: 'unsupported-capability',
   message,
@@ -66,34 +67,6 @@ export interface StruckPiece {
   readonly continuesBefore?: boolean;
   /** The deletion goes on across this paragraph's mark after `end`. */
   readonly continuesAfter?: boolean;
-}
-
-/**
- * The start or end marker of a range: a bookmark (`w:bookmarkStart`, ECMA-376 Part 1,
- * 17.13.6.2), a comment range (`w:commentRangeStart`, 17.13.4.4), a range permission
- * (`w:permStart`, 17.13.7.2), a move range, or a custom XML revision range
- * (`w:customXmlInsRangeStart`, 17.13.5.7, and its deletion and move siblings).
- */
-const RANGE_MARKER = /^(bookmark|perm|[A-Za-z]+Range)(Start|End)$/;
-
-/**
- * Whether the control holds one end of a range whose other end lies outside it. Accept
- * removes the control whole, so it would take one end and leave the other.
- */
-function holdsOpenRange(control: OoxmlNode): boolean {
-  const open = new Map<string, number>();
-  const visit = (node: OoxmlNode): void => {
-    if (node.kind === 'textValue') return;
-    const marker = node.namespaceUri === WML_NAMESPACE_URI && RANGE_MARKER.exec(node.localName);
-    if (marker) {
-      const key = `${marker[1]}:${wmlAttribute(node, 'id') ?? ''}`;
-      open.set(key, (open.get(key) ?? 0) + (marker[2] === 'End' ? -1 : 1));
-    }
-    for (const child of node.children) visit(child);
-  };
-  visit(control);
-  for (const count of open.values()) if (count !== 0) return true;
-  return false;
 }
 
 /**
@@ -118,7 +91,7 @@ export function markStrikeRefusal(
   const paragraph = findNode(part, paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph') return null;
   if (namedChild(paragraphPropertiesNodeOf(paragraph), 'sectPr'))
-    return refusal('a tracked deletion cannot remove a section break', 'section-mark');
+    return refusal('a tracked deletion cannot remove a section break', 'carries-section-mark');
   // Outermost controls only: a control inside a control struck whole goes with it.
   const controls: OoxmlNode[] = [];
   let strikeTooDeep = false;
@@ -160,7 +133,7 @@ export function markStrikeRefusal(
     for (const child of node.children) visit(child, depth + 1, inControl || control, next);
   };
   for (const child of paragraph.children) visit(child, 0, false, 0);
-  if (tooDeep) return refusal('the paragraph nests content too deeply to check', 'depth');
+  if (tooDeep) return refusal('the paragraph nests content too deeply to check', 'resource-limit');
   if (controls.length > 0) {
     const offsets = paragraphOffsetIndex(paragraph);
     // The store decides a whole strike with the control's own lock (`w:lock`, ECMA-376 Part 1,
@@ -184,14 +157,17 @@ export function markStrikeRefusal(
     if (shell)
       return refusal(
         'a tracked paragraph deletion cannot remove an inline content control',
-        'control'
+        'edit.tracked-structure-unsupported'
       );
     // The store refuses a whole strike that nests the control's text past the inline bound.
     if (strikeTooDeep)
-      return refusal('the paragraph nests content too deeply to strike its controls', 'depth');
+      return refusal(
+        'the paragraph nests content too deeply to strike its controls',
+        'resource-limit'
+      );
   }
   if (unbalanced || fieldDepth > 0)
-    return refusal('a field crosses this paragraph mark', 'cross-paragraph-field');
+    return refusal('a field crosses this paragraph mark', 'field-structure');
   return null;
 }
 

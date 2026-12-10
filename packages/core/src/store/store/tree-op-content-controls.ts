@@ -1,4 +1,5 @@
 import type { TreeOpReach, TreeOpTarget } from './tree-op-reach-types.ts';
+import type { TextInsertionBias } from './text-edit-op-types.ts';
 export type { TreeOpReach, TreeOpTarget } from './tree-op-reach-types.ts';
 import {
   isTableStructureOp,
@@ -22,6 +23,7 @@ import {
   type CheckboxSymbol,
 } from './content-control-checkbox.ts';
 import { valueContent, withParagraphDiff } from './content-control-value-content.ts';
+import { childrenAfterControl, removedControlLeftovers } from './retained-range-markers.ts';
 import { validateCommitTextFormField } from './tree-op-field-results.ts';
 import { enforcesFormsProtection, sectionProtectsForms } from './forms-protection.ts';
 export {
@@ -91,6 +93,7 @@ import {
 } from './bound-paragraph-properties.ts';
 import { attributionTargets } from './revision-author-change.ts';
 import { revisionStructuralReach, type RevisionOpAction } from './tree-op-revisions.ts';
+import { isStruckControl } from './struck-control-owner.ts';
 import {
   isRevisionNode,
   revisionDecisionKeepsContent,
@@ -198,7 +201,7 @@ export function contentControlLockAt(part: OoxmlPart, nodeId: string): ContentCo
 // ---------------------------------------------------------------------------
 
 /** A point at which content is written: the leading edge of a control belongs to the control. */
-const writingAt = (nodeId: string, offset: number, bias?: 'left' | 'right'): TreeOpReach => ({
+const writingAt = (nodeId: string, offset: number, bias?: TextInsertionBias): TreeOpReach => ({
   kind: 'nodes',
   targets: [
     { nodeId, range: { start: offset, end: offset }, writes: true, point: 'run-content', bias },
@@ -642,6 +645,16 @@ function locksOf(chain: readonly OoxmlNode[]): readonly ContentControlLock[] {
   return chain.map((control) => contentControlPropertiesOf(control).lock);
 }
 
+/** Each control of a chain, outermost first, edited and not removed, with its own locks. */
+function editedChain(chain: readonly OoxmlNode[]): ControlTouch[] {
+  return chain.map((control, index) => ({
+    control,
+    locks: locksOf(chain.slice(0, index + 1)),
+    removed: false,
+    discarded: false,
+  }));
+}
+
 /**
  * Every control an op would affect, and every node it named that no control protects.
  *
@@ -722,14 +735,7 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
       target.range !== undefined
     ) {
       const enclosing = enclosingContentControls(part, targetNode.id);
-      for (let index = 0; index < enclosing.length; index += 1) {
-        touches.push({
-          control: enclosing[index]!,
-          locks: locksOf(enclosing.slice(0, index + 1)),
-          removed: false,
-          discarded: false,
-        });
-      }
+      touches.push(...editedChain(enclosing));
       const inherited = locksOf(enclosing);
       const offsets = paragraphOffsetIndex(targetNode);
       for (const entry of contentControlsIn(targetNode)) {
@@ -757,27 +763,13 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
           ? insertionLandingNodeId(targetNode, target.range.start, null, target.bias)
           : targetNode.id;
       const controls = enclosingContentControls(part, landing);
-      for (let index = 0; index < controls.length; index += 1) {
-        touches.push({
-          control: controls[index]!,
-          locks: locksOf(controls.slice(0, index + 1)),
-          removed: false,
-          discarded: false,
-        });
-      }
+      touches.push(...editedChain(controls));
       if (controls.length === 0) unprotected.push(target.nodeId);
       continue;
     }
     const chain = enclosingContentControls(part, target.nodeId);
     const enclosing = chain.filter((node) => node.id !== target.nodeId);
-    for (let index = 0; index < enclosing.length; index += 1) {
-      touches.push({
-        control: enclosing[index]!,
-        locks: locksOf(enclosing.slice(0, index + 1)),
-        removed: false,
-        discarded: false,
-      });
-    }
+    touches.push(...editedChain(enclosing));
     const node = targetNode;
     if (!node || node.kind === 'textValue') {
       if (enclosing.length === 0) unprotected.push(target.nodeId);
@@ -797,6 +789,9 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
       return offsets.spanOf(control);
     };
     let filling = false;
+    // Controls this tracked deletion strikes whole. The walk visits a control before the
+    // controls inside it.
+    const struck = new Set<string>();
     for (const entry of inside) {
       const span = spanOf(entry.node);
       const locks = [...inherited, ...locksOf([...entry.ancestors, entry.node])];
@@ -821,7 +816,15 @@ export function resolveReach(part: OoxmlPart, reach: TreeOpReach): ResolvedReach
         target.structural === true ||
         (target.range !== undefined && intersects(span, target.range, target.writes === true));
       if (!affected) continue;
-      const removed = target.removes === true || struckWhole;
+      if (struckWhole) struck.add(entry.node.id);
+      // A control inside a control struck whole goes with it on Accept, as it goes with an
+      // untracked deletion of the same range. So the lock check asks it the removal question:
+      // `sdtLocked` and `sdtContentLocked` (`w:lock`, CT_Lock, ECMA-376 Part 1, 17.5.2.23;
+      // ST_Lock, 17.18.49) refuse the strike.
+      const removed =
+        target.removes === true ||
+        struckWhole ||
+        entry.ancestors.some((ancestor) => struck.has(ancestor.id));
       touches.push({
         control: entry.node,
         locks,
@@ -1001,14 +1004,7 @@ function resolveRevisionReach(
     if (node.kind === 'textValue' || structural.size === 0) return;
     const removed = structural.get(node.id);
     if (removed !== undefined) {
-      for (let index = 0; index < controls.length; index += 1) {
-        touches.push({
-          control: controls[index]!,
-          locks: locksOf(controls.slice(0, index + 1)),
-          removed: false,
-          discarded: false,
-        });
-      }
+      touches.push(...editedChain(controls));
       for (const entry of contentControlsIn(node)) {
         touches.push({
           control: entry.node,
@@ -1724,7 +1720,7 @@ export function removeControlNode(
   const owner = parentOf(part, control.id);
   if (!owner) return { ok: false, reason: 'tree-invariant' };
   const content = contentControlContentNodeOf(control);
-  const kept = keepContent && content ? [...content.children] : [];
+  const kept = removedControlLeftovers(content, keepContent);
   // A story that ends with a paragraph keeps it: a whole control after a final table goes only
   // with block content kept (`ooxml-story-end-repair.ts`).
   if (
@@ -1734,32 +1730,31 @@ export function removeControlNode(
     return { ok: false, reason: 'story-end-paragraph' };
   }
   // A cell, a header, or a note emptied by the removal keeps an empty paragraph in its place
-  // (CT_Tc, §17.4.65): every caller, an automation delete included, gets valid markup.
+  // (CT_Tc, §17.4.65), holding the markers kept: every caller gets valid markup.
   const filler =
     !kept.some(holdsStoryBlock) &&
     removalLeavesContainerWithoutParagraph(control.id, (id) => parentNodeOf(part, id))
       ? emptyRequiredParagraph(part, owner, createNodeIdAllocator(part), `${control.id}:end-p`)
       : null;
-  const replacement = filler ? [filler] : kept;
-  const children = owner.children.flatMap((child) =>
-    child.id === control.id ? replacement : [child]
-  );
-  // A control proposed as a tracked insertion goes with its `w:ins` when nothing else is in it:
-  // an empty wrapper would stay behind as a review item with nothing to accept or reject.
-  const outer =
-    children.length === 0 && owner.kind === 'revisionInsert' && parentOf(part, owner.id);
+  const after = childrenAfterControl(part, owner, control.id, kept, keepContent, filler);
+  const { children, touched } = after;
+  // A control proposed as a tracked insertion goes with its `w:ins` when nothing else is in it
+  // (an empty wrapper would stay as a review item); the markers kept take the wrapper's place.
+  const alone = children.every((child) => !keepContent && kept.includes(child));
+  const outer = owner.kind === 'revisionInsert' && alone && parentOf(part, owner.id);
   if (outer) {
     return fromEdit(
       replaceChildren(
         part,
         outer.id,
-        outer.children.filter((child) => child.id !== owner.id),
+        outer.children.flatMap((child) => (child.id === owner.id ? children : [child])),
         options
       ),
       contentControlEffect(outer.id, 'flow-structural')
     );
   }
-  const effect = contentControlEffect(owner.id, 'flow-structural');
+  const base = contentControlEffect(owner.id, 'flow-structural');
+  const effect = { ...base, dirty: [...base.dirty, ...touched] };
   return fromEdit(
     replaceChildren(part, owner.id, children, options),
     filler ? { ...effect, created: [filler.id] } : effect
@@ -1792,6 +1787,8 @@ export function placeholderControlForInsertion(
   const index = paragraphOffsetIndex(paragraph);
   for (const entry of contentControlsIn(paragraph)) {
     if (!contentControlPropertiesOf(entry.node).showingPlaceholder) continue;
+    // A struck prompt is deleted content (`isStruckControl`): typing does not replace it.
+    if (isStruckControl(part, entry.node.id)) continue;
     const span = index.spanOf(entry.node);
     if (!span) continue;
     if (offset >= span.start && offset <= span.end)

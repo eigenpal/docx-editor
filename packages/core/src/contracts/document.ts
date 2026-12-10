@@ -114,9 +114,16 @@ export type {
  */
 export interface DocEdits {
   /**
-   * Type `text` at the selection, as the keyboard does. When the caret names a paragraph the
-   * document no longer holds, the editor returns `notFound` and changes nothing; place the
-   * caret again.
+   * Type `text` at the selection, as the keyboard does. `\n`, `\r`, `\r\n`, and a form feed
+   * start a new paragraph, as in `replaceText`. `\v` inserts a manual line break, and U+001E
+   * and U+001F insert hyphens, up to 4096 of these in one call. Text with one of them and a
+   * paragraph break returns `invalidArgs` and changes nothing, as does text with a character
+   * that XML 1.0 does not allow, such as another control character or a lone surrogate. At the
+   * trailing edge of an inline content control, text with a paragraph break lands after the
+   * control, as a paste does. When the caret names a paragraph the document no longer holds,
+   * the editor returns `notFound` and changes nothing; place the caret again. Typing that
+   * the document refuses returns its reason, with `locked` for protected content, and changes
+   * nothing.
    */
   insertText: { target: DocTarget; text: string };
   /**
@@ -142,7 +149,9 @@ export interface DocEdits {
   /**
    * `'section'` is the Next Page break; `'sectionContinuous'` keeps the new section on
    * the sheet the previous one ended, which is how a mid-page column or margin change is
-   * authored. `'column'` belongs to the multi-column lane and is refused for now.
+   * authored. `'column'` belongs to the multi-column lane and is refused for now. A break
+   * that the document refuses at the selection returns `unsupported`, or `locked` in protected
+   * content, with the reason.
    */
   insertBreak: {
     target: DocTarget;

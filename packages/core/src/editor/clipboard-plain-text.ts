@@ -267,6 +267,9 @@ export function plainTextFromHtml(html: string): string {
   );
 }
 
+/** The characters that {@link insertableText} reads as a paragraph break: CR, LF, and form feed. */
+export const PARAGRAPH_BREAK_IN_TEXT = /[\r\n\f]/;
+
 /**
  * Make pasted text insertable, or the whole paste is refused and NOTHING happens.
  *
