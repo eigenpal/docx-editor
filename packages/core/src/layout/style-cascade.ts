@@ -473,12 +473,14 @@ export function tableCellStyleFormatting(
  * Only direct `w:style` children of the root participate (bounded count). Duplicate
  * `styleId` values keep the last definition, as readers resolve this fixture class.
  * Default character and table style ids track `w:default="1"` with the same last-wins rule.
- * The default paragraph style follows `defaultParagraphStyleIdOf`.
+ * The default paragraph style follows `defaultParagraphStyleIdOf`. `defaultLanguage` is the
+ * language that hyphenation uses for text whose `w:lang` names none.
  */
 export function buildStyleCascadeTable(
   stylesRoot: OoxmlElement | null,
   themeFonts: ThemeFonts = NO_THEME_FONTS,
-  settingsRoot: OoxmlElement | null = null
+  settingsRoot: OoxmlElement | null = null,
+  defaultLanguage: string | null = null
 ): StyleCascadeTable {
   // One read of the compatibility profile; the cache token folds every rule it turns on.
   const compatibility = compatibilityProfileFromSettings(settingsRoot);
@@ -495,7 +497,7 @@ export function buildStyleCascadeTable(
   const ligatureCompatibility = ligaturesEnabled ? {} : { disableOptionalLigatures: true as const };
   const strictTableHierarchy = compatibility.has('strictTableStyleHierarchy');
   const settingsCompatibility = cascadeCompatibility(compatibility);
-  const hyphenation = autoHyphenationFromSettings(settingsRoot, compatibility);
+  const hyphenation = autoHyphenationFromSettings(settingsRoot, compatibility, defaultLanguage);
   const spacing = readDistributedSpacing(stylesRoot, compatibility);
   const distribution = spacing ? { distributedSpacing: spacing } : {};
   const styles = new Map<string, StyleDefinition>();

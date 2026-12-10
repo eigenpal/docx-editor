@@ -68,6 +68,12 @@ export function validateOptions(options: PdfExportOptions): {
     }
     if (Number.isNaN(time)) throw new TypeError('Invalid fieldDate: use a valid Date');
   }
+  if (
+    options.defaultLanguage !== undefined &&
+    (typeof options.defaultLanguage !== 'string' ||
+      !/^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,4}$/.test(options.defaultLanguage))
+  )
+    throw new TypeError('Invalid defaultLanguage: use a language tag, such as "de-DE"');
   if (options.revisionAuthorSlots !== undefined) {
     if (
       !options.revisionAuthorSlots ||

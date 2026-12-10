@@ -31,3 +31,15 @@ test('a value that is not a language tag is not written', () => {
   expect(styles).not.toContain('w:lang');
   expect(styles).not.toContain('evil');
 });
+
+test('a blank document names the language of its text in the run defaults', () => {
+  expect(parts(blankDocumentBytes({ language: 'de-DE' })).styles).toContain(
+    '<w:lang w:val="de-DE"/>'
+  );
+  expect(
+    parts(blankDocumentBytes({ language: 'de-DE', direction: 'rtl', bidiLanguage: 'ar-SA' })).styles
+  ).toContain('<w:lang w:val="de-DE" w:bidi="ar-SA"/>');
+  const { styles } = parts(blankDocumentBytes({ language: 'x"/><w:evil/>' }));
+  expect(styles).not.toContain('w:lang');
+  expect(styles).not.toContain('evil');
+});

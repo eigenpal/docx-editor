@@ -11,7 +11,12 @@ export const HYPHENATION_LANGUAGES: readonly string[];
 export type HyphenationLanguageLoader = () => HyphenationPatternSource | Promise<HyphenationPatternSource>;
 
 // @public
-export function hyphenationModule(options?: HyphenationOptions): EditorModule;
+export function hyphenationModule(options?: HyphenationModuleOptions): EditorModule;
+
+// @public
+export interface HyphenationModuleOptions extends HyphenationOptions {
+    readonly defaultLanguage?: string;
+}
 
 // @public
 export interface HyphenationOptions extends ProLicenseOptions {

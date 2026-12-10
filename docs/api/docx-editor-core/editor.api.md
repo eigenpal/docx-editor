@@ -141,6 +141,7 @@ export function blankDocumentBytes(options?: BlankDocumentOptions): Uint8Array;
 export interface BlankDocumentOptions {
     readonly bidiLanguage?: string;
     readonly direction?: 'ltr' | 'rtl';
+    readonly language?: string;
 }
 
 // @public
@@ -2644,6 +2645,7 @@ export interface EditorModule {
     readonly collaboration?: CollaborationModuleContribution;
     readonly customNodePayloadNamespaces?: readonly string[];
     readonly customNodes?: readonly unknown[];
+    readonly hyphenation?: HyphenationModuleContribution;
     readonly id: string;
     readonly onCustomNodeDiagnostic?: (diagnostic: unknown) => void;
     readonly onDiagnostic?: (event: EditorDiagnostic) => void;
@@ -2661,6 +2663,7 @@ export interface EditorModuleRegistry {
     // (undocumented)
     readonly customNodes: readonly unknown[];
     readonly diagnosticListeners: readonly ((event: EditorDiagnostic) => void)[];
+    readonly hyphenation: HyphenationModuleContribution | null;
     readonly proofing: ProofingModuleContribution | null;
     // (undocumented)
     readonly review: ReviewModuleContribution | null;
@@ -3350,6 +3353,11 @@ export type HyperlinkTargetProblem = 'missing' | 'bookmarkName' | 'address';
 
 // @public
 export function hyperlinkTargetProblem(target: string): HyperlinkTargetProblem | null;
+
+// @public
+export interface HyphenationModuleContribution {
+    readonly defaultLanguage?: string;
+}
 
 // @public
 export const IMAGE_OVERLAY_NUDGE_PT = 1;

@@ -21,7 +21,7 @@ const SETTINGS = 'http://schemas.openxmlformats.org/officeDocument/2006/relation
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
 const paragraph = (lang: string, text: string) =>
-  `<w:p><w:r><w:rPr><w:lang w:val="${lang}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+  `<w:p><w:r>${lang ? `<w:rPr><w:lang w:val="${lang}"/></w:rPr>` : ''}<w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 
 function document(lang: string, text: string, ...more: [string, string][]): Uint8Array {
   return zipDocument(
@@ -138,4 +138,16 @@ test('bundled and supplied languages hyphenate side by side in one document', as
     ['sv-SE', true],
     ['fr-FR', false],
   ]);
+});
+
+test('an editor hyphenates text that names no language in its default language', async () => {
+  await installHyphenation({ preload: ['de-DE'] });
+  const untagged = document('', GERMAN);
+  expect(hyphenates(open(untagged, [hyphenationModule()]))).toBe(false);
+  expect(hyphenates(open(untagged, [hyphenationModule({ defaultLanguage: 'de-DE' })]))).toBe(true);
+  // A language that the text names wins over the default.
+  const english = document('en-US', GERMAN);
+  expect(hyphenates(open(english, [hyphenationModule({ defaultLanguage: 'de-DE' })]))).toBe(false);
+  expect(() => hyphenationModule({ defaultLanguage: 'de' })).not.toThrow();
+  expect(() => hyphenationModule({ defaultLanguage: 'de DE' })).toThrow(/language tag/);
 });

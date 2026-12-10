@@ -6,6 +6,7 @@ import { pictureBulletPixelHeights } from './picture-bullet-pixels.ts';
 import { defaultTabIntervalFromSettings } from './paragraph-tabs.ts';
 import { compatibilityModeFromSettings } from './compatibility/compatibility-profile.ts';
 import { buildStyleCascadeTable, type StyleCascadeTable } from './style-cascade.ts';
+import { languageTag } from './run-proofing.ts';
 
 /** Memoized style inputs shared by every story in one document view. @public */
 export interface DocumentStyleDependencies {
@@ -15,10 +16,22 @@ export interface DocumentStyleDependencies {
   readonly numberingIndex: () => NumberingIndex;
 }
 
+/** Options of {@link createDocumentStyleDependencies}. @public */
+export interface DocumentStyleOptions {
+  /**
+   * The language of text whose `w:lang` (ECMA-376 Part 1, §17.3.2.20) names none at any level
+   * of the style hierarchy, such as `de-DE`. Automatic hyphenation uses it. Absent, that text
+   * keeps its words whole.
+   */
+  readonly defaultLanguage?: string | null;
+}
+
 /** Build the cascade and numbering projections layout consumes. @public */
 export function createDocumentStyleDependencies(
-  view: HeadlessDocumentView
+  view: HeadlessDocumentView,
+  options: DocumentStyleOptions = {}
 ): DocumentStyleDependencies {
+  const defaultLanguage = languageTag(options.defaultLanguage);
   let numberingRoot: OoxmlElement | null | undefined;
   let numbering: NumberingIndex | undefined;
   let stylesRoot: OoxmlElement | null | undefined;
@@ -64,7 +77,7 @@ export function createDocumentStyleDependencies(
         majorSupplemental = theme.majorSupplemental;
         minorSupplemental = theme.minorSupplemental;
         typographyRoot = currentSettings;
-        styles = buildStyleCascadeTable(current, theme, currentSettings);
+        styles = buildStyleCascadeTable(current, theme, currentSettings, defaultLanguage);
       }
       return styles;
     },

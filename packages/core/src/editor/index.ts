@@ -367,6 +367,7 @@ export {
   type ProofingBinding,
   type ProofingHost,
   type ProofingModuleContribution,
+  type HyphenationModuleContribution,
   type ProofingPosition,
   type ProofingSelection,
   type ProofingSpanChanges,

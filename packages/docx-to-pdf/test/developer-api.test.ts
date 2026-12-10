@@ -57,6 +57,8 @@ test('JavaScript option errors precede document parsing and font work', async ()
     { reuseAcrossRevisions: true },
     { fieldDate: new Date(Number.NaN) },
     { fieldDate: '2026-03-05' },
+    { defaultLanguage: 'de DE' },
+    { defaultLanguage: 7 },
   ]) {
     try {
       await exportPdf(new Uint8Array([1]), { fonts, ...invalid } as PdfExportOptions);

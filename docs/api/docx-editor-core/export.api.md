@@ -378,6 +378,7 @@ export function openDocumentForExport(source: ExportDocumentSource, options?: Op
 // @public
 export interface OpenDocumentForExportOptions {
     readonly convertPreservedImage?: PreservedImageConverter;
+    readonly defaultLanguage?: string;
     readonly displayMode?: ReviewDisplayMode;
     readonly fieldDate?: Date;
     readonly imageDecodePort?: ImageDecodePort;

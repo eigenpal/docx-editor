@@ -234,6 +234,7 @@ export type {
   ProofingBinding,
   ProofingHost,
   ProofingModuleContribution,
+  HyphenationModuleContribution,
   ProofingPosition,
   ProofingSelection,
   ProofingSpanChanges,

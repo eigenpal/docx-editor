@@ -123,6 +123,13 @@ export interface OpenDocumentForExportOptions {
    * not a valid `Date`.
    */
   readonly fieldDate?: Date;
+  /**
+   * The language of text whose `w:lang` (ECMA-376 Part 1, §17.3.2.20) names none at any level
+   * of the style hierarchy, such as `de-DE`. Automatic hyphenation uses it, as the editor's
+   * hyphenation module option `defaultLanguage` does. Absent, that text keeps its words whole.
+   * A value that is not a language tag is ignored.
+   */
+  readonly defaultLanguage?: string;
 }
 
 /**
@@ -423,7 +430,9 @@ export function openDocumentForExport(
     sessions: new Map(),
     completed: new Map(),
     inFlight: new Map(),
-    styles: createDocumentStyleDependencies(initialView),
+    styles: createDocumentStyleDependencies(initialView, {
+      defaultLanguage: options.defaultLanguage,
+    }),
     fieldLinks: new Map(),
     links: createDocumentLinkProjectors(initialView),
     drawingBundle: initialDrawingBundle,

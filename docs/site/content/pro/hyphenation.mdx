@@ -24,7 +24,7 @@ The document controls hyphenation. The editor reads the settings that the DOCX f
 
 The language comes from the text, not from the browser or the UI locale. A run marked `de-DE` or `de-AT` uses the German patterns. A run marked `nb-NO`, `nn-NO`, or `no` uses the Norwegian patterns. Text that you type takes the language of the text at the caret.
 
-Text in another language, or with no language, keeps its words whole. `HYPHENATION_LANGUAGES` lists the supported primary language subtags.
+Text in another language keeps its words whole. Text with no language uses the default language that you set, or keeps its words whole. See [Text with no language](#text-with-no-language). `HYPHENATION_LANGUAGES` lists the supported primary language subtags.
 
 ## What users see
 
@@ -259,6 +259,28 @@ const { value, options, setValue, isEnabled } = useLanguagePicker();
 
 `hidden` on a toolbar part removes it, and `preset={false}` renders only the parts that you list.
 
+## Text with no language
+
+Most DOCX applications write the language of the text into the file, so uploaded documents usually name it. Documents that tools generate often name no language. The standard lets the application choose the language of that text. Other applications use the editing language of the user.
+
+Set `defaultLanguage` to the language of your users, for example the language of their workspace:
+
+```ts
+const modules = [hyphenationModule({ licenseKey, defaultLanguage: workspace.language })];
+```
+
+- It applies only to text whose run, style, and document defaults name no language. A language in the document always wins.
+- It applies to this editor only, so editors for users in different countries can use different values. Give every participant of a collaboration session the same value, or their line breaks can differ.
+- It is not written to the document. Other applications use their own default language for that text.
+- A language without patterns keeps its words whole, as for text that names it.
+- A value that is not a language tag is refused with a `TypeError`.
+
+To give a new document a language, create it with `blankDocumentBytes({ language })` from `@docx-editor.dev/core/editor`. The language is written to the document defaults, so other applications read it too:
+
+```ts
+editor.load(blankDocumentBytes({ language: 'de-DE' }));
+```
+
 ## Add your own languages
 
 The module bundles patterns for Danish, German, and Norwegian. To hyphenate another language, pass its patterns in the `patterns` option, keyed by the primary language subtag. The bundled languages stay available, so one document can mix both:
@@ -310,6 +332,7 @@ if (loaded.ok) {
 | `autoHyphenation` | `true` when the settings part turns on automatic hyphenation |
 | `moduleInstalled` | `true` when a hyphenation module is installed in this page or process |
 | `languages` | Each distinct `w:lang` tag in the document defaults, styles, body, headers, footers, footnotes, and endnotes, with `supported` |
+| `defaultLanguage` | The language of the run defaults, or else of the default paragraph style. `null` when the document names neither, so text with no language uses your `defaultLanguage` option |
 | `complete` | `false` when a scan budget stopped the scan, so `languages` can be incomplete |
 
 The report lists the Latin (`w:val`) and complex-script (`w:bidi`) tags. It leaves out values that are not language tags, and lists a tag once in any letter case.
@@ -343,6 +366,8 @@ import { installHyphenation } from '@docx-editor.dev/pro/hyphenation';
 
 installHyphenation({ licenseKey: process.env.DOCX_LICENSE });
 ```
+
+To set the language of text with no language, pass `defaultLanguage` to the export, for example `exportPdf(bytes, { defaultLanguage: 'de-DE' })`. It works as the module option does, for one export.
 
 An export of a document that turns on hyphenation waits for the patterns of the languages that it hyphenates, so you do not have to await the call. The wait takes at most half of the export resource time limit (`resourceTimeoutMs`). When patterns fail to load or do not arrive in time, the export keeps those words whole and reports the content warning `hyphenation-patterns-unavailable`. In `@docx-editor.dev/docx-to-pdf`, this is an `approximation` diagnostic. To try a language again, call `installHyphenation` again with the same options and a `preload` list that names the language.
 

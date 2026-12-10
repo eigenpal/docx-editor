@@ -97,6 +97,7 @@ export interface AutofitFieldContext {
 export interface AutoHyphenationSettings {
     readonly autoHyphenation?: true;
     readonly consecutiveHyphenLimit?: number;
+    readonly defaultLanguage?: string;
     readonly doNotHyphenateCaps?: true;
     readonly hyphenationZonePt?: number;
 }
@@ -187,7 +188,7 @@ export function buildNumberingIndex(root: OoxmlElement | null | undefined, pictu
 export function buildPageRefIndex(allRefs: readonly PageRefHit[]): PageRefIndex;
 
 // @public
-export function buildStyleCascadeTable(stylesRoot: OoxmlElement | null, themeFonts?: ThemeFonts, settingsRoot?: OoxmlElement | null): StyleCascadeTable;
+export function buildStyleCascadeTable(stylesRoot: OoxmlElement | null, themeFonts?: ThemeFonts, settingsRoot?: OoxmlElement | null, defaultLanguage?: string | null): StyleCascadeTable;
 
 // @public
 export type CacheLookup<V> = {
@@ -711,7 +712,7 @@ export interface CreateDocumentNotesInputOptions {
 }
 
 // @public
-export function createDocumentStyleDependencies(view: HeadlessDocumentView): DocumentStyleDependencies;
+export function createDocumentStyleDependencies(view: HeadlessDocumentView, options?: DocumentStyleOptions): DocumentStyleDependencies;
 
 // @public
 export function createFieldLinkRegistry(): FieldLinkRegistry;
@@ -892,6 +893,11 @@ export interface DocumentStyleDependencies {
     readonly numberingIndex: () => NumberingIndex;
     // (undocumented)
     readonly styleCascade: () => StyleCascadeTable | undefined;
+}
+
+// @public
+export interface DocumentStyleOptions {
+    readonly defaultLanguage?: string | null;
 }
 
 // @public (undocumented)
@@ -1953,6 +1959,7 @@ export function hyphenationProviderInstalled(): boolean;
 export interface HyphenationSupportReport {
     readonly autoHyphenation: boolean;
     readonly complete: boolean;
+    readonly defaultLanguage: string | null;
     readonly languages: readonly HyphenationLanguageSupport[];
     readonly moduleInstalled: boolean;
 }

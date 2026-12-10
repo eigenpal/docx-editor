@@ -51,6 +51,8 @@ export interface ParagraphHyphenation {
   readonly consecutiveLimit: number;
   /** Words in capitals stay whole (`w:doNotHyphenateCaps`). */
   readonly keepCapitals: boolean;
+  /** The language of text whose `w:lang` names none, when the host sets one. */
+  readonly defaultLanguage?: string;
 }
 
 /** `w:hyphenationZone` when the document sets none: 360 twips (§17.15.1.53). */
@@ -76,6 +78,7 @@ export function paragraphHyphenation(
     zonePt: settings.hyphenationZonePt ?? DEFAULT_ZONE_PT,
     consecutiveLimit: settings.consecutiveHyphenLimit ?? 0,
     keepCapitals: settings.doNotHyphenateCaps === true,
+    ...(settings.defaultLanguage ? { defaultLanguage: settings.defaultLanguage } : {}),
   };
 }
 
@@ -194,7 +197,9 @@ function hyphenateAtLineEnd(request: LineEndHyphenation): number {
     (!LOWERCASE.test(word) || piece.style.caps || piece.style.smallCaps)
   )
     return 0;
-  const hyphenator = hyphenatorForLanguage(runTextLanguage(piece.props));
+  const hyphenator = hyphenatorForLanguage(
+    runTextLanguage(piece.props) ?? hyphenation.defaultLanguage
+  );
   const points = hyphenator?.points(word) ?? [];
   if (points.length === 0) return 0;
   const face = styleForFontSlot(piece.style, piece.fontSlot);

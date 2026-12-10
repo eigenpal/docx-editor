@@ -32,6 +32,11 @@ export interface AutoHyphenationSettings {
   readonly hyphenationZonePt?: number;
   /** `w:consecutiveHyphenLimit`, when the document sets a limit above 0. */
   readonly consecutiveHyphenLimit?: number;
+  /**
+   * The language of text whose `w:lang` (§17.3.2.20) names none at any level of the style
+   * hierarchy, when the host sets one. The standard lets the application choose that language.
+   */
+  readonly defaultLanguage?: string;
 }
 
 /** Letters of the scripts that are hyphenated with a dictionary. */
@@ -82,7 +87,8 @@ const MAX_HYPHENATION_ZONE_TWIPS = 31_680;
  */
 export function autoHyphenationFromSettings(
   root: OoxmlElement | null,
-  compatibility?: CompatibilityProfile
+  compatibility?: CompatibilityProfile,
+  defaultLanguage?: string | null
 ): AutoHyphenationSettings {
   if (!settingsToggle(root, 'autoHyphenation')) return {};
   const zone = compatibility?.has('hyphenationIgnoresZone')
@@ -96,6 +102,7 @@ export function autoHyphenationFromSettings(
       ? { hyphenationZonePt: Math.min(zone, MAX_HYPHENATION_ZONE_TWIPS) / 20 }
       : {}),
     ...(Number.isSafeInteger(limit) && limit > 0 ? { consecutiveHyphenLimit: limit } : {}),
+    ...(defaultLanguage ? { defaultLanguage } : {}),
   };
 }
 

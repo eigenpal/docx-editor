@@ -82,6 +82,7 @@ export function blankDocumentBytes(options?: BlankDocumentOptions): Uint8Array;
 export interface BlankDocumentOptions {
     readonly bidiLanguage?: string;
     readonly direction?: 'ltr' | 'rtl';
+    readonly language?: string;
 }
 
 // @public
@@ -3051,6 +3052,7 @@ export interface EditorModule {
     readonly collaboration?: CollaborationModuleContribution;
     readonly customNodePayloadNamespaces?: readonly string[];
     readonly customNodes?: readonly unknown[];
+    readonly hyphenation?: HyphenationModuleContribution;
     readonly id: string;
     readonly onCustomNodeDiagnostic?: (diagnostic: unknown) => void;
     readonly onDiagnostic?: (event: EditorDiagnostic) => void;
@@ -4011,6 +4013,11 @@ export interface HyphenationDiagnosticEvent extends DiagnosticBase {
     readonly code: HyphenationDiagnosticCode;
     // (undocumented)
     readonly kind: 'hyphenation';
+}
+
+// @public
+export interface HyphenationModuleContribution {
+    readonly defaultLanguage?: string;
 }
 
 // @public

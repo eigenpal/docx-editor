@@ -107,6 +107,7 @@ test('without a provider no language is supported', () => {
     autoHyphenation: true,
     moduleInstalled: false,
     languages: [{ tag: 'de-DE', supported: false }],
+    defaultLanguage: null,
     complete: true,
   });
 });
@@ -163,4 +164,18 @@ test('a document with more distinct tags than the budget reports an incomplete s
   expect(tags.length).toBeGreaterThan(64);
   expect(report.languages).toHaveLength(64);
   expect(report.complete).toBe(false);
+});
+
+test('the default language comes from the run defaults, or else the default paragraph style', () => {
+  const defaultsOf = (styles: string) =>
+    inspectHyphenationSupport(packageOf({ styles })).defaultLanguage;
+  const defaults =
+    '<w:docDefaults><w:rPrDefault><w:rPr><w:lang w:val="de-AT"/></w:rPr></w:rPrDefault></w:docDefaults>';
+  const normal = (lang: string, isDefault = '1') =>
+    `<w:style w:type="paragraph" w:default="${isDefault}" w:styleId="Normal"><w:rPr><w:lang w:val="${lang}"/></w:rPr></w:style>`;
+  expect(defaultsOf('')).toBeNull();
+  expect(defaultsOf(defaults + normal('da-DK'))).toBe('de-AT');
+  expect(defaultsOf(normal('da-DK'))).toBe('da-DK');
+  expect(defaultsOf(normal('da-DK', '0'))).toBeNull();
+  expect(defaultsOf(normal('x-none'))).toBeNull();
 });

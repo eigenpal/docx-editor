@@ -64,6 +64,13 @@ export interface HyphenationSupportReport {
    * tags are left out. Without a module, no language is `supported`.
    */
   readonly languages: readonly HyphenationLanguageSupport[];
+  /**
+   * The language of text that names no language of its own: the `w:lang/@w:val` of the run
+   * defaults (`w:docDefaults`), or else of the default paragraph style. Null when neither names
+   * one. Text without a language then uses the `defaultLanguage` option of the hyphenation
+   * module or the export, or keeps its words whole.
+   */
+  readonly defaultLanguage: string | null;
   /** False when a scan budget stopped the scan, so `languages` can be incomplete. */
   readonly complete: boolean;
 }
@@ -76,6 +83,41 @@ const MAX_TAGS = 64;
 const STORIES = new Set(['document', 'hdr', 'ftr', 'footnotes', 'endnotes']);
 /** The `w:lang` attributes that name the language of text that can hyphenate. */
 const LANGUAGE_ATTRIBUTES = new Set(['val', 'bidi']);
+
+/** The child elements of `node` in the `w:` namespace with the name `localName`. */
+const childrenNamed = (node: OoxmlElement | undefined, localName: string): OoxmlElement[] =>
+  (node?.children ?? []).filter(
+    (child): child is OoxmlElement =>
+      child.kind !== 'textValue' &&
+      child.namespaceUri === WML_NAMESPACE_URI &&
+      child.localName === localName
+  );
+
+/** The `w:` attribute `localName` of `node`. */
+const attributeOf = (node: OoxmlElement | undefined, localName: string): string | undefined =>
+  node?.attributes.find(
+    (attribute) => attribute.namespaceUri === WML_NAMESPACE_URI && attribute.localName === localName
+  )?.value;
+
+/** The `w:lang/@w:val` of the run properties in `parent`, when it is a language tag. */
+const runLanguageIn = (parent: OoxmlElement | undefined): string | null =>
+  languageTag(attributeOf(childrenNamed(childrenNamed(parent, 'rPr')[0], 'lang')[0], 'val'));
+
+/** The language of the run defaults (§17.7.5.1), or else of the default paragraph style (§17.7.4.17). */
+function documentDefaultLanguage(styles: OoxmlElement | undefined): string | null {
+  const defaults = childrenNamed(childrenNamed(styles, 'docDefaults')[0], 'rPrDefault')[0];
+  const fromDefaults = runLanguageIn(defaults);
+  if (fromDefaults) return fromDefaults;
+  // The last default paragraph style wins, as for a duplicate style.
+  const style = childrenNamed(styles, 'style')
+    .filter(
+      (candidate) =>
+        attributeOf(candidate, 'type') === 'paragraph' &&
+        ['1', 'true', 'on'].includes(attributeOf(candidate, 'default') ?? '')
+    )
+    .at(-1);
+  return runLanguageIn(style);
+}
 
 /**
  * Report whether a document turns on automatic hyphenation, whether a hyphenation module is
@@ -159,6 +201,7 @@ export function inspectHyphenationSupport(pkg: OoxmlPackage): HyphenationSupport
       autoHyphenationFromSettings(settingsPartOf(pkg)?.root ?? null).autoHyphenation === true,
     moduleInstalled: hyphenationProviderInstalled(),
     languages: Object.freeze(languages),
+    defaultLanguage: documentDefaultLanguage(styles?.root),
     complete,
   });
 }

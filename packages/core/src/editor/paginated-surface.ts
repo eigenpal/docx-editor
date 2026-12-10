@@ -983,7 +983,7 @@ export function mountPaginatedSurface(
 
   // Style and numbering indexes are identity-memoized and shared by every story.
   const { styleCascade, numberingIndex, defaultTabStopPt, compatibilityMode } =
-    createSurfaceStyleDeps(session);
+    createSurfaceStyleDeps(session, { defaultLanguage: runtimeOptions.defaultLanguage });
   // The "style for following paragraph". Its own lane, because it is a question about
   // `styles.xml` rather than about the selection an Enter is standing in.
   const nextStyle = createNextStyleWrites({

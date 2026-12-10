@@ -44,6 +44,27 @@ export interface HyphenationOptions extends ProLicenseOptions {
 }
 
 /**
+ * Options for {@link hyphenationModule}: the process-wide {@link HyphenationOptions}, and the
+ * settings of one editor.
+ *
+ * @public
+ */
+export interface HyphenationModuleOptions extends HyphenationOptions {
+  /**
+   * The language of text that names no language, such as `de-DE`. A run names its language
+   * with `w:lang` (ECMA-376 Part 1, §17.3.2.20) on the run, in its style, or in the document
+   * defaults. Documents from many applications name it, but generated documents often do not.
+   * The standard lets the application choose the language of that text. Set it to the
+   * language of your users, such as the language of the workspace. Absent, that text keeps
+   * its words whole. It applies to this editor only and is not written to the document.
+   */
+  readonly defaultLanguage?: string;
+}
+
+/** A BCP 47 language tag, such as `de` or `de-CH`. */
+const LANGUAGE_TAG = /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,4}$/;
+
+/**
  * Install automatic hyphenation for every editor and export in this process, without an editor
  * module: for headless conversion. Installing again is harmless. A host without the EigenPal Pro
  * License leaves this call out; its documents then keep their words whole.
@@ -61,13 +82,25 @@ export function installHyphenation(options: HyphenationOptions = {}): Promise<vo
 
 /**
  * The hyphenation module for `createDocxEditor({ modules })`. Creating it installs automatic
- * hyphenation process-wide, as {@link installHyphenation} does.
+ * hyphenation process-wide, as {@link installHyphenation} does. Refused with a `TypeError` when
+ * `defaultLanguage` is not a language tag.
  *
  * @public
  */
-export function hyphenationModule(options: HyphenationOptions = {}): EditorModule {
+export function hyphenationModule(options: HyphenationModuleOptions = {}): EditorModule {
+  const { defaultLanguage } = options;
+  if (
+    defaultLanguage !== undefined &&
+    (typeof defaultLanguage !== 'string' || !LANGUAGE_TAG.test(defaultLanguage))
+  )
+    throw new TypeError(
+      `Invalid hyphenation defaultLanguage "${String(defaultLanguage)}": use a language tag, such as "de-DE"`
+    );
   void installHyphenation(options);
-  return Object.freeze({ id: 'hyphenation' });
+  return Object.freeze({
+    id: 'hyphenation',
+    ...(defaultLanguage ? { hyphenation: Object.freeze({ defaultLanguage }) } : {}),
+  });
 }
 
 export {

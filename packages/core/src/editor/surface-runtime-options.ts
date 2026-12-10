@@ -58,12 +58,17 @@ export type PaginatedSurfaceRuntimeOptions = PaginatedSurfaceOptions & {
    * have `spellcheck="false"` and no proofing lane is bound.
    */
   readonly proofing?: ProofingModuleContribution;
+  /** The language of text that names none, from the hyphenation module. */
+  readonly defaultLanguage?: string;
 };
 
-/** The mount options that registered modules turn on: collaboration and browser proofing. */
+/** The mount options that registered modules turn on: collaboration, proofing, and hyphenation. */
 export function moduleOptions(modules: EditorModuleRegistry): PaginatedSurfaceRuntimeOptions {
   return {
     ...(modules.collaboration ? { collaborationModel: modules.collaboration } : {}),
     ...(modules.proofing ? { proofing: modules.proofing } : {}),
+    ...(modules.hyphenation?.defaultLanguage
+      ? { defaultLanguage: modules.hyphenation.defaultLanguage }
+      : {}),
   };
 }
