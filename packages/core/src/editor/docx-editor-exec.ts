@@ -2,6 +2,7 @@ import { documentRefusal, writeRefusal } from './exec-document-refusal.ts';
 import { insertTextbox } from './textbox-commands.ts';
 import { execChartCommand } from './chart-commands.ts';
 import { execSetWatermark } from './docx-editor-watermark.ts';
+import { execSetAutoHyphenation } from './docx-editor-hyphenation.ts';
 import { execSetPageNumbering } from './page-numbering-command.ts';
 import { execBookmarkCommand } from './docx-editor-bookmarks.ts';
 import { DRAWING_CLIPBOARD_REASONS } from './surface-drawing-clipboard.ts';
@@ -595,6 +596,8 @@ function dispatchCommand(
       return execSetHeaderFooterOptions(mounted, command);
     case 'setWatermark':
       return execSetWatermark(mounted, command.watermark);
+    case 'setAutoHyphenation':
+      return execSetAutoHyphenation(mounted, command.enabled);
     case 'setPageNumbering':
       return execSetPageNumbering(mounted, command);
     case 'insertBookmark':

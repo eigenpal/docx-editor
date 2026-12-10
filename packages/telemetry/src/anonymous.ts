@@ -131,6 +131,7 @@ const KINDS = {
   'font.failed': { codes: 'font', numbers: { repeated: true } },
   history: { codes: 'history', numbers: { repeated: true } },
   'custom-node': { codes: 'custom-node', numbers: { repeated: true } },
+  hyphenation: { codes: 'hyphenation', numbers: { repeated: true } },
   // Only the first `ready` after a wait the editor saw reports how long the join took; its
   // deduplication summary does not report it again.
   'collab.status': {

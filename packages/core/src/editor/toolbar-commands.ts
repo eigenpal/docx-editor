@@ -53,15 +53,9 @@ import {
   commentWordAtCaret,
 } from './comment-draft-chrome.ts';
 import { LINK_PROBE, NO_LINK_VIEW, linkControlState, linkRequestsOf } from './link-chrome.ts';
-import { chartChromeState, chartInsertCommand, runChartControl } from './chart-chrome.ts';
-import { runShapeControl, shapeChromeState } from './shape-chrome.ts';
-import {
-  chartSlotIsToggle,
-  commandForObjectSlotValue,
-  isObjectChromeSlot,
-  objectChromeState,
-  runObjectControl,
-} from './object-chrome-slots.ts';
+import { chartInsertCommand } from './chart-chrome.ts';
+import { commandForObjectSlotValue, isObjectChromeSlot } from './object-chrome-slots.ts';
+import { laneChromeState, laneSlotIsToggle, runLaneControl } from './chrome-slot-lanes.ts';
 
 /** Instance-only surface on the concrete facade — not part of the public `Editor` contract. */
 function surfaceOf(editor: Editor): PaginatedSurface | null {
@@ -223,6 +217,7 @@ const VALUE_SLOT_MARKS: Partial<Record<ChromeSlotId, { mark: string; attr: strin
   'font.size': { mark: 'fontSize', attr: 'val' },
   'text.color': { mark: 'color', attr: 'val' },
   'text.highlight': { mark: 'highlight', attr: 'val' },
+  'review.language': { mark: 'language', attr: 'val' }, // `w:lang/@w:val`, §17.3.2.20
 };
 
 /**
@@ -238,6 +233,7 @@ const VALUE_SLOT_PROBES: Partial<Record<ChromeSlotId, unknown>> = {
   'font.size': 22,
   'text.color': '000000',
   'text.highlight': 'yellow',
+  'review.language': 'en-US',
   'styles.style': 'Normal',
   // Single spacing: the one pick every document can honour, so the probe answers the
   // editable gate and nothing narrower.
@@ -378,8 +374,7 @@ export function toolbarCommandState(editor: Editor | null, id: ChromeSlotId): To
   if (isTableChromeSlot(id)) {
     return tableChromeToolbarState(editor, id);
   }
-  const chart =
-    chartChromeState(editor, id) ?? shapeChromeState(editor, id) ?? objectChromeState(editor, id);
+  const chart = laneChromeState(editor, id);
   if (chart) return chart;
   if (id === 'review.editingMode') {
     const mode = editor.getEditingMode?.() ?? 'editing';
@@ -657,7 +652,7 @@ export function toolbarCommandState(editor: Editor | null, id: ChromeSlotId): To
  * @public
  */
 export function chromeSlotIsToggle(slotId: ChromeSlotId): boolean {
-  if (slotId === 'format.painter' || chartSlotIsToggle(slotId)) return true;
+  if (slotId === 'format.painter' || laneSlotIsToggle(slotId)) return true;
   const command = commandForSlot(slotId);
   return (
     command?.type === 'toggleMark' ||
@@ -805,10 +800,7 @@ export function runToolbarCommand(
   if (options?.historyGroup !== undefined && SURFACE_RUN_SLOTS.has(id)) {
     return { ok: false, code: 'unsupported', reason: `${id} does not take a history group` };
   }
-  const chartRun =
-    runChartControl(editor, id, value) ??
-    runShapeControl(editor, id) ??
-    runObjectControl(editor, id, value, options);
+  const chartRun = runLaneControl(editor, id, value, options);
   if (chartRun) return chartRun;
   if (id === 'format.painter') {
     const surface = surfaceOf(editor);

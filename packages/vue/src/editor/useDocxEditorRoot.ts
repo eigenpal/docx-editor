@@ -8,6 +8,7 @@ import type {
   FontShapingOptions,
   LocalFontsMode,
   LockedControlNavigation,
+  LanguageOption,
   MeasurementUnit,
 } from '@docx-editor.dev/core/editor';
 import { formControlTranslateKey } from './form-control-translate';
@@ -44,6 +45,7 @@ import type {
 } from '@docx-editor.dev/core/contracts/editor';
 import {
   createDocxEditor,
+  normalizeLanguageOptions,
   defaultMeasurementUnit,
   defaultTableLabel,
   resolveZoomMode,
@@ -67,6 +69,7 @@ import {
 } from './context';
 import { deferredTick } from './deferred-notifier';
 import { MeasurementUnitContext } from './measurement-unit-context';
+import { LanguageOptionsContext } from './language-options-context';
 import type { DocxEditorChildren } from '../docx-editor-children';
 import { createNavigationLayoutStore, navigationLayoutKey } from './navigation/navigation-layout';
 import {
@@ -114,6 +117,13 @@ export interface DocxEditorRootProps {
    * only: the document and dialog field values stay in twips. Changes apply without a remount.
    */
   measurementUnit?: MeasurementUnit;
+  /**
+   * The languages the Language picker offers (`review.language`, which sets `w:lang`): tags
+   * such as `'de-DE'`, or `{ tag, label }` options. Omitted, the picker offers
+   * `LANGUAGE_CHOICES`. Malformed and duplicate tags are dropped with a console warning. Rows
+   * without a `label` show the language name in the UI locale.
+   */
+  languages?: ReadonlyArray<string | LanguageOption>;
   /** Live drawing and form-control labels. Defaults to the active catalogue. */
   translate?: (key: string, params?: Record<string, string | number>) => string;
   /** Construction-time capability modules. Later array changes need a remount. */
@@ -267,6 +277,10 @@ export function useDocxEditorRootOwner(
           : defaultMeasurementUnit(lengthLocale);
       return { unit, locale: lengthLocale };
     })
+  );
+  provide(
+    LanguageOptionsContext,
+    computed(() => normalizeLanguageOptions(toValue(props).languages))
   );
   const translateResolver = computed(() => {
     translation.catalogue.value;

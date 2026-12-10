@@ -110,6 +110,7 @@ export function runFormattingOf(surface: PaginatedSurface | null): RunFormatting
     ...(formatting.color ? { color: { kind: 'hex' as const, value: formatting.color } } : {}),
     ...(formatting.highlight ? { highlight: formatting.highlight } : {}),
     ...(formatting.fontFamily ? { fontFamily: formatting.fontFamily } : {}),
+    ...(formatting.language ? { language: formatting.language } : {}),
     ...(formatting.fontSizeHalfPoints !== null
       ? { fontSizePt: formatting.fontSizeHalfPoints / 2 }
       : {}),

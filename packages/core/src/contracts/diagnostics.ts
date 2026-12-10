@@ -27,6 +27,7 @@ import type {
   CountBucket,
   CustomNodeDiagnosticCode,
   HistoryDiagnosticCode,
+  HyphenationDiagnosticCode,
   PerformanceDiagnosticCode,
   DiagnosticErrorName,
   DocumentPartKind,
@@ -48,6 +49,7 @@ export type {
   CountBucket,
   CustomNodeDiagnosticCode,
   HistoryDiagnosticCode,
+  HyphenationDiagnosticCode,
   PerformanceDiagnosticCode,
   DiagnosticErrorName,
   DocumentPartKind,
@@ -315,6 +317,19 @@ export interface CustomNodeDiagnosticEvent extends DiagnosticBase {
   readonly code: CustomNodeDiagnosticCode;
 }
 
+/**
+ * Automatic hyphenation cannot work for the opened document, so its words stay whole.
+ * Informational. The editor reports each code once for each opened document, and checks again
+ * when a hyphenation module is installed later. The event never names a language: read
+ * `inspectHyphenationSupport(pkg).languages` from `@docx-editor.dev/core/layout` for the tags.
+ *
+ * @public
+ */
+export interface HyphenationDiagnosticEvent extends DiagnosticBase {
+  readonly kind: 'hyphenation';
+  readonly code: HyphenationDiagnosticCode;
+}
+
 /** The number of people in the collaboration room changed. @public */
 export interface CollaborationParticipantsDiagnostic extends DiagnosticBase {
   readonly kind: 'collab.participants';
@@ -404,6 +419,7 @@ export type EditorDiagnostic =
   | FontFailedDiagnostic
   | HistoryDiagnosticEvent
   | CustomNodeDiagnosticEvent
+  | HyphenationDiagnosticEvent
   | CollaborationStatusDiagnostic
   | CollaborationParticipantsDiagnostic
   | PerformanceDiagnostic

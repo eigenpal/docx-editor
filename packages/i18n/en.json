@@ -202,7 +202,8 @@
     "listContinueFirstItem": "Only the first item of a list can continue an earlier list",
     "listContinueValue": "The number can't be lower than the next number of the earlier list",
     "listContinueUnknown": "The next number of the earlier list isn't known here",
-    "listContinueNextOnly": "Past 9999, the list continues only at the next number of the earlier list"
+    "listContinueNextOnly": "Past 9999, the list continues only at the next number of the earlier list",
+    "noHyphenationProvider": "Hyphenation is not available in this editor"
   },
   "toolbar": {
     "ariaLabel": "Formatting toolbar",
@@ -300,7 +301,8 @@
       "image": "Image",
       "table": "Table",
       "shape": "Shape",
-      "chart": "Chart"
+      "chart": "Chart",
+      "layout": "Layout"
     },
     "undo": "Undo",
     "undoShortcut": "Undo (Ctrl+Z)",
@@ -1718,5 +1720,12 @@
     "update": "Update fields",
     "dismiss": "Dismiss",
     "ariaLabel": "Field update notice"
+  },
+  "layout": {
+    "hyphenation": "Automatic hyphenation"
+  },
+  "language": {
+    "label": "Language",
+    "hyphenates": "Hyphenates"
   }
 }

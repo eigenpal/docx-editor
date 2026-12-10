@@ -94,7 +94,8 @@
       "format": "Formatar",
       "direction": "Direção do texto",
       "chart": "Gráfico",
-      "shape": "Forma"
+      "shape": "Forma",
+      "layout": "Layout"
     },
     "undo": "Desfazer",
     "undoShortcut": "Desfazer (Ctrl+Z)",
@@ -1331,6 +1332,7 @@
     "rowsIntoHeaderMerge": "Uma célula mesclada atravessa as linhas de cabeçalho da próxima tabela, então as linhas não podem ficar abaixo delas",
     "suggestingBelowHeader": "O modo de sugestão não pode mover estas linhas para baixo das linhas de cabeçalho da próxima tabela. Pare de sugerir para movê-las",
     "pictureInsertPlaceholder": "Uma imagem não pode substituir o texto de espaço reservado. Selecione um texto fora do controle de conteúdo ou digite nele primeiro.",
+    "noHyphenationProvider": "A hifenização não está disponível neste editor",
     "trackedControlOpenRange": "Uma exclusão sugerida não pode remover este controle de conteúdo, porque ele contém uma extremidade de um indicador ou de outro intervalo. Deixe o controle fora da seleção.",
     "indivisibleContent": "Isso não pode ser feito dentro de um controle de conteúdo, um link ou um campo. Mova o cursor para fora dele.",
     "editLimit": "Esta edição é grande demais ou está aninhada profundamente demais. Faça uma edição menor ou edite o texto fora dos links e controles de conteúdo aninhados.",
@@ -1718,5 +1720,12 @@
     "dismiss": "Dispensar",
     "message": "Este documento solicita a atualização dos seus campos. Os resultados salvos podem estar desatualizados.",
     "update": "Atualizar campos"
+  },
+  "language": {
+    "hyphenates": "Hifeniza",
+    "label": "Idioma"
+  },
+  "layout": {
+    "hyphenation": "Hifenização automática"
   }
 }

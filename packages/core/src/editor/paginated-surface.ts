@@ -31,6 +31,7 @@ import { storyOutsideTextbox, textboxOwnerDeps } from './surface-textbox-owner.t
 import { createCaretComplexScriptResolver } from './surface-complex-script.ts';
 import { applySurfaceStrings } from './surface-accessibility.ts';
 import { refreshWriteBlocked, registerRefreshComposition } from './refresh-write-guard.ts';
+import { queuedFlush } from './surface-queued-flush.ts';
 import { refreshMeasuredFaces } from '../layout/measured-face-refresh-port.ts';
 import { backspaceBoundary } from '../layout/grapheme.ts';
 import { UNEXPLAINED_WRITE_REFUSAL, writeBlockReason } from './refresh-write-guard.ts';
@@ -986,7 +987,7 @@ export function mountPaginatedSurface(
 
   // Style and numbering indexes are identity-memoized and shared by every story.
   const { styleCascade, numberingIndex, defaultTabStopPt, compatibilityMode } =
-    createSurfaceStyleDeps(session);
+    createSurfaceStyleDeps(session, { defaultLanguage: runtimeOptions.defaultLanguage });
   // The "style for following paragraph". Its own lane, because it is a question about
   // `styles.xml` rather than about the selection an Enter is standing in.
   const nextStyle = createNextStyleWrites({
@@ -1937,23 +1938,18 @@ export function mountPaginatedSurface(
     },
   });
 
-  // A settled image resource reaches the screen on its own through a queued flush, so a burst
-  // lays out once. A sliced opening's later slices and closing full layout read it anyway; a
-  // flush then would finish the paused slice and relay the prefix in one task.
-  let resourceFlushQueued = false;
-  onDrawingResourcesChanged = () => {
+  // A settled image resource, or hyphenation patterns that a hyphenating document asked for,
+  // reach the screen through a queued flush, so a burst lays out once. A sliced opening's later
+  // slices and closing full layout read them anyway; a flush then would finish the paused slice
+  // and relay the prefix in one task.
+  const queueFlush = queuedFlush(timers.setTimeout, (task) => fieldScope.wrap(task), flushLayout);
+  const queueRelayout = (reason: string): void => {
     if (openingBlockLimit !== null) return;
-    scheduler.invalidateAll(session.packageRevision(), 'drawing-resources');
-    if (resourceFlushQueued) return;
-    resourceFlushQueued = true;
-    timers.setTimeout(
-      fieldScope.wrap(() => {
-        resourceFlushQueued = false;
-        flushLayout();
-      }),
-      0
-    );
+    if (reason === 'hyphenation' && !styleCascade()?.autoHyphenation) return;
+    scheduler.invalidateAll(session.packageRevision(), reason);
+    queueFlush();
   };
+  onDrawingResourcesChanged = () => queueRelayout('drawing-resources');
 
   // Every committed transaction, whatever produced it — this surface, undo, or another
   // editor sharing the store — reaches layout the same way.
@@ -6252,6 +6248,7 @@ export function mountPaginatedSurface(
     surface.flushPendingInput();
     remeasure();
   });
+  hostListeners.onHyphenationPatterns(() => queueRelayout('hyphenation'));
   registerRefreshComposition(surface, () => selectionSync.isComposing());
   ({ finishPaused: finishOpeningPass, stop: stopOpening } = startOpeningSlices(
     surface,

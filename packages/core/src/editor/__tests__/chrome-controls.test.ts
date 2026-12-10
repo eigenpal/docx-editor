@@ -61,6 +61,7 @@ const EXPECTED_GROUPS = [
   'paragraph',
   'file',
   'insert',
+  'layout',
 ];
 
 /** THE public slot taxonomy. A change here is a breaking API change — rename knowingly. */
@@ -109,6 +110,7 @@ const EXPECTED_SLOTS: readonly ChromeSlotId[] = [
   'review.comments',
   'review.addComment',
   'review.authors',
+  'review.language',
   'review.editingMode',
   'contentControl.showAll',
   'contentControl.formFill',
@@ -174,6 +176,7 @@ const EXPECTED_SLOTS: readonly ChromeSlotId[] = [
   'insert.footer',
   'insert.pageNumbers',
   'insert.watermark',
+  'layout.hyphenation',
 ];
 
 const allSlots = (): ChromeSlotId[] =>
@@ -225,6 +228,7 @@ describe('legacy chrome descriptor', () => {
       'image.altText',
       'image.wrap',
       'insert.chart',
+      'review.language',
       'shape.fill',
       'shape.fillTransparency',
       'shape.outlineColor',
@@ -394,7 +398,7 @@ describe('legacy chrome descriptor', () => {
   });
 
   test('the count is stable, so a dropped control fails rather than passing quietly', () => {
-    expect(chromeControlCount()).toBe(109);
+    expect(chromeControlCount()).toBe(111);
   });
 
   test('the table group is contextual and carries border, fill, merge, and split slots', () => {

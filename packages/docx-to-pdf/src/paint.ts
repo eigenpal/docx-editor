@@ -387,7 +387,14 @@ export async function paint(
   }
   const drawings: SemanticDrawingVisit[] = [];
   for (const warning of layout.contentWarnings ?? [])
-    work.report(`core-${warning.code}`, warning.code);
+    if (warning.code === 'hyphenation-patterns-unavailable')
+      work.report(
+        `core-${warning.code}`,
+        'Hyphenation patterns failed to load or did not load in time; those words stay whole',
+        undefined,
+        'approximation'
+      );
+    else work.report(`core-${warning.code}`, warning.code);
   forEachSemanticDrawing(layout, (visit) => {
     work.tick();
     drawings.push(visit);

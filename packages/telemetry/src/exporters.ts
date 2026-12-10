@@ -71,6 +71,8 @@ export function describeEvent(event: TelemetryEvent): string {
       return `undo history: ${event.code}${repeated}`;
     case 'custom-node':
       return `custom node payload unreadable: ${event.code}${repeated}`;
+    case 'hyphenation':
+      return `hyphenation unavailable: ${event.code}${repeated}`;
     case 'collab.participants':
       return `collaboration: ${event.count} ${event.count === 1 ? 'person' : 'people'} in the room`;
     case 'collab.status': {
@@ -163,6 +165,7 @@ function isFailureKind(event: TelemetryEvent): boolean {
       return event.outcome === 'rejected';
     case 'collab.participants':
     case 'history':
+    case 'hyphenation':
     case 'performance':
     case 'session':
       return false;

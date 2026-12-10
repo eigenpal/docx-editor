@@ -29,6 +29,7 @@ import {
 // disable with the engine's own "requires the pro review module" reason.
 import { browserSpellcheckModule, customNodesModule, reviewModule } from '@docx-editor.dev/pro';
 import { drawingModule } from '@docx-editor.dev/pro/drawing';
+import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
 import { CustomNodeContextMenu, DocxEditorReview } from '@docx-editor.dev/pro/react';
 import { useWebrtcCollaboration } from '@docx-editor.dev/pro/react/webrtc';
 import { blankDocumentBytes } from '@docx-editor.dev/core/editor';
@@ -73,11 +74,13 @@ import {
  * `docx:citation?...` is recognized as a typed node carrying the payload above (open
  * e2e/fixtures/sdt-custom-tag-original.docx to see one). `drawingModule()` paints charts,
  * DrawingML diagrams saved without a drawing, glow and reflection effects, VML text paths, and
- * EMF/WMF pictures. Each accepts `{ licenseKey }` — optional while
+ * EMF/WMF pictures. `hyphenationModule()` hyphenates Danish, German, and Norwegian text in
+ * documents that turn on automatic hyphenation. Each accepts `{ licenseKey }` — optional while
  * licensing is honor-system.
  */
 const PRO_MODULES = [
   drawingModule(),
+  hyphenationModule(),
   // The example starts with the pane closed, so comments show as margin miniatures; the
   // header's settings panel saves other choices over that.
   reviewModule({ pane: storedReviewPane() }),

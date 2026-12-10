@@ -398,10 +398,31 @@ describe('the complete D8 property boundary (task 5.1)', () => {
       paragraphId: id!,
       start: 0,
       end: 5,
-      properties: [{ localName: 'lang', attributes: { val: 'en-US' } }],
+      properties: [{ localName: 'fitText', attributes: { val: '720' } }],
     });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.reason).toBe('unsupported-property');
+  });
+
+  // §17.3.2.20 `w:lang` keeps the attributes a write leaves out. §17.3.2.30 `w:rtl` is a
+  // toggle: a bare `<w:rtl/>` turns it on, so it must not keep a prior `w:val="0"`.
+  test('an additive write keeps prior w:lang attributes and replaces a prior w:rtl', () => {
+    const part = load(
+      '<w:p><w:r><w:rPr><w:rtl w:val="0"/><w:lang w:val="en-US" w:eastAsia="ja-JP"/></w:rPr>' +
+        '<w:t>Hello</w:t></w:r></w:p>'
+    );
+    const [id] = paragraphIds(part);
+    const next = apply(part, {
+      op: 'setRunProperties',
+      paragraphId: id!,
+      start: 0,
+      end: 5,
+      properties: [{ localName: 'rtl' }, { localName: 'lang', attributes: { val: 'de-DE' } }],
+    });
+    const out = serializeOoxmlPart(next);
+    expect(out).toContain('<w:rtl/>');
+    expect(out).toContain('w:val="de-DE"');
+    expect(out).toContain('w:eastAsia="ja-JP"');
   });
 });
 

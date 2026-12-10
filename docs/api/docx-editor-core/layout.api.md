@@ -94,6 +94,15 @@ export interface AutofitFieldContext {
 }
 
 // @internal
+export interface AutoHyphenationSettings {
+    readonly autoHyphenation?: true;
+    readonly consecutiveHyphenLimit?: number;
+    readonly defaultLanguage?: string;
+    readonly doNotHyphenateCaps?: true;
+    readonly hyphenationZonePt?: number;
+}
+
+// @internal
 export function automaticTextColor(background: string | null | undefined): 'FFFFFF' | null;
 
 // @public (undocumented)
@@ -179,7 +188,7 @@ export function buildNumberingIndex(root: OoxmlElement | null | undefined, pictu
 export function buildPageRefIndex(allRefs: readonly PageRefHit[]): PageRefIndex;
 
 // @public
-export function buildStyleCascadeTable(stylesRoot: OoxmlElement | null, themeFonts?: ThemeFonts, settingsRoot?: OoxmlElement | null): StyleCascadeTable;
+export function buildStyleCascadeTable(stylesRoot: OoxmlElement | null, themeFonts?: ThemeFonts, settingsRoot?: OoxmlElement | null, defaultLanguage?: string | null): StyleCascadeTable;
 
 // @public
 export type CacheLookup<V> = {
@@ -703,7 +712,7 @@ export interface CreateDocumentNotesInputOptions {
 }
 
 // @public
-export function createDocumentStyleDependencies(view: HeadlessDocumentView): DocumentStyleDependencies;
+export function createDocumentStyleDependencies(view: HeadlessDocumentView, options?: DocumentStyleOptions): DocumentStyleDependencies;
 
 // @public
 export function createFieldLinkRegistry(): FieldLinkRegistry;
@@ -885,6 +894,11 @@ export interface DocumentStyleDependencies {
     readonly numberingIndex: () => NumberingIndex;
     // (undocumented)
     readonly styleCascade: () => StyleCascadeTable | undefined;
+}
+
+// @public
+export interface DocumentStyleOptions {
+    readonly defaultLanguage?: string | null;
 }
 
 // @public (undocumented)
@@ -1971,6 +1985,35 @@ export interface HyperlinkFieldSpec {
 export type HyperlinkProjector = (link: OoxmlNode) => SpanLinkRecord | null;
 
 // @public
+export interface HyphenationLanguageSupport {
+    readonly supported: boolean;
+    readonly tag: string;
+}
+
+// @internal
+export interface HyphenationProvider {
+    readonly load: (patternSet: string) => Promise<Hyphenator>;
+    readonly patternSetOf: (tag: string) => string | undefined;
+}
+
+// @internal
+export function hyphenationProviderInstalled(): boolean;
+
+// @public
+export interface HyphenationSupportReport {
+    readonly autoHyphenation: boolean;
+    readonly complete: boolean;
+    readonly defaultLanguage: string | null;
+    readonly languages: readonly HyphenationLanguageSupport[];
+    readonly moduleInstalled: boolean;
+}
+
+// @internal
+export interface Hyphenator {
+    points(word: string): readonly number[];
+}
+
+// @public
 export type ImageWrapTarget = 'inline' | 'square' | 'squareLeft' | 'squareRight' | 'tight' | 'through' | 'topAndBottom' | 'behind' | 'inFront';
 
 // @public
@@ -2042,6 +2085,12 @@ export interface InlineDrawingRecord {
     // (undocumented)
     readonly y: number;
 }
+
+// @public
+export function inspectHyphenationSupport(pkg: OoxmlPackage): HyphenationSupportReport;
+
+// @internal
+export function installHyphenationProvider(next: HyphenationProvider | null): void;
 
 // @public
 export const intlGraphemeBoundary: GraphemeBoundary;
@@ -2465,6 +2514,9 @@ export interface ListMarkerRecord {
 
 // @public
 export type ListSuffix = 'tab' | 'space' | 'nothing';
+
+// @internal
+export function loadHyphenationLanguages(tags: Iterable<string | null | undefined>): Promise<void>;
 
 // @public
 export const LOCALIZED_FONT_FAMILIES: ReadonlyMap<string, string>;
@@ -4950,10 +5002,8 @@ export interface StrikeoutStrokePt {
 }
 
 // @public
-export interface StyleCascadeTable {
+export interface StyleCascadeTable extends AutoHyphenationSettings {
     readonly adjustLineHeightInTable?: true;
-    // @internal
-    readonly autoHyphenation?: true;
     readonly cacheToken: string;
     readonly defaultCharacterStyleId: string | null;
     readonly defaultParagraphStyleId: string | null;
@@ -4968,8 +5018,6 @@ export interface StyleCascadeTable {
     // (undocumented)
     readonly docDefaultsRun: readonly OoxmlProperty[];
     readonly doNotBreakWrappedTables?: true;
-    // @internal
-    readonly doNotHyphenateCaps?: true;
     readonly fixedParagraphSpacing?: true;
     readonly ignoreIndentAsNumberingTabStop?: true;
     readonly noBreakSpacesStretch?: true;

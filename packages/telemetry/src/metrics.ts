@@ -151,6 +151,13 @@ export const METRICS = Object.freeze({
     'Custom node payloads that could not be read, by code.',
     ['code', EDITOR_VERSION]
   ),
+  hyphenationDiagnostics: metric(
+    'docx_editor.hyphenation.diagnostics',
+    'counter',
+    '{document}',
+    'Opened documents whose automatic hyphenation cannot work, by code.',
+    ['code', EDITOR_VERSION]
+  ),
   collabClientStatusTransitions: metric(
     'docx_editor.collab.client.status_transitions',
     'counter',

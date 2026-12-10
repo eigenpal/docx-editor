@@ -315,6 +315,22 @@ export function remainingWidthAtX(x: number, intervals: readonly ScanlineInterva
   return 0;
 }
 
+/** The passage after the one that holds `x` on the same line, or null when none follows. */
+export function nextPassageAfterX(
+  x: number,
+  intervals: readonly ScanlineInterval[]
+): ScanlineInterval | null {
+  let foundCurrent = false;
+  for (const interval of intervals) {
+    if (!foundCurrent) {
+      foundCurrent = x >= interval.start - 0.000_001 && x < interval.end - 0.000_001;
+      continue;
+    }
+    if (interval.end - interval.start > 0.001) return interval;
+  }
+  return null;
+}
+
 /** First text passage whose right edge is strictly past `x`. */
 export function firstAvailableIntervalAtOrAfter(
   x: number,

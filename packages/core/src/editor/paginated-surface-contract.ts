@@ -878,10 +878,7 @@ export interface PaginatedSurface
     readonly headerDistanceTwips?: number;
     readonly footerDistanceTwips?: number;
   } | null;
-  /**
-   * Commit one package-level furniture lifecycle op (create/delete/link/unlink/options).
-   * Flushes layout so the next enter/rebind sees the new resolution.
-   */
+  /** Commit one package-level lifecycle or settings op, then flush layout for the next enter. */
   applyHeaderFooterLifecycle(op: {
     readonly op:
       | 'createHeaderFooter'
@@ -890,6 +887,7 @@ export interface PaginatedSurface
       | 'unlinkFromPrevious'
       | 'setSectionFurnitureOptions'
       | 'setDocumentProtection'
+      | 'setAutoHyphenation'
       | 'setWatermark';
     readonly sectionIndex?: number;
     /** `setWatermark` only: the new watermark, or null to remove it. */
@@ -897,6 +895,7 @@ export interface PaginatedSurface
       import('../store/package/watermark-package.ts').PackageWatermarkWrite | null;
     /** `setDocumentProtection` only: enforce filling-in-forms protection, or lift it. */
     readonly enforce?: boolean;
+    readonly on?: boolean; // `setAutoHyphenation` only: `w:autoHyphenation` on or off.
     readonly kind?: 'header' | 'footer';
     readonly variant?: 'default' | 'first' | 'even';
     readonly titlePage?: boolean;

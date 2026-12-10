@@ -38,6 +38,7 @@ import {
 } from './hf-references.ts';
 import { applyPackageWatermark, type PackageWatermarkWrite } from './watermark-package.ts';
 import {
+  applyAutoHyphenation,
   applyDocumentProtection,
   sectionElement,
   settingsPartForWrite,
@@ -118,6 +119,14 @@ export type HeaderFooterLifecycleOp =
     }
   | {
       /**
+       * `w:autoHyphenation` (ECMA-376 Part 1, §17.15.1.10, `CT_OnOff`) in `settings.xml`: on
+       * writes the element, off removes it. A settings write like `setDocumentProtection`.
+       */
+      readonly op: 'setAutoHyphenation';
+      readonly on: boolean;
+    }
+  | {
+      /**
        * Replace the document watermark in every header a section shows; null removes it.
        * It may create a section's default header, so it rides this lane's package undo unit.
        */
@@ -150,6 +159,7 @@ const LIFECYCLE_OPS = new Set([
   'unlinkFromPrevious',
   'setSectionFurnitureOptions',
   'setDocumentProtection',
+  'setAutoHyphenation',
   'setWatermark',
 ]);
 
@@ -219,6 +229,8 @@ export function applyHeaderFooterLifecycleOp(
       return applyFurnitureOptions(pkg, op);
     case 'setDocumentProtection':
       return applyDocumentProtection(pkg, op);
+    case 'setAutoHyphenation':
+      return applyAutoHyphenation(pkg, op);
     case 'setWatermark':
       return applyPackageWatermark(pkg, op.watermark, (next, sectionIndex, variant) => {
         const created = applyCreate(next, {

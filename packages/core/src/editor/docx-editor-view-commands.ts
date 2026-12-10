@@ -10,6 +10,10 @@ import { createEditorPopupChrome } from './text-form-field-chrome.ts';
 import { createDeleteCellsChrome } from './delete-cells-chrome.ts';
 import { bookmarkDialogResult } from './docx-editor-bookmarks.ts';
 import { editorError } from './docx-editor-support.ts';
+import {
+  hyphenationProviderInstalled,
+  onHyphenationPatternsLoaded,
+} from '../layout/hyphenation/hyphenation-languages.ts';
 
 /** View commands remain available in a read-only document, but never after destruction. */
 export function canEditorViewCommand(
@@ -85,6 +89,17 @@ export function createEditorViews(host: {
         )
       ),
   });
+  // A hyphenation provider installed or removed after mount changes what the Hyphenation row
+  // and the language picker answer, and no snapshot field carries it. `dispose` removes the
+  // listener from the shared list when the editor is destroyed.
+  let providerInstalled = hyphenationProviderInstalled();
+  const stopProviderListener = onHyphenationPatternsLoaded(() => {
+    if (host.destroyed()) return;
+    if (hyphenationProviderInstalled() === providerInstalled) return;
+    providerInstalled = !providerInstalled;
+    chromeRevision += 1;
+    host.changed();
+  });
   const deleteCells = createDeleteCellsChrome({
     surface: host.surface,
     can: (command) => host.facade().can(command),
@@ -109,6 +124,8 @@ export function createEditorViews(host: {
       return settled;
     },
     capability: host.capability,
+    /** Remove the shared listeners. The editor calls this from `destroy()`. */
+    dispose: stopProviderListener,
     /** What a surface mounts with. */
     surfaceOptions: () => ({
       showParagraphMarks: paragraphMarks.get(),

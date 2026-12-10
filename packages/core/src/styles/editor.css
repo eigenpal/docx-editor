@@ -11618,3 +11618,11 @@ p.docx-review__refused {
   height: 18px;
   fill: currentColor;
 }
+
+/* The Language picker marks the languages that hyphenate automatically with a muted word,
+   in the menu bar row and in the toolbar menu alike. */
+.docx-editor .docx-language__hint {
+  margin-inline-start: 8px;
+  color: var(--doc-text-muted);
+  font-size: 12px;
+}

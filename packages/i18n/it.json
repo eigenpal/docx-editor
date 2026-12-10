@@ -198,6 +198,7 @@
     "rowsIntoHeaderMerge": "Una cella unita attraversa le righe di intestazione della tabella successiva, quindi le righe non possono finire sotto di esse",
     "suggestingBelowHeader": "La modalità suggerimenti non può spostare queste righe sotto le righe di intestazione della tabella successiva. Smetti di suggerire per spostarle",
     "pictureInsertPlaceholder": "Un’immagine non può sostituire il testo segnaposto. Seleziona del testo all’esterno del controllo contenuto o digita prima al suo interno.",
+    "noHyphenationProvider": "La sillabazione non è disponibile in questo editor",
     "trackedControlOpenRange": "Un’eliminazione suggerita non può rimuovere questo controllo contenuto, perché contiene un’estremità di un segnalibro o di un altro intervallo. Lascia il controllo fuori dalla selezione.",
     "indivisibleContent": "Non è possibile farlo all’interno di un controllo contenuto, di un collegamento o di un campo. Sposta il cursore all’esterno.",
     "editLimit": "Questa modifica è troppo grande o annidata troppo in profondità. Esegui una modifica più piccola o modifica il testo all’esterno dei collegamenti e dei controlli contenuto annidati.",
@@ -300,7 +301,8 @@
       "image": "Immagine",
       "table": "Tabella",
       "shape": "Forma",
-      "chart": "Grafico"
+      "chart": "Grafico",
+      "layout": "Layout"
     },
     "undo": "Annulla",
     "undoShortcut": "Annulla (Ctrl+Z)",
@@ -1718,5 +1720,12 @@
     "dismiss": "Ignora",
     "message": "Questo documento chiede di aggiornare i suoi campi. I risultati salvati potrebbero non essere aggiornati.",
     "update": "Aggiorna campi"
+  },
+  "language": {
+    "hyphenates": "Sillabazione",
+    "label": "Lingua"
+  },
+  "layout": {
+    "hyphenation": "Sillabazione automatica"
   }
 }

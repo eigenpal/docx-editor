@@ -47,6 +47,10 @@ import type {
 } from '../automation/diagnostic-vocabulary.ts';
 import type { ReviewRevisionItem } from '../store/store/index.ts';
 import { READ_ONLY_REVISION_REASON } from './opening-editing-mode.ts';
+import {
+  createHyphenationSetupWarning,
+  type HyphenationSetupDocument,
+} from './hyphenation-setup-warning.ts';
 
 /** The skip reason a refusal leads with, or `unsupported-revision` when it names none. */
 function leadingReviewReason(reason: string): string {
@@ -295,6 +299,16 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
       options.modules.wantsDiagnostic('session'),
     ...options.session,
   });
+  // Each opened document is checked once for hyphenation that cannot work, and again when a
+  // hyphenation module is installed later (`hyphenation-setup-warning.ts`).
+  let hyphenationDocument: HyphenationSetupDocument | null = null;
+  const hyphenation = createHyphenationSetupWarning({
+    read: () => hyphenationDocument,
+    report: (code) => deliver({ kind: 'hyphenation', code }),
+    handled: () =>
+      options.events.hasDiagnosticHandlers?.() === true ||
+      options.modules.wantsDiagnostic('hyphenation'),
+  });
   // A closed tab rarely destroys its editors: the page closing sends the last summaries.
   const stopPageClose = onPageClose(() => {
     performance.flush();
@@ -439,6 +453,9 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
         ...shapeOf(surface),
         ...unreadPartsOf(surface),
       });
+      const key = (hyphenationDocument?.key ?? 0) + 1;
+      hyphenationDocument = { key, pkg: surface.session.currentPackage() };
+      hyphenation.check();
     },
     /**
      * The open was refused. `limit` disambiguates the one reason two layers share. `detail` is
@@ -771,6 +788,8 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
       stopCollaboration();
       session.end();
       stopPageClose();
+      hyphenation.dispose();
+      hyphenationDocument = null;
     },
   };
 }

@@ -141,6 +141,7 @@ export function blankDocumentBytes(options?: BlankDocumentOptions): Uint8Array;
 export interface BlankDocumentOptions {
     readonly bidiLanguage?: string;
     readonly direction?: 'ltr' | 'rtl';
+    readonly language?: string;
 }
 
 // @public
@@ -967,6 +968,16 @@ export const CHROME_GROUPS: readonly [{
             readonly kind: 'command';
         };
     }, {
+        readonly defaultToolbar: false;
+        readonly id: 'language';
+        readonly labelKey: 'language.label';
+        readonly paths: null;
+        readonly shape: 'dropdown';
+        readonly state: {
+            readonly kind: 'value';
+        };
+        readonly valueKey: 'language.label';
+    }, {
         readonly id: 'editingMode';
         readonly labelKey: 'editingMode.label';
         readonly paths: readonly string[];
@@ -1501,6 +1512,18 @@ export const CHROME_GROUPS: readonly [{
     }];
     readonly id: 'insert';
     readonly labelKey: 'toolbar.insert';
+}, {
+    readonly contextual: true;
+    readonly controls: readonly [{
+        readonly id: 'hyphenation';
+        readonly labelKey: 'layout.hyphenation';
+        readonly paths: readonly string[];
+        readonly state: {
+            readonly kind: 'command';
+        };
+    }];
+    readonly id: 'layout';
+    readonly labelKey: 'formattingBar.groups.layout';
 }];
 
 // @public
@@ -1636,7 +1659,7 @@ export interface ChromeGroup<Id extends string = string, ControlId extends strin
 }
 
 // @public
-export type ChromeGroupId = 'history' | 'zoom' | 'styles' | 'font' | 'text' | 'script' | 'alignment' | 'direction' | 'list' | 'format' | 'review' | 'contentControl' | 'image' | 'shape' | 'chart' | 'table' | 'paragraph' | 'file' | 'insert';
+export type ChromeGroupId = 'history' | 'zoom' | 'styles' | 'font' | 'text' | 'script' | 'alignment' | 'direction' | 'list' | 'format' | 'review' | 'contentControl' | 'image' | 'shape' | 'chart' | 'table' | 'paragraph' | 'file' | 'insert' | 'layout';
 
 // @public
 export interface ChromeMenu {
@@ -1659,7 +1682,7 @@ export interface ChromeMenuItemEntry {
     // (undocumented)
     readonly kind: 'item';
     readonly labelKey?: string;
-    readonly picker?: 'tableGrid' | 'chartType';
+    readonly picker?: 'tableGrid' | 'chartType' | 'language';
     readonly shortcutKey?: string;
     // (undocumented)
     readonly slot: ChromeSlotId;
@@ -1717,7 +1740,7 @@ export interface ChromePrintSettings {
 export function chromeProbeForSlot(slotId: ChromeSlotId): EditorCommand | null;
 
 // @public
-export type ChromeSlotId = 'history.undo' | 'history.redo' | 'zoom.level' | 'styles.style' | 'font.family' | 'font.size' | 'text.bold' | 'text.italic' | 'text.underline' | 'text.strike' | 'text.color' | 'text.highlight' | 'text.link' | 'script.super' | 'script.sub' | 'alignment.left' | 'alignment.center' | 'alignment.right' | 'alignment.justify' | 'direction.ltr' | 'direction.rtl' | 'list.bullet' | 'list.numbered' | 'list.outdent' | 'list.indent' | 'list.lineSpacing' | 'format.painter' | 'format.clear' | 'review.revisionMarkup' | 'review.comments' | 'review.addComment' | 'review.paragraphMarks' | 'review.bookmarks' | 'review.protectDocument' | 'review.compareDocuments' | 'review.simpleMarkup' | 'review.allMarkup' | 'review.noMarkup' | 'review.original' | 'review.previousChange' | 'review.nextChange' | 'review.acceptAllChanges' | 'review.rejectAllChanges' | 'review.authors' | 'review.editingMode' | 'contentControl.showAll' | 'contentControl.formFill' | 'contentControl.inspector' | 'contentControl.remove' | 'image.insert' | 'image.properties' | 'image.editChart' | 'image.formatShape' | 'image.wrap' | 'image.altText' | 'shape.fill' | 'shape.fillTransparency' | 'shape.outlineColor' | 'shape.outlineWidth' | 'shape.outlineDash' | 'chart.type' | 'chart.title' | 'chart.legend' | 'chart.dataLabels' | 'chart.axes' | 'chart.gridlines' | 'chart.categoryAxisTitle' | 'chart.valueAxisTitle' | 'chart.seriesColor' | 'chart.data' | 'table.insert' | 'table.borderTarget' | 'table.borderColor' | 'table.borderStyle' | 'table.borderWidth' | 'table.cellFill' | 'table.mergeCells' | 'table.splitCell' | 'table.headerRow' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'file.open' | 'file.save' | 'file.exportMarkdown' | 'file.exportPdf' | 'file.print' | 'paragraph.dialog' | 'file.pageSetup' | 'insert.textBox' | 'insert.chart' | 'insert.footnote' | 'insert.endnote' | 'insert.pageNumber' | 'insert.totalPages' | 'insert.sectionPages' | 'insert.pageXofY' | 'insert.pageBreak' | 'insert.sectionBreakNextPage' | 'insert.sectionBreakContinuous' | 'insert.toc' | 'insert.refreshToc' | 'insert.bookmark' | 'insert.goToBookmark' | 'insert.header' | 'insert.footer' | 'insert.pageNumbers' | 'insert.watermark';
+export type ChromeSlotId = 'history.undo' | 'history.redo' | 'zoom.level' | 'styles.style' | 'font.family' | 'font.size' | 'text.bold' | 'text.italic' | 'text.underline' | 'text.strike' | 'text.color' | 'text.highlight' | 'text.link' | 'script.super' | 'script.sub' | 'alignment.left' | 'alignment.center' | 'alignment.right' | 'alignment.justify' | 'direction.ltr' | 'direction.rtl' | 'list.bullet' | 'list.numbered' | 'list.outdent' | 'list.indent' | 'list.lineSpacing' | 'format.painter' | 'format.clear' | 'review.revisionMarkup' | 'review.comments' | 'review.addComment' | 'review.paragraphMarks' | 'review.bookmarks' | 'review.protectDocument' | 'review.compareDocuments' | 'review.simpleMarkup' | 'review.allMarkup' | 'review.noMarkup' | 'review.original' | 'review.previousChange' | 'review.nextChange' | 'review.acceptAllChanges' | 'review.rejectAllChanges' | 'review.authors' | 'review.language' | 'review.editingMode' | 'contentControl.showAll' | 'contentControl.formFill' | 'contentControl.inspector' | 'contentControl.remove' | 'image.insert' | 'image.properties' | 'image.editChart' | 'image.formatShape' | 'image.wrap' | 'image.altText' | 'shape.fill' | 'shape.fillTransparency' | 'shape.outlineColor' | 'shape.outlineWidth' | 'shape.outlineDash' | 'chart.type' | 'chart.title' | 'chart.legend' | 'chart.dataLabels' | 'chart.axes' | 'chart.gridlines' | 'chart.categoryAxisTitle' | 'chart.valueAxisTitle' | 'chart.seriesColor' | 'chart.data' | 'table.insert' | 'table.borderTarget' | 'table.borderColor' | 'table.borderStyle' | 'table.borderWidth' | 'table.cellFill' | 'table.mergeCells' | 'table.splitCell' | 'table.headerRow' | 'table.moveRowUp' | 'table.moveRowDown' | 'table.moveColumnLeft' | 'table.moveColumnRight' | 'file.open' | 'file.save' | 'file.exportMarkdown' | 'file.exportPdf' | 'file.print' | 'paragraph.dialog' | 'file.pageSetup' | 'insert.textBox' | 'insert.chart' | 'insert.footnote' | 'insert.endnote' | 'insert.pageNumber' | 'insert.totalPages' | 'insert.sectionPages' | 'insert.pageXofY' | 'insert.pageBreak' | 'insert.sectionBreakNextPage' | 'insert.sectionBreakContinuous' | 'insert.toc' | 'insert.refreshToc' | 'insert.bookmark' | 'insert.goToBookmark' | 'insert.header' | 'insert.footer' | 'insert.pageNumbers' | 'insert.watermark' | 'layout.hyphenation';
 
 // @public
 export function chromeSlotId(group: {
@@ -2623,6 +2646,7 @@ export interface EditorModule {
     readonly collaboration?: CollaborationModuleContribution;
     readonly customNodePayloadNamespaces?: readonly string[];
     readonly customNodes?: readonly unknown[];
+    readonly hyphenation?: HyphenationModuleContribution;
     readonly id: string;
     readonly onCustomNodeDiagnostic?: (diagnostic: unknown) => void;
     readonly onDiagnostic?: (event: EditorDiagnostic) => void;
@@ -2640,6 +2664,7 @@ export interface EditorModuleRegistry {
     // (undocumented)
     readonly customNodes: readonly unknown[];
     readonly diagnosticListeners: readonly ((event: EditorDiagnostic) => void)[];
+    readonly hyphenation: HyphenationModuleContribution | null;
     readonly proofing: ProofingModuleContribution | null;
     // (undocumented)
     readonly review: ReviewModuleContribution | null;
@@ -3340,6 +3365,11 @@ export type HyperlinkTargetProblem = 'missing' | 'bookmarkName' | 'address';
 export function hyperlinkTargetProblem(target: string): HyperlinkTargetProblem | null;
 
 // @public
+export interface HyphenationModuleContribution {
+    readonly defaultLanguage?: string;
+}
+
+// @public
 export const IMAGE_OVERLAY_NUDGE_PT = 1;
 
 // @public
@@ -3615,6 +3645,31 @@ export function isUnchangedNumberingValueDraft(read: ListNumberingValue, draft: 
 export function keepScrollAtInlineEnd(scroller: HTMLElement): () => void;
 
 // @public
+export const LANGUAGE_CHOICES: readonly string[];
+
+// @public
+export interface LanguageChoice {
+    readonly hyphenates: boolean;
+    readonly label: string;
+    readonly selected: boolean;
+    readonly tag: string;
+}
+
+// @public
+export function languageChoices(current: string | null | undefined, locale: string, options?: readonly LanguageOption[]): readonly LanguageChoice[];
+
+// @public
+export function languageDisplayName(tag: string, locale: string): string;
+
+// @public
+export interface LanguageOption {
+    // (undocumented)
+    readonly label?: string;
+    // (undocumented)
+    readonly tag: string;
+}
+
+// @public
 export function layoutPointsToCssPixels(points: number, paintScale: number): number;
 
 // @public
@@ -3798,6 +3853,9 @@ export function nextChartCategoryLabel(data: Pick<ChartData, 'kind' | 'categorie
 
 // @public (undocumented)
 export const NO_MIXED_FIELDS: ParagraphDialogMixed;
+
+// @public
+export function normalizeLanguageOptions(languages: ReadonlyArray<string | LanguageOption> | undefined): readonly LanguageOption[] | undefined;
 
 // @internal
 export function noteMenuScopeOf(target: EventTarget | null, activeScope: ViewScope | null): string | null;
@@ -4108,7 +4166,8 @@ export interface PaginatedSurface extends SurfaceIndentAndListOps, SurfaceChartO
         readonly footerDistanceTwips?: number;
         readonly headerDistanceTwips?: number;
         readonly kind?: 'header' | 'footer';
-        readonly op: 'createHeaderFooter' | 'deleteHeaderFooter' | 'linkToPrevious' | 'unlinkFromPrevious' | 'setSectionFurnitureOptions' | 'setDocumentProtection' | 'setWatermark';
+        readonly on?: boolean;
+        readonly op: 'createHeaderFooter' | 'deleteHeaderFooter' | 'linkToPrevious' | 'unlinkFromPrevious' | 'setSectionFurnitureOptions' | 'setDocumentProtection' | 'setAutoHyphenation' | 'setWatermark';
         readonly sectionIndex?: number;
         readonly titlePage?: boolean;
         readonly variant?: 'default' | 'first' | 'even';
@@ -6086,6 +6145,7 @@ export interface SurfaceFormatting {
     readonly indent: IndentFormatting | null;
     // (undocumented)
     readonly italic: boolean;
+    readonly language?: string | null;
     readonly lineSpacing: {
         readonly rule: 'multiple' | 'exact' | 'atLeast';
         readonly value: number;
@@ -6657,6 +6717,7 @@ export interface ToolbarValueMap extends ObjectSlotValueMap {
     'list.lineSpacing': number;
     // (undocumented)
     'review.editingMode': 'editing' | 'suggesting' | 'viewing';
+    'review.language': string;
     // (undocumented)
     'styles.style': string;
     // (undocumented)

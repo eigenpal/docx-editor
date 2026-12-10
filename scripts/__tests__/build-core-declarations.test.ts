@@ -92,6 +92,7 @@ test('a package checks every sibling it reads, including those behind core', () 
   expect(siblings('editor-api')).toEqual(['@docx-editor.dev/core', '@docx-editor.dev/i18n']);
   expect(siblings('pro')).toEqual([
     '@docx-editor.dev/core',
+    '@docx-editor.dev/hyphenation-patterns',
     '@docx-editor.dev/i18n',
     '@docx-editor.dev/react',
     '@docx-editor.dev/vue',

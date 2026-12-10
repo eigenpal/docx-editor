@@ -73,6 +73,7 @@ For Node.js, use `^20.16.0 || >=22.3.0`. Browser applications can use the packag
 | [`@docx-editor.dev/docx-to-pdf`](https://www.npmjs.com/package/@docx-editor.dev/docx-to-pdf) | Convert DOCX to PDF on Node.js. | [PDF export](https://www.docx-editor.dev/docs/2.x/export/pdf) |
 | [`@docx-editor.dev/fonts-cjk`](https://www.npmjs.com/package/@docx-editor.dev/fonts-cjk) | Optional Chinese, Japanese, and Korean font for the editor and PDF export. | [CJK font setup](https://www.docx-editor.dev/docs/2.x/guides/cjk#packaged-browser-fallback) |
 | [`@docx-editor.dev/pro`](https://www.npmjs.com/package/@docx-editor.dev/pro) | Tracked changes, comments, collaboration, custom nodes, and advanced drawing rendering. | [Pro modules](https://www.docx-editor.dev/docs/2.x/pro) |
+| [`@docx-editor.dev/hyphenation-patterns`](https://www.npmjs.com/package/@docx-editor.dev/hyphenation-patterns) | Hyphenation patterns for automatic hyphenation in `@docx-editor.dev/pro`, one module per language. | [Automatic hyphenation](https://www.docx-editor.dev/docs/2.x/pro/hyphenation) |
 | [`@docx-editor.dev/editor-api`](https://www.npmjs.com/package/@docx-editor.dev/editor-api) | A supported subset of the Office.js document API for browser and server editing. | [Document automation](https://www.docx-editor.dev/docs/2.x/editor-api) |
 | [`@docx-editor.dev/telemetry`](https://www.npmjs.com/package/@docx-editor.dev/telemetry) | Anonymous diagnostics, metrics, and error reporting for editors and collaboration servers. | [Telemetry](https://www.docx-editor.dev/docs/2.x/telemetry) |
 

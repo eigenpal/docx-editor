@@ -41,8 +41,8 @@ import {
 import { paintLegacyDropdown } from './semantic-paint-legacy-dropdown.ts';
 import { paintLegacyCheckbox } from './semantic-paint-legacy-checkbox.ts';
 import { paragraphIsRtl } from '../layout/rtl-paragraph.ts';
+import { isAutomaticHyphenSpan } from '../layout/hyphenation/automatic-hyphen-break.ts';
 import { DEFAULT_RUN_STYLE } from '../layout/run-style.ts';
-
 import { paintedSpanText } from '../layout/optional-hyphen-break.ts';
 import { paintManualLineBreak } from './semantic-paragraph-marks.ts';
 import {
@@ -796,7 +796,7 @@ function paintSpan(
   paintUnspacedBlanks(document, element, textElement, span, ctx.scale);
   paintLegacyCheckbox(element, span, ctx.scale);
   paintLegacyDropdown(element, span);
-  if (span.projected) {
+  if (span.projected && !isAutomaticHyphenSpan(span)) {
     element.dataset.docxField = '';
     element.setAttribute('contenteditable', 'false');
     // SELECTABLE, NOT EDITABLE: no `user-select: none`. A field result (CT_FldChar, CT_SimpleField;

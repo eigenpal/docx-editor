@@ -34,6 +34,8 @@
       "@docx-editor.dev/core/output": ["../core/src/output/index.ts"],
       "@docx-editor.dev/core/store": ["../core/src/store/index.ts"],
       "@docx-editor.dev/pro/drawing": ["../pro/src/drawing/index.ts"],
+      "@docx-editor.dev/pro/hyphenation": ["../pro/src/hyphenation/index.ts"],
+      "@docx-editor.dev/hyphenation-patterns/*": ["../hyphenation-patterns/src/*.json"],
       "@docx-editor.dev/fonts": ["../fonts/src/index.ts"],
       "@docx-editor.dev/fonts-cjk": ["../fonts-cjk/src/index.ts"]
     }

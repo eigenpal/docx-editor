@@ -1,7 +1,7 @@
 {
   "name": "@docx-editor.dev/pro",
   "version": "2.44.0",
-  "description": "Commercial capabilities for @docx-editor.dev: the review module (comments, tracked changes, markup rendering), custom inline nodes, realtime collaboration, and advanced drawing rendering.",
+  "description": "Commercial capabilities for @docx-editor.dev: the review module (comments, tracked changes, markup rendering), custom inline nodes, realtime collaboration, advanced drawing rendering, and automatic hyphenation.",
   "sideEffects": false,
   "type": "module",
   "exports": {
@@ -60,6 +60,11 @@
       "import": "./dist/drawing/index.js",
       "require": "./dist/drawing/index.cjs"
     },
+    "./hyphenation": {
+      "types": "./dist/hyphenation/index.d.ts",
+      "import": "./dist/hyphenation/index.js",
+      "require": "./dist/hyphenation/index.cjs"
+    },
     "./compare-worker": {
       "import": "./dist/compare-worker.js"
     },
@@ -117,6 +122,7 @@
     }
   },
   "dependencies": {
+    "@docx-editor.dev/hyphenation-patterns": "~2.44.0",
     "emf-converter": "5.0.4",
     "y-protocols": "^1.0.7"
   },

@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The editor could not turn automatic hyphenation on or off, and it could not set the language of text. A run property write replaced w:lang as a whole.",
+  "after": "The setAutoHyphenation command writes or removes w:autoHyphenation in the settings part as one package-level operation and one undo step. The Language control sets w:lang/@w:val on the selected runs or at the caret, and keeps the other w:lang attributes. In suggesting mode the language change is a tracked run property change.",
+  "reason": "The settings write is ordinary settings-part content and commits through an existing journal effect that released participants already apply, like setWatermark. The language write uses the existing run property operation and tracked property change. The change adds no shared field, operation kind on the wire, or protocol message.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/hyphenation-language-controls-editors.test.ts",
+    "packages/core/src/editor/__tests__/hyphenation-language-controls.test.ts"
+  ],
+  "changeset": "hyphenation-language-controls",
+  "migration": null
+}

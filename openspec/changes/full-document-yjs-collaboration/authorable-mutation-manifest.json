@@ -7,12 +7,12 @@
   "baseGitCommitDate": "2026-08-24 14:45:47 +0200",
   "inventoryNote": "Kinds, reach, properties, chrome slots, and lifecycle sets are taken from the implementation after rebase onto origin/main. Main added replaceStoryBlocks, setMathEquation, removeMathEquation, and insertFragment (rich-clipboard-fidelity).",
   "counts": {
-    "treeDocOpKinds": 105,
+    "treeDocOpKinds": 106,
     "singlePartApply": 91,
-    "headerFooterLifecycle": 7,
+    "headerFooterLifecycle": 8,
     "noteLifecycle": 5,
     "treeDocOpUnsupported": 2,
-    "chromeSlots": 109,
+    "chromeSlots": 111,
     "chromeCommandWired": 56,
     "chromeProbe": 9,
     "acceptedRunProperties": 19,
@@ -148,6 +148,7 @@
       "unlinkFromPrevious",
       "setSectionFurnitureOptions",
       "setDocumentProtection",
+      "setAutoHyphenation",
       "setWatermark"
     ],
     "noteLifecycle": [
@@ -230,6 +231,7 @@
     "unlinkFromPrevious",
     "setSectionFurnitureOptions",
     "setDocumentProtection",
+    "setAutoHyphenation",
     "setWatermark",
     "insertNote",
     "deleteNote",
@@ -1059,6 +1061,15 @@
       "openSpec": ["typed-ooxml-paragraph-editor"]
     },
     {
+      "kind": "setAutoHyphenation",
+      "commitPath": "applyLifecycleOp",
+      "storyScopes": [],
+      "storyParity": "n/a",
+      "commandExposure": ["setAutoHyphenation"],
+      "packageIntents": ["withPart", "withNewPart", "withContentTypeOverride", "withRelationship"],
+      "openSpec": ["typed-ooxml-paragraph-editor"]
+    },
+    {
       "kind": "setWatermark",
       "commitPath": "applyLifecycleOp",
       "storyScopes": [],
@@ -1548,6 +1559,7 @@
       "review.comments",
       "review.addComment",
       "review.authors",
+      "review.language",
       "review.editingMode",
       "contentControl.showAll",
       "contentControl.formFill",
@@ -1612,7 +1624,8 @@
       "insert.header",
       "insert.footer",
       "insert.pageNumbers",
-      "insert.watermark"
+      "insert.watermark",
+      "layout.hyphenation"
     ],
     "commandWired": [
       "history.undo",

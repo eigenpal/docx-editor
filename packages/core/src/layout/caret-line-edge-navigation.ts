@@ -8,6 +8,7 @@
 
 import { lineSegmentFor, lineSegments } from './line-segments.ts';
 import { paragraphLinesIndex } from './paragraph-lines.ts';
+import { isAutomaticHyphenSpan } from './hyphenation/automatic-hyphen-break.ts';
 import { breakEndsLineBefore } from './semantic-caret-line.ts';
 import type { LineRecord, SemanticLayout, TextMeasurer } from './semantic-records.ts';
 import type { CaretGeometry } from './semantic-interaction.ts';
@@ -72,8 +73,9 @@ export function lineEdgeTarget(
   if (!segment) return null;
   // A field cut across lines is one model unit: its edges belong to the lines where the
   // field starts and ends, and the visual rule answers inside it.
+  // An automatic hyphen holds no model text, so the line's end is the end of the text before it.
   const edgeSpan = direction < 0 ? segment.spans[0] : segment.spans.at(-1);
-  if (edgeSpan?.projected) return null;
+  if (edgeSpan?.projected && !isAutomaticHyphenSpan(edgeSpan)) return null;
   let offset = direction < 0 ? segment.start : segment.end;
   if (direction > 0 && offset > segment.start && breakEndsLineBefore(line, offset)) offset -= 1;
   const target = { paragraphId: position.paragraphId, offset };

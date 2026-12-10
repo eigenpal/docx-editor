@@ -206,6 +206,7 @@ export interface EditorModule {
     readonly collaboration?: CollaborationModuleContribution;
     readonly customNodePayloadNamespaces?: readonly string[];
     readonly customNodes?: readonly unknown[];
+    readonly hyphenation?: HyphenationModuleContribution;
     readonly id: string;
     readonly onCustomNodeDiagnostic?: (diagnostic: unknown) => void;
     readonly onDiagnostic?: (event: EditorDiagnostic) => void;
@@ -223,10 +224,16 @@ export interface EditorModuleRegistry {
     // (undocumented)
     readonly customNodes: readonly unknown[];
     readonly diagnosticListeners: readonly ((event: EditorDiagnostic) => void)[];
+    readonly hyphenation: HyphenationModuleContribution | null;
     readonly proofing: ProofingModuleContribution | null;
     // (undocumented)
     readonly review: ReviewModuleContribution | null;
     readonly wantsDiagnostic: (kind: EditorDiagnosticKind) => boolean;
+}
+
+// @public
+export interface HyphenationModuleContribution {
+    readonly defaultLanguage?: string;
 }
 
 // @public

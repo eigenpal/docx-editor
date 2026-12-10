@@ -139,6 +139,8 @@ import { InjectionKey } from 'vue';
 import { InputHTMLAttributes } from 'vue';
 import { InvalidTextFormFieldSession } from '@docx-editor.dev/core/editor';
 import { isFontResolver } from '@docx-editor.dev/core/editor';
+import { LanguageChoice } from '@docx-editor.dev/core/editor';
+import { LanguageOption } from '@docx-editor.dev/core/editor';
 import { ListNumberingValue } from '@docx-editor.dev/core/contracts/editor';
 import { loadFonts } from '@docx-editor.dev/core/editor';
 import { LoadFontsRequest } from '@docx-editor.dev/core/editor';
@@ -7958,6 +7960,7 @@ export interface DocxEditorProps {
     // (undocumented)
     i18n?: Translations;
     imageDecodePort?: ImageDecodePort;
+    languages?: ReadonlyArray<string | LanguageOption>;
     limits?: OoxmlPackageLimits;
     locale?: string;
     localFonts?: LocalFontsMode;
@@ -8230,6 +8233,10 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<ImageDecodePort>;
     };
+    languages: {
+        default: undefined;
+        type: PropType<ReadonlyArray<string | LanguageOption>>;
+    };
     limits: {
         default: undefined;
         type: PropType<OoxmlPackageLimits>;
@@ -8322,6 +8329,10 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
         default: undefined;
         type: PropType<ImageDecodePort>;
     };
+    languages: {
+        default: undefined;
+        type: PropType<ReadonlyArray<string | LanguageOption>>;
+    };
     limits: {
         default: undefined;
         type: PropType<OoxmlPackageLimits>;
@@ -8384,6 +8395,7 @@ export const DocxEditorRoot: vue.DefineComponent<vue.ExtractPropTypes<{
     fontShaping: _docx_editor_dev_core.FontShapingOptions | undefined;
     fonts: _docx_editor_dev_core.FontConfiguration | _docx_editor_dev_core.FontConfigurationFragment | _docx_editor_dev_core.FontResolver | readonly [] | undefined;
     imageDecodePort: ImageDecodePort;
+    languages: readonly (string | LanguageOption)[];
     limits: OoxmlPackageLimits;
     localFonts: _docx_editor_dev_core.LocalFontsMode | undefined;
     locale: string;
@@ -8424,6 +8436,7 @@ export interface DocxEditorRootProps {
     fontShaping?: FontShapingOptions;
     // (undocumented)
     imageDecodePort?: ImageDecodePort;
+    languages?: ReadonlyArray<string | LanguageOption>;
     limits?: OoxmlPackageLimits;
     locale?: string;
     localFonts?: LocalFontsMode;
@@ -9114,6 +9127,7 @@ export interface DocxEditorToolbarNamespace {
     readonly Group: typeof ToolbarHostGroup;
     // (undocumented)
     readonly Highlight: ToolbarColorSplitComponent;
+    readonly Hyphenation: ToolbarPartComponent;
     // (undocumented)
     readonly ImageAltText: ImageAltTextPartComponent;
     // (undocumented)
@@ -9126,6 +9140,7 @@ export interface DocxEditorToolbarNamespace {
     readonly Indent: ToolbarPartComponent;
     // (undocumented)
     readonly Italic: ToolbarPartComponent;
+    readonly Language: typeof ToolbarLanguage;
     // (undocumented)
     readonly LeftToRight: ToolbarPartComponent;
     // (undocumented)
@@ -10179,6 +10194,10 @@ export interface IndentUpdate {
 export function isFieldLink(link: SurfaceHyperlink): boolean;
 
 export { isFontResolver }
+
+export { LanguageChoice }
+
+export { LanguageOption }
 
 // @public (undocumented)
 export interface ListState {
@@ -11868,6 +11887,14 @@ export const ToolbarImageProperties: {
 };
 
 // @public (undocumented)
+export type ToolbarLanguageProps = {
+    asChild?: boolean;
+    className?: string;
+    hidden?: boolean;
+    icon?: VNode;
+};
+
+// @public (undocumented)
 export interface ToolbarPartComponent {
     // (undocumented)
     docxSlot: ChromeSlotId;
@@ -12420,6 +12447,18 @@ export interface UseHyperlinkPopupResult {
     readonly state: ComputedRef<HyperlinkPopupState>;
     // (undocumented)
     unlink: () => boolean;
+}
+
+// @public
+export function useLanguagePicker(): UseLanguagePickerReturn;
+
+// @public
+export interface UseLanguagePickerReturn {
+    readonly disabledReason: ComputedRef<string | null>;
+    readonly isEnabled: ComputedRef<boolean>;
+    readonly options: ComputedRef<readonly LanguageChoice[]>;
+    readonly setValue: (tag: string, options?: EditorExecOptions) => boolean;
+    readonly value: ComputedRef<string | null>;
 }
 
 // @public

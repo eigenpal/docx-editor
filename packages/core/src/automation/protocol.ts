@@ -267,6 +267,8 @@ export type AutomationValue =
    * document declares no styles at all.
    */
   | { readonly kind: 'style'; readonly name: string | null }
+  /** A BCP 47 language tag, or `null` where the text has no agreed language. */
+  | { readonly kind: 'language'; readonly tag: string | null }
   /** The styles a document defines, in the order its styles part writes them. */
   | {
       readonly kind: 'styles';

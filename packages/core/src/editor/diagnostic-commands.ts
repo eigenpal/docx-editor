@@ -127,6 +127,7 @@ const COMMANDS: Readonly<Record<EditorCommand['type'], true>> = {
   setTableProperties: true,
   setVariable: true,
   setWatermark: true,
+  setAutoHyphenation: true,
   splitCell: true,
   splitParagraph: true,
   toggleDocumentProtection: true,

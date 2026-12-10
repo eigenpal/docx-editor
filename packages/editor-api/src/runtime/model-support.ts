@@ -20,6 +20,7 @@ export { DocxEditorError, fail, type DocxEditorErrorCode } from './errors.ts';
 export {
   hydratedApplied,
   hydratedFlag,
+  hydratedLanguage,
   hydratedFont,
   hydratedShapeFill,
   hydratedHandle,

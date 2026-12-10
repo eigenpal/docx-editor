@@ -42,6 +42,7 @@ import {
 import {
   ACCEPTED_PARAGRAPH_PROPERTIES,
   ACCEPTED_RUN_PROPERTIES,
+  ADDITIVE_RUN_PROPERTIES,
   type OoxmlProperty,
 } from './tree-op-types.ts';
 
@@ -63,8 +64,11 @@ export const AUTHORABLE_RUN_PROPERTIES: ReadonlySet<string> = new Set(ACCEPTED_R
  * caret moved.
  */
 export function isAuthorableRunProperty(localName: string): boolean {
-  return AUTHORABLE_RUN_PROPERTIES.has(localName);
+  return AUTHORABLE_RUN_PROPERTIES.has(localName) || ADDITIVE.has(localName);
 }
+
+/** The additive run properties (`w:rtl`, `w:lang`): an op may add them, and keeps them. */
+const ADDITIVE: ReadonlySet<string> = new Set(ADDITIVE_RUN_PROPERTIES);
 
 /**
  * A node's own property container (`w:pPr`, `w:rPr`) among its children.

@@ -373,6 +373,7 @@ export {
   type ProofingBinding,
   type ProofingHost,
   type ProofingModuleContribution,
+  type HyphenationModuleContribution,
   type ProofingPosition,
   type ProofingSelection,
   type ProofingSpanChanges,
@@ -785,6 +786,14 @@ export type {
   DrawingSupportIssue,
 } from '../store/package/drawing-support.ts';
 
+export {
+  LANGUAGE_CHOICES,
+  languageChoices,
+  languageDisplayName,
+  normalizeLanguageOptions,
+  type LanguageChoice,
+  type LanguageOption,
+} from './language-chrome.ts';
 export { drawingPreviewDocx } from './drawing-preview.ts';
 export type {
   DrawingPreviewPackageLimits,

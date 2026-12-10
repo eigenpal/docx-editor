@@ -102,6 +102,7 @@
     "pro/custom-nodes",
     "pro/custom-nodes-reference",
     "pro/drawing",
+    "pro/hyphenation",
     "pro/spellcheck",
     "pro/collaboration",
     "pro/collaboration-server",

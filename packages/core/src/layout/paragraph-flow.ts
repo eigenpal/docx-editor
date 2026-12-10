@@ -113,6 +113,7 @@ import {
   measureInlineDrawing,
 } from './drawing-layout.ts';
 import {
+  nextPassageAfterX,
   remainingWidthAtX,
   snapXToAvailableInterval,
   synthesizeParagraphTopAndBottomZones,
@@ -136,6 +137,7 @@ import { fitTextGroups, fittedLineOpenDecision, keepsLineEndSpaces } from './fit
 import { hangsWhole, isolateFixedWidthSpaces, whiteSpaceTextOf } from './fixed-width-spaces.ts';
 import type { WordCarryContext } from './word-carry.ts';
 import { carryWordAtOptionalHyphens } from './optional-hyphen-break.ts';
+import { lineEndHyphenator } from './hyphenation/automatic-hyphen-break.ts';
 import { measuredWidth, styleCutAtHyphen } from './optional-hyphen-joining.ts';
 import { collectLineChangeSites } from './paragraph-change-sites.ts';
 import { rebreakForEarlierOwnBands } from './top-and-bottom-earlier-lines.ts';
@@ -319,6 +321,7 @@ export function breakParagraph(
     largestTieLeft: flow?.largestWrapTieLeft === true,
   });
   const lines: PendingLine[] = [];
+  const hyphenate = lineEndHyphenator(flow ?? {}, lines, pieces, paragraphId, measurer);
   let previousLineCut = false; // The last line closed inside a word the oversized cut split.
   // How far the text after the line's tabs may run (`TabFlowPolicy.segmentRight`); 0 without one.
   let segmentRight = 0;
@@ -642,33 +645,21 @@ export function breakParagraph(
       recordLineWrapPassages(line, availableIntervals(zones), lineOrigin(), breakSpace);
   };
 
-  const tryAdvanceToNextPassage = (): boolean => {
+  const tryAdvanceToNextPassage = (fits?: number): boolean => {
     const zones = activeExclusionZones();
     if (zones.length === 0) return false;
-    // A float anchored in an EARLIER paragraph has no offset in this one to be "past" — its
-    // zone applies to every line here. Requiring a same-paragraph anchor left those lines
-    // stranded in the first passage: they stopped at the picture's near edge and broke,
-    // never resuming in the column beside it.
+    // `fits` only asks whether the next passage holds that width. A float anchored in an EARLIER
+    // paragraph has no offset in this one to be "past": its zone applies to every line here, so
+    // those lines resume in the column beside it, not at the picture's near edge.
     const zoneIsOpen = zones.some(
       (zone) => zone.anchorParagraphId !== paragraphId || line.end > zone.anchorModelStart
     );
     if (!zoneIsOpen) return false;
-    const intervals = availableIntervals(zones);
-    const currentX = lineOrigin() + line.width;
-    let foundCurrent = false;
-    for (const interval of intervals) {
-      if (!foundCurrent) {
-        if (currentX >= interval.start - 0.000_001 && currentX < interval.end - 0.000_001) {
-          foundCurrent = true;
-        }
-        continue;
-      }
-      if (interval.end - interval.start > 0.001) {
-        line.width = interval.start - lineOrigin();
-        return true;
-      }
-    }
-    return false;
+    const next = nextPassageAfterX(lineOrigin() + line.width, availableIntervals(zones));
+    if (!next) return false;
+    if (fits !== undefined) return next.end - next.start + 0.001 >= fits;
+    line.width = next.start - lineOrigin();
+    return true;
   };
 
   const advancePastAnchorExclusionForPlacement = (modelStart: number): void => {
@@ -1152,8 +1143,9 @@ export function breakParagraph(
     const canChopWord = canChopPiece(piece) && !hangsWhole(piece); // Such a run hangs.
     const textBreaks = layoutOwned ? null : cjkBreaks;
     let consumed = 0;
-    for (const boundary of cjkBreaks?.boundaries(piece) ??
-      wordBoundaries(piece.text, !layoutOwned)) {
+    const boundaries = cjkBreaks?.boundaries(piece) ?? wordBoundaries(piece.text, !layoutOwned);
+    for (let boundaryIndex = 0; boundaryIndex < boundaries.length; boundaryIndex += 1) {
+      const boundary = boundaries[boundaryIndex]!;
       const candidate = piece.text.slice(consumed, boundary);
       if (candidate.length === 0) continue;
       const metrics = measurer.lineMetrics(
@@ -1449,6 +1441,27 @@ export function breakParagraph(
             segmentRight === 0 &&
             canChopAfterTabs() &&
             wordFollowsOnlyTabs(line, wordStartSpan)));
+      // An overflowing word hyphenates here, or on the next line before a cut at a character. It
+      // moves whole into a later `wp:wrapSquare` passage (§20.4.2.17, `CT_WrapSquare`) on this
+      // line that holds its ink. Its first part keeps the gap of a `w:bdr` (§17.3.2.4,
+      // `CT_Border`) or of automatic spacing before it.
+      const hyphenates = (): boolean => {
+        if (!flow?.hyphenation) return false;
+        const gap = automaticGap();
+        const ink =
+          clipsWordEnd && !opticalFit && lineEndSpaces.wordInkWidth(candidate, measureFace);
+        if (tryAdvanceToNextPassage((ink || baseFitWidth) + gap + borders.trailing)) return false;
+        const at = { origin: lineOrigin(), available: lineAvailable(), gap };
+        const part = hyphenate(line, pieceIndex, consumed, boundary, at);
+        if (part === 0) return false;
+        closeLine();
+        lastEmitted = candidate.slice(0, part);
+        consumed += part;
+        boundaryIndex -= 1; // The rest of the word is placed at the same boundary.
+        return true;
+      };
+      if (opensWord && overflows && !borrowsSpace && !layoutOwned && !segmentRight && hyphenates())
+        continue;
       if (
         (!opensWord && penLeftWord()) ||
         (overflows && !borrowsSpace && holdsContent() && !chopsInPlace)
@@ -1468,6 +1481,7 @@ export function breakParagraph(
           } else {
             closeLine();
             if (!ensurePlacementWidth(placeWidth())) continue;
+            if (opensWord && !layoutOwned && hyphenates()) continue;
             wordStartSpan = 0;
             wordStartWidth = 0;
             wordStartEnd = line.end;
@@ -1647,22 +1661,23 @@ export function breakParagraph(
   // A shared punctuation bearing holds only on one line: retry with natural advances.
   const retry = lineLocalBearingRetry(lines, advances);
   const shifted = advanceFlow.advanceRebreakFlow(flow, lines, rawPieces);
-  if (retry || shifted)
-    return breakParagraph(
+  const breakAgain = (nextFlow: typeof flow, nextAdvances: LineLocalAdvances, cached: boolean) =>
+    breakParagraph(
       paragraph,
       paragraphId,
       indentLeft,
       available,
       measurer,
-      cache,
-      cacheKey,
+      cached ? cache : undefined,
+      cached ? cacheKey : null,
       inheritedRunProperties,
       tabStops,
       pageContext,
       cascadeRuns,
-      shifted ?? flow,
-      retry ?? advances
+      nextFlow,
+      nextAdvances
     );
+  if (retry || shifted) return breakAgain(shifted ?? flow, retry ?? advances, true);
   // Only a band that wraps text moves lines: a story that ignores its anchors' wrap has none.
   const settled =
     flow?.ownBandsFromFirstLine === undefined &&
@@ -1674,21 +1689,7 @@ export function breakParagraph(
           starts: ownAnchors.paragraphFramedTopAndBottom,
           flow,
           rebreak: (rebreakFlow) =>
-            breakParagraph(
-              paragraph,
-              paragraphId,
-              indentLeft,
-              available,
-              measurer,
-              undefined,
-              null,
-              inheritedRunProperties,
-              tabStops,
-              pageContext,
-              cascadeRuns,
-              advanceFlow.withFreshAdvancePasses(rebreakFlow),
-              advances
-            ),
+            breakAgain(advanceFlow.withFreshAdvancePasses(rebreakFlow), advances, false),
         })
       : null;
   if (!settled) claimTrailingChangeSites(lines);

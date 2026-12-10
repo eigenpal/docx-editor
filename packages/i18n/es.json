@@ -198,6 +198,7 @@
     "rowsIntoHeaderMerge": "Una celda combinada cruza las filas de encabezado de la tabla siguiente, por lo que las filas no pueden quedar debajo de ellas",
     "suggestingBelowHeader": "El modo de sugerencias no puede mover estas filas debajo de las filas de encabezado de la tabla siguiente. Deje de sugerir para moverlas",
     "pictureInsertPlaceholder": "Una imagen no puede reemplazar el texto de marcador de posición. Seleccione texto fuera del control de contenido o escriba en él primero.",
+    "noHyphenationProvider": "La separación silábica no está disponible en este editor",
     "trackedControlOpenRange": "Una eliminación sugerida no puede quitar este control de contenido, porque contiene un extremo de un marcador u otro intervalo. Deje el control fuera de la selección.",
     "indivisibleContent": "Esto no se puede hacer dentro de un control de contenido, un vínculo o un campo. Mueva el cursor fuera de él.",
     "editLimit": "Esta edición es demasiado grande o está anidada a demasiada profundidad. Haga una edición más pequeña o edite texto fuera de los vínculos y controles de contenido anidados.",
@@ -300,7 +301,8 @@
       "image": "Imagen",
       "table": "Tabla",
       "chart": "Gráfico",
-      "shape": "Forma"
+      "shape": "Forma",
+      "layout": "Diseño"
     },
     "undo": "Deshacer",
     "undoShortcut": "Deshacer (Ctrl+Z)",
@@ -1718,5 +1720,12 @@
     "dismiss": "Descartar",
     "message": "Este documento solicita actualizar sus campos. Los resultados guardados pueden estar desactualizados.",
     "update": "Actualizar campos"
+  },
+  "language": {
+    "hyphenates": "Separa sílabas",
+    "label": "Idioma"
+  },
+  "layout": {
+    "hyphenation": "Separación silábica automática"
   }
 }

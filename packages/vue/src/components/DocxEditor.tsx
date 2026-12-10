@@ -10,6 +10,7 @@ import type {
   ContentLockPolicy,
   OoxmlPackageLimits,
   LockedControlNavigation,
+  LanguageOption,
   MeasurementUnit,
 } from '@docx-editor.dev/core/editor';
 import { DocxEditorExportDialog } from '../editor/DocxEditorExportDialog';
@@ -435,6 +436,10 @@ const docxEditorFrameProps = {
   zoomMode: { type: [Object, String] as PropType<DocxEditorProps['zoomMode']>, default: undefined },
   locale: { type: String, default: undefined },
   measurementUnit: { type: String as PropType<MeasurementUnit>, default: undefined },
+  languages: {
+    type: Array as PropType<ReadonlyArray<string | LanguageOption>>,
+    default: undefined,
+  },
   author: { type: String, default: undefined },
   modules: { type: Array as PropType<readonly EditorModule[]>, default: undefined },
   onSave: { type: Function as PropType<() => void>, default: undefined },
@@ -695,6 +700,7 @@ const DocxEditorFrame = defineComponent({
           ...(props.measurementUnit !== undefined
             ? { measurementUnit: props.measurementUnit }
             : {}),
+          ...(props.languages !== undefined ? { languages: props.languages } : {}),
           popups: createPackagedPopups(props.popups, hyperlinkPopup.value, contextMenu.value, t),
           translate: t,
           // Resolved once, here: Root takes the answer, so the OS setting has one subscriber.

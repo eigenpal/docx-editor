@@ -819,6 +819,7 @@ export interface RunFormatting {
     readonly indent?: IndentFormatting;
     // (undocumented)
     readonly italic?: boolean;
+    readonly language?: string;
     readonly lineSpacing?: {
         readonly rule: 'multiple' | 'exact' | 'atLeast';
         readonly value: number;

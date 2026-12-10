@@ -267,3 +267,157 @@ export function applyDocumentProtection(
   if (!replaced.ok) return refuse('tree-invariant', 'settings');
   return { ok: true, package: withPart(next, replaced.part), impact: 'global' };
 }
+
+// ---------------------------------------------------------------------------
+// settings.xml autoHyphenation
+// ---------------------------------------------------------------------------
+
+/** `CT_Settings` members that PRECEDE `w:autoHyphenation`, by the same rule as above. */
+const SETTINGS_BEFORE_AUTO_HYPHENATION: ReadonlySet<string> = new Set([
+  ...SETTINGS_BEFORE_PROTECTION,
+  'documentProtection',
+  'autoFormatOverride',
+  'styleLockTheme',
+  'styleLockQFSet',
+  'defaultTabStop',
+]);
+
+const isAutoHyphenation = (child: OoxmlNode): child is OoxmlElement =>
+  child.kind !== 'textValue' && child.namespaceUri === W && child.localName === 'autoHyphenation';
+
+/** `ST_OnOff` (§22.9.2.7): an element with no `w:val`, or any value but an explicit off, is on. */
+function autoHyphenationOn(root: OoxmlElement | undefined): boolean {
+  const last = (root?.children ?? []).filter(isAutoHyphenation).at(-1);
+  if (!last) return false;
+  const value = last.attributes.find(
+    (attribute) => attribute.namespaceUri === W && attribute.localName === 'val'
+  )?.value;
+  return value !== '0' && value !== 'false' && value !== 'off';
+}
+
+/**
+ * Whether turning `w:autoHyphenation` on or off changes the effective setting. A setting that is
+ * already on in another form, such as `w:val="true"`, is on, so turning it on writes nothing.
+ */
+export function autoHyphenationWriteChanges(pkg: OoxmlPackage, on: boolean): boolean {
+  return autoHyphenationOn(settingsPartOfPackage(pkg)?.root) !== on;
+}
+
+/**
+ * Turn `w:autoHyphenation` (ECMA-376 Part 1, §17.15.1.10, `CT_OnOff`) on or off.
+ *
+ * On writes one `<w:autoHyphenation/>` at its place in the `CT_Settings` sequence. Off removes
+ * the element, because an absent element is off. A write removes every duplicate, so the file
+ * then states the setting once. A write that does not change the effective setting is refused
+ * as `no-change`, so it makes no undo step and keeps the elements as they are. The other hyphenation settings (`w:hyphenationZone`,
+ * `w:consecutiveHyphenLimit`, `w:doNotHyphenateCaps`) stay as they are.
+ */
+export function applyAutoHyphenation(
+  pkg: OoxmlPackage,
+  op: Extract<HeaderFooterLifecycleOp, { op: 'setAutoHyphenation' }>
+): HeaderFooterLifecycleResult {
+  if (typeof op.on !== 'boolean') return refuse('invalidArgs', 'on');
+  if (!autoHyphenationWriteChanges(pkg, op.on)) return refuse('invalidArgs', 'no-change');
+
+  const located = settingsPartForWrite(pkg);
+  if (!located) return refuse('tree-invariant', 'settings-part');
+  const { package: next, settings } = located;
+  const children = settings.root.children.filter((child) => !isAutoHyphenation(child));
+  if (op.on) {
+    const keptId = settings.root.children.find(isAutoHyphenation)?.id;
+    const element = sectionElement(
+      keptId ?? createNodeIdAllocator(settings)(),
+      'autoHyphenation',
+      [],
+      []
+    );
+    let at = 0;
+    for (const [index, child] of children.entries()) {
+      if (
+        child.kind !== 'textValue' &&
+        child.namespaceUri === W &&
+        SETTINGS_BEFORE_AUTO_HYPHENATION.has(child.localName)
+      ) {
+        at = index + 1;
+      }
+    }
+    children.splice(at, 0, element);
+  }
+  const replaced = replaceChildren(settings, settings.root.id, children);
+  if (!replaced.ok) return refuse('tree-invariant', 'settings');
+  return { ok: true, package: withPart(next, replaced.part), impact: 'global' };
+}
+
+// ---------------------------------------------------------------------------
+// settings.xml hyphenation values
+// ---------------------------------------------------------------------------
+
+/**
+ * The `CT_Settings` hyphenation members after `w:autoHyphenation`, in sequence order:
+ * `w:consecutiveHyphenLimit` (§17.15.1.22, `CT_DecimalNumber`), `w:hyphenationZone`
+ * (§17.15.1.53, `CT_TwipsMeasure`), and `w:doNotHyphenateCaps` (§17.15.1.37, `CT_OnOff`).
+ */
+const HYPHENATION_VALUES = ['consecutiveHyphenLimit', 'hyphenationZone', 'doNotHyphenateCaps'];
+
+/** A hyphenation member of `w:settings` this writer sets or removes. */
+export type HyphenationSettingName =
+  'consecutiveHyphenLimit' | 'hyphenationZone' | 'doNotHyphenateCaps';
+
+/**
+ * Set one hyphenation member of `settings.xml` to `value`, or remove it when `value` is null.
+ *
+ * An empty string writes the element with no `w:val`, which is on for a `CT_OnOff` member. The
+ * element lands at its place in the `CT_Settings` sequence, and a write removes every duplicate.
+ * The answer is the package unchanged when the part already states the value once.
+ */
+export function withHyphenationSetting(
+  pkg: OoxmlPackage,
+  localName: HyphenationSettingName,
+  value: string | null
+): OoxmlPackage | null {
+  const is = (child: OoxmlNode): child is OoxmlElement =>
+    child.kind !== 'textValue' && child.namespaceUri === W && child.localName === localName;
+  const valueOf = (element: OoxmlElement) =>
+    element.attributes.find((item) => item.namespaceUri === W && item.localName === 'val')?.value;
+  const present = (settingsPartOfPackage(pkg)?.root.children ?? []).filter(is);
+  if (value === null && present.length === 0) return pkg;
+  if (
+    value !== null &&
+    present.length === 1 &&
+    (valueOf(present[0]!) ?? '') === value &&
+    present[0]!.attributes.length === (value === '' ? 0 : 1)
+  )
+    return pkg;
+  const located = settingsPartForWrite(pkg);
+  if (!located) return null;
+  const { package: next, settings } = located;
+  const children = settings.root.children.filter((child) => !is(child));
+  if (value !== null) {
+    const before = new Set([
+      ...SETTINGS_BEFORE_AUTO_HYPHENATION,
+      'autoHyphenation',
+      ...HYPHENATION_VALUES.slice(0, HYPHENATION_VALUES.indexOf(localName)),
+    ]);
+    const keptId = settings.root.children.find(is)?.id;
+    const element = sectionElement(
+      keptId ?? createNodeIdAllocator(settings)(),
+      localName,
+      value === '' ? [] : [wmlAttribute('val', value)],
+      []
+    );
+    let at = 0;
+    for (const [index, child] of children.entries()) {
+      if (child.kind !== 'textValue' && child.namespaceUri === W && before.has(child.localName))
+        at = index + 1;
+    }
+    children.splice(at, 0, element);
+  }
+  const replaced = replaceChildren(settings, settings.root.id, children);
+  if (!replaced.ok) return null;
+  return withPart(next, replaced.part);
+}
+
+/** Whether the package relates a settings part, so a write does not create one. */
+export function hasSettingsPart(pkg: OoxmlPackage): boolean {
+  return settingsPartOfPackage(pkg) !== null;
+}

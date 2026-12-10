@@ -288,6 +288,21 @@ export interface ProofingModuleContribution {
 }
 
 /**
+ * Hyphenation settings of one editor. `hyphenationModule()` from
+ * `@docx-editor.dev/pro/hyphenation` sets them. Apps register that module and do not
+ * implement this contract.
+ *
+ * @public
+ */
+export interface HyphenationModuleContribution {
+  /**
+   * The language of text whose `w:lang` (ECMA-376 Part 1, §17.3.2.20) names none at any level
+   * of the style hierarchy, such as `de-DE`. Automatic hyphenation uses it.
+   */
+  readonly defaultLanguage?: string;
+}
+
+/**
  * One registered capability module. Registration is construction-time
  * (`createDocxEditor({ modules })`) and immutable for the instance's lifetime.
  *
@@ -298,6 +313,8 @@ export interface EditorModule {
   readonly id: string;
   /** Browser proofing. The first module that sets it wins. */
   readonly proofing?: ProofingModuleContribution;
+  /** Hyphenation settings of this editor. The first module that sets it wins. */
+  readonly hyphenation?: HyphenationModuleContribution;
   /** Review capability: queue derivation, commands gate, display modes. */
   readonly review?: ReviewModuleContribution;
   /**
@@ -359,6 +376,8 @@ export interface EditorModuleRegistry {
   readonly collaboration: CollaborationModuleContribution | null;
   /** The first registered browser proofing contribution, or null. */
   readonly proofing: ProofingModuleContribution | null;
+  /** The first registered hyphenation contribution, or null. */
+  readonly hyphenation: HyphenationModuleContribution | null;
   readonly customNodes: readonly unknown[];
   /** Every claimed payload namespace, deduplicated, in registration order. */
   readonly customNodePayloadNamespaces: readonly string[];
@@ -374,6 +393,7 @@ const EMPTY_REGISTRY: EditorModuleRegistry = Object.freeze({
   review: null,
   collaboration: null,
   proofing: null,
+  hyphenation: null,
   customNodes: Object.freeze([]) as readonly unknown[],
   customNodePayloadNamespaces: Object.freeze([]) as readonly string[],
   customNodeDiagnostics: Object.freeze([]) as readonly ((diagnostic: unknown) => void)[],
@@ -389,6 +409,7 @@ export function resolveEditorModules(
   let review: ReviewModuleContribution | null = null;
   let collaboration: CollaborationModuleContribution | null = null;
   let proofing: ProofingModuleContribution | null = null;
+  let hyphenation: HyphenationModuleContribution | null = null;
   const customNodes: unknown[] = [];
   const namespaces = new Set<string>();
   const diagnostics: ((diagnostic: unknown) => void)[] = [];
@@ -409,6 +430,7 @@ export function resolveEditorModules(
       collaboration = module.collaboration;
     }
     if (module.proofing && proofing === null) proofing = module.proofing;
+    if (module.hyphenation && hyphenation === null) hyphenation = module.hyphenation;
     if (module.customNodes) customNodes.push(...module.customNodes);
     for (const namespace of module.customNodePayloadNamespaces ?? []) namespaces.add(namespace);
     if (module.onCustomNodeDiagnostic) diagnostics.push(module.onCustomNodeDiagnostic);
@@ -421,6 +443,7 @@ export function resolveEditorModules(
     review,
     collaboration,
     proofing,
+    hyphenation,
     customNodes,
     customNodePayloadNamespaces: [...namespaces],
     customNodeDiagnostics: diagnostics,

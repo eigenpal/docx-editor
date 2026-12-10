@@ -229,6 +229,13 @@ export interface BlankDocumentOptions {
    * language tag is ignored.
    */
   readonly bidiLanguage?: string;
+  /**
+   * The language of the text, as a BCP 47 tag such as `de-DE`, written as the run defaults'
+   * `w:lang/@w:val` (ECMA-376 Part 1, §17.3.2.20). Proofing and automatic hyphenation read it,
+   * in this editor and in other applications. Pass the language of your user. Without it, the
+   * document names no language. A value that is not a language tag is ignored.
+   */
+  readonly language?: string;
 }
 
 const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8}){0,4}$/;
@@ -240,19 +247,25 @@ const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8}){0,4}$/;
  * and US Letter geometry in the section. Other DOCX applications open the saved file.
  *
  * A right-to-left interface usually wants `{ direction: 'rtl', bidiLanguage: 'ar-SA' }` (or
- * the reader's own language), so the first paragraph is ready for right-to-left typing.
+ * the reader's own language), so the first paragraph is ready for right-to-left typing. Pass
+ * `language`, such as `{ language: 'de-DE' }`, so that the text of the new document names its
+ * language.
  *
  * @public
  */
 export function blankDocumentBytes(options: BlankDocumentOptions = {}): Uint8Array {
   const rtl = options.direction === 'rtl';
-  const language =
-    options.bidiLanguage !== undefined && LANGUAGE_TAG.test(options.bidiLanguage)
-      ? options.bidiLanguage
-      : null;
+  const tag = (value: string | undefined) =>
+    typeof value === 'string' && LANGUAGE_TAG.test(value) ? value : null;
+  const latin = tag(options.language);
+  const bidi = tag(options.bidiLanguage);
+  const lang =
+    latin || bidi
+      ? `<w:lang${latin ? ` w:val="${latin}"` : ''}${bidi ? ` w:bidi="${bidi}"` : ''}/>`
+      : '';
   const styles = STYLES.replace(
     '<w:sz w:val="22"/><w:szCs w:val="22"/>',
-    `<w:sz w:val="22"/><w:szCs w:val="22"/>${language ? `<w:lang w:bidi="${language}"/>` : ''}`
+    `<w:sz w:val="22"/><w:szCs w:val="22"/>${lang}`
   ).replace('<w:pPrDefault><w:pPr>', `<w:pPrDefault><w:pPr>${rtl ? '<w:bidi/>' : ''}`);
   const document = rtl ? DOCUMENT.replace('</w:sectPr>', '<w:bidi/></w:sectPr>') : DOCUMENT;
   return zipSync({

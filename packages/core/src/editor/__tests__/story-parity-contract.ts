@@ -132,6 +132,8 @@ export const SLOT_PARITY: Readonly<Record<ChromeSlotId, ParityRule>> = Object.fr
   'review.compareDocuments': { parity: 'same' },
   'review.addComment': { parity: 'same' },
   'review.authors': { parity: 'same' },
+  // A run property (`w:lang`, §17.3.2.20): the same in every story, like the font family.
+  'review.language': { parity: 'same' },
   'review.editingMode': { parity: 'same' },
   'contentControl.showAll': { parity: 'same' },
   'contentControl.formFill': { parity: 'same' },
@@ -179,6 +181,8 @@ export const SLOT_PARITY: Readonly<Record<ChromeSlotId, ParityRule>> = Object.fr
   'file.print': { parity: 'same' },
   'file.pageSetup': { parity: 'same' },
   'insert.watermark': { parity: 'same' },
+  // A document setting (`w:autoHyphenation`, §17.15.1.10): the same from every story.
+  'layout.hyphenation': { parity: 'same' },
   'insert.header': { parity: 'same' },
   'insert.footer': { parity: 'same' },
   'insert.pageNumbers': { parity: 'same' },

@@ -25,6 +25,7 @@ import { referencedNoteIds } from './note-references.ts';
 import { settingsPartOf } from '../store/package/note-properties.ts';
 import { revisionProtectionRefusal } from './revision-protection.ts';
 import { stylesPartOf } from '../store/package/ooxml-indexes.ts';
+import { languageRead } from './language.ts';
 import { createContextualRunFormatting } from '../layout/complex-script-formatting.ts';
 
 import {
@@ -1612,6 +1613,8 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       case 'removeDocumentInformation':
       case 'getDocumentProperty':
       case 'setDocumentProperties':
+      case 'getHyphenationSetting':
+      case 'setHyphenationSettings':
       case 'getStyles':
       case 'getSections':
       case 'getPageSetup':
@@ -1860,12 +1863,18 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
         );
       }
 
-      case 'getFont': {
+      case 'getFont':
+      case 'getLanguage': {
         const resolved = resolveSpanRef(operation.span, handles, packageReads);
         if (!resolved.ok) return refuse(resolved.code, 'that span is not a place', resolved.detail);
         const story = storyOfSpanRef(operation.span, handles, packageReads);
         if (!story.ok) return refuse(story.code, 'that span is not a place', story.detail);
         const spans = spanOffsets(resolved.value, story.value);
+        if (operation.op === 'getLanguage') {
+          const styles = packageReads.package ? stylesPartOf(packageReads.package) : null;
+          const tag = languageRead(story.value.part, spans, styles?.root ?? null, host.displayMode);
+          return query({ kind: 'language', tag });
+        }
         return query({ kind: 'font', font: fontRead(story.value.part, spans, host.displayMode) });
       }
 

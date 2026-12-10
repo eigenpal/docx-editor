@@ -129,6 +129,7 @@ const ICON_FOR_SLOT: Record<string, string> = {
   'insert.footer': 'vertical_align_bottom',
   'insert.pageNumbers': 'format_list_numbered',
   'insert.watermark': 'branding_watermark',
+  'layout.hyphenation': 'wrap_text',
 };
 
 const INSERT_NOTE_AND_TOC_SLOTS = ['insert.footnote', 'insert.endnote', 'insert.toc'] as const;

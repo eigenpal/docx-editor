@@ -158,6 +158,16 @@ export type AutomationOperation =
       readonly op: 'setDocumentProperties';
       readonly values: import('../store/package/document-property-writes.ts').DocumentPropertyWrites;
     }
+  /** One document hyphenation setting from `settings.xml`: a flag, or a number in points. */
+  | {
+      readonly op: 'getHyphenationSetting';
+      readonly setting: import('./hyphenation-settings.ts').AutomationHyphenationSetting;
+    }
+  /** Write document hyphenation settings. Only the fields present are written. */
+  | {
+      readonly op: 'setHyphenationSettings';
+      readonly values: import('./hyphenation-settings.ts').AutomationHyphenationSettingsWrite;
+    }
   /** The main story of a document. */
   | { readonly op: 'getBody'; readonly document: AutomationHandle }
   /**
@@ -354,6 +364,11 @@ export type AutomationOperation =
    * routinely different, and the id is not the vocabulary an object model talks in.
    */
   | { readonly op: 'getStyle'; readonly span: AutomationSpanRef }
+  /**
+   * The language tag (`w:lang/@w:val`) that every run a span covers resolves to through the
+   * style cascade. `null` where the runs do not agree or no level states a language.
+   */
+  | { readonly op: 'getLanguage'; readonly span: AutomationSpanRef }
   /**
    * Apply a paragraph style, by name, to every paragraph a span covers.
    *

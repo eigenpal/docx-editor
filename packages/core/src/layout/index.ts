@@ -295,6 +295,7 @@ export type { ShapeReflection } from '../store/package/drawing-shape-effects.ts'
 export {
   createDocumentStyleDependencies,
   type DocumentStyleDependencies,
+  type DocumentStyleOptions,
 } from './document-style-deps.ts';
 export {
   createDocumentFurnitureSource,
@@ -738,6 +739,21 @@ export {
   // Referenced by `SemanticTableCell`: what a table style says about a cell's paragraphs.
   type TableCellStyleFormatting,
 } from './style-cascade.ts';
+// Referenced by `StyleCascadeTable`, which holds the document hyphenation settings.
+export type { AutoHyphenationSettings } from './auto-hyphenation.ts';
+// The hook through which `@docx-editor.dev/pro/hyphenation` gives line breaking its patterns.
+export {
+  hyphenationProviderInstalled,
+  installHyphenationProvider,
+  loadHyphenationLanguages,
+  type HyphenationProvider,
+  type Hyphenator,
+} from './hyphenation/hyphenation-languages.ts';
+export {
+  inspectHyphenationSupport,
+  type HyphenationLanguageSupport,
+  type HyphenationSupportReport,
+} from './hyphenation/hyphenation-support.ts';
 export {
   cellSelectionBetween,
   cellSelectionRects,
