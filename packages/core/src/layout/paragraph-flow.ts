@@ -1377,8 +1377,7 @@ export function breakParagraph(
       const followingCluster = opticalFit ? 0 : (clusterTail?.(pieceIndex, boundary) ?? 0);
       const fitWidth =
         baseFitWidth + followingCluster + automaticGap() + (lineEndWhitespace ? 0 : endSpaces.room);
-      const room = lineEndSpaces.hangingRoom(lineEndWhitespace, lineAvailable(), line.width);
-      const pastMargin = line.width + fitWidth > room + OVERFLOW_TOLERANCE_PT;
+      const pastMargin = lineEndSpaces.crosses(lineEndWhitespace, line, fitWidth, lineAvailable());
       // A justified line shrinks its spaces before a half-width final mark hangs. Only a word
       // past the margin needs the mark's advance.
       const shrinkMark =
