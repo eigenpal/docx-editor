@@ -275,7 +275,7 @@ describe('the typed text is a new insertion', () => {
     });
   }
 
-  test('your words that fill a link: the typed text follows the link as before', () => {
+  test('your words that fill a link: the typed text follows the link', () => {
     // No run outside the old insertion is left in the link, so a new insertion cannot go in it.
     // The text lands after the link as one new insertion, as it did before.
     withSurface(link(own(run('ABC'))), (surface) => {
@@ -331,7 +331,7 @@ describe('guarded cases and unchanged behavior', () => {
   });
 
   test('placeholder text in your insertion keeps the deletion first', () => {
-    // Typing replaces the whole placeholder (`w:showingPlcHdr`, §17.5.2.39), as before.
+    // Typing replaces the whole placeholder (`w:showingPlcHdr`, §17.5.2.39).
     const prompt =
       '<w:sdt><w:sdtPr><w:id w:val="6"/><w:showingPlcHdr/></w:sdtPr><w:sdtContent>' +
       own(run('Click here')) +
@@ -355,7 +355,7 @@ describe('guarded cases and unchanged behavior', () => {
     });
   });
 
-  test('editing mode replaces the text in the control as before', () => {
+  test('editing mode replaces the text in the control', () => {
     withSurface(
       control(own(run('ABC')) + run('XY')),
       (surface) => {

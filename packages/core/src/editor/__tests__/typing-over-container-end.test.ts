@@ -143,7 +143,7 @@ describe.each(CONTAINERS)('typing over the end of a %s', (_, inner, tag) => {
 });
 
 describe('a caret the reader places at the end of a link', () => {
-  test('types after the link, as before', () => {
+  test('types after the link', () => {
     withSurface(link(run('see teh')), 'edit', (surface) => {
       select(surface, 12);
       typeEach(surface, 'XY');
