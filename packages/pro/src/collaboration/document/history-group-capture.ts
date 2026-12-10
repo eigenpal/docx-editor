@@ -27,6 +27,7 @@ import {
   type CanonicalPrimitiveJournal,
 } from '@docx-editor.dev/core/collaboration/replication';
 import { markCommentStep, markGroupStep, unmarkCommentStep } from './history-undone.ts';
+import { noteStepStates } from './paragraph-text-restored-strikes.ts';
 import { publishOutsideUndo } from '../document-outside-undo.ts';
 
 type StackItem = Y.UndoManager['undoStack'][number];
@@ -73,6 +74,7 @@ export class HistoryGroupCapture {
         if (event.type === 'undo') this.merged = event.stackItem;
       }
     );
+    noteStepStates(undoManager);
     if (owner) bindHistoryPosition(owner, undoManager, () => this.reset());
   }
 

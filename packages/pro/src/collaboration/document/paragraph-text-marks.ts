@@ -5,7 +5,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 /**
  * Marks that say what one insert of paragraph text is: a copy of moved characters, characters
- * an undo put back, or text typed after a character a peer moved.
+ * an undo put back, or text typed after a character a peer moved. A replace mark names the
+ * item that characters or embeds an undo put back directly replace, for the strike reader
+ * (`paragraph-text-strikes.ts`) alone.
  *
  * A mark belongs to one insert, so it is keyed by that insert's ID in one map for the whole
  * document. Two peers never write one key, and Yjs keeps every entry as written. Marks kept as
@@ -23,11 +25,28 @@ import { changedKeysOf, mapEntry, structAt } from './yjs-items.ts';
 /** The shared map of the marks, at the document root. */
 export const TEXT_MARKS_KEY = 'dx:tm';
 
-/** A copy of moved characters, characters an undo put back, or a follow anchor. */
-export type MarkKind = 'move' | 'restore' | 'follow';
+/**
+ * A copy of moved characters, characters an undo put back, a follow anchor, or the item an
+ * undo's put-back content directly replaces.
+ */
+export type MarkKind = 'move' | 'restore' | 'follow' | 'replace';
 
-const PREFIX: Readonly<Record<MarkKind, string>> = { move: 'o', restore: 'u', follow: 'f' };
-const KEY = /^([ouf])(\d{1,16}):(\d{1,16})$/;
+/** The kinds of mark that name the content an insert copies. */
+type CopyKind = 'move' | 'restore' | 'replace';
+
+const PREFIX: Readonly<Record<MarkKind, string>> = {
+  move: 'o',
+  restore: 'u',
+  follow: 'f',
+  replace: 'r',
+};
+const KIND_OF: Readonly<Record<string, MarkKind>> = {
+  o: 'move',
+  u: 'restore',
+  f: 'follow',
+  r: 'replace',
+};
+const KEY = /^([oufr])(\d{1,16}):(\d{1,16})$/;
 const COPY = /^(\d{1,16}):(\d{1,16}):(\d{1,16})$/;
 const FOLLOW = /^(\d{1,16})\|(.{1,40})$/;
 
@@ -95,7 +114,7 @@ function spanOf(
 ): { kind: MarkKind; client: number; span: Span } | null {
   const parsed = KEY.exec(key);
   if (!parsed || typeof value !== 'string') return null;
-  const kind: MarkKind = parsed[1] === 'o' ? 'move' : parsed[1] === 'u' ? 'restore' : 'follow';
+  const kind = KIND_OF[parsed[1]!]!;
   const client = safe(parsed[2]!);
   const firstClock = safe(parsed[3]!);
   if (client === null || firstClock === null) return null;
@@ -135,14 +154,24 @@ function spanOf(
 
 /** What a reader asks of the marks: the mark of the insert that holds a clock. */
 export interface MarkLookup {
-  origin(kind: 'move' | 'restore', client: number, clock: number): Origin | null;
+  origin(kind: CopyKind, client: number, clock: number): Origin | null;
   follow(client: number, clock: number): FollowAnchor | null;
   /** The first clock of the follow-marked insert that holds `clock`, or null. */
   followStart(client: number, clock: number): number | null;
+  /**
+   * False only when no clock from `from` up to `to` of `client` has a mark of `kind`, so a
+   * reader can skip asking per clock. True can also mean that the reader has to ask.
+   */
+  maybeMarked(kind: MarkKind, client: number, from: number, to: number): boolean;
 }
 
 /** The marks of a text that belongs to no document: none. */
-const NO_MARKS: MarkLookup = { origin: () => null, follow: () => null, followStart: () => null };
+const NO_MARKS: MarkLookup = {
+  origin: () => null,
+  follow: () => null,
+  followStart: () => null,
+  maybeMarked: () => false,
+};
 
 /** The marks of one document, indexed for lookup by any clock of an insert. */
 export class TextMarks implements MarkLookup {
@@ -150,6 +179,7 @@ export class TextMarks implements MarkLookup {
     move: new Map(),
     restore: new Map(),
     follow: new Map(),
+    replace: new Map(),
   };
 
   private readonly byKey = new Map<string, { readonly kind: MarkKind; readonly span: Span }>();
@@ -180,7 +210,7 @@ export class TextMarks implements MarkLookup {
   }
 
   /** The copy or restore mark whose insert holds `clock` of `client`. */
-  origin(kind: 'move' | 'restore', client: number, clock: number): Origin | null {
+  origin(kind: CopyKind, client: number, clock: number): Origin | null {
     return this.find(kind, client, clock)?.origin ?? null;
   }
 
@@ -194,12 +224,24 @@ export class TextMarks implements MarkLookup {
     return this.find('follow', client, clock)?.firstClock ?? null;
   }
 
+  maybeMarked(kind: MarkKind, client: number, from: number, to: number): boolean {
+    const list = this.spans[kind].get(client);
+    if (!list || list.length === 0) return false;
+    // `find` answers each clock with the last span that starts at or before it. For `from`,
+    // that span must not reach it; for a later clock, the answer changes only where a span
+    // starts, so no span may start after `from` and before `to`.
+    const after = upperBound(list, from);
+    const holder = after > 0 ? list[after - 1]! : null;
+    if (holder && from < holder.firstClock + holder.length) return true;
+    return after < list.length && list[after]!.firstClock < to;
+  }
+
   /**
    * Mark a copy: the `length` characters inserted at `client:firstClock` copy the characters
    * from `identity` on, which is `client:clock`.
    */
   markCopy(
-    kind: 'move' | 'restore',
+    kind: CopyKind,
     client: number,
     firstClock: number,
     length: number,

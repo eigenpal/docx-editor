@@ -1,0 +1,16 @@
+{
+  "impact": "migration-required",
+  "fields": ["canonicalModelVersion"],
+  "before": "Accepting a suggested deletion (w:del) deletes its characters, and an undo puts them back as new items with clocks the strike never recorded in its seen bound, so every replica read the restored text as plain text and the suggestion was lost. A peer that typed, formatted, or suggested inside a range while another participant struck it concurrently, or formatted it while the strike was rejected, rewrote the text element attribute without seeing the strike: replicas saved w:t inside w:del, or w:delText outside any w:del.",
+  "after": "The strike reader checks every item a character stood in: its own, then the items an undo or redo put back replaced, through restore marks and a new replace mark in the existing text mark map (dx:tm, key prefix r) that the undoing replica writes with the direct item for embeds and for text whose identity is another item. So the undo of an accept puts the suggestion back with its author and date, also for tabs and for text a peer moved with a split, a strike over text a peer's undo put back keeps it, and the author's later undo of the suggestion leaves plain text. The undoing replica writes a text decision record (dx:tc) that takes a restored character out of a strike of which it held no format marker when the step made its last change, so text deleted before a peer struck around its place stays plain. Each character's text element follows the strikes that hold it: w:delText or w:delInstrText inside a deletion, w:t or w:instrText in no strike; a strike that the character only carries on from its left, named in b, does not count. A file with w:delText outside any w:del, or w:t inside one, therefore reads as valid markup in a room.",
+  "reason": "The reader maps the same shared state to a different canonical tree: restored characters read struck, and text elements change between w:t and w:delText. A replica with canonicalModelVersion 1 reads those paragraphs differently, and local edits on the two would diverge, so canonicalModelVersion increases to 2 (format docx-collaboration:1.6.6.2). The pending repairVersion 6 and sharedSchemaVersion 6 changes on collaboration-format-next join this format. The decision records use the existing text decision map (dx:tc) and its key form. The replace mark is a new key prefix in the existing text mark map, which canonicalModelVersion 1 replicas ignore; no identity changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-undo-accepted-strike.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-suggestion-in-concurrent-strike.test.ts",
+    "packages/pro/src/collaboration/__tests__/paragraph-text-restored-hops.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-tracked-paste-and-field-delete.test.ts",
+    "packages/pro/src/collaboration/__tests__/format-1661-migration.test.ts"
+  ],
+  "changeset": "strike-reader-text-element",
+  "migration": "upgrade-rooms-to-format-1662"
+}

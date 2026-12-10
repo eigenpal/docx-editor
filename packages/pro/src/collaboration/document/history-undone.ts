@@ -17,6 +17,7 @@ import * as Y from 'yjs';
 import type { LogicalId } from './identity.ts';
 import type { DocumentRegistry } from './registry.ts';
 import { markRestoredText, RESTORE_ORIGIN } from './paragraph-text-restore.ts';
+import { recordRestoredOutsideStrikes } from './paragraph-text-restored-strikes.ts';
 import { relistSplitEntries } from './split-points.ts';
 import {
   commentStepOf,
@@ -170,6 +171,7 @@ export function unmarkCommentStep(
 interface HistoryStack {
   readonly undoStack: StackItemShape[];
   readonly redoStack: StackItemShape[];
+  /** The step Yjs reverted, or null. */
   undo(): unknown;
   redo(): unknown;
   stopCapturing(): void;
@@ -178,15 +180,21 @@ interface HistoryStack {
 /**
  * Repairs what an undo or redo step restored, after Yjs wrote it. `from` is this client's clock
  * before the step: split text anchors, restored text marks and split entries written since
- * then are put back the way the step's peers read them.
+ * then are put back the way the step's peers read them. `step` is the step Yjs reverted, or
+ * null: restored text stays out of a strike that was not there when the step was made.
  */
-export function repairRestored(registry: DocumentRegistry, doc: Y.Doc, from: number): void {
+export function repairRestored(
+  registry: DocumentRegistry,
+  doc: Y.Doc,
+  from: number,
+  step: unknown
+): void {
   registry.normalizeRestoredSplitTextAnchors();
   markRestoredText(doc, from);
-  doc.transact(
-    () => relistSplitEntries(doc, (id) => registry.schema.nodes.get(id), from),
-    RESTORE_ORIGIN
-  );
+  doc.transact(() => {
+    recordRestoredOutsideStrikes(doc, from, step);
+    relistSplitEntries(doc, (id) => registry.schema.nodes.get(id), from);
+  }, RESTORE_ORIGIN);
 }
 
 /**
@@ -205,7 +213,8 @@ export function stepHistory(
   registry: DocumentRegistry,
   history: HistoryStack,
   direction: 'undo' | 'redo',
-  afterStep: () => void,
+  /** Runs after the step, with the step Yjs reverted, or null when Yjs reverted none. */
+  afterStep: (stepped: unknown) => void,
   /**
    * Whether a reply that is not one of `comments` names one of them as its parent. Asked only
    * for an undo of a step that holds a new comment and nothing else
@@ -267,6 +276,7 @@ export function stepHistory(
   let copies: readonly ProposalCopy[] = [];
   let stale: readonly StaleProposal[] = [];
   let formatted: ReadonlySet<Y.Text> = new Set();
+  let stepped: unknown = null;
   if (copiesOnly || (runs.length > 0 && nothingElse(registry, popped))) {
     stack.pop();
   } else {
@@ -289,7 +299,7 @@ export function stepHistory(
               registry.doc,
               registry.schema,
               popped as YjsStep | undefined,
-              () => history.undo()
+              () => (stepped = history.undo())
             ),
           eitherKeeps(
             eitherKeeps(
@@ -306,8 +316,11 @@ export function stepHistory(
           )
         );
       } else
-        whileSteppingReplaced(registry.doc, registry.schema, popped as YjsStep | undefined, () =>
-          history.redo()
+        whileSteppingReplaced(
+          registry.doc,
+          registry.schema,
+          popped as YjsStep | undefined,
+          () => (stepped = history.redo())
         );
     } finally {
       if (below.length > 0) {
@@ -340,7 +353,7 @@ export function stepHistory(
       const copied = runsOf<ProposalCopy>(popped, REMOVED_COPIES);
       if (copied) restoreProposalCopies(registry, copied);
     }
-    afterStep();
+    afterStep(stepped);
     if (direction === 'redo' && popped) {
       redoRefusedDeletes(registry.doc, registry.schema.nodes, popped as YjsStep, ownDeletes, () => {
         pushed ??= pushCopiesOnly(opposite);

@@ -149,6 +149,11 @@
       "version": "2.43.0",
       "format": "docx-collaboration:1.5.5.1",
       "formatChanged": false
+    },
+    {
+      "version": "2.44.0",
+      "format": "docx-collaboration:1.5.5.1",
+      "formatChanged": false
     }
   ]
 }
