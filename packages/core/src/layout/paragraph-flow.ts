@@ -104,6 +104,7 @@ import {
   createLineExclusionClearance,
   createLineExclusionProbe,
   exclusionZoneAppliesToLine,
+  zoneOpensBefore,
 } from './line-exclusion-clearance.ts';
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
 import { legacyCheckboxAdvancePt, rangesWithin, type MutableChangeSite } from './field-pieces.ts';
@@ -652,7 +653,7 @@ export function breakParagraph(
     // paragraph has no offset in this one to be "past": its zone applies to every line here, so
     // those lines resume in the column beside it, not at the picture's near edge.
     const zoneIsOpen = zones.some(
-      (zone) => zone.anchorParagraphId !== paragraphId || line.end > zone.anchorModelStart
+      (zone) => zone.anchorParagraphId !== paragraphId || zoneOpensBefore(zone, line.end)
     );
     if (!zoneIsOpen) return false;
     const next = nextPassageAfterX(lineOrigin() + line.width, availableIntervals(zones));
@@ -1378,8 +1379,7 @@ export function breakParagraph(
       const fitWidth =
         baseFitWidth + followingCluster + automaticGap() + (lineEndWhitespace ? 0 : endSpaces.room);
       const pastMargin = lineEndSpaces.crosses(lineEndWhitespace, line, fitWidth, lineAvailable());
-      // A justified line shrinks its spaces before a half-width final mark hangs. Only a word
-      // past the margin needs the mark's advance.
+      // A justified line shrinks its spaces for a word past the margin before its mark hangs.
       const shrinkMark =
         flow?.spaceShrink && !opticalFit && pastMargin
           ? spaceShrinkMarkAdvance(candidate, piece, measurer, typography, ends)

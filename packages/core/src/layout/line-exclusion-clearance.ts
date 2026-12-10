@@ -29,11 +29,23 @@ export function exclusionZoneAppliesToLine(
   anchorLineStarts: ReadonlyMap<number, number>
 ): boolean {
   if (zone.anchorParagraphId !== paragraphId) return true;
-  // Page- and margin-positioned bands also wrap lines before their anchor character.
+  // Page- and margin-positioned bands also wrap lines before their anchor character. So does a
+  // side-wrapping band at its offset below the paragraph top (`positionV relativeFrom=
+  // "paragraph"`, §20.4.2.11, ST_RelFromV §20.4.3.5): the earlier lines do not move that top.
   if (zone.pageFramedBand) return true;
+  if (zone.paragraphTop !== undefined && zone.input.mode !== 'topAndBottom') return true;
   const anchorLineStart = anchorLineStarts.get(zone.anchorModelStart);
   if (anchorLineStart !== undefined && line.start >= anchorLineStart) return true;
   return line.end >= zone.anchorModelStart;
+}
+
+/**
+ * Whether a band of the line's own paragraph opens the passages beside it to a line that ends
+ * at `lineEnd`: from the anchor on, or on every line for a band at its offset below the
+ * paragraph top, which the earlier lines do not move (see {@link exclusionZoneAppliesToLine}).
+ */
+export function zoneOpensBefore(zone: ExclusionZone, lineEnd: number): boolean {
+  return zone.paragraphTop !== undefined || lineEnd > zone.anchorModelStart;
 }
 
 /** A taller run must not pull already placed text into a newly intersected rectangle. */
