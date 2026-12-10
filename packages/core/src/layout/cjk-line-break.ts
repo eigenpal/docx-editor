@@ -157,6 +157,13 @@ export const ZERO_WIDTH_SPACE = '\u200b';
 export const ENDS_WITH_BREAKING_SPACE = /[^\S\u00a0\u2007\u202f\ufeff]$/;
 export const STARTS_WITH_BREAKING_SPACE = /^[^\S\u00a0\u2007\u202f\ufeff]/;
 
+/**
+ * Marks that never open a line after a space, so a space before one is no break opportunity
+ * (UAX #14 LB13): closing brackets, `!` and `?`, the separators `,` `.` `:` `;`, and `%`. A
+ * French `mot :` therefore wraps as one unit. A tab before them still breaks.
+ */
+const GLUED_AFTER_SPACE = new Set(['!', '?', ',', '.', ':', ';', ')', ']', '}', '%']);
+
 /** Every kinsoku member and every ideographic range sits at or above this code unit. */
 const FIRST_IDEOGRAPHIC_UNIT = 0x2e80;
 /** The first combining mark. No code point below it joins the cluster before it. */
@@ -417,6 +424,12 @@ export function lineOpenDecisionAt(
   // A combining mark never opens a line, even where grapheme rules end a cluster before it.
   if (marksContinue(lastUnit || undefined) && isCombiningMark(candidate.codePointAt(0)))
     return 'forbidden';
+  if (
+    GLUED_AFTER_SPACE.has(candidate[0]!) &&
+    lastUnit !== 0x09 &&
+    ENDS_WITH_BREAKING_SPACE.test(lastEmitted)
+  )
+    return 'continues';
   if (lastUnit < FIRST_IDEOGRAPHIC_UNIT && firstUnit < FIRST_IDEOGRAPHIC_UNIT) {
     // A run seam can split a combining mark, tone mark, or vowel sign from its base. Below
     // U+0300 no code point extends a cluster, so ASCII seams skip the check.
