@@ -244,7 +244,11 @@ test('an unavailable symbol face keeps its own advances', () => {
     expect(shaped.measure(text, style('Symbol'))).toBeCloseTo(em(942), 6);
   // Wingdings 0xFC (check mark) is 1609 units, through the private-use code and its twin.
   expect(shaped.measure('\u{f0fc}', style('Wingdings'))).toBeCloseTo(em(1609), 6);
-  expect(shaped.measure('\u{2714}', style('Wingdings'))).toBeCloseTo(em(1609), 6);
+  expect(shaped.measure('\u{2713}', style('Wingdings'))).toBeCloseTo(em(1609), 6);
+  // The space of the Wingdings faces is one em, of Webdings half an em, through its twin too.
+  for (const family of ['Wingdings', 'Wingdings 2', 'Wingdings 3'])
+    expect(shaped.measure('\u{2001}', style(family))).toBeCloseTo(em(2048), 6);
+  expect(shaped.measure('\u{2000}', style('Webdings'))).toBeCloseTo(em(1024), 6);
   // Caret edges add up to the measured width.
   const edges = shaped.caretAdvances!('\u{f0b7}\u{f0b7}', style('Symbol'));
   expect(edges?.length).toBe(3);
@@ -345,7 +349,7 @@ test('export sizes a translated marker by the symbol face and paints its Unicode
     expect(painted?.run.glyphs.length).toBe(1);
     expect(painted?.run.glyphs[0]?.id).not.toBe(0);
     // A symbol glyph that is no Unicode twin keeps the symbol face only; its twin paints.
-    const check = symbol!.lines[0]!.spans.find((candidate) => candidate.text === '\u{2714}');
+    const check = symbol!.lines[0]!.spans.find((candidate) => candidate.text === '\u{2713}');
     expect(check?.style.fontFamily).toBe('Wingdings');
     expect(opened.session.shapeLaidOutText(check!)?.run.glyphs[0]?.id).not.toBe(0);
   } finally {

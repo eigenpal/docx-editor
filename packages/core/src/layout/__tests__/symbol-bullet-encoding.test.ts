@@ -84,8 +84,19 @@ describe('symbol-font private-use mapping', () => {
     expect(mapSymbolPuaText(SYMBOL_BULLET, 'Symbol')).toBe('•');
     expect(mapSymbolPuaText(WINGDINGS_SQUARE, 'Wingdings')).toBe('▪');
     expect(mapSymbolPuaText('', 'Wingdings')).toBe('■');
-    expect(mapSymbolPuaText('', 'Wingdings')).toBe('✔');
+    expect(mapSymbolPuaText('', 'Wingdings')).toBe('✓');
     expect(mapSymbolPuaText('', 'Symbol')).toBe('→');
+  });
+
+  test('maps a symbol face space to a space of its own advance, and the boxed X to its box', () => {
+    // The empty state of a form check box: the face's space, which must keep its width and
+    // take a strikethrough: it is a glyph of the face, not white space.
+    for (const family of ['Wingdings', 'Wingdings 2', 'Wingdings 3'])
+      expect(mapSymbolPuaText('\uF020', family)).toBe('\u2001');
+    expect(mapSymbolPuaText('\uF020', 'Webdings')).toBe('\u2000');
+    // The Symbol face is left as it was.
+    expect(mapSymbolPuaText('\uF020', 'Symbol')).toBe('\uF020');
+    expect(mapSymbolPuaText('\uF0FD', 'Wingdings')).toBe('\u2612');
   });
 
   test('maps the Symbol minus that dash bullets use', () => {
