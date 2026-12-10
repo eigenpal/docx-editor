@@ -1,0 +1,16 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "With TrackMineOnly, the editing API refused a tracked deletion or replacement that covered the author's own pending inserted text, including a range that a tracked write returned, with edit.tracked-own-pending-change.",
+  "after": "Such a deletion or replacement removes the covered inserted text and writes the new text as the author's insertion, as page typing in suggesting mode does. Edges of the author's other pending changes, and their struck text, still refuse.",
+  "reason": "The planner emits the same text deletions and insertions with a revision that page typing already emits when the author edits their own insertion. Shared nodes, operation encoding, and the stored representation do not change, so released participants apply these updates as before. Typing over the author's own insertion that holds an equation now aims its insertion at the right offset; the operations and their encoding are unchanged.",
+  "tests": [
+    "packages/core/src/automation/__tests__/tracked-own-insertion.test.ts",
+    "packages/core/src/automation/__tests__/tracked-foreign-revisions.test.ts",
+    "packages/editor-api/src/runtime/__tests__/runtime-change-tracking.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-tracked-own-insertion.test.ts",
+    "packages/core/src/editor/__tests__/suggesting-keystrokes.test.ts"
+  ],
+  "changeset": "tracked-own-insertion-edits",
+  "migration": null
+}

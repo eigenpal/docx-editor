@@ -22,6 +22,9 @@ import {
 import { proposalInputError, proposalRevisionError } from './proposals.ts';
 import {
   landsInForeignInsertionContainer,
+  ownTextInterior,
+  retractedLength,
+  trackedLanding,
   trackedLandingOffset,
 } from './proposal-foreign-revisions.ts';
 import {
@@ -252,7 +255,7 @@ export function planProposal(
     tracked && insertion ? operation.author.trim() : undefined,
     insertion && start === (story.value.rawText(paragraphId) ?? '').length,
     tracked && !insertion && end > start ? operation.author.trim() : undefined,
-    tracked ? { author: operation.author.trim() } : undefined
+    tracked ? { author: operation.author.trim(), retractsOwn: !insertion } : undefined
   );
   if (revisionError) return { ok: false, error: revisionError };
   if (!deletion) {
@@ -261,20 +264,28 @@ export function planProposal(
   }
   const revision = { author: operation.author.trim(), date: revisionDateNow() };
   // The store places tracked words outside struck text, so the answer names where they land.
+  // A strike retracts the author's own inserted text, so a deletion's answer moves back by
+  // that length too; otherwise it would name an offset past the shortened paragraph.
   const aim = insertion ? start : end;
   const writes = tracked && !deletion && operation.text.length > 0;
   const landing = writes
-    ? trackedLandingOffset(
-        story.value,
-        paragraphId,
-        insertion ? null : { start, end },
-        aim,
-        revision
-      )
-    : aim;
+    ? trackedLanding(story.value, paragraphId, insertion ? null : { start, end }, aim, revision)
+    : {
+        beforeDeletion: aim,
+        offset:
+          tracked && !insertion
+            ? aim - retractedLength(story.value, paragraphId, start, end, revision.author)
+            : aim,
+      };
+  // Asked of the paragraph as it stands, so the offset must be the one before the deletion.
   if (
     writes &&
-    landsInForeignInsertionContainer(story.value, paragraphId, landing, revision.author)
+    landsInForeignInsertionContainer(
+      story.value,
+      paragraphId,
+      landing.beforeDeletion,
+      revision.author
+    )
   )
     return refuse(
       'unsupported-revision',
@@ -284,15 +295,41 @@ export function planProposal(
   const conflict = claim(story.value, paragraphId);
   if (conflict) return conflict;
   const ops: TreeDocOp[] = [];
-  if (!insertion && end > start) ops.push({ op: 'deleteText', paragraphId, start, end, revision });
-  if (!deletion && operation.text.length > 0)
-    ops.push({
-      op: 'insertText',
-      paragraphId,
-      offset: insertion ? start : end,
-      text: operation.text,
-      revision,
-    });
+  const strike: TreeDocOp | null =
+    !insertion && end > start ? { op: 'deleteText', paragraphId, start, end, revision } : null;
+  // Struck text keeps its offsets, but the author's own inserted text the deletion retracts
+  // leaves, so the new words aim that much earlier.
+  const retracted = landing.beforeDeletion - landing.offset;
+  const write: Extract<TreeDocOp, { op: 'insertText' }> | null =
+    !deletion && operation.text.length > 0
+      ? {
+          op: 'insertText',
+          paragraphId,
+          offset: insertion ? start : end - retracted,
+          text: operation.text,
+          revision,
+        }
+      : null;
+  // A range of nothing but the author's own inserted text strikes nothing. Once that text
+  // leaves, its offset can sit on the edge of a link or content control, and new words aimed
+  // there go outside it. So the new words go first, inside a run of the old ones, and join
+  // that run's insertion where it stands. Two deletions then remove the old words on either
+  // side of them.
+  const interior =
+    write && strike && retracted > 0 && landing.offset === start
+      ? ownTextInterior(story.value, paragraphId, start, end, revision.author)
+      : null;
+  if (write && interior !== null) {
+    const length = write.text.length;
+    ops.push(
+      { ...write, offset: interior },
+      { op: 'deleteText', paragraphId, start: interior + length, end: end + length, revision },
+      { op: 'deleteText', paragraphId, start, end: interior, revision }
+    );
+  } else {
+    if (strike) ops.push(strike);
+    if (write) ops.push(write);
+  }
   return {
     ok: true,
     kind: 'command',
@@ -300,7 +337,7 @@ export function planProposal(
     story: story.value.story,
     answer: () => {
       if (!tracked) return { kind: 'applied' };
-      const at = { ...range.start, offset: landing };
+      const at = { ...range.start, offset: landing.offset };
       return {
         kind: 'span',
         span: spanOf({
