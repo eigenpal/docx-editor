@@ -1,3 +1,4 @@
+import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
 import { displayText, type ResolvedRunStyle } from './run-style.ts';
 import { isHeightlessSpan, lineBandText, positionedRunMetrics } from './pending-line.ts';
 import { lineBoxMetrics, textEffectLineBox } from './run-text-effect-extent.ts';
@@ -32,25 +33,37 @@ export function lineBoxStyleOf(style: ResolvedRunStyle): ResolvedRunStyle {
 }
 
 /**
- * The line box a line break (`w:br`) gives the line it ends: the full-size face box of the
- * break's run ({@link lineBoxStyleOf}). A break that stands alone on its line, after nothing
+ * The line box a line break (`w:br`, CT_Br, ECMA-376 17.3.3.1) adds to the line it ends.
+ *
+ * After text or an inline picture that gave the line height, the break adds nothing: the line
+ * keeps the box of that content, so a larger run that holds the break does not raise a text
+ * line, and a picture line ended by a break gets no text descent. On any other line the break
+ * adds the full-size face box of its run ({@link lineBoxStyleOf}). A break that stands alone on its line, after nothing
  * but spaces, also takes the room of its run's text effects (`textEffectLineBox`), as the
- * paragraph mark does on an empty line. After text, the break's effects add nothing.
+ * paragraph mark does on an empty line. The break span on a sized line is no taller than that
+ * line, because paint and the character fill band read span heights for the glyph band.
  */
 export function breakLineBox(
   line: {
+    readonly height: number;
     readonly spans: readonly Pick<StyleSpanRecord, 'text'>[];
     readonly drawings: readonly unknown[];
   },
   measurer: Pick<TextMeasurer, 'lineMetrics'>,
   style: ResolvedRunStyle
 ): { readonly height: number; readonly baseline: number } {
+  const blank = (span: Pick<StyleSpanRecord, 'text'>) =>
+    span.text === '\n' || isHeightlessSpan(span);
+  const sizedByContent =
+    line.height > 0 &&
+    (line.drawings.length > 0 ||
+      line.spans.some((span) => !blank(span) && span.text !== PAGE_BREAK_CHAR));
+  if (sizedByContent) return NO_BOX;
   const fullSize = lineBoxStyleOf(style);
-  const alone =
-    line.drawings.length === 0 &&
-    line.spans.every((span) => span.text === '\n' || isHeightlessSpan(span));
+  const alone = line.drawings.length === 0 && line.spans.every(blank);
   return alone ? lineBoxMetrics(measurer, fullSize) : measurer.lineMetrics(fullSize);
 }
+const NO_BOX = Object.freeze({ height: 0, baseline: 0 });
 
 /**
  * The room that text effects take on a line that is about to close: returns the room above the

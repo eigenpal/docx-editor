@@ -497,3 +497,19 @@ describe('editing next to an ADVANCE field', () => {
     expect(spanAt(warm, 'xbeta').span.style.baselineShiftPt).toBe(-30);
   });
 });
+
+describe('a line break after ADVANCE fields', () => {
+  test('restores the descent that cancelling drops leave off the line', () => {
+    // `\d 6` then `\u 6` size the line to the ascent alone; the `w:br` (CT_Br, 17.3.3.1)
+    // after them gives the line its full box, as it does on a line without content.
+    const layout = lay(
+      para(
+        advance('ADVANCE \\d 6') +
+          advance('ADVANCE \\u 6') +
+          `<w:r>${SZ}<w:br/></w:r>` +
+          run('After')
+      )
+    );
+    expect(linesOf(layout)[0]!.box.height).toBeCloseTo(LINE, 6);
+  });
+});
