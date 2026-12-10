@@ -17,7 +17,7 @@
       "destination": "/igloo/index.html"
     },
     {
-      "source": "/:path*",
+      "source": "/:path((?!igloo/assets/).*)",
       "has": [{ "type": "host", "value": "igloo.docx-editor.dev" }],
       "destination": "/igloo/index.html"
     },
@@ -27,7 +27,7 @@
       "destination": "/docx-to-markdown/index.html"
     },
     {
-      "source": "/:path*",
+      "source": "/:path((?!docx-to-markdown/assets/).*)",
       "has": [{ "type": "host", "value": "docx-to-markdown.docx-editor.dev" }],
       "destination": "/docx-to-markdown/index.html"
     },
@@ -47,18 +47,18 @@
       "destination": "/docx-to-pdf/index.html"
     },
     {
-      "source": "/:path*",
+      "source": "/:path((?!docx-to-pdf/assets/).*)",
       "has": [{ "type": "host", "value": "docx-to-pdf.docx-editor.dev" }],
       "destination": "/docx-to-pdf/index.html"
     },
-    { "source": "/react/(.*)", "destination": "/react/index.html" },
-    { "source": "/vue/(.*)", "destination": "/vue/index.html" },
-    { "source": "/igloo/(.*)", "destination": "/igloo/index.html" },
+    { "source": "/react/((?!assets/).*)", "destination": "/react/index.html" },
+    { "source": "/vue/((?!assets/).*)", "destination": "/vue/index.html" },
+    { "source": "/igloo/((?!assets/).*)", "destination": "/igloo/index.html" },
     {
-      "source": "/docx-to-markdown/(.*)",
+      "source": "/docx-to-markdown/((?!assets/).*)",
       "destination": "/docx-to-markdown/index.html"
     },
-    { "source": "/docx-to-pdf/(.*)", "destination": "/docx-to-pdf/index.html" },
+    { "source": "/docx-to-pdf/((?!assets/).*)", "destination": "/docx-to-pdf/index.html" },
     { "source": "/", "destination": "/react/index.html" }
   ]
 }

@@ -9,20 +9,26 @@
   <link rel="icon" href="/icon.svg" type="image/svg+xml">
   <link rel="icon" href="/favicon.ico" sizes="any">
 
+  <!-- The app is served at igloo.docx-editor.dev and again under /igloo/ on the parity
+       deployment. The canonical names the subdomain so crawlers keep one copy. -->
+  <link rel="canonical" href="https://igloo.docx-editor.dev/">
+
   <!-- The share card is this demo's own ice, not the site's: `public/og/igloo-card.svg` is
-       the source, `igloo.png` the render. Relative, because the demo has no fixed home. -->
+       the source, `igloo.png` the render. Absolute, because Open Graph readers do not
+       resolve relative image URLs. -->
   <meta property="og:type" content="website">
+  <meta property="og:url" content="https://igloo.docx-editor.dev/">
   <meta property="og:site_name" content="docx-editor.dev">
   <meta property="og:title" content="Igloo Editor: a themed docx-editor">
   <meta property="og:description" content="Custom toolbar, menus and document nodes, plus a restyled review rail, all on the public React API.">
-  <meta property="og:image" content="/og/igloo.png">
+  <meta property="og:image" content="https://igloo.docx-editor.dev/igloo/og/igloo.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="An iceberg carrying a document page, over the title Igloo Editor.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="Igloo Editor: a themed docx-editor">
   <meta name="twitter:description" content="Custom toolbar, menus and document nodes, plus a restyled review rail, all on the public React API.">
-  <meta name="twitter:image" content="/og/igloo.png">
+  <meta name="twitter:image" content="https://igloo.docx-editor.dev/igloo/og/igloo.png">
 
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -42,10 +48,32 @@
       font-size: 14px;
       letter-spacing: 0.04em;
     }
+    /* Read by crawlers and screen readers before React mounts, then replaced by it. */
+    .igloo-seo {
+      position: absolute; width: 1px; height: 1px; overflow: hidden;
+      clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap;
+    }
   </style>
 </head>
 <body>
-  <div id="app"><div class="igloo-boot">Carving the berg…</div></div>
+  <div id="app">
+    <div class="igloo-seo">
+      <h1>Igloo Editor: a themed docx-editor demo</h1>
+      <p>
+        Igloo shows how far docx-editor can be customized with the public React API. It
+        replaces the toolbar and menus, adds custom document nodes, and restyles the review
+        rail for comments and tracked changes. The document still opens, edits, and saves as
+        a real .docx file in your browser.
+      </p>
+      <ul>
+        <li><a href="https://www.docx-editor.dev/">DOCX Editor home</a></li>
+        <li><a href="https://www.docx-editor.dev/docs/2.x/customization">Customization guide</a></li>
+        <li><a href="https://www.docx-editor.dev/examples/igloo">Igloo example</a></li>
+        <li><a href="https://github.com/eigenpal/docx-editor/tree/main/examples/igloo">Igloo source code</a></li>
+      </ul>
+    </div>
+    <div class="igloo-boot">Carving the berg…</div>
+  </div>
   <script type="module" src="./src/main.tsx"></script>
 </body>
 </html>
