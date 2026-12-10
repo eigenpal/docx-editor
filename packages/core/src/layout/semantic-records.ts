@@ -1,3 +1,4 @@
+import type { SpanPaintMetrics } from './span-paint-metrics.ts';
 import type { UnsupportedContentRecord } from './unsupported-content.ts';
 // Revision-tagged semantic layout records over the canonical tree (task 7.1).
 //
@@ -172,16 +173,7 @@ export interface SpanLinkRecord {
 }
 
 /** A run of text on one line sharing identical resolved formatting. */
-export interface StyleSpanRecord {
-  /**
-   * Horizontal ink displacement in points from box.x, before drawing the glyphs.
-   * CJK opening punctuation removes its left side bearing; its advance and caret
-   * boundaries remain box-based. Zero marks trailing-bearing compression with no
-   * ink displacement. Exporters must apply this offset to the ink origin.
-   */
-  readonly glyphOffsetPt?: number;
-  /** Measured face baseline for character-border geometry; span boxes remain selection bands. */
-  readonly borderBaselinePt?: number;
+export interface StyleSpanRecord extends SpanPaintMetrics {
   readonly range: SourceRange;
   readonly text: string;
   /** The run's authored properties, retained as evidence. */

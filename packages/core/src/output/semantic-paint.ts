@@ -141,6 +141,7 @@ import {
 import { mountEquationForSpan } from './semantic-paint-equation.ts';
 import { applyEquationRevision } from './semantic-paint-equation.ts';
 import { prepareTextPaintHost } from './semantic-paint-line-end-whitespace.ts';
+import { lineEndBlankWidth, paintLineEndBlank } from './semantic-paint-line-end-blank.ts';
 import { applyTextOutline } from './semantic-paint-text-outline.ts';
 
 /**
@@ -1141,18 +1142,23 @@ function paintLine(
       painted.style.wordSpacing = `${(gapAfter - syntheticBoldSpacingPt(span)) * scale}px`;
     else if (owner === 'letterSpacing')
       painted.style.letterSpacing = letterGapSpacing(painted, span, gapAfter, scale);
-    const blank = hangingMarkBlankAt(line, span);
-    if (blank > 0) clipHangingMarkBlank(painted, span, blank, scale);
+    const hangingBlank = hangingMarkBlankAt(line, span);
+    // The spaces that end the line carry no formatting (`lineEndBlankWidth`); a hanging mark's
+    // compressed blank, where larger, keeps its clip.
+    const lineBlank = lineEndBlankWidth(line, span);
+    if (hangingBlank > 0 && hangingBlank >= lineBlank)
+      clipHangingMarkBlank(painted, span, hangingBlank, scale);
     pendingGap = gapAfter;
     // The run before a `w:autoSpaceDE`/`w:autoSpaceDN` advance fills it with its `w:highlight`
     // or `w:shd`; the advance stays a margin. A shaped line places the advance inside the
     // run's own box, so its background covers it. On a line with a character fill band the
     // band layer takes the fill (and clears the run background), so it also covers the advance.
     const automaticGap =
-      !owner && next && !span.equation && span.box.width > 0
+      !owner && next && !span.equation && span.box.width > 0 && lineBlank === 0
         ? automaticGapFillAfter(span, next, gapAfter)
         : 0;
-    fills?.add(painted, span, owner ? gapAfter : automaticGap);
+    fills?.add(painted, span, lineBlank > 0 ? -lineBlank : owner ? gapAfter : automaticGap);
+    if (lineBlank > hangingBlank) paintLineEndBlank(painted, span, lineBlank, scale);
     if (automaticGap > 0)
       finishGapFill = paintAutomaticGapFill(painted, automaticGap, span.box.width, scale);
     const link = span.link;

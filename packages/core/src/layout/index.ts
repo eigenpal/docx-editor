@@ -317,6 +317,8 @@ export {
   type FieldLinkRegistry,
   type RegisteredFieldLink,
 } from './field-link-registry.ts';
+// Extended by `StyleSpanRecord`, so a consumer reading spans can name its paint measurements.
+export type { SpanPaintMetrics } from './span-paint-metrics.ts';
 // Named on `StyleSpanRecord`, so a consumer reading spans needs to be able to name it too.
 export type { FieldAtomMarker } from './field-pieces.ts';
 export {

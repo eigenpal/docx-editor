@@ -237,7 +237,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply standard highlight colors or custom shading fills. Shading patterns display as solid colors that approximate their average tone.',
+      'Apply standard highlight colors or custom shading fills. Shading patterns display as solid colors that approximate their average tone. Formatting stops before the spaces at a line end, except on right-to-left lines and lines with pictures.',
   },
   {
     id: 'text.rtl',

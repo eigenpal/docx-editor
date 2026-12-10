@@ -381,6 +381,7 @@ const SPAN_DECORATIONS: Record<Exclude<keyof StyleSpanRecord, 'range' | 'text' |
   syntheticBold: true,
   glyphOffsetPt: true,
   borderBaselinePt: true,
+  lineEndBlankPt: true,
   caretEdges: true,
   tabLeader: true,
   tabLeaderAdvancePt: true,

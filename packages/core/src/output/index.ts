@@ -34,6 +34,12 @@ export {
   type HangingMarkLine,
   type HangingMarkSpan,
 } from './semantic-paint-hanging-mark.ts';
+// The PDF writer stops a line's formatting before the spaces that end it.
+export {
+  lineEndBlankWidth,
+  type LineEndBlankLine,
+  type LineEndBlankSpan,
+} from './semantic-paint-line-end-blank.ts';
 export { automaticGapFillAfter, type AutomaticGapSpan } from './semantic-paint-automatic-gap.ts';
 // TYPES ONLY. The derivations behind them (`authorSlotsOf`, `reviewAuthorsOf`, the ramp
 // constant) are engine internals reached through `getReviewAuthors` on the editor; a

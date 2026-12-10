@@ -30,6 +30,8 @@ import {
   tabPlacement,
   tabWordBreaksFor,
 } from './paragraph-tab-flow.ts';
+import { publishSymbolFaceBaselines } from './symbol-face-baseline.ts';
+import { publishLineEndBlank } from './line-end-blank.ts';
 import { runBorderAdvance } from './run-border-advance.ts';
 import { inlineExtentSpacing, lineSpacingBand } from './equation-line-spacing.ts';
 import { setCharacterFillBand } from './character-fill-band.ts';
@@ -811,6 +813,8 @@ export function breakParagraph(
     const marker = firstLine ? { ascent: markerAscent, room: flow?.firstLineMarkerEffectRoom } : {};
     const glyphBaseline = line.baseline - textEffectRoom(line, measurer, mark, lineSpacing, marker);
     borders.closeLine(line);
+    publishSymbolFaceBaselines(line, measurer);
+    publishLineEndBlank(line, measurer);
     markSyntheticBoldSpans(line, measurer);
     syncPendingDrawingBaselines(line, pageBreaksIgnored);
     growPendingLineDrawingExtent(line);

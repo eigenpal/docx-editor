@@ -4928,6 +4928,13 @@ export interface SpanLinkRecord {
 export function spanOffsetX(span: StyleSpanRecord, offset: number, measurer: TextMeasurer | undefined): number;
 
 // @public
+export interface SpanPaintMetrics {
+    readonly borderBaselinePt?: number;
+    readonly glyphOffsetPt?: number;
+    readonly lineEndBlankPt?: number;
+}
+
+// @public
 export function spansInCells(layout: SemanticLayout, cellIds: readonly string[]): readonly StyleSpanRecord[];
 
 // @public
@@ -5063,8 +5070,7 @@ export interface StyleDefinition {
 export function styleForFontSlot(style: ResolvedRunStyle, slot: FontSlot | undefined): ResolvedRunStyle;
 
 // @public
-export interface StyleSpanRecord {
-    readonly borderBaselinePt?: number;
+export interface StyleSpanRecord extends SpanPaintMetrics {
     // @internal
     readonly borderEndTrimPt?: number;
     // (undocumented)
@@ -5074,7 +5080,6 @@ export interface StyleSpanRecord {
     readonly equation?: EquationSpanRecord;
     readonly fieldAtom?: FieldAtomMarker;
     readonly fontSlot?: FontSlot;
-    readonly glyphOffsetPt?: number;
     readonly lineEndWhitespace?: true;
     readonly link?: SpanLinkRecord;
     readonly noteNav?: {
