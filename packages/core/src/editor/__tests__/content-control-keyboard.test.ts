@@ -2,9 +2,10 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 // Keys that move between content controls and work their widgets (`w:sdt`, ECMA-376 Part 1,
-// §17.5.2.29). Tab in a control that is not rich text goes to the next control in document
-// order and selects its content, and Shift+Tab goes to the previous one. Space toggles a check
-// box (`w14:checkbox`). Alt+ArrowDown opens the list of a drop-down (§17.5.2.15).
+// §17.5.2.29 to §17.5.2.32: block, row, inline, and cell level). Tab in a control that is not
+// rich text goes to the next control in document order and selects its content, and Shift+Tab
+// goes to the previous one. Space toggles a check box (`w14:checkbox`). Alt+ArrowDown opens the
+// list of a drop-down (§17.5.2.15).
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strToU8, zipSync } from 'fflate';
