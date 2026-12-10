@@ -104,7 +104,7 @@ Each `PdfDiagnostic` has `code`, `message`, and `severity`. Page diagnostics add
 | --- | --- | --- |
 | `font-origin-failed` | `information` | One font source failed: `originIndex`, optional `originName`, guarded cause. Reported even when another source recovers. |
 | `incomplete-font` | `information` | Incomplete coverage or substituted variants in a family. `fontPolicy: 'strict'` rejects incomplete coverage and required source failures. Substituted variants with complete coverage pass. |
-| `font-substitution` | `unsupported`, or `information` for the CJK and mathematics faces | A face of other widths draws a family: a fallback face, or a substitute marked `similar` or `coverage`. |
+| `font-substitution` | `unsupported`, or `information` for the CJK, mathematics, symbol, Arabic, and emoji fallback faces | A face of other widths draws a family: a fallback face, or a substitute marked `similar` or `coverage`. |
 | `missing-glyph` | `unsupported` | No source covers a character. |
 | `drawing` | `unsupported` | A drawing cannot render and is left out, for example `Unsupported drawing: chart`. A shape group that renders without some members reports `Shape group paints without N of its members`. A group picture left out because its format cannot embed reports `information`. |
 | `metafile-limit`, `metafile-record` | `unsupported` | An EMF or WMF picture stopped early at a resource bound or a malformed record. |

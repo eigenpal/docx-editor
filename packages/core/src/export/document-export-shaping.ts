@@ -25,7 +25,7 @@ import { EXPORT_HARFBUZZ_SHAPER_POLICY } from '../layout/layout-shaper-policy.ts
 import { fontShapingPolicy, type FontShapingOptions } from '../layout/font-shaping-policy.ts';
 import { HARD_MAX_AGGREGATE_FONT_BYTES, type FontRequest } from '../layout/font-resource.ts';
 import type { FontSubstituteMatch } from '../layout/font-substitution-table.ts';
-import { isScriptFallbackFace } from '../layout/font-fallback-rules.ts';
+import { isScriptFallbackFace, reportsSubstitution } from '../layout/font-fallback-rules.ts';
 import {
   complexSymbolFieldFonts,
   usedNumberingFontFamilies,
@@ -482,13 +482,13 @@ export async function acquireDocumentExportShaping(
           hostChainedDocumentFallbacks(composed, configuration, documentFonts)
         );
         // A face of other widths does not cover the family, with or without a host predicate.
-        // A script or symbol fallback face (the CJK or mathematics face) still covers it: the
-        // export reports it, and the strict policy accepts it.
+        // A script or symbol fallback face (CJK, mathematics, symbol, Arabic, or emoji) still
+        // covers it: the export reports it, and the strict policy accepts it. A stated `match`
+        // decides through the shared rule; without one, the host predicate decides.
         for (const { from, to, match } of configuration.substitutions ?? [])
           if (
             !isScriptFallbackFace(to.family) &&
-            (match === 'similar' ||
-              match === 'coverage' ||
+            ((match !== undefined && reportsSubstitution(from.family, to.family, match)) ||
               options.reportsStandIn?.(from.family, to.family, match))
           )
             standIns.add(from.family.trim().toLowerCase());

@@ -12,7 +12,7 @@
 
 Exact line and page breaks require the font files your document uses. Start with `packagedFonts()` and `googleFonts()`. Add `customFonts()` for licensed families. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
 
-<!-- font-substitutions:start — generated, edit the substitution table -->
+<!-- font-substitutions:start — generated, edit packages/core/src/layout/font-substitution-table.ts -->
 
 | Document font    | `packagedFonts()`                    | `googleFonts()`                  |
 | ---------------- | ------------------------------------ | -------------------------------- |
@@ -132,7 +132,7 @@ const fonts = packagedFonts({
 });
 ```
 
-`createPackagedFileFetch` reads any directory in `trustedRoot`, so the same helper reads your own font files. For the editor and PDF conversion with the same fonts, see [Configure fonts](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts).
+`defaultFonts()` and `loadDefaultFonts()` accept the same `fetcher` option. `createPackagedFileFetch` reads any directory in `trustedRoot`, so the same helper reads your own font files. For the editor and PDF conversion with the same fonts, see [Configure fonts](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts).
 
 For a single-file executable, copy the contents of the fonts package's `assets/` directory into a dedicated directory. Set `DOCX_EDITOR_FONT_ASSET_ROOT` before starting the process:
 

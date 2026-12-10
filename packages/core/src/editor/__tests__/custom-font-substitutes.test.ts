@@ -149,3 +149,31 @@ test('an invalid substitute entry throws a TypeError when the resolver is create
     customFonts({ sources, substitute: { Calibri: undefined as unknown as string } })
   ).not.toThrow();
 });
+
+test('on a server, a failed face warns how to fix its URL', async () => {
+  const documentDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  Reflect.deleteProperty(globalThis, 'document');
+  const warn = mock((..._args: unknown[]) => {});
+  const originalWarn = console.warn;
+  console.warn = warn;
+  try {
+    const failing = mock(async () => new Response(null, { status: 404 }));
+    const load = async (url: string, fetcher?: typeof fetch) => {
+      warn.mockClear();
+      await customFonts({
+        sources: [{ url, family: 'Brand Sans', weight: 400, style: 'normal' }],
+        ...(fetcher ? { fetcher } : {}),
+      })({ families: ['Brand Sans'], defaultFamily: 'Brand Sans' });
+      return warn.mock.calls.map((call) => call.join(' ')).join('\n');
+    };
+    expect(await load('fonts/Brand.ttf', failing as typeof fetch)).toContain(
+      'a source url must be absolute'
+    );
+    expect(await load('file:///fonts/Brand.ttf', failing as typeof fetch)).toContain(
+      'outside the `trustedRoot`'
+    );
+  } finally {
+    console.warn = originalWarn;
+    if (documentDescriptor) Object.defineProperty(globalThis, 'document', documentDescriptor);
+  }
+});

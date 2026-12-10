@@ -89,7 +89,9 @@ function substituteMap(
     if (!listed)
       throw new TypeError(
         `customFonts: substitute[${JSON.stringify(documentFamily)}] names ${JSON.stringify(family)}, ` +
-          'which `sources` does not list.'
+          `which \`sources\` does not list. Listed families: ${[...byFamily.values()]
+            .map((faces) => JSON.stringify(faces[0]!.family))
+            .join(', ')}.`
       );
     // The listed spelling, so the substitution names the face the sources register.
     map.set(familyKey(documentFamily), { family: listed[0]!.family, match });
@@ -224,8 +226,19 @@ function substitutedFaces(
  * URL nor a `file:` URL. Empty in a page, or when a `fetcher` reads the files.
  */
 function serverUrlHint(failure: FontLoadFailure, fetcher: typeof fetch | undefined): string {
-  if (fetcher || failure.reason !== 'networkError') return '';
   if (typeof (globalThis as { readonly document?: unknown }).document !== 'undefined') return '';
+  // A server has no page URL to resolve a relative URL against.
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(failure.url))
+    return (
+      ". On a server, a source url must be absolute, such as new URL('Font.ttf', import.meta.url).href" +
+      (fetcher
+        ? ''
+        : ', read through `fetcher: createPackagedFileFetch({ trustedRoot, maxBytes })`')
+    );
+  // `createPackagedFileFetch` answers 404 for a file outside `trustedRoot`, as for a missing one.
+  if (fetcher && failure.reason === 'httpError' && /^file:/i.test(failure.url))
+    return '. The file is missing, or outside the `trustedRoot` of `createPackagedFileFetch`';
+  if (fetcher || failure.reason !== 'networkError') return '';
   if (/^https?:/i.test(failure.url)) return '';
   return (
     '. On a server, use an absolute https URL, or read local files with ' +

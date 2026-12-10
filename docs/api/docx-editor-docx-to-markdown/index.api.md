@@ -733,7 +733,7 @@ export type MarkdownTrackedChange = SemanticTrackedChangeArtifactRecord;
 
 // @public
 export interface MarkdownWarning {
-    readonly code: 'omitted-drawing' | 'omitted-textbox' | 'font-origin-failed' | 'incomplete-font' | 'content-scan-limit' | 'image-placement-fallback';
+    readonly code: 'omitted-drawing' | 'omitted-textbox' | 'font-origin-failed' | 'incomplete-font' | 'font-substitution' | 'content-scan-limit' | 'image-placement-fallback';
     readonly message: string;
     readonly pageNumber?: number;
     readonly partName?: string;

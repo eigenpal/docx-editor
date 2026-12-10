@@ -95,7 +95,8 @@ test('a substitute that the font source marks similar is a font substitution, an
   expect(report('Brand Serif')).toHaveLength(0);
   expect(report('Brand Serif', 'coverage')).toHaveLength(1);
   expect(report('Brand Serif', 'similar')[0]).toMatchObject({
-    message: 'Georgia is not available; best-effort export renders it in Brand Serif',
+    message:
+      'Georgia is drawn in Brand Serif, a face with other widths; line and page breaks can differ',
   });
 });
 

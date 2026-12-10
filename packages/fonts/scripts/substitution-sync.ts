@@ -87,11 +87,11 @@ export function substitutionTable(): string {
 const markers = (mdx: boolean): readonly [string, string] =>
   mdx
     ? [
-        '{/* font-substitutions:start — generated, edit the substitution table */}',
+        '{/* font-substitutions:start — generated, edit packages/core/src/layout/font-substitution-table.ts */}',
         '{/* font-substitutions:end */}',
       ]
     : [
-        '<!-- font-substitutions:start — generated, edit the substitution table -->',
+        '<!-- font-substitutions:start — generated, edit packages/core/src/layout/font-substitution-table.ts -->',
         '<!-- font-substitutions:end -->',
       ];
 

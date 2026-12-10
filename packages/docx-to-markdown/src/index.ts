@@ -27,6 +27,8 @@ import {
   acquireSharedExportShaping,
   createPackagedFileFetch,
   ExportResourceError,
+  fontFailureText,
+  fontSubstitutionNotice,
   openFontBackedDocumentForExport,
   openDocumentForExport as openCoreDocumentForExport,
   type ExportDocumentSource,
@@ -335,23 +337,20 @@ function withFontResolution(
   fontResolution: ExportFontResolutionReport | null
 ): MarkdownExportResult {
   const warnings = [...result.warnings];
-  for (const failure of fontResolution?.originFailures ?? []) {
-    let detail = 'unknown error';
-    try {
-      if (failure.cause instanceof Error && typeof failure.cause.message === 'string') {
-        detail = failure.cause.message;
-      }
-    } catch {
-      // Resolver exceptions are untrusted values; diagnostics must not fail the export.
-    }
+  for (const failure of fontResolution?.originFailures ?? [])
     warnings.push(
       Object.freeze({
         code: 'font-origin-failed' as const,
-        message: `A font source failed: ${detail}`,
+        message: `A font source failed: ${fontFailureText(failure.cause)}`,
       })
     );
-  }
   for (const family of fontResolution?.families ?? []) {
+    // The same rule and text as PDF conversion and the editor's font notice.
+    const notice = fontSubstitutionNotice(family);
+    if (notice) {
+      warnings.push(Object.freeze({ code: 'font-substitution' as const, message: notice.message }));
+      continue;
+    }
     if (family.coverage === 'complete') continue;
     warnings.push(
       Object.freeze({

@@ -83,12 +83,21 @@ Install `@docx-editor.dev/fonts` to use packaged substitutes in this example:
 
 ```ts
 import { readFile } from 'node:fs/promises';
-import { openFontBackedDocumentForExport } from '@docx-editor.dev/core/export';
-import { packagedFonts } from '@docx-editor.dev/fonts';
+import {
+  createPackagedFileFetch,
+  openFontBackedDocumentForExport,
+} from '@docx-editor.dev/core/export';
+import { FONT_ASSET_ROOT, packagedFonts } from '@docx-editor.dev/fonts';
 
 const bytes = new Uint8Array(await readFile('contract.docx'));
 const opened = await openFontBackedDocumentForExport(bytes, {
-  fonts: packagedFonts(),
+  // Node.js `fetch` cannot read the packaged `file:` URLs, so read them from disk.
+  fonts: packagedFonts({
+    fetcher: createPackagedFileFetch({
+      trustedRoot: new URL('./', FONT_ASSET_ROOT),
+      maxBytes: 16 * 1024 * 1024,
+    }),
+  }),
   fontPolicy: 'strict',
   onFontResolution: (report) => console.info(report),
 });

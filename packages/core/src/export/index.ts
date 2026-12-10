@@ -58,6 +58,11 @@ export {
   type ExportDroppedEmbeddedFont,
 } from './document-export-font-resolution.ts';
 export {
+  fontFailureText,
+  fontSubstitutionNotice,
+  type ExportFontSubstitutionNotice,
+} from './font-report-text.ts';
+export {
   hasExportLaidOutText,
   type ExportLaidOutText,
   type ExportLaidOutTextApi,

@@ -346,7 +346,8 @@ test('a family with no face anywhere refuses strict export and renders in best e
       expect.objectContaining({
         code: 'font-substitution',
         severity: 'unsupported',
-        message: 'Sagona is not available; best-effort export renders it in Liberation Serif',
+        message:
+          'Sagona is drawn in Liberation Serif, a face with other widths; line and page breaks can differ',
       }),
     ],
   });

@@ -143,6 +143,14 @@ export interface ExportFontResolutionReport {
 }
 
 // @public
+export interface ExportFontSubstitutionNotice {
+    readonly family: string;
+    readonly message: string;
+    readonly scriptFallback: boolean;
+    readonly sourceFamily: string;
+}
+
+// @public
 export interface ExportLaidOutText {
     // (undocumented)
     readonly fixedPointScale: number;
@@ -205,6 +213,9 @@ export interface FontBackedExportSession extends ExportSession {
 }
 
 // @public
+export function fontFailureText(cause: unknown): string;
+
+// @public
 export type FontOrigin = FontConfiguration | FontConfigurationFragment | MarkedFontResolver | Promise<FontConfiguration | FontConfigurationFragment | undefined> | undefined;
 
 // @public
@@ -241,6 +252,9 @@ export interface FontSubstitution {
     // (undocumented)
     readonly resolved: FontRequest;
 }
+
+// @public
+export function fontSubstitutionNotice(family: ExportFontFamilyResolution): ExportFontSubstitutionNotice | undefined;
 
 // @public
 export function hasExportAdmittedFont<T extends object>(value: T): value is T & ExportAdmittedFontApi;

@@ -173,7 +173,8 @@ const METRIC_SUBSTITUTES: ReadonlyMap<string, string> = new Map(
 
 /**
  * The document families that a packaged font set serves, and the faces it carries for them:
- * the metric substitutes above, each by both names. Helvetica reaches Liberation Sans.
+ * the packaged substitute of each table family, by its table name only. Aliases such as
+ * Helvetica resolve through `NAMED_SUBSTITUTES` instead. The map holds `near-metric` rows too.
  */
 export const PACKAGED_SUBSTITUTE_FAMILIES: ReadonlyMap<string, string> = METRIC_SUBSTITUTES;
 
@@ -407,9 +408,14 @@ export function isScriptFallbackFace(target: string): boolean {
 
 /**
  * Whether a renderer reports `family` drawn in `sourceFamily`: its lines can break at other
- * places than in the original font. One rule for the editor's font notice
- * (`admittedDocumentSubstitutions`, `shared-fallback-fonts.ts`), PDF conversion
- * (`font-diagnostics.ts` in docx-to-pdf), and Markdown conversion (`reportsStandIn`).
+ * places than in the original font. One rule for every renderer:
+ *   - the editor's font notice: `admittedDocumentSubstitutions` in
+ *     `layout/document-font-substitution.ts`, and `editor/shared-fallback-fonts.ts`;
+ *   - export coverage: the `standIns` loop in `export/document-export-shaping.ts`;
+ *   - the export reports: `fontSubstitutionNotice` in `export/font-report-text.ts`, which PDF
+ *     (`font-diagnostics.ts`) and Markdown conversion call.
+ * A script fallback face is a separate check, {@link isScriptFallbackFace}, that each caller
+ * applies itself.
  *
  * A stated `match` decides: `similar` and `coverage` are reported, `metric` and `near-metric`
  * are not. The engine states one on each fallback face it adds ({@link fallbackMatch}). A

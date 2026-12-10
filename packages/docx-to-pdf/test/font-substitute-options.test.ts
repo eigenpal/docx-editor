@@ -101,7 +101,10 @@ test('a similar substitute keeps its match in the report and refuses strict expo
     fidelityPolicy: 'best-effort',
   });
   expect(result.diagnostics.map((entry) => [entry.code, entry.message])).toEqual([
-    ['font-substitution', 'Georgia is not available; best-effort export renders it in Brand Sans'],
+    [
+      'font-substitution',
+      'Georgia is drawn in Brand Sans, a face with other widths; line and page breaks can differ',
+    ],
   ]);
   const family = result.fontResolution!.families.find((one) => one.family === 'Georgia')!;
   expect(family.coverage).toBe('none');

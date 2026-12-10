@@ -10,8 +10,11 @@
 // this table. Add a substitute here, never in one of those lists.
 //
 // `@docx-editor.dev/fonts` imports no other package, so it reads a generated copy of this file.
-// After an edit, run `bun run substitutions:sync` in packages/fonts; a test fails until the
-// copy and the docs tables are current. The file must import nothing, for the same reason.
+// After an edit, run `bun run substitutions:sync` in packages/fonts. It rewrites the copy, the
+// table in packages/fonts/README.md, and the table in docs/site/content/guides/font-resolution.mdx.
+// `packages/fonts/src/__tests__/substitution-table.test.ts` fails until they are current, and
+// `layout/__tests__/font-substitution-table.test.ts` pins the packaged rows: update its list
+// when you add one. The file must import nothing, for the same reason.
 //
 // WHAT A ROW SAYS. `match` states how closely a substitute keeps the advance widths of the
 // family it stands in for, because the widths decide where lines and pages break:
@@ -142,7 +145,10 @@ const fallback = (family: string, match: FontSubstituteMatch = 'coverage'): Font
   match,
 });
 
-/** The face that covers Chinese, Japanese, and Korean text when no other face does. */
+/**
+ * The face that covers Chinese, Japanese, and Korean text when no other face does. It must equal
+ * `CJK_FALLBACK_FAMILY` in `font-fallback-rules.ts` (a test checks it): this file imports nothing.
+ */
 const CJK_FALLBACK = 'Noto Sans CJK JP';
 
 /** East Asian families: their regional Google face, then the portable CJK face. */

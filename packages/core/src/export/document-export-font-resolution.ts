@@ -213,7 +213,7 @@ export function snapshotDroppedEmbeddedFonts(
 /**
  * Whether `substitution` draws a face from another weight or style: of its own family, or of
  * a substitute (a bold drawn from the only listed regular face). The renderer synthesizes that
- * style, so the face does not cover the family. A script fallback face (the CJK or mathematics
+ * style, so the face does not cover the family. A script fallback face (the CJK, mathematics, symbol, Arabic, or emoji
  * face) comes in one face only and is reported on its own terms.
  */
 function synthesizedStyle(substitution: FontSubstitution | null | undefined): boolean {

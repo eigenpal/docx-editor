@@ -201,7 +201,7 @@ export const catalogFonts = googleFonts({
 | `similar` | The same design class, with different widths. |
 | `coverage` | The face only supplies the glyphs. |
 
-The font notice, PDF conversion, and Markdown conversion report a family drawn in a `similar` or `coverage` substitute, because its lines can break at other places. PDF conversion adds a `font-substitution` diagnostic, and `fidelityPolicy: 'strict'` refuses the family. Markdown conversion adds an `incomplete-font` warning, and `fontPolicy: 'strict'` refuses the family. In `fontResolution`, such a family has `coverage: 'none'`, although its faces show the substitute that drew them. Mark a substitute `metric` only when its advance widths equal the original's. Otherwise, the notice hides a change in pagination.
+The font notice, PDF conversion, and Markdown conversion report a family drawn in a `similar` or `coverage` substitute, because its lines can break at other places. PDF conversion adds a `font-substitution` diagnostic, and `fidelityPolicy: 'strict'` refuses the family. Markdown conversion adds a `font-substitution` warning with the same text, and `fontPolicy: 'strict'` refuses the family. A CJK, mathematics, symbol, Arabic, or emoji fallback face is the exception: PDF reports it as `information`, and both strict policies accept it. In `fontResolution`, such a family has `coverage: 'none'`, although its faces show the substitute that drew them. Mark a substitute `metric` only when its advance widths equal the original's. Otherwise, the notice hides a change in pagination.
 
 A key matches one family name, without regard to case. To redirect a family that documents write under several names, such as Arial and Helvetica, add a key for each name. A substitute must name a family with font files: a substitute of a substitute is not followed.
 
@@ -419,7 +419,7 @@ export const serverBrandFonts = customFonts({
 
 `createPackagedFileFetch` reads any directory that you list in `trustedRoot`, not only the packaged fonts. Without a fetcher, Node.js `fetch` cannot read a `file:` URL or a relative URL. The face then fails with `networkError`, the console names this fix, and the text draws in a fallback face.
 
-With `fidelityPolicy: 'strict'`, PDF conversion refuses a document that has a family with no file and no packaged substitute. See [Match the browser editor](/docs/2.x/export/pdf/fonts#match-the-browser-editor).
+With `fidelityPolicy: 'strict'`, PDF conversion refuses a document whose family draws in a face of other widths. The CJK, mathematics, symbol, Arabic, and emoji fallback faces are accepted. See [Match the browser editor](/docs/2.x/export/pdf/fonts#match-the-browser-editor).
 
 ### Find families without a file
 

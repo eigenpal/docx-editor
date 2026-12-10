@@ -6,12 +6,12 @@ Before you begin, [install the converter](../README.md#install-the-package). The
 
 ## Choose a font source
 
-| Your task                                          | Configuration                                                                              |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Convert documents that use common DOCX default fonts       | Start with the bundled defaults; no font option is required.                               |
-| Load missing faces from Google Fonts               | Set `fallbackFonts: googleFonts()`. Network access is required.                            |
-| Use your own fonts or replace a bundled substitute | Supply font bytes through `fonts`.                                                         |
-| Convert without network access                     | Use bundled fonts, document-embedded fonts, and local custom fonts. Omit remote resolvers. |
+| Your task | Configuration |
+| --- | --- |
+| Convert documents that use common DOCX default fonts | Start with the bundled defaults; no font option is required. |
+| Load missing faces from Google Fonts | Set `fallbackFonts: googleFonts()`. Network access is required. |
+| Use your own fonts or replace a bundled substitute | Supply font bytes through `fonts`. |
+| Convert without network access | Use bundled fonts, document-embedded fonts, and local custom fonts. Omit remote resolvers. |
 
 Fonts resolve in this order:
 
@@ -19,6 +19,8 @@ Fonts resolve in this order:
 2. Bundled substitutes.
 3. Optional `fallbackFonts`.
 4. Document-embedded fonts for faces that earlier sources did not resolve.
+
+The converter never reads installed fonts. PDF conversion reads them by default, so a family that an installed font serves in PDF can draw in a substitute here. Set `useSystemFonts: false` in PDF conversion when both must agree.
 
 A fallback supplies missing faces. It does not replace a face that an earlier source has already resolved. To override a bundled substitute, use `fonts`.
 
@@ -103,6 +105,45 @@ console.dir(result.fontResolution, { depth: null });
 
 Repeat registration for other document families. You can combine `fonts` with `fallbackFonts` to resolve faces your local sources do not provide.
 
+## Draw a document font in another face
+
+To draw a family that a document names in one of your own fonts, pass `customFonts({ sources, substitute })` from `@docx-editor.dev/core/editor` in `fonts`. On a server, read the files through `createPackagedFileFetch` from `@docx-editor.dev/core/export`, and give each source an absolute `file:` URL:
+
+```js
+import { customFonts } from '@docx-editor.dev/core/editor';
+import { createPackagedFileFetch } from '@docx-editor.dev/core/export';
+import { exportMarkdown } from '@docx-editor.dev/docx-to-markdown';
+import { readFile } from 'node:fs/promises';
+
+const brandDirectory = new URL('./fonts/', import.meta.url);
+const fonts = customFonts({
+  sources: [
+    {
+      url: new URL('AcmeSans-Regular.ttf', brandDirectory).href,
+      family: 'Acme Sans',
+      weight: 400,
+      style: 'normal',
+    },
+    {
+      url: new URL('AcmeSans-Bold.ttf', brandDirectory).href,
+      family: 'Acme Sans',
+      weight: 700,
+      style: 'normal',
+    },
+  ],
+  substitute: {
+    'Acme Sans Legacy': 'Acme Sans',
+    Corbel: { family: 'Acme Sans', match: 'similar' },
+  },
+  fetcher: createPackagedFileFetch({ trustedRoot: brandDirectory, maxBytes: 16 * 1024 * 1024 }),
+});
+
+const result = await exportMarkdown(await readFile('document.docx'), { fonts });
+console.log(result.warnings);
+```
+
+A substitute marked `similar` or `coverage` gets a `font-substitution` warning, the same families that PDF conversion and the editor's font notice name. A family name alone means the same widths. See [Configure fonts](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts) for the browser editor with the same fonts.
+
 ## Read the font report
 
 `result.fontResolution.families` reports the faces available for each checked family. For example, a family with only its regular face can produce an entry like this; optional identity fields are omitted:
@@ -153,15 +194,16 @@ Save `result.fontResolution`, your package versions, font configuration, documen
 
 ## Troubleshoot fonts and pagination
 
-| Symptom                                        | What to check                                         | What to do                                                                                                                                                |
-| ---------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Page breaks differ from the source document    | Substituted or incomplete families, and `displayMode` | Supply the source document's fonts through `fonts`, match revision visibility, and compare representative documents. Other layout differences can remain. |
-| `incomplete-font` warning                      | The family's `coverage` and `faces`                   | Supply the missing regular, bold, italic, or bold-italic files. Use Google Fonts fallback only if it contains that family and those faces.                |
-| `font-origin-failed` warning                   | `fontResolution.originFailures`                       | Correct the failing resolver or file path. For remote sources, check network access and the reported failure.                                             |
-| Google Fonts does not change the selected font | Whether an earlier source already resolved the face   | Put your replacement font in `fonts`; `fallbackFonts` does not override bundled substitutes.                                                              |
-| Strict export fails with `layoutFailed`        | The error message and font-source diagnostics         | Supply missing faces or fix the failing source. Use best effort only if approximate measurement is acceptable.                                            |
-| Font policy throws `TypeError`                 | Input type and custom `measurer`                      | Pass immutable DOCX bytes with the default measurer, or omit `fontPolicy` and `onFontResolution` for a live view or custom measurer.                      |
-| Deployed export cannot load bundled fonts      | Whether deployment retained package assets            | Follow the Node.js and Next.js deployment configuration in the integration guide.                                                                         |
+| Symptom | What to check | What to do |
+| --- | --- | --- |
+| Page breaks differ from the source document | Substituted or incomplete families, and `displayMode` | Supply the source document's fonts through `fonts`, match revision visibility, and compare representative documents. Other layout differences can remain. |
+| `font-substitution` warning | The family's `faces` and their `sourceFamily` | Supply the original font, or map the family to a font with the same widths through `customFonts({ substitute })`. |
+| `incomplete-font` warning | The family's `coverage` and `faces` | Supply the missing regular, bold, italic, or bold-italic files. Use Google Fonts fallback only if it contains that family and those faces. |
+| `font-origin-failed` warning | `fontResolution.originFailures` | Correct the failing resolver or file path. For remote sources, check network access and the reported failure. |
+| Google Fonts does not change the selected font | Whether an earlier source already resolved the face | Put your replacement font in `fonts`; `fallbackFonts` does not override bundled substitutes. |
+| Strict export fails with `layoutFailed` | The error message and font-source diagnostics | Supply missing faces or fix the failing source. Use best effort only if approximate measurement is acceptable. |
+| Font policy throws `TypeError` | Input type and custom `measurer` | Pass immutable DOCX bytes with the default measurer, or omit `fontPolicy` and `onFontResolution` for a live view or custom measurer. |
+| Deployed export cannot load bundled fonts | Whether deployment retained package assets | Follow the Node.js and Next.js deployment configuration in the integration guide. |
 
 For strict failures, use `onFontResolution: (report) => console.dir(report, { depth: null })` to inspect the report before rejection. The exporter does not await callback promises. See the [font resource limits](api.md#font-limits) for file size and memory constraints.
 

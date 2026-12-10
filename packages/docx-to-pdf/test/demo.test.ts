@@ -29,7 +29,7 @@ test('the editor demo exports with only packaged fonts and multilingual drawings
       ['Cambria Math', 'Noto Sans Math'],
     ].map(([family, face]) => [
       'information',
-      `${family} is not available; best-effort export renders it in ${face}`,
+      `${family} is drawn in ${face}, a face with other widths; line and page breaks can differ`,
     ])
   );
   expect(result.pageCount).toBe(30);

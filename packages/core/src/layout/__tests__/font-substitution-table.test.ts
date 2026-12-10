@@ -167,3 +167,11 @@ test('each fallback face states how closely it keeps the widths', () => {
   expect(fallbackMatch('Acme Serif', 'Liberation Serif')).toBe('coverage');
   expect(fallbackMatch('Acme Serif', 'acme serif')).toBe('metric');
 });
+
+test('the table and the fallback rules name the same CJK fallback face', () => {
+  // The table imports nothing, so it repeats the name; both copies must agree.
+  for (const family of ['SimSun', 'MS Gothic', 'Malgun Gothic', 'PMingLiU']) {
+    const row = fontSubstitutionFor(family);
+    expect(row && substituteFrom(row, 'fallback')?.family).toBe(CJK_FALLBACK_FAMILY);
+  }
+});
