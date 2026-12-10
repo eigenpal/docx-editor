@@ -86,8 +86,11 @@ function appendStroke(
   if (stroke.hatch) applyHatchBackground(seg, hexColor(stroke.color), scale);
   else if (stroke.dashPt)
     applyDashBackground(seg, hexColor(stroke.color), stroke.dashPt, vertical, scale);
-  else if (stroke.cssStyle === 'solid') seg.style.backgroundColor = `#${hexColor(stroke.color)}`;
   else {
+    // A solid stroke is a one-sided CSS border too, not a filled box. The browser snaps both
+    // edges of a box to device pixels, so a thin filled box at a fractional position paints
+    // one or two device pixels wide and neighboring rules of one width look different. A
+    // border width snaps on its own, to the same whole number of device pixels everywhere.
     const horizontal = stroke.side === 'top' || stroke.side === 'bottom';
     seg.style.boxSizing = 'border-box';
     seg.style[horizontal ? 'borderTop' : 'borderLeft'] =
