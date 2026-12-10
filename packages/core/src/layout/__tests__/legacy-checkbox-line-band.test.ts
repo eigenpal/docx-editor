@@ -1,6 +1,7 @@
 // A legacy FORMCHECKBOX is a drawn box of its `w:size`, not a glyph. Its line band comes from
 // the run's own face at that size; a fallback face that covers the ballot-box placeholder must
 // not size the line, in body text, in a table cell, or after a word is carried to a new line.
+// A text border (`w:bdr`, 17.3.2.4) drawn around the box takes no line height either.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -100,11 +101,22 @@ test('a table row holding a box grows to the run face band, not the fallback ban
   expect(rowPitch).toBeCloseTo(12 * 1.15, 1);
 });
 
-test('a bordered box reserves its border around the run face band', () => {
+test('a bordered box of an explicit size keeps the run face band at that size', () => {
   const bordered = checkbox(24).replaceAll(
     '<w:sz w:val="20"/>',
     '<w:sz w:val="20"/><w:bdr w:val="single" w:sz="8" w:space="0"/>'
   );
   const line = boxLine(layout(para(bordered)));
-  expect(line.box.height).toBeCloseTo(12 * 1.15 + 2, 6);
+  expect(line.box.height).toBeCloseTo(12 * 1.15, 6);
+});
+
+test('a text border on a box takes no line height; on text it still does', () => {
+  // `w:bdr` (17.3.2.4), 1pt wide with no space: a bordered text run grows the band by 2pt.
+  const bdr = '<w:bdr w:val="single" w:sz="8" w:space="0" w:color="auto"/>';
+  const bordered = (runs: string) =>
+    runs.replaceAll('<w:sz w:val="20"/>', `<w:sz w:val="20"/>${bdr}`);
+  const box = boxLine(layout(para(bordered(checkbox(null)) + text(' Label'))));
+  expect(box.box.height).toBeCloseTo(10 * 1.15, 6);
+  const word = linesOf(layout(para(bordered(text('Boxed')) + text(' Label'))))[0]!;
+  expect(word.box.height).toBeCloseTo(10 * 1.15 + 2, 6);
 });

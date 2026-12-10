@@ -116,6 +116,9 @@ export function growRunBorderLineMetrics(
     );
     if (span.borderBaselinePt !== metrics.baseline)
       line.spans[index] = { ...span, borderBaselinePt: metrics.baseline };
+    // A legacy check box (`FORMCHECKBOX`, 17.16.5.20) draws its text border (`w:bdr`,
+    // 17.3.2.4) around its own box, inside the text band, so the border takes no line height.
+    if (span.fieldAtom?.formControl?.kind === 'checkbox') continue;
     const inset = edge.spacePt + borderStrokeWidthPt(edge.val, edge.widthPt);
     growLineMetrics(line, {
       height: metrics.height + 2 * inset,

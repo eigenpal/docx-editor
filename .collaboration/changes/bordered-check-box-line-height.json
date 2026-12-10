@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A legacy check box form field with a text border added the border width and space to the height of its line.",
+  "after": "The border is drawn around the check box without making the line taller. Bordered text still adds its border to the line height.",
+  "reason": "The change is confined to line metrics in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
+  "tests": ["packages/core/src/layout/__tests__/legacy-checkbox-line-band.test.ts"],
+  "changeset": "bordered-check-box-line-height",
+  "migration": null
+}
