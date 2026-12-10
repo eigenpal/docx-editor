@@ -338,7 +338,9 @@ test('a family with no face anywhere refuses strict export and renders in best e
       '<w:rPr><w:rFonts w:ascii="Sagona" w:hAnsi="Sagona"/></w:rPr>'
     )
   );
-  await expect(exportPdf(input, { useSystemFonts: false })).rejects.toMatchObject({
+  await expect(
+    exportPdf(input, { useSystemFonts: false, fidelityPolicy: 'strict' })
+  ).rejects.toMatchObject({
     name: 'PdfFidelityError',
     diagnostics: [
       expect.objectContaining({

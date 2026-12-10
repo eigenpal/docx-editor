@@ -53,7 +53,7 @@ Use `openDocumentForExport` and `exportPdfFrom` to reuse font resolution and lay
 
 | Option | Default | Behavior |
 | --- | --- | --- |
-| `fidelityPolicy` | `'strict'` | Rejects unsupported or approximate output. Use `'best-effort'` to return available output with diagnostics. |
+| `fidelityPolicy` | `'best-effort'` | Returns available output with diagnostics. Use `'strict'` to reject unsupported or approximate output. |
 | `displayMode` | `'all-markup'` | Shows tracked insertions and deletions. Use `'proposed'` for the text with all changes accepted or `'original'` for the original content. |
 | `comments` | `true` | Includes native PDF annotations. Set to `false` to omit them. |
 | `useSystemFonts` | `true` | Searches standard operating system directories for supported font files. Set to `false` to disable this search. |
@@ -70,7 +70,7 @@ Use `fonts` to provide font sources before the installed and packaged sources. U
 
 `glyphFallbacks` specifies an ordered list of fonts for missing glyphs. The defaults cover symbols, Arabic, Hebrew, mathematics, and color emoji. Their font files ship in `@docx-editor.dev/fonts`, and the editor uses the same fallback rules. They also cover CJK text when `@docx-editor.dev/fonts-cjk` is installed. Emoji from a COLR font retain their palette colors and extractable text.
 
-`fontPolicy` controls font-source failures and family coverage. `fidelityPolicy: 'strict'` rejects generic substitutions that can change pagination. `fidelityPolicy: 'best-effort'` uses those substitutes and reports them. Inspect `result.fontResolution` for selected faces and source failures.
+`fontPolicy` controls font-source failures and family coverage. `fidelityPolicy: 'best-effort'`, the default, uses substitutes that can change pagination and reports them. `fidelityPolicy: 'strict'` rejects them. Inspect `result.fontResolution` for selected faces and source failures.
 
 For optional fallback rejections, see [Separate font policy from PDF policy](docs/fonts.md#separate-font-policy-from-pdf-policy).
 

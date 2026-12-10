@@ -205,7 +205,9 @@ test('a header metafile that does not replay is refused, not dropped', async () 
   // A record size past the end of the file.
   new DataView(broken.buffer).setInt32(92, 0x7fffffff, true);
   const document = input(broken, wmf(200, 100, [255, 0, 0]));
-  await expect(exportPdf(document, { useSystemFonts: false })).rejects.toMatchObject({
+  await expect(
+    exportPdf(document, { useSystemFonts: false, fidelityPolicy: 'strict' })
+  ).rejects.toMatchObject({
     code: 'fidelityUnsupported',
   });
   const result = await exportPdf(document, {

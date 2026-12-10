@@ -9,6 +9,7 @@ import {
   canonicalFontFamily,
   hasMetricCompatibleSubstitute,
   isGenericStandIn,
+  fallbackMatch,
   isSimilarSubstitution,
   reportsSubstitution,
   namedSubstituteFamily,
@@ -148,11 +149,21 @@ test('one rule decides which substitutions every renderer reports', () => {
   expect(reportsSubstitution('Acme Sans', 'Brand Sans', 'coverage')).toBe(true);
   expect(reportsSubstitution('Corbel', 'Carlito', 'metric')).toBe(false);
   expect(reportsSubstitution('Acme Sans', 'Brand Sans', 'near-metric')).toBe(false);
-  // Unmarked: a font source's substitution for a family that no rule knows keeps the widths.
+  // Unmarked: a font source's substitution keeps the widths, unless the table lists the pair
+  // as similar.
   expect(reportsSubstitution('Acme Sans', 'Brand Sans')).toBe(false);
-  // Unmarked: the table and the rules decide for the families that they know.
+  expect(reportsSubstitution('Georgia', 'Brand Serif')).toBe(false);
   expect(reportsSubstitution('Corbel', 'Carlito')).toBe(true);
-  expect(reportsSubstitution('Calibri', 'Carlito')).toBe(false);
-  expect(reportsSubstitution('宋体', 'Liberation Sans')).toBe(true);
   expect(reportsSubstitution('Acme Sans', 'acme sans ', 'coverage')).toBe(false);
+});
+
+test('each fallback face states how closely it keeps the widths', () => {
+  expect(fallbackMatch('Times New Roman', 'Liberation Serif')).toBe('metric');
+  expect(fallbackMatch('Times New Roman Bold', 'Liberation Serif')).toBe('metric');
+  expect(fallbackMatch('Century Gothic', 'TeX Gyre Adventor')).toBe('near-metric');
+  expect(fallbackMatch('Calibri Light', 'Carlito')).toBe('similar');
+  expect(fallbackMatch('Georgia', 'Liberation Serif')).toBe('coverage');
+  expect(fallbackMatch('宋体', CJK_FALLBACK_FAMILY)).toBe('coverage');
+  expect(fallbackMatch('Acme Serif', 'Liberation Serif')).toBe('coverage');
+  expect(fallbackMatch('Acme Serif', 'acme serif')).toBe('metric');
 });

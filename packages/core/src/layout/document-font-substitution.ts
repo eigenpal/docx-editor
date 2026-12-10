@@ -17,7 +17,7 @@ import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-shared.ts';
 import { SYMBOL_ENCODED_FAMILIES } from '../store/package/symbol-encoding.ts';
 import { englishFamily } from '../store/package/default-font-faces.ts';
-import { classStandInMatch, isSimilarSubstitution } from './font-fallback-rules.ts';
+import { fallbackMatchField, isSimilarSubstitution } from './font-fallback-rules.ts';
 import { servedFontFamilies, unavailableFontFaces } from './served-font-families.ts';
 import { applicationRunDefaults } from './application-run-defaults.ts';
 import { readDocDefaults } from './style-definition-reader.ts';
@@ -411,10 +411,10 @@ export function applyDocumentFontSubstitutions(
             if (!candidate || candidate.trim().toLowerCase() === key) continue;
             const supplied = supply({ family: candidate, weight, style });
             if (supplied) {
-              // The class fallback of a family that no rule knows has other widths.
+              // A fallback face states how closely it keeps the family's widths.
               push(
                 candidate === fallback && !supplied.match
-                  ? { ...supplied, ...classStandInMatch(family) }
+                  ? { ...supplied, ...fallbackMatchField(family, supplied.to.family) }
                   : supplied
               );
               break;

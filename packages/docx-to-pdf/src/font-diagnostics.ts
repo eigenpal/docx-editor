@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import type { ExportFontResolutionReport } from '@docx-editor.dev/core/export';
 import type { Work } from './context.ts';
-import { reportsSubstitution } from '@docx-editor.dev/core/layout';
+import { isScriptFallbackFace, reportsSubstitution } from '@docx-editor.dev/core/layout';
 /** Report font-source recovery and substitutions that can change pagination. */
 export function reportFontDiagnostics(resolution: ExportFontResolutionReport, work: Work): void {
   for (const failure of resolution.originFailures) {
@@ -30,12 +30,15 @@ export function reportFontDiagnostics(resolution: ExportFontResolutionReport, wo
         reportsSubstitution(family.family, face.sourceFamily, face.substitution?.match)
     );
     if (stand) {
-      // Not information: the stand-in's metrics move line breaks and page count, so a strict
-      // export refuses rather than paginate in another font. Best effort renders and says so.
-      // This also says why the family's coverage is incomplete, so nothing else repeats it.
+      // The stand-in's metrics move line breaks and page count, so a strict export refuses
+      // rather than paginate in another font. A script or symbol fallback face (the CJK or
+      // mathematics face) is reported as information: no text face could do better. This also
+      // says why the family's coverage is incomplete, so nothing else repeats it.
       work.report(
         'font-substitution',
-        `${family.family} is not available; best-effort export renders it in ${stand.sourceFamily}`
+        `${family.family} is not available; best-effort export renders it in ${stand.sourceFamily}`,
+        undefined,
+        isScriptFallbackFace(stand.sourceFamily) ? 'information' : 'unsupported'
       );
       continue;
     }

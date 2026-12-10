@@ -53,6 +53,7 @@ test('a metric substitute for a family that no rule knows passes strict export',
   const result = await exportPdf(document('Acme Sans Legacy'), {
     fonts: brand({ 'Acme Sans Legacy': 'Brand Sans' }),
     useSystemFonts: false,
+    fidelityPolicy: 'strict',
   });
   expect(result.diagnostics.filter((entry) => entry.code === 'font-substitution')).toEqual([]);
   const family = result.fontResolution!.families.find((one) => one.family === 'Acme Sans Legacy')!;
@@ -64,7 +65,7 @@ test('a metric substitute for a family that no rule knows passes strict export',
 test('a similar substitute keeps its match in the report and refuses strict export', async () => {
   const options = { fonts: brand({ Georgia: { family: 'Brand Sans', match: 'similar' } }) };
   await expect(
-    exportPdf(document('Georgia'), { ...options, useSystemFonts: false })
+    exportPdf(document('Georgia'), { ...options, useSystemFonts: false, fidelityPolicy: 'strict' })
   ).rejects.toMatchObject({ name: 'PdfFidelityError' });
   const result = await exportPdf(document('Georgia'), {
     ...options,

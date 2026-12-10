@@ -62,7 +62,7 @@ Here, `docxBytes` contains the input. For deadlines, pool errors, monitoring, an
 
 | Option | Default | Behavior |
 | --- | --- | --- |
-| `fidelityPolicy` | `'strict'` | Reject unsupported or approximate PDF content. `'best-effort'` returns available output with diagnostics. |
+| `fidelityPolicy` | `'best-effort'` | Return available output with diagnostics. `'strict'` rejects unsupported or approximate PDF content. |
 | `displayMode` | `'all-markup'` | Choose `'all-markup'`, `'simple-markup'`, `'proposed'`, or `'original'` for tracked changes. `'all-markup'` shows insertions and deletions. |
 | `comments` | `true` | Include native PDF annotations. |
 | `fieldDate` | — | Show this valid `Date` in DATE and TIME fields that have a `\@` picture. Omit to show saved results. Set it when you open a reusable session. |
@@ -145,7 +145,7 @@ import {
 } from '@docx-editor.dev/docx-to-pdf';
 
 try {
-  const result = await exportPdf(docxBytes, { maxPages: 100 });
+  const result = await exportPdf(docxBytes, { maxPages: 100, fidelityPolicy: 'strict' });
   await savePdf(result.bytes);
 } catch (error) {
   if (error instanceof PdfFidelityError) {
@@ -160,7 +160,7 @@ try {
 }
 ```
 
-Here, `docxBytes` contains the input and `savePdf` is your storage function. Choose best-effort output explicitly after reviewing your application's fidelity requirements. Do not automatically retry a strict refusal with weaker settings.
+Here, `docxBytes` contains the input and `savePdf` is your storage function. The example sets `fidelityPolicy: 'strict'` to refuse unsupported content. Do not automatically retry a strict refusal with weaker settings.
 
 ## Resource boundaries
 

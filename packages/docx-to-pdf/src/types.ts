@@ -63,7 +63,10 @@ export interface PdfExportOptions extends Omit<
   readonly fonts?: PdfFontsSource;
   /** Font sources after packaged fonts and before embedded fonts. */
   readonly fallbackFonts?: PdfFontsSource;
-  /** Reject unsupported or approximate content by default. */
+  /**
+   * `'best-effort'` (the default) returns the available output with `diagnostics`. `'strict'`
+   * rejects unsupported or approximate content with a `PdfFidelityError`.
+   */
   readonly fidelityPolicy?: 'strict' | 'best-effort';
   /** Include native PDF comment annotations. Defaults to true. */
   readonly comments?: boolean;

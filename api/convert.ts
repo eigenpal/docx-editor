@@ -69,7 +69,7 @@ export default async function handler(req: IncomingMessage, res: ServerResponse)
   const url = new URL(req.url ?? '/', `https://${host || 'localhost'}`);
   const displayMode = url.searchParams.get('displayMode') ?? 'proposed';
   const comments = url.searchParams.get('comments') ?? 'true';
-  const fidelityPolicy = url.searchParams.get('fidelityPolicy') ?? 'strict';
+  const fidelityPolicy = url.searchParams.get('fidelityPolicy') ?? 'best-effort';
   if (
     !['proposed', 'original', 'all-markup', 'simple-markup'].includes(displayMode) ||
     !['true', 'false'].includes(comments) ||

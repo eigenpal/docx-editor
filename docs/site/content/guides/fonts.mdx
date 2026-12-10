@@ -391,7 +391,7 @@ const pdf = await exportPdf(bytes, {
 const markdown = await exportMarkdown(bytes, { fonts: sources });
 ```
 
-With the default `fidelityPolicy: 'strict'`, PDF conversion refuses a document that has a family with no file and no packaged substitute. See [Match the browser editor](/docs/2.x/export/pdf/fonts#match-the-browser-editor).
+With `fidelityPolicy: 'strict'`, PDF conversion refuses a document that has a family with no file and no packaged substitute. See [Match the browser editor](/docs/2.x/export/pdf/fonts#match-the-browser-editor).
 
 ### Find families without a file
 

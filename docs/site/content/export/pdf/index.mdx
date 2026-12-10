@@ -48,7 +48,7 @@ Conversion preserves the source DOCX.
 | --- | --- | --- |
 | `displayMode` | `'all-markup'` | Shows tracked insertions and deletions, with per-author colors and change bars. `'proposed'` or `'original'` exports text without marks at full page size. |
 | `comments` | `true` | Keeps comments as native PDF annotations. In `'all-markup'`, pages also shrink beside a comment balloon pane. `false` omits both. |
-| `fidelityPolicy` | `'strict'` | Rejects unsupported or approximate output. `'best-effort'` returns output with `result.diagnostics`. |
+| `fidelityPolicy` | `'best-effort'` | Returns the available output with `result.diagnostics`. `'strict'` rejects unsupported or approximate output. |
 | `fontPolicy` | `'best-effort'` | `'strict'` rejects failed font sources and incomplete face coverage. |
 
 For every option, see [PDF export API](/docs/2.x/export/pdf/api#set-options).

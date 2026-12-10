@@ -662,6 +662,8 @@ export {
   isCjkRuledFontFamily,
   isGenericStandIn,
   isRuledFontFamily,
+  fallbackMatch,
+  isScriptFallbackFace,
   reportsSubstitution,
   namedSubstituteFamily,
   standInLineBox,

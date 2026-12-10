@@ -1310,6 +1310,9 @@ export interface FallbackLineBox {
 }
 
 // @public
+export function fallbackMatch(family: string, target: string): FontSubstituteMatch;
+
+// @public
 export interface FieldAtomMarker {
     readonly fixedResult?: true;
     readonly formControl?: {
@@ -2081,6 +2084,9 @@ export function isMarkerOnlySeparatorNote(note: OoxmlNode, displayMode?: Revisio
 
 // @public
 export function isRuledFontFamily(canonical: string): boolean;
+
+// @public
+export function isScriptFallbackFace(target: string): boolean;
 
 // @public (undocumented)
 export function isValidStyleId(raw: string | undefined): raw is string;

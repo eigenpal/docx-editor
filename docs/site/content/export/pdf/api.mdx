@@ -20,7 +20,7 @@ import {
 } from '@docx-editor.dev/docx-to-pdf';
 
 try {
-  const result = await exportPdf(docxBytes, { maxPages: 100 });
+  const result = await exportPdf(docxBytes, { maxPages: 100, fidelityPolicy: 'strict' });
   await savePdf(result.bytes);
 } catch (error) {
   if (error instanceof PdfFidelityError) {
@@ -44,7 +44,7 @@ try {
 
 | Option | Default | Behavior |
 | --- | --- | --- |
-| `fidelityPolicy` | `'strict'` | Rejects unsupported or approximate content. `'best-effort'` returns output with diagnostics. |
+| `fidelityPolicy` | `'best-effort'` | Returns output with diagnostics. `'strict'` rejects unsupported or approximate content. |
 | `displayMode` | `'all-markup'` | `'proposed'`, `'original'`, `'all-markup'`, or `'simple-markup'`. |
 | `comments` | `true` | Native annotations. In `'all-markup'`, pages also shrink beside a balloon pane. |
 | `revisionMarkup` | Omitted | Viewer markup preferences. Set at session creation. |

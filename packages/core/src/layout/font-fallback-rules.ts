@@ -359,12 +359,50 @@ export function isCjkRuledFontFamily(canonical: string): boolean {
 }
 
 /**
- * The `match` of a class stand-in face for `family`: `coverage` for a family that no rule
- * answers for. A ruled family's stand-in states none, so {@link reportsSubstitution} keeps the
- * rules' verdict for it.
+ * How closely the fallback face `target` keeps the widths of `family`: the substitution
+ * table's `match` for that pair, `metric` for the family itself, and `coverage` for any other
+ * face, such as a class stand-in. The engine states it on every fallback substitution it makes,
+ * so a renderer never guesses from names ({@link reportsSubstitution}).
  */
-export function classStandInMatch(family: string): { readonly match?: 'coverage' } {
-  return isRuledFontFamily(canonicalFontFamily(family).family) ? {} : { match: 'coverage' };
+export function fallbackMatch(family: string, target: string): FontSubstituteMatch {
+  const canonical = canonicalFontFamily(family).family;
+  const folded = target.trim().toLowerCase();
+  if (canonical.toLowerCase() === folded || family.trim().toLowerCase() === folded) return 'metric';
+  const listed = fontSubstitutionFor(canonical)?.substitutes.find(
+    (substitute) => substitute.family.toLowerCase() === folded
+  );
+  return listed?.match ?? 'coverage';
+}
+
+/** {@link fallbackMatch} as a field to spread: omitted for `metric`, the default. */
+export function fallbackMatchField(
+  family: string,
+  target: string
+): { readonly match?: Exclude<FontSubstituteMatch, 'metric'> } {
+  const match = fallbackMatch(family, target);
+  return match === 'metric' ? {} : { match };
+}
+
+/** The script and symbol fallback faces, case-folded: each covers glyphs, not a text design. */
+const SCRIPT_FALLBACK_FACES: ReadonlySet<string> = new Set(
+  [
+    CJK_FALLBACK_FAMILY,
+    SYMBOL_STAND_IN_FAMILY,
+    'Noto Sans Math',
+    'Noto Sans Arabic',
+    'Twemoji Mozilla',
+    'Noto Emoji',
+  ].map((family) => family.toLowerCase())
+);
+
+/**
+ * Whether `target` is a script or symbol fallback face: the CJK face, the mathematics face, or
+ * a symbol, Arabic, or emoji face. A family drawn in one is reported like any other face of
+ * other widths, but a strict export accepts it: no text face could do better without the
+ * original font.
+ */
+export function isScriptFallbackFace(target: string): boolean {
+  return SCRIPT_FALLBACK_FACES.has(target.trim().toLowerCase());
 }
 
 /**
@@ -373,10 +411,9 @@ export function classStandInMatch(family: string): { readonly match?: 'coverage'
  * Markdown conversion.
  *
  * A stated `match` decides: `similar` and `coverage` are reported, `metric` and `near-metric`
- * are not. Without one, a pair that the substitution table lists as `similar` is reported, and
- * the rules decide for a family that they know ({@link isGenericStandIn}). A font source's
- * substitution for any other family keeps the widths, as `FontSourceSubstitution` states; the
- * engine's own stand-in faces state `coverage` ({@link classStandInMatch}).
+ * are not. The engine states one on each fallback face it adds ({@link fallbackMatch}). A
+ * font source's substitution without one keeps the widths, as `FontSourceSubstitution`
+ * states, unless the substitution table lists the pair as `similar`.
  */
 export function reportsSubstitution(
   family: string,
@@ -385,10 +422,7 @@ export function reportsSubstitution(
 ): boolean {
   if (family.trim().toLowerCase() === sourceFamily.trim().toLowerCase()) return false;
   if (match !== undefined) return match === 'similar' || match === 'coverage';
-  if (isSimilarSubstitution(family, sourceFamily)) return true;
-  return (
-    isRuledFontFamily(canonicalFontFamily(family).family) && isGenericStandIn(family, sourceFamily)
-  );
+  return isSimilarSubstitution(family, sourceFamily);
 }
 
 /**

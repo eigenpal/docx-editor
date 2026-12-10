@@ -25,6 +25,7 @@ import { EXPORT_HARFBUZZ_SHAPER_POLICY } from '../layout/layout-shaper-policy.ts
 import { fontShapingPolicy, type FontShapingOptions } from '../layout/font-shaping-policy.ts';
 import { HARD_MAX_AGGREGATE_FONT_BYTES, type FontRequest } from '../layout/font-resource.ts';
 import type { FontSubstituteMatch } from '../layout/font-substitution-table.ts';
+import { isScriptFallbackFace } from '../layout/font-fallback-rules.ts';
 import {
   complexSymbolFieldFonts,
   usedNumberingFontFamilies,
@@ -480,13 +481,15 @@ export async function acquireDocumentExportShaping(
         const standIns = new Set(
           hostChainedDocumentFallbacks(composed, configuration, documentFonts)
         );
-        // A face that its source marks `similar` or `coverage` does not cover the family, with
-        // or without a host predicate.
+        // A face of other widths does not cover the family, with or without a host predicate.
+        // A script or symbol fallback face (the CJK or mathematics face) still covers it: the
+        // export reports it, and the strict policy accepts it.
         for (const { from, to, match } of configuration.substitutions ?? [])
           if (
-            match === 'similar' ||
-            match === 'coverage' ||
-            options.reportsStandIn?.(from.family, to.family, match)
+            !isScriptFallbackFace(to.family) &&
+            (match === 'similar' ||
+              match === 'coverage' ||
+              options.reportsStandIn?.(from.family, to.family, match))
           )
             standIns.add(from.family.trim().toLowerCase());
         const synthesized = synthesizedServedFaces(composed, configuration);

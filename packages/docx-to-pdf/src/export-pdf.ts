@@ -103,7 +103,7 @@ async function renderSession(
   openMs: number
 ): Promise<PdfExportResult> {
   const { maxBytes, maxPages } = validateOptions(options);
-  const { comments = true, fidelityPolicy = 'strict' } = options;
+  const { comments = true, fidelityPolicy = 'best-effort' } = options;
   work.check();
   const layout = await waitForPdfWork(
     () => (options.displayMode ? session.layoutFor(options.displayMode) : session.layout()),

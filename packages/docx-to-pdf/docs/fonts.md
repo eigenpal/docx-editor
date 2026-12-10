@@ -122,7 +122,7 @@ A shaping-limit rejection for an optional glyph fallback alone does not cause re
 
 Complete coverage can include substitutions; it does not prove original font selection. A face drawn as a synthesized style of another face of its family does not count as coverage, so the family is partial.
 
-`fidelityPolicy: 'strict'` rejects unsupported or approximate PDF output. It permits the packaged metric substitutes but rejects generic substitutions that can change page breaks. It does not automatically enable strict font policy. Missing glyphs still cause strict PDF fidelity to fail, even when font policy permits an optional fallback rejection.
+`fidelityPolicy: 'strict'` rejects unsupported or approximate PDF output. It permits the packaged metric substitutes and the CJK and mathematics faces, but rejects other faces of other widths that can change page breaks. The default, `'best-effort'`, reports them as diagnostics. It does not automatically enable strict font policy. Missing glyphs still cause strict PDF fidelity to fail, even when font policy permits an optional fallback rejection.
 
 To require both checks, set both policies:
 
