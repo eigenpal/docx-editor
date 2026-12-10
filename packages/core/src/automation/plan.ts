@@ -1482,6 +1482,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
       handles,
       reads: packageReads,
       trackingAuthor,
+      ...(host.trackedOps ? { trackedOps: host.trackedOps } : {}),
       planJoined: (joined) => {
         paragraphBreakWrite = true;
         try {

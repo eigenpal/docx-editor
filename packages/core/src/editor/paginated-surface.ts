@@ -4420,6 +4420,7 @@ export function mountPaginatedSurface(
     }),
     automationWriteRefusal: (ops, edits) =>
       writeRefusal(ops.some(isDocumentEdit) || edits, ops, false),
+    automationTrackedOps: (ops) => trackedOps(ops),
     setScale(nextScale) {
       if (!(nextScale > 0) || !Number.isFinite(nextScale)) return false;
       if (nextScale === scale) return true;
@@ -4430,10 +4431,9 @@ export function mountPaginatedSurface(
       // scale whatever the zoom (`MEASUREMENT_SCALE`, or a host measurer that answers in
       // points), so the layout in hand is the layout at the new scale too. Only the painted
       // pages, which multiply by `scale`, change. Re-running layout here made every zoom step
-      // a full pass over the document.
-      //
-      // TOTAL by construction: a zoom click gets an answer, never an exception. The anchor
-      // read and the paint are inside the guard, and the rollback carries its own.
+      // a full pass over the document. TOTAL by construction: a zoom click gets an answer,
+      // never an exception. The anchor read and the paint are inside the guard, and the
+      // rollback carries its own.
       try {
         // Land an owed layout pass first, so the paint below shows the current revision and
         // the anchor reads current geometry. Buffered typing stays buffered: it lands on its
