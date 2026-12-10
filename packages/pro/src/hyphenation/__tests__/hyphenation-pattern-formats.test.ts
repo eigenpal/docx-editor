@@ -16,7 +16,7 @@ const vendored = (file: string) =>
 const bundled = (module: string) =>
   JSON.parse(readFileSync(new URL(`../patterns/${module}.json`, import.meta.url), 'utf8'));
 
-test('a hyph-utf8 TeX file reads into the same data as the bundled language', () => {
+test('a vendored TeX file reads into the same data as the bundled language', () => {
   for (const [file, module] of [
     ['hyph-de-1996.tex', 'de'],
     ['hyph-da.tex', 'da'],
@@ -33,7 +33,7 @@ test('a hyph-utf8 TeX file reads into the same data as the bundled language', ()
   }
 });
 
-test('a TeX file without a hyph-utf8 header takes the TeX letter counts, and options win', () => {
+test('a TeX file without a hyphenmins header takes the TeX letter counts, and options win', () => {
   const text =
     '% Own test patterns. A comment with a brace } and \\patterns{ does not count.\n' +
     '\\patterns{ % first group\n.ab1c a1b\n}\n\\patterns{b1c}\n' +

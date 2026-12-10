@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 // Generate the hyphenation pattern data of `packages/pro/src/hyphenation/patterns/` from the
-// unchanged hyph-utf8 files in `packages/pro/vendor/hyphenation/`.
+// unchanged source files in `packages/pro/vendor/hyphenation/`.
 //
 // Each pattern file has its own license, and the EigenPal Pro License does not apply to it. Add
 // a language only when its file is under a permissive license, such as MIT, that lets the data
@@ -33,7 +33,7 @@ const sources = readSources();
 
 if (process.argv.includes('--fetch')) {
   for (const entry of sources.files) {
-    const response = await fetch(rawUrl(sources, entry.file));
+    const response = await fetch(rawUrl(entry));
     if (!response.ok) throw new Error(`${entry.file}: HTTP ${response.status}`);
     const text = await response.text();
     if (sha256(text) !== entry.sha256)

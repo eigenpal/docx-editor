@@ -310,11 +310,11 @@ With this setup, text in Danish, German, Norwegian, and Swedish hyphenates. The 
 
 ### Use a TeX pattern file or a hyphen dictionary
 
-Most licensed pattern sets come as one of two files. Read them with the parser for their format, and return the result from a loader:
+Read a pattern file with the parser for its format, and return the result from a loader:
 
 | File | Parser | Letter counts without a setting |
 | --- | --- | --- |
-| TeX patterns, such as `hyph-sv.tex` from hyph-utf8, in UTF-8 | `parseTexPatterns(text)` | From the `hyphenmins` header, else 2 before and 3 after a hyphen |
+| TeX patterns, such as `hyph-sv.tex`, in UTF-8 | `parseTexPatterns(text)` | From the `hyphenmins` header, else 2 before and 3 after a hyphen |
 | Hyphen dictionary, such as `hyph_sv_SE.dic` | `parseHyphenDic(text)` | From `LEFTHYPHENMIN` and `RIGHTHYPHENMIN`, else 2 and 2 |
 
 ```ts
@@ -334,14 +334,9 @@ const patterns = {
 const modules = [hyphenationModule({ licenseKey, patterns })];
 ```
 
-- Decode a hyphen dictionary with the character set on its first line. `fetch().text()` decodes UTF-8. For `ISO8859-1`, use `new TextDecoder('iso-8859-1').decode(await response.arrayBuffer())`.
+- Decode a hyphen dictionary with the character set on its first line. `fetch().text()` decodes UTF-8.
 - Both parsers take `{ leftMin, rightMin }` to override the letter counts of the file.
-- The first line of a hyphen dictionary must name its character set, such as `UTF-8`.
-- The engine applies standard, lowercase Liang patterns. The parsers refuse what it cannot apply with a `TypeError` that names the feature:
-  - hyphen dictionary patterns with a replacement (`/`), `NEXTLEVEL`, `NOHYPHEN`, compound letter counts, and unknown keywords;
-  - uppercase patterns, and patterns with a hyphen or with a word edge (`.`) inside them;
-  - TeX `^^` escapes of 8-bit files, and a group without its closing brace.
-- A loader that throws keeps the words of its language whole. In an export, it reports `hyphenation-patterns-unavailable`.
+- The engine applies standard Liang patterns. The parsers refuse other rules, such as `NEXTLEVEL` or replacement patterns, with a `TypeError` that names the rule.
 
 ## Check hyphenation support
 
@@ -420,8 +415,4 @@ The pattern files load with a dynamic `import()`, also from the CommonJS build. 
 
 ## Licenses of the patterns
 
-The patterns come from the hyph-utf8 collection, under their own permissive licenses: MIT for Danish and German, and an all-permissive notice for Norwegian. The EigenPal Pro License does not apply to the pattern data.
-
-- The notices are in `licenses/hyphenation.md` in the package.
-- Each language ships once, as `dist/hyphenation/patterns/<language>.js`, with its copyright and license text in a legal comment. The data of the file holds the same notice, so your bundle keeps it also when your minifier removes comments.
-- Unchanged copies of the source files are in the [docx-editor repository](https://github.com/eigenpal/docx-editor/tree/main/packages/pro/vendor/hyphenation).
+The bundled patterns are third-party data under their own licenses: MIT for Danish and German, and an all-permissive notice for Norwegian. The EigenPal Pro License does not apply to them. The notices are in `licenses/hyphenation.md` in the package.

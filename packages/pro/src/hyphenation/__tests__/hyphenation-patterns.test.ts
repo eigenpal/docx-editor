@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Liang's algorithm over the bundled hyph-utf8 patterns, and the provider that installs them.
+// Liang's algorithm over the bundled patterns, and the provider that installs them.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { createHyphenator, type HyphenationPatternData } from '../liang-hyphenator.ts';

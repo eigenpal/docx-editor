@@ -1,4 +1,4 @@
-// Convert one hyph-utf8 pattern file (TeX) to the pattern data of `@docx-editor.dev/pro/hyphenation`.
+// Convert one TeX hyphenation pattern file to the pattern data of `@docx-editor.dev/pro/hyphenation`.
 //
 // The conversion removes the comments and the TeX commands. It keeps the patterns, the exception
 // words, and the minimum letter counts unchanged. The result also holds the copyright and the
@@ -50,12 +50,12 @@ export function readSources() {
 export const sha256 = (text) => createHash('sha256').update(text, 'utf8').digest('hex');
 
 /** The upstream URL of one file at the pinned commit. */
-export const upstreamUrl = (sources, file) =>
-  `${sources.repository}/blob/${sources.commit}/${sources.path}/${file}`;
+export const upstreamUrl = (entry) =>
+  `${entry.repository}/blob/${entry.commit}/${entry.path}/${entry.file}`;
 
 /** The download URL of one file at the pinned commit. */
-export const rawUrl = (sources, file) =>
-  `${sources.repository.replace('https://github.com/', 'https://raw.githubusercontent.com/')}/${sources.commit}/${sources.path}/${file}`;
+export const rawUrl = (entry) =>
+  `${entry.repository.replace('https://github.com/', 'https://raw.githubusercontent.com/')}/${entry.commit}/${entry.path}/${entry.file}`;
 
 /** The header of a pattern file: its leading comment lines, without the `%`. */
 function headerLines(source) {
@@ -139,7 +139,7 @@ export function convertPatternFile(sources, entry, source, parse) {
       file: entry.file,
       sha256: entry.sha256,
       repository: `${REPOSITORY_FOLDER}/${entry.file}`,
-      upstream: upstreamUrl(sources, entry.file),
+      upstream: upstreamUrl(entry),
     },
     conversion:
       'The comments and the TeX commands are removed. The patterns, the exception words, and the minimum letter counts are unchanged.',
@@ -189,15 +189,7 @@ export function noticesMarkdown(sources, datas) {
   const lines = [
     '# Hyphenation patterns',
     '',
-    'The hyphenation module of this package (`@docx-editor.dev/pro/hyphenation`) contains hyphenation patterns from the hyph-utf8 collection, converted to data modules for automatic hyphenation.',
-    '',
-    'The pattern data is third-party data. The EigenPal Pro License does not apply to it. Each language keeps the license of its source file, stated below. You can use, copy, change, and distribute the pattern data under those terms.',
-    '',
-    `- Source: ${sources.repository}, commit \`${sources.commit}\``,
-    `- Unchanged copies of the source files: ${REPOSITORY_FOLDER.replace('/blob/', '/tree/')}`,
-    '- Conversion: `scripts/hyphenation/generate-patterns.mjs` in the docx-editor repository. The conversion removes the comments and the TeX commands. It keeps the patterns, the exception words, and the minimum letter counts unchanged.',
-    '',
-    'Each language ships once, as `dist/hyphenation/patterns/<language>.js`. Each of these files holds a legal comment with the copyright and the license text of its source file, and states that the EigenPal Pro License does not apply to it. The build adds no Pro license header to these files. Its data also holds the copyright and the license text.',
+    '`@docx-editor.dev/pro/hyphenation` contains third-party hyphenation patterns. The EigenPal Pro License does not apply to them. Each language keeps the license of its source file, below. The patterns are converted to data modules without change.',
   ];
   sources.files.forEach((entry, index) => {
     const data = datas[index];
@@ -209,9 +201,8 @@ export function noticesMarkdown(sources, datas) {
       '',
       `License: ${entry.license}`,
       '',
-      `- Unchanged source: ${data.source.repository}`,
-      `- Upstream: ${data.source.upstream}`,
-      `- SHA-256: \`${data.source.sha256}\``,
+      `Source: ${data.source.upstream}`,
+      `Unchanged copy: ${data.source.repository}`,
       '',
       '```text',
       ...data.licenseText,

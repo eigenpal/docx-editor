@@ -32,8 +32,10 @@ const vendored = (file: string) => readFileSync(path.join(VENDOR_DIR, file), 'ut
 const json = (module: string) => readFileSync(path.join(PATTERNS_DIR, `${module}.json`), 'utf8');
 
 test('each vendored file is unchanged from the pinned upstream commit', () => {
-  expect(sources.commit).toMatch(/^[0-9a-f]{40}$/);
-  for (const entry of sources.files) expect(sha256(vendored(entry.file))).toBe(entry.sha256);
+  for (const entry of sources.files) {
+    expect(entry.commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(sha256(vendored(entry.file))).toBe(entry.sha256);
+  }
   // Every vendored pattern file is listed, and every listed file is there.
   const files = readdirSync(VENDOR_DIR).filter((name) => name.endsWith('.tex'));
   expect(files.sort()).toEqual(sources.files.map((entry) => entry.file).sort());
@@ -73,7 +75,7 @@ test('each JSON file holds the copyright and the license text of its source verb
     expect(data.license).toBe(entry.license);
     expect(data.notice).toBe(THIRD_PARTY_MARKER);
     expect(data.source.sha256).toBe(entry.sha256);
-    expect(data.source.upstream).toContain(`/blob/${sources.commit}/`);
+    expect(data.source.upstream).toContain(`/blob/${entry.commit}/`);
     expect(data.source.repository).toEndWith(`/packages/pro/vendor/hyphenation/${entry.file}`);
   }
 });
@@ -108,10 +110,10 @@ test('the package ships the notices and leaves out the vendored files', () => {
   expect(manifest.files).toContain('licenses');
   expect(manifest.files.some((entry: string) => entry.startsWith('vendor'))).toBe(false);
   const notices = readFileSync(path.join(ROOT, 'packages/pro/licenses/hyphenation.md'), 'utf8');
-  expect(notices).toContain(sources.commit);
   for (const entry of sources.files) {
     const data = JSON.parse(json(entry.module));
     expect(notices).toContain(entry.file);
+    expect(notices).toContain(data.source.upstream);
     for (const line of [...data.copyright, ...data.licenseText.filter(Boolean)])
       expect(notices).toContain(line);
   }

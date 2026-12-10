@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Read the two common files of Liang hyphenation patterns into `HyphenationPatternData`:
 //
-// - a TeX pattern file, such as those of the hyph-utf8 collection: `\patterns{…}` and
+// - a TeX pattern file (`hyph-*.tex`): `\patterns{…}` and
 //   `\hyphenation{…}` groups, with `%` comments;
 // - a hyphen dictionary (`.dic`), as the libhyphen library reads it: a character set line, then
 //   one pattern on each line, with optional `LEFTHYPHENMIN` and `RIGHTHYPHENMIN` lines.
@@ -85,14 +85,14 @@ function texGroups(source: string, command: string, format: string): string[] {
 }
 
 /**
- * Read a TeX hyphenation pattern file, such as a `hyph-*.tex` file of the hyph-utf8 collection,
+ * Read a TeX hyphenation pattern file, such as a `hyph-*.tex` file,
  * into pattern data for the `patterns` option of `hyphenationModule()` and
  * `installHyphenation()`.
  *
  * The file must be in UTF-8. The parser reads every `\patterns{…}` and `\hyphenation{…}` group
  * and ignores `%` comments and other TeX commands. It refuses uppercase patterns and patterns
  * with a hyphen or with a word edge (`.`) inside them, which the engine cannot apply. The letter counts come from the
- * `hyphenmins` `typesetting` entry of a hyph-utf8 header, else from the TeX defaults: 2 before
+ * `hyphenmins` `typesetting` entry of the file header, else from the TeX defaults: 2 before
  * and 3 after a hyphen. Options override both.
  *
  * @example
@@ -125,7 +125,7 @@ export function parseTexPatterns(
   if (patterns.length === 0) throw new TypeError(`${format}: the file has no \\patterns group`);
   checkWords(patterns, PATTERN, 'pattern', format);
   checkWords(exceptions, EXCEPTION, 'exception word', format);
-  // The hyph-utf8 header is YAML in comments, so it is read from the original text.
+  // The header is YAML in comments, so it is read from the original text.
   const typesetting = text.match(/typesetting:\s*%\s*left:\s*(\d+)\s*%\s*right:\s*(\d+)/);
   return Object.freeze({
     leftMin: hyphenMin(options.leftMin, Number(typesetting?.[1] ?? 2), 'leftMin'),
