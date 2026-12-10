@@ -7,6 +7,8 @@
 // it transforms strings. Executable content is classified inert by default; an
 // explicit scrub can remove it but declares itself non-lossless.
 
+import { hasMalformedAuthority } from './opc-names.ts';
+
 // Hyperlink/navigation allowlist (design D14 / CLAUDE.md security contract).
 const HREF_SCHEMES = new Set(['http', 'https', 'mailto', 'tel', 'ftp']);
 const SCHEME_RE = /^([a-zA-Z][a-zA-Z0-9+.-]*):/;
@@ -21,15 +23,22 @@ const SCHEME_RE = /^([a-zA-Z][a-zA-Z0-9+.-]*):/;
 export type HrefProjection =
   { readonly ok: true; readonly href: string } | { readonly ok: false; readonly inert: true };
 
+// Any C0 control or DEL. TAB, LF, and CR are stripped first; any other control is refused,
+// because a browser drops a leading control and reads `\x01javascript:` as `javascript:`.
+const C0_OR_DEL_RE = /[\x00-\x1f\x7f]/;
+
 /**
  * Project a file-derived URL for a DOM/navigation sink. Strips embedded
- * tab/LF/CR (used to smuggle `java\nscript:`), allows relative URLs and the
- * scheme allowlist, and renders everything else inert. Never fetches.
+ * tab/LF/CR (used to smuggle `java\nscript:`), refuses any other control character,
+ * allows relative URLs and the scheme allowlist, requires `scheme://host` for the
+ * authority schemes, and renders everything else inert. Never fetches.
  */
 export function sanitizeHref(raw: string): HrefProjection {
   const cleaned = raw.replace(/[\t\n\r]/g, '').trim();
+  if (C0_OR_DEL_RE.test(cleaned)) return { ok: false, inert: true };
   const m = SCHEME_RE.exec(cleaned);
   if (m && !HREF_SCHEMES.has(m[1].toLowerCase())) return { ok: false, inert: true };
+  if (hasMalformedAuthority(cleaned)) return { ok: false, inert: true };
   return { ok: true, href: cleaned };
 }
 

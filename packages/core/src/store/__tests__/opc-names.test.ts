@@ -105,4 +105,9 @@ describe('validateExternalTarget (absolute-URI profile, no fetch)', () => {
     expect(reason(validateExternalTarget('relative/path'))).toBe('not-absolute-uri');
     expect(reason(validateExternalTarget('\x01http://x'))).toBe('control-char');
   });
+  test('rejects an http or https target without a host, which resolves to the host origin', () => {
+    for (const bad of ['https:api/delete', 'https:/api/delete', 'https:\\api\\delete']) {
+      expect(reason(validateExternalTarget(bad))).toBe('not-absolute-uri');
+    }
+  });
 });

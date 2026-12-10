@@ -108,12 +108,24 @@ export function readZip(bytes: Uint8Array, limits: ZipLimits = DEFAULT_ZIP_LIMIT
     raw = unzipSync(bytes, {
       // `size` = compressed, `originalSize` = uncompressed. This runs BEFORE inflation.
       filter: (file) => {
-        // A directory entry is never inflated. Some writers end it with `\`.
-        if (file.name.endsWith('/') || file.name.endsWith('\\')) return false;
+        // Every central-directory entry counts toward the cap, directories too: each one
+        // costs a header parse even though it is never inflated.
         entryCount += 1;
         if (entryCount > limits.maxEntries) {
           badDetail = `limit zip.maxEntries is ${limits.maxEntries}`;
           throw new ZipViolation('too-many-entries');
+        }
+        // A directory entry is never inflated. Some writers end it with `\`. It maps to no
+        // logical item (ECMA-376 Part 2, 7.3.5), but its name still passes the same checks, so a
+        // traversal or drive name is refused instead of skipped.
+        if (file.name.endsWith('/') || file.name.endsWith('\\')) {
+          const dirName = file.name.replace(/[/\\]+$/, '');
+          const dirNorm = dirName === '' ? null : normalizeZipItemName(dirName);
+          if (dirNorm && !dirNorm.ok) {
+            badDetail = `${file.name}: ${dirNorm.reason}`;
+            throw new ZipViolation('bad-name');
+          }
+          return false;
         }
         const norm = normalizeZipItemName(file.name);
         if (!norm.ok) {

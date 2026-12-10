@@ -226,6 +226,34 @@ export function resolveInternalTarget(ownerPartName: string, rawTarget: string):
   return { ok: true, partName: '/' + stack.join('/') };
 }
 
+const AUTHORITY_SCHEME_RE = /^([a-zA-Z][a-zA-Z0-9+.-]*):/;
+// Schemes whose URLs carry an authority (`scheme://host`). A browser resolves a value such as
+// `https:api/delete` or `https:\api` against the page's own origin, so the scheme alone does
+// not make the value absolute.
+const AUTHORITY_SCHEMES = new Set(['http', 'https', 'ftp']);
+/**
+ * True when `value` starts with an authority scheme (`http`, `https`, `ftp`) but is not in the
+ * form `scheme://host`, with a non-empty host and no backslash before the path. A runtime sink
+ * must refuse such a value: a browser resolves it against the host page, not a remote host.
+ * @internal
+ */
+export function hasMalformedAuthority(value: string): boolean {
+  const m = AUTHORITY_SCHEME_RE.exec(value);
+  if (!m || !AUTHORITY_SCHEMES.has(m[1].toLowerCase())) return false;
+  const rest = value.slice(m[0].length);
+  if (!rest.startsWith('//')) return true;
+  const authorityEnd = rest.slice(2).search(/[/?#]/);
+  const authority = authorityEnd === -1 ? rest.slice(2) : rest.slice(2, 2 + authorityEnd);
+  if (authority.includes('\\')) return true;
+  const host = authority.slice(authority.lastIndexOf('@') + 1);
+  if (host === '' || host.startsWith(':')) return true;
+  try {
+    return new URL(value).hostname === '';
+  } catch {
+    return true;
+  }
+}
+
 const UNSAFE_SCHEMES = /^(javascript|vbscript|data|file):/i;
 const ABSOLUTE_URI = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
 
@@ -234,11 +262,17 @@ const ABSOLUTE_URI = /^[a-zA-Z][a-zA-Z0-9+.-]*:/;
  * retained verbatim by the caller, and is NEVER owner-resolved or fetched here.
  * Unsafe schemes (javascript/vbscript/data/file) are rejected for runtime sinks;
  * the raw lexical form is still preserved separately by the authored record.
+ *
+ * The `Relationship` element's `Target` (`CT_Relationship`, ECMA-376 Part 2, 6.5.3.4) may be
+ * a relative reference when `TargetMode` is `External`. That form stays authored for save,
+ * but it is not sink-safe: it resolves against the host application's origin. An `http`,
+ * `https`, or `ftp` target must also have the form `scheme://host`.
  */
 export function validateExternalTarget(raw: string): NameResult {
   if (raw.length === 0) return { ok: false, reason: 'empty' };
   if (CONTROL_RE.test(raw)) return { ok: false, reason: 'control-char' };
   if (!ABSOLUTE_URI.test(raw)) return { ok: false, reason: 'not-absolute-uri' };
   if (UNSAFE_SCHEMES.test(raw)) return { ok: false, reason: 'unsafe-scheme' };
+  if (hasMalformedAuthority(raw)) return { ok: false, reason: 'not-absolute-uri' };
   return { ok: true, partName: raw };
 }
