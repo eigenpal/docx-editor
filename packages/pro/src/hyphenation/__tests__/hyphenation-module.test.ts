@@ -7,7 +7,11 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // hyphenation on and the run language `w:lang` (§17.3.2.20) selects the patterns. Without the
 // module the engine keeps words whole. With `preload`, the first layout already hyphenates.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
+import {
+  createDocxEditor,
+  languageChoices,
+  type DocxEditorInstance,
+} from '@docx-editor.dev/core/editor';
 import { installHyphenationProvider } from '@docx-editor.dev/core/layout';
 import { zipDocument } from '../../collaboration/__tests__/document-peer-support.ts';
 import { hyphenationModule, installHyphenation } from '../index.ts';
@@ -16,9 +20,13 @@ const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const SETTINGS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 
-function document(lang: string, text: string): Uint8Array {
+const paragraph = (lang: string, text: string) =>
+  `<w:p><w:r><w:rPr><w:lang w:val="${lang}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
+
+function document(lang: string, text: string, ...more: [string, string][]): Uint8Array {
   return zipDocument(
-    `<w:p><w:r><w:rPr><w:lang w:val="${lang}"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r></w:p>` +
+    paragraph(lang, text) +
+      more.map(([moreLang, moreText]) => paragraph(moreLang, moreText)).join('') +
       '<w:sectPr><w:pgSz w:w="3600" w:h="9000"/>' +
       '<w:pgMar w:left="400" w:right="400" w:top="400" w:bottom="400"/></w:sectPr>',
     {
@@ -102,4 +110,32 @@ test('a language that the host supplies hyphenates in the editor', async () => {
     [hyphenationModule({ patterns })]
   );
   expect(hyphenates(editor)).toBe(true);
+});
+
+test('bundled and supplied languages hyphenate side by side in one document', async () => {
+  const patterns = {
+    sv: () => ({ leftMin: 2, rightMin: 2, patterns: 's1b g1s', exceptions: '' }),
+  };
+  await installHyphenation({ patterns, preload: ['de-DE', 'sv-SE'] });
+  const editor = open(
+    document('de-DE', GERMAN, [
+      'sv-SE',
+      'Det stora försäkringsbolaget och arbetsmarknadsdepartementet',
+    ]),
+    [hyphenationModule({ patterns })]
+  );
+  const lines = shown(editor);
+  const swedishStart = lines.findIndex((line) => line.startsWith('Det'));
+  expect(lines.slice(0, swedishStart).some((line) => line.endsWith('-'))).toBe(true);
+  expect(lines.slice(swedishStart).some((line) => line.endsWith('-'))).toBe(true);
+  const marked = languageChoices(null, 'en', [
+    { tag: 'de-DE' },
+    { tag: 'sv-SE' },
+    { tag: 'fr-FR' },
+  ]);
+  expect(marked.map((choice) => [choice.tag, choice.hyphenates])).toEqual([
+    ['de-DE', true],
+    ['sv-SE', true],
+    ['fr-FR', false],
+  ]);
 });

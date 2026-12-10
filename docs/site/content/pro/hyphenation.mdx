@@ -261,16 +261,19 @@ const { value, options, setValue, isEnabled } = useLanguagePicker();
 
 ## Add your own languages
 
-The module bundles patterns for Danish, German, and Norwegian. To hyphenate another language, pass its patterns in the `patterns` option, keyed by the primary language subtag:
+The module bundles patterns for Danish, German, and Norwegian. To hyphenate another language, pass its patterns in the `patterns` option, keyed by the primary language subtag. The bundled languages stay available, so one document can mix both:
 
 ```ts
 import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
 
+// Defined once, outside your components.
 const patterns = {
   sv: () => import('./hyphenation/sv.js'),
 };
-const modules = [hyphenationModule({ licenseKey, patterns })];
+const modules = [hyphenationModule({ licenseKey, patterns, preload: ['de-DE', 'sv-SE'] })];
 ```
+
+With this setup, text in Danish, German, Norwegian, and Swedish hyphenates. The language picker marks Swedish as a language that hyphenates, and `inspectHyphenationSupport()` reports it as supported.
 
 - Each loader returns `HyphenationPatternData`, or a module whose default export is that data: `leftMin`, `rightMin`, the Liang `patterns` separated by spaces, and the `exceptions` words with their hyphens.
 - The engine calls a loader the first time a document needs its language, so a dynamic `import()` keeps the data out of your main bundle.
