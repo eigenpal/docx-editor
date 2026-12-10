@@ -60,7 +60,7 @@ Never turn tracking off automatically to make a refused edit succeed. Report the
 
 Your edits can go inside or beside another author's pending text insertion or deletion. Each author's change stays a separate decision. New text inside their insertion splits it into two revisions with the same identity, so decide both, or pass both to `resolve()`.
 
-A deletion or replacement in one paragraph can also cover your own pending inserted text, such as a range that a tracked write returned. As when you type, those words leave rather than being struck, and the new text joins your insertion. This includes equations, fields, links, and tabs inside your insertion. When a link or content control holds your insertion, the new text stays inside it. The exception is inserted text there of one character, or of only an equation or field.
+A deletion or replacement in one paragraph can also cover your own pending inserted text, such as a range that a tracked write returned. As when you type, those words leave rather than being struck, and the new text joins your insertion. This includes equations, fields, links, and tabs inside your insertion. When a link or content control holds your insertion, the new text stays inside it. The exception is inserted text there of one character, or of only an equation or field. A deletion that removes a whole content control holding your insertion still refuses, as the table below shows.
 
 These tracked edits fail with `NotImplemented`. `debugInfo.innerError.code` names the rule:
 
@@ -71,7 +71,7 @@ These tracked edits fail with `NotImplemented`. `debugInfo.innerError.code` name
 | New text inside a link or content control within another author's insertion | `edit.tracked-foreign-revision-unsupported` |
 | An edit that borders your own pending change, or covers one that isn't your inserted text | `edit.tracked-own-pending-change` |
 | A range across paragraphs that covers your own pending inserted text | `edit.tracked-own-pending-change` |
-| A deletion or replacement that covers a whole content-locked control that holds a tracked change | `edit.revision-unsupported` |
+| A deletion or replacement that removes a whole content control that holds a tracked change, your own included | `edit.revision-unsupported` |
 
 A tracked edit of text nested 31 or more inline containers deep, such as links or content controls, fails with `GeneralException` and `edit.resource-limit`. Leave that text for a person to edit.
 

@@ -27,8 +27,9 @@ export type InsertTextOp = {
    */
   readonly inside?: string;
   /**
-   * Which side of a run BOUNDARY the text joins. Default `'left'` — the standard typing rule:
-   * the next character takes the formatting of the character before the caret.
+   * Which side of a run BOUNDARY the text joins. Omitted: the standard typing rule, as
+   * `'left'`, where the next character takes the formatting of the character before the
+   * caret, except that an omitted bias may fill a placeholder.
    *
    * `'right'` is for a caller that is not typing but placing text inside the run that
    * STARTS at the offset — the hyperlink editor rewriting a link's display text, where

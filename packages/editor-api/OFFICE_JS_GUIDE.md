@@ -485,7 +485,7 @@ These tracked edits fail with `NotImplemented`. Read `error.debugInfo.innerError
 | `edit.tracked-deleted-text-only` | A deletion or replacement that covers only deleted text and no paragraph mark |
 | `edit.tracked-foreign-revision-unsupported` | An edit that touches another author's paragraph mark, formatting, move, or structural change, or new text inside a link or content control within their insertion |
 | `edit.tracked-own-pending-change` | An edit that borders your own pending change, covers one that is not your inserted text, or covers your inserted text across paragraphs |
-| `edit.revision-unsupported` | A deletion or replacement that covers a whole content-locked control that holds a tracked change |
+| `edit.revision-unsupported` | A deletion or replacement that removes a whole content control that holds a tracked change, your own included |
 
 A tracked edit of text nested 31 or more inline containers deep, such as links or content controls, fails with `GeneralException` and `edit.resource-limit`. The tracked change would exceed the nesting limit. Leave that text for a person to edit, and do not turn tracking off to make the edit succeed.
 

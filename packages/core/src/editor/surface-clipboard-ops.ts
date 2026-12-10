@@ -55,6 +55,7 @@ import {
   type CopyFlavours,
 } from './clipboard-copy-payload.ts';
 import { routePaste } from './clipboard-paste-router.ts';
+import { pastesIntoLeadingControl, plainParagraphsHtml } from './clipboard-leading-edge-paste.ts';
 import type { createTypedDirectionOps } from './surface-typed-direction.ts';
 import {
   insertableText,
@@ -910,9 +911,20 @@ export function createSurfaceClipboardOps(
     return landed;
   }
 
-  function routeRichPaste(text: string, html: string | null, forcePlain: boolean): boolean {
+  function routeRichPaste(text: string, plainHtml: string | null, plainOnly: boolean): boolean {
     // Read again: a paste into a text box takes the text box's plain lane.
     const richStory = (deps.richPasteAllowed?.() ?? true) && deps.storyScope().kind === 'body';
+    // Plain lines at a control's leading edge land before it as plain paragraphs.
+    const { from, to } = deps.orderedRange();
+    const leadingEdge =
+      !plainHtml &&
+      richStory &&
+      deps.cellSelection() === null &&
+      from.paragraphId === to.paragraphId &&
+      from.offset === to.offset &&
+      pastesIntoLeadingControl(session.part(), from, text);
+    const html = leadingEdge ? plainParagraphsHtml(text) : plainHtml;
+    const forcePlain = plainOnly && !leadingEdge;
     pasteKeptOnlyText = false;
     routedPlainText = text;
     // A paste of this session's last cut moves the cut content (`clipboard-cut-link.ts`).

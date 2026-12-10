@@ -49,7 +49,7 @@ test('each store reason sentence keeps its code and has a translation', () => {
       diagnosticCodeOfRefusal(token),
     ]);
   }
-  for (const token of ['resource-limit', 'unsupported-revision']) {
+  for (const token of ['resource-limit', 'unsupported-revision', 'deleted-content-control']) {
     const shown = localizeDisabledReason(STORE_REJECTION_REASONS[token]!, t);
     expect(shown).not.toBe(STORE_REJECTION_REASONS[token]);
     expect(shown).toMatch(/^[A-Z].*\.$/);

@@ -165,6 +165,36 @@ for (const mode of MODES) {
   });
 }
 
+// A control that starts its paragraph has no run before it, so plain text at its leading edge
+// joins the control. A plain paste with paragraph breaks there lands before the control as
+// plain paragraphs, and its last line joins the control's paragraph.
+for (const mode of ['edit', 'suggest'] as const) {
+  for (const type of ['paste', 'pasteWithoutFormatting'] as const) {
+    test(`${mode}: a plain ${type} with breaks at a leading control lands before it`, async () => {
+      const container = document.createElement('div');
+      document.body.append(container);
+      containers.push(container);
+      const editor = createDocxEditor({ container, document: docx(control('') + run(' tail')) });
+      mounted.push(editor);
+      const surface = editor.surface!;
+      surface.setAuthor('Ada');
+      surface.setEditingMode(mode);
+      const paragraphId = surface.session.paragraphIds()[0]!;
+      surface.setSelection({
+        anchor: { paragraphId, offset: 0 },
+        head: { paragraphId, offset: 0 },
+      });
+      const command = { type, text: 'A <b>\nB' } as const;
+      expect(editor.exec(command)).toEqual({ ok: true, changed: true });
+      expect(surface.session.bodyText()).toBe('A <b>\nBabcdefgh tail');
+      const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+      expect(xml.split('<w:sdt>')).toHaveLength(2);
+      expect(xml).toContain('<w:t>abcdefgh</w:t></w:r></w:sdtContent>');
+      expect(xml).toContain('A &lt;b&gt;');
+    });
+  }
+}
+
 test('an edit-mode Enter over a range from the control start splits before the control', async () => {
   const { surface, select, markup } = mount('edit');
   select(2, 8);

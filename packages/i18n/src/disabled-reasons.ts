@@ -231,6 +231,7 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'this edit touches a tracked change that cannot be changed here':
     'disabledReason.revisionUnsupported',
   'this edit would exceed a size or nesting limit': 'disabledReason.editLimit',
+  'this content control is deleted as a tracked change': 'disabledReason.deletedContentControl',
   // Keyed on `TOC_READ_ONLY_REFUSAL` and `TOC_BLOCK_REFUSAL` in `surface-toc-ranges.ts`.
   'the table of contents is generated and read-only': 'disabledReason.tocReadOnly',
   'this would land inside the table of contents; add a paragraph after this line first':

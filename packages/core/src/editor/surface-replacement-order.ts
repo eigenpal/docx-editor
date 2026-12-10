@@ -30,6 +30,12 @@ import { inlineContainersOf, isShowingPlaceholder } from '../store/store/tree-op
 import { inComplexField } from '../store/store/cross-paragraph-field.ts';
 import { bookmarkMarkerWithin } from '../store/store/tree-op-bookmark-edits.ts';
 import { promptsIn } from './surface-prompt-deletion.ts';
+import { isStruckControl } from '../store/store/struck-control-owner.ts';
+import { strikesWholeControl } from '../store/store/tree-op-control-strike.ts';
+import {
+  contentControlPropertiesOf,
+  resolveContentControlLock,
+} from '../store/package/content-control-nodes.ts';
 import { paragraphLinesFor } from '../layout/paragraph-lines.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 
@@ -153,7 +159,8 @@ function insertLandsElsewhere(
  *   (`bias: 'preceding'`). Struck text before the offset makes the store ignore that bias.
  * - A range at the container's start that ends before its end joins the text after it
  *   (`bias: 'right'`).
- * - A range that fills a content control names the control (`inside`).
+ * - A range that fills a content control names the control (`inside`), unless a tracked
+ *   deletion strikes the control whole.
  * - A range that fills a hyperlink with the author's own insertion takes the link away, so
  *   the next container out decides. Otherwise the store follows the struck text into the link.
  *
@@ -196,7 +203,22 @@ export function anchorReplacementInContainer(
     if (!span || span.end < remove.end) continue;
     if (remove.start > span.start) return withInsert(ops, { ...insert, bias: 'preceding' });
     if (remove.end < span.end) return withInsert(ops, { ...insert, bias: 'right' });
-    if (holder.kind === 'contentControl') return withInsert(ops, { ...insert, inside: holder.id });
+    if (holder.kind === 'contentControl') {
+      // A control that a tracked deletion strikes whole takes no text: the store refuses to
+      // name it, and the plain insertion lands beside the deletion (`isStruckControl`). That
+      // holds for a control struck whole before this edit, and for one this deletion strikes
+      // whole, such as a `contentLocked` control (`strikesWholeControl`).
+      const locks = containers
+        .slice(containers.indexOf(holder))
+        .filter((node) => node.kind === 'contentControl')
+        .map((node) => contentControlPropertiesOf(node).lock);
+      if (
+        isStruckControl(part, holder.id) ||
+        strikesWholeControl(span, remove, resolveContentControlLock(locks), holder)
+      )
+        return ops;
+      return withInsert(ops, { ...insert, inside: holder.id });
+    }
     if (!ownInsertionOnly(paragraph, remove.start, remove.end, author)) return ops;
   }
   return ops;

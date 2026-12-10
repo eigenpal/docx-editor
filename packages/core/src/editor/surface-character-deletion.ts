@@ -77,6 +77,8 @@ export function createSurfaceCharacterDeletion<R>(deps: SurfaceCharacterDeletion
         const after = lengthOf(position.paragraphId);
         if (before === null || after === null) return collapsedAt(stay);
         const reach = end - position.offset;
+        // Removed characters close up, so the reach minus the removed length stays in the
+        // paragraph, on text that is struck or was already deleted.
         const kept = Math.max(0, Math.min(reach, reach - (before - after)));
         return collapsedAt(kept > 0 ? { ...position, offset: position.offset + kept } : stay);
       },

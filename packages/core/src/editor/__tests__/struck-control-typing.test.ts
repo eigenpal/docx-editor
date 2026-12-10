@@ -95,6 +95,29 @@ describe('typing in a control struck whole by a tracked deletion', () => {
       expectStruckOnly(xmlOf(surface));
     });
 
+    // In suggesting mode, a selection that covers the whole struck control replaces nothing
+    // live: the struck text stays, and the typed or pasted text lands after the deletion. In
+    // editing mode, the replacement removes the struck text, as it does for any deleted text.
+    for (const [name, write, typed] of mode === 'edit'
+      ? []
+      : ([
+          ['typing', (surface: PaginatedSurface) => surface.type('W'), 'W'],
+          ['a paste', (surface: PaginatedSurface) => surface.insertPlainText('PQ'), 'PQ'],
+        ] as const)) {
+      test(`${mode}: ${name} over the whole struck control lands after the deletion`, () => {
+        const surface = open(STRUCK, mode);
+        const paragraphId = surface.session.paragraphIds()[0]!;
+        surface.setSelection({
+          anchor: { paragraphId, offset: 5 },
+          head: { paragraphId, offset: 14 },
+        });
+        write(surface);
+        expect(surface.session.bodyText()).toBe(`Head ClaXYZuse${typed} tail`);
+        expect(surface.state().lastRejection ?? null).toBeNull();
+        expectStruckOnly(xmlOf(surface));
+      });
+    }
+
     test(`${mode}: a tab inside the struck control lands after the deletion`, () => {
       const surface = open(STRUCK, mode);
       caret(surface, 11);

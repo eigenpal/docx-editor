@@ -218,12 +218,13 @@ export const STORE_REJECTION_REASONS: Readonly<Record<string, string>> = {
   'resource-limit': 'this edit would exceed a size or nesting limit',
 };
 
+/** The sentence for a tracked strike of a control that holds one end of a range. */
+export const TRACKED_CONTROL_OPEN_RANGE_REASON =
+  'a suggested deletion cannot remove a content control that holds one end of a bookmark or other range';
 /**
  * Store refusal details that reach the user, as sentences, for a reason too broad to explain
  * itself (`unsupported`).
  */
-export const TRACKED_CONTROL_OPEN_RANGE_REASON =
-  'a suggested deletion cannot remove a content control that holds one end of a bookmark or other range';
 export const STORE_REJECTION_DETAILS: Readonly<Record<string, string>> = {
   'tracked-control-open-range': TRACKED_CONTROL_OPEN_RANGE_REASON,
 };
