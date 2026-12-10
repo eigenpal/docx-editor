@@ -5,10 +5,10 @@
 ```ts
 
 // @public
-export const AUTOMATION_COMMAND_OPERATIONS: readonly ["removeDocumentInformation", "compareFromBase64", "replaceDocumentFromBase64", "setDocumentProperties", "insertTableRows", "insertTable", "updateTable", "updateTableCell", "splitTableCell", "setInlinePicture", "setShapeFill", "deleteInlinePicture", "insertField", "insertOoxml", "setFieldCode", "setFieldResult", "deleteField", "updateFieldResult", "insertInlinePicture", "insertBreak", "setChangeTrackingMode", "proposeInsertion", "proposeDeletion", "proposeReplacement", "insertText", "replaceSpan", "replaceStoryBlocks", "insertParagraph", "splitParagraph", "deleteParagraph", "selectSpan", "selectBookmark", "insertBookmark", "deleteBookmark", "setFont", "setParagraphFormat", "setStyle", "setPageSetup", "deleteNote", "setListLevel", "startNewList", "attachToList", "detachFromList", "setListLevelFormat", "insertListParagraph", "setHyperlink", "insertComment", "setCommentResolved", "setCommentText", "replyToComment", "deleteComment", "acceptRevision", "rejectRevision", "resolveRevisionBatch", "setRevisionAuthorBatch", "acceptAllRevisions", "rejectAllRevisions", "setContentControlValue", "setContentControlProperties", "deleteContentControl", "insertContentControlText", "insertContentControl", "insertCustomNode", "deleteTableOfContents", "updateTableOfContentsPageNumbers"];
+export const AUTOMATION_COMMAND_OPERATIONS: readonly ["removeDocumentInformation", "compareFromBase64", "replaceDocumentFromBase64", "setDocumentProperties", "setHyphenationSettings", "insertTableRows", "insertTable", "updateTable", "updateTableCell", "splitTableCell", "setInlinePicture", "setShapeFill", "deleteInlinePicture", "insertField", "insertOoxml", "setFieldCode", "setFieldResult", "deleteField", "updateFieldResult", "insertInlinePicture", "insertBreak", "setChangeTrackingMode", "proposeInsertion", "proposeDeletion", "proposeReplacement", "insertText", "replaceSpan", "replaceStoryBlocks", "insertParagraph", "splitParagraph", "deleteParagraph", "selectSpan", "selectBookmark", "insertBookmark", "deleteBookmark", "setFont", "setParagraphFormat", "setStyle", "setPageSetup", "deleteNote", "setListLevel", "startNewList", "attachToList", "detachFromList", "setListLevelFormat", "insertListParagraph", "setHyperlink", "insertComment", "setCommentResolved", "setCommentText", "replyToComment", "deleteComment", "acceptRevision", "rejectRevision", "resolveRevisionBatch", "setRevisionAuthorBatch", "acceptAllRevisions", "rejectAllRevisions", "setContentControlValue", "setContentControlProperties", "deleteContentControl", "insertContentControlText", "insertContentControl", "insertCustomNode", "deleteTableOfContents", "updateTableOfContentsPageNumbers"];
 
 // @public
-export const AUTOMATION_QUERY_OPERATIONS: readonly ["getTables", "getTable", "getTableRows", "getTableCells", "getTableCell", "getMergedTableCell", "getTableCellProperties", "getTableCellBody", "getFields", "getField", "getFieldResult", "getInlinePictures", "getInlinePicture", "getShapes", "getShape", "getShapeBody", "getShapeFill", "getChangeTrackingMode", "getDocument", "getDocumentProperty", "getStyles", "getBody", "getParagraphs", "getRange", "getSpanParagraphs", "getText", "getSpanText", "getTextRanges", "getParagraphTextIfPresent", "getParagraphTextSpan", "expandSpan", "getReviewedText", "getParagraphId", "search", "getFont", "getParagraphFormat", "getParagraphBorders", "getStyle", "getSections", "getPageSetup", "getFurniture", "getNotes", "getNoteBody", "getNoteText", "getNoteKind", "getLists", "getListId", "getListById", "getListParagraphs", "getParagraphList", "getListLevel", "getHyperlink", "getBookmarks", "getBookmarkName", "getBookmarkRange", "getBookmarkNames", "getBookmarkRangeByName", "getComments", "getCommentReplies", "getCommentId", "getCommentAuthor", "getCommentDate", "getCommentText", "getCommentRange", "getCommentResolved", "getRevisions", "getRevisionType", "getRevisionAuthor", "getRevisionDate", "getRevisionRange", "getReviewItemRange", "getContentControls", "getContentControlById", "getContentControlsByTag", "getContentControlsByTitle", "getContentControlTag", "getContentControlTitle", "getContentControlFileId", "getContentControlSubtype", "getContentControlLock", "getContentControlIsBound", "getContentControlPlaceholderShown", "getContentControlTemporary", "getContentControlText", "getContentControlParagraphs", "getContentControlRange", "getTablesOfContents", "getTableOfContents", "getTableOfContentsRange"];
+export const AUTOMATION_QUERY_OPERATIONS: readonly ["getTables", "getTable", "getTableRows", "getTableCells", "getTableCell", "getMergedTableCell", "getTableCellProperties", "getTableCellBody", "getFields", "getField", "getFieldResult", "getInlinePictures", "getInlinePicture", "getShapes", "getShape", "getShapeBody", "getShapeFill", "getChangeTrackingMode", "getDocument", "getDocumentProperty", "getHyphenationSetting", "getStyles", "getBody", "getParagraphs", "getRange", "getSpanParagraphs", "getText", "getSpanText", "getTextRanges", "getParagraphTextIfPresent", "getParagraphTextSpan", "expandSpan", "getReviewedText", "getParagraphId", "search", "getFont", "getParagraphFormat", "getParagraphBorders", "getStyle", "getLanguage", "getSections", "getPageSetup", "getFurniture", "getNotes", "getNoteBody", "getNoteText", "getNoteKind", "getLists", "getListId", "getListById", "getListParagraphs", "getParagraphList", "getListLevel", "getHyperlink", "getBookmarks", "getBookmarkName", "getBookmarkRange", "getBookmarkNames", "getBookmarkRangeByName", "getComments", "getCommentReplies", "getCommentId", "getCommentAuthor", "getCommentDate", "getCommentText", "getCommentRange", "getCommentResolved", "getRevisions", "getRevisionType", "getRevisionAuthor", "getRevisionDate", "getRevisionRange", "getReviewItemRange", "getContentControls", "getContentControlById", "getContentControlsByTag", "getContentControlsByTitle", "getContentControlTag", "getContentControlTitle", "getContentControlFileId", "getContentControlSubtype", "getContentControlLock", "getContentControlIsBound", "getContentControlPlaceholderShown", "getContentControlTemporary", "getContentControlText", "getContentControlParagraphs", "getContentControlRange", "getTablesOfContents", "getTableOfContents", "getTableOfContentsRange"];
 
 // @public
 export const AUTOMATION_SOLITARY_OPERATIONS: readonly ["removeDocumentInformation", "compareFromBase64", "replaceDocumentFromBase64", "insertTableRows", "resolveRevisionBatch", "setRevisionAuthorBatch", "insertTable", "insertInlinePicture", "insertBreak", "startNewList", "deleteNote", "insertComment", "setCommentResolved", "replyToComment", "insertCustomNode"];
@@ -525,6 +525,7 @@ export interface AutomationFontWrite {
     readonly highlightColor?: string | null;
     // (undocumented)
     readonly italic?: boolean;
+    readonly language?: string;
     // (undocumented)
     readonly name?: string;
     // (undocumented)
@@ -562,6 +563,17 @@ export interface AutomationHost {
     revision(): number;
     save(): AutomationSaveResult;
     subscribe(listener: (event: AutomationChangeEvent) => void): AutomationUnsubscribe;
+}
+
+// @public
+export type AutomationHyphenationSetting = 'autoHyphenation' | 'hyphenateCaps' | 'hyphenationZone' | 'consecutiveHyphensLimit';
+
+// @public
+export interface AutomationHyphenationSettingsWrite {
+    readonly autoHyphenation?: boolean;
+    readonly consecutiveHyphensLimit?: number;
+    readonly hyphenateCaps?: boolean;
+    readonly hyphenationZone?: number;
 }
 
 // @public (undocumented)
@@ -676,6 +688,16 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 } | {
     readonly op: 'setDocumentProperties';
     readonly values: DocumentPropertyWrites;
+}
+/** One document hyphenation setting from `settings.xml`: a flag, or a number in points. */
+| {
+    readonly op: 'getHyphenationSetting';
+    readonly setting: AutomationHyphenationSetting;
+}
+/** Write document hyphenation settings. Only the fields present are written. */
+| {
+    readonly op: 'setHyphenationSettings';
+    readonly values: AutomationHyphenationSettingsWrite;
 }
 /** The main story of a document. */
 | {
@@ -900,6 +922,14 @@ export type AutomationOperation = AutomationAuthoringOperation | AutomationConte
 */
 | {
     readonly op: 'getStyle';
+    readonly span: AutomationSpanRef;
+}
+/**
+* The language tag (`w:lang/@w:val`) that every run a span covers resolves to through the
+* style cascade. `null` where the runs do not agree or no level states a language.
+*/
+| {
+    readonly op: 'getLanguage';
     readonly span: AutomationSpanRef;
 }
 /**
@@ -2009,6 +2039,11 @@ export type AutomationValue = {
 | {
     readonly kind: 'style';
     readonly name: string | null;
+}
+/** A BCP 47 language tag, or `null` where the text has no agreed language. */
+| {
+    readonly kind: 'language';
+    readonly tag: string | null;
 }
 /** The styles a document defines, in the order its styles part writes them. */
 | {

@@ -53,6 +53,8 @@ export {
   DocumentProperties,
   Font,
   UnderlineType,
+  LanguageId,
+  type LanguageIdLiteral,
   BorderUniversal,
   BorderUniversalCollection,
   type BorderUniversalUpdateData,

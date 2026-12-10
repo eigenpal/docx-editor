@@ -31,6 +31,7 @@
 
 import { extendedFontProperties, highlightHex, underlineName } from './font-values.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
+import { writableLanguageTag } from './language.ts';
 import type { OoxmlElement, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { isValidXmlText } from '../store/package/sinks.ts';
 import {
@@ -114,6 +115,11 @@ export interface AutomationFontWrite {
   readonly name?: string;
   readonly size?: number;
   readonly color?: string;
+  /**
+   * A BCP 47 tag for `w:lang/@w:val` (`CT_Language`, ECMA-376 Part 1, §17.3.2.20). The write
+   * keeps the `@w:eastAsia` and `@w:bidi` attributes of each run.
+   */
+  readonly language?: string;
 }
 
 /**
@@ -543,6 +549,11 @@ export function fontProperties(request: AutomationFontWrite): FormattingPlan<Oox
       localName: 'color',
       attributes: { val: colour.trim().slice(1).toUpperCase() },
     });
+  }
+  if (request.language !== undefined) {
+    const language = writableLanguageTag(request.language);
+    if (language === null) return { ok: false, detail: 'language: not a language tag' };
+    properties.push({ localName: 'lang', attributes: { val: language } });
   }
   if (
     properties.length === 0 &&

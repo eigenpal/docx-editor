@@ -347,3 +347,77 @@ export function applyAutoHyphenation(
   if (!replaced.ok) return refuse('tree-invariant', 'settings');
   return { ok: true, package: withPart(next, replaced.part), impact: 'global' };
 }
+
+// ---------------------------------------------------------------------------
+// settings.xml hyphenation values
+// ---------------------------------------------------------------------------
+
+/**
+ * The `CT_Settings` hyphenation members after `w:autoHyphenation`, in sequence order:
+ * `w:consecutiveHyphenLimit` (§17.15.1.22, `CT_DecimalNumber`), `w:hyphenationZone`
+ * (§17.15.1.53, `CT_TwipsMeasure`), and `w:doNotHyphenateCaps` (§17.15.1.37, `CT_OnOff`).
+ */
+const HYPHENATION_VALUES = ['consecutiveHyphenLimit', 'hyphenationZone', 'doNotHyphenateCaps'];
+
+/** A hyphenation member of `w:settings` this writer sets or removes. */
+export type HyphenationSettingName =
+  'consecutiveHyphenLimit' | 'hyphenationZone' | 'doNotHyphenateCaps';
+
+/**
+ * Set one hyphenation member of `settings.xml` to `value`, or remove it when `value` is null.
+ *
+ * An empty string writes the element with no `w:val`, which is on for a `CT_OnOff` member. The
+ * element lands at its place in the `CT_Settings` sequence, and a write removes every duplicate.
+ * The answer is the package unchanged when the part already states the value once.
+ */
+export function withHyphenationSetting(
+  pkg: OoxmlPackage,
+  localName: HyphenationSettingName,
+  value: string | null
+): OoxmlPackage | null {
+  const is = (child: OoxmlNode): child is OoxmlElement =>
+    child.kind !== 'textValue' && child.namespaceUri === W && child.localName === localName;
+  const valueOf = (element: OoxmlElement) =>
+    element.attributes.find((item) => item.namespaceUri === W && item.localName === 'val')?.value;
+  const present = (settingsPartOfPackage(pkg)?.root.children ?? []).filter(is);
+  if (value === null && present.length === 0) return pkg;
+  if (
+    value !== null &&
+    present.length === 1 &&
+    (valueOf(present[0]!) ?? '') === value &&
+    present[0]!.attributes.length === (value === '' ? 0 : 1)
+  )
+    return pkg;
+  const located = settingsPartForWrite(pkg);
+  if (!located) return null;
+  const { package: next, settings } = located;
+  const children = settings.root.children.filter((child) => !is(child));
+  if (value !== null) {
+    const before = new Set([
+      ...SETTINGS_BEFORE_AUTO_HYPHENATION,
+      'autoHyphenation',
+      ...HYPHENATION_VALUES.slice(0, HYPHENATION_VALUES.indexOf(localName)),
+    ]);
+    const keptId = settings.root.children.find(is)?.id;
+    const element = sectionElement(
+      keptId ?? createNodeIdAllocator(settings)(),
+      localName,
+      value === '' ? [] : [wmlAttribute('val', value)],
+      []
+    );
+    let at = 0;
+    for (const [index, child] of children.entries()) {
+      if (child.kind !== 'textValue' && child.namespaceUri === W && before.has(child.localName))
+        at = index + 1;
+    }
+    children.splice(at, 0, element);
+  }
+  const replaced = replaceChildren(settings, settings.root.id, children);
+  if (!replaced.ok) return null;
+  return withPart(next, replaced.part);
+}
+
+/** Whether the package relates a settings part, so a write does not create one. */
+export function hasSettingsPart(pkg: OoxmlPackage): boolean {
+  return settingsPartOfPackage(pkg) !== null;
+}

@@ -809,6 +809,35 @@ Character formatting also supports underline, strikethrough, exact highlight-pal
 
 The repository's tests run these workflows on both hosts and through save and reopen, including primary footer creation and a saved `NUMPAGES` result.
 
+## Hyphenate text in its language
+
+Automatic hyphenation breaks a word at a line end in the language of its text. A document from another country often states a different language than the text an agent adds. Set the language of new text, or the new text does not hyphenate with the correct patterns.
+
+Load `document.autoHyphenation` to see whether the document hyphenates. Assign it to turn hyphenation on or off. `hyphenateCaps`, `hyphenationZone` (points), and `consecutiveHyphensLimit` (0 is no limit) set the other document hyphenation settings. Assignments in one sync are one settings write.
+
+`range.languageId` takes a `Word.LanguageId` name, such as `'German'`, `'Danish'`, or `'NorwegianBokmol'`. A read resolves the language through the styles. It answers `null` where the text mixes languages, states none, or states a tag that no name has. A language write joins the font assignments of the same sync.
+
+```ts
+await runtime.run(async (context) => {
+  const doc = context.document;
+  doc.load('autoHyphenation');
+  await context.sync();
+
+  if (!doc.autoHyphenation) doc.autoHyphenation = true;
+  const clause = doc.body.insertParagraph(
+    'Die Vertragsparteien verpflichten sich zur Geheimhaltung.',
+    'End'
+  );
+  // A write on a paragraph that an edit creates needs the sync that creates it.
+  await context.sync();
+
+  clause.getRange().languageId = 'German';
+  await context.sync();
+});
+```
+
+The first sync is a read. The second sync creates the paragraph, so the last sync can address it. Settings writes have no tracked form: with `TrackMineOnly`, they refuse with `NotSupported`. Do not switch tracking off to make them pass. A `languageId` write is a tracked formatting change. `LanguageNone` and `NoProofing` refuse with `NotSupported`. In collaboration, a settings write needs an existing settings part.
+
 ## Set document metadata
 
 Use `context.document.properties` for core metadata. The supported string properties are `author`, `title`, `subject`, `keywords`, `comments`, and `category`. Batch independent assignments, then call `context.sync()`. Load explicit property names before reading them. Metadata writes require tracking mode `Off`.

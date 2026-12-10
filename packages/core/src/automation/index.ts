@@ -152,6 +152,10 @@ export type {
 } from '../contracts/document-compare.ts';
 
 export type { AutomationTableOfContentsRead } from './tables-of-contents.ts';
+export type {
+  AutomationHyphenationSetting,
+  AutomationHyphenationSettingsWrite,
+} from './hyphenation-settings.ts';
 
 export {
   createAutomationPaginationProvider,
