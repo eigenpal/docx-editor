@@ -172,7 +172,7 @@
     "noBookmarkDialog": "Bookmarks can't be added here",
     "dataBound": "This content is bound to data.",
     "trackedControlOpenRange": "A suggested deletion can't remove this content control, because it holds one end of a bookmark or other range. Delete the text inside the control instead.",
-    "deletedContentControl": "This content control is deleted as a suggested change. Type beside the control instead.",
+    "deletedContentControl": "A suggested change deletes this content control. Type beside the control instead.",
     "noSectionBreak": "The selection isn't at a section break",
     "lockedSectionBreakDelete": "This section break is in locked or linked content, so it can't be removed",
     "sectionBreakBeforeTable": "No paragraph follows this section break, so it can't be removed",

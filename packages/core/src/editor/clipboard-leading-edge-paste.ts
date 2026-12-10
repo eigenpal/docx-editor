@@ -3,24 +3,24 @@
 // An inline `w:sdt` (CT_SdtRun, ECMA-376 Part 1, §17.5.2.31) holds runs, never a paragraph
 // mark, so a paragraph break inside it would leave two controls with one `w:id` (§17.5.2.18),
 // and the store refuses it (`indivisible-content`). The plain lane writes the joined lines with
-// one insert and then splits at each line end. At the leading edge of a text control the
-// insert joins the control, as a keystroke there does, so the first split lands inside the
-// control and the whole paste is refused. A caret at a control's trailing edge has no such
-// problem: the insert lands after the control.
+// one insert and then splits at each line end. At the leading edge of a text control with no
+// run before it, the insert joins the control, as a keystroke there does, so the first split
+// lands inside the control and the whole paste is refused. At a trailing edge the insert lands
+// after the control, so that case needs nothing here.
 //
-// The fragment lane places whole paragraphs before the control, as it does for a copied
-// paragraph. So a plain multi-line paste at a leading edge pastes its lines as plain
-// paragraphs through that lane. Each line is escaped, so the clipboard text never becomes markup,
-// and the clipboard sanitizer reads the HTML as it reads any other paste.
+// So the paste is written in another order, in the same one transaction. The last line goes
+// into the control first, where a one-line paste at this caret goes. Then the paragraph splits
+// at the control's outer edge, which lands before the control, and the other lines go into the
+// paragraph before it and split there. Each split copies the paragraph properties, and the text
+// keeps its spaces and tabs, as the plain lane does everywhere else.
 
-import type { OoxmlPart } from '@docx-editor.dev/core/store';
+import type { OoxmlPart, TreeDocOp } from '@docx-editor.dev/core/store';
 import { findNode } from '../store/package/ooxml-edit.ts';
 import {
   insertionDestination,
   isParagraph,
   paragraphOffsetIndex,
 } from '../store/store/tree-op-segments.ts';
-import { PARAGRAPH_BREAK_IN_TEXT } from './clipboard-plain-text.ts';
 
 /** The caret of a collapsed selection, as the clipboard lane reads it. */
 interface Caret {
@@ -29,37 +29,50 @@ interface Caret {
 }
 
 /**
- * Whether plain `text` with a paragraph break, pasted at `caret`, would write into an inline
- * content control that starts at the caret. Then the plain lane cannot split it into
- * paragraphs.
+ * The inline content control that starts at `caret` and that an unowned insert there would
+ * join, or null. The outermost one, so a split at its edge lands outside every control.
  */
-export function pastesIntoLeadingControl(part: OoxmlPart, caret: Caret, text: string): boolean {
-  if (!PARAGRAPH_BREAK_IN_TEXT.test(text)) return false;
+export function leadingControlAt(part: OoxmlPart, caret: Caret): string | null {
   const paragraph = findNode(part, caret.paragraphId) ?? null;
-  if (!isParagraph(paragraph)) return false;
+  if (!isParagraph(paragraph)) return null;
   const offsets = paragraphOffsetIndex(paragraph);
-  const { path } = insertionDestination(paragraph, caret.offset, null);
-  for (const id of path) {
+  let outermost: string | null = null;
+  for (const id of insertionDestination(paragraph, caret.offset, null).path) {
     const node = findNode(part, id);
     if (node?.kind === 'contentControl' && offsets.spanOf(node)?.start === caret.offset) {
-      return true;
+      outermost ??= id;
     }
   }
-  return false;
+  return outermost;
 }
 
 /**
- * Plain `text` as one HTML paragraph per line, for the fragment lane. Each line is escaped, so
- * the clipboard text never becomes markup.
+ * The ops of a plain paste of `lines` (two or more) at `caret`, the leading edge of the inline
+ * control `controlId`: the last line into the control, a split at the control's edge, and the
+ * other lines before it.
  */
-export function plainParagraphsHtml(text: string): string {
-  return text
-    .replace(/\r\n?/g, '\n')
-    .split(/[\n\f]/)
-    .map((line) => `<p>${escapeHtmlText(line)}</p>`)
-    .join('');
-}
-
-function escapeHtmlText(line: string): string {
-  return line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+export function leadingEdgePasteOps(
+  caret: Caret,
+  lines: readonly string[],
+  controlId: string
+): TreeDocOp[] {
+  const { paragraphId, offset } = caret;
+  const last = lines[lines.length - 1]!;
+  const head = lines.slice(0, -1);
+  const ops: TreeDocOp[] = [];
+  if (last.length > 0) {
+    ops.push({ op: 'insertText', paragraphId, offset, text: last, inside: controlId });
+  }
+  ops.push({ op: 'splitParagraphMany', paragraphId, offsets: [offset] });
+  const joined = head.join('');
+  if (joined.length > 0) ops.push({ op: 'insertText', paragraphId, offset, text: joined });
+  const boundaries: number[] = [];
+  let consumed = 0;
+  for (const line of head.slice(0, -1)) {
+    consumed += line.length;
+    boundaries.push(offset + consumed);
+  }
+  if (boundaries.length > 0)
+    ops.push({ op: 'splitParagraphMany', paragraphId, offsets: boundaries });
+  return ops;
 }

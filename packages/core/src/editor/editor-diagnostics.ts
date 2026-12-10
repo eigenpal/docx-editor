@@ -121,7 +121,7 @@ function builtInCommand(command: EditorCommand): EditorCommand['type'] | undefin
       ? command.type
       : undefined;
   } catch {
-    return command.type;
+    return typeof command.type === 'string' ? command.type : undefined;
   }
 }
 

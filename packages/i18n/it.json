@@ -201,7 +201,7 @@
     "trackedControlOpenRange": "Un’eliminazione suggerita non può rimuovere questo controllo contenuto, perché contiene un’estremità di un segnalibro o di un altro intervallo. Elimina invece il testo all’interno del controllo.",
     "indivisibleContent": "Non è possibile farlo all’interno di un controllo contenuto, di un collegamento o di un campo. Sposta il cursore all’esterno.",
     "editLimit": "Questa modifica è troppo grande o annidata troppo in profondità. Esegui una modifica più piccola o modifica il testo all’esterno dei collegamenti e dei controlli contenuto annidati.",
-    "revisionUnsupported": "Questa modifica riguarda una revisione che non può essere cambiata qui. Modifica invece il testo all’esterno di quella revisione.",
+    "revisionUnsupported": "Questa modifica riguarda una modifica tracciata che non può essere cambiata qui. Modifica invece il testo all’esterno di quella modifica tracciata.",
     "deletedContentControl": "Questo controllo contenuto è eliminato come modifica suggerita. Digita invece accanto al controllo."
   },
   "toolbar": {

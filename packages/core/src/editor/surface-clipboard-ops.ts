@@ -55,7 +55,7 @@ import {
   type CopyFlavours,
 } from './clipboard-copy-payload.ts';
 import { routePaste } from './clipboard-paste-router.ts';
-import { pastesIntoLeadingControl, plainParagraphsHtml } from './clipboard-leading-edge-paste.ts';
+import { leadingControlAt, leadingEdgePasteOps } from './clipboard-leading-edge-paste.ts';
 import type { createTypedDirectionOps } from './surface-typed-direction.ts';
 import {
   insertableText,
@@ -412,6 +412,14 @@ export function createSurfaceClipboardOps(
     if (boundaries.length > 0) {
       ops.push({ op: 'splitParagraphMany', paragraphId: target.paragraphId, offsets: boundaries });
     }
+    // At a text control's leading edge, the joined insert would join the control and the
+    // splits would cut it: write the lines around the control instead. The armed format is
+    // not applied there.
+    const leading =
+      boundaries.length > 0 && plan.ops.length === 0 && !plan.outsidePromptId
+        ? leadingControlAt(partOfNodeId(session, target.paragraphId) ?? session.part(), target)
+        : null;
+    if (leading) ops.splice(0, ops.length, ...leadingEdgePasteOps(target, lines, leading));
     if (ops.length === 0) return;
 
     const before = new Set(deps.paragraphIds?.() ?? session.paragraphIdsIn(deps.storyScope()));
@@ -911,20 +919,9 @@ export function createSurfaceClipboardOps(
     return landed;
   }
 
-  function routeRichPaste(text: string, plainHtml: string | null, plainOnly: boolean): boolean {
+  function routeRichPaste(text: string, html: string | null, forcePlain: boolean): boolean {
     // Read again: a paste into a text box takes the text box's plain lane.
     const richStory = (deps.richPasteAllowed?.() ?? true) && deps.storyScope().kind === 'body';
-    // Plain lines at a control's leading edge land before it as plain paragraphs.
-    const { from, to } = deps.orderedRange();
-    const leadingEdge =
-      !plainHtml &&
-      richStory &&
-      deps.cellSelection() === null &&
-      from.paragraphId === to.paragraphId &&
-      from.offset === to.offset &&
-      pastesIntoLeadingControl(session.part(), from, text);
-    const html = leadingEdge ? plainParagraphsHtml(text) : plainHtml;
-    const forcePlain = plainOnly && !leadingEdge;
     pasteKeptOnlyText = false;
     routedPlainText = text;
     // A paste of this session's last cut moves the cut content (`clipboard-cut-link.ts`).
