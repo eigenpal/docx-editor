@@ -61,6 +61,16 @@ interface ClippedWordEnd {
   readonly width: number;
 }
 
+/**
+ * The room a line-end space is fitted against. Line-end spaces hang where they cannot fit,
+ * also at the end of a passage beside a wrapping object (`wp:wrapSquare`, ECMA-376 Part 1,
+ * 20.4.2.17), where the line has no room left (`available` is 0). There they still stay on
+ * the line that they end and never move to a line of their own.
+ */
+export function hangingRoom(hangs: boolean, available: number, lineWidth: number): number {
+  return hangs ? Math.max(available, lineWidth) : available;
+}
+
 /** The advance of a word without its trailing spaces; undefined when it has none, or no ink. */
 export function wordInkWidth(text: string, measure: (text: string) => number): number | undefined {
   const ink = withoutLineEndWhitespace(text);
