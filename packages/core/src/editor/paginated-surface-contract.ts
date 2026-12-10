@@ -168,8 +168,7 @@ export interface PaginatedSurface
   flushPendingInput(): void;
   /**
    * Insert plain text from a paste or drop in one commit, using newlines as paragraph boundaries.
-   * `type()` takes text with a CR, LF, or form feed through this lane too, and gives typed
-   * right-to-left letters `w:rtl`. Neither method interprets markup.
+   * `type()` sends text with a CR, LF, or form feed here too. Neither method interprets markup.
    */
   insertPlainText(text: string): void;
   deleteBackward(): void;
