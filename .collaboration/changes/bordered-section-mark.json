@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An empty paragraph that held a section break before a continuous section took a full line when it had paragraph borders.",
+  "after": "Such a paragraph takes no height, with or without paragraph borders.",
+  "reason": "The change is confined to section flow in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
+  "tests": ["packages/core/src/layout/__tests__/bare-section-mark.test.ts"],
+  "changeset": "bordered-section-mark",
+  "migration": null
+}

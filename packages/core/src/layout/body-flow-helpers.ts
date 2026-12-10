@@ -122,6 +122,19 @@ export function paragraphHoldsNothing(
   );
 }
 
+/**
+ * Whether the empty paragraph that carries a section mark (`w:sectPr`, ECMA-376 Part 1, 17.6.18)
+ * holds nothing. Its paragraph borders (`w:pBdr`, 17.3.1.24) do not count: before a continuous
+ * section such a mark takes no height, bordered or not.
+ */
+export function sectionMarkHoldsNothing(
+  entry: PaintableParagraph,
+  lines: readonly PendingLine[],
+  drawingContext: InlineDrawingLayoutContext | undefined
+): boolean {
+  return paragraphHoldsNothing({ ...entry, borders: {} }, lines, drawingContext);
+}
+
 /** Whether a line holds text or a picture, not just break characters. */
 const lineHoldsContent = (line: PendingLine): boolean =>
   line.drawings.length > 0 || line.spans.some((span) => /[^\f\n]/.test(span.text));

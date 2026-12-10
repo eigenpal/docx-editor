@@ -199,7 +199,7 @@ describe('a section mark that stays in flow', () => {
     expect(byText(lay(part), 'two').box.y).toBe(14 + 14 + 100);
   });
 
-  test('keeps its line when the mark paragraph draws a border', () => {
+  test('collapses when the mark paragraph draws a border', () => {
     const border =
       '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/></w:pBdr>';
     const part = load(
@@ -209,8 +209,8 @@ describe('a section mark that stays in flow', () => {
         sect(TALL, 'continuous')
     );
     const layout = lay(part);
-    expect(markOf(layout).outOfFlow).toBeUndefined();
-    expect(byText(layout, 'two').box.y).toBeGreaterThan(14 + 24 + 100);
+    expect(markOf(layout).outOfFlow).toBe(true);
+    expect(byText(layout, 'two').box.y).toBe(14);
   });
 
   // A bare section mark shows no list number, even when it resolves numbering (see

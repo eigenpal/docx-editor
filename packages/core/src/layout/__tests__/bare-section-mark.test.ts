@@ -102,3 +102,24 @@ test('a warm pass that changes the next section break lays out like a cold one',
     expect(shape(warm)).toEqual(shape(cold));
   }
 });
+
+test('before a continuous section, a bordered bare mark takes no height', () => {
+  const nextTop = (extra: string) => {
+    const read = readOoxmlPart(
+      `<w:document xmlns:w="${W}"><w:body>${filler(240)}${mark(extra)}` +
+        `<w:p><w:r><w:t>Next</w:t></w:r></w:p>` +
+        `<w:sectPr><w:type w:val="continuous"/>${SECT}</w:sectPr></w:body></w:document>`,
+      { name: '/word/document.xml', contentType: 'app/xml' }
+    );
+    if (!read.ok) throw new Error(read.reason);
+    const layout = layoutSemanticDocument(read.part, 0, { measurer: createFixedMeasurer() });
+    const next = layout.pages[0]!.fragments.find(
+      (fragment): fragment is ParagraphFragmentRecord =>
+        fragment.kind === 'paragraph' &&
+        fragment.lines.some((line) => line.spans.some((span) => span.text === 'Next'))
+    )!;
+    return next.box.y;
+  };
+  expect(nextTop(BORDER)).toBeCloseTo(nextTop(''), 6);
+  expect(nextTop('')).toBeCloseTo(12, 6);
+});

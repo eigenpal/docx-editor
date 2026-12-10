@@ -107,7 +107,7 @@ import {
   atKeptBreakY,
   holdsOnlyColumnBreak,
   opensWithPageBreak,
-  paragraphHoldsNothing,
+  sectionMarkHoldsNothing,
   paragraphPaintsNothing,
 } from './body-flow-helpers.ts';
 import { shiftAnchoredDrawingY } from './drawing-overlap.ts';
@@ -1832,7 +1832,7 @@ function* layoutBlocksPass(
       !mark.frame &&
       paragraphSectionNode(mark.paragraph) !== undefined &&
       (listItems?.get(mark.paragraph.id) ?? mark.listItem) === undefined &&
-      paragraphHoldsNothing(mark, lines ?? breakBlock(mark, at), options.inlineDrawingLayout)
+      sectionMarkHoldsNothing(mark, lines ?? breakBlock(mark, at), options.inlineDrawingLayout)
       ? mark
       : undefined;
   };
