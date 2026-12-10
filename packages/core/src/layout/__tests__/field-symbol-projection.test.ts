@@ -86,7 +86,7 @@ describe('a complex SYMBOL field', () => {
         complexField(' SYMBOL 0xF0FC \\f "Wingdings" ') +
         '<w:r><w:t>B</w:t></w:r></w:p>'
     );
-    expect(pieces.map((piece) => piece.text)).toEqual(['A', '✔', 'B']);
+    expect(pieces.map((piece) => piece.text)).toEqual(['A', '✓', 'B']);
     const glyph = pieces[1]!;
     expect(glyph).toMatchObject({ start: 1, end: 2, projected: true });
     expect(glyph.style.fontFamily).toBe('Wingdings');
@@ -115,7 +115,7 @@ describe('a complex SYMBOL field', () => {
     const pieces = project(
       `<w:p>${complexField(' SYMBOL 0xF0FC \\f "Wingdings" ', '<w:r><w:t>OLD</w:t></w:r>')}</w:p>`
     );
-    expect(pieces.map((piece) => piece.text)).toEqual(['✔']);
+    expect(pieces.map((piece) => piece.text)).toEqual(['✓']);
     expect(pieces[0]).toMatchObject({ start: 0, end: 1, projected: true });
   });
 
@@ -127,7 +127,7 @@ describe('a complex SYMBOL field', () => {
         '<w:r><w:fldChar w:fldCharType="end"/></w:r>' +
         '<w:r><w:t>B</w:t></w:r></w:p>'
     );
-    expect(pieces.map((piece) => piece.text)).toEqual(['A', '✔', 'B']);
+    expect(pieces.map((piece) => piece.text)).toEqual(['A', '✓', 'B']);
     expect(pieces[1]).toMatchObject({ start: 1, end: 2, projected: true });
   });
 
@@ -180,14 +180,14 @@ describe('a complex SYMBOL field', () => {
         '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
         '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
     );
-    expect(pieces.map((piece) => piece.text)).toEqual(['✔']);
+    expect(pieces.map((piece) => piece.text)).toEqual(['✓']);
     expect(pieces[0]!.style.fontFamily).toBe('Wingdings');
   });
 
   test('a decimal code with an unquoted symbol font maps like the hex form', () => {
     const pieces = project(`<w:p>${complexField(' SYMBOL 61692 \\f Wingdings ')}</w:p>`);
     // 61692 = 0xF0FC, Wingdings check mark.
-    expect(pieces.map((piece) => piece.text)).toEqual(['✔']);
+    expect(pieces.map((piece) => piece.text)).toEqual(['✓']);
   });
 
   test("a nested inner field's instruction never leaks into the outer capture", () => {
@@ -204,7 +204,7 @@ describe('a complex SYMBOL field', () => {
         '<w:r><w:t>cached</w:t></w:r>' +
         '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
     );
-    expect(pieces.map((piece) => piece.text)).toEqual(['✔']);
+    expect(pieces.map((piece) => piece.text)).toEqual(['✓']);
   });
 
   test('\\f beats a theme-resolved run font when themeFonts are supplied', () => {
@@ -254,7 +254,7 @@ describe('a complex SYMBOL field', () => {
         '<w:del w:id="1" w:author="A"><w:r><w:sym w:font="Wingdings" w:char="F0FC"/></w:r></w:del>' +
         '<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>'
     );
-    expect(pieces.map((piece) => piece.text)).toEqual(['✔']);
+    expect(pieces.map((piece) => piece.text)).toEqual(['✓']);
     expect(pieces[0]!.revisions?.map((revision) => revision.kind)).toEqual(['delete']);
     // And the deletion resolves away in the proposed result.
     const proposed = project(
@@ -277,7 +277,7 @@ describe('a complex SYMBOL field', () => {
         '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
         '<w:r><w:t>be</w:t><w:sym w:font="Wingdings" w:char="F0FC"/><w:t>fore</w:t></w:r></w:p>'
     );
-    expect(pieces.map((piece) => piece.text)).toEqual(['be', '✔', 'fore']);
+    expect(pieces.map((piece) => piece.text)).toEqual(['be', '✓', 'fore']);
     const glyph = pieces[1]!;
     expect(glyph).toMatchObject({ start: 2, end: 3, projected: true });
     expect(glyph.style.fontFamily).toBe('Wingdings');
@@ -294,7 +294,7 @@ describe('a simple SYMBOL field', () => {
         '<w:fldSimple w:instr=" SYMBOL 0xF0FC \\f &quot;Wingdings&quot; "/>' +
         '<w:r><w:t>B</w:t></w:r></w:p>'
     );
-    expect(pieces.map((piece) => piece.text)).toEqual(['A', '✔', 'B']);
+    expect(pieces.map((piece) => piece.text)).toEqual(['A', '✓', 'B']);
     const glyph = pieces[1]!;
     expect(glyph).toMatchObject({ start: 1, end: 2, projected: true });
     expect(glyph.style.fontFamily).toBe('Wingdings');
@@ -337,6 +337,6 @@ describe('a simple SYMBOL field', () => {
         '<w:r><w:rPr><w:vanish/></w:rPr><w:t>old</w:t></w:r></w:fldSimple>' +
         '<w:r><w:t>B</w:t></w:r></w:p>'
     );
-    expect(pieces.map((piece) => piece.text)).toEqual(['✔', 'B']);
+    expect(pieces.map((piece) => piece.text)).toEqual(['✓', 'B']);
   });
 });

@@ -6,6 +6,7 @@ import { runLigatureFeatureKey } from './run-ligatures.ts';
 import { fontMapsCodePoint } from './sfnt-cmap-coverage.ts';
 import { createShapedLineMetrics, type LineMetricsSlot } from './shaped-line-metrics.ts';
 import { withSymbolFaceMetrics } from './symbol-face-metrics.ts';
+import { isSymbolEncodedFamily, symbolFaceByteOf } from './symbol-encoding.ts';
 import {
   countAsciiSpaces,
   fallbackCaretAdvances,
@@ -587,12 +588,18 @@ export function createShapedMeasurer(
       // lacks, or for a character that selects emoji presentation. The face's own cmap maps
       // every character here, so no face is substituted unless the text can select emoji.
       // Synthesized small capitals shape other characters than the text holds, so they shape.
+      // A legacy symbol-encoded face (a `w:sym` character, CT_Sym, §17.3.3.30, or run text in
+      // such a face) stands for its own bytes. A byte the face carries only as a private-use
+      // code is held as its Unicode twin, which a glyph fallback face paints. The named face
+      // still sets the line box, as the face table does when the face is unavailable, so the
+      // twin of an empty check box keeps the baseline of the face it stands for.
       if (
         facePreserving ||
         (missingGlyphFallback &&
           !style.smallCaps &&
           !MAY_ASK_FOR_EMOJI.test(text) &&
-          mapsEveryCharacter(font, text))
+          mapsEveryCharacter(font, text)) ||
+        everyCharacterIsFaceByte(text, style.fontFamily)
       ) {
         const metrics = faceLineMetrics(font, style, entry);
         const baseline = Math.max(0, metrics.baseline);
@@ -618,6 +625,15 @@ export function createShapedMeasurer(
     },
   };
   return withAuthoredCjkGapMetric(measurer, automaticTextSpacingGap!);
+}
+
+/** Whether a symbol-encoded family names a face byte for each character of the text. */
+function everyCharacterIsFaceByte(text: string, family: string | null | undefined): boolean {
+  if (!isSymbolEncodedFamily(family)) return false;
+  for (let offset = 0; offset < text.length; offset++) {
+    if (symbolFaceByteOf(text.charCodeAt(offset), family!) === null) return false;
+  }
+  return true;
 }
 
 /**

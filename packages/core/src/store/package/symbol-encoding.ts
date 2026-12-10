@@ -192,11 +192,26 @@ const SYMBOL_TO_UNICODE: ReadonlyMap<number, string> = new Map([
 ]);
 
 /**
+ * The space of the Wingdings faces is one em wide, and the Webdings space half an em. A
+ * symbol character (`w:sym`, §17.3.3.30, CT_Sym) or run text in such a face can be only a
+ * space, for example the empty state of a form check box. That space is a glyph of the face,
+ * not white space: it never hangs at a line end, a centered line centers it, and a
+ * strikethrough (`w:strike`, §17.3.2.37) draws across it. Its twins are the quads, which
+ * keep that advance and that behaviour: layout treats only U+0020 and the fixed-width spaces
+ * U+2002, U+2003 and U+2005 as white space.
+ */
+const EM_QUAD = '\u2001';
+const EN_QUAD = '\u2000';
+
+/**
  * Wingdings glyphs used for bullets and form check boxes, by byte value.
  *
- * Each entry was compared with the glyph the face itself draws for that byte.
+ * Each entry was compared with the glyph the face itself draws for that byte. The check mark
+ * (`checkbld`) has a light stroke, nearer U+2713 than the heavy U+2714, and the boxed X
+ * (`boxxmarkbld`) has its box.
  */
 const WINGDINGS_TO_UNICODE: ReadonlyMap<number, string> = new Map([
+  [0x20, EM_QUAD], // space, one em
   [0x3f, '\u270d'], // writing hand ✍
   [0x45, '\u261c'], // white left pointing index ☜
   [0x6c, '\u25cf'], // 'l' — black circle ●
@@ -208,13 +223,14 @@ const WINGDINGS_TO_UNICODE: ReadonlyMap<number, string> = new Map([
   [0xa8, '\u25fb'], // white medium square ◻
   [0xd8, '\u27a2'], // three-D arrowhead ➢
   [0xfb, '\u2717'], // ballot X ✗
-  [0xfc, '\u2714'], // heavy check mark ✔
-  [0xfd, '\u2718'], // heavy ballot X ✘
+  [0xfc, '\u2713'], // check mark ✓
+  [0xfd, '\u2612'], // ballot box with X ☒
   [0xfe, '\u2611'], // ballot box with check ☑
 ]);
 
 /** Wingdings 2 glyphs used for bullets and form check boxes, compared with the face. */
 const WINGDINGS2_TO_UNICODE: ReadonlyMap<number, string> = new Map([
+  [0x20, EM_QUAD], // space, one em
   [0x2a, '\u25ab'], // white small square ▫
   [0x30, '\u25af'], // white vertical rectangle ▯
   [0x35, '\u25a2'], // white square with rounded corners ▢
@@ -230,6 +246,7 @@ const WINGDINGS2_TO_UNICODE: ReadonlyMap<number, string> = new Map([
 
 /** Wingdings 3 arrows, compared with the face. */
 const WINGDINGS3_TO_UNICODE: ReadonlyMap<number, string> = new Map([
+  [0x20, EM_QUAD], // space, one em
   [0xa7, '\u2b05'], // leftwards black arrow ⬅
 ]);
 
@@ -238,6 +255,7 @@ const WINGDINGS3_TO_UNICODE: ReadonlyMap<number, string> = new Map([
  * forms use as check boxes sit on the digits.
  */
 const WEBDINGS_TO_UNICODE: ReadonlyMap<number, string> = new Map([
+  [0x20, EN_QUAD], // space, half an em
   [0x30, '\u{1f5d5}'], // minimize 🗕
   [0x31, '\u{1f5d6}'], // maximize 🗖
   [0x32, '\u{1f5d7}'], // overlap 🗗
