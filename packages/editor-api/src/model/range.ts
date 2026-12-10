@@ -133,18 +133,13 @@ export class Range extends ModelObject implements PromisedItem {
     this.#font ??= Font.of(this.context, `${this.path.label}.font`, this.path, 'span');
     return this.#font;
   }
-
-  /**
-   * The text language (`w:lang/@w:val`) through the styles. `null`: mixed, absent, or not named.
-   * A write keeps East Asian and complex-script languages. `TrackMineOnly` tracks the write.
-   */
+  /** `w:lang/@w:val` through the styles; `null` when mixed or unnamed. A write keeps the rest. */
   get languageId(): LanguageId | LanguageIdLiteral {
     return this.loadedProperty<LanguageId>('languageId');
   }
   set languageId(value: LanguageId | LanguageIdLiteral) {
     this.font.authorLanguage(value, `${this.path.label}.languageId`);
   }
-
   /** The paragraphs this range covers, in reading order. */
   get paragraphs(): ParagraphCollection {
     this.#paragraphs ??= ParagraphCollection.of(

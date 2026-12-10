@@ -878,10 +878,7 @@ export interface PaginatedSurface
     readonly headerDistanceTwips?: number;
     readonly footerDistanceTwips?: number;
   } | null;
-  /**
-   * Commit one package-level lifecycle op (create/delete/link/unlink/options, or a settings
-   * write). Flushes layout so the next enter/rebind sees the new resolution.
-   */
+  /** Commit one package-level lifecycle or settings op, then flush layout for the next enter. */
   applyHeaderFooterLifecycle(op: {
     readonly op:
       | 'createHeaderFooter'
