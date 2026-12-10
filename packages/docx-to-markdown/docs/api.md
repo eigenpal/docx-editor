@@ -170,7 +170,7 @@ Set `images: { syntax: 'html' }` to emit `<img>` tags with each occurrence's dis
 | `reuseAcrossRevisions` | Retains state for live/caller-measured sessions; document-aware byte sessions reject `true`. |
 | `fonts` | Font configuration or resolver. Earlier entries win. Requires immutable DOCX bytes. |
 | `fallbackFonts` | Fallback after bundled fonts. Requires DOCX bytes. Accepts `googleFonts()`. |
-| `fontPolicy` | `best-effort` (default), or `strict` to require all four static faces and no origin failures. |
+| `fontPolicy` | `best-effort` (default), or `strict` to require all four static faces and no origin failures. A family drawn in a `similar` or `coverage` substitute counts as missing. |
 | `onFontResolution` | Receives the font-resolution report. |
 | `measurer` | Custom text measurer. Overrides font resolution. |
 | `producer` | Stable identity for a host-owned measurer and its cache entries. |

@@ -102,6 +102,8 @@ const opened = await openFontBackedDocumentForExport(bytes, {
   onFontResolution: (report) => console.info(report),
 });
 
+// A strict refusal throws `ExportResourceError` from the call above; `ok: false` means the
+// DOCX itself was rejected.
 if (!opened.ok) throw new Error(`DOCX rejected: ${opened.reason}`);
 try {
   const layout = await opened.session.layout();

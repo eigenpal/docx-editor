@@ -26,6 +26,17 @@ export function fontFailureText(cause: unknown): string {
   }
 }
 
+/**
+ * The display text for a family whose regular, bold, italic, or bold-italic faces do not all
+ * resolve (`coverage` is not `'complete'`), or `undefined`.
+ * @public
+ */
+export function fontCoverageMessage(family: ExportFontFamilyResolution): string | undefined {
+  return family.coverage === 'complete'
+    ? undefined
+    : `Font face coverage is incomplete for ${family.family}; line and page breaks can differ`;
+}
+
 /** A family that an export draws in a face of other widths. @public */
 export interface ExportFontSubstitutionNotice {
   /** The family that the document names. */
@@ -69,18 +80,23 @@ function causeText(cause: unknown): string | undefined {
   if (cause instanceof Error && typeof cause.message === 'string' && cause.message !== '')
     return cause.message.slice(0, 1024);
   if (!cause || typeof cause !== 'object') return undefined;
+  // A failed face (`FontLoadFailure`: request, url, reason) or a failed packaged file of
+  // `@docx-editor.dev/fonts` (family, file, code).
   const fields = cause as {
     readonly reason?: unknown;
+    readonly code?: unknown;
     readonly diagnostic?: unknown;
     readonly url?: unknown;
+    readonly file?: unknown;
+    readonly family?: unknown;
     readonly request?: { readonly family?: unknown };
   };
   const text = (value: unknown): string | undefined =>
     typeof value === 'string' && value !== '' ? value.slice(0, 256) : undefined;
-  const reason = text(fields.reason);
+  const reason = text(fields.reason) ?? text(fields.code);
   if (!reason) return undefined;
-  const family = text(fields.request?.family);
-  const url = text(fields.url);
+  const family = text(fields.request?.family) ?? text(fields.family);
+  const url = text(fields.url) ?? text(fields.file);
   const diagnostic = text(fields.diagnostic);
   return [
     [family, url && `(${url})`].filter(Boolean).join(' '),

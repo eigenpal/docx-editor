@@ -213,6 +213,9 @@ export interface FontBackedExportSession extends ExportSession {
 }
 
 // @public
+export function fontCoverageMessage(family: ExportFontFamilyResolution): string | undefined;
+
+// @public
 export function fontFailureText(cause: unknown): string;
 
 // @public

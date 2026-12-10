@@ -142,7 +142,7 @@ const result = await exportMarkdown(await readFile('document.docx'), { fonts });
 console.log(result.warnings);
 ```
 
-A substitute marked `similar` or `coverage` gets a `font-substitution` warning, the same families that PDF conversion and the editor's font notice name. A family name alone means the same widths. See [Configure fonts](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts) for the browser editor with the same fonts.
+A substitute marked `similar` or `coverage` gets a `font-substitution` warning, the same families that PDF conversion and the editor's font notice name. This example lists no italic faces, so it also reports `incomplete-font` for each family until you add them. A family name alone means the same widths. See [Configure fonts](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts) for the browser editor with the same fonts.
 
 ## Read the font report
 
@@ -186,7 +186,7 @@ Document-aware byte exports return a report. Detached layouts and custom measure
 
 ## Require complete font resolution
 
-Add `fontPolicy: 'strict'` to the options in either conversion example to reject font-source failures or missing regular, bold, italic, or bold-italic faces among the checked families. Strict mode can reject an export even if the document only uses regular text or another source recovered from a font-source failure.
+Add `fontPolicy: 'strict'` to the options in either conversion example to reject font-source failures, missing regular, bold, italic, or bold-italic faces among the checked families, and families drawn in a `similar` or `coverage` substitute. Strict mode can reject an export even if the document only uses regular text or another source recovered from a font-source failure.
 
 Strict mode checks font resolution. It does not guarantee the same page breaks as the authoring application, and complete coverage can include substitutes. The resolver checks at most 64 candidate families, prioritizing the body, then headers and footers, then notes. Additional families do not cause strict mode to fail.
 
@@ -197,7 +197,7 @@ Save `result.fontResolution`, your package versions, font configuration, documen
 | Symptom | What to check | What to do |
 | --- | --- | --- |
 | Page breaks differ from the source document | Substituted or incomplete families, and `displayMode` | Supply the source document's fonts through `fonts`, match revision visibility, and compare representative documents. Other layout differences can remain. |
-| `font-substitution` warning | The family's `faces` and their `sourceFamily` | Supply the original font, or map the family to a font with the same widths through `customFonts({ substitute })`. |
+| `font-substitution` warning | The family's `faces` and their `sourceFamily` | Supply the original font, or map the family to a font with the same widths through `customFonts({ substitute })`. A CJK, mathematics, symbol, Arabic, or emoji fallback face gets no warning. |
 | `incomplete-font` warning | The family's `coverage` and `faces` | Supply the missing regular, bold, italic, or bold-italic files. Use Google Fonts fallback only if it contains that family and those faces. |
 | `font-origin-failed` warning | `fontResolution.originFailures` | Correct the failing resolver or file path. For remote sources, check network access and the reported failure. |
 | Google Fonts does not change the selected font | Whether an earlier source already resolved the face | Put your replacement font in `fonts`; `fallbackFonts` does not override bundled substitutes. |

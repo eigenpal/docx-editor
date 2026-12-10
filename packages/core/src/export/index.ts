@@ -58,6 +58,7 @@ export {
   type ExportDroppedEmbeddedFont,
 } from './document-export-font-resolution.ts';
 export {
+  fontCoverageMessage,
   fontFailureText,
   fontSubstitutionNotice,
   type ExportFontSubstitutionNotice,

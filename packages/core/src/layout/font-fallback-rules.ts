@@ -413,7 +413,8 @@ export function isScriptFallbackFace(target: string): boolean {
  *     `layout/document-font-substitution.ts`, and `editor/shared-fallback-fonts.ts`;
  *   - export coverage: the `standIns` loop in `export/document-export-shaping.ts`;
  *   - the export reports: `fontSubstitutionNotice` in `export/font-report-text.ts`, which PDF
- *     (`font-diagnostics.ts`) and Markdown conversion call.
+ *     (`font-diagnostics.ts`) and Markdown conversion call;
+ *   - the `reportsStandIn` option that PDF and Markdown conversion pass to the export.
  * A script fallback face is a separate check, {@link isScriptFallbackFace}, that each caller
  * applies itself.
  *

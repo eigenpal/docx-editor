@@ -27,6 +27,7 @@ import {
   acquireSharedExportShaping,
   createPackagedFileFetch,
   ExportResourceError,
+  fontCoverageMessage,
   fontFailureText,
   fontSubstitutionNotice,
   openFontBackedDocumentForExport,
@@ -337,27 +338,27 @@ function withFontResolution(
   fontResolution: ExportFontResolutionReport | null
 ): MarkdownExportResult {
   const warnings = [...result.warnings];
-  for (const failure of fontResolution?.originFailures ?? [])
-    warnings.push(
-      Object.freeze({
-        code: 'font-origin-failed' as const,
-        message: `A font source failed: ${fontFailureText(failure.cause)}`,
-      })
-    );
+  // One warning for each distinct failure: a source can report the same failure per face.
+  const failures = new Set(
+    (fontResolution?.originFailures ?? []).map(
+      (failure) => `A font source failed: ${fontFailureText(failure.cause)}`
+    )
+  );
+  for (const message of failures)
+    warnings.push(Object.freeze({ code: 'font-origin-failed' as const, message }));
   for (const family of fontResolution?.families ?? []) {
-    // The same rule and text as PDF conversion and the editor's font notice.
+    // The same rule and text as PDF conversion and the editor's font notice. A script fallback
+    // face (CJK, mathematics, symbol, Arabic, or emoji) gets no warning: Markdown warnings have
+    // no severity, PDF reports it as `information`, and both strict policies accept it.
     const notice = fontSubstitutionNotice(family);
+    if (notice?.scriptFallback) continue;
     if (notice) {
       warnings.push(Object.freeze({ code: 'font-substitution' as const, message: notice.message }));
       continue;
     }
-    if (family.coverage === 'complete') continue;
-    warnings.push(
-      Object.freeze({
-        code: 'incomplete-font' as const,
-        message: `Font coverage is incomplete for ${family.family}; page breaks may differ.`,
-      })
-    );
+    const coverage = fontCoverageMessage(family);
+    if (coverage)
+      warnings.push(Object.freeze({ code: 'incomplete-font' as const, message: coverage }));
   }
   return Object.freeze({ ...result, fontResolution, warnings: Object.freeze(warnings) });
 }

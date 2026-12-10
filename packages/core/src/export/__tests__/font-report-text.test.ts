@@ -12,6 +12,15 @@ test('a failed face names its family, URL, and reason', () => {
     })
   ).toBe('Brand Sans (file:///fonts/Brand.ttf): networkError: fetch failed');
   expect(fontFailureText(new Error('Source unavailable'))).toBe('Source unavailable');
+  // A failed packaged file of @docx-editor.dev/fonts.
+  expect(
+    fontFailureText({
+      family: 'Calibri',
+      file: 'file:///fonts/Carlito-Regular.ttf',
+      code: 'loadFailed',
+      diagnostic: 'fetch failed',
+    })
+  ).toBe('Calibri (file:///fonts/Carlito-Regular.ttf): loadFailed: fetch failed');
   expect(fontFailureText(42)).toBe('unknown error');
   const hostile = Object.defineProperty({}, 'reason', {
     get() {

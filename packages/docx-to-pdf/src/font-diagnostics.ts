@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import {
+  fontCoverageMessage,
   fontFailureText,
   fontSubstitutionNotice,
   type ExportFontResolutionReport,
@@ -51,7 +52,7 @@ export function reportFontDiagnostics(resolution: ExportFontResolutionReport, wo
       work.report(
         'incomplete-font',
         family.coverage !== 'complete'
-          ? `Font face coverage is incomplete for ${family.family}; inspect fontResolution`
+          ? fontCoverageMessage(family)!
           : `Font variants use substitute faces from ${family.family}; inspect fontResolution`,
         undefined,
         'information'
