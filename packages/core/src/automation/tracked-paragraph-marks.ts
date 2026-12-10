@@ -189,7 +189,10 @@ export function markStrikeRefusal(
       );
     // The store refuses a whole strike that nests the control's text past the inline bound.
     if (strikeTooDeep)
-      return refusal('the paragraph nests content too deeply to strike its controls', 'resource-limit');
+      return refusal(
+        'the paragraph nests content too deeply to strike its controls',
+        'resource-limit'
+      );
   }
   if (unbalanced || fieldDepth > 0)
     return refusal('a field crosses this paragraph mark', 'field-structure');

@@ -770,12 +770,12 @@ for (const order of Object.keys(ORDERS) as Order[]) {
       r.pair.resume();
       r.sync();
       await converged(r);
-      // As in a paragraph without a control, the typing the deleting peer never saw stays out
-      // of the strike: reject keeps it in place, and accept joins it to the next paragraph.
+      // Text typed inside a control struck whole joins the deletion, so the control stays one
+      // control: reject keeps the text in place, and accept removes it with the control.
       await expectDecisions(
         r,
         'First clause\rMiddle new clause\rLast clause',
-        'First clause\rnew Last clause'
+        'First clause\rLast clause'
       );
     } finally {
       r.close();

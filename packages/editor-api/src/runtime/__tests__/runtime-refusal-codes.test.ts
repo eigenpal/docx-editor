@@ -131,8 +131,9 @@ const FIELD_END = '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
 const markCases = [
   ['ends a section', `<w:p><w:pPr><w:sectPr/></w:pPr>${run('one')}</w:p>`, 'edit.section-mark'],
   [
-    'holds an inline content control',
-    `<w:p>${run('one ')}<w:sdt><w:sdtContent>${run('c')}</w:sdtContent></w:sdt></w:p>`,
+    // A control locked against removal cannot go with the deletion.
+    'holds an inline content control locked against removal',
+    `<w:p>${run('one ')}<w:sdt><w:sdtPr><w:lock w:val="sdtLocked"/></w:sdtPr><w:sdtContent>${run('c')}</w:sdtContent></w:sdt></w:p>`,
     'edit.tracked-structure-unsupported',
   ],
   [

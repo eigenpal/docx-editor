@@ -356,11 +356,11 @@ describe('marks a tracked deletion does not strike', () => {
         content = `<w:sdt><w:sdtPr>${level === depth ? lock : ''}</w:sdtPr><w:sdtContent>${content}</w:sdtContent></w:sdt>`;
       return `<w:p>${content}</w:p>`;
     };
-    // The detail names the cause: a control that is never struck whole says `control` first.
+    // The detail names the cause: a control that is never struck whole names the structure rule first.
     for (const [lock, detail] of [
-      ['', 'depth'],
-      ['<w:lock w:val="contentLocked"/>', 'depth'],
-      ['<w:lock w:val="sdtLocked"/>', 'control'],
+      ['', 'resource-limit'],
+      ['<w:lock w:val="contentLocked"/>', 'resource-limit'],
+      ['<w:lock w:val="sdtLocked"/>', 'edit.tracked-structure-unsupported'],
     ] as const) {
       const host = open(docx(nested(31, lock) + p('Next')));
       const { body } = roots(host);
