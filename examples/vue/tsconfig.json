@@ -48,7 +48,8 @@
       "@docx-editor.dev/fonts": ["../../packages/fonts/src/index.ts"],
       "@docx-editor.dev/fonts/google": ["../../packages/fonts/src/google-fonts.ts"],
       "@docx-editor.dev/pro": ["../../packages/pro/src/index.ts"],
-      "@docx-editor.dev/pro/*": ["../../packages/pro/src/*"]
+      "@docx-editor.dev/pro/*": ["../../packages/pro/src/*"],
+      "@docx-editor.dev/hyphenation-patterns/*": ["../../packages/hyphenation-patterns/src/*.json"]
     }
   },
   "include": ["src"]

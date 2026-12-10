@@ -298,6 +298,11 @@ export const PACKAGES = [
     tsconfigPath: 'packages/fonts-cjk/tsconfig.api.json',
   },
   {
+    name: '@docx-editor.dev/hyphenation-patterns',
+    root: 'packages/hyphenation-patterns',
+    pkgSlug: 'docx-editor-hyphenation-patterns',
+  },
+  {
     name: '@docx-editor.dev/docx-to-markdown',
     root: 'packages/docx-to-markdown',
     pkgSlug: 'docx-editor-docx-to-markdown',

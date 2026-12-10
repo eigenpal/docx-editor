@@ -8,7 +8,11 @@ import path from 'node:path';
 import { PACKAGE_DIR, PATTERNS_DIR, patternModule, readSources } from './pattern-source.mjs';
 
 /** The declarations of the data shape, shared by every language. */
-const TYPES = `/** The hyphenation patterns of one language, with the notices of their source file. */
+const TYPES = `/**
+ * The hyphenation patterns of one language, with the notices of their source file.
+ *
+ * @public
+ */
 export interface HyphenationPatterns {
   /** The title of the source file. */
   readonly title: string;
@@ -42,7 +46,13 @@ export interface HyphenationPatterns {
 
 const declaration = (entry) => `import type { HyphenationPatterns } from './types.js';
 
-/** ${entry.language} hyphenation patterns, from \`${entry.file}\`. License: ${entry.license}. */
+export type { HyphenationPatterns };
+
+/**
+ * ${entry.language} hyphenation patterns, from \`${entry.file}\`. License: ${entry.license}.
+ *
+ * @public
+ */
 declare const patterns: HyphenationPatterns;
 export default patterns;
 `;
