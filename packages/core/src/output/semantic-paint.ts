@@ -43,7 +43,6 @@ import { paintLegacyCheckbox } from './semantic-paint-legacy-checkbox.ts';
 import { paragraphIsRtl } from '../layout/rtl-paragraph.ts';
 import { isAutomaticHyphenSpan } from '../layout/hyphenation/automatic-hyphen-break.ts';
 import { DEFAULT_RUN_STYLE } from '../layout/run-style.ts';
-
 import { paintedSpanText } from '../layout/optional-hyphen-break.ts';
 import { paintManualLineBreak } from './semantic-paragraph-marks.ts';
 import {
@@ -797,7 +796,6 @@ function paintSpan(
   paintUnspacedBlanks(document, element, textElement, span, ctx.scale);
   paintLegacyCheckbox(element, span, ctx.scale);
   paintLegacyDropdown(element, span);
-  // The hyphen of automatic hyphenation is not a field: it paints as furniture, as above.
   if (span.projected && !isAutomaticHyphenSpan(span)) {
     element.dataset.docxField = '';
     element.setAttribute('contenteditable', 'false');
