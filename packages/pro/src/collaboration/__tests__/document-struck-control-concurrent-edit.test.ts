@@ -416,7 +416,7 @@ const WRAPPED: Record<string, string> = {
 
 for (const [name, wrapper] of Object.entries(WRAPPED))
   test(`text typed inside a struck ${name} stays out of the strike`, async () => {
-    const body = BODY.replace(CONTROL, wrapper.replace('$', '<w:r><w:t>Clause</w:t></w:r>'));
+    const body = BODY.replace(CONTROL, wrapper.split('$').join('<w:r><w:t>Clause</w:t></w:r>'));
     const r = await room('Alice first', body);
     try {
       await r.concurrently(suggestDeletion, typeInControl(false));

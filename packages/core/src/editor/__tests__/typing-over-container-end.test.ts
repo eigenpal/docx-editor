@@ -88,10 +88,9 @@ function body(surface: PaginatedSurface): string {
 /** The visible text inside the first element with this tag, struck text removed. */
 function inside(surface: PaginatedSurface, tag: string): string {
   const found = new RegExp(`<${tag}[^>]*>(.*?)</${tag}>`, 's').exec(body(surface));
-  return (found?.[1] ?? '')
-    .replace(/<w:delText[^>]*>.*?<\/w:delText>/g, '')
-    .replace(/<w:instrText[^>]*>.*?<\/w:instrText>/g, '')
-    .replace(/<[^>]+>/g, '');
+  return [...(found?.[1] ?? '').matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)]
+    .map((run) => run[1])
+    .join('');
 }
 
 /** The visible text of the paragraph, struck text and field codes removed. */

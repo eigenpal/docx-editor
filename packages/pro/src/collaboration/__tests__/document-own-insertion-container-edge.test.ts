@@ -84,7 +84,7 @@ function inControl(editor: DocxEditorInstance): string {
   const pkg = editor.surface!.session.currentPackage();
   const xml = serializeOoxmlPart(pkg.parts.get(pkg.mainDocumentPart)!);
   const content = /<w:sdtContent>(.*?)<\/w:sdtContent>/s.exec(xml)?.[1] ?? '';
-  return content.replace(/<w:delText[^>]*>.*?<\/w:delText>/g, '').replace(/<[^>]+>/g, '');
+  return [...content.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((run) => run[1]).join('');
 }
 
 function typeOver(editor: DocxEditorInstance): void {

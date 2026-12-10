@@ -41,9 +41,9 @@ describe.each(CONTAINERS)('replacing text at the edge of a %s', (_, container, t
           });
           const xml = strFromU8(unzipSync(await runtime.save())['word/document.xml']!);
           const inner = new RegExp(`<${tag}[^>]*>(.*?)</${tag}>`, 's').exec(xml)?.[1] ?? '';
-          const shown = inner
-            .replace(/<w:delText[^>]*>.*?<\/w:delText>/g, '')
-            .replace(/<[^>]+>/g, '');
+          const shown = [...inner.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)]
+            .map((run) => run[1])
+            .join('');
           expect(shown).toBe(expected);
         } finally {
           runtime.dispose();

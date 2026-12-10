@@ -94,9 +94,9 @@ function body(surface: PaginatedSurface): string {
 /** The visible text inside the first element with this tag, revision markup removed. */
 function inside(surface: PaginatedSurface, tag: 'w:sdtContent' | 'w:hyperlink'): string {
   const found = new RegExp(`<${tag}[^>]*>(.*?)</${tag}>`, 's').exec(body(surface));
-  return (found?.[1] ?? '')
-    .replace(/<w:delText[^>]*>.*?<\/w:delText>/g, '')
-    .replace(/<[^>]+>/g, '');
+  return [...(found?.[1] ?? '').matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)]
+    .map((run) => run[1])
+    .join('');
 }
 
 describe('typing over your own insertion at a container edge', () => {

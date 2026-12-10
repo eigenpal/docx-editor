@@ -87,15 +87,16 @@ function text(editor: DocxEditorInstance): string {
 /** The visible text inside the link, struck text removed. */
 function inLink(editor: DocxEditorInstance): string {
   const content = /<w:hyperlink[^>]*>(.*?)<\/w:hyperlink>/s.exec(xmlOf(editor))?.[1] ?? '';
-  return content.replace(/<w:delText[^>]*>.*?<\/w:delText>/g, '').replace(/<[^>]+>/g, '');
+  return [...content.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((run) => run[1]).join('');
 }
 
 /** The visible text of every link in the paragraph, struck text removed. */
 function linkedText(editor: DocxEditorInstance): string {
   return [...xmlOf(editor).matchAll(/<w:hyperlink[^>]*>(.*?)<\/w:hyperlink>/gs)]
-    .map((found) => found[1]!.replace(/<w:delText[^>]*>.*?<\/w:delText>/g, ''))
-    .join('')
-    .replace(/<[^>]+>/g, '');
+    .map((found) =>
+      [...found[1]!.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((run) => run[1]).join('')
+    )
+    .join('');
 }
 
 function typeOver(editor: DocxEditorInstance, letters = 'the'): void {
