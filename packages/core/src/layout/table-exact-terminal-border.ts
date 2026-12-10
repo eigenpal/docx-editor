@@ -161,7 +161,8 @@ function closingBudget(
  * Deps in which the exact `row`, opening a continuation fragment, grows by `extensionPt` above
  * its authored box. The fragment's top rule replaces the narrower inside rule the row reserved
  * below the row above it, and only that difference is new. The table's first row already
- * reserves the top rule, so it gains nothing.
+ * reserves the top rule, so it gains nothing. A negative `extensionPt` shrinks the row: it held
+ * the band of the row above's bottom rule, which stays on the previous page.
  */
 export function withExactOpeningExtension(
   structure: SemanticTableStructure,
@@ -169,13 +170,20 @@ export function withExactOpeningExtension(
   deps: TableFlowDeps,
   extensionPt: number
 ): TableFlowDeps {
-  return extensionPt > 0.001 &&
-    row !== structure.rows[0] &&
-    exactShape(structure, row) &&
-    !deps.tableNestingOffset &&
-    !deps.textBoxStory
-    ? { ...deps, exactOpeningExtension: { row, pt: extensionPt } }
-    : deps;
+  if (
+    Math.abs(extensionPt) <= 0.001 ||
+    row === structure.rows[0] ||
+    row.height.rule === 'auto' ||
+    !exactShape(structure, row) ||
+    deps.tableNestingOffset ||
+    deps.textBoxStory
+  )
+    return deps;
+  // A shrink never takes the row below zero height.
+  return {
+    ...deps,
+    exactOpeningExtension: { row, pt: Math.max(extensionPt, -row.height.valuePt) },
+  };
 }
 
 export function exactOpeningExtensionPt(row: SemanticTableRow, deps: TableFlowDeps): number {

@@ -271,10 +271,13 @@ test('an exact row that ends a page with one ruled cell puts its rule below the 
   );
   const fragments = layout.pages.map((page) => tableOf(page.fragments));
   expect(fragments.length).toBeGreaterThan(1);
-  for (const fragment of fragments) {
+  for (const [index, fragment] of fragments.entries()) {
     const heights = fragment.rows.map((row) => row.box.height);
     expect(heights.at(-1)).toBeCloseTo(EXACT + 2.25, 6);
-    for (const height of heights.slice(0, -1)) expect(height).toBeCloseTo(EXACT, 6);
+    // A continued page's first row left the rule above it on the previous page, and with it
+    // the band it held for that rule (`table-exact-row-continued-band.test.ts`).
+    expect(heights[0]).toBeCloseTo(index === 0 ? EXACT : EXACT - 2.25, 6);
+    for (const height of heights.slice(1, -1)) expect(height).toBeCloseTo(EXACT, 6);
   }
 });
 
