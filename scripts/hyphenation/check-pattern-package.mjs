@@ -67,15 +67,14 @@ for (const entry of sources.files) {
     );
   // Both builds of the Pro package import the language by package name.
   const specifier = `${PACKAGE_NAME}/${entry.module}`;
+  const calls = [`import('${specifier}')`, `import("${specifier}")`];
   for (const format of ['js', 'cjs'])
     if (
-      !proScripts.some(
-        (file) =>
-          file.endsWith(`.${format}`) &&
-          new RegExp(`import\\((["'])${specifier.replace(/[./]/g, '\\$&')}\\1\\)`).test(
-            readFileSync(file, 'utf8')
-          )
-      )
+      !proScripts.some((file) => {
+        if (!file.endsWith(`.${format}`)) return false;
+        const text = readFileSync(file, 'utf8');
+        return calls.some((call) => text.includes(call));
+      })
     )
       errors.push(`pro: no .${format} file imports ${specifier} with import()`);
 }
