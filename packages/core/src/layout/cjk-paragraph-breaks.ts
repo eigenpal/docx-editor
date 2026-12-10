@@ -327,7 +327,14 @@ export function cjkParagraphBreaks(
               : CJK_NO_BREAK_BEFORE.has(after))) ||
           (previousLanguage
             ? tableFor(previousLanguage).after.includes(String.fromCodePoint(before))
-            : CJK_NO_BREAK_AFTER.has(before));
+            : CJK_NO_BREAK_AFTER.has(before) ||
+              // Latin punctuation after East Asian text, in a run with no declared language,
+              // also takes the no-line-end set (`w:kinsoku`, ECMA-376 Part 1, 17.3.1.16) of
+              // the next run's language: the `[` run of `不平等` `[` `3]` stays with `3]`.
+              (eastAsianContext[index - 1]! &&
+                !isCjk(before) &&
+                language !== undefined &&
+                tableFor(language).after.includes(String.fromCodePoint(before))));
       } else {
         forbidden = CJK_NO_BREAK_BEFORE.has(after) || CJK_NO_BREAK_AFTER.has(before);
         // ASCII/scientific punctuation participates only beside East Asian text.
@@ -335,9 +342,12 @@ export function cjkParagraphBreaks(
         if (eastAsianContext[index - 1] || isCjk(after)) {
           const inferred = isHangul(before) || isHangul(after) ? 'ko-kr' : 'ja-jp';
           const table = tableFor(inferred);
+          // East Asian text on either side applies the no-line-end set (`w:kinsoku`,
+          // ECMA-376 Part 1, 17.3.1.16), as a declared East Asian language does: the `[` of
+          // `不平等[3]` stays with `3]`.
           forbidden ||=
             (eastAsianContext[index - 1]! && table.before.includes(String.fromCodePoint(after))) ||
-            (isCjk(after) && table.after.includes(String.fromCodePoint(before)));
+            table.after.includes(String.fromCodePoint(before));
         }
       }
     }
