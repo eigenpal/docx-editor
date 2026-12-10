@@ -9,8 +9,8 @@ import { revisionItemsOf } from '../store/store/review-reads.ts';
 import { isValidXmlText } from '../store/package/sinks.ts';
 import { parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { namedChild } from '../store/store/tree-op-nodes.ts';
-import { revisionSiteNodeIdsOf } from '../store/store/review-items.ts';
-import { foreignTextRefusal } from './proposal-foreign-revisions.ts';
+import { revisionSiteNodeIdsOf, type ReviewRevisionItem } from '../store/store/review-items.ts';
+import { foreignTextRefusal, rangesIn } from './proposal-foreign-revisions.ts';
 import type { EditDiagnosticCode } from './diagnostic-vocabulary.ts';
 
 type Proposal = Extract<
@@ -60,6 +60,8 @@ export function proposalRevisionError(
   tracked?: {
     readonly author: string;
     readonly strikesMark?: boolean;
+    /** The edit strikes, so it may retract the author's own inserted text. */
+    readonly retractsOwn?: boolean;
   }
 ): AutomationError | null {
   // Shared note parts can group one revision identity across several stories. Check the
@@ -77,6 +79,12 @@ export function proposalRevisionError(
     }
   }
   let foreignRule: ProposalRevisionRule | null = null;
+  // A strike over nothing but the author's own inserted text writes no strike: it removes
+  // their words, and the new ones take their place beside the author's other changes.
+  const retractsOnly =
+    tracked?.retractsOwn === true &&
+    end > start &&
+    withinOwnInsertion(story, items, paragraphId, start, end, tracked.author);
   const blocking = items.find((item) => {
     // Runtime-local continuation can extend its own text or paragraph proposal.
     // Structural revisions still own their complete row or cell subtree.
@@ -94,6 +102,14 @@ export function proposalRevisionError(
     ) {
       foreignRule = foreignTextRefusal(story, items, item, paragraphId, start, end, tracked);
       return foreignRule !== null;
+    }
+    // A strike over the author's own inserted text retracts it, as page typing does.
+    if (tracked?.retractsOwn && item.author === tracked.author) {
+      const ranges = rangesIn(story, item, paragraphId);
+      const overStruck = ranges.some(
+        (range) => range.struck && start < range.end && end > range.start
+      );
+      if (!overStruck && (retractsOnly || retractsOwnText(item, ranges, start, end))) return false;
     }
     if (item.revisionKind === 'structural') {
       // Row/cell ranges locate review cards at the first paragraph's start. Their actual
@@ -151,6 +167,51 @@ export function proposalRevisionError(
         ? 'foreign-formatting'
         : 'foreign-revision');
   return invalid('unsupported-revision', RULE_MESSAGES[rule], RULE_CODES[rule]);
+}
+
+/**
+ * Whether a tracked strike of `[start, end)` covers some of `item`'s inserted text, including
+ * the inserted half of a replacement, and none of its struck text. The store removes what the
+ * strike covers of the author's own insertion. Ending where their struck text starts still
+ * refuses, because the strike would join that deletion.
+ */
+function retractsOwnText(
+  item: ReviewRevisionItem,
+  ranges: ReturnType<typeof rangesIn>,
+  start: number,
+  end: number
+): boolean {
+  if (item.revisionKind !== 'insert' && item.revisionKind !== 'replace') return false;
+  return (
+    ranges.some((range) => !range.struck && start < range.end && end > range.start) &&
+    ranges.every((range) => !range.struck || end < range.start || start >= range.end)
+  );
+}
+
+/** Whether the author's own inserted text covers all of `[start, end)`. */
+function withinOwnInsertion(
+  story: AutomationStoryReads,
+  items: readonly ReviewRevisionItem[],
+  paragraphId: string,
+  start: number,
+  end: number,
+  author: string
+): boolean {
+  const inserted = items
+    .filter(
+      (item) =>
+        item.author === author &&
+        (item.revisionKind === 'insert' || item.revisionKind === 'replace')
+    )
+    .flatMap((item) => rangesIn(story, item, paragraphId).filter((range) => !range.struck))
+    .sort((a, b) => a.start - b.start);
+  let cursor = start;
+  for (const range of inserted) {
+    if (range.start > cursor) break;
+    cursor = Math.max(cursor, range.end);
+    if (cursor >= end) return true;
+  }
+  return false;
 }
 
 /** Why a tracked edit cannot touch a pending revision. */
