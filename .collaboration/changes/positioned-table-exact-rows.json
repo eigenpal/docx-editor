@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A page- or margin-positioned table with any exact-height row kept its sheet position. When it reached below the bottom margin, the rows past the page were cut off.",
+  "after": "Such a table breaks across pages. An exact-height row moves whole to the next page, so all rows show.",
+  "reason": "The change is confined to table pagination in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
+  "tests": ["packages/core/src/layout/__tests__/pinned-table-break.test.ts"],
+  "changeset": "positioned-table-exact-rows",
+  "migration": null
+}

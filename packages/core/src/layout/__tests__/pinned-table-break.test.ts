@@ -268,6 +268,42 @@ describe('a page-positioned table taller than the room below it', () => {
   });
 });
 
+const exactRow = (twips: number, text: string) =>
+  `<w:tr><w:trPr><w:trHeight w:val="${twips}" w:hRule="exact"/></w:trPr><w:tc><w:tcPr><w:tcW w:type="dxa" w:w="9360"/></w:tcPr>${paragraph(text)}</w:tc></w:tr>`;
+
+describe('a positioned table with exact-height rows', () => {
+  test('breaks, and moves an exact-height row whole to the next page', () => {
+    // A 20-line row, a 600pt exact row, then five 3-line rows. The exact row does not fit below
+    // the first row on page 1, so it opens page 2; the rows after it continue there and on page 3.
+    const rows = table({ tblpPr: PAGE, rows: 6, lines: 3, rowLines: [20] }).replace(
+      /(<\/w:tr>)/,
+      `$1${exactRow(12000, 'exact')}`
+    );
+    const layout = layoutOf(lead + rows + tail);
+    const fragments = tableFragments(layout);
+    expect(fragments.map(({ pageIndex }) => pageIndex)).toEqual([0, 1, 2]);
+    expect(fragments[1]!.fragment.box.y).toBe(0);
+    expect(fragments[0]!.fragment.rows).toHaveLength(1);
+    expect(fragments[1]!.fragment.rows[0]!.box.height).toBeCloseTo(600, 6);
+    expect(paragraphAt(layout, 'tail').pageIndex).toBe(2);
+  });
+
+  test('gives an exact-height row taller than the page band its own page', () => {
+    // A 700pt exact row cannot fit any page band: it fills page 2, cut at the bottom margin, and
+    // the ordinary row after it continues on page 3.
+    const rows = table({ tblpPr: PAGE, lines: 5 }).replace(
+      '<w:tr>',
+      `${exactRow(14000, 'exact')}<w:tr>`
+    );
+    const layout = layoutOf(lead + rows + tail);
+    const fragments = tableFragments(layout);
+    expect(fragments.map(({ pageIndex }) => pageIndex)).toEqual([1, 2]);
+    expect(fragments[0]!.fragment.rows).toHaveLength(1);
+    expect(fragments[1]!.fragment.box.height).toBeCloseTo(60, 6);
+    expect(paragraphAt(layout, 'tail')).toEqual({ pageIndex: 2, y: 60 });
+  });
+});
+
 describe('positioned tables that keep their sheet position', () => {
   const pinned = (layout: SemanticLayout) => {
     const fragments = tableFragments(layout);
@@ -282,9 +318,7 @@ describe('positioned tables that keep their sheet position', () => {
     expect(paragraphAt(layout, 'tail')).toEqual({ pageIndex: 0, y: 24 });
   });
 
-  test('exact-height rows, a text anchor, and the no-break compatibility option are unchanged', () => {
-    const exact = '<w:trHeight w:val="12000" w:hRule="exact"/>';
-    pinned(layoutOf(lead + table({ tblpPr: PAGE, lines: 3, trPr: exact }) + tail));
+  test('a text anchor and the no-break compatibility option are unchanged', () => {
     const settings = part(
       `<w:settings xmlns:w="${W}"><w:compat><w:doNotBreakWrappedTables/></w:compat></w:settings>`,
       '/word/settings.xml'
@@ -320,19 +354,6 @@ describe('positioned tables that keep their sheet position', () => {
     // 40 lines from 225.8 end below the bottom margin, but the page band holds them.
     const anchor = `<w:p><w:pPr><w:pageBreakBefore/>${EXACT.slice(7, -8)}</w:pPr><w:r><w:t>tail</w:t></w:r></w:p>`;
     pinned(layoutOf(lead + table({ tblpPr: PAGE, lines: 40 }) + anchor));
-  });
-
-  test('one exact-height row taller than the page keeps the whole table pinned', () => {
-    const exactRow = table({
-      tblpPr: PAGE,
-      lines: 1,
-      trPr: '<w:trHeight w:val="14000" w:hRule="exact"/>',
-    }).replace(/<\/w:tbl>$/, '');
-    const ordinaryRow =
-      '<w:tr><w:tc><w:tcPr><w:tcW w:type="dxa" w:w="9360"/></w:tcPr>' +
-      paragraphs('body', 5) +
-      '</w:tc></w:tr></w:tbl>';
-    pinned(layoutOf(lead + exactRow + ordinaryRow + tail));
   });
 
   test('legacy modes keep a table that ends above the page edge pinned', () => {
