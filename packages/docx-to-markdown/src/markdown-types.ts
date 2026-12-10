@@ -58,6 +58,7 @@ export interface MarkdownWarning {
     | 'omitted-textbox'
     | 'font-origin-failed'
     | 'incomplete-font'
+    | 'font-substitution'
     | 'content-scan-limit'
     | 'image-placement-fallback';
   /** Human-readable description of the limitation. */

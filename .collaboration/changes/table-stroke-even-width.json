@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A solid table rule painted as a filled box, which the browser snapped to one or two device pixels by its position.",
+  "after": "A solid table rule paints as a one-sided border, which the browser snaps to the same number of device pixels everywhere.",
+  "reason": "Only the painted elements change. Layout, operations, shared nodes, and serialization keep their shapes.",
+  "tests": ["packages/pro/src/collaboration/__tests__/document-table-autofit.test.ts"],
+  "changeset": "table-stroke-even-width",
+  "migration": null
+}

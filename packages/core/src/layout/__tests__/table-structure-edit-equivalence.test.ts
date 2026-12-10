@@ -634,8 +634,9 @@ function rowsAroundPageStart(run: ReturnType<typeof session>, page: number): [st
   return [ids[at - 1]!, ids[at + 1]!];
 }
 
-test('edits beside a page-opening row of a compound-ruled table stay exact', () => {
-  for (const shape of ['compound', 'compoundInside', 'split']) {
+// One test per shape, so each stays well inside the 60 s budget on slower CI runners.
+for (const shape of ['compound', 'compoundInside', 'split'])
+  test(`edits beside a page-opening row of the ${shape} table stay exact`, () => {
     const run = session(shape);
     const tableId = () => tableOf(run.part).id;
     const pages = () =>
@@ -662,11 +663,10 @@ test('edits beside a page-opening row of a compound-ruled table stay exact', () 
           run.apply({ op: 'deleteTableRow', tableId: tableId(), rowId: rowId() }, label())
         ).toBe(true);
       }
-  }
-}, 60_000);
+  }, 60_000);
 
-test('row edits between tracked row insertions and deletions stay exact in each view', () => {
-  for (const mode of ['original', 'proposed', 'all-markup'] as const) {
+for (const mode of ['original', 'proposed', 'all-markup'] as const)
+  test(`row edits between tracked row insertions and deletions stay exact in the ${mode} view`, () => {
     const run = session('tracked', mode);
     const restarts = tablePageRestartTestRecorder();
     const pick = random(0x1797 + mode.length);
@@ -686,8 +686,7 @@ test('row edits between tracked row insertions and deletions stay exact in each 
     }
     restarts.dispose();
     expect(restarts.restarts).toBeGreaterThan(0);
-  }
-}, 60_000);
+  }, 60_000);
 
 test('row edits in a table between sections of other page sizes stay exact', () => {
   const section = (width: number, height: number) =>

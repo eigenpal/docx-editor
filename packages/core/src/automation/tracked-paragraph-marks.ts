@@ -7,9 +7,25 @@ import type { OoxmlNode, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { findNode, parentNodeOf } from '../store/package/ooxml-edit.ts';
 import { fldCharType } from '../store/package/field-nodes.ts';
 import { isDrawingKnownKind } from '../store/package/ooxml-drawing-rules.ts';
-import { namedChild, paragraphPropertiesNodeOf } from '../store/store/tree-op-nodes.ts';
+import { nextInlineContainerDepth } from '../store/package/ooxml-shared.ts';
+import {
+  declaredLockOf,
+  namedChild,
+  paragraphPropertiesNodeOf,
+} from '../store/store/tree-op-nodes.ts';
 import { isInertMarker } from '../store/store/revision-marker-content.ts';
 import { paragraphMarkRevisionOf } from '../store/store/tree-op-tracked-marks.ts';
+import {
+  hasNoDeletedForm,
+  holdsOpenRange,
+  strikesWholeControl,
+  wholeStrikeExceedsDepth,
+} from '../store/store/tree-op-control-strike.ts';
+import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
+import {
+  contentControlPropertiesOf,
+  resolveContentControlLock,
+} from '../store/package/content-control-nodes.ts';
 import type { AutomationError } from './protocol.ts';
 
 const MAX_CHECK_DEPTH = 64;
@@ -36,31 +52,61 @@ function positionIn(parent: OoxmlNode, childId: string): number {
 /** Containers whose content is a separate story, not part of the paragraph's text. */
 const OWN_STORIES = new Set(['drawing', 'pict', 'object', 'AlternateContent', 'txbxContent']);
 
+/** `detail` is a reason token or public code, so the refusal names a stable `edit.*` code. */
 const refusal = (message: string, detail: string): AutomationError => ({
   code: 'unsupported-capability',
   message,
   detail,
 });
 
+/** The part of a paragraph that a tracked deletion strikes, as the store's `deleteText` takes it. */
+export interface StruckPiece {
+  readonly start: number;
+  readonly end: number;
+  /** The deletion goes on across the paragraph mark before `start`. */
+  readonly continuesBefore?: boolean;
+  /** The deletion goes on across this paragraph's mark after `end`. */
+  readonly continuesAfter?: boolean;
+}
+
 /**
  * Why a tracked deletion may not strike this paragraph's mark, or null.
  *
  * - A mark with `w:sectPr` ends a section. Joining it would merge two sections.
- * - An inline content control would survive the join as an empty control shell. Controls
- *   inside a drawing or text box belong to that story and do not count.
+ * - An inline content control (`w:sdt`, CT_SdtRun, ECMA-376 Part 1, 17.5.2.31) that `piece`
+ *   does not strike whole would survive the join as an empty control shell: Accept combines
+ *   what the paragraph keeps with the next paragraph (ECMA-376 Part 1, 17.13.5.15). A control
+ *   that `piece` strikes whole goes inside one `w:del` (ECMA-376 Part 1, 17.13.5.14), so
+ *   Accept removes it. A control locked against removal refuses at any depth, and so does a
+ *   control that holds one end of a range, or whose text a whole strike would nest too deeply.
+ *   Controls inside a drawing or text box belong to that story and do not count.
  * - A complex field that starts or ends in this paragraph and closes in another would take
  *   the next paragraph's text as its result.
  */
-export function markStrikeRefusal(part: OoxmlPart, paragraphId: string): AutomationError | null {
+export function markStrikeRefusal(
+  part: OoxmlPart,
+  paragraphId: string,
+  piece: StruckPiece
+): AutomationError | null {
   const paragraph = findNode(part, paragraphId);
   if (!paragraph || paragraph.kind !== 'paragraph') return null;
   if (namedChild(paragraphPropertiesNodeOf(paragraph), 'sectPr'))
-    return refusal('a tracked deletion cannot remove a section break', 'section-mark');
-  let control = false;
+    return refusal('a tracked deletion cannot remove a section break', 'carries-section-mark');
+  // Outermost controls only: a control inside a control struck whole goes with it.
+  const controls: OoxmlNode[] = [];
+  let strikeTooDeep = false;
+  // Accept keeps a control whose own lock forbids its removal, at any depth, as an emptied
+  // shell (`lockedControlShells`). A whole strike of its outer control cannot remove it.
+  let removalLocked = false;
   let fieldDepth = 0;
   let unbalanced = false;
   let tooDeep = false;
-  const visit = (node: OoxmlNode, depth: number): void => {
+  const visit = (
+    node: OoxmlNode,
+    depth: number,
+    inControl: boolean,
+    containerDepth: number
+  ): void => {
     if (node.kind === 'textValue' || tooDeep) return;
     // Past the cap nothing below is checked, so the paragraph cannot be proven safe.
     if (depth > MAX_CHECK_DEPTH) {
@@ -69,7 +115,12 @@ export function markStrikeRefusal(part: OoxmlPart, paragraphId: string): Automat
     }
     // A drawing or text box holds its own story; its controls and fields stay inside it.
     if (isDrawingKnownKind(node.kind) || OWN_STORIES.has(node.localName)) return;
-    if (node.kind === 'contentControl') control = true;
+    const control = node.kind === 'contentControl';
+    if (control && !inControl) {
+      controls.push(node);
+      if (wholeStrikeExceedsDepth(node, containerDepth)) strikeTooDeep = true;
+    }
+    if (control && declaredLockOf(node).wrapper) removalLocked = true;
     if (node.kind === 'fldChar') {
       const type = fldCharType(node);
       if (type === 'begin') fieldDepth += 1;
@@ -78,17 +129,45 @@ export function markStrikeRefusal(part: OoxmlPart, paragraphId: string): Automat
         else fieldDepth -= 1;
       }
     }
-    for (const child of node.children) visit(child, depth + 1);
+    const next = nextInlineContainerDepth(node, containerDepth);
+    for (const child of node.children) visit(child, depth + 1, inControl || control, next);
   };
-  for (const child of paragraph.children) visit(child, 0);
-  if (tooDeep) return refusal('the paragraph nests content too deeply to check', 'depth');
-  if (control)
-    return refusal(
-      'a tracked paragraph deletion cannot remove an inline content control',
-      'control'
-    );
+  for (const child of paragraph.children) visit(child, 0, false, 0);
+  if (tooDeep) return refusal('the paragraph nests content too deeply to check', 'resource-limit');
+  if (controls.length > 0) {
+    const offsets = paragraphOffsetIndex(paragraph);
+    // The store decides a whole strike with the control's own lock (`w:lock`, ECMA-376 Part 1,
+    // 17.5.2.23). `sdtLocked` and `sdtContentLocked` forbid the removal, so a control with
+    // either lock refuses here, also inside another control. So does a control with no deleted
+    // form, which the store refuses to strike, and a control that holds one end of a range,
+    // which Accept would split.
+    const shell =
+      removalLocked ||
+      controls.some(
+        (control) =>
+          hasNoDeletedForm(control) ||
+          holdsOpenRange(control) ||
+          !strikesWholeControl(
+            offsets.spanOf(control),
+            piece,
+            resolveContentControlLock([contentControlPropertiesOf(control).lock]),
+            control
+          )
+      );
+    if (shell)
+      return refusal(
+        'a tracked paragraph deletion cannot remove an inline content control',
+        'edit.tracked-structure-unsupported'
+      );
+    // The store refuses a whole strike that nests the control's text past the inline bound.
+    if (strikeTooDeep)
+      return refusal(
+        'the paragraph nests content too deeply to strike its controls',
+        'resource-limit'
+      );
+  }
   if (unbalanced || fieldDepth > 0)
-    return refusal('a field crosses this paragraph mark', 'cross-paragraph-field');
+    return refusal('a field crosses this paragraph mark', 'field-structure');
   return null;
 }
 

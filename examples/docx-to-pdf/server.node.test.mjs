@@ -101,8 +101,14 @@ test(
       const preview = await showcase.json();
       assert.ok(Buffer.from(preview.pdf, 'base64').subarray(0, 5).equals(Buffer.from('%PDF-')));
       assert.equal(preview.pageCount, 30);
-      // The sample names only fonts the packaged set serves, so nothing is substituted.
-      assert.ok(!preview.diagnostics.some((diagnostic) => diagnostic.code === 'font-substitution'));
+      // The sample's text fonts have packaged substitutes with the same widths. Its CJK and
+      // math text draw in the script fallback faces, which are reported as information only.
+      assert.ok(
+        preview.diagnostics.every(
+          (diagnostic) =>
+            diagnostic.code !== 'font-substitution' || diagnostic.severity === 'information'
+        )
+      );
 
       assert.equal(
         (await send(`${base}/api/convert?fidelityPolicy=invalid`, { method: 'POST', body: bytes }))
@@ -268,7 +274,10 @@ test(
     await once(app.server, 'listening');
     const base = `http://127.0.0.1:${app.server.address().port}`;
     try {
-      const refused = await send(`${base}/api/convert`, { method: 'POST', body: unknownFont });
+      const refused = await send(`${base}/api/convert?fidelityPolicy=strict`, {
+        method: 'POST',
+        body: unknownFont,
+      });
       assert.equal(refused.status, 422);
       const payload = await refused.json();
       assert.equal(payload.error, 'PdfFidelityError');

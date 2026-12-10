@@ -34,7 +34,7 @@ const SINGLE_LINE_REFUSAL: PlannedOperation = {
   error: {
     code: 'unsupported-content',
     message: 'a single-line control cannot hold a line break',
-    detail: 'line-break-in-single-line-control',
+    detail: 'invalid-text',
   },
 };
 

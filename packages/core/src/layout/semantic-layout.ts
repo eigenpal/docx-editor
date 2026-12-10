@@ -1453,7 +1453,7 @@ function* layoutBlocksPass(
 
   const firstLineSlotOf = createListFirstLineMetrics(listItems, measurer);
 
-  const { rememberBreakKey, releasePlacedBreaks } = createParagraphBreakRetention(cache);
+  const { rememberBreakKey, releasePlacedBreaks } = createParagraphBreakRetention(cache, options);
 
   const paragraphDrawingWrap = createParagraphDrawingWrap({
     compatibilityMode: options.compatibilityMode,

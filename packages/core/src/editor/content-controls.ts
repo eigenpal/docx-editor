@@ -648,6 +648,8 @@ function treeOpRejectionMessage(reason: string): string {
       return 'this control type is not supported';
     case 'unknown-control':
       return 'the content control was not found';
+    case 'deleted-content-control':
+      return 'the content control is deleted as a tracked change';
     case 'indivisible-content':
       return 'a content control cannot start or end inside a hyperlink, a field, or another inline control';
     default:

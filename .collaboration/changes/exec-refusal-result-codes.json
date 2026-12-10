@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A command that the document refused after the gate could return invalidArgs, or ok with changed false, without the refusal reason. The refusal notice treated invalidArgs as a wrong call and stayed silent.",
+  "after": "The command returns locked or unsupported with the reason that the document published, and the refusal notice announces it once. invalidArgs and notFound stay for calls that the caller must change.",
+  "reason": "Only the local exec result and the local notice change. No operation is created or sent for a refused write, and shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-exec-refusal-reasons.test.ts",
+    "packages/core/src/editor/__tests__/exec-refusal-reasons.test.ts"
+  ],
+  "changeset": "exec-refusal-reasons",
+  "migration": null
+}

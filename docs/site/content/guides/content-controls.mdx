@@ -84,7 +84,7 @@ Rich paste keeps supported formatting and places the caret before the preserved 
 
 ### Clear a filled inline text control
 
-Use an unlocked, unbound text control that stays in the document after edits. In editing mode, select only its entered text. Press **Delete** to restore its prompt. Including text on both sides of the control also removes the control.
+Use an unlocked, unbound text control that stays in the document after edits. In editing mode, select only its entered text. Press **Delete** to restore its prompt. If the control holds an `sdtLocked` control, that control stays and shows its own prompt. Bookmark, comment, and permission range ends inside the control stay when their other end is outside it. Including text on both sides of the control also removes the control.
 
 See [Clear an inline text control with the API](/docs/2.x/editor-api/content-controls#clear-an-inline-text-control).
 
@@ -93,6 +93,12 @@ See [Clear an inline text control with the API](/docs/2.x/editor-api/content-con
 Select all the text inside a block-level control and press **Delete** or **Backspace**. The control stays, with an empty first and last paragraph that you can type into. Typing over the same selection keeps the control and replaces its paragraphs with the typed text. An `sdtLocked` control allows both edits, because only its removal is locked. To remove the control too, include text before and after it in the selection.
 
 To cut all the text inside an unlocked control, press **Ctrl+X** (**Cmd+X** on macOS). The cut removes the control too: a block control leaves an empty paragraph, and an inline control leaves nothing. An `sdtLocked` control stays, emptied.
+
+### Break a line in an inline control
+
+An inline control stays in one paragraph. Inside it, the editor refuses Enter, a page or section break, a table, and a paste with paragraph breaks. In editing mode, it also refuses a table of contents. The document does not change, and the editor shows why. This applies in editing and suggesting mode. The editing API refuses the same writes with `edit.indivisible-content`.
+
+At either edge of the control, a break goes beside the control. To start a new line inside a rich text control, press **Shift+Enter**.
 
 ## Inspect and create controls
 
@@ -266,13 +272,19 @@ Style the default menus with the `docx-content-control-menu`, `docx-content-cont
 
 - Data-bound controls show the bound value when the document opens. Direct writes refuse with `bound`.
 - Commands that create, fill, or remove controls do not create revisions.
+- A control that a tracked deletion removes whole takes no new text. Typing, pasting, or composing inside it puts the text beside the deletion, as beside other deleted text. A lock or data binding on it still refuses typing inside it. A value command on it refuses with code `unsupported`.
 - In suggesting mode, delete gestures on a `contentLocked` control propose one tracked deletion.
+- In suggesting mode, a deletion past both ends of a control that holds an `sdtLocked` or `sdtContentLocked` control is refused with code `locked`, as it is without suggesting mode.
+- In suggesting mode, a deletion past both ends of an unlocked control that holds one end of a bookmark or other range proposes deleting the control's content. Accept keeps the control and both ends of the range.
+- In suggesting mode, a deletion that covers a whole control that holds one end of a bookmark or other range is refused when the control is `contentLocked`, data-bound, or shows its prompt. It is also refused when the control holds another control, or when a link holds the range end. Accept would split the range.
 - Picture picks reject files larger than 32 MiB. Image replacement refuses in suggesting mode.
 - Canceling, closing the editor, or entering suggesting mode during decoding prevents the picture write.
 - Picture replacement keeps the drawing's size, crop, name, and alt text. A different aspect ratio can stretch.
 - Controls that wrap a whole table cell or row work like other controls. Value writes keep the table structure.
 - Controls inside a hyperlink are not surfaced.
 - Typing at the end of an unlocked text control stays inside it. Typing at the end of a hyperlink inside a control leaves only the hyperlink.
+- In suggesting mode, a deletion across paragraphs proposes an unlocked inline control as one tracked deletion when it reaches past both ends of the control. A deletion from the start of a paragraph through its paragraph mark reaches past a control at that start. Accept then removes the control. A control that the deletion does not reach past, or that holds another pending change or an equation, keeps its place, and Accept leaves its prompt.
+- Text that you type over the start or end of a control's or a hyperlink's text stays inside it, letter by letter. A caret that you place at a hyperlink's end types after the hyperlink.
 - Repeating sections round-trip without item add, remove, or configuration edits.
 - Building block galleries list only blocks in the document's own glossary part.
 - An inline control accepts only a one-paragraph building block. A block with several paragraphs or a table needs a block-level control.

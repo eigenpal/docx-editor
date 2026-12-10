@@ -33,10 +33,13 @@ export function firstRowContentDeps(
   for (const [index, cell] of row.cells.entries())
     band = Math.max(band, own[index]! - cell.margins.top);
   let extension = 0;
+  // The band this row borrowed from the bottom rule of the row above, in its authored place.
+  let borrowed = 0;
   for (const [index, cell] of row.cells.entries()) {
     const top = Math.max(own[index]!, cell.margins.top + band);
     const before = insets.get(cell.id) ?? cellContentInsets(cell, true);
     extension = Math.max(extension, top - before.top);
+    borrowed = Math.max(borrowed, before.top - top);
     // There is no cell above a fragment's first row to share this stroke.
     insets.set(cell.id, { ...before, top });
     const minimum = minimumInsets.get(cell.id) ?? cell.minimumContentInsets;
@@ -47,7 +50,19 @@ export function firstRowContentDeps(
     cellContentInsets: insets,
     ...(minimumInsets.size ? { cellMinimumContentInsets: minimumInsets } : {}),
   };
-  return withExactOpeningExtension(structure, row, opened, extension);
+  // A row with no top rule of its own (`w:tcBorders` top or the table's `w:insideH`,
+  // ECMA-376 Part 1 §17.4.66, §17.4.22) holds the bottom rule of the row above inside its
+  // exact height (`w:trHeight`, §17.4.80). Opening a continuation fragment, the row leaves
+  // that rule on the previous page, and its exact height loses the band with it.
+  const ownsTop = row.cells.some(
+    (cell) =>
+      effectiveBorderSide(
+        cell.borders.top,
+        (cell.rowTableBorders ?? structure.tableBorders).insideH
+      ).state === 'edge'
+  );
+  const opening = extension > 0.001 || ownsTop ? extension : -borrowed;
+  return withExactOpeningExtension(structure, row, opened, opening);
 }
 
 /** The last row uses its own outer edge, without the next page's neighbor. */

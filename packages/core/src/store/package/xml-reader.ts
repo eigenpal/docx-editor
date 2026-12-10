@@ -114,6 +114,9 @@ function preflightForbiddenXml(xml: string): XmlRejection | undefined {
 
 /** Return once the UTF-8 encoding exceeds the limit, without allocating encoded bytes. */
 function exceedsUtf8Bytes(value: string, limit: number): boolean {
+  // One UTF-16 code unit encodes to at most three UTF-8 bytes, and a surrogate pair to four.
+  // A string this short cannot exceed the limit, so the scan is not necessary.
+  if (value.length * 3 <= limit) return false;
   let bytes = 0;
   for (let i = 0; i < value.length; i += 1) {
     const unit = value.charCodeAt(i);

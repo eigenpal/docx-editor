@@ -17,6 +17,18 @@ import type { CellPlaceCursor, TableFlowDeps } from './semantic-table-layout.ts'
 import type { SemanticTableRow, SemanticTableStructure } from './semantic-table.ts';
 import type { RowVMergeLayoutOptions } from './table-vmerge-heights.ts';
 
+/**
+ * Whether a row places no merge across a later row: it heads no merge that covers later rows
+ * and no merge from an earlier row runs through it. A merge's surplus on its last row
+ * (`heightFloorPt`) does not count. Such a row is whole on its own, so a `w:trPr/w:cantSplit`
+ * (ECMA-376 Part 1 §17.4.6) row taller than any page keeps whole like a row without a merge
+ * (`w:vMerge`, §17.4.84), and its overflow is clipped at the page.
+ */
+export function closesItsMerges(options: RowVMergeLayoutOptions | undefined): boolean {
+  if (!options) return true;
+  return !options.coveredFromAbove && !(options.detachedSpanHeightPtByCellId?.size ?? 0);
+}
+
 export interface TableRowRuleInput {
   readonly structure: SemanticTableStructure;
   readonly row: SemanticTableRow;

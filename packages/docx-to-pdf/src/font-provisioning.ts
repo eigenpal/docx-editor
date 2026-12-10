@@ -14,6 +14,7 @@ import {
   CJK_FALLBACK_FAMILY as CJK_FAMILY,
   CJK_SUBSTITUTED_FAMILIES,
   FALLBACK_FACE_FAMILIES,
+  FONT_SUBSTITUTIONS,
   GLYPH_FALLBACK_FACES,
   LOCALIZED_FONT_FAMILIES,
   canonicalFontFamily,
@@ -106,16 +107,22 @@ for (const [localized, english] of Object.entries(localizedFamilies)) {
 
 /** The family a document names, read through the shared rules of `@docx-editor.dev/core/layout`. */
 export const canonicalFamily = canonicalFontFamily;
-const substituteFor = namedSubstituteFamily;
 
 /** The packaged face that stands in for a family nothing else resolved; a shared rule. */
 export const genericSubstituteFor = genericStandInFamily;
 
-/** The faces this package ships, by case-folded name: never read from a system copy. */
+/**
+ * The faces this package ships, by case-folded name: never read from a system copy. They are
+ * the fallback faces and every packaged substitute of the substitution table.
+ */
 const shippedFamilies = new Set<string>(
-  [...FALLBACK_FACE_FAMILIES, CJK_FAMILY, 'TeX Gyre Adventor', 'Selawik'].map((family) =>
-    family.toLowerCase()
-  )
+  [
+    ...FALLBACK_FACE_FAMILIES,
+    CJK_FAMILY,
+    ...FONT_SUBSTITUTIONS.flatMap((row) =>
+      row.substitutes.filter((one) => one.source === 'packaged').map((one) => one.family)
+    ),
+  ].map((family) => family.toLowerCase())
 );
 
 /** The optional package that carries the CJK face. */
@@ -170,8 +177,6 @@ const paintedFaces = (resolvedFaces: readonly FontRequest[] | undefined) => {
   return (family: string, weight: number, style: FaceStyle): boolean =>
     covered.has(`${family.toLowerCase()}/${weight}/${style}`);
 };
-
-const substitutionsTo = substitutionsToFallback;
 
 /**
  * Substitutions that point every face of `family` at the nearest painted face of `target`,
@@ -281,7 +286,7 @@ export function packagedFontResolvers(locateCjkFace: CjkFaceLocator = importCjkF
       STATIC_FACES.some(([weight, style]) => painted(family, weight, style));
     const aliases: FontSourceSubstitution[] = [];
     const planned = families.filter((family) => {
-      if (substituteFor(family) !== CJK_FAMILY || paintsAny(family)) return false;
+      if (namedSubstituteFamily(family) !== CJK_FAMILY || paintsAny(family)) return false;
       const english = canonicalFamily(family).family;
       const sameFont = [
         ...(english === family ? [] : [english]),
@@ -307,7 +312,7 @@ export function packagedFontResolvers(locateCjkFace: CjkFaceLocator = importCjkF
       sources,
       substitutions: [
         ...aliases,
-        ...planned.flatMap((family) => substitutionsTo(family, CJK_FAMILY)),
+        ...planned.flatMap((family) => substitutionsToFallback(family, CJK_FAMILY)),
       ],
     };
   });
@@ -457,7 +462,8 @@ export function installedFontResolver(
     return found;
   };
   return defineFontResolver(async ({ families, defaultFamily, signal }) => {
-    // Filename stems that take the ` Bold` / `bd` style suffixes.
+    // Filename stems of INSTALLED fonts, which take the ` Bold` / `bd` style suffixes. These are
+    // not substitutes: the substitutes come from `FONT_SUBSTITUTIONS` in core.
     const names: Record<string, readonly string[]> = {
       Arial: ['Arial', 'arial'],
       'Times New Roman': ['Times New Roman', 'times'],

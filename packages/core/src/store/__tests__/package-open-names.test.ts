@@ -71,6 +71,35 @@ describe('ZIP item names with a backslash separator', () => {
     if (read.ok) expect([...read.entries.keys()]).toEqual(['/word/a.xml']);
   });
 
+  test('directory entries count toward the entry cap', () => {
+    const dirs: Record<string, Uint8Array> = {};
+    for (let i = 0; i < 1000; i++) dirs[`d${i}/`] = new Uint8Array(0);
+    const read = readZip(zipSync(dirs), { maxEntries: 1, maxTotalBytes: 1024, maxRatio: 200 });
+    expect(read.ok).toBe(false);
+    if (!read.ok) expect(read.reason).toBe('too-many-entries');
+    const mixed = zipSync({ 'word/': new Uint8Array(0), 'word/a.xml': strToU8('1') });
+    const capped = readZip(mixed, { maxEntries: 1, maxTotalBytes: 1024, maxRatio: 200 });
+    expect(capped.ok).toBe(false);
+    if (!capped.ok) expect(capped.reason).toBe('too-many-entries');
+    expect(readZip(mixed, { maxEntries: 2, maxTotalBytes: 1024, maxRatio: 200 }).ok).toBe(true);
+  });
+
+  test('a harmless odd directory entry is still skipped', () => {
+    for (const name of ['./', 'foo./', 'a//b/', '/']) {
+      const read = readZip(zipSync({ [name]: new Uint8Array(0), 'word/a.xml': strToU8('1') }));
+      expect(read.ok).toBe(true);
+      if (read.ok) expect([...read.entries.keys()]).toEqual(['/word/a.xml']);
+    }
+  });
+
+  test('a directory entry with a traversal name refuses the archive', () => {
+    for (const name of ['../', '..\\', 'word/../../', 'a/%2e%2e/../', 'C:\\', '\\\\srv\\']) {
+      const read = readZip(zipSync({ [name]: new Uint8Array(0), 'word/a.xml': strToU8('1') }));
+      expect(read.ok).toBe(false);
+      if (!read.ok) expect(read.reason).toBe('bad-name');
+    }
+  });
+
   test('a double-encoded entry name cannot stand in for another part', () => {
     expect(refusal(normalizeZipItemName('word/%2564ocument.xml'))).toBe('bad-encoding');
     const zip = zipSync({

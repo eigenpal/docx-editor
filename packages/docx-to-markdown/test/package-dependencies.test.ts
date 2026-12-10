@@ -106,6 +106,7 @@ describe('engine dependency integrity', () => {
       'export/pdf/fonts',
       'export/pdf/api',
       'export/pdf/integrations',
+      'export/pdf/scaling',
       'export/pdf/markdown-contract',
     ]);
     expect(navigation.pages).not.toContain('export');

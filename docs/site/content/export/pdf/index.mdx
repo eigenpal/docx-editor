@@ -38,9 +38,13 @@ const result = await exportPdf(source, {
 });
 
 await writeFile('document.pdf', result.bytes);
+
+// Content that the PDF draws differently or leaves out. `information` needs no action.
+for (const { severity, code, message } of result.diagnostics)
+  if (severity !== 'information') console.warn(`${code}: ${message}`);
 ```
 
-Conversion preserves the source DOCX.
+The conversion succeeds and returns these diagnostics; it does not print them. A `missing-glyph` diagnostic means that no font supplied some characters, and that text is missing from the PDF. On Linux servers and containers, install `@docx-editor.dev/fonts-cjk` for Chinese, Japanese, and Korean text. Conversion preserves the source DOCX.
 
 ## Choose the output
 
@@ -48,7 +52,7 @@ Conversion preserves the source DOCX.
 | --- | --- | --- |
 | `displayMode` | `'all-markup'` | Shows tracked insertions and deletions, with per-author colors and change bars. `'proposed'` or `'original'` exports text without marks at full page size. |
 | `comments` | `true` | Keeps comments as native PDF annotations. In `'all-markup'`, pages also shrink beside a comment balloon pane. `false` omits both. |
-| `fidelityPolicy` | `'strict'` | Rejects unsupported or approximate output. `'best-effort'` returns output with `result.diagnostics`. |
+| `fidelityPolicy` | `'best-effort'` | Returns the available output with `result.diagnostics`. `'strict'` rejects unsupported or approximate output. |
 | `fontPolicy` | `'best-effort'` | `'strict'` rejects failed font sources and incomplete face coverage. |
 
 For every option, see [PDF export API](/docs/2.x/export/pdf/api#set-options).
@@ -57,6 +61,7 @@ For every option, see [PDF export API](/docs/2.x/export/pdf/api#set-options).
 
 - Conversion runs on Node.js only. Browser and Edge runtimes are unsupported.
 - Set `maxPages`, `maxOutputBytes`, and `timeoutMs` for your workload. See [PDF export API limits](/docs/2.x/export/pdf/api#limits).
+- To convert many documents at once on a server, use a worker pool. See [PDF export speed and scaling](/docs/2.x/export/pdf/scaling).
 - CJK documents need suitable font coverage. See [Configure PDF fonts](/docs/2.x/export/pdf/fonts).
 - The converter includes the drawing module. For rendering coverage, see [DOCX fidelity](/docs/2.x/docx-fidelity).
 - To add PDF export to the editor File menu, see [Export Markdown and PDF](/docs/2.x/guides/export).
@@ -65,4 +70,5 @@ For every option, see [PDF export API](/docs/2.x/export/pdf/api#set-options).
 
 - [PDF export API](/docs/2.x/export/pdf/api)
 - [Integrate PDF conversion](/docs/2.x/export/pdf/integrations)
+- [PDF export speed and scaling](/docs/2.x/export/pdf/scaling)
 - [Compare PDF and Markdown conversion](/docs/2.x/export/pdf/markdown-contract)

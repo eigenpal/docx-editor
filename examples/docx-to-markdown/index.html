@@ -5,14 +5,72 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#f6f7f9" />
     <link rel="icon" href="%BASE_URL%icon0.svg" type="image/svg+xml" />
+    <!-- Served at docx-to-markdown.docx-editor.dev and again under /docx-to-markdown/ on
+         the parity deployment. The canonical names the subdomain. -->
+    <link rel="canonical" href="https://docx-to-markdown.docx-editor.dev/" />
     <meta
       name="description"
       content="Convert DOCX to Markdown in your browser. Compare the document with its output, explore individual pages, and copy a working Node.js example."
     />
     <title>DOCX to Markdown — Converter & API playground</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="DOCX Editor by EigenPal" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="DOCX to Markdown — Converter &amp; API playground" />
+    <meta
+      property="og:description"
+      content="Convert DOCX to Markdown in your browser. Compare the document with its output, explore individual pages, and copy a working Node.js example."
+    />
+    <meta property="og:url" content="https://docx-to-markdown.docx-editor.dev/" />
+    <meta property="og:image" content="https://www.docx-editor.dev/og/docx-icon.png" />
+    <meta property="og:image:alt" content="DOCX Editor document icon" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="DOCX to Markdown — Converter &amp; API playground" />
+    <meta
+      name="twitter:description"
+      content="Convert DOCX to Markdown in your browser. Compare the document with its output, explore individual pages, and copy a working Node.js example."
+    />
+    <meta name="twitter:image" content="https://www.docx-editor.dev/og/docx-icon.png" />
+    <style>
+      /* Read by crawlers and screen readers before React mounts, then replaced by it. */
+      .md-seo {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="md-seo">
+        <h1>DOCX to Markdown converter and API playground</h1>
+        <p>
+          Convert a .docx document to Markdown in your browser and compare the source with its
+          output side by side. The converter keeps individual pages, headers, footers, comments, and
+          tracked changes. The same conversion runs in your Node.js process with the
+          @docx-editor.dev/docx-to-markdown package, and this page gives you a working example to
+          copy.
+        </p>
+        <ul>
+          <li><a href="https://www.docx-editor.dev/">DOCX Editor home</a></li>
+          <li>
+            <a href="https://www.docx-editor.dev/solutions/docx-to-markdown">DOCX to Markdown</a>
+          </li>
+          <li>
+            <a href="https://www.docx-editor.dev/docs/2.x/export/markdown">Markdown export guide</a>
+          </li>
+          <li>
+            <a href="https://github.com/eigenpal/docx-editor/tree/main/examples/docx-to-markdown"
+              >DOCX to Markdown source code</a
+            >
+          </li>
+        </ul>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

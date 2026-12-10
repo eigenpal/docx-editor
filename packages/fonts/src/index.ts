@@ -61,9 +61,11 @@
 // `FontSourceSubstitution` — assignable by shape — so this package has no runtime or
 // type dependency on the engine and the engine has none on it.
 
+import { hintServerFetcher } from './server-hint.ts';
 import {
   FACES,
   FAMILY_PLANS,
+  PACKAGED_ALIASES,
   facesNeeded,
   packagedFaces,
   planFaceFile,
@@ -129,6 +131,12 @@ export interface DefaultFontSource {
 export interface DefaultFontSubstitution {
   readonly from: DefaultFontFaceRequest;
   readonly to: DefaultFontFaceRequest;
+  /**
+   * How closely `to` keeps the widths of `from`. Omitted means `metric`, the same widths. The
+   * editor's font notice and PDF export report a family drawn in a `similar` or `coverage`
+   * face, because its lines can break at other places.
+   */
+  readonly match?: 'metric' | 'near-metric' | 'similar' | 'coverage';
   readonly lineMetrics?: {
     readonly heightEm: number;
     readonly baselineEm: number;
@@ -189,7 +197,11 @@ export interface LoadDefaultFontsOptions {
    * regular, bold, italic, and bold italic. The fragment maps only the faces it loads.
    */
   readonly faces?: readonly DefaultFontStyle[];
-  /** Injectable for tests; defaults to global `fetch`. */
+  /**
+   * Reads the font files. Defaults to global `fetch`. On Node.js, pass
+   * `createPackagedFileFetch({ trustedRoot: new URL('./', FONT_ASSET_ROOT), maxBytes })` from the
+   * core package's `export` entry, because Node.js `fetch` cannot read `file:` URLs.
+   */
   readonly fetcher?: typeof fetch;
   /**
    * Cancels outstanding reads in `loadDefaultFonts` and `defaultFonts`. Cancellation rejects with
@@ -278,8 +290,7 @@ export const DEFAULT_FONT_FAMILIES: readonly DefaultFontFamily[] = Object.freeze
  */
 export const ALL_DEFAULT_FONT_FAMILIES: readonly DefaultFontFamily[] = Object.freeze([
   ...DEFAULT_FONT_FAMILIES,
-  'Century Gothic',
-  'Segoe UI',
+  ...[...FAMILY_PLANS.keys()].filter((family) => !DEFAULT_FONT_FAMILIES.includes(family)),
 ]);
 
 /** @deprecated Use {@link DEFAULT_FONT_FAMILIES}. */
@@ -400,12 +411,7 @@ async function loadPackagedFaces(
     for (const face of faces) {
       const source = planSourceFace(plan, face);
       if (!manifestByFile.has(planFaceFile(plan, source.suffix))) continue;
-      const lineMetrics = planLineBox(plan, face.weight);
-      substitutions.push({
-        from: { family, weight: face.weight, style: face.style },
-        to: { family: plan.substitute, weight: source.weight, style: source.style },
-        ...(lineMetrics ? { lineMetrics } : {}),
-      });
+      substitutions.push(aliasSubstitution(family, plan, face));
     }
   }
   // Deterministic order regardless of fetch completion, so composed configurations
@@ -453,6 +459,7 @@ export async function defaultFonts(
     if (onFailure) onFailure(failure);
     else console.warn(`[fonts] ${failure.family} (${failure.file}): ${failure.diagnostic}`);
   }
+  if (!onFailure && !loadOptions.fetcher && fragment.failures.length > 0) hintServerFetcher();
   // Core owns private face registration. A public Arial→Liberation Sans registration
   // hides native Arial's Arabic glyphs, which Liberation Sans does not contain.
   return fragment;
@@ -519,6 +526,7 @@ function aliasSubstitution(
     from: { family: from, weight: face.weight, style: face.style },
     to: { family: to ?? plan.substitute, weight: source.weight, style: source.style },
     ...(lineMetrics ? { lineMetrics } : {}),
+    ...(plan.match && !to ? { match: plan.match } : {}),
   };
 }
 
@@ -547,7 +555,11 @@ export interface PackagedFontsOptions {
    * from PDF export.
    */
   readonly fallbackFaces?: boolean;
-  /** Injectable for tests; defaults to global `fetch`. */
+  /**
+   * Reads the font files. Defaults to global `fetch`. On Node.js, pass
+   * `createPackagedFileFetch({ trustedRoot: new URL('./', FONT_ASSET_ROOT), maxBytes })` from the
+   * core package's `export` entry, because Node.js `fetch` cannot read `file:` URLs.
+   */
   readonly fetcher?: typeof fetch;
   /**
    * Non-cancellation per-face failures. Defaults to a console warning; pass a handler to route
@@ -625,9 +637,9 @@ const defaultFamiliesByFoldedName: ReadonlyMap<string, DefaultFontFamily> = new 
  *
  * @public
  */
-export const PACKAGED_FAMILY_ALIASES: Readonly<Record<string, DefaultFontFamily>> = Object.freeze({
-  Helvetica: 'Arial',
-});
+export const PACKAGED_FAMILY_ALIASES: Readonly<Record<string, DefaultFontFamily>> = Object.freeze(
+  Object.fromEntries(PACKAGED_ALIASES)
+);
 
 /** {@link PACKAGED_FAMILY_ALIASES} by case-folded name; a `Map`, as the key is file-derived. */
 const aliasesByFoldedName: ReadonlyMap<string, DefaultFontFamily> = new Map(
@@ -901,6 +913,7 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
       if (options.onFailure) options.onFailure(failure);
       else console.warn(`[fonts] ${failure.family} (${failure.file}): ${failure.diagnostic}`);
     }
+    if (!options.onFailure && failures.length > 0 && !options.fetcher) hintServerFetcher();
   }
 
   /**
@@ -969,3 +982,5 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
 }
 
 export { FONT_ASSET_MANIFEST, type FontAssetManifestEntry } from './manifest.generated.ts';
+
+export type { FontSubstituteMatch, FontSubstituteTarget } from './substitute-target.ts';

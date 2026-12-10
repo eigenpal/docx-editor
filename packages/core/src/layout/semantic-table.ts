@@ -91,6 +91,7 @@ import {
 import { type CellVerticalAlign } from './table-cell-vertical-align.ts';
 import { tableRowIsHeader } from './table-row-header-style.ts';
 import { withMergedHeaderRows } from './table-header-merged-rows.ts';
+import { withMergedCellBottomMargins } from './table-merged-cell-margins.ts';
 import { uniformRowCellSpacingPt } from './table-row-cell-spacing.ts';
 import { modernSharedPercentWidth, resolveTableWidthPlacement } from './table-width-placement.ts';
 import {
@@ -244,6 +245,17 @@ export interface SemanticTableCell {
   readonly rowTableBorders?: TableBorderBox;
   /** Resolved incident edges used for content clearance, preserving authored border provenance. */
   readonly contentBorders?: CellBorderBox;
+  /**
+   * The rules that set the content insets, when they differ from `contentBorders`. On a
+   * collapsed interior edge the cell on the right clears only its own left rule, not the
+   * winning rule that paints there.
+   */
+  readonly insetBorders?: CellBorderBox;
+  /**
+   * In a table with cell spacing, this cell's own painted sides. They differ from
+   * `contentBorders` on a merged head, whose content box clears every member's edges.
+   */
+  readonly separatedSides?: CellBorderBox;
   /** The resolved cell (including a vertical merge) ends at the authored table bottom. */
   readonly contentBottomIsOuter?: boolean;
   /** Clearance this AUTHORED ROW reserves above its content for its own top rule, in points. */
@@ -707,7 +719,8 @@ function readTableRows(
     tblPr
   );
   // A merge from a `w:tblHeader` row (17.4.49) extends the header group through its last row.
-  const rows = withMergedHeaderRows(resolvedRows);
+  // A merged cell ends in the last row of its merge and takes that row's bottom margin.
+  const rows = withMergedCellBottomMargins(withMergedHeaderRows(resolvedRows));
 
   const style = readStyleTableProperties(tableStyle.tablePropertyNodes, {
     indentPt: MAX_TABLE_INDENT_PT,

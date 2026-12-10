@@ -7,6 +7,8 @@ order: 37
 
 `<DocxEditor>` is a packaged arrangement of public components. Compose those components yourself when you need a different layout or your own controls.
 
+Each editor needs a `fonts` option, or it prints a setup error to the console. The first example passes it. The shorter examples on this page leave it out; add `:fonts="fonts"` to each `DocxEditorRoot`, as in [Quick start](/docs/2.x/quickstart).
+
 ## Compose an editor
 
 This example mounts a toolbar and the document in a bounded flex column:
@@ -20,15 +22,18 @@ import {
   DocxEditorRoot,
   DocxEditorToolbar,
   DocxEditorViewport,
+  useFonts,
 } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
 import '@docx-editor.dev/vue/styles.css';
 
 defineProps<{ bytes: Uint8Array }>();
+const fonts = useFonts(packagedFonts());
 </script>
 
 <template>
   <div class="docx-editor" style="display: flex; flex-direction: column; height: 100vh">
-    <DocxEditorRoot :document="bytes">
+    <DocxEditorRoot :document="bytes" :fonts="fonts">
       <DocxEditorToolbar />
       <DocxEditorViewport style="flex: 1; min-height: 0">
         <DocxEditorContent />
@@ -45,6 +50,7 @@ defineProps<{ bytes: Uint8Array }>();
 | `DocxEditorRoot` | Owns the editor instance. It renders no DOM element, so its children sit in your flex column. |
 | `DocxEditorViewport` | Supplies the scroll container. `DocxEditorContent` must be inside it. |
 | `DocxEditorContent` | Mounts the painted, editable pages. |
+| `fonts` | Supplies font files for accurate line and page breaks. |
 | Editor stylesheet | Styles the viewport and packaged parts. Import it once. |
 | Bounded height | Gives the viewport room. Use `flex: 1` and `min-height: 0` on the viewport and on any element between it and the container. |
 | `.docx-editor` wrapper | Makes editor styles and `--doc-*` tokens available to your own controls. |

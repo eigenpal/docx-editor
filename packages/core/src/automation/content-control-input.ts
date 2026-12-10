@@ -72,13 +72,13 @@ export function contentControlTextInsertionError(
       detail: type,
     };
   if (typeof text !== 'string')
-    return { code: 'unsupported-content', message: 'text is required', detail: 'text' };
+    return { code: 'unsupported-content', message: 'text is required', detail: 'invalid-text' };
   // A line break is for rich text and multi-line plain text; a single-line field holds one line.
   if (text.includes(LINE_BREAK_TEXT) && !propertiesHoldLineBreaks(properties))
     return {
       code: 'unsupported-content',
       message: 'a single-line control cannot hold a line break',
-      detail: 'line-break-in-single-line-control',
+      detail: 'invalid-text',
     };
   if (at !== 'replace' && at !== 'start' && at !== 'end')
     return {

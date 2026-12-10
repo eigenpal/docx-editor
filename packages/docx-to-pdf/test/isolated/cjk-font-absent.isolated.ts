@@ -42,9 +42,9 @@ test('without the CJK package, CJK text is reported and strict export refuses it
     );
   const mincho = result.fontResolution.families.find((family) => family.family === 'MS Mincho');
   expect(mincho?.faces[0]?.sourceFamily).toBe('Liberation Sans');
-  await expect(exportPdf(source, { useSystemFonts: false })).rejects.toBeInstanceOf(
-    PdfFidelityError
-  );
+  await expect(
+    exportPdf(source, { useSystemFonts: false, fidelityPolicy: 'strict' })
+  ).rejects.toBeInstanceOf(PdfFidelityError);
 });
 
 test('without the CJK package, text set in the CJK face itself still renders', async () => {
@@ -63,7 +63,8 @@ test('without the CJK package, text set in the CJK face itself still renders', a
   const noto = result.fontResolution.families.find(
     (family) => family.family === 'Noto Sans CJK JP'
   );
-  expect(noto?.coverage).toBe('complete');
+  // A class stand-in has other widths, so it does not cover the family.
+  expect(noto?.coverage).toBe('none');
   expect(noto?.faces[0]?.sourceFamily).toBe('Liberation Sans');
 });
 
@@ -74,8 +75,12 @@ test('without the CJK package, a Latin document keeps every other packaged face'
       '<w:rPr><w:rFonts w:ascii="Cambria Math" w:hAnsi="Cambria Math"/></w:rPr>'
     )
   );
-  const result = await exportPdf(source, { useSystemFonts: false });
-  expect(result.diagnostics).toEqual([]);
+  const result = await exportPdf(source, { useSystemFonts: false, fidelityPolicy: 'strict' });
+  // The mathematics face is reported, as in the editor's font notice, and strict export
+  // accepts it.
+  expect(result.diagnostics.map((entry) => [entry.code, entry.severity])).toEqual([
+    ['font-substitution', 'information'],
+  ]);
   const math = result.fontResolution.families.find((family) => family.family === 'Cambria Math');
   expect(math?.faces[0]?.sourceFamily).toBe('Noto Sans Math');
 });

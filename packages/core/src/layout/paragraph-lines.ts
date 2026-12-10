@@ -397,3 +397,12 @@ export function positionPastDeletion(
   }
   return position;
 }
+
+/** {@link positionPastDeletion} for one offset of one paragraph. */
+export function offsetPastDeletion(
+  layout: SemanticLayout,
+  paragraphId: string,
+  offset: number
+): number {
+  return positionPastDeletion(layout, { paragraphId, offset }).offset;
+}

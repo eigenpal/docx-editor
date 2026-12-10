@@ -131,6 +131,7 @@ ImageSyntax = Literal["markdown", "html"]
 WarningCode = Literal[
     "font-origin-failed",
     "incomplete-font",
+    "font-substitution",
     "content-scan-limit",
     "image-placement-fallback",
     "omitted-content",
@@ -139,6 +140,7 @@ WarningCode = Literal[
 _WARNING_CODES = (
     "font-origin-failed",
     "incomplete-font",
+    "font-substitution",
     "content-scan-limit",
     "image-placement-fallback",
     "omitted-content",

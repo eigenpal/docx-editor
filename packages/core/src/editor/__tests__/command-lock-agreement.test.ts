@@ -320,9 +320,10 @@ describe('locked content refusals', () => {
   });
 
   test('a section break in a locked or bound inline control is refused by can() and exec()', () => {
+    // A lock is a refusal, not a wrong call: `locked`, so the refusal notice says why.
     const refusal = {
       ok: false,
-      code: 'invalidArgs',
+      code: 'locked',
       reason: 'a section break cannot be inserted in locked or linked content',
     };
     for (const body of [INLINE, BOUND_INLINE]) {

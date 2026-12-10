@@ -23,6 +23,7 @@ import { replaceAcceptedTextArgumentRefusal } from './docx-editor-replace-accept
 import { navigateHighlightArgumentRefusal } from './highlight-navigation.ts';
 import { replaceAllMatchesArgumentRefusal } from './docx-editor-replace-all.ts';
 import { classifySelectionEdit } from './docx-editor-selection-edits.ts';
+import { insertTextArgumentRefusal } from './insert-text-command.ts';
 import { NOT_A_TEXT_SELECTION, textSelectionOf } from './docx-editor-text-selection.ts';
 export { textSelectionOf, type TextSelectionInput } from './docx-editor-text-selection.ts';
 export { normalizeSource, unloadableSourceReason } from './docx-editor-document-source.ts';
@@ -431,12 +432,13 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
     case 'removeTabMark':
       return classifySelectionEdit(command);
     case 'insertText':
-      return command.target === undefined
-        ? { supported: true, mutating: true }
-        : {
-            supported: false,
-            reason: 'DocTarget addressing is not supported; text inserts at the selection',
-          };
+      if (command.target !== undefined) {
+        return {
+          supported: false,
+          reason: 'DocTarget addressing is not supported; text inserts at the selection',
+        };
+      }
+      return insertTextArgumentRefusal(command.text) ?? { supported: true, mutating: true };
     case 'deleteText':
       return command.target === undefined
         ? { supported: true, mutating: true }

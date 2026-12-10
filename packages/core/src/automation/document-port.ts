@@ -165,6 +165,13 @@ export interface AutomationDocumentPort {
    */
   replacementLanding?(paragraphId: string, start: number, end: number): number | null;
   /**
+   * These ops as `apply` writes them. In suggesting mode the owner adds the reader's revision to
+   * each edit that carries none, so a deletion strikes text instead of removing it. A planner that
+   * reads where a write lands applies these ops, not the planned ones. Absent on a headless owner,
+   * which writes the ops as planned.
+   */
+  trackedOps?(ops: readonly TreeDocOp[]): readonly TreeDocOp[];
+  /**
    * Commit ops as ONE transaction against ONE story.
    *
    * Ordered and atomic is the port's contract, not the caller's convention: on any rejection

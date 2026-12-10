@@ -264,3 +264,14 @@ describe('the Format shape refusals are translatable', () => {
     expect(localizeDisabledReason(reason, t)).toBe(expected);
   });
 });
+
+test('the indivisible-content store refusal is translatable', () => {
+  // Keyed on the engine's `STORE_REJECTION_REASONS['indivisible-content']`, which a paragraph
+  // break inside an inline content control publishes.
+  expect(
+    localizeDisabledReason(
+      'this position is inside content that cannot be divided, such as a content control, a link, or a field',
+      createT(en)
+    )
+  ).toBe(en.disabledReason.indivisibleContent);
+});

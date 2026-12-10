@@ -155,6 +155,64 @@ const fonts = useFonts(brandFonts, packagedFonts(), googleFonts());
 
 To download every listed face before the document opens, call `loadFonts()` from `@docx-editor.dev/core/editor` and pass its result to the editor.
 
+## Define your own substitutes
+
+A substitute draws a document font in another face. The document keeps the family name it uses, and only the face that draws the text changes. Use a substitute when you have no file for the original font.
+
+Pass `substitute` to `customFonts()` to draw a document font in one of your own families. Each value names a family in `sources`:
+
+```ts
+// brand-fonts.ts
+import { customFonts } from '@docx-editor.dev/core/editor';
+
+export const brandFonts = customFonts({
+  sources: [
+    { url: '/fonts/AcmeSans-Regular.ttf', family: 'Acme Sans', weight: 400, style: 'normal' },
+    { url: '/fonts/AcmeSans-Bold.ttf', family: 'Acme Sans', weight: 700, style: 'normal' },
+  ],
+  substitute: {
+    'Acme Sans Legacy': 'Acme Sans',
+    Corbel: { family: 'Acme Sans', match: 'similar' },
+  },
+});
+```
+
+Pass `substitute` to `googleFonts()` to draw a document font in a catalog family, or `null` to stop `googleFonts()` from loading its built-in substitute:
+
+```ts
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+
+export const catalogFonts = googleFonts({
+  substitute: {
+    'Acme Sans Legacy': { family: 'Open Sans', match: 'similar' },
+    Constantia: null,
+  },
+});
+```
+
+`null` affects only `googleFonts()`. Another source, or the fallback faces of `packagedFonts()`, can still draw the family.
+
+`match` states how closely the substitute keeps the widths of the original font:
+
+| Value | Meaning |
+| --- | --- |
+| `metric` | The same advance widths. Lines break at the same places. A family name alone means `metric`. |
+| `near-metric` | Text stays within 1% of the original width. |
+| `similar` | The same design class, with different widths. |
+| `coverage` | The face only supplies the glyphs. |
+
+The font notice, PDF conversion, and Markdown conversion report a family drawn in a `similar` or `coverage` substitute, because its lines can break at other places. PDF conversion adds a `font-substitution` diagnostic, and `fidelityPolicy: 'strict'` refuses the family. Markdown conversion adds a `font-substitution` warning with the same text, and `fontPolicy: 'strict'` refuses the family. In `fontResolution`, such a family has `coverage: 'none'`, although its faces show the substitute that drew them. A CJK, mathematics, symbol, Arabic, or emoji fallback face is the exception: PDF reports it as `information`, Markdown gives no warning, and both strict policies accept it. Mark a substitute `metric` only when its advance widths equal the original's. Otherwise, the notice hides a change in pagination.
+
+A key matches one family name, without regard to case. To redirect a family that documents write under several names, such as Arial and Helvetica, add a key for each name. A substitute must name a family with font files: a substitute of a substitute is not followed.
+
+The first font source that supplies a face wins. In `useFonts(brandFonts, packagedFonts(), googleFonts())`, your `customFonts()` substitutes replace the built-in substitutes of the other sources. The built-in substitutes are in the [substitution table](/docs/2.x/guides/font-resolution#choose-a-font-source).
+
+Both functions check `substitute` when you create the source. They throw a `TypeError` for a value that is not a family name, `{ family, match }`, or, for `googleFonts()`, `null`. An `undefined` value is ignored. `customFonts()` also throws when a value names a family that `sources` does not list. `googleFonts()` logs one warning for each family that the catalog does not list.
+
+Without a list of the faces in use, as in PDF and Markdown conversion, `customFonts()` maps all four faces of a substituted family to the nearest listed face. The editor and the converters then draw each face in the same font. A face drawn from another weight or style, such as bold text with only a regular face listed, is a synthesized style: `fontResolution` shows the family as `partial`, and `fontPolicy: 'strict'` refuses it. List a file for each weight and style that your documents use.
+
+To use the same substitutes for PDF conversion, pass the same font sources on the server. See [Use the same fonts in the browser and on the server](#use-the-same-fonts-in-the-browser-and-on-the-server).
+
 ## Use installed fonts
 
 The editor never shows a font permission prompt by itself. In `'read'` mode, the font notice offers an **Allow font access** button. For its effect and the browser limits, see [Ask the reader for font access](/docs/2.x/guides/font-resolution#ask-the-reader-for-font-access).
@@ -335,7 +393,32 @@ const pdf = await exportPdf(bytes, {
 const markdown = await exportMarkdown(bytes, { fonts: sources });
 ```
 
-With the default `fidelityPolicy: 'strict'`, PDF conversion refuses a document that has a family with no file and no packaged substitute. See [Match the browser editor](/docs/2.x/export/pdf/fonts#match-the-browser-editor).
+### Read your own font files on the server
+
+On a server, `customFonts()` can read font files from a local directory. Use `file:` URLs, and pass a fetcher that reads only that directory. `@docx-editor.dev/docx-to-pdf` and `@docx-editor.dev/docx-to-markdown` export `customFonts` and `createPackagedFileFetch`, so a converter needs one import:
+
+```ts
+import { createPackagedFileFetch, customFonts } from '@docx-editor.dev/docx-to-pdf';
+
+const brandDirectory = new URL('./brand-fonts/', import.meta.url);
+
+export const serverBrandFonts = customFonts({
+  sources: [
+    {
+      url: new URL('AcmeSans-Regular.ttf', brandDirectory).href,
+      family: 'Acme Sans',
+      weight: 400,
+      style: 'normal',
+    },
+  ],
+  substitute: { 'Acme Sans Legacy': 'Acme Sans' },
+  fetcher: createPackagedFileFetch({ trustedRoot: brandDirectory, maxBytes: 16 * 1024 * 1024 }),
+});
+```
+
+`createPackagedFileFetch` reads any directory that you list in `trustedRoot`, not only the packaged fonts. Without a fetcher, Node.js `fetch` cannot read a `file:` URL or a relative URL. The face then fails with `networkError`, the console names this fix, and the text draws in a fallback face.
+
+With `fidelityPolicy: 'strict'`, PDF conversion refuses a document whose family draws in a face of other widths. The CJK, mathematics, symbol, Arabic, and emoji fallback faces are accepted. See [Match the browser editor](/docs/2.x/export/pdf/fonts#match-the-browser-editor).
 
 ### Find families without a file
 

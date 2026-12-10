@@ -98,6 +98,7 @@ export {
   customFonts,
   type CustomFontsOptions,
   type CustomFontsResolver,
+  type FontSubstituteTarget,
   createFontSource,
   FONT_RESOLVER_BRAND,
   FONT_RESOLVER_MARK_KEY,

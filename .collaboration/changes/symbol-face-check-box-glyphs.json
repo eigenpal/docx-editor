@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The space of a Wingdings or Webdings face had no Unicode twin, the Wingdings check mark mapped to the heavy check mark, and the boxed X mapped to a ballot X with no box.",
+  "after": "The space maps to a space of the face's own advance, the check mark to U+2713, and the boxed X to U+2612.",
+  "reason": "Only the displayed glyph of a symbol character changes. The stored symbol characters, operations, shared nodes, and serialization keep their shapes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-inline-characters.test.ts",
+    "packages/pro/src/collaboration/__tests__/text-collaboration-hyphens.test.ts"
+  ],
+  "changeset": "symbol-face-check-box-glyphs",
+  "migration": null
+}

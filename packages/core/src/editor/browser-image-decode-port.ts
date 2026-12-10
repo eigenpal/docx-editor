@@ -10,6 +10,7 @@ import type {
 } from '../store/package/image-resources.ts';
 import type { ImageResourceLimits } from '../store/runtime/limits.ts';
 import { drawingRenderers, metafileRasterOptions } from '../store/package/drawing-renderers.ts';
+import { clampMetafileBitmapSources } from '../store/package/metafile-bitmap-source.ts';
 import { decodeTiffFrame } from '../store/package/tiff-frame.ts';
 
 export { decodeTiffFrame, type DecodedTiffFrame } from '../store/package/tiff-frame.ts';
@@ -96,7 +97,7 @@ async function convertPlainMetafile(
 ): Promise<Readonly<{ bytes: Uint8Array; mime: SupportedImageMime }> | null> {
   // Keep the full converter: its embedded image decoders preserve TIFF and CMYK JPEG content.
   const { convertMetafileToDataUrl } = await import('emf-converter');
-  const copy = new Uint8Array(bytes);
+  const copy = new Uint8Array(clampMetafileBitmapSources(bytes));
   const buffer = copy.buffer.slice(copy.byteOffset, copy.byteOffset + copy.byteLength);
   const dataUrl = await convertMetafileToDataUrl(
     buffer,

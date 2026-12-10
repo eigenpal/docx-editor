@@ -892,6 +892,47 @@ test('a face that cannot draw a space still reports its own vertical metrics', (
   expect(m.lineMetrics(style, 'x')).toEqual({ height: 16, baseline: 13 });
 });
 
+test('the twin of a symbol-face byte takes the line box of the face it stands for', () => {
+  // `w:sym` (CT_Sym, §17.3.3.30) in Wingdings: the empty check box is byte 0x20, held as its
+  // twin U+2001, and the checked one is 0xFC, held as U+2713. A face that draws those bytes
+  // only as private-use codes has no glyph for the twins, so a glyph fallback face paints
+  // them. The named face still sets the line, so the box keeps its baseline.
+  const primary = resolvedFixture();
+  const substitute = resolvedFixture();
+  const m = createShapedMeasurer({
+    shaper: {
+      shape(input) {
+        const font = input.text.length > 0 ? substitute : input.environment.font;
+        return {
+          text: input.text,
+          direction: 'ltr',
+          bidiLevel: 0,
+          glyphs: [],
+          clusters: [],
+          fontSpans: [{ font, glyphStart: 0, glyphEnd: 0, fallbackIndex: null }],
+          metrics:
+            font === substitute
+              ? { ascent: 13_000, descent: 3_000, lineGap: 0 }
+              : { ascent: 10_000, descent: 2_000, lineGap: 0 },
+        };
+      },
+    },
+    resolveFont: () => primary,
+    fallback: createFixedMeasurer(),
+    shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
+    unicodeDataVersion: '15.1',
+    fixedPointScale: 1_000,
+  });
+  const wingdings = { ...DEFAULT_RUN_STYLE, fontSizePt: 12, fontFamily: 'Wingdings' };
+  expect(m.lineMetrics(wingdings, ' ')).toEqual({ height: 12, baseline: 10 });
+  expect(m.lineMetrics(wingdings, '✓')).toEqual({ height: 12, baseline: 10 });
+  // A character that is no byte of the face keeps the face that paints it.
+  expect(m.lineMetrics(wingdings, '一')).toEqual({ height: 16, baseline: 13 });
+  // The same twin in a text face is ordinary text.
+  const arial = { ...wingdings, fontFamily: 'Arial' };
+  expect(m.lineMetrics(arial, '✓')).toEqual({ height: 16, baseline: 13 });
+});
+
 test('kerning follows the run threshold and cannot reuse unkerned width-cache entries', () => {
   const m = measurer();
   const off = style({ fontSizePt: 12 });

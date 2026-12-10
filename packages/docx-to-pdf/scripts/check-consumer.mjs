@@ -196,15 +196,30 @@ async function main(pdf) {
   const options = { useSystemFonts: false };
   if (${installed}) {
     const result = await pdf.exportPdf(source, options);
-    assert.deepEqual(result.diagnostics, []);
+    // The CJK face draws MS Mincho: reported as information, which strict accepts.
+    assert.deepEqual(
+      result.diagnostics.filter((d) => d.severity !== 'information'),
+      []
+    );
     const mincho = result.fontResolution.families.find((family) => family.family === 'MS Mincho');
     assert.equal(mincho.faces[0].sourceFamily, 'Noto Sans CJK JP');
+    // The worker pool finds its worker file in the installed package from both module systems.
+    const pool = pdf.createPdfExportPool({ workers: 1 });
+    try {
+      const pooled = await pool.exportPdf(source, options);
+      assert.equal(pooled.pageCount, result.pageCount);
+    } finally {
+      await pool.close();
+    }
   } else {
-    const result = await pdf.exportPdf(source, { ...options, fidelityPolicy: 'best-effort' });
+    const result = await pdf.exportPdf(source, options);
     const missing = result.diagnostics.filter((d) => d.code === 'missing-glyph');
     assert.ok(missing.length > 0, JSON.stringify(result.diagnostics));
     for (const d of missing) assert.match(d.message, /install @docx-editor\\.dev\\/fonts-cjk/);
-    await assert.rejects(pdf.exportPdf(source, options), pdf.PdfFidelityError);
+    await assert.rejects(
+      pdf.exportPdf(source, { ...options, fidelityPolicy: 'strict' }),
+      pdf.PdfFidelityError
+    );
   }
 }
 `;

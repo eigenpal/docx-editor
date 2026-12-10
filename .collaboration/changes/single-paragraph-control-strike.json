@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A tracked deletion inside one paragraph that reached past both ends of an inline content control struck the control whole, inside one w:del, even when the control held one end of a bookmark, comment, permission, or move range, or held a control locked with sdtLocked. A tracked deletion that covered a contentLocked, data-bound, or prompt-showing control struck it whole in the same cases. Accept then removed one end of the range, or the outer control around the locked one.",
+  "after": "An unlocked control that holds one end of a range directly, not inside a link, and holds no other control, is struck from inside, as a control that the deletion holds inside one boundary is, so Accept keeps the control and both ends. Any other control that holds one end of a range refuses with unsupported (tracked-control-open-range). A control that holds an sdtLocked control refuses with locked, as an untracked deletion of the same range does.",
+  "reason": "The store decides before it writes. The from-inside strike is the shape that released participants already create and read for a range inside one boundary, and a refused deletion writes nothing. Shared nodes, operation shapes, offsets, and package serialization do not change.",
+  "tests": [
+    "packages/core/src/store/__tests__/tracked-control-strike-keeps-parts.test.ts",
+    "packages/core/src/automation/__tests__/tracked-control-strike-parts.test.ts",
+    "packages/core/src/editor/__tests__/covered-inline-control-delete.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-tracked-control-strike-parts.test.ts"
+  ],
+  "changeset": "single-paragraph-control-strike",
+  "migration": null
+}

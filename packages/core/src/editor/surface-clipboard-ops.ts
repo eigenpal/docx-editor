@@ -55,7 +55,13 @@ import {
   type CopyFlavours,
 } from './clipboard-copy-payload.ts';
 import { routePaste } from './clipboard-paste-router.ts';
-import { insertableText, plainTextFromHtml } from './clipboard-plain-text.ts';
+import { leadingControlAt, leadingEdgePasteOps } from './clipboard-leading-edge-paste.ts';
+import type { createTypedDirectionOps } from './surface-typed-direction.ts';
+import {
+  insertableText,
+  PARAGRAPH_BREAK_IN_TEXT,
+  plainTextFromHtml,
+} from './clipboard-plain-text.ts';
 import {
   paragraphTextMarkingOptionalHyphens,
   withoutOptionalHyphens,
@@ -221,6 +227,13 @@ export interface SurfaceClipboardOps {
   /** Insert text, turning newlines into real paragraph splits rather than literal characters. */
   insertPlainText(text: string): void;
   /**
+   * `type()` for text with a paragraph break: {@link insertPlainText}, where right-to-left
+   * letters also take `w:rtl` as typed text does. Run text (`w:t`, CT_Text, ECMA-376 Part 1
+   * §17.3.3.31) holds no paragraph mark, so each break starts a paragraph (`w:p`, §17.3.1.22).
+   * Returns false, and does nothing, for text without a paragraph break.
+   */
+  typeParagraphs(text: string): boolean;
+  /**
    * Every clipboard flavour for the current selection — see clipboard-copy-payload.ts. With
    * `deferHtml`, a large selection answers its HTML later (`CopyFlavours.pendingHtml`).
    */
@@ -236,7 +249,16 @@ export interface SurfaceClipboardOps {
 
 const FORCE_PLAIN_PASTE_WINDOW_MS = 2000;
 
-export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceClipboardOps {
+/**
+ * The format writes of typed text: `formatOps` with the direction its first letter asks for
+ * (`surface-typed-direction.ts`). Only typed text takes it; a paste keeps the run direction.
+ */
+type TypedDirectionOps = ReturnType<typeof createTypedDirectionOps>;
+
+export function createSurfaceClipboardOps(
+  deps: SurfaceClipboardDeps,
+  typedDirectionOps?: TypedDirectionOps
+): SurfaceClipboardOps {
   const { session } = deps;
 
   /**
@@ -297,13 +319,17 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     return () => deps.leaveTextBoxForPaste?.(target.drawingNodeId, anchorParagraphId);
   }
 
-  /** Insert text, turning newlines into real paragraph splits rather than literal characters. */
-  function insertPlainText(text: string): void {
+  /**
+   * Insert text, turning newlines into real paragraph splits rather than literal characters.
+   * `typed` text also takes the direction its first letter asks for, as `type()` gives it.
+   */
+  function insertPlainText(text: string, typed = false): void {
     // Normalized first: a Windows clipboard carries CRLF, a page break arrives as a form
     // feed, and either one left in run text is a control character the store refuses —
     // which vetoes the whole transaction and makes the paste do nothing at all.
     const normalized = insertableText(text);
-    if (deps.cellSelection()) {
+    // Typed text over cells lands in the first cell, as a keystroke does; a paste fills the grid.
+    if (deps.cellSelection() && !typed) {
       pasteIntoCells(normalized);
       return;
     }
@@ -327,7 +353,8 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     // paragraph at every newline offset in a single pass — one rebuild of the body's child
     // sequence, however many paragraphs the clipboard carried.
     const plan: RangeDeletionPlan & { readonly outsidePromptId?: string } =
-      deps.typingSelectionPlan?.({ everyCell: true }) ?? deps.deleteSelectionPlan();
+      deps.typingSelectionPlan?.(typed ? undefined : { everyCell: true }) ??
+      deps.deleteSelectionPlan();
     // WHERE THE REPLACEMENT GOES, the same question `type()` answers: in suggesting mode a
     // deletion keeps the characters it strikes, so the replacement belongs AFTER them.
     // Pasting at the range start put the new text in front of the struck words and left
@@ -368,8 +395,14 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
       replacement ??
         (plan.ops.length > 0 && joined.length > 0 ? [...plan.ops, insertion] : undefined)
     );
-    if (replacement) ops.push(...pendingOps);
-    else if (joined.length > 0) ops.push(insertion, ...pendingOps);
+    // Typed text with right-to-left letters writes `w:rtl` over the pre-split offsets too.
+    const formatOps =
+      typed && joined.length > 0
+        ? (typedDirectionOps?.(target, target.offset + joined.length, joined, pendingOps) ??
+          pendingOps)
+        : pendingOps;
+    if (replacement) ops.push(...formatOps);
+    else if (joined.length > 0) ops.push(insertion, ...formatOps);
     const boundaries: number[] = [];
     let consumed = 0;
     for (let index = 0; index < lines.length - 1; index += 1) {
@@ -378,6 +411,19 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
     }
     if (boundaries.length > 0) {
       ops.push({ op: 'splitParagraphMany', paragraphId: target.paragraphId, offsets: boundaries });
+    }
+    // At a text control's leading edge, the joined insert would join the control and the
+    // splits would cut it: write the lines around the control instead, with the armed format.
+    const leading =
+      boundaries.length > 0 && plan.ops.length === 0 && !plan.outsidePromptId
+        ? leadingControlAt(partOfNodeId(session, target.paragraphId) ?? session.part(), target)
+        : null;
+    if (leading) {
+      ops.splice(
+        0,
+        ops.length,
+        ...leadingEdgePasteOps(target, lines, formatOps, deps.insertOwner?.())
+      );
     }
     if (ops.length === 0) return;
 
@@ -394,7 +440,7 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
             offset: target.offset + lastLine.length,
           })
         : undefined;
-    const withoutFormat = ops.filter((op) => !pendingOps.includes(op));
+    const withoutFormat = ops.filter((op) => !formatOps.includes(op));
     deps.commit(
       () => deps.withoutPendingOnRejection(ops, withoutFormat, deps.selectionMark(), redoMark),
       () => {
@@ -920,7 +966,12 @@ export function createSurfaceClipboardOps(deps: SurfaceClipboardDeps): SurfaceCl
   }
 
   return {
-    insertPlainText,
+    insertPlainText: (text: string) => insertPlainText(text),
+    typeParagraphs: (text: string) => {
+      if (!PARAGRAPH_BREAK_IN_TEXT.test(text)) return false;
+      insertPlainText(text, true);
+      return true;
+    },
     copyFlavoursNow,
     pasteRichNow,
     armForcePlainPaste: () => {

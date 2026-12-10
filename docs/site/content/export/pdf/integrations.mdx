@@ -29,6 +29,7 @@ export async function POST(request: Request): Promise<Response> {
       maxPages: 100,
       maxOutputBytes: 16 * 1024 * 1024,
       useSystemFonts: false,
+      fidelityPolicy: 'strict',
     });
     return new Response(new Uint8Array(result.bytes), {
       headers: {
@@ -54,6 +55,8 @@ export async function POST(request: Request): Promise<Response> {
   }
 }
 ```
+
+To convert concurrent requests on worker threads, with a queue limit and hard deadlines, use a pool from `createPdfExportPool`. [Handle pool errors](/docs/2.x/export/pdf/scaling#handle-pool-errors) maps its errors, such as `PdfPoolQueueFullError`, to HTTP status codes.
 
 ## Deploy with Next.js
 
@@ -97,6 +100,8 @@ for (const name of ['first', 'second']) {
 ```
 
 The exporter disposes its session after each call, including failed calls.
+
+To convert in parallel on worker threads, use `exportPdfBatch` or a pool from `createPdfExportPool`. See [PDF export speed and scaling](/docs/2.x/export/pdf/scaling#convert-a-batch).
 
 ## Limits
 

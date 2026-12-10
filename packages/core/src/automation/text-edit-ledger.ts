@@ -11,7 +11,7 @@ import {
   contentControlPropertiesOf,
   contentControlsIn,
 } from '../store/package/content-control-nodes.ts';
-import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
+import { paragraphOffsetIndex, segmentsOf, type Segment } from '../store/store/tree-op-segments.ts';
 import { coveredControlDeleteOps } from '../store/store/covered-control-delete.ts';
 
 interface TextEdit {
@@ -72,7 +72,8 @@ export function placeholderInsertionRefusal(
     error: {
       code: 'unsupported-capability',
       message: 'insert at the placeholder start or replace the complete prompt',
-      detail: 'placeholder-insertion-offset',
+      // The prompt is one unit: insert at its start, or replace all of it.
+      detail: 'indivisible-content',
     },
   };
 }
@@ -251,14 +252,33 @@ export function planSingleTextReplacement(
     text.length === 0 &&
     withoutNewPrompts(part, candidate, paragraphId, after) === expected;
   if (expected === null || (after !== expected && !promptAccepted)) {
+    // Each refusal names a reason token, so it carries a stable `edit.*` inner code.
+    if (prompt)
+      return {
+        ok: false,
+        error: {
+          code: 'unsupported-capability',
+          message: 'replace the complete placeholder prompt to avoid consuming unrelated text',
+          detail: 'indivisible-content',
+        },
+      };
+    // Text inside a tracked deletion (`w:del`, CT_RunTrackChange, ECMA-376 §17.13.5.14) cannot
+    // take a plain replacement in place: the new text lands beside the deletion instead.
+    if (touchesDeletedText(part, paragraphId, range.start.offset, range.end.offset))
+      return {
+        ok: false,
+        error: {
+          code: 'unsupported-revision',
+          message: 'that replacement covers text inside a tracked deletion',
+          detail: 'unsupported-revision',
+        },
+      };
     return {
       ok: false,
       error: {
-        code: prompt ? 'unsupported-capability' : 'unsupported-content',
-        message: prompt
-          ? 'replace the complete placeholder prompt to avoid consuming unrelated text'
-          : 'that replacement changes the expected text positions',
-        detail: paragraphId,
+        code: 'unsupported-content',
+        message: 'that replacement changes the expected text positions',
+        detail: 'unsupported',
       },
     };
   }
@@ -275,6 +295,34 @@ export function planSingleTextReplacement(
       ),
     }),
   };
+}
+
+/** Whether deleted text (`w:delText`) lies in the range, or around a collapsed range. */
+function touchesDeletedText(
+  part: OoxmlPart,
+  paragraphId: string,
+  start: number,
+  end: number
+): boolean {
+  const paragraph = findNode(part, paragraphId);
+  if (paragraph?.kind !== 'paragraph') return false;
+  const deleted = (segment: Segment): boolean => {
+    const run = findNode(part, segment.runId);
+    return (
+      run?.kind === 'run' &&
+      run.children.some(
+        (child) =>
+          child.kind === 'deletedText' && child.children.some((value) => value === segment.node)
+      )
+    );
+  };
+  return segmentsOf(paragraph).some(
+    (segment) =>
+      deleted(segment) &&
+      (start === end
+        ? segment.start < start && start < segment.end
+        : segment.start < end && start < segment.end)
+  );
 }
 
 /**

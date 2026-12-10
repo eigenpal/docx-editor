@@ -65,6 +65,7 @@ import {
   fontByteLength,
   fontRequestKey,
   prepareFontResourceDefinitionAsync,
+  sampledMatch,
   type FontResourceInstrumentation,
 } from './font-resource.ts';
 
@@ -828,7 +829,12 @@ async function validateOriginAnswer(
         continue;
       }
       candidateSubstitutionKeys.add(key);
-      const copy = Object.freeze({ from, to, ...(metrics ? { lineMetrics: metrics } : {}) });
+      const copy = Object.freeze({
+        from,
+        to,
+        ...(metrics ? { lineMetrics: metrics } : {}),
+        ...sampledMatch(substitution.match),
+      });
       // The fallback face of a failed slot stays one in the composed answer.
       substitutions.push(isFailedSlotStandIn(substitution) ? markFailedSlotStandIn(copy) : copy);
     } catch (cause) {

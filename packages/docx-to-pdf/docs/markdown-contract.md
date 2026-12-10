@@ -69,7 +69,7 @@ Strict font policy checks coverage and source failures. It does not prove that t
 | Default revisions | `'all-markup'` | `'all-markup'` |
 | Default font discovery | Packaged and embedded sources | Installed, packaged, and embedded sources |
 | Optional ligatures | Disabled | Enabled unless `documentLigatures` is `false` |
-| Unsupported content | Warnings for omissions | Strict refusal by default; optional best-effort output |
+| Unsupported content | Warnings for omissions | Diagnostics by default; refusal with `fidelityPolicy: 'strict'` |
 | Comments | Structured review data | Native PDF annotations, unless `comments` is `false` |
 | Reuse | Public export sessions and detached layouts | Public font-backed export sessions |
 | Result delivery | Markdown text, JSON projection, or media bundles | PDF bytes for storage or an HTTP response |

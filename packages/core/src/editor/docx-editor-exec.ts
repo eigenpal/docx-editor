@@ -1,4 +1,4 @@
-import { diagnosticCodeOfRefusal } from './diagnostic-codes.ts';
+import { documentRefusal, writeRefusal } from './exec-document-refusal.ts';
 import { insertTextbox } from './textbox-commands.ts';
 import { execChartCommand } from './chart-commands.ts';
 import { execSetWatermark } from './docx-editor-watermark.ts';
@@ -8,9 +8,7 @@ import { execBookmarkCommand } from './docx-editor-bookmarks.ts';
 import { DRAWING_CLIPBOARD_REASONS } from './surface-drawing-clipboard.ts';
 import { CHART_CLIPBOARD_REASON, fragmentRefusalOf } from './clipboard-object-selection.ts';
 import { fragmentFromHtml } from './clipboard-fragment-codec.ts';
-import { FIELD_CODE_INPUT_REFUSAL } from './surface-field-code-input.ts';
-import { TOC_READ_ONLY_REFUSAL } from './surface-toc-ranges.ts';
-import { STALE_CARET_REFUSAL } from './surface-committed-caret.ts';
+import { execInsertText } from './insert-text-command.ts';
 import { execReplaceMatch } from './docx-editor-replace-match.ts';
 import { execReplaceAcceptedText } from './docx-editor-replace-accepted-text.ts';
 import { execReplaceAllMatches } from './docx-editor-replace-all.ts';
@@ -80,15 +78,47 @@ import { linkSurfaceCut } from './clipboard-cut-link.ts';
 export function execEditorCommand(
   mounted: PaginatedSurface,
   command: EditorCommand,
-  options?: {
-    readonly admittedTablePlan?: import('./table-command-plan.ts').TableCommandPlan;
-    readonly translate?: (key: string, params?: Record<string, string | number>) => string;
-    readonly editor?: Pick<
-      import('./docx-editor-types.ts').DocxEditorInstance,
-      'surface' | 'mountGeneration' | 'getParagraphText' | 'can'
-    >;
-  }
+  options?: ExecOptions
 ): ExecResult | null {
+  const refusals = mounted.refusalCount();
+  const revision = mounted.session.packageRevision();
+  const result = dispatchCommand(mounted, command, options);
+  // A text edit that reports nothing and left the document as it was met a refusal: the store
+  // refused its transaction, or its lane refused the position. That refusal is the result,
+  // with the document's reason. Only these verbs: a paragraph format over Select All skips the
+  // generated table of contents and publishes that skip, which does not refuse the command.
+  if (result !== null || !TEXT_EDITS.has(command.type)) return result;
+  if (mounted.session.packageRevision() !== revision) return null;
+  const refused = mounted.refusalSince(refusals);
+  return refused === null
+    ? null
+    : documentRefusal(refused, 'unsupported', command.type === 'insertText');
+}
+
+/** The text edits whose lane reports a refusal only on the surface. */
+const TEXT_EDITS: ReadonlySet<EditorCommand['type']> = new Set([
+  'insertText',
+  'deleteText',
+  'cut',
+  'paste',
+  'pasteWithoutFormatting',
+]);
+
+type ExecOptions = {
+  readonly admittedTablePlan?: import('./table-command-plan.ts').TableCommandPlan;
+  readonly translate?: (key: string, params?: Record<string, string | number>) => string;
+  readonly editor?: Pick<
+    import('./docx-editor-types.ts').DocxEditorInstance,
+    'surface' | 'mountGeneration' | 'getParagraphText' | 'can'
+  >;
+};
+
+function dispatchCommand(
+  mounted: PaginatedSurface,
+  command: EditorCommand,
+  options?: ExecOptions
+): ExecResult | null {
+  const refusals = mounted.refusalCount();
   switch (command.type) {
     case 'toggleMark': {
       const mark = MARKS.get(command.mark)!;
@@ -321,65 +351,52 @@ export function execEditorCommand(
       // together swallow a page. A refusal must surface as one, not close a dialog
       // claiming success.
       if (!committed) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: mounted.state().lastRejection ?? 'the page setup change was refused',
-        };
+        return writeRefusal(mounted, refusals, 'the page setup change was refused', 'invalidArgs');
       }
       break;
     }
     case 'toggleList':
       if (!mounted.toggleList(command.kind)) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: mounted.state().lastRejection ?? 'the list change was refused',
-        };
+        return writeRefusal(mounted, refusals, 'the list change was refused', 'invalidArgs');
       }
       break;
     case 'restartListNumbering':
       if (!mounted.restartListNumbering(command.startAt)) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: mounted.state().lastRejection ?? 'the list restart was refused',
-        };
+        return writeRefusal(mounted, refusals, 'the list restart was refused', 'invalidArgs');
       }
       break;
     case 'continueListNumbering':
       if (!mounted.continueListNumbering(command.startAt)) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: mounted.state().lastRejection ?? 'no earlier numbered list to continue',
-        };
+        return writeRefusal(
+          mounted,
+          refusals,
+          'no earlier numbered list to continue',
+          'invalidArgs'
+        );
       }
       break;
     case 'adjustIndent':
       if (!mounted.adjustIndent(command.direction)) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: mounted.state().lastRejection ?? 'the selection is already at that indent level',
-        };
+        return writeRefusal(
+          mounted,
+          refusals,
+          'the selection is already at that indent level',
+          'invalidArgs'
+        );
       }
       break;
     case 'insertBreak':
       if (command.kind === 'section' || command.kind === 'sectionContinuous') {
         const breakType = command.kind === 'section' ? 'nextPage' : 'continuous';
         if (!mounted.insertSectionBreak(breakType)) {
-          // The lane's OWN reason first. `lastRejection` here is the store's rejection enum
-          // (`invalid-property-value` for a mark in a table cell), which is a diagnostic, not
-          // chrome: it names no cause a reader can act on and no locale can translate it.
-          return {
-            ok: false,
-            code: 'invalidArgs',
-            reason:
-              mounted.sectionBreakRefusal(breakType) ??
-              mounted.state().lastRejection ??
-              'the section break was refused',
-          };
+          // The lane's OWN reason first. The store's rejection enum (`invalid-property-value`
+          // for a mark in a table cell) is a diagnostic, not chrome: it names no cause a reader
+          // can act on and no locale can translate it. The code tells a refusal from a wrong
+          // call, so the refusal notice says why the toolbar press did nothing.
+          const reason = mounted.sectionBreakRefusal(breakType);
+          return reason !== null
+            ? documentRefusal(reason)
+            : writeRefusal(mounted, refusals, 'the section break was refused');
         }
         break;
       }
@@ -388,14 +405,10 @@ export function execEditorCommand(
       {
         // A break the surface refuses (locked content, a refused split) publishes its reason.
         // Read the refusal this call made, so `exec` does not report a write that never landed.
-        const before = mounted.refusalCount();
         if (command.kind === 'page') mounted.insertPageBreak();
         else mounted.insertLineBreak();
-        const refused = mounted.refusalSince(before);
-        if (refused !== null) {
-          const locked = diagnosticCodeOfRefusal(refused) === 'edit.protected-content';
-          return { ok: false, code: locked ? 'locked' : 'invalidArgs', reason: refused };
-        }
+        const refused = mounted.refusalSince(refusals);
+        if (refused !== null) return documentRefusal(refused);
       }
       break;
     case 'insertHyperlink': {
@@ -408,13 +421,12 @@ export function execEditorCommand(
         ...(command.text !== undefined ? { text: command.text } : {}),
       });
       if (!applied) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason:
-            mounted.state().lastRejection ??
-            'the link was refused: the target is not an allowed scheme, or there is no text to link',
-        };
+        return writeRefusal(
+          mounted,
+          refusals,
+          'the link was refused: the target is not an allowed scheme, or there is no text to link',
+          'invalidArgs'
+        );
       }
       break;
     }
@@ -440,19 +452,11 @@ export function execEditorCommand(
     case 'splitParagraph':
     case 'mergeParagraphs':
     case 'removeTabMark':
-      return execSelectionEdit(mounted, command);
+      return execSelectionEdit(mounted, command, (since, fallback, otherwise) =>
+        writeRefusal(mounted, since, fallback, otherwise)
+      );
     case 'insertText':
-      mounted.type(command.text);
-      if (mounted.state().lastRejection === STALE_CARET_REFUSAL) {
-        return { ok: false, code: 'notFound', reason: STALE_CARET_REFUSAL };
-      }
-      if (
-        mounted.state().lastRejection === TOC_READ_ONLY_REFUSAL ||
-        mounted.state().lastRejection === FIELD_CODE_INPUT_REFUSAL
-      ) {
-        return { ok: false, code: 'invalidArgs', reason: mounted.state().lastRejection! };
-      }
-      break;
+      return execInsertText(mounted, command.text);
     case 'deleteText':
       if (resolveSelectedDrawingRecord(mounted)) {
         return execImageCommand(mounted, { type: 'deleteImage' }, options?.editor);
@@ -482,11 +486,7 @@ export function execEditorCommand(
             ? command.replaceWith
             : '';
       if (!mounted.proposeTextChange(kind, text, command.author)) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: mounted.state().lastRejection ?? `${command.type} was refused`,
-        };
+        return writeRefusal(mounted, refusals, `${command.type} was refused`, 'invalidArgs');
       }
       break;
     }
@@ -691,8 +691,13 @@ export function execEditorCommand(
         const cut = linkSurfaceCut(mounted, flavours);
         if (!cut.remove(() => mounted.deleteSelection({ cut: true }))) {
           cancelDeferredClipboardWrite(view);
-          const reason = mounted.state().lastRejection ?? 'the rows were not cut';
-          return { ok: false, code: 'unsupported', reason };
+          return writeRefusal(
+            mounted,
+            refusals,
+            'the rows were not cut',
+            'unsupported',
+            'unsupported'
+          );
         }
         writeClipboardFlavours(cut.flavours, view);
       } else {
@@ -712,23 +717,22 @@ export function execEditorCommand(
         return clipboardRefusal(refusal === 'chart' ? 'chart-content' : 'unsupported-content');
       }
       const before = mounted.refusalCount();
+      const revision = mounted.session.packageRevision();
       const result = mounted.pasteRich(command.text, command.html ?? null);
-      if (!result) {
-        // A copied drawing refuses where it cannot land, and a paste into a text box that the
-        // store refuses lands nothing: this paste published that refusal.
-        const refused = pasteRefusalSince(mounted, before);
-        if (refused) return { ok: false, code: 'unsupported', reason: refused };
-        return { ok: true, changed: false };
-      }
+      // A copied drawing refuses where it cannot land, and a lane can route the payload and
+      // then have the store refuse its write: this paste published that refusal.
+      const refused = pasteRefusalUnlessChanged(mounted, before, revision);
+      if (refused) return documentRefusal(refused, 'unsupported', false);
+      if (!result) return { ok: true, changed: false };
       break;
     }
     case 'pasteWithoutFormatting': {
       const before = mounted.refusalCount();
+      const revision = mounted.session.packageRevision();
       // The paste lane with no HTML, so a selected drawing places or refuses the text.
-      if (!mounted.pasteRich(command.text, null)) {
-        const refused = pasteRefusalSince(mounted, before);
-        if (refused) return { ok: false, code: 'unsupported', reason: refused };
-      }
+      mounted.pasteRich(command.text, null);
+      const refused = pasteRefusalUnlessChanged(mounted, before, revision);
+      if (refused) return documentRefusal(refused, 'unsupported', false);
       break;
     }
     case 'setSelection': {
@@ -817,11 +821,18 @@ function clipboardRefusal(
 }
 
 /**
- * Why a paste that landed nothing refused: the drawing clipboard's reason, or the store's
- * refusal of the write it tried. Counted, not read from the state: a paste can move the
- * selection without a refusal, and an earlier paste's rejection is still in the state then.
+ * Why a paste that left the document as it was refused: the drawing clipboard's reason, or the
+ * store's refusal of the write it tried. Counted, not read from the state: a paste can move the
+ * selection without a refusal, and an earlier paste's rejection is still in the state then. A
+ * paste that wrote something is not refused, even when one lane refused it before another took
+ * it.
  */
-function pasteRefusalSince(mounted: PaginatedSurface, before: number): string | null {
+function pasteRefusalUnlessChanged(
+  mounted: PaginatedSurface,
+  before: number,
+  revision: number
+): string | null {
+  if (mounted.session.packageRevision() !== revision) return null;
   return mounted.refusalSince(before);
 }
 

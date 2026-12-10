@@ -258,9 +258,9 @@ export function contentLockEditRefusal(
   surface: PaginatedSurface
 ): Exclude<ExecResult, { ok: true }> | null {
   if (!CONTENT_EDIT_COMMANDS.has(command.type)) return null;
-  // A section break keeps the section-break lane's own code and reason. That lane judges a
-  // paragraph a control holds; an inline control the selection reaches is judged here, with
-  // the code and reason the write returns there.
+  // A section break keeps the section-break lane's own reason. That lane judges a paragraph
+  // a control holds; an inline control the selection reaches is judged here, with the code
+  // and reason the write returns there (`exec-document-refusal.ts`).
   if (
     command.type === 'insertBreak' &&
     (command.kind === 'section' || command.kind === 'sectionContinuous')
@@ -274,7 +274,7 @@ export function contentLockEditRefusal(
     const held =
       selectionReachesBoundContent(surface) ||
       selectionReachesContentLock(surface, false, false, null);
-    return held ? { ok: false, code: 'invalidArgs', reason: LOCKED_CONTENT_BREAK_REFUSAL } : null;
+    return held ? { ok: false, code: 'locked', reason: LOCKED_CONTENT_BREAK_REFUSAL } : null;
   }
   if (selectionReachesBoundContent(surface)) return BOUND_REFUSAL;
   return selectionReachesContentLock(surface, false, false, null, TAKES_WHOLE.has(command.type))

@@ -29,7 +29,7 @@ export function widenedCellContentInsets(
   if (!known) {
     known = contentInsets(
       cell.margins,
-      cell.contentBorders ?? cell.borders,
+      cell.insetBorders ?? cell.contentBorders ?? cell.borders,
       false,
       collapsedBorders,
       cell.contentBottomIsOuter,
@@ -56,6 +56,7 @@ export function carryWidenedCellContentInsets(
     source.margins !== copy.margins ||
     source.borders !== copy.borders ||
     source.contentBorders !== copy.contentBorders ||
+    source.insetBorders !== copy.insetBorders ||
     source.contentBottomIsOuter !== copy.contentBottomIsOuter ||
     source.topBandClearancePt !== copy.topBandClearancePt
   )
@@ -84,6 +85,23 @@ export function outerBottomInsetFloor(cell: SemanticTableCell, tableBottom: Tabl
   );
   bottomFloors.set(cell, { tableBottom, value });
   return value;
+}
+
+/**
+ * {@link outerBottomInsetFloor} of a vertically merged cell. Its content keeps the restart
+ * cell's margin, and its bottom edge is the last member's (`w:vMerge`, ECMA-376 Part 1
+ * §17.4.84; `w:tcBorders`, §17.4.66).
+ */
+export function mergedOuterBottomInsetFloor(
+  head: SemanticTableCell,
+  last: SemanticTableCell,
+  tableBottom: TableBorderSide
+) {
+  if (last === head) return outerBottomInsetFloor(head, tableBottom);
+  return borderContentInset(
+    head.margins.bottom,
+    effectiveBorderSide(last.borders.bottom, tableBottom)
+  );
 }
 
 /** `cellContentInsets(cell, collapsedBorders)`, shared per cell. */

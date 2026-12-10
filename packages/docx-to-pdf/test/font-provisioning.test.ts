@@ -281,6 +281,8 @@ test('the stand-in origin covers what nothing else did, after the embedded fonts
   expect(result.substitutions).toContainEqual({
     from: { family: 'Sagona', weight: 700, style: 'normal' },
     to: { family: 'Liberation Serif', weight: 700, style: 'normal' },
+    // A class stand-in has other widths, and says so.
+    match: 'coverage',
   });
   // A family with covered faces, from an embedded font say, keeps them: each missing face
   // points at its nearest covered face, so a missing bold italic keeps the bold weight.
@@ -336,13 +338,16 @@ test('a family with no face anywhere refuses strict export and renders in best e
       '<w:rPr><w:rFonts w:ascii="Sagona" w:hAnsi="Sagona"/></w:rPr>'
     )
   );
-  await expect(exportPdf(input, { useSystemFonts: false })).rejects.toMatchObject({
+  await expect(
+    exportPdf(input, { useSystemFonts: false, fidelityPolicy: 'strict' })
+  ).rejects.toMatchObject({
     name: 'PdfFidelityError',
     diagnostics: [
       expect.objectContaining({
         code: 'font-substitution',
         severity: 'unsupported',
-        message: 'Sagona is not available; best-effort export renders it in Liberation Serif',
+        message:
+          'Sagona is drawn in Liberation Serif, a face with other widths; line and page breaks can differ',
       }),
     ],
   });

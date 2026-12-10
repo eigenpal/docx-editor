@@ -80,7 +80,11 @@ test('a failed regular face does not draw regular text in the bold face', async 
 });
 
 test('a strict export refuses a failed face instead of drawing another font', async () => {
-  const strict = exportPdf(brandDocument(), { fonts: brandFonts(true), useSystemFonts: false });
+  const strict = exportPdf(brandDocument(), {
+    fonts: brandFonts(true),
+    useSystemFonts: false,
+    fidelityPolicy: 'strict',
+  });
   await expect(strict).rejects.toBeInstanceOf(PdfFidelityError);
 });
 

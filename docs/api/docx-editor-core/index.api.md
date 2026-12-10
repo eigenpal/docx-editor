@@ -1793,6 +1793,7 @@ export function customFonts(options: CustomFontsOptions): CustomFontsResolver;
 // @public
 export interface CustomFontsOptions extends Omit<LoadFontsRequest, 'signal'> {
     readonly onFailure?: (failure: FontLoadFailure) => void;
+    readonly substitute?: Readonly<Record<string, FontSubstituteTarget>>;
 }
 
 // @public
@@ -3778,9 +3779,19 @@ export interface FontSourceSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly to: FontFaceRequest;
 }
+
+// @public
+export type FontSubstituteMatch = 'metric' | 'near-metric' | 'similar' | 'coverage';
+
+// @public
+export type FontSubstituteTarget = string | {
+    readonly family: string;
+    readonly match?: FontSubstituteMatch;
+};
 
 // @public
 export interface FontUrlSource {

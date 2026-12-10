@@ -383,8 +383,9 @@ export class Range extends ModelObject implements PromisedItem {
    * the `original` view, holds no mark, and each range starts and ends at shown characters.
    * Hidden text between two shown characters stays inside the range, so an edit through it
    * also changes that text. Read ranges once, before you edit: after tracked edits, a range can
-   * join deleted and inserted text, and an edit that touches your own pending change refuses
-   * with `edit.tracked-own-pending-change`. Read the result with `getReviewedText('Current')`.
+   * join deleted and inserted text, and an edit that borders your own pending change, or covers
+   * one that is not your inserted text, refuses with `edit.tracked-own-pending-change`. Read the
+   * result with `getReviewedText('Current')`.
    *
    * @example
    * ```ts
@@ -513,9 +514,12 @@ export class Range extends ModelObject implements PromisedItem {
    * `NotImplemented`, and `debugInfo.innerError.code` names the rule: a range of only deleted
    * text (`edit.tracked-deleted-text-only`); another author's paragraph mark, formatting, move, or
    * structural change, or a link or content control inside their insertion
-   * (`edit.tracked-foreign-revision-unsupported`); and your own pending change, including a
-   * range a tracked write returned (`edit.tracked-own-pending-change`). The same edits work in
-   * a collaboration session. Font and paragraph formatting support property revisions.
+   * (`edit.tracked-foreign-revision-unsupported`); and the edge of your own pending change, or
+   * one that is not your inserted text (`edit.tracked-own-pending-change`). Deleting or replacing
+   * your own inserted text in one paragraph, such as a range a tracked write returned, removes
+   * those words rather than striking them; across paragraphs it refuses with the same code. The
+   * same edits work in a collaboration session. Font and paragraph formatting support property
+   * revisions.
    * Empty text with `Replace` deletes the range; empty text at an insertion point is a no-op.
    * Agent tools that intend a replacement should validate non-empty model output first.
    *
@@ -524,8 +528,10 @@ export class Range extends ModelObject implements PromisedItem {
    * each new paragraph mark is a tracked insertion, and rejecting it joins the paragraphs again.
    * The answered range then ends after the last segment, in the last new paragraph. Text that
    * lands inside an inline content control refuses with `NotSupported`
-   * (`edit.indivisible-content`), and a write with a break cannot share a sync with another
-   * text edit in the same paragraph. `\v` is a manual line break.
+   * (`edit.indivisible-content`). With `TrackMineOnly`, or in a browser editor in suggesting
+   * mode, a `Replace` that strikes a whole control, such as one over all of a prompt, writes
+   * after the control, so its breaks are allowed. A write with a break cannot share a sync with
+   * another text edit in the same paragraph. `\v` is a manual line break.
    *
    * `Before`/`Start` and `After`/`End` land at the SAME position here, and the difference Office.js
    * draws between them — whether the new text becomes part of this range — has no meaning for a

@@ -36,7 +36,7 @@ import { HARD_MAX_FONT_SOURCES, fontRequestKey } from './font-resource.ts';
 import { isFailedSlotStandIn } from './failed-slot-stand-ins.ts';
 
 type Face = FontSourceSubstitution['from'];
-type Supplied = Pick<FontSourceSubstitution, 'to' | 'lineMetrics'>;
+type Supplied = Pick<FontSourceSubstitution, 'to' | 'lineMetrics' | 'match'>;
 
 const fold = (family: string): string => family.trim().toLowerCase();
 
@@ -202,9 +202,11 @@ export function servedFontFamilies(
   for (const substitution of configuration.substitutions ?? []) {
     const to = sources.get(fontRequestKey(substitution.to));
     if (!to) continue;
-    const supplied = substitution.lineMetrics
-      ? { to, lineMetrics: substitution.lineMetrics }
-      : { to };
+    const supplied = {
+      to,
+      ...(substitution.lineMetrics ? { lineMetrics: substitution.lineMetrics } : {}),
+      ...(substitution.match ? { match: substitution.match } : {}),
+    };
     if (isFailedSlotStandIn(substitution)) slotFills.add(supplied);
     serve(substitution.from, supplied);
   }
@@ -260,7 +262,12 @@ export function servedFontFamilies(
       if (!serving) return undefined;
       const to = nearestSource(serving.to.family, request);
       if (!to) return undefined;
-      return serving.lineMetrics ? { to, lineMetrics: serving.lineMetrics } : { to };
+      // The face keeps the match of the family that serves it.
+      return {
+        to,
+        ...(serving.lineMetrics ? { lineMetrics: serving.lineMetrics } : {}),
+        ...(serving.match ? { match: serving.match } : {}),
+      };
     },
     suppliesOwnFaces: (family) => ownName(family) !== undefined,
     ownNearestFace(family, request) {

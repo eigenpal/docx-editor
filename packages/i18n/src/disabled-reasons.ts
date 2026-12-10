@@ -12,8 +12,15 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
   'editor is not ready': 'disabledReason.editorNotReady',
   // Keyed on `LOCKED_FORMAT_REASON` in the engine's content-lock admission.
   'this content is locked': 'disabledReason.contentLocked',
+  // Keyed on the `indivisible-content` sentence in the engine's `STORE_REJECTION_REASONS`
+  // (`command-protection.ts`); the sentences must stay the same.
+  'this position is inside content that cannot be divided, such as a content control, a link, or a field':
+    'disabledReason.indivisibleContent',
   // Keyed on `DATA_BOUND_REASON` in the engine's `command-protection.ts`.
   'this content is bound to data': 'disabledReason.dataBound',
+  // Keyed on `STORE_REJECTION_DETAILS` in the engine's `command-protection.ts`.
+  'a suggested deletion cannot remove a content control that holds one end of a bookmark or other range':
+    'disabledReason.trackedControlOpenRange',
   // Keyed on `LOCKED_PARAGRAPH_FORMAT_REASON` in the engine's
   // `paragraph-format-lock-refusal.ts`; the sentences must stay the same.
   'this content is locked; only alignment, indents, spacing, and line and page breaks can change':
@@ -224,6 +231,11 @@ export const DISABLED_REASON_KEYS: Readonly<Record<string, TranslationKey>> = Ob
     'disabledReason.pictureInsertForeign',
   'a picture cannot be inserted here; move the caret': 'disabledReason.pictureInsertRefused',
   'tracked changes need a non-empty author': 'disabledReason.trackedAuthor',
+  // Keyed on `STORE_REJECTION_REASONS` in the engine's `command-protection.ts`.
+  'this edit touches a tracked change that cannot be changed here':
+    'disabledReason.revisionUnsupported',
+  'this edit would exceed a size or nesting limit': 'disabledReason.editLimit',
+  'this content control is deleted as a tracked change': 'disabledReason.deletedContentControl',
   // Keyed on `TOC_READ_ONLY_REFUSAL` and `TOC_BLOCK_REFUSAL` in `surface-toc-ranges.ts`.
   'the table of contents is generated and read-only': 'disabledReason.tocReadOnly',
   'this would land inside the table of contents; add a paragraph after this line first':

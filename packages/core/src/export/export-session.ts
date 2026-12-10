@@ -42,7 +42,10 @@ import { sniffImageMime } from '../store/package/image-resources.ts';
 import { IMAGE_RESOURCE_HARD_CEILINGS } from '../store/runtime/limits.ts';
 import { createInlineDrawingLayoutBundle } from '../layout/inline-drawing-source.ts';
 import { releasePageFieldProjectionState } from '../layout/field-page-furniture.ts';
-import { createParagraphLayoutCache } from '../layout/layout-cache.ts';
+import {
+  createExportParagraphLayoutCache,
+  createParagraphLayoutCache,
+} from '../layout/layout-cache.ts';
 import { createLayoutSession } from '../layout/layout-session.ts';
 import { releaseOverflowPageShellState } from '../layout/page-furniture-insets.ts';
 import type { AnchoredDrawingRecord, InlineDrawingRecord } from '../layout/drawing-layout.ts';
@@ -112,6 +115,13 @@ export interface OpenDocumentForExportOptions {
   readonly resourceTimeoutMs?: number;
   /** Retain incremental state for a live view. Defaults to true for views and false for bytes. */
   readonly reuseAcrossRevisions?: boolean;
+  /**
+   * The caller is the only reader of each layout and does not change it. The session then
+   * returns the layout without the recursive freeze, which visits every record of a long
+   * document. Only for sessions without reuse across revisions.
+   * @internal
+   */
+  readonly singleReaderLayout?: boolean;
   /**
    * Show DATE and TIME fields that have a `\@` date-time picture at this moment, as the editor's
    * `fieldDate` option does. This covers complex fields (`w:fldChar`, `CT_FldChar`, ECMA-376
@@ -312,7 +322,12 @@ function resourceIsPending(resource: ImageResourceState): boolean {
 function layoutHasPendingImages(layout: SemanticLayout): boolean {
   let pending = false;
   forEachSemanticDrawing(layout, ({ drawing }) => {
-    if (resourceIsPending(drawing.resource)) pending = true;
+    // A group's own picture can settle at once while a layer picture still loads.
+    if (
+      resourceIsPending(drawing.resource) ||
+      drawing.groupPictureLayers?.some((layer) => resourceIsPending(layer.resource))
+    )
+      pending = true;
   });
   return pending;
 }
@@ -369,15 +384,18 @@ export function openDocumentForExport(
 
   const initialView = opened.view;
   const reuseAcrossRevisions = options.reuseAcrossRevisions ?? sourceIsView;
+  if (options.singleReaderLayout && reuseAcrossRevisions)
+    throw new TypeError('singleReaderLayout requires a session without reuse across revisions');
+  const singleReaderLayout = options.singleReaderLayout === true;
   const timeoutMs = normalizedResourceTimeout(options.resourceTimeoutMs);
   const initialMeasurer = options.measurer ?? createFixedMeasurer();
   const producer =
     options.producer ?? (options.measurer ? 'host-export-measurer' : 'export-fixed-measurer');
   // Byte exports are immutable one-shot snapshots. Their break cache exists only to share work
   // inside the pass, so release entries after placement instead of retaining them across revisions.
-  const initialParagraphCache = createParagraphLayoutCache<never>({
-    retainAcrossPasses: reuseAcrossRevisions,
-  });
+  const initialParagraphCache = reuseAcrossRevisions
+    ? createParagraphLayoutCache<never>()
+    : createExportParagraphLayoutCache<never>();
   let resourceEpoch = 0;
   const waiters = new Set<() => void>();
   const resourcesChanged = (): void => {
@@ -739,7 +757,10 @@ export function openDocumentForExport(
               : collectExportContentWarnings(state.view),
           reviewArtifacts,
         };
-        const published = publishImmutableSemanticLayout(enrichedLayout);
+        // No other reader can see a single-reader layout, so it has no shared state to protect.
+        const published = singleReaderLayout
+          ? enrichedLayout
+          : publishImmutableSemanticLayout(enrichedLayout);
         state.completed.set(mode, { revision, pkg, internal: layout, published });
         return published;
       }

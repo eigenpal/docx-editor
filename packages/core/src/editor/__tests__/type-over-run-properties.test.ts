@@ -280,17 +280,24 @@ describe('insertBeforeReplacedText', () => {
     ]);
   });
 
-  test('keeps the order when asked, and at the start of a link', () => {
+  test('keeps the order when asked', () => {
     const view = surface();
     const paragraphId = view.session.paragraphIds()[0]!;
     const ops = opsFor(paragraphId);
     expect(insertBeforeReplacedText(view.session.part(), ops, true)).toBe(ops);
+  });
+
+  // At the start of a hyperlink (`w:hyperlink`, §17.16.22) that holds the whole replaced
+  // range, the insertion comes first, so the new text stays in the link.
+  test('puts the insertion first at the start of a link that holds the range', () => {
     const linked = mount(
       `<w:p>${LEFT}<w:hyperlink w:anchor="target">${STYLED}</w:hyperlink></w:p>`
     );
     const linkedId = linked.session.paragraphIds()[0]!;
-    const linkOps = opsFor(linkedId);
-    expect(insertBeforeReplacedText(linked.session.part(), linkOps, false)).toBe(linkOps);
+    expect(insertBeforeReplacedText(linked.session.part(), opsFor(linkedId), false)).toEqual([
+      { op: 'insertText', paragraphId: linkedId, offset: 5, text: 'new', bias: 'right' },
+      { op: 'deleteText', paragraphId: linkedId, start: 8, end: 14 },
+    ]);
   });
 
   test('keeps the order when a bookmark edge is inside the replaced range', () => {

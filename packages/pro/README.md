@@ -36,14 +36,16 @@ The framework-neutral entry is `@docx-editor.dev/pro`. Framework chrome lives at
 Pass capability modules to the editor root. Keep the module array stable across renders to avoid rebuilding the editor.
 
 ```tsx
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import { reviewModule, DocxEditorReview } from '@docx-editor.dev/pro/react';
 
 const MODULES = [reviewModule()];
 
 export function Reviewer({ bytes }: { bytes: Uint8Array }) {
+  const fonts = useFonts(packagedFonts());
   return (
-    <DocxEditor.Root document={bytes} modules={MODULES} author="Jess Lin">
+    <DocxEditor.Root document={bytes} fonts={fonts} modules={MODULES} author="Jess Lin">
       <DocxEditor.Toolbar />
       <DocxEditor.Viewport>
         <DocxEditor.Content />
@@ -148,6 +150,7 @@ Use the React or Vue adapter hooks, the review hooks, and `DocxEditorReview` fro
 | [Highlight ranges](https://www.docx-editor.dev/docs/2.x/recipes/highlight-ranges) | `useHighlights(name, source, options)` | Not applicable |
 | [Custom review rail cards](https://www.docx-editor.dev/docs/2.x/recipes/custom-review-cards) | `DocxEditorReview` with `preset` set to `false`, `useReviewCardHeights`, `useStackedReviewPositions`, and `useReviewRailMetrics` | Not applicable |
 | Comment-on-selection button | `DocxEditorReview.AddComment` as a direct child of `DocxEditorReview`, or `useEditorCommand('review.addComment')` | Not applicable |
+| [Supply fonts and font substitutes](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts) | `useFonts(customFonts({ sources, substitute }), packagedFonts(), googleFonts())` | `exportPdf` and `exportMarkdown` with the same `fonts` |
 | [Page setup and paragraph dialogs](https://www.docx-editor.dev/docs/2.x/customization/dialogs) | `DocxEditor.PageSetupDialog` or `DocxEditor.ParagraphDialog` | `Section.pageSetup`, and `Paragraph` properties such as `alignment` |
 
 This package ships the task recipes in [`docs/index.md`](./docs/index.md). They are also on the site: [Task recipes](https://www.docx-editor.dev/docs/2.x/recipes).

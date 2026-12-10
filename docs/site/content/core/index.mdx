@@ -94,6 +94,26 @@ function pageLabel(editor: Editor): string {
 
 Stable snapshots let [`useEditorState`](/docs/2.x/react/hooks) skip deep compares.
 
+### Read a refused command
+
+`can()` checks a command before it runs. The document can still refuse the write, for example when the selection removes a locked content control. Then `exec()` returns `ok: false`, changes nothing, and gives the document's reason. The `code` tells a refused write from a wrong call:
+
+| Code | Meaning | Refusal notice |
+| --- | --- | --- |
+| `locked` | Protected content refuses the write: a content control lock, a data binding, or document protection. | Yes |
+| `unsupported` | The document cannot take this write at the selection, or a collaboration session is not ready. A cut, paste, or delete in field-code view, or with the caret in a removed paragraph, returns this code. | Yes |
+| `invalidArgs` | The call must change: the arguments do not fit, or suggesting mode has no author. Typing into the generated table of contents, or into a form value while field codes show, also returns this code. | No |
+| `notFound` | The target or the caret is no longer in the document. A cut, paste, or delete returns `unsupported` instead. | No |
+
+The editor fires the `refusal` event and announces the reason for `locked` and `unsupported`, except while a write lock is set. For the other codes, read the `exec()` result. For more information, see [Editing status](/docs/2.x/guides/editing-status#refused-actions).
+
+```ts
+const result = editor.exec({ type: 'insertBreak', kind: 'section' });
+if (!result.ok && (result.code === 'invalidArgs' || result.code === 'notFound')) {
+  console.warn(result.code, result.reason); // Fix the call; the reader is not told.
+}
+```
+
 A change from outside the editor, such as a refresh update, an undo on a shared store, or a collaborator's edit, lays out its pages in a later task. Until that layout finishes, `snapshot()`, `can()`, `isActive()`, and `getSelectedTable()` answer from the last finished layout, so the page stays responsive. When the layout finishes, `selectionChange` fires and the snapshot shows the new pages. `exec()`, `getCurrentPage()`, and `getPageGeometry()` finish the pending layout first, so code that acts on their answers reads the current document.
 
 | Event | Fires when |
@@ -123,6 +143,7 @@ These commands act on the selection, as the matching gesture does. Each is one u
 
 | Command | What it does |
 | --- | --- |
+| `insertText` | Types `text` at the selection, as the keyboard does. `\n`, `\r`, `\r\n`, and a form feed start paragraphs, as in `replaceText`. `\v` inserts a line break, and U+001E and U+001F insert hyphens, up to 4096 in one call. Text with one of them and a paragraph break returns `invalidArgs`, as does text with another control character or a lone surrogate. At the end of an inline content control, text with a paragraph break lands after the control. A caret in a removed paragraph returns `notFound`. |
 | `replaceText` | Replaces the selection with `text`. Newlines start paragraphs. Empty `text` deletes the selection, as **Delete** does. |
 | `applyFormatting` | Sets run formatting from `marks`: bold, italic, underline, strike, superscript, subscript, a hex color, highlight, font family, and size in points. `false` turns a switch off. Every mark applies, or none does. |
 | `splitParagraph` | Splits the paragraph at the selection, as **Enter** does. A split that adds a paragraph mark inside a field instruction is refused with a reason that starts with `field-code-mark`. |

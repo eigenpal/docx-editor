@@ -39,7 +39,9 @@ test('PDF paints one grouped character border after both runs and their highligh
 });
 
 test('unsupported border variants remain explicit strict-export failures', async () => {
-  await expect(exportPdf(input('w:val="wave" w:sz="4"'))).rejects.toMatchObject({
+  await expect(
+    exportPdf(input('w:val="wave" w:sz="4"'), { fidelityPolicy: 'strict' })
+  ).rejects.toMatchObject({
     diagnostics: expect.arrayContaining([expect.objectContaining({ code: 'run-border-style' })]),
   });
 });

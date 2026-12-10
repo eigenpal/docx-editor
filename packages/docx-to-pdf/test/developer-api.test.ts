@@ -161,8 +161,12 @@ test('stable failure codes cover input and fidelity refusals', async () => {
   });
   await expect(exportPdf(new Uint8Array([1, 2, 3]))).rejects.toBeInstanceOf(PdfDocumentOpenError);
   const unsupported = docx(paragraph('Text', '<w:rPr><w:u w:val="unsupported"/></w:rPr>'));
-  await expect(exportPdf(unsupported, deterministic)).rejects.toBeInstanceOf(PdfFidelityError);
-  await expect(exportPdf(unsupported, deterministic)).rejects.toMatchObject({
+  await expect(
+    exportPdf(unsupported, { ...deterministic, fidelityPolicy: 'strict' })
+  ).rejects.toBeInstanceOf(PdfFidelityError);
+  await expect(
+    exportPdf(unsupported, { ...deterministic, fidelityPolicy: 'strict' })
+  ).rejects.toMatchObject({
     code: 'fidelityUnsupported',
   });
   const result = await exportPdf(unsupported, { ...deterministic, fidelityPolicy: 'best-effort' });

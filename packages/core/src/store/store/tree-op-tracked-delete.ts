@@ -24,7 +24,13 @@ import {
   contentControlPropertiesOf,
   resolveContentControlLock,
 } from '../package/content-control-nodes.ts';
-import { strikesWholeControl } from './tree-op-control-strike.ts';
+import {
+  holdsMath,
+  holdsOpenRange,
+  holdsRevision,
+  strikesWholeControl,
+  wholeStrikeExceedsDepth,
+} from './tree-op-control-strike.ts';
 import { nextRevisionId } from './tree-op-revision-ids.ts';
 import { TEXT_DEPS, fromEdit } from './tree-op-nodes.ts';
 import { paragraphOffsetIndex, type ParagraphOffsetIndex } from './tree-op-segments.ts';
@@ -127,9 +133,13 @@ export function applyDeleteTracked(
     node.kind !== 'textValue' && contentOf(node).some((child) => struck.has(child.id));
 
   let exceedsDepth = false;
-  // A wholly struck control that holds a revision (a `w:del` cannot hold a `w:ins`) or an
-  // equation (its runs have no deleted form).
+  // A wholly struck control that holds a revision: a `w:del` (CT_RunTrackChange, ECMA-376
+  // §17.13.5.14) cannot hold a `w:ins` (§17.13.5.18), so the whole-control strike has no form.
   let strikesRevisedControl = false;
+  // A wholly struck control that holds one end of a range; see `strikesWholeControl`.
+  let splitsRange = false;
+  // A wholly struck control that holds an equation, whose runs have no deleted form here.
+  let strikesMathControl = false;
   const strike = (nodes: readonly OoxmlNode[], depth: number): OoxmlNode => {
     // A JOINED deletion is this transaction's strike too, though it minted nothing — a
     // replacement over words abutting a strike from a moment ago belongs after all of them.
@@ -197,12 +207,23 @@ export function applyDeleteTracked(
         const range = { start, end, ...continues };
         if (strikesWholeControl(span, range, resolveContentControlLock(locks), node)) {
           cursor.offset = to;
+          // Accept would take one end of a range and leave the other (`w:bookmarkStart`,
+          // ECMA-376 Part 1, 17.13.6.2). Only a control struck from inside keeps both ends.
+          if (holdsOpenRange(node)) {
+            splitsRange = true;
+            continue;
+          }
           // The author's own proposal is taken back, not struck.
           if (insertionAuthor(stack) === revision.author) continue;
-          if (holdsRevision(node) || holdsMath(node)) {
+          if (holdsRevision(node)) {
             strikesRevisedControl = true;
             continue;
           }
+          if (holdsMath(node)) {
+            strikesMathControl = true;
+            continue;
+          }
+          if (wholeStrikeExceedsDepth(node, containerDepth)) exceedsDepth = true;
           out.push(strike([deletedWhole(mint, node)], containerDepth));
           continue;
         }
@@ -278,10 +299,18 @@ export function applyDeleteTracked(
   };
 
   const children = mergedRevisions(mint, rebuild(paragraph.children, []));
-  if (exceedsDepth) return { ok: false, reason: 'invalid-range' };
+  // A strike past the inline container nesting cap is a nesting limit, not a bad range: the
+  // caller's offsets are valid (`edit.resource-limit`).
+  if (exceedsDepth) return { ok: false, reason: 'resource-limit', detail: 'depth' };
+  // The tracked change inside the control is what blocks the strike (`edit.revision-unsupported`).
   if (strikesRevisedControl) {
-    return { ok: false, reason: 'unsupported', detail: 'tracked-control-with-revisions' };
+    return { ok: false, reason: 'unsupported-revision', detail: 'tracked-control-with-revisions' };
   }
+  if (strikesMathControl) {
+    return { ok: false, reason: 'unsupported', detail: 'tracked-control-with-equation' };
+  }
+  if (splitsRange)
+    return { ok: false, reason: 'unsupported', detail: 'tracked-control-open-range' };
   return fromEdit(replaceChildren(part, paragraph.id, children, options), effect);
 }
 
@@ -351,27 +380,6 @@ function splitRunThree(
     covered: withProperties(covered),
     after: withProperties(after),
   };
-}
-
-/** Whether a revision wrapper sits anywhere inside the node. */
-function holdsRevision(node: OoxmlNode): boolean {
-  return (
-    node.kind !== 'textValue' &&
-    node.children.some(
-      (child) =>
-        child.kind !== 'textValue' && (child.kind.startsWith('revision') || holdsRevision(child))
-    )
-  );
-}
-
-/** Whether an equation sits anywhere inside the node; its runs have no deleted form here. */
-function holdsMath(node: OoxmlNode): boolean {
-  return (
-    node.kind !== 'textValue' &&
-    node.children.some(
-      (child) => child.kind !== 'textValue' && (isOmmlEquationAtom(child) || holdsMath(child))
-    )
-  );
 }
 
 /** A whole subtree in its deleted form: every run inside it re-labelled by `toDeleted`. */

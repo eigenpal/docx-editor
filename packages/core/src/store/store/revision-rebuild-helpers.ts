@@ -1,6 +1,7 @@
 // Node-level helpers for rebuilding a part after a tracked-change decision.
 
 import { parentNodeOf } from '../package/ooxml-edit.ts';
+import { retainedRangeMarkers } from './retained-range-markers.ts';
 import { declaredLockOf } from './tree-op-nodes.ts';
 import { coalesced, isRunProperties } from './tree-op-tracked.ts';
 import { equivalentNodes } from './ooxml-node-equality.ts';
@@ -98,22 +99,17 @@ function joinedGroup(mint: () => string, group: JoinGroup): OoxmlNode {
 }
 
 /**
- * The controls a removal must keep: a control locked against removal (`sdtLocked`,
- * `sdtContentLocked`) stays, emptied, where the removed content held it. The decision then
- * restores its placeholder.
+ * What a removal must keep of the content it removes. A control locked against removal
+ * (`sdtLocked`, `sdtContentLocked`) stays, emptied, where the removed content held it, and the
+ * decision then restores its placeholder. A range marker whose partner is outside the removed
+ * content stays where it stood, so the pair stays whole (`retained-range-markers.ts`); `drop`
+ * names markers the decision spends, such as the range of a decided move.
  */
-export function lockedControlShells(node: OoxmlNode): OoxmlNode[] {
-  if (node.kind === 'textValue') return [];
-  if (node.kind === 'contentControl' && declaredLockOf(node).wrapper)
-    return [
-      {
-        ...node,
-        children: node.children.map((child) =>
-          child.kind === 'contentControlContent' ? { ...child, children: [] } : child
-        ),
-      } as OoxmlNode,
-    ];
-  return node.children.flatMap(lockedControlShells);
+export function removalSurvivors(node: OoxmlNode, drop?: ReadonlySet<string>): OoxmlNode[] {
+  return retainedRangeMarkers(node, {
+    ...(drop ? { drop } : {}),
+    keepShell: (control) => declaredLockOf(control).wrapper,
+  });
 }
 
 /** How one wrapper resolves, given the action. */

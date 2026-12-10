@@ -66,10 +66,20 @@ function findRewrite(rewrites, source, destination, host) {
   );
 }
 
+// A missing hashed asset (a stale chunk from an older deploy) must 404. If a SPA
+// fallback answered it with index.html, crawlers index the shell under the
+// asset URL as a duplicate page, and a stale chunk import fails with a MIME
+// error instead of a clean 404.
+const hostFallbackSource = (directory) => `/:path((?!${directory}/assets/).*)`;
+const pathFallbackSource = (directory) => `/${directory}/((?!assets/).*)`;
+
+// Enough of Vercel's path-to-regexp syntax for the sources in vercel.json:
+// literal paths, `/:path*`, and `/:name(<regex>)` / `/prefix/(<regex>)` groups.
 function sourceMatches(source, pathname) {
   if (source === '/:path*') return pathname.startsWith('/');
-  if (source.endsWith('(.*)')) return pathname.startsWith(source.slice(0, -4));
-  return source === pathname;
+  if (!source.includes('(')) return source === pathname;
+  const pattern = source.replace(/:\w+\(/g, '(');
+  return new RegExp(`^${pattern}$`).test(pathname);
 }
 
 function hostMatches(rewrite, host) {
@@ -113,6 +123,20 @@ export function assertRoutingContract(rewrites) {
     firstRewriteDestination(rewrites, '/', 'preview.docx-editor.dev') === '/react/index.html',
     'the primary deployment root must first rewrite to the React demo'
   );
+
+  for (const [directory] of apps) {
+    const pathname = `/${directory}/assets/index-stale000.js`;
+    const ownHosts = hosts
+      .filter(([, destination]) => destination === `/${directory}/index.html`)
+      .map(([name]) => name);
+    for (const host of ['preview.docx-editor.dev', ...ownHosts]) {
+      const destination = firstRewriteDestination(rewrites, pathname, host);
+      invariant(
+        destination === undefined,
+        `${host}${pathname} must 404, not rewrite to ${destination}`
+      );
+    }
+  }
 }
 
 async function checkCombinedDeployment() {
@@ -132,7 +156,8 @@ async function checkCombinedDeployment() {
 
   for (const [host, destination] of hosts) {
     const rootIndex = findRewrite(rewrites, '/', destination, host);
-    const deepLinkIndex = findRewrite(rewrites, '/:path*', destination, host);
+    const directory = destination.split('/')[1];
+    const deepLinkIndex = findRewrite(rewrites, hostFallbackSource(directory), destination, host);
     invariant(rootIndex >= 0, `${host} has no root rewrite to ${destination}`);
     invariant(
       deepLinkIndex > rootIndex,
@@ -142,7 +167,7 @@ async function checkCombinedDeployment() {
 
   for (const [directory] of apps) {
     invariant(
-      findRewrite(rewrites, `/${directory}/(.*)`, `/${directory}/index.html`) >= 0,
+      findRewrite(rewrites, pathFallbackSource(directory), `/${directory}/index.html`) >= 0,
       `/${directory}/ has no path-based SPA fallback`
     );
   }

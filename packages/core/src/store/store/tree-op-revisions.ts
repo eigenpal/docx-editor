@@ -74,7 +74,7 @@ import {
   type Resolution,
   pushDecidedContent,
   type DecidedSpan,
-  lockedControlShells,
+  removalSurvivors,
 } from './revision-rebuild-helpers.ts';
 import { namedMoveRanges } from './revision-named-move-ranges.ts';
 import { orphanMoveDestinationSites } from './revision-orphan-move-destinations.ts';
@@ -517,7 +517,7 @@ function rebuildChildren(
     if (child.kind !== 'textValue' && plan.restoreProperties.has(child.id)) continue;
     const action = child.kind === 'textValue' ? undefined : plan.actions.get(child.id);
     if (action === 'remove') {
-      out.push(...lockedControlShells(child));
+      out.push(...removalSurvivors(child, plan.dropMarks));
       continue;
     }
     if (child.kind !== 'textValue' && (action === 'unwrap' || action === 'restore')) {
@@ -559,7 +559,14 @@ function rebuildChildren(
         child.localName === 'oMathPara' &&
         entry.namespaceUri === MATH_NAMESPACE &&
         entry.localName === 'oMathParaPr');
-    if (container && hollow?.children.every(empty)) continue;
+    // Range markers a link or simple field held take its place, so their partners keep them.
+    // An equation keeps its markers: `m:oMathPara` (CT_OMathPara) admits only `m:oMath`.
+    const hoists = child.kind === 'hyperlink' || child.kind === 'fldSimple';
+    const hollowOf = (entry: OoxmlNode) => empty(entry) || (hoists && isInertMarker(entry));
+    if (container && hollow?.children.every(hollowOf)) {
+      for (const entry of hollow.children) if (isInertMarker(entry)) out.push(entry);
+      continue;
+    }
     if (
       hollow?.children.length === 0 &&
       heldOnlyResolvedMarks(child, plan.dropMarks, plan.acceptedMarks)

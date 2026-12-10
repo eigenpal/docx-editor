@@ -532,6 +532,29 @@ export function validateRasterHeader(
   }
 }
 
+function decodedHeader(header: ValidatedRasterHeader): DecodedRaster {
+  return {
+    pixelWidth: header.pixelWidth,
+    pixelHeight: header.pixelHeight,
+    dpiX: header.dpiX ?? DEFAULT_DPI,
+    dpiY: header.dpiY ?? DEFAULT_DPI,
+  };
+}
+
+/** The server decoder uses only validated dimensions and density. @internal */
+export const decodeRasterHeader: ImageDecodePort['decode'] = async (bytes, mime, limits) => {
+  const header = validateRasterHeader(bytes, mime);
+  if (!header) throw new Error(`Unsupported or malformed ${mime} image`);
+  if (
+    header.pixelWidth > limits.maxDimension ||
+    header.pixelHeight > limits.maxDimension ||
+    header.pixelWidth > limits.maxPixels / header.pixelHeight
+  ) {
+    throw new Error('Image dimensions exceed resource limits');
+  }
+  return Object.freeze(decodedHeader(header));
+};
+
 function claimedMimeForPart(
   pkg: OoxmlPackage,
   partName: string
@@ -776,9 +799,8 @@ const MAX_REMEMBERED_DECODES = 1024;
  */
 const decodeMemos = new WeakMap<ImageDecodePort, Map<string, DecodedRaster>>();
 /**
- * The byte lengths each port has decoded. Hashing a picture to find its memo entry costs a pass
- * over its bytes, so a lookup only hashes early when the length matches one decoded before: a
- * first load hashes each picture once, on the async path, as it always did.
+ * The byte lengths each port has decoded. Check the length before hashing bytes for a memo lookup.
+ * The server header decoder can resolve new pictures directly and bypasses this memo.
  */
 const decodedLengths = new WeakMap<ImageDecodePort, Set<number>>();
 
@@ -808,9 +830,8 @@ const peeks = new WeakMap<
 >();
 
 /**
- * The state of `projection`'s picture without waiting, when the lookup knows it now: already
- * resolved, or an embedded raster whose bytes this lookup's port has decoded before. Undefined
- * means "resolve it": the caller shows the picture pending and calls `resolveForProjection`.
+ * Return a settled picture, a remembered decode, or a raster the server can size from its header.
+ * An undefined result tells the caller to show the pending state and call `resolveForProjection`.
  *
  * @internal
  */
@@ -1194,9 +1215,8 @@ function createImageResourceCacheInternal(
   };
 
   /**
-   * An embedded raster's ready state, without waiting, when its bytes were decoded before on
-   * this port. The same checks as the decode path run first: size, signature, header, and
-   * pixel caps. Anything else (SVG, a preserved format, a refusal) waits for the async path.
+   * Return an embedded raster after validating its size, signature, header, and pixel limits.
+   * Custom decoders need a remembered decode. Other formats and refusals use the async path.
    */
   const peekEmbedded = (
     ownerPartName: string,
@@ -1209,19 +1229,25 @@ function createImageResourceCacheInternal(
     if (resolved.mode !== 'internal') return undefined;
     const liveBytes = pkg.partBytes.get(resolved.partName);
     if (!liveBytes || liveBytes.length > limits.maxEncodedBytes) return undefined;
-    if (!decodedLengths.get(decodePort)?.has(liveBytes.length)) return undefined;
-    const sniffed = sniffImageMime(liveBytes);
+    // For a:blip/@r:embed (CT_Blip, ECMA-376 Part 1, 20.1.8.13), the server
+    // decoder needs only the validated header. Settle it during the first layout.
+    const headerOnly = decodePort.decode === decodeRasterHeader;
+    if (!headerOnly && !decodedLengths.get(decodePort)?.has(liveBytes.length)) return undefined;
+    const bytes = headerOnly ? snapshotBytes(liveBytes) : liveBytes;
+    const sniffed = sniffImageMime(bytes);
     const claimed = claimedMimeForPart(pkg, resolved.partName);
     if (!isRasterSupportedMime(sniffed)) return undefined;
     if (claimed !== 'unknown' && mimeClassesMismatch(claimed, sniffed)) return undefined;
-    const header = validateRasterHeader(liveBytes, sniffed);
+    const header = validateRasterHeader(bytes, sniffed);
     if (header === null) return undefined;
     const pixels = checkedPixelCount(header.pixelWidth, header.pixelHeight, limits);
     if (pixels === null || !checkedDecodedRgbaBytes(pixels, limits)) return undefined;
-    const contentId = contentIdOf(liveBytes);
-    const decoded = rememberedDecode(decodePort, decodeMemoKey(contentId, sniffed));
+    const contentId = contentIdOf(bytes);
+    const decoded = headerOnly
+      ? decodedHeader(header)
+      : rememberedDecode(decodePort, decodeMemoKey(contentId, sniffed));
     if (!decoded) return undefined;
-    const snapshotted = snapshotBytes(liveBytes);
+    const snapshotted = headerOnly ? bytes : snapshotBytes(bytes);
     const state = readyRaster(
       ownerPartName,
       resolved.partName,

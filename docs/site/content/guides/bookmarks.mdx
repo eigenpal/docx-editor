@@ -126,6 +126,7 @@ The **Bookmark** dialog offers the same action as **Keep first**. Deleting the n
 - Moving or deleting protected markers, or markers inside data-bound controls, refuses the whole change.
 - Replacing the complete bookmark range, by typing or `insertText(text, 'Replace')`, removes the bookmark.
 - Deleting part of the text keeps the bookmark around the rest. A tracked deletion keeps every bookmark.
+- Removing or emptying a content control keeps each bookmark end inside it whose other end is outside the control. A bookmark wholly inside a removed control goes with it.
 - Marks never enter exports, the document, or undo history. Printing marks requires `print: true`.
 - Automation `select()` refuses unsupported viewing stories and server hosts with `NotSupported`.
 

@@ -784,6 +784,7 @@ export interface DeclaredFontSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly to: FontRequest;
 }
@@ -1323,6 +1324,9 @@ export interface FallbackLineBox {
 }
 
 // @public
+export function fallbackMatch(family: string, target: string): FontSubstituteMatch;
+
+// @public
 export interface FieldAtomMarker {
     readonly fixedResult?: true;
     readonly formControl?: {
@@ -1384,6 +1388,9 @@ export const fixedPoint: (value: number) => FixedPoint;
 
 // @public
 export type FixedPointRoundingMode = 'halfAwayFromZero' | 'halfToEven' | 'towardZero';
+
+// @public
+export const FONT_SUBSTITUTIONS: readonly FontSubstitutionRule[];
 
 // @public
 export type FontByteValidator = (bytes: Uint8Array, faceIndex: number) => FontValidationResult;
@@ -1591,9 +1598,24 @@ export interface FontSourceSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly to: FontFaceRequest;
 }
+
+// @public
+export interface FontSubstitute {
+    readonly family: string;
+    readonly match: FontSubstituteMatch;
+    readonly source: FontSubstituteSource;
+    readonly uprightOnly?: true;
+}
+
+// @public
+export type FontSubstituteMatch = 'metric' | 'near-metric' | 'similar' | 'coverage';
+
+// @public
+export type FontSubstituteSource = 'packaged' | 'google' | 'fallback';
 
 // @public
 export interface FontSubstitution {
@@ -1602,10 +1624,32 @@ export interface FontSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly requested: FontRequest;
     // (undocumented)
     readonly resolved: FontRequest;
+}
+
+// @public
+export function fontSubstitutionFor(family: string): FontSubstitutionRule | undefined;
+
+// @public
+export interface FontSubstitutionLineBox {
+    readonly baselineEm: number;
+    readonly heightEm: number;
+}
+
+// @public
+export interface FontSubstitutionRule {
+    readonly aliases?: readonly string[];
+    readonly averageWidths?: readonly [number, number, number, number];
+    readonly family: string;
+    readonly lineBox?: {
+        readonly 400: FontSubstitutionLineBox;
+        readonly 700?: FontSubstitutionLineBox;
+    };
+    readonly substitutes: readonly FontSubstitute[];
 }
 
 // @public
@@ -2090,6 +2134,9 @@ export function isMarkerOnlySeparatorNote(note: OoxmlNode, displayMode?: Revisio
 // @public
 export function isRuledFontFamily(canonical: string): boolean;
 
+// @public
+export function isScriptFallbackFace(target: string): boolean;
+
 // @public (undocumented)
 export function isValidStyleId(raw: string | undefined): raw is string;
 
@@ -2196,6 +2243,7 @@ export interface LayoutFontSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: FontSubstituteMatch;
     // (undocumented)
     readonly to: FontRequest;
 }
@@ -3486,6 +3534,9 @@ export interface RegisteredFieldLink {
 export function remapCellSelection(layout: SemanticLayout, selection: CellSelection | null): CellSelection | null;
 
 // @public
+export function reportsSubstitution(family: string, sourceFamily: string, match?: FontSubstituteMatch): boolean;
+
+// @public
 export function resetGraphemeBoundary(): void;
 
 // @public
@@ -4465,6 +4516,7 @@ export interface SemanticTableCell {
     readonly hideEndMark?: boolean;
     // (undocumented)
     readonly id: string;
+    readonly insetBorders?: CellBorderBox;
     readonly legacyContentAlignment?: true;
     readonly logicalGridColumn?: number;
     readonly margins: CellMarginsPt;
@@ -4480,6 +4532,7 @@ export interface SemanticTableCell {
     // (undocumented)
     readonly revisionShadingAuthor?: string;
     readonly rowTableBorders?: TableBorderBox;
+    readonly separatedSides?: CellBorderBox;
     readonly shading?: string;
     readonly styleFormatting: TableCellStyleFormatting;
     readonly textDirection: 'horizontal' | 'btLr';

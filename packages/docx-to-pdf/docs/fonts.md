@@ -25,7 +25,7 @@ Sources resolve in this order:
 
 Earlier sources take priority. Each option accepts one source or an ordered array of sources.
 
-Installed fonts come from the operating system's font folders. On macOS, these folders include the fonts that office suites install. Export reads each installed font file's own family name, so a font resolves by the name that the document uses, not by its file name. If an installed family has no bold or italic face, the nearest face draws the text with a synthesized style. Export never reads an installed copy of a face that the packages ship. The list of installed fonts is built once per process. Each font file is read once and kept for later exports in the same process, up to 128 MiB, and it is read again when the file changes. Because the result depends on the installed fonts, two machines with different fonts can produce different PDF files. To get the same output on every machine, set `useSystemFonts: false` and supply the fonts that you need.
+Installed fonts come from the operating system's font folders. On macOS, these folders include the fonts that office suites install. Export reads each installed font file's own family name, so a font resolves by the name that the document uses, not by its file name. If an installed family has no bold or italic face, the nearest face draws the text with a synthesized style. Export never reads an installed copy of a face that the packages ship. The list of installed fonts is built once per process. Each font file is read once and kept for later exports in the same process, up to 128 MiB, and it is read again when the file changes. Because the result depends on the installed fonts, two machines with different fonts can produce different PDF files. To get the same output on every machine, set `useSystemFonts: false` and supply the fonts that you need. Markdown conversion never reads installed fonts, so set `useSystemFonts: false` when PDF and Markdown output must report the same substitutes.
 
 Export rejects font faces that exceed the shaping byte limit. Later sources can supply usable faces. The resolution report retains rejected faces in `originFailures`. See [Separate font policy from PDF policy](#separate-font-policy-from-pdf-policy) for refusal rules. Use `defineFontResolver` for a resolver that reads the document's requested families. The `PdfFontOrigin` and `PdfFontsSource` types describe these inputs.
 
@@ -76,7 +76,7 @@ The package supplies Noto Sans CJK JP Regular as an OpenType font with CFF outli
 
 The package contains the Japanese regional face, without separate Chinese or Korean regional faces. Substitution can change glyph forms, line breaks, and page counts. Supply your own font through `fonts` when you need a specific regional face or designed style.
 
-The Node.js entry reads its font from disk without network access. It does not bundle the font into JavaScript. For browser loading, use the separate [CJK browser resolver](../../fonts-cjk/README.md#use-the-font-in-the-editor).
+The Node.js entry reads its font from disk without network access. It does not bundle the font into JavaScript. For browser loading, see the README of `@docx-editor.dev/fonts-cjk`.
 
 The package code uses the Apache License 2.0. The font uses the SIL Open Font License, Version 1.1. The PDF converter uses the separate EigenPal Pro License.
 
@@ -114,6 +114,35 @@ await writeFile('document.pdf', result.bytes);
 
 Register bold, italic, and bold-italic files separately when the document needs those faces. Use weights `400` and `700`, with styles `'normal'` and `'italic'`. Check your font license before embedding its bytes. The writer rejects prohibited embedding, prohibited subsetting, and unsupported font containers. It embeds a variable font as a static instance at the weight that layout used.
 
+## Draw a document font in another face
+
+To draw a family that a document names in one of your own fonts, pass `customFonts({ sources, substitute })` in `fonts`. On a server, read the files through `createPackagedFileFetch`. The converter exports both functions, and it adds the bundled substitutes itself:
+
+```ts
+import { createPackagedFileFetch, customFonts, exportPdf } from '@docx-editor.dev/docx-to-pdf';
+
+const brandDirectory = new URL('./brand-fonts/', import.meta.url);
+const fonts = customFonts({
+  sources: [
+    {
+      url: new URL('AcmeSans-Regular.ttf', brandDirectory).href,
+      family: 'Acme Sans',
+      weight: 400,
+      style: 'normal',
+    },
+  ],
+  substitute: {
+    'Acme Sans Legacy': 'Acme Sans',
+    Corbel: { family: 'Acme Sans', match: 'similar' },
+  },
+  fetcher: createPackagedFileFetch({ trustedRoot: brandDirectory, maxBytes: 16 * 1024 * 1024 }),
+});
+
+const result = await exportPdf(docxBytes, { fonts, useSystemFonts: false });
+```
+
+A substitute marked `similar` or `coverage` gets a `font-substitution` diagnostic, the same families that the editor's font notice names. A family name alone means the same widths. Use the same sources in the browser editor for the same line breaks. See [Configure fonts](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts).
+
 ## Separate font policy from PDF policy
 
 `fontPolicy: 'strict'` rejects incomplete family coverage and required font-source failures. It can reject conversion even when a later source supplies the requested font.
@@ -122,7 +151,7 @@ A shaping-limit rejection for an optional glyph fallback alone does not cause re
 
 Complete coverage can include substitutions; it does not prove original font selection. A face drawn as a synthesized style of another face of its family does not count as coverage, so the family is partial.
 
-`fidelityPolicy: 'strict'` rejects unsupported or approximate PDF output. It permits the packaged metric substitutes but rejects generic substitutions that can change page breaks. It does not automatically enable strict font policy. Missing glyphs still cause strict PDF fidelity to fail, even when font policy permits an optional fallback rejection.
+`fidelityPolicy: 'strict'` rejects unsupported or approximate PDF output. It permits the packaged metric substitutes and the CJK, mathematics, symbol, Arabic, and emoji fallback faces, but rejects other faces of other widths that can change page breaks. The default, `'best-effort'`, reports them as diagnostics. It does not automatically enable strict font policy. Missing glyphs still cause strict PDF fidelity to fail, even when font policy permits an optional fallback rejection.
 
 To require both checks, set both policies:
 

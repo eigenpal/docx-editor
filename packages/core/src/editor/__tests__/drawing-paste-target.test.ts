@@ -795,7 +795,8 @@ describe('a paste the store refuses, and a copied chart', () => {
     const before = await saved(editor);
     const result = editor.exec({ type: 'paste', text: 'ZULU' });
     expect(result.ok).toBe(false);
-    expect(result).toMatchObject({ code: 'unsupported', reason: surface.state().lastRejection });
+    // The lock is the reason, so the code is `locked`.
+    expect(result).toMatchObject({ code: 'locked', reason: surface.state().lastRejection });
     expect(surface.state().lastRejection).toBeString();
     expect(await saved(editor)).toBe(before);
     // The box is left, and its drawing is selected again.

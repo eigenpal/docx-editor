@@ -30,13 +30,13 @@ for (const cssStyle of ['solid', 'dashed', 'dotted'] as const) {
       expect(stroke.style.top).toBe('-2px');
       expect(stroke.style.width).toBe(horizontal ? '160px' : '4px');
       expect(stroke.style.height).toBe(horizontal ? '4px' : '80px');
-      if (cssStyle === 'solid') expect(stroke.style.backgroundColor).toBe('#123456');
-      else {
-        expect(stroke.style[horizontal ? 'borderTopStyle' : 'borderLeftStyle']).toBe(cssStyle);
-        expect(stroke.style[horizontal ? 'borderTopWidth' : 'borderLeftWidth']).toBe('4px');
-        expect(stroke.style.backgroundColor).toBe('');
-        expect(stroke.style.boxSizing).toBe('border-box');
-      }
+      // Every style is a one-sided border, a solid one too: a border width snaps to whole
+      // device pixels, where a thin filled box at a fractional position paints one or two.
+      expect(stroke.style[horizontal ? 'borderTopStyle' : 'borderLeftStyle']).toBe(cssStyle);
+      expect(stroke.style[horizontal ? 'borderTopWidth' : 'borderLeftWidth']).toBe('4px');
+      expect(stroke.style[horizontal ? 'borderTopColor' : 'borderLeftColor']).toBe('#123456');
+      expect(stroke.style.backgroundColor).toBe('');
+      expect(stroke.style.boxSizing).toBe('border-box');
       expect(stroke.parentElement!.getAttribute('contenteditable')).toBe('false');
     });
   }

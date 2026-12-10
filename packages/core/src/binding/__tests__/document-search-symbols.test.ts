@@ -63,6 +63,6 @@ describe('search never matches a symbol', () => {
 
   test('match context shows a symbol as its glyph, not as a parenthesis', () => {
     const [match] = collectTextMatches(bodyPart(CASES.run), 'b').matches;
-    expect(match?.contextBefore).toBe('a\u2714');
+    expect(match?.contextBefore).toBe('a\u2713');
   });
 });

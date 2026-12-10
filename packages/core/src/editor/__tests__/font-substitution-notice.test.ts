@@ -258,6 +258,75 @@ describe('font substitution notice', () => {
     editor.destroy();
   });
 
+  test('a redirect to a face of only similar widths is still reported', async () => {
+    // The substitution table lists Carlito for Calibri Light with similar widths, and Gelasio
+    // for Georgia with the same widths. A font source serves both; only the first changes
+    // where lines break.
+    installed = [];
+    const face = (family: string) => ({
+      request: { family, weight: 400, style: 'normal' as const },
+      id: `face-${family}`,
+      bytes: regularBytes,
+      hash: sha256FontBytes(regularBytes),
+      faceIndex: 0,
+    });
+    const redirect = (from: string, to: string) => ({
+      from: { family: from, weight: 400, style: 'normal' as const },
+      to: { family: to, weight: 400, style: 'normal' as const },
+    });
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: docx(runIn('Calibri Light', 'heading') + runIn('Georgia', 'body text')),
+      fonts: {
+        sources: [face('Carlito'), face('Gelasio')],
+        substitutions: [redirect('Calibri Light', 'Carlito'), redirect('Georgia', 'Gelasio')],
+      },
+    });
+    const substitutions = await noticeAfterFonts(editor);
+    expect(substitutions).toContain('Calibri Light');
+    expect(substitutions).not.toContain('Georgia');
+    editor.destroy();
+  });
+
+  test('an application redirect marked similar or coverage is reported, and a metric one is not', async () => {
+    // The table knows nothing of these brand faces. Only the `match` of each redirect says
+    // whether the face keeps the document font's widths.
+    installed = [];
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: docx(
+        runIn('Brand Metric', 'one') + runIn('Brand Similar', 'two') + runIn('Brand Cover', 'x')
+      ),
+      fonts: {
+        sources: [
+          {
+            request: { family: 'Brand Sans', weight: 400, style: 'normal' },
+            id: 'brand-sans',
+            bytes: regularBytes,
+            hash: sha256FontBytes(regularBytes),
+            faceIndex: 0,
+          },
+        ],
+        substitutions: (
+          [
+            ['Brand Metric', undefined],
+            ['Brand Similar', 'similar'],
+            ['Brand Cover', 'coverage'],
+          ] as const
+        ).map(([from, match]) => ({
+          from: { family: from, weight: 400, style: 'normal' as const },
+          to: { family: 'Brand Sans', weight: 400, style: 'normal' as const },
+          ...(match ? { match } : {}),
+        })),
+      },
+    });
+    const substitutions = await noticeAfterFonts(editor);
+    expect(substitutions).toContain('Brand Similar');
+    expect(substitutions).toContain('Brand Cover');
+    expect(substitutions).not.toContain('Brand Metric');
+    editor.destroy();
+  });
+
   test('a chained redirect resolves whatever order the list is in', async () => {
     // A -> B -> C, listed first hop first. One pass over the list in order covers only B
     // (its target is admitted); A is still uncovered when that pass ends, because the hop

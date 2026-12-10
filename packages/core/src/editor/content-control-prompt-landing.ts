@@ -10,6 +10,8 @@
 import type { OoxmlPart, TreeDocOp } from '@docx-editor.dev/core/store';
 import type { ContentControlBoundaryRecord } from '../layout/semantic-records.ts';
 import { placeholderControlForInsertion } from '../store/store/tree-op-content-controls.ts';
+import { isStruckControl } from '../store/store/struck-control-owner.ts';
+import { partOfNodeId } from './surface-scope.ts';
 
 /**
  * The caret offset after `textLength` characters land at `offset` in `paragraphId`. A tracked
@@ -34,10 +36,17 @@ export function promptInsertionLanding(
  * picture is an atom: nothing is typed into it, and a caret at either edge types beside it.
  * The store's `refusesTypedContent` names the same kinds and places that text beside the
  * control. It reads each control's own lock, where this reads the inherited one; an inner
- * control under a locked outer one is refused either way.
+ * control under a locked outer one is refused either way. A control that a tracked deletion
+ * strikes whole (`isStruckControl`) owns no keystroke either; `session` finds its part.
  */
-export function insertOwnerOf(control: ContentControlBoundaryRecord | null): string | undefined {
+export function insertOwnerOf(
+  control: ContentControlBoundaryRecord | null,
+  session: Parameters<typeof partOfNodeId>[0]
+): string | undefined {
   if (!control) return undefined;
+  // A control struck whole is deleted content: the text lands beside the deletion instead.
+  const part = partOfNodeId(session, control.id);
+  if (part && isStruckControl(part, control.id)) return undefined;
   if (control.effectiveLock === 'contentLocked' || control.effectiveLock === 'sdtContentLocked') {
     return undefined;
   }

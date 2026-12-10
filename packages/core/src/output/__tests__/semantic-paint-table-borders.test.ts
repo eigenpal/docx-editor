@@ -212,6 +212,12 @@ describe('table cell border paint', () => {
     return host!;
   }
 
+  /** A solid stroke is a one-sided border: top for a horizontal rule, left for a vertical one. */
+  function strokeColor(el: HTMLElement): string {
+    const horizontal = el.dataset.edge === 'top' || el.dataset.edge === 'bottom';
+    return horizontal ? el.style.borderTopColor : el.style.borderLeftColor;
+  }
+
   function strokeSegs(cell: HTMLElement): StrokeSeg[] {
     return [...cell.querySelectorAll<HTMLElement>('.docx-table-border-double-stroke')].map(
       (el) => ({
@@ -221,7 +227,7 @@ describe('table cell border paint', () => {
         top: parsePx(el.style.top),
         width: parsePx(el.style.width),
         height: parsePx(el.style.height),
-        color: el.style.backgroundColor,
+        color: strokeColor(el),
       })
     );
   }
@@ -372,7 +378,8 @@ describe('table cell border paint', () => {
     const cell = container.querySelector<HTMLElement>('.docx-table-cell')!;
     expect(cell.style.borderBottomStyle).toBe('none');
     const bottomStroke = cell.querySelector<HTMLElement>('.docx-table-border-edge-stroke')!;
-    expect(bottomStroke.style.backgroundColor).toBe('#000000');
+    expect(bottomStroke.style.borderTopColor).toBe('#000000');
+    expect(bottomStroke.style.borderTopWidth).toBe('1px');
     expect(bottomStroke.style.height).toBe('1px');
     expect(parsePx(bottomStroke.style.top)).toBeCloseTo(parsePx(cell.style.height) - 1, 6);
     expect(cell.style.borderBottomColor).toBe('#000000');
@@ -449,7 +456,8 @@ describe('table cell border paint', () => {
     expect(strokes).toHaveLength(3);
     for (const stroke of strokes) {
       expect(stroke.style.height).toBe('3px');
-      expect(stroke.style.backgroundColor.replace(/^#/, '').toLowerCase()).toBe('9933cc');
+      expect(stroke.style.borderTopColor.replace(/^#/, '').toLowerCase()).toBe('9933cc');
+      expect(stroke.style.borderTopWidth).toBe('3px');
     }
     // gap = max(1, 3) → extent 15; strokes at y = cellH-15, cellH-15+6, cellH-15+12.
     // Compared to six decimals rather than bit-for-bit: `cellH` is itself a sum of point

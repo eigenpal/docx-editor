@@ -1,7 +1,7 @@
 // DOM-free image metadata decoding for server layout.
 
 import {
-  validateRasterHeader,
+  decodeRasterHeader,
   type ImageDecodePort,
   type PreservedImageMime,
   type SupportedImageMime,
@@ -42,23 +42,7 @@ export function createNodeImageDecodePort(
   } = {}
 ): ImageDecodePort {
   return Object.freeze({
-    async decode(bytes: Uint8Array, mime: SupportedImageMime, limits: ImageResourceLimits) {
-      const header = validateRasterHeader(bytes, mime);
-      if (!header) throw new Error(`Unsupported or malformed ${mime} image`);
-      if (
-        header.pixelWidth > limits.maxDimension ||
-        header.pixelHeight > limits.maxDimension ||
-        header.pixelWidth > limits.maxPixels / header.pixelHeight
-      ) {
-        throw new Error('Image dimensions exceed resource limits');
-      }
-      return Object.freeze({
-        pixelWidth: header.pixelWidth,
-        pixelHeight: header.pixelHeight,
-        dpiX: header.dpiX ?? 96,
-        dpiY: header.dpiY ?? 96,
-      });
-    },
+    decode: decodeRasterHeader,
     convertPreserved: options.convertPreserved ?? convertTiff,
   });
 }

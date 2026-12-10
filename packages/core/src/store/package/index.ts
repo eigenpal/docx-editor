@@ -631,6 +631,7 @@ export {
   type PictureEffectsProjection,
   type ShapeEffectsInput,
 } from './drawing-renderers.ts';
+export { clampMetafileBitmapSources } from './metafile-bitmap-source.ts';
 export type {
   MetafileCommand,
   MetafileDrawing,

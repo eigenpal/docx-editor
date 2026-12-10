@@ -1332,7 +1332,12 @@
     "rowsIntoHeaderMerge": "Eine verbundene Zelle reicht über die Überschriftenzeilen der nächsten Tabelle, daher können Zeilen nicht darunter eingefügt werden",
     "suggestingBelowHeader": "Im Vorschlagsmodus können diese Zeilen nicht unter die Überschriftenzeilen der nächsten Tabelle verschoben werden. Beenden Sie das Vorschlagen, um sie zu verschieben",
     "pictureInsertPlaceholder": "Ein Bild kann keinen Platzhaltertext ersetzen. Markieren Sie Text außerhalb des Inhaltssteuerelements, oder geben Sie zuerst Text darin ein.",
-    "noHyphenationProvider": "Die Silbentrennung ist in diesem Editor nicht verfügbar"
+    "noHyphenationProvider": "Die Silbentrennung ist in diesem Editor nicht verfügbar",
+    "trackedControlOpenRange": "Eine vorgeschlagene Löschung kann dieses Inhaltssteuerelement nicht entfernen, da es ein Ende einer Textmarke oder eines anderen Bereichs enthält. Nehmen Sie das Steuerelement aus der Markierung heraus.",
+    "indivisibleContent": "Das ist in einem Inhaltssteuerelement, einem Link oder einem Feld nicht möglich. Setzen Sie die Einfügemarke außerhalb davon.",
+    "editLimit": "Diese Bearbeitung ist zu groß oder zu tief verschachtelt. Nehmen Sie eine kleinere Bearbeitung vor, oder bearbeiten Sie Text außerhalb der verschachtelten Links und Inhaltssteuerelemente.",
+    "revisionUnsupported": "Diese Bearbeitung betrifft eine nachverfolgte Änderung, die hier nicht geändert werden kann. Bearbeiten Sie stattdessen Text außerhalb dieser Änderung.",
+    "deletedContentControl": "Dieses Inhaltssteuerelement ist als vorgeschlagene Änderung gelöscht. Geben Sie den Text stattdessen neben dem Steuerelement ein."
   },
   "equationPopup": {
     "apply": "Übernehmen",

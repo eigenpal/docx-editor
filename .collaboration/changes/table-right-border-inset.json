@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The cell on the right of a shared vertical edge cleared the winning rule, so the left cell's right border moved its text.",
+  "after": "The cell on the right of a shared vertical edge clears only its own left rule, or the table's inside rule when it omits one.",
+  "reason": "Only local layout changes. Operations, shared nodes, and serialization keep their shapes, so peers render the same document state the same way.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-table-autofit.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-merged-cell-typing-layout.test.ts"
+  ],
+  "changeset": "table-right-border-inset",
+  "migration": null
+}

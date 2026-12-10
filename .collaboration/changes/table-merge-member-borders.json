@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A vertically merged cell took all borders from its first row, row bottom margins stayed per cell, centered cells ignored anchored drawings, and metafile bitmap source areas could overreach the bitmap.",
+  "after": "Merged cells read each member's borders, rows share their largest bottom margin, centered cells align anchored drawings with their text, and metafile source areas are clamped before rasterizing.",
+  "reason": "Only local layout and paint change. Operations, shared nodes, and serialization keep their shapes, so peers render the same document state the same way.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-api-vertical-merge-same-sync.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-merged-cell-typing-layout.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-move-merged-rows-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-autofit.test.ts"
+  ],
+  "changeset": "table-merge-borders-and-rows",
+  "migration": null
+}

@@ -3,6 +3,8 @@ import {
   TRACKED_TABLE_PAGE_BREAK_REFUSAL,
 } from './surface-section-breaks.ts';
 import { pageBreakSplitsTable } from '../store/store/tree-op-page-break-table.ts';
+import { paragraphBreakSplitsInlineControl } from '../store/store/tree-op-inline-control-spans.ts';
+import { partOfNodeId } from './surface-scope.ts';
 import { NO_SECTION_BREAK_REFUSAL } from './section-break-edits.ts';
 import { textboxInsertionRefusal } from './textbox-commands.ts';
 import { tocAtPosition } from './surface-toc-ranges.ts';
@@ -14,12 +16,14 @@ import {
   commandProtectionRefusal,
   contentLockPolicyFor,
   FORMS_WRITE_REASON,
+  STORE_REJECTION_REASONS,
 } from './command-protection.ts';
 import { contentLockEditRefusal, contentLockFormatRefusal } from './content-lock-format-refusal.ts';
 import { paragraphFormatLockRefusal } from './paragraph-format-lock-refusal.ts';
 import { tocCommandRefusal } from './toc-command-refusal.ts';
 import { fieldCodeJoinRefusal } from './field-code-join-refusal.ts';
 import { mergeTargets } from './docx-editor-selection-edits.ts';
+import { documentRefusal } from './exec-document-refusal.ts';
 // Snapshot derivations for `createDocxEditor` (editor seam).
 //
 // The reads that turn a mounted surface into contract values: run formatting, page setup,
@@ -76,6 +80,7 @@ import {
 } from './table-command-plan.ts';
 import { suggestingAuthorOf } from './table-cell-structure-plan.ts';
 import { findNode, paragraphTextOf, parentNodeOf } from '@docx-editor.dev/core/store';
+import type { OoxmlParagraphNode } from '@docx-editor.dev/core/store';
 import { allParagraphs } from '../binding/tree-binding.ts';
 import { paragraphStyleId } from '../binding/document-outline.ts';
 import type { PaginatedSurface, ScaleMutableSurface } from './paginated-surface-contract.ts';
@@ -555,7 +560,9 @@ export function gateCommand(
       refusal: {
         ok: false,
         code: 'unsupported',
-        reason: 'a table can only be inserted at a caret in editable body, cell, or note text',
+        reason:
+          caretInsideInlineControl(surface, TABLE_SCOPES) ??
+          'a table can only be inserted at a caret in editable body, cell, or note text',
       },
     };
   }
@@ -567,7 +574,9 @@ export function gateCommand(
       refusal: {
         ok: false,
         code: 'unsupported',
-        reason: 'a table of contents can only be inserted in the editable document body',
+        reason:
+          caretInsideInlineControl(surface, TOC_SCOPES) ??
+          'a table of contents can only be inserted in the editable document body',
       },
     };
   }
@@ -679,9 +688,8 @@ export function gateCommand(
     const refusal = surface.sectionBreakRefusal(
       command.kind === 'section' ? 'nextPage' : 'continuous'
     );
-    if (refusal) {
-      return { ok: false, refusal: { ok: false, code: 'unsupported', reason: refusal } };
-    }
+    // The code `exec` returns for the same reason: `locked` for a control that holds it.
+    if (refusal) return { ok: false, refusal: documentRefusal(refusal) };
   }
   // A page break is body structure for the same reason, and the sibling arm above missed it.
   // Only the body paginates: a header is laid out ONCE per variant at flow height and attached
@@ -865,4 +873,32 @@ function selectedChartOf(surface: PaginatedSurface): boolean {
   if (!record) return false;
   const pkg = surface.session.currentPackage();
   return chartTargetIn(pkg, record.ownerPartName, record.drawingNodeId) !== null;
+}
+
+/** The stories that take a table, and the one that takes a table of contents. */
+const TABLE_SCOPES: ReadonlySet<string> = new Set(['body', 'headerFooter', 'note']);
+const TOC_SCOPES: ReadonlySet<string> = new Set(['body']);
+
+/**
+ * The store's reason when the caret is strictly inside an inline content control, in a story
+ * that takes the block. A table or a table of contents splits the caret's paragraph there, and
+ * a split inside an inline `w:sdt` (CT_SdtRun, ECMA-376 Part 1, 17.5.2.31) would leave two
+ * controls with one `w:id` (17.5.2.18). In another story, such as a text box, the story is the
+ * real blocker, so the caller names that instead.
+ */
+function caretInsideInlineControl(
+  surface: PaginatedSurface,
+  scopes: ReadonlySet<string>
+): string | null {
+  if (!scopes.has(surface.activeScope().kind)) return null;
+  const { head } = surface.state().selection;
+  const part = partOfNodeId(surface.session, head.paragraphId) ?? surface.session.part();
+  const paragraph = findNode(part, head.paragraphId);
+  if (paragraph?.kind !== 'paragraph') return null;
+  // A text box paragraph sits inside a paragraph of the story that holds the drawing.
+  for (let up = parentNodeOf(part, paragraph.id); up; up = parentNodeOf(part, up.id))
+    if (up.kind === 'paragraph') return null;
+  return paragraphBreakSplitsInlineControl(paragraph as OoxmlParagraphNode, head.offset)
+    ? STORE_REJECTION_REASONS['indivisible-content']!
+    : null;
 }

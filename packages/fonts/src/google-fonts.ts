@@ -54,13 +54,15 @@
 // That is inherent to fetching them, which is why nothing here is a default: an app opts
 // in by passing `googleFonts()`, and `defaultFonts()` stays the zero-network answer.
 //
-// Metric compatibility is the reason the substitution map is short. Carlito/Tinos/
-// Cousine have the same advance widths as the faces they stand in for, so wrap
-// and pagination land as with the original faces. Century Gothic is answered from this package's
-// own bundled TeX Gyre Adventor, which is close rather than identical (within 1%).
+// The substitutes come from core's substitution table, the list that the editor's fallback
+// rules and the PDF export read too. Most are metric-compatible: Carlito, Tinos, Cousine,
+// Arimo, and Gelasio have the same advance widths as the faces they stand in for, so wrap and
+// pagination land as with the original faces. A few have nearly the same widths (within 1%),
+// and a few only similar widths: a face of the same design that a font list suggests and that
+// measures closer to the original than the generic fallback face in every style. The editor's
+// font notice still reports a family drawn in a face of similar widths.
 //
-// Anything else would be a guess that moves line breaks, so it is left to the app's own
-// `substitute` map rather than assumed here. A PANOSE-ranked substitute was tried and
+// A family name alone never picks a face here. A PANOSE-ranked substitute was tried and
 // removed: PANOSE states a CLASSIFICATION, never an advance width, so no threshold on it
 // bounds the width error — the ranking picked faces 22-24% wider than the family a
 // document named, which is worse than the fixed fallback it replaced.
@@ -80,9 +82,19 @@ import {
   type GoogleFontFace,
 } from './google-catalog.generated.ts';
 import { canIdle, fetchFontFile, fontFileFailure, idle } from './byte-cache.ts';
-import { GOOGLE_CJK_FAMILY_NAMES, googleCjkFaceFor } from './google-cjk.ts';
+import {
+  GOOGLE_CJK_FACE_FAMILIES,
+  GOOGLE_CJK_FAMILY_NAMES,
+  googleCjkFaceFor,
+} from './google-cjk.ts';
 import { googleFontFileOf, type GoogleFontFile } from './google-files.ts';
 import { loadDefaultFonts } from './index.ts';
+// The package's copy of core's substitution table, kept equal by `substitutions:sync`, so
+// the published package imports no other package.
+import {
+  FONT_SUBSTITUTIONS,
+  type FontSubstituteMatch,
+} from './font-substitution-table.generated.ts';
 import type {
   DefaultFontSource,
   DefaultFontSubstitution,
@@ -142,21 +154,106 @@ export const GOOGLE_FONT_FAMILIES: readonly string[] = Object.freeze([
 ]);
 
 /**
- * DOCX families with a METRIC-COMPATIBLE catalogued stand-in: identical advance widths,
- * so a document laid out on the substitute paginates like the original.
- *
- * Arial and Helvetica are absent on purpose. Their match is Arimo, which google/fonts now
- * ships variable-only, and the catalog lists static faces only (one file per weight).
- * `packagedFonts()` covers both from the bundle.
- *
- * Cambria is absent too. The catalog's Caladea is a later build with different advance
- * widths and line height, so `googleFonts()` answers Cambria from the packaged Caladea 1.002.
+ * Each document family with a Google substitute in core's substitution table, under the
+ * family and each of its aliases, with the substitute's `match`. The regional East Asian faces
+ * are `cjk`'s to serve, not this map's.
  */
-export const GOOGLE_METRIC_SUBSTITUTES: Readonly<Record<string, string>> = Object.freeze({
-  Calibri: 'Carlito',
-  'Times New Roman': 'Tinos',
-  'Courier New': 'Cousine',
+const TABLE_SUBSTITUTES: readonly {
+  readonly from: string;
+  readonly to: string;
+  readonly match: FontSubstituteMatch;
+}[] = FONT_SUBSTITUTIONS.flatMap((row) => {
+  const substitute = row.substitutes.find((one) => one.source === 'google');
+  if (!substitute || GOOGLE_CJK_FACE_FAMILIES.has(substitute.family)) return [];
+  return [row.family, ...(row.aliases ?? [])]
+    .filter((name) => name !== substitute.family)
+    .map((name) => ({ from: name, to: substitute.family, match: substitute.match }));
 });
+
+/**
+ * DOCX families with a METRIC-COMPATIBLE catalogued stand-in: identical advance widths,
+ * so a document laid out on the substitute paginates like the original. Read from core's
+ * substitution table: each row's `google` substitute whose `match` is `metric`, under the
+ * family and each of its aliases.
+ *
+ * Cambria is absent. The catalog's Caladea is a later build with different advance widths
+ * and line height, so `googleFonts()` answers Cambria from the packaged Caladea 1.002.
+ *
+ * `googleFonts()` also serves the table's substitutes of nearly the same widths (Anonymous Pro
+ * for Consolas) and of similar widths (Carlito for Calibri Light). The editor's font notice
+ * reports a family in a substitute of similar widths.
+ */
+export const GOOGLE_METRIC_SUBSTITUTES: Readonly<Record<string, string>> = Object.freeze(
+  Object.fromEntries(
+    TABLE_SUBSTITUTES.filter((entry) => entry.match === 'metric').map(
+      (entry) => [entry.from, entry.to] as const
+    )
+  )
+);
+
+import type { FontSubstituteTarget } from './substitute-target.ts';
+
+export type { FontSubstituteMatch, FontSubstituteTarget } from './substitute-target.ts';
+
+/** One resolved substitute: the family that serves a document family, and its match. */
+interface SubstituteEntry {
+  readonly family: string;
+  readonly match: FontSubstituteMatch;
+}
+
+const SUBSTITUTE_MATCHES: ReadonlySet<unknown> = new Set<FontSubstituteMatch>([
+  'metric',
+  'near-metric',
+  'similar',
+  'coverage',
+]);
+
+/**
+ * The table's Google substitutes with the `substitute` option over them, by case-folded
+ * document family. `null` turns a family off. A `Map` built from own entries, so a
+ * file-derived name such as `constructor` is an ordinary key.
+ *
+ * @throws TypeError when an option entry is not a family name, `{ family, match }`, or `null`.
+ */
+function substituteEntries(
+  option: GoogleFontsOptions['substitute']
+): ReadonlyMap<string, SubstituteEntry | null> {
+  const map = new Map<string, SubstituteEntry | null>(
+    TABLE_SUBSTITUTES.map(
+      (entry) => [entry.from.toLowerCase(), { family: entry.to, match: entry.match }] as const
+    )
+  );
+  if (option === undefined) return map;
+  if (option === null || typeof option !== 'object' || Array.isArray(option))
+    throw new TypeError('googleFonts: `substitute` must be an object of document families.');
+  for (const [from, target] of Object.entries(option)) {
+    // An entry left `undefined` (`{ Tahoma: cond ? 'Lato' : undefined }`) is no entry.
+    if (target === undefined) continue;
+    if (target === null) {
+      map.set(from.toLowerCase(), null);
+      continue;
+    }
+    const family = typeof target === 'string' ? target : target?.family;
+    const match = typeof target === 'string' ? 'metric' : (target?.match ?? 'metric');
+    if (typeof family !== 'string' || family.trim() === '' || !SUBSTITUTE_MATCHES.has(match))
+      throw new TypeError(
+        `googleFonts: substitute[${JSON.stringify(from)}] must be a family name, null, or ` +
+          "{ family, match } with match 'metric', 'near-metric', 'similar', or 'coverage'; got " +
+          JSON.stringify(target)?.slice(0, 120)
+      );
+    map.set(from.toLowerCase(), { family, match });
+  }
+  return map;
+}
+
+/** Substitute targets that a warning named already, case-folded. */
+const warnedTargets = new Set<string>();
+
+/** The `match` field of a substitution: omitted for `metric`, the default. */
+const matchField = (
+  entry: SubstituteEntry | null | undefined
+): { readonly match?: FontSubstituteMatch } =>
+  entry && entry.match !== 'metric' ? { match: entry.match } : {};
 
 /**
  * One face that did not arrive. Non-fatal: the resolver returns whatever else succeeded,
@@ -235,11 +332,29 @@ export interface GoogleFontsOptions {
    */
   readonly allow?: readonly string[];
   /**
-   * Extra document-family -> catalog-family mappings, merged OVER
-   * {@link GOOGLE_METRIC_SUBSTITUTES}. Only metric-compatible pairs keep pagination
-   * layout-accurate; anything else trades line breaks for closer-looking glyphs.
+   * Document fonts to draw in a catalog family, keyed by the family name a document writes.
+   * Entries replace the substitution table's Google substitutes
+   * ({@link GOOGLE_METRIC_SUBSTITUTES} and the substitutes of nearly the same or similar
+   * widths). Family names match without regard to case.
+   *
+   * ```ts
+   * googleFonts({
+   *   substitute: {
+   *     'Acme Sans Legacy': { family: 'Open Sans', match: 'similar' },
+   *     Constantia: null, // this source loads nothing for Constantia
+   *   },
+   * });
+   * ```
+   *
+   * A family name alone means `metric`: the substitute keeps the same widths. Mark any
+   * other substitute `similar`, so the font notice and PDF export report the family. `null`
+   * stops this source from loading its built-in substitute, and `supportedFamilies` then
+   * leaves the family out; another source can still draw it. An `undefined` entry is ignored.
+   * A family that the catalog does not list loads nothing and logs one warning.
+   *
+   * @throws TypeError when an entry is not a family name, `{ family, match }`, or `null`.
    */
-  readonly substitute?: Readonly<Record<string, string>>;
+  readonly substitute?: Readonly<Record<string, FontSubstituteTarget | null>>;
   /**
    * Load the catalog files from your own server instead of the public CDN. A string or a
    * `URL` is the base URL: `source: '/fonts'` requests `/fonts/<file.key>`. See
@@ -378,11 +493,22 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
    * below already does; an exact-case map left `w:ascii="calibri"` resolving to nothing at
    * all while `Calibri` resolved to four faces.
    */
-  const substitutes = new Map<string, string>(
-    Object.entries({ ...GOOGLE_METRIC_SUBSTITUTES, ...options.substitute }).map(
-      ([from, to]) => [from.toLowerCase(), to] as const
+  const substitutes = substituteEntries(options.substitute);
+  for (const [from, entry] of Object.entries(options.substitute ?? {})) {
+    const family = typeof entry === 'string' ? entry : entry?.family;
+    if (
+      family !== undefined &&
+      !catalogByFamily.has(family.toLowerCase()) &&
+      !googleCjkFaceFor(family) &&
+      // Once per family: an app can create the resolver on each render.
+      !warnedTargets.has(family.toLowerCase()) &&
+      warnedTargets.add(family.toLowerCase())
     )
-  );
+      console.warn(
+        `[fonts] googleFonts: substitute[${JSON.stringify(from)}] names ${JSON.stringify(family)}, ` +
+          'which the Google Fonts catalog does not list. That family loads nothing.'
+      );
+  }
   const allowed = options.allow
     ? new Set(options.allow.map((family) => family.toLowerCase()))
     : null;
@@ -395,16 +521,18 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
       ...new Set([
         ...GOOGLE_FONT_FAMILIES,
         ...PACKAGED_ONLY_FAMILIES,
-        ...Object.keys({ ...GOOGLE_METRIC_SUBSTITUTES, ...options.substitute }),
+        ...TABLE_SUBSTITUTES.map((entry) => entry.from),
+        ...Object.keys(options.substitute ?? {}),
       ]),
     ]
       .filter((family) => {
         const target = substitutes.get(family.toLowerCase());
+        if (target === null) return false;
         const bundled =
           target === undefined ? PACKAGED_ONLY_BY_NAME.get(family.toLowerCase()) : undefined;
         const resolved = bundled
           ? FAMILY_PLANS.get(bundled)?.substitute
-          : catalogByFamily.get((target ?? family).toLowerCase())?.[0]?.family;
+          : catalogByFamily.get((target?.family ?? family).toLowerCase())?.[0]?.family;
         return resolved !== undefined && (!allowed || allowed.has(resolved.toLowerCase()));
       })
       .concat(
@@ -452,6 +580,8 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
 
     for (const declared of [request.defaultFamily, ...request.families]) {
       const target = substitutes.get(declared.toLowerCase());
+      // Turned off with `substitute: { [family]: null }`.
+      if (target === null) continue;
       // The bundled answer is a DEFAULT, so it is checked after the substitution map and
       // not before it. Checking it first made a packaged family the one name `substitute`
       // could not override — silently, and worse under `allow`, where naming the override
@@ -481,9 +611,9 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
         }
         continue;
       }
-      const faces = catalogByFamily.get((target ?? declared).toLowerCase());
+      const faces = catalogByFamily.get((target?.family ?? declared).toLowerCase());
       if (!faces) {
-        const regional = cjk ? googleCjkFaceFor(target ?? declared) : undefined;
+        const regional = cjk ? googleCjkFaceFor(target?.family ?? declared) : undefined;
         if (
           regional &&
           (!allowed || allowed.has(regional.family.toLowerCase())) &&
@@ -532,6 +662,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
           substitutions.push({
             from: { family: declared, weight: face.weight, style: face.style },
             to: { family: face.family, weight: face.weight, style: face.style },
+            ...matchField(target),
           });
         }
       }
@@ -741,6 +872,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
               into.substitutions.push({
                 from: { family: declared, weight: face.weight, style: face.style },
                 to: { family: face.family, weight: face.weight, style: face.style },
+                ...matchField(substitutes.get(declared.toLowerCase())),
               });
         }
         into.sources.sort((left, right) => left.id.localeCompare(right.id));

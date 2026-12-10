@@ -107,6 +107,8 @@ interface ParagraphAnchorEntry {
   readonly revisions: readonly RevisionAttribution[];
   readonly frame: 'paragraph' | 'line';
   readonly offset: number;
+  /** The object wraps text, so it claims room in its cell; others only align with it. */
+  readonly wraps: boolean;
 }
 
 /** A {@link ParagraphAnchorEntry} with how far below its frame's top the object ends. */
@@ -120,6 +122,23 @@ interface ParagraphAnchorReach extends ParagraphAnchorEntry {
  * mode; the caller filters them by revision.
  */
 const entriesByParagraph = new WeakMap<OoxmlElement, readonly ParagraphAnchorEntry[]>();
+
+/** The entries that claim room in their cell: the objects that wrap text. */
+const wrappingByParagraph = new WeakMap<OoxmlElement, readonly ParagraphAnchorEntry[]>();
+
+function wrappingAnchorEntries(
+  paragraph: OoxmlElement,
+  drawingLayout: NonNullable<TableFlowDeps['inlineDrawingLayout']>
+): readonly ParagraphAnchorEntry[] {
+  const cached = wrappingByParagraph.get(paragraph);
+  if (cached) return cached;
+  const all = paragraphAnchorEntries(paragraph, drawingLayout);
+  const wrapping = all.every((entry) => entry.wraps)
+    ? all
+    : Object.freeze(all.filter((entry) => entry.wraps));
+  wrappingByParagraph.set(paragraph, wrapping);
+  return wrapping;
+}
 
 function paragraphAnchorEntries(
   paragraph: OoxmlElement,
@@ -137,16 +156,17 @@ function paragraphAnchorEntries(
       projection.hidden ||
       projection.anchor?.simplePos ||
       (vertical?.relativeFrom !== 'paragraph' && vertical?.relativeFrom !== 'line') ||
-      vertical.align !== null ||
-      !wrapsText(projection.wrap)
+      vertical.align !== null
     )
       continue;
     const offset = emuToPointsSafe(vertical.offsetEmu ?? 0);
     const start = offsets?.get(atom.atomId);
     if (offset === null || start === undefined) continue;
     const frame = vertical.relativeFrom;
-    // A negative paragraph offset stops at the cell top; a line offset counts from its line.
-    const top = frame === 'paragraph' ? Math.max(0, offset) : offset;
+    const wraps = wrapsText(projection.wrap);
+    // A wrapping object's negative paragraph offset stops at the cell top; a line offset
+    // counts from its line. An object that does not wrap keeps its offset.
+    const top = wraps && frame === 'paragraph' ? Math.max(0, offset) : offset;
     entries.push({
       atomId: atom.atomId,
       projection,
@@ -154,6 +174,7 @@ function paragraphAnchorEntries(
       revisions: atom.revisions,
       frame,
       offset: top,
+      wraps,
     });
   }
   const frozen = Object.freeze(entries);
@@ -186,12 +207,13 @@ function paragraphAnchorBottom(
   paragraph: OoxmlElement,
   fragment: { readonly box: LayoutBox; readonly lines: readonly LineRecord[] },
   deps: TableFlowDeps,
-  scope: CellAnchorScope
+  scope: CellAnchorScope,
+  wrappingOnly = true
 ): number | undefined {
   if (!deps.inlineDrawingLayout) return undefined;
   const paragraphTop = fragment.box.y;
   let lowest: number | undefined;
-  for (const anchor of visibleInCellReaches(paragraph, deps, scope)) {
+  for (const anchor of visibleInCellReaches(paragraph, deps, scope, wrappingOnly)) {
     const line = fragment.lines.find(
       (candidate) => anchor.start >= candidate.range.start && anchor.start < candidate.range.end
     );
@@ -206,11 +228,16 @@ function paragraphAnchorBottom(
 function visibleInCellReaches(
   paragraph: OoxmlElement,
   deps: TableFlowDeps,
-  scope: CellAnchorScope
+  scope: CellAnchorScope,
+  wrappingOnly = true
 ): readonly ParagraphAnchorReach[] {
   if (!deps.inlineDrawingLayout) return [];
   const displayMode = deps.displayMode ?? DEFAULT_REVISION_DISPLAY_MODE;
-  return paragraphAnchorEntries(paragraph, deps.inlineDrawingLayout)
+  const entries = wrappingOnly
+    ? wrappingAnchorEntries(paragraph, deps.inlineDrawingLayout)
+    : paragraphAnchorEntries(paragraph, deps.inlineDrawingLayout);
+  if (entries.length === 0) return [];
+  return entries
     .filter(
       ({ projection, revisions }) =>
         !revisionMarkupHidesDrawing(revisions, displayMode, deps.revisionAuthorFilter) &&
@@ -239,7 +266,7 @@ export function cellAnchorPageFit(
   if (options?.inTableCell !== true || maxBottom === undefined || !Number.isFinite(maxBottom))
     return null;
   if (!deps.inlineDrawingLayout) return null;
-  if (paragraphAnchorEntries(paragraph, deps.inlineDrawingLayout).length === 0) return null;
+  if (wrappingAnchorEntries(paragraph, deps.inlineDrawingLayout).length === 0) return null;
   const modern = hasCompatibilityRule(deps.compatibilityMode, 'wrappedAnchorsEndAtBottomMargin');
   const reports =
     !modern &&
@@ -282,15 +309,57 @@ export function cellBottomWithAnchors(
   deps: TableFlowDeps,
   inTableCell: boolean | undefined
 ): number {
-  if (inTableCell !== true || !deps.inlineDrawingLayout || fragments.length === 0) return bottom;
-  let grown = bottom;
+  if (inTableCell !== true) return bottom;
+  return Math.max(bottom, lowestAnchorBottom(blocks, fragments, deps, true));
+}
+
+/**
+ * The lowest bottom edge of the objects a cell's paragraphs position from their paragraph or
+ * line and lay out in the cell, whether or not they wrap, or `-Infinity` when there is none.
+ * It reads the same entries, reach and display-mode filter as {@link cellBottomWithAnchors},
+ * so alignment and row height measure each object the same way.
+ */
+export function cellAnchorsAlignedBottom(
+  blocks: readonly OoxmlElement[],
+  fragments: readonly BlockFragmentRecord[],
+  deps: TableFlowDeps
+): number {
+  return lowestAnchorBottom(blocks, fragments, deps, false);
+}
+
+/** Block id to paragraph, per immutable block list: a cell asks once per fragment. */
+const paragraphsByBlocks = new WeakMap<readonly OoxmlElement[], Map<string, OoxmlElement>>();
+
+function paragraphById(blocks: readonly OoxmlElement[], id: string): OoxmlElement | undefined {
+  let byId = paragraphsByBlocks.get(blocks);
+  if (!byId) {
+    byId = new Map();
+    for (const block of blocks) if (block.kind === 'paragraph') byId.set(block.id, block);
+    paragraphsByBlocks.set(blocks, byId);
+  }
+  return byId.get(id);
+}
+
+function lowestAnchorBottom(
+  blocks: readonly OoxmlElement[],
+  fragments: readonly BlockFragmentRecord[],
+  deps: TableFlowDeps,
+  wrappingOnly: boolean
+): number {
+  let lowest = Number.NEGATIVE_INFINITY;
+  const drawingLayout = deps.inlineDrawingLayout;
+  if (!drawingLayout || fragments.length === 0) return lowest;
   for (const fragment of fragments) {
     if (fragment.kind !== 'paragraph') continue;
-    const paragraph = blocks.find((block) => block.id === fragment.paragraphId);
-    if (!paragraph || paragraph.kind !== 'paragraph') continue;
+    const paragraph = paragraphById(blocks, fragment.paragraphId);
+    if (!paragraph) continue;
+    const entries = wrappingOnly
+      ? wrappingAnchorEntries(paragraph, drawingLayout)
+      : paragraphAnchorEntries(paragraph, drawingLayout);
+    if (entries.length === 0) continue;
     const scope = cellAnchorScope(true, deps, fragment.paragraphId);
-    const anchorBottom = paragraphAnchorBottom(paragraph, fragment, deps, scope);
-    if (anchorBottom !== undefined && anchorBottom > grown) grown = anchorBottom;
+    const anchorBottom = paragraphAnchorBottom(paragraph, fragment, deps, scope, wrappingOnly);
+    if (anchorBottom !== undefined && anchorBottom > lowest) lowest = anchorBottom;
   }
-  return grown;
+  return lowest;
 }

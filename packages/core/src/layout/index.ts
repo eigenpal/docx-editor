@@ -663,10 +663,22 @@ export {
   isCjkRuledFontFamily,
   isGenericStandIn,
   isRuledFontFamily,
+  fallbackMatch,
+  isScriptFallbackFace,
+  reportsSubstitution,
   namedSubstituteFamily,
   standInLineBox,
   type FallbackLineBox,
 } from './font-fallback-rules.ts';
+export {
+  FONT_SUBSTITUTIONS,
+  fontSubstitutionFor,
+  type FontSubstitute,
+  type FontSubstituteMatch,
+  type FontSubstituteSource,
+  type FontSubstitutionRule,
+  type FontSubstitutionLineBox,
+} from './font-substitution-table.ts';
 export {
   namedFallbackFontResolver,
   standInFontResolver,

@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A tracked deletion over a locked control holding a tracked change and a tracked edit past the inline nesting limit refused with generic store reasons, and some plain replacements refused without a reason token.",
+  "after": "The same edits refuse with the store reasons unsupported-revision and resource-limit, and the plain replacements name a reason token, so each refusal carries a stable public code. The same edits still refuse.",
+  "reason": "Only refusal reasons change. No operation is applied or replicated differently, and shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-tracked-refusal-codes.test.ts",
+    "packages/editor-api/src/runtime/__tests__/runtime-refusal-codes.test.ts",
+    "packages/core/src/editor/__tests__/suggesting-refusal-codes.test.ts"
+  ],
+  "changeset": "tracked-refusal-codes",
+  "migration": null
+}

@@ -2588,6 +2588,7 @@ export function* layoutSemanticDocumentWithNotesSteps<Opts extends NotesBodyOpti
       ],
     },
     limit: (optionsWithLists as { bodyBlockLimit?: number }).bodyBlockLimit ?? -1,
+    fixedLimitStep: notesInput.cache?.retainAcrossPasses === false,
     sectionEnds: sections.map((section) => section.blockEndExclusive),
     parityStarts: sections.some(
       ({ properties }) => properties.breakType === 'oddPage' || properties.breakType === 'evenPage'
@@ -2604,10 +2605,12 @@ export function* layoutSemanticDocumentWithNotesSteps<Opts extends NotesBodyOpti
         ...(follow
           ? { pageBottomReservesFromPreviousPass: true, pageBottomReservesFollowFlow: true }
           : {}),
-        // A round cut short knows only the blocks it lays out: a cache sweep from it would
-        // drop the entries of every block after the cut, which the next rounds lay out again.
-        ...(blockLimit !== undefined
-          ? { noteRoundBlockLimit: blockLimit, retainKeys: false, noteRoundContext }
+        // A partial round cannot sweep breaks for the blocks after its cut.
+        ...(blockLimit !== undefined ? { noteRoundBlockLimit: blockLimit, retainKeys: false } : {}),
+        // Complete export sections can replay when entry state and w:footnoteReference
+        // (CT_FtnEdnRef, ECMA-376 Part 1, 17.11.14) reserves match within this walk.
+        ...(blockLimit !== undefined || notesInput.cache?.retainAcrossPasses === false
+          ? { noteRoundContext }
           : {}),
       }),
     followedReserves: (given) => {
