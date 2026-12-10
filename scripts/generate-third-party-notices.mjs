@@ -33,6 +33,7 @@
 // for a later `changeset publish` to pack.
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { THIRD_PARTY_MARKER } from './license-banner.mjs';
 
 const root = path.resolve(import.meta.dirname, '..');
 const packagesDir = path.join(root, 'packages');
@@ -215,6 +216,9 @@ function bundledDependencies({ dir, entry }) {
   // derived from less than the package ships.
   for (const bundle of shippedBundles(dir)) {
     if (accountedFor.has(bundle)) continue;
+    // A third-party data module, such as a hyphenation pattern file that the build writes
+    // after esbuild, inlines no package. It carries its own notice, and `licenses/` holds it.
+    if (readFileSync(path.join(dir, bundle), 'utf8').includes(THIRD_PARTY_MARKER)) continue;
     problems.push(
       `${entry}: ${bundle} ships but appears in no dist/metafile-*.json, so nothing ` +
         `records what it inlined. Either its build does not write a metafile, or two ` +

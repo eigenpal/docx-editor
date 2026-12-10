@@ -30,3 +30,38 @@ export function writePatternModules(distUrl) {
     writeFileSync(path.join(out, `${entry.module}.js`), patternModule(data));
   }
 }
+
+/**
+ * Each script that imports a pattern module with `./patterns/<language>.js` sits in the folder
+ * of the pattern modules' parent, so the relative path resolves. Code splitting can move the
+ * importing code into a shared chunk at the root of `dist/`, where the path would not resolve.
+ */
+export function assertPatternImports(distUrl) {
+  const dist = fileURLToPath(distUrl);
+  const sources = readSources();
+  const scripts = (function below(directory) {
+    return readdirSync(directory, { withFileTypes: true }).flatMap((item) =>
+      item.isDirectory()
+        ? below(path.join(directory, item.name))
+        : /\.(c|m)?js$/.test(item.name)
+          ? [path.join(directory, item.name)]
+          : []
+    );
+  })(dist);
+  const importers = new Set();
+  for (const file of scripts) {
+    for (const match of readFileSync(file, 'utf8').matchAll(
+      /import\((["'])([^"']*patterns\/[^"']+\.js)\1\)/g
+    )) {
+      const target = path.resolve(path.dirname(file), match[2]);
+      if (path.dirname(target) !== path.join(dist, PATTERN_MODULE_DIR))
+        throw new Error(
+          `${path.relative(dist, file)}: import of ${match[2]} does not reach ${PATTERN_MODULE_DIR}`
+        );
+      importers.add(path.basename(target, '.js'));
+    }
+  }
+  for (const entry of sources.files)
+    if (!importers.has(entry.module))
+      throw new Error(`No build output imports the ${entry.module} pattern module`);
+}

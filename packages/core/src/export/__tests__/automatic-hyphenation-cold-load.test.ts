@@ -132,6 +132,34 @@ test('an export stops waiting for a pattern load at the resource time limit and 
   }
 });
 
+// A provider whose loads reject at once, as a runner that cannot run a dynamic `import()`.
+const failingProvider = {
+  patternSetOf: (tag: string) => (tag.toLowerCase().startsWith('de') ? 'de' : undefined),
+  load: () => Promise.reject(new Error('A dynamic import is not available')),
+};
+
+test('a pattern load that fails does not hold an export, and the export says so', async () => {
+  installHyphenationProvider(failingProvider);
+  try {
+    const opened = openDocumentForExport(document(), { resourceTimeoutMs: 60_000 });
+    if (!opened.ok) throw new Error('The document did not open');
+    try {
+      const started = Date.now();
+      const layout = await opened.session.layout();
+      // Far below half of the 60 s limit: the export does not wait for a failed load.
+      expect(Date.now() - started).toBeLessThan(5_000);
+      expect(layout.contentWarnings).toContainEqual({
+        code: 'hyphenation-patterns-unavailable',
+        partName: '/word/settings.xml',
+      });
+    } finally {
+      opened.session.dispose();
+    }
+  } finally {
+    installHyphenationProvider(testHyphenationProvider);
+  }
+});
+
 test('a stuck load for another language does not hold an export', async () => {
   // German never loads; Danish and Norwegian load from the test dictionary.
   installHyphenationProvider({

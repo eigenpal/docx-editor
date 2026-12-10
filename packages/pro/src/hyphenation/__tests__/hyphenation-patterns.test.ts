@@ -7,7 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { createHyphenator, type HyphenationPatternData } from '../liang-hyphenator.ts';
-import { HYPHENATION_LANGUAGES, hyphenationProvider } from '../languages.ts';
+import { BUNDLED_PATTERN_SETS, HYPHENATION_LANGUAGES, hyphenationProvider } from '../languages.ts';
 import type { Hyphenator } from '@docx-editor.dev/core/layout';
 
 function hyphenated(hyphenator: Hyphenator, word: string): string {
@@ -93,4 +93,14 @@ test('each pattern file keeps its license notice and says that the Pro license d
     if (language === 'no') expect(text).toContain('this notice are preserved');
     else expect(text).toContain('Permission is hereby');
   }
+});
+
+test('each vendored source has a loader, and each loader has a vendored source', async () => {
+  const sources = JSON.parse(
+    readFileSync(new URL('../../../vendor/hyphenation/sources.json', import.meta.url), 'utf8')
+  ) as { files: { module: string }[] };
+  const modules = sources.files.map((entry) => entry.module);
+  expect([...BUNDLED_PATTERN_SETS].sort()).toEqual([...modules].sort());
+  for (const module of modules)
+    expect((await hyphenationProvider.load(module)).points('Silbentrennung')).toBeArray();
 });

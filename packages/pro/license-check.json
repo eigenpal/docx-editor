@@ -17,6 +17,7 @@
     "dist-types/**",
     "scripts/**",
     "temp/**",
-    "src/hyphenation/patterns/**"
+    "src/hyphenation/patterns/**",
+    "vendor/**"
   ]
 }

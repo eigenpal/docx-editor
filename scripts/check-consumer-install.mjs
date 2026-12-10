@@ -171,8 +171,8 @@ function packPackage(packagePath) {
 
 /**
  * A host bundler keeps each hyphenation language in one chunk of its own, loaded on demand, and
- * keeps the copyright notice of the data: in the chunk, or in the license file that the bundler
- * extracts next to it.
+ * the copyright and the license text of the data survive the build: in the data of the chunk,
+ * which a minifier cannot remove, or in the license file that the bundler extracts.
  */
 function assertHyphenationChunks(outDir, bundler) {
   const files = (function below(directory) {
@@ -187,17 +187,17 @@ function assertHyphenationChunks(outDir, bundler) {
     .filter((file) => /LICENSE/i.test(path.basename(file)))
     .map((file) => readFileSync(file, 'utf8'))
     .join('\n');
-  for (const [language, probe, copyright] of [
-    ['de', 'Stephan Hennig', 'Copyright (c) 2013-2024'],
-    ['da', 'Frank Jensen', 'Copyright (C) 1994 Frank Jensen'],
-    ['no', 'Rune Kleveland', 'Copyright (C) 2004, 2005 Rune Kleveland, Ole Michael Selberg'],
+  for (const [language, probe, notices] of [
+    ['de', 'Stephan Hennig', ['Copyright (c) 2013-2024', 'permission notice shall be']],
+    ['da', 'Frank Jensen', ['Copyright (C) 1994 Frank Jensen', 'permission notice shall be']],
+    ['no', 'Rune Kleveland', ['Ole Michael Selberg', 'notice and this notice are preserved.']],
   ]) {
-    // The data object also names the authors, so the probe finds the chunk without the comment.
     const holders = scripts.filter((file) => texts.get(file).includes(probe));
     if (holders.length !== 1)
       throw new Error(`${bundler}: ${language} patterns are in ${holders.length} chunks, not 1`);
-    if (!texts.get(holders[0]).includes(copyright) && !extracted.includes(copyright))
-      throw new Error(`${bundler}: the ${language} pattern notice did not survive the build`);
+    for (const notice of notices)
+      if (!texts.get(holders[0]).includes(notice) && !extracted.includes(notice))
+        throw new Error(`${bundler}: the ${language} notice lost "${notice}" in the build`);
   }
 }
 

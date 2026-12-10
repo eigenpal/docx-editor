@@ -375,6 +375,8 @@ To set the language of text with no language, pass `defaultLanguage` to the expo
 
 An export of a document that turns on hyphenation waits for the patterns of the languages that it hyphenates, so you do not have to await the call. The wait takes at most half of the export resource time limit (`resourceTimeoutMs`). When patterns fail to load or do not arrive in time, the export keeps those words whole and reports the content warning `hyphenation-patterns-unavailable`. In `@docx-editor.dev/docx-to-pdf`, this is an `approximation` diagnostic. To try a language again, call `installHyphenation` again with the same options and a `preload` list that names the language.
 
+The pattern files load with a dynamic `import()`, also from the CommonJS build. A test runner that runs CommonJS without ES module support, such as Jest without `--experimental-vm-modules`, cannot load them. Words then stay whole, and an export reports `hyphenation-patterns-unavailable` without a wait.
+
 | Package | Hyphenation setup |
 | --- | --- |
 | `@docx-editor.dev/docx-to-pdf` | Installs the module automatically. A setup that you installed first, for example with your own `patterns`, stays in place. |
@@ -386,5 +388,5 @@ An export of a document that turns on hyphenation waits for the patterns of the 
 The patterns come from the hyph-utf8 collection, under their own permissive licenses: MIT for Danish and German, and an all-permissive notice for Norwegian. The EigenPal Pro License does not apply to the pattern data.
 
 - The notices are in `licenses/hyphenation.md` in the package.
-- Each language ships once, as `dist/hyphenation/patterns/<language>.js`, with its copyright and license text in a legal comment. Keep that comment when you bundle or minify the file.
+- Each language ships once, as `dist/hyphenation/patterns/<language>.js`, with its copyright and license text in a legal comment. The data of the file holds the same notice, so your bundle keeps it also when your minifier removes comments.
 - Unchanged copies of the source files are in the [docx-editor repository](https://github.com/eigenpal/docx-editor/tree/main/packages/pro/vendor/hyphenation).

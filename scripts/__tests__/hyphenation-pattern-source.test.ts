@@ -3,7 +3,7 @@
 // license text, and the data module of the build keeps that notice. The built package is
 // checked by `scripts/hyphenation/check-pattern-package.mjs`.
 import { expect, test } from 'bun:test';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -18,7 +18,11 @@ import {
   readSources,
   sha256,
 } from '../hyphenation/pattern-source.mjs';
-import { PATTERN_MODULE_DIR, writePatternModules } from '../hyphenation/pattern-build.mjs';
+import {
+  PATTERN_MODULE_DIR,
+  assertPatternImports,
+  writePatternModules,
+} from '../hyphenation/pattern-build.mjs';
 import { THIRD_PARTY_MARKER } from '../license-banner.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '../..');
@@ -107,5 +111,24 @@ test('the package ships the notices and leaves out the vendored files', () => {
     expect(notices).toContain(entry.file);
     for (const line of [...data.copyright, ...data.licenseText.filter(Boolean)])
       expect(notices).toContain(line);
+  }
+});
+
+test('the build refuses a pattern import that does not reach the pattern modules', () => {
+  const dist = mkdtempSync(path.join(tmpdir(), 'hyphenation-imports-'));
+  try {
+    const loads = sources.files.map((entry) => `import('./patterns/${entry.module}.js')`).join(';');
+    mkdirSync(path.join(dist, 'hyphenation'), { recursive: true });
+    writeFileSync(path.join(dist, 'hyphenation/index.js'), loads);
+    expect(() => assertPatternImports(pathToFileURL(`${dist}/`))).not.toThrow();
+    // Code splitting moved the loader into a chunk at the root of dist/.
+    writeFileSync(path.join(dist, 'chunk-ABC.js'), `import('./patterns/de.js')`);
+    expect(() => assertPatternImports(pathToFileURL(`${dist}/`))).toThrow(/does not reach/);
+    rmSync(path.join(dist, 'chunk-ABC.js'));
+    // A language that no output loads.
+    writeFileSync(path.join(dist, 'hyphenation/index.js'), `import('./patterns/de.js')`);
+    expect(() => assertPatternImports(pathToFileURL(`${dist}/`))).toThrow(/No build output/);
+  } finally {
+    rmSync(dist, { recursive: true, force: true });
   }
 });

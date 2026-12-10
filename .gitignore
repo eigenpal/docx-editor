@@ -137,3 +137,6 @@ packages/*/.test-dist-*/
 
 # Local PDF exporter rendering checks.
 .cache/pdf/
+
+# Temporary bundled configs that tsup writes during a build.
+tsup.config.bundled_*.mjs

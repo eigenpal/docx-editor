@@ -2,7 +2,10 @@ import { readFile } from 'node:fs/promises';
 import { defineConfig } from 'tsup';
 import { withDeclarations } from '../../scripts/build-declarations.mjs';
 import { addLicenseHeaders } from '../../scripts/license-banner.mjs';
-import { writePatternModules } from '../../scripts/hyphenation/pattern-build.mjs';
+import {
+  assertPatternImports,
+  writePatternModules,
+} from '../../scripts/hyphenation/pattern-build.mjs';
 
 const shared = {
   platform: 'browser' as const,
@@ -80,17 +83,18 @@ const hyphenationPatterns = {
   setup(build: {
     onResolve(
       options: { filter: RegExp },
-      callback: (args: {
-        path: string;
-        importer: string;
-      }) => { path: string; external: true } | undefined
+      callback: (args: { path: string; importer: string }) => { path: string; external: true }
     ): void;
   }) {
-    build.onResolve({ filter: /^\.\/patterns\/[a-z]+\.json$/ }, (args) =>
-      args.importer.endsWith('/src/hyphenation/languages.ts')
-        ? { path: args.path.replace(/\.json$/, '.js'), external: true }
-        : undefined
-    );
+    // Any JSON import below a `patterns/` folder: only `languages.ts` may import pattern data,
+    // or the data would be inlined into both formats under the Pro header.
+    build.onResolve({ filter: /(^|\/)patterns\/[^/]+\.json$/ }, (args) => {
+      if (!args.importer.replaceAll('\\', '/').endsWith('/src/hyphenation/languages.ts'))
+        throw new Error(`${args.importer}: only languages.ts may import ${args.path}`);
+      if (!/^\.\/patterns\/[a-z0-9-]+\.json$/.test(args.path))
+        throw new Error(`languages.ts: unexpected pattern import ${args.path}`);
+      return { path: args.path.replace(/\.json$/, '.js'), external: true };
+    });
   },
 };
 
@@ -111,6 +115,7 @@ export default defineConfig(
     // every other script in dist/ opens with the license header.
     onSuccess: async () => {
       writePatternModules(new URL('./dist/', import.meta.url));
+      assertPatternImports(new URL('./dist/', import.meta.url));
       await addLicenseHeaders(import.meta.url)();
     },
     ...shared,

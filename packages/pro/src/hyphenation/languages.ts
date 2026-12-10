@@ -37,6 +37,9 @@ const LOADERS = {
 
 type PatternSet = keyof typeof LOADERS;
 
+/** The bundled pattern sets, one for each entry of `packages/pro/vendor/hyphenation/sources.json`. @internal */
+export const BUNDLED_PATTERN_SETS: readonly string[] = Object.freeze(Object.keys(LOADERS));
+
 /** The pattern set for each primary language subtag. Norwegian Bokmål and Nynorsk share one. */
 const PATTERNS_OF_LANGUAGE: Readonly<Record<string, PatternSet>> = {
   da: 'da',
