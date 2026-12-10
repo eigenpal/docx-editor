@@ -54,12 +54,42 @@ const PAINT_GRID_PT = 0.24;
 const onGrid = (value: number): number => Math.round(value / PAINT_GRID_PT) * PAINT_GRID_PT;
 
 /**
+ * The edge of a border rule that lies on an edge of the box it borders: a cell, or a
+ * paragraph's border box. `'top'` and `'bottom'` name a horizontal rule, `'left'` and
+ * `'right'` a vertical one.
+ */
+export type RuleEdge = 'top' | 'bottom' | 'left' | 'right';
+
+/**
+ * How {@link rect} puts a rectangle on the paint grid.
+ *
+ * - `false`: exact coordinates.
+ * - `true` (a mark such as an underline): the ORIGIN, the left and PDF bottom edges, rounds
+ *   to the grid and the EXTENT goes DOWN to it.
+ * - `'fill'` (a shading area): each of the four edges rounds to the nearest grid point.
+ * - A {@link RuleEdge} (a border rule): the named edge rounds to the grid and the thickness
+ *   goes DOWN to it from there. A vertical rule's length rounds at both ends, like a fill. A
+ *   horizontal rule's length runs from its rounded left edge and goes DOWN to the grid.
+ */
+export type PaintGrid = boolean | 'fill' | RuleEdge;
+
+/**
  * A filled rectangle in PDF user space.
  *
- * `grid` rounds the ORIGIN to the grid and takes the EXTENT DOWN to it, which is the expected
- * output: an authored 0.5pt border paints 0.48, 1pt paints 0.96 and 4pt paints
- * 3.84. Rounding both edges instead would make a border's painted thickness depend on
- * where it happens to sit, which the expected thicknesses show it does not.
+ * A gridded EXTENT goes DOWN to the grid, which is the expected output: an authored 0.5pt
+ * border paints 0.48, 1pt paints 0.96 and 4pt paints 3.84. Rounding both edges instead would
+ * make a border's painted thickness depend on where it happens to sit, which the expected
+ * thicknesses show it does not.
+ *
+ * A fill rounds all four edges, so a rule must round the edge it SHARES with the fill it
+ * borders, or a strip of the fill shows beside a thin rule. That edge depends on the rule:
+ * a top rule shares its top edge, an inward bottom rule its bottom edge, a rule that starts
+ * on a grid line and runs down or right its top or left edge. The caller names it with a
+ * {@link RuleEdge}.
+ *
+ * A rule's length rounds at both ends, as the fill's edges do. A side rule that runs the
+ * height of its box then meets the fill's top and bottom, and a horizontal rule ends where
+ * the fill ends and where the next cell's rule starts, with no break between them.
  *
  * The origin is a finished absolute position, rounded exactly once, so nothing accumulates
  * and layout cannot move. That is the distinction that matters: the same snap applied to a
@@ -70,14 +100,46 @@ const onGrid = (value: number): number => Math.round(value / PAINT_GRID_PT) * PA
  * A rectangle that had extent keeps at least one grid unit of it, so a hairline thinner
  * than the grid cannot collapse to nothing.
  */
-export function rect(box: LayoutBox, x: number, y: number, height: number, grid = false): string {
+export function rect(
+  box: LayoutBox,
+  x: number,
+  y: number,
+  height: number,
+  grid: PaintGrid = false
+): string {
   const left = box.x + x;
-  const bottom = height - box.y - y - box.height;
+  const top = height - box.y - y;
+  const bottom = top - box.height;
   if (!grid)
     return `${number(left)} ${number(bottom)} ${number(box.width)} ${number(box.height)} re`;
-  const extent = (value: number): number =>
+  const floored = (value: number): number =>
     value > 0 ? Math.max(PAINT_GRID_PT, Math.floor(value / PAINT_GRID_PT) * PAINT_GRID_PT) : 0;
-  return `${number(onGrid(left))} ${number(onGrid(bottom))} ${number(extent(box.width))} ${number(extent(box.height))} re`;
+  // The span from `from` to `to` with both ends on the grid, as `[start, extent]`.
+  const rounded = (from: number, to: number): [number, number] => {
+    const start = onGrid(from);
+    return [start, to > from ? Math.max(PAINT_GRID_PT, onGrid(to) - start) : 0];
+  };
+  if (grid === true)
+    return `${number(onGrid(left))} ${number(onGrid(bottom))} ${number(floored(box.width))} ${number(floored(box.height))} re`;
+  if (grid === 'fill') {
+    const [l, w] = rounded(left, left + box.width);
+    const [b, h] = rounded(bottom, top);
+    return `${number(l)} ${number(b)} ${number(w)} ${number(h)} re`;
+  }
+  if (grid === 'top' || grid === 'bottom') {
+    // A horizontal rule: the named edge on the grid, the thickness down from it, both ends of
+    // the length on the grid.
+    const h = floored(box.height);
+    const b = grid === 'top' ? onGrid(top) - h : onGrid(bottom);
+    const [l, w] = rounded(left, left + box.width);
+    return `${number(l)} ${number(b)} ${number(w)} ${number(h)} re`;
+  }
+  // A vertical rule: the named edge on the grid, the thickness in from it, both ends of the
+  // length on the grid.
+  const [b, h] = rounded(bottom, top);
+  const w = floored(box.width);
+  const l = grid === 'left' ? onGrid(left) : onGrid(left + box.width) - w;
+  return `${number(l)} ${number(b)} ${number(w)} ${number(h)} re`;
 }
 /**
  * `box` widened to `right`, both in the coordinates `x` offsets, so that {@link rect} with

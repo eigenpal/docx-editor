@@ -14,7 +14,7 @@ import {
   type LayoutBox,
   type TableBorderStrokeRecord,
 } from '@docx-editor.dev/core/layout';
-import { color, number as n, rect } from './context.ts';
+import { color, number as n, rect, type PaintGrid } from './context.ts';
 
 /** Border styles `rule()` draws as authored; any other style is drawn as an approximation. */
 export const FAITHFUL_RULES: ReadonlySet<string> = new Set([
@@ -40,6 +40,32 @@ export const FAITHFUL_RULES: ReadonlySet<string> = new Set([
   'threeDEmboss',
   'threeDEngrave',
 ]);
+
+/**
+ * The edge of a band's thickness that lies on the box it borders: `'start'` for its top or
+ * left edge, `'end'` for its bottom or right edge. A solid band rounds that edge to the paint
+ * grid, so it meets the fill of the box there (see `rect`).
+ */
+export type RuleAnchor = 'start' | 'end';
+
+/**
+ * The anchor of `band` in a box `width` by `height` that starts at the band's coordinate
+ * origin: `'end'` when the band's far edge lies on the box's far edge, else `'start'`. A table
+ * stroke is cell-local, so an inward bottom or right rule anchors at its end, and a rule that
+ * starts on a grid line, or straddles it, at its start.
+ */
+export function anchorInBox(band: LayoutBox, width: number, height: number): RuleAnchor {
+  const horizontal = band.width >= band.height;
+  const far = horizontal ? band.y + band.height : band.x + band.width;
+  return Math.abs(far - (horizontal ? height : width)) < 1e-6 ? 'end' : 'start';
+}
+
+/** The `rect` grid mode of a solid band: its anchored edge, or a mark's origin without one. */
+function bandGrid(box: LayoutBox, anchor: RuleAnchor | undefined): PaintGrid {
+  if (!anchor) return true;
+  if (box.width >= box.height) return anchor === 'start' ? 'top' : 'bottom';
+  return anchor === 'start' ? 'left' : 'right';
+}
 
 /** Most hatch lines one band draws; a longer band is filled solid instead. */
 const MAX_HATCH_LINES = 20_000;
@@ -107,7 +133,8 @@ function parallelBands(
   parts: readonly { offsetPt: number; widthPt: number; color: string | null }[],
   x: number,
   y: number,
-  height: number
+  height: number,
+  anchor: RuleAnchor | undefined
 ): string {
   const horizontal = box.width >= box.height;
   return parts
@@ -115,14 +142,17 @@ function parallelBands(
       const band = horizontal
         ? { ...box, y: box.y + part.offsetPt, height: part.widthPt }
         : { ...box, x: box.x + part.offsetPt, width: part.widthPt };
-      return `${color(part.color)} rg ${rect(band, x, y, height, true)} f`;
+      // Each band keeps the orientation of the whole rule, whatever its own proportions.
+      const grid = bandGrid(box, anchor);
+      return `${color(part.color)} rg ${rect(band, x, y, height, grid)} f`;
     })
     .join('\n');
 }
 
 /**
  * One border band in line style `style`. `x`, `y` place the band's coordinates on the page
- * and `height` is the page height.
+ * and `height` is the page height. `anchor` names the edge the band shares with the box it
+ * borders; without it, a solid band is placed on the grid as a mark is.
  */
 export function rule(
   box: LayoutBox,
@@ -130,7 +160,8 @@ export function rule(
   style: string,
   x: number,
   y: number,
-  height: number
+  height: number,
+  anchor?: RuleAnchor
 ): string {
   const horizontal = box.width >= box.height;
   const across = horizontal ? box.height : box.width;
@@ -142,7 +173,8 @@ export function rule(
       [0, 2, 4].map((index) => ({ offsetPt: index * fifth, widthPt: fifth, color: colorHex })),
       x,
       y,
-      height
+      height,
+      anchor
     );
   }
   // A double rule fills its published band as two equal strokes, as on screen.
@@ -153,26 +185,33 @@ export function rule(
       [0, 2].map((index) => ({ offsetPt: index * third, widthPt: third, color: colorHex })),
       x,
       y,
-      height
+      height,
+      anchor
     );
   }
   const strokes = borderLineStrokesForExtentPt(style, across, colorHex);
-  if (strokes) return parallelBands(box, strokes, x, y, height);
+  if (strokes) return parallelBands(box, strokes, x, y, height, anchor);
   if (style === 'dashDotStroked') return hatchedBand(box, colorHex, x, y, height);
   // The dash family breaks the band by its measured pattern; any other style fills it.
   const dashes = borderDashPatternPt(style, across);
   if (dashes) return dashedBand(box, colorHex, dashes, x, y, height);
-  return `${color(colorHex)} rg ${rect(box, x, y, height, true)} f`;
+  return `${color(colorHex)} rg ${rect(box, x, y, height, bandGrid(box, anchor))} f`;
 }
 
-/** One published table stroke: its pattern or hatch when it has one, else its CSS style. */
+/**
+ * One published table stroke: its pattern or hatch when it has one, else its CSS style.
+ * `bounds` is the size of the box the stroke's coordinates are local to: the cell, or the
+ * table fragment for a spaced table's frame. A solid stroke anchors on that box's edge.
+ */
 export function strokeRule(
   stroke: TableBorderStrokeRecord,
   x: number,
   y: number,
-  height: number
+  height: number,
+  bounds: { readonly width: number; readonly height: number }
 ): string {
   if (stroke.hatch) return hatchedBand(stroke, stroke.color, x, y, height);
   if (stroke.dashPt) return dashedBand(stroke, stroke.color, stroke.dashPt, x, y, height);
-  return rule(stroke, stroke.color, stroke.cssStyle, x, y, height);
+  const anchor = anchorInBox(stroke, bounds.width, bounds.height);
+  return rule(stroke, stroke.color, stroke.cssStyle, x, y, height, anchor);
 }
