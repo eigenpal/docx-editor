@@ -17,8 +17,13 @@ export const vMergePlanFor = (
   deps: TableFlowDeps,
   rows?: readonly SemanticTableRow[],
   isFragmentFirstRow?: (row: SemanticTableRow) => boolean
-): VMergeRowHeights | null =>
-  deps.measuringOnly === true
+): VMergeRowHeights | null => {
+  // A merge head (`w:vMerge`, CT_VMerge, §17.4.84) is probed alone, but a fragment's first row
+  // moves every cell down by the row's widest top rule (`w:tcBorders`, CT_TcBorders, §17.4.66),
+  // so its opening insets come from the whole authored row.
+  const authoredById = new Map((rows ?? structure.rows).map((row) => [row.id, row]));
+  const authoredRow = (row: SemanticTableRow): SemanticTableRow => authoredById.get(row.id) ?? row;
+  return deps.measuringOnly === true
     ? null
     : planTableVMergeHeights(
         rows ? { ...structure, rows } : structure,
@@ -31,7 +36,9 @@ export const vMergePlanFor = (
             cols,
             atLeft,
             atDepth,
-            isFragmentFirstRow?.(row) ? firstRowContentDeps(structure, row, rowDeps) : rowDeps,
+            isFragmentFirstRow?.(row)
+              ? firstRowContentDeps(structure, authoredRow(row), rowDeps)
+              : rowDeps,
             spacing,
             merge,
             top
@@ -40,3 +47,4 @@ export const vMergePlanFor = (
           ? (row) => (isFragmentFirstRow(row) ? 'outer-top' : 'shared-top')
           : undefined
       );
+};
