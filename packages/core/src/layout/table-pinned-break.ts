@@ -27,6 +27,7 @@
 // - A table with a line, a minimum row height, or a nested row taller than the page band.
 // - A table whose authored top is already in the bottom margin.
 // - Multi-column sections, and `w:doNotBreakWrappedTables`.
+// - A table that the page band holds, below an anchor that keeps whole-table placement.
 // Further differences: `inside`/`outside` alignment resolve as top/bottom, and a nested table row
 // moves whole, as it does in every table, instead of splitting at line boundaries.
 
@@ -63,7 +64,8 @@ export interface PinnedTableFlow {
 /**
  * Which positioned tables may break: their anchor paragraph does not keep whole-table
  * placement (a page or column break or space before it, or an anchor shared with another
- * table). Carried on the table deps, which every probe and placement copies.
+ * table). A table taller than the page band breaks whatever its anchor. Carried on the table
+ * deps, which every probe and placement copies.
  */
 export interface PinnedBreakDeps {
   readonly pinnedBreakAllowed?: (tableId: string) => boolean;
@@ -248,7 +250,6 @@ export function pinnedTableBreak(
     // One column spans the margins; a narrower text frame is one of several columns.
     flow.frames.text.width < flow.frames.margin.width - 0.5 ||
     deps.styleCascade?.doNotBreakWrappedTables ||
-    (deps as TableFlowDeps & PinnedBreakDeps).pinnedBreakAllowed?.(table.id) === false ||
     structure.rows.length === 0 ||
     structure.rows.some((row) => row.height.rule === 'exact')
   )
@@ -264,6 +265,10 @@ export function pinnedTableBreak(
     return undefined;
   const probe = probeTable(table, structure, flow.width, deps);
   const height = probe.box.height;
+  // An anchor that keeps whole-table placement keeps only a table that a page band holds.
+  // A taller table breaks whatever its anchor, so none of its rows is cut off.
+  const keepsWhole = (deps as TableFlowDeps & PinnedBreakDeps).pinnedBreakAllowed?.(table.id);
+  if (keepsWhole === false && height <= flow.bottom + EPSILON) return undefined;
   const authored = tableFloatOriginY(float, height, flow.verticalFrames);
   // Reaching below the bottom margin is judged against the margin line, so a footnote reserve
   // that shortens this page's band neither starts a break nor flips it between passes.
