@@ -22,11 +22,23 @@ test('a generic root before host roots is rejected', () => {
 });
 
 test('an app fallback before host fallbacks is rejected for cross-app paths', () => {
-  const reactFallback = config.rewrites.find((rewrite) => rewrite.source === '/react/(.*)')!;
+  const reactFallback = config.rewrites.find(
+    (rewrite) => rewrite.source === '/react/((?!assets/).*)'
+  )!;
   const reordered = [
     reactFallback,
     ...config.rewrites.filter((rewrite) => rewrite !== reactFallback),
   ];
 
   expect(() => assertRoutingContract(reordered)).toThrow('igloo.docx-editor.dev/react/deep/link');
+});
+
+test('a SPA fallback that also answers missing hashed assets is rejected', () => {
+  const greedy = config.rewrites.map((rewrite) =>
+    rewrite.source === '/igloo/((?!assets/).*)' ? { ...rewrite, source: '/igloo/(.*)' } : rewrite
+  );
+
+  expect(() => assertRoutingContract(greedy)).toThrow(
+    'preview.docx-editor.dev/igloo/assets/index-stale000.js must 404'
+  );
 });
