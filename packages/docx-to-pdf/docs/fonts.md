@@ -116,12 +116,10 @@ Register bold, italic, and bold-italic files separately when the document needs 
 
 ## Draw a document font in another face
 
-To draw a family that a document names in one of your own fonts, pass `customFonts({ sources, substitute })` from `@docx-editor.dev/core/editor` in `fonts`. On a server, read the files through `createPackagedFileFetch`:
+To draw a family that a document names in one of your own fonts, pass `customFonts({ sources, substitute })` in `fonts`. On a server, read the files through `createPackagedFileFetch`. The converter exports both functions, and it adds the bundled substitutes itself:
 
 ```ts
-import { customFonts } from '@docx-editor.dev/core/editor';
-import { createPackagedFileFetch } from '@docx-editor.dev/core/export';
-import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
+import { createPackagedFileFetch, customFonts, exportPdf } from '@docx-editor.dev/docx-to-pdf';
 
 const brandDirectory = new URL('./brand-fonts/', import.meta.url);
 const fonts = customFonts({

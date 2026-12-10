@@ -14,7 +14,8 @@
 //
 // `@docx-editor.dev/fonts` imports no other package, so it reads a generated copy of this file.
 // After an edit, run `bun run substitutions:sync` in packages/fonts. It rewrites the copy, the
-// table in packages/fonts/README.md, and the table in docs/site/content/guides/font-resolution.mdx.
+// tables in packages/fonts/README.md, docs/site/content/guides/font-resolution.mdx, and
+// docs/site/content/recipes/configure-fonts.mdx (then run `node scripts/sync-agent-docs.mjs`).
 // `packages/fonts/src/__tests__/substitution-table.test.ts` fails until they are current, and
 // `layout/__tests__/font-substitution-table.test.ts` pins the packaged rows: update its list
 // when you add one. The file must import nothing, for the same reason.

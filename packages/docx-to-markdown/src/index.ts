@@ -75,9 +75,25 @@ export {
 } from '@docx-editor.dev/core/layout';
 export {
   createFontSource,
+  customFonts,
   defineFontResolver,
   REVISION_MARKUP_COLORS,
 } from '@docx-editor.dev/core/editor';
+export type {
+  CustomFontsOptions,
+  CustomFontsResolver,
+  FontConfigurationFragment,
+  FontResolutionRequest,
+  FontSubstituteTarget,
+  FontUrlSource,
+  LoadFontsRequest,
+  LoadFontsResult,
+} from '@docx-editor.dev/core/editor';
+export {
+  createPackagedFileFetch,
+  type PackagedFileFetchOptions,
+  type PackagedFileRead,
+} from '@docx-editor.dev/core/export';
 export type {
   ReviewDisplayMode,
   RevisionMarkupOptions,
@@ -111,6 +127,7 @@ export type {
 export type {
   AnchoredDrawingLayoutFallback,
   FontRequest,
+  FontSourceSubstitution,
   FontSubstitution,
   FontSubstituteMatch,
   SemanticArtifactRootStoryKind,

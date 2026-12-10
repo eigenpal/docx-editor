@@ -395,11 +395,10 @@ const markdown = await exportMarkdown(bytes, { fonts: sources });
 
 ### Read your own font files on the server
 
-On a server, `customFonts()` can read font files from a local directory. Use `file:` URLs, and pass a fetcher that reads only that directory:
+On a server, `customFonts()` can read font files from a local directory. Use `file:` URLs, and pass a fetcher that reads only that directory. `@docx-editor.dev/docx-to-pdf` and `@docx-editor.dev/docx-to-markdown` export `customFonts` and `createPackagedFileFetch`, so a converter needs one import:
 
 ```ts
-import { customFonts } from '@docx-editor.dev/core/editor';
-import { createPackagedFileFetch } from '@docx-editor.dev/core/export';
+import { createPackagedFileFetch, customFonts } from '@docx-editor.dev/docx-to-pdf';
 
 const brandDirectory = new URL('./brand-fonts/', import.meta.url);
 

@@ -85,7 +85,7 @@ Here, `docxBytes` contains the input. For deadlines, pool errors, monitoring, an
 
 Resource and font deadlines must be positive, finite numbers no greater than `2147483647`. The conversion deadline also applies during those phases. `measurer`, `producer`, and `reuseAcrossRevisions` are unsupported and cause `TypeError`. PDF conversion requires the fonts used during layout to encode the positioned glyphs.
 
-See [Configure PDF fonts](fonts.md) for font sources and policy details.
+The package also exports `customFonts`, `createFontSource`, `defineFontResolver`, and `createPackagedFileFetch` to build `fonts`. See [Configure PDF fonts](fonts.md) for font sources and policy details.
 
 ## Result
 

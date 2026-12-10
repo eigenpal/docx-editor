@@ -56,6 +56,21 @@ export function createFontSource(bytes: Uint8Array, request: FontFaceRequest & {
 export function createMarkdownZip(result: MarkdownExportResult): Promise<Uint8Array>;
 
 // @public
+export function createPackagedFileFetch(options: PackagedFileFetchOptions): typeof fetch;
+
+// @public
+export function customFonts(options: CustomFontsOptions): CustomFontsResolver;
+
+// @public
+export interface CustomFontsOptions extends Omit<LoadFontsRequest, 'signal'> {
+    readonly onFailure?: (failure: FontLoadFailure) => void;
+    readonly substitute?: Readonly<Record<string, FontSubstituteTarget>>;
+}
+
+// @public
+export type CustomFontsResolver = MarkedFontResolver<(request: FontResolutionRequest) => Promise<LoadFontsResult>>;
+
+// @public
 export function defineFontResolver<T extends FontResolver>(resolve: T): MarkedFontResolver<T>;
 
 // @public
@@ -312,6 +327,16 @@ export interface ExportSession {
 }
 
 // @public
+export interface FontConfigurationFragment {
+    readonly deferred?: Promise<FontConfigurationFragment | undefined>;
+    // (undocumented)
+    readonly sources?: readonly FontSource[];
+    // (undocumented)
+    readonly substitutions?: readonly FontSourceSubstitution[];
+    readonly supportedFamilies?: readonly string[];
+}
+
+// @public
 export interface FontOriginFailure {
     // (undocumented)
     readonly cause: unknown;
@@ -330,12 +355,40 @@ export interface FontRequest {
 }
 
 // @public
+export interface FontResolutionRequest {
+    readonly defaultFamily: string;
+    readonly faces?: readonly FontFaceRequest[];
+    readonly families: readonly string[];
+    readonly resolvedFaces?: readonly FontFaceRequest[];
+    readonly signal?: AbortSignal;
+}
+
+// @public
 export interface FontShapingOptions {
     readonly maxFontBytes?: number;
 }
 
 // @public
+export interface FontSourceSubstitution {
+    // (undocumented)
+    readonly from: FontFaceRequest;
+    readonly lineMetrics?: {
+        readonly baselineEm: number;
+        readonly heightEm: number;
+    };
+    readonly match?: FontSubstituteMatch;
+    // (undocumented)
+    readonly to: FontFaceRequest;
+}
+
+// @public
 export type FontSubstituteMatch = 'metric' | 'near-metric' | 'similar' | 'coverage';
+
+// @public
+export type FontSubstituteTarget = string | {
+    readonly family: string;
+    readonly match?: FontSubstituteMatch;
+};
 
 // @public
 export interface FontSubstitution {
@@ -349,6 +402,21 @@ export interface FontSubstitution {
     readonly requested: FontRequest;
     // (undocumented)
     readonly resolved: FontRequest;
+}
+
+// @public
+export interface FontUrlSource {
+    // (undocumented)
+    readonly faceIndex?: number;
+    // (undocumented)
+    readonly family: string;
+    readonly hash?: string;
+    // (undocumented)
+    readonly style: 'normal' | 'italic';
+    // (undocumented)
+    readonly url: string;
+    // (undocumented)
+    readonly weight: number;
 }
 
 // @public
@@ -525,6 +593,24 @@ export interface LayoutBox {
     readonly x: number;
     // (undocumented)
     readonly y: number;
+}
+
+// @public
+export interface LoadFontsRequest {
+    readonly cacheName?: string;
+    readonly fetcher?: typeof fetch;
+    readonly maxFontBytes?: number;
+    readonly signal?: AbortSignal;
+    // (undocumented)
+    readonly sources: readonly FontUrlSource[];
+}
+
+// @public
+export interface LoadFontsResult extends FontConfigurationFragment {
+    // (undocumented)
+    readonly failures: readonly FontLoadFailure[];
+    // (undocumented)
+    readonly sources: readonly FontSource[];
 }
 
 // @public
@@ -786,6 +872,24 @@ export type OpenMarkdownDocumentForExportResult = {
 } | Exclude<OpenDocumentForExportResult, {
     readonly ok: true;
 }>;
+
+// @public
+export interface PackagedFileFetchOptions {
+    // (undocumented)
+    readonly maxBytes: number;
+    // (undocumented)
+    readonly networkFetch?: typeof fetch;
+    // (undocumented)
+    readonly read?: PackagedFileRead;
+    // (undocumented)
+    readonly trustedRoot: string | URL | readonly (string | URL)[];
+}
+
+// @public
+export type PackagedFileRead = (path: string | URL, options: {
+    readonly maxBytes: number;
+    readonly signal?: AbortSignal;
+}) => Promise<Uint8Array>;
 
 // @public
 export interface PictureFrameEffects {

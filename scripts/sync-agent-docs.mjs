@@ -150,6 +150,8 @@ export function expectedOutputs() {
       const body = rewriteLinks(selectFramework(page.body, framework), 'package')
         .split('\n')
         .filter((line) => line !== `## ${page.title}`)
+        // An MDX comment line, such as a generated-table marker, is not Markdown.
+        .filter((line) => !/^\{\/\*.*\*\/\}$/.test(line.trim()))
         .join('\n')
         .replace(/\n{3,}/g, '\n\n')
         .trim();

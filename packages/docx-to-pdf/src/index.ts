@@ -41,7 +41,22 @@ export type {
   OpenPdfDocumentForExportOptions,
   OpenPdfDocumentForExportResult,
 } from './types.ts';
-export { createFontSource, defineFontResolver } from '@docx-editor.dev/core/editor';
+export { createFontSource, customFonts, defineFontResolver } from '@docx-editor.dev/core/editor';
+export type {
+  CustomFontsOptions,
+  CustomFontsResolver,
+  FontConfigurationFragment,
+  FontResolutionRequest,
+  FontSubstituteTarget,
+  FontUrlSource,
+  LoadFontsRequest,
+  LoadFontsResult,
+} from '@docx-editor.dev/core/editor';
+export {
+  createPackagedFileFetch,
+  type PackagedFileFetchOptions,
+  type PackagedFileRead,
+} from '@docx-editor.dev/core/export';
 export type {
   ExportFontResolutionReport,
   ExportFontFaceResolution,
@@ -52,6 +67,7 @@ export type {
 export type {
   FontShapingOptions,
   FontRequest,
+  FontSourceSubstitution,
   FontSubstitution,
   FontSubstituteMatch,
   RevisionDisplayMode,

@@ -34,6 +34,7 @@ export function tableCopy(): string {
 export const SUBSTITUTION_DOCS: readonly { readonly path: string; readonly mdx: boolean }[] = [
   { path: 'packages/fonts/README.md', mdx: false },
   { path: 'docs/site/content/guides/font-resolution.mdx', mdx: true },
+  { path: 'docs/site/content/recipes/configure-fonts.mdx', mdx: true },
 ];
 
 const MATCH_TEXT: Readonly<Record<FontSubstituteMatch, string>> = {

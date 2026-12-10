@@ -107,12 +107,14 @@ Repeat registration for other document families. You can combine `fonts` with `f
 
 ## Draw a document font in another face
 
-To draw a family that a document names in one of your own fonts, pass `customFonts({ sources, substitute })` from `@docx-editor.dev/core/editor` in `fonts`. On a server, read the files through `createPackagedFileFetch` from `@docx-editor.dev/core/export`, and give each source an absolute `file:` URL:
+To draw a family that a document names in one of your own fonts, pass `customFonts({ sources, substitute })` in `fonts`. On a server, read the files through `createPackagedFileFetch`, and give each source an absolute `file:` URL. The converter exports both functions, and it adds the bundled substitutes itself:
 
 ```js
-import { customFonts } from '@docx-editor.dev/core/editor';
-import { createPackagedFileFetch } from '@docx-editor.dev/core/export';
-import { exportMarkdown } from '@docx-editor.dev/docx-to-markdown';
+import {
+  createPackagedFileFetch,
+  customFonts,
+  exportMarkdown,
+} from '@docx-editor.dev/docx-to-markdown';
 import { readFile } from 'node:fs/promises';
 
 const brandDirectory = new URL('./fonts/', import.meta.url);

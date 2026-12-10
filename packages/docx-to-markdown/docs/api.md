@@ -272,7 +272,7 @@ try {
 
 Core resolves fonts, images, document geometry, and `displayMode` before pagination. Markdown uses that immutable layout. `signal` and `resourceTimeoutMs` cover resource processing.
 
-See [Configure fonts for Markdown layout](fonts.md) for resolution order, bundled substitutes, separate Google Fonts and custom-font examples, strict mode, and troubleshooting.
+The package also exports `customFonts`, `createFontSource`, `defineFontResolver`, and `createPackagedFileFetch` to build `fonts`. See [Configure fonts for Markdown layout](fonts.md) for resolution order, bundled substitutes, separate Google Fonts and custom-font examples, strict mode, and troubleshooting.
 
 Custom `fonts` and `fallbackFonts` require immutable DOCX bytes. For a live `HeadlessDocumentView`, use a host-owned, revision-stable `measurer` with a stable `producer`. A custom measurer takes precedence and bypasses both font options. Omit `fontPolicy` and `onFontResolution` when using a custom measurer or live view; these combinations throw `TypeError`.
 
