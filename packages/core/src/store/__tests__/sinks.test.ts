@@ -42,6 +42,36 @@ describe('sanitizeHref', () => {
     expect(sanitizeHref('java\nscript:alert(1)')).toEqual({ ok: false, inert: true });
     expect(sanitizeHref('  java\tscript:alert(1)')).toEqual({ ok: false, inert: true });
   });
+  test('refuses any other control character, which a browser drops before the scheme', () => {
+    for (const bad of [
+      '\x01javascript:alert(1)',
+      '\x00https://x.com',
+      'https://x.com/\x7f',
+      'java\x0bscript:alert(1)',
+    ]) {
+      expect(sanitizeHref(bad)).toEqual({ ok: false, inert: true });
+    }
+  });
+  test('refuses an http, https, or ftp value without a host, which resolves to the page origin', () => {
+    for (const bad of [
+      'https:api/delete',
+      'https:/api/delete',
+      'https:\\api\\delete',
+      'HTTP:api',
+      'https://',
+      'https:///api',
+      'https://user@/api',
+      'https://:443/api',
+      'https:\\\\evil.example',
+      'https:/\\evil.example',
+      'ftp:file',
+    ]) {
+      expect(sanitizeHref(bad)).toEqual({ ok: false, inert: true });
+    }
+    for (const ok of ['https://user@x.com:8443/a?b#c', 'http://[::1]/']) {
+      expect(sanitizeHref(ok).ok).toBe(true);
+    }
+  });
 });
 
 describe('string escaping', () => {
