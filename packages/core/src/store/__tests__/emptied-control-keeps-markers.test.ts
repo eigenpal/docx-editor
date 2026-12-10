@@ -190,15 +190,40 @@ describe('a prompt restore keeps markers wrapped in the content it replaces', ()
 describe('removing a control keeps the markers whose partners stay', () => {
   const body = `<w:p>${run('He')}${sdt(BM_START + run('Control'))}${run(' Ta')}${BM_END}${run('il')}</w:p>`;
 
-  test('accepting a strike of the whole control keeps its bookmark start', () => {
+  // A strike past both ends of this control strikes its content from inside, so accept keeps
+  // the control and its prompt (`tracked-control-strike-keeps-parts.test.ts`).
+  test('accepting a strike past both ends keeps the control and its bookmark start', () => {
     const accepted = xml(decideAll(strike(part(body), 1, 11), 'acceptRevision'));
+    expect(accepted).toContain(
+      `<w:r><w:t>H</w:t></w:r><w:sdt><w:sdtPr><w:showingPlcHdr/></w:sdtPr><w:sdtContent>${BM_START}`
+    );
+    expectOneBookmarkPair(accepted);
+  });
+
+  // A document can already hold a control that a deletion strikes whole (`w:del` around
+  // `w:sdt`, 17.13.5.14). Accepting it removes the control and keeps the bookmark start.
+  const struckWhole =
+    `<w:p>${run('He')}<w:del w:id="9" w:author="Ada Lovelace" w:date="2026-01-02T03:04:05Z">` +
+    `<w:sdt><w:sdtPr/><w:sdtContent>${BM_START}<w:r><w:delText>Control</w:delText></w:r>` +
+    `</w:sdtContent></w:sdt></w:del>${run(' Ta')}${BM_END}${run('il')}</w:p>`;
+
+  test('accepting a strike of the whole control keeps its bookmark start', () => {
+    const accepted = xml(decideAll(part(struckWhole), 'acceptRevision'));
     expect(accepted).not.toContain('<w:sdt>');
     expect(accepted).toContain(
-      `<w:r><w:t>H</w:t></w:r>${BM_START}<w:r><w:t>a</w:t></w:r>${BM_END}`
+      `<w:r><w:t>He</w:t></w:r>${BM_START}<w:r><w:t xml:space="preserve"> Ta</w:t></w:r>${BM_END}`
     );
   });
 
-  test('rejecting the same strike restores the control with its bookmark start', () => {
+  test('rejecting a strike of the whole control restores it with its bookmark start', () => {
+    const rejected = xml(decideAll(part(struckWhole), 'rejectRevision'));
+    expect(rejected).toContain(
+      `<w:sdtContent>${BM_START}<w:r><w:t>Control</w:t></w:r></w:sdtContent>`
+    );
+    expectOneBookmarkPair(rejected);
+  });
+
+  test('rejecting a strike past both ends restores the control with its bookmark start', () => {
     const rejected = xml(decideAll(strike(part(body), 1, 11), 'rejectRevision'));
     expect(rejected).toContain(
       `<w:sdtContent>${BM_START}<w:r><w:t>Control</w:t></w:r></w:sdtContent>`

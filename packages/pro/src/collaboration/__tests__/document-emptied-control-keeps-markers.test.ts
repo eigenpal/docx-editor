@@ -105,7 +105,8 @@ test('a peer accepting the deletion keeps the bookmark start on both peers', asy
   }
 });
 
-test('a peer accepting a strike of the whole control keeps its bookmark start', async () => {
+// Suggesting strikes this control's content from inside, so accept keeps the control.
+test('a peer accepting a strike past both ends keeps the control and its bookmark start', async () => {
   const { alice, bob, converge } = await peers(WHOLE);
   select(alice, 1, 11);
   alice.surface!.deleteBackward();
@@ -115,7 +116,7 @@ test('a peer accepting a strike of the whole control keeps its bookmark start', 
   for (const editor of [alice, bob]) {
     const saved = await xml(editor);
     expectOnePair(saved);
-    expect(saved).not.toContain('<w:sdt>');
+    expect(saved).toContain('<w:showingPlcHdr/>');
   }
 });
 

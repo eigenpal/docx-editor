@@ -28,11 +28,13 @@ for (const [name, paragraph, start, end, text] of [
     'ab     cd',
   ],
   [
-    'a bookmark start in a control struck whole',
+    // A tracked deletion strikes this control's content from inside, so accept keeps the
+    // control and its prompt; a direct one removes the control.
+    'a bookmark start in a control the deletion reaches past',
     `<w:p>${run('He')}${sdt(START + run('Control'))}${run(' Ta')}${END}${run('il')}</w:p>`,
     1,
     11,
-    'Hail',
+    'H     ail',
   ],
 ] as const) {
   for (const tracked of [true, false]) {

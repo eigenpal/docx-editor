@@ -101,12 +101,14 @@ describe('a deletion past both ends of a control keeps its bookmark start', () =
     expect(m.xml()).toBe(before);
   });
 
-  test('in suggesting mode, once the deletion is accepted', () => {
+  // Suggesting strikes this control's content from inside, so accept keeps the control.
+  test('in suggesting mode, once the deletion is accepted, with the control prompt', () => {
     const m = mount(WHOLE, 'suggest');
     m.select(1, 11);
     m.surface.deleteBackward();
     m.accept();
-    expect(m.surface.session.bodyText()).toBe('First.\nHail\nLast.');
+    expect(m.surface.session.bodyText()).toBe(`First.\nH${BLANK}ail\nLast.`);
+    expect(m.xml()).toContain(`<w:showingPlcHdr/></w:sdtPr><w:sdtContent>${START}<w:r>`);
     expectOnePair(m.xml());
   });
 
