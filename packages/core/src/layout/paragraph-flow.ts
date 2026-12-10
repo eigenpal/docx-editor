@@ -874,10 +874,10 @@ export function breakParagraph(
       height: naturalHeight,
       baseline: naturalBaseline,
     });
-    finalizeTopAndBottomClearance();
+    finalizeTopAndBottomClearance(naturalHeight);
     commitBreakClearance();
     if (empty && (wrapAnchorStarts.size > 0 || topAndBottomAnchorStarts.size > 0))
-      clearEmptyParagraph(paragraphId);
+      clearEmptyParagraph(paragraphId, naturalHeight);
     else if (empty && firstLine) clearBlockedEmptyLine();
     // Mark wrap advances after merging, using the shape paint receives.
     coalesceIdeographicSpans(line);

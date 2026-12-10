@@ -138,6 +138,14 @@ export function createLineExclusionClearance(context: {
     ).find((interval) => pen >= interval.start - 0.001 && pen <= interval.end + 0.001);
     return passage ? Math.max(0, pen - passage.start) : line.width;
   };
+  /**
+   * The height a wrap band tests a line at. A modern mode tests the line's content only, not the
+   * extra that an `auto` multiple adds (`wrapsContentOnly`, §17.3.1.33 spacing, CT_Spacing).
+   */
+  const wrapTestHeight = (spaced: number, content: number): number =>
+    context.lineSpacing.wrapsContentOnly && context.lineSpacing.gridPitch === undefined
+      ? Math.min(spaced, content)
+      : spaced;
   let appliedLine: PendingLine | undefined;
   /** The line whose only skip is the estimate taken before it had content. */
   let estimatedLine: PendingLine | undefined;
@@ -196,9 +204,12 @@ export function createLineExclusionClearance(context: {
     const story = storyPassage(zones);
     const skip = narrowRectangularWrapSkip(
       context.top() + (line.exclusionSkipBefore ?? 0),
-      Math.max(
-        metrics.height,
-        applyLineSpacing(context.lineSpacing, metrics.height, metrics.baseline).height
+      wrapTestHeight(
+        Math.max(
+          metrics.height,
+          applyLineSpacing(context.lineSpacing, metrics.height, metrics.baseline).height
+        ),
+        metrics.height
       ),
       zones,
       context.left() - (story?.lead ?? 0),
@@ -276,13 +287,17 @@ export function createLineExclusionClearance(context: {
     pushTextLineDown(line, skip);
     return true;
   };
-  const finalizeTopAndBottomClearance = (): void => {
+  /**
+   * `contentHeight` is the line's height before line spacing. A modern mode tests a band against
+   * that content only, not against the extra that an `auto` multiple adds (`wrapsContentOnly`).
+   */
+  const finalizeTopAndBottomClearance = (contentHeight = Infinity): void => {
     const line = context.line();
     const zones = context.zones();
     if (zones.length === 0) return;
     const final = topAndBottomSkipBeforeLine(
       context.top(),
-      line.height,
+      wrapTestHeight(line.height, contentHeight),
       zones,
       context.spaceAbove?.() ?? 0
     );
@@ -365,7 +380,8 @@ export function createLineExclusionClearance(context: {
     );
     if (skip > 0.001) pushTextLineDown(line, skip);
   };
-  const clearEmptyParagraph = (paragraphId: string): void => {
+  /** `contentHeight` is the line's height before line spacing; see {@link wrapTestHeight}. */
+  const clearEmptyParagraph = (paragraphId: string, contentHeight = Infinity): void => {
     // An anchor-only paragraph needs a passage for its floating objects' attachment.
     // Its own rectangles clear the mark too, but only inherited clearance moves their origin.
     const line = context.line();
@@ -373,9 +389,10 @@ export function createLineExclusionClearance(context: {
     const zones = context.zones();
     const top = context.top() + (line.exclusionSkipBefore ?? 0);
     const width = context.measurer.measure('¶', context.emptyStyle);
+    const height = wrapTestHeight(line.height, contentHeight);
     let inherited = narrowRectangularWrapSkip(
       top,
-      line.height,
+      height,
       zones.filter((zone) => zone.anchorParagraphId !== paragraphId),
       context.left(),
       context.right,
@@ -386,7 +403,7 @@ export function createLineExclusionClearance(context: {
     const left = context.left() - (story?.lead ?? 0);
     const skip = narrowRectangularWrapSkip(
       top,
-      line.height,
+      height,
       context.clearOwnEmptyAnchor === false
         ? zones.filter((zone) => zone.anchorParagraphId !== paragraphId || zone.storyPlaced)
         : zones,
@@ -401,7 +418,7 @@ export function createLineExclusionClearance(context: {
         inherited +
         narrowRectangularWrapSkip(
           top + inherited,
-          line.height,
+          height,
           zones.filter((zone) => zone.anchorParagraphId === paragraphId),
           left,
           context.right,
@@ -412,7 +429,7 @@ export function createLineExclusionClearance(context: {
       if (
         narrowRectangularWrapSkip(
           ownEnd,
-          line.height,
+          height,
           zones.filter((zone) => zone.anchorParagraphId !== paragraphId),
           context.left(),
           context.right,
