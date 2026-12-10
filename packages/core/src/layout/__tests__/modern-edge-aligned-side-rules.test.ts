@@ -194,12 +194,8 @@ test('a vertical merge continuation does not block the shared grid line', () => 
   expect(read(table, 15).outerRuleOffsetPt).toBe(1.5);
 });
 
-test('mode 15 keeps the full-stroke inset and unshifted grid for shapes its controls do not cover', () => {
-  const gridBefore =
-    '<w:tr><w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/></w:tcPr><w:p/></w:tc><w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr>' +
-    '<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr>';
+test('mode 15 keeps the full-stroke inset and unshifted grid for spaced and floating tables', () => {
   for (const shape of [
-    { cols: [1440, 1440], rows: gridBefore },
     { extra: '<w:tblCellSpacing w:w="20" w:type="dxa"/>' },
     {
       extra: '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="text" w:tblpXSpec="left" w:tblpY="1"/>',
@@ -211,6 +207,107 @@ test('mode 15 keeps the full-stroke inset and unshifted grid for shapes its cont
   }
   // A nested table shares its grid lines, half a rule in from its cell edge.
   expect(read(source().table, 15, 300, 1).outerRuleOffsetPt).toBe(1.5);
+});
+
+test('mode 15 rows that skip grid columns keep the one-width geometry', () => {
+  // One rule width on every side: the grid moves in by half the rule and the rules centre on
+  // their grid lines, also when a row starts after the first grid column (17.4.15).
+  const gridBefore =
+    '<w:tr><w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/></w:tcPr><w:p/></w:tc><w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr>' +
+    '<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr>';
+  const structure = read(source({ cols: [1440, 1440], rows: gridBefore }).table, 15);
+  expect(structure.outerRuleOffsetPt).toBe(1.5);
+  expect(structure.rows[0]!.cells[0]!.centeredSideRules).toBe(true);
+  expect(structure.rows[1]!.cells[0]!.centeredSideRules).toBe(true);
+});
+
+test('mode 15 takes the outer rule from a row that reaches the grid edge', () => {
+  // The first row starts after grid column 0 (17.4.15), so its 6pt left rule is an inner
+  // rule. The grid moves in by half the 0.5pt outer rule of the row that reaches the edge.
+  const cell = (borders = '') =>
+    `<w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/>${borders}</w:tcPr><w:p/></w:tc>`;
+  const rows =
+    `<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>${cell('<w:tcBorders><w:left w:val="single" w:sz="48"/></w:tcBorders>')}</w:tr>` +
+    `<w:tr>${cell()}${cell()}</w:tr>`;
+  const structure = read(source({ sz: 4, cols: [1440, 1440], rows, fixed: false }).table, 15);
+  expect(structure.outerRuleOffsetPt).toBe(0.25);
+  expect(structure.rows[1]!.cells[0]!.centeredSideRules).toBe(true);
+});
+
+test('a mode 15 mixed AutoFit table wider than its room keeps the inset only at auto width', () => {
+  // A 1.5pt frame around 0.5pt inner rules on a 350pt grid in a 300pt container.
+  const shape = { sz: 4, outerSz: 12, cols: [3500, 3500], fixed: false };
+  const auto = read(source({ ...shape, widthType: 'auto' }).table, 15);
+  expect(auto.outerRuleOffsetPt).toBeUndefined();
+  expect(auto.rows[0]!.cells.some((cell) => cell.centeredSideRules)).toBe(false);
+  // An absolute width centres the rules and moves the grid in by half the frame.
+  const absolute = read(source(shape).table, 15);
+  expect(absolute.outerRuleOffsetPt).toBe(0.75);
+  expect(absolute.rows[0]!.cells[0]!.centeredSideRules).toBe(true);
+  // The automatic-width table in its room takes the mixed geometry.
+  const fits = read(source({ ...shape, cols: [2000, 2000], widthType: 'auto' }).table, 15);
+  expect(fits.outerRuleOffsetPt).toBe(0.75);
+});
+
+test('a mode 15 auto-width AutoFit table wider than its room keeps the inset on either side', () => {
+  const shape = { sz: 4, outerSz: 12, cols: [3500, 3500], fixed: false, widthType: 'auto' };
+  const right = read(source({ ...shape, jc: 'right' }).table, 15);
+  expect(right.outerRuleOffsetPt).toBeUndefined();
+  expect(right.rows[0]!.cells.some((cell) => cell.centeredSideRules)).toBe(false);
+  // An absolute width right-aligned moves its grid in by half the trailing frame.
+  expect(
+    read(source({ ...shape, jc: 'right', widthType: 'dxa' }).table, 15).outerRuleOffsetPt
+  ).toBe(-0.75);
+});
+
+test('a mode 15 mixed dxa table that only widens for its content keeps the inset', () => {
+  // A 1.5pt frame around 3pt inner rules; a long word widens the 200pt grid past 300pt.
+  const shape = { sz: 24, outerSz: 12, cols: [2000, 2000], fixed: false, text: 'W'.repeat(70) };
+  const result = layout(source(shape).part, 15);
+  expect(firstTable(result).box.x).toBe(0);
+  // A stated width that already overflows keeps the centred geometry.
+  expect(read(source({ ...shape, cols: [3500, 3500] }).table, 15).outerRuleOffsetPt).toBe(0.75);
+});
+
+test('a mode 15 mixed table keeps the inset when an outer rule is not simple', () => {
+  const cell = (borders: string, text: string) =>
+    `<w:tc><w:tcPr><w:tcW w:w="1440" w:type="dxa"/><w:tcBorders>${borders}</w:tcBorders></w:tcPr><w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`;
+  const dashed = (side: string) => `<w:${side} w:val="dashed" w:sz="12"/>`;
+  const thin = (side: string) => `<w:${side} w:val="single" w:sz="4"/>`;
+  const thick = (side: string) => `<w:${side} w:val="single" w:sz="12"/>`;
+  const rows = (first: string, second: string) =>
+    `<w:tr>${cell(first, 'A')}${cell(second, 'B')}</w:tr>`;
+  // A dashed leading rule on a left table: no centred cell.
+  const lead = read(
+    source({
+      sz: 4,
+      cols: [1440, 1440],
+      rows: rows(dashed('left') + thin('right'), thin('left') + thin('right')),
+    }).table,
+    15
+  );
+  expect(lead.rows[0]!.cells.some((c) => c.centeredSideRules)).toBe(false);
+  // A dashed trailing rule on a left table: no centred cell either.
+  const trail = read(
+    source({
+      sz: 4,
+      cols: [1440, 1440],
+      rows: rows(thick('left') + thin('right'), thin('left') + dashed('right')),
+    }).table,
+    15
+  );
+  expect(trail.rows[0]!.cells.some((c) => c.centeredSideRules)).toBe(false);
+  // A dashed inner rule on a right table with a simple trailing rule still centres.
+  const inner = read(
+    source({
+      sz: 4,
+      jc: 'right',
+      cols: [1440, 1440],
+      rows: rows(thin('left') + thin('right'), dashed('left') + thick('right')),
+    }).table,
+    15
+  );
+  expect(inner.outerRuleOffsetPt).toBe(-0.75);
 });
 
 // A `double` rule (ST_Border, ECMA-376 §17.18.2) of `w:sz` 6 paints a band of 2.25pt, the
@@ -356,12 +453,13 @@ test('side-rule reuse respects changed borders and grid coverage', () => {
   ];
   // A narrower leading rule makes the grid mixed: it moves by half that leading rule.
   expect(withSharedGridLineSideRules(changedRows, shape).outerRuleOffsetPt).toBe(0.5);
+  // A grid column that no cell covers keeps the one-width geometry.
   expect(
     withSharedGridLineSideRules(structure.rows, {
       ...shape,
       columnWidthsPt: [...shape.columnWidthsPt, 10],
     }).outerRuleOffsetPt
-  ).toBeUndefined();
+  ).toBe(1.5);
   expect(withSharedGridLineSideRules(structure.rows, shape).outerRuleOffsetPt).toBe(1.5);
 });
 
@@ -395,6 +493,10 @@ test.each([false, true])(
       sz: 4,
       rows: header.replace('w:val="nil"', 'w:val="double" w:sz="8"') + body,
     });
-    expect(read(mixed.table, 15).rows[1]!.cells[0]!.centeredSideRules).toBeUndefined();
+    // A double header rule is a single rule as wide as its band: the body rules still centre,
+    // and the grid moves in by half the first row's 3pt leading band.
+    const withDouble = read(mixed.table, 15);
+    expect(withDouble.rows[1]!.cells[0]!.centeredSideRules).toBe(true);
+    expect(withDouble.outerRuleOffsetPt).toBe(1.5);
   }
 );

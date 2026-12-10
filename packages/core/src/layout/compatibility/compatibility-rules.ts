@@ -155,7 +155,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.4.1 bidiVisual'
   ),
   modernGridLineSideRules: modern(
-    'Side rules center on grid lines for covered dxa/auto shapes and one-rule percent widths; edge-aligned grids move by half a rule',
+    'Simple side rules center on grid lines for dxa/auto widths and one-rule percent widths; edge-aligned grids move by half the outer rule',
     'ECMA-376 Part 1 §17.4.38 tblBorders'
   ),
   noteAreaHoldsLineSpacing: modern(

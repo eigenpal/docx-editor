@@ -1113,10 +1113,10 @@ export function breakParagraph(
       // shorter than the model: Select All stopped short and left residue, a copied break
       // came back as a space, and Delete before a trailing break merged the next paragraph
       // instead of removing the break. A zero-width span keeps the two in step.
-      const breakMetrics = measurer.lineMetrics(piece.style);
-      appendBreakSpan(line, piece, paragraphId, lineOrigin() + line.width, breakMetrics.height);
-      // A break of a superscript or subscript run keeps the full-size line (17.3.2.42).
+      // `w:br` (CT_Br, 17.3.3.1) adds no box after text or a picture (`breakLineBox`).
       growLineMetrics(line, breakLineBox(line, measurer, piece.style));
+      const spanH = Math.min(measurer.lineMetrics(piece.style).height, line.height || Infinity);
+      appendBreakSpan(line, piece, paragraphId, lineOrigin() + line.width, spanH);
       advance.growLineEnd(piece.style); // A field before the break moves it, as the mark.
       const cleared = piece.breakClear ? breakClearOnLine(piece.breakClear) : undefined;
       closeLine();
