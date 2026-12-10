@@ -297,9 +297,29 @@ describe('positioned tables that keep their sheet position', () => {
     expect(flowing[0]!.fragment.box.y).toBeCloseTo(24, 6);
   });
 
-  test('an anchor that keeps whole-table placement keeps it for a tall table', () => {
+  test('an anchor that keeps whole-table placement still breaks a table taller than the page', () => {
+    // The 1320pt table breaks as below a plain anchor, so none of its rows is cut off.
+    const breaking = shape(layoutOf(lead + table({ tblpPr: PAGE }) + tail));
+    const pageBreakBefore = `<w:p><w:pPr><w:pageBreakBefore/>${EXACT.slice(7, -8)}</w:pPr><w:r><w:t>tail</w:t></w:r></w:p>`;
+    const breakRun = `<w:p>${EXACT}<w:r><w:br w:type="page"/></w:r></w:p>${tail}`;
+    for (const anchor of [pageBreakBefore, breakRun]) {
+      const layout = layoutOf(lead + table({ tblpPr: PAGE }) + anchor);
+      expect(shape(layout)).toEqual(breaking);
+      expect(paragraphAt(layout, 'tail')).toEqual({ pageIndex: 3, y: 0 });
+    }
+    // Another table that shares the anchor does not keep the tall table whole either: all of its
+    // 1320pt continue on later pages. Where its first part starts is not checked here.
+    const shared = shape(
+      layoutOf(lead + table({ tblpPr: PAGE, lines: 1 }) + table({ tblpPr: PAGE }) + tail)
+    ).slice(1);
+    expect(shared.map(([pageIndex]) => pageIndex)).toEqual([0, 1, 2]);
+    expect(shared.reduce((sum, [, , height]) => sum + height!, 0)).toBeCloseTo(1320, 6);
+  });
+
+  test('an anchor that keeps whole-table placement keeps a table that the page band holds', () => {
+    // 40 lines from 225.8 end below the bottom margin, but the page band holds them.
     const anchor = `<w:p><w:pPr><w:pageBreakBefore/>${EXACT.slice(7, -8)}</w:pPr><w:r><w:t>tail</w:t></w:r></w:p>`;
-    pinned(layoutOf(lead + table({ tblpPr: PAGE }) + anchor));
+    pinned(layoutOf(lead + table({ tblpPr: PAGE, lines: 40 }) + anchor));
   });
 
   test('one exact-height row taller than the page keeps the whole table pinned', () => {
