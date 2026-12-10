@@ -92,6 +92,12 @@ export function hydratedStyle(value: AutomationValue, target: string): string | 
   return value.name;
 }
 
+/** A BCP 47 language tag, or null where the text has no agreed language. */
+export function hydratedLanguage(value: AutomationValue, target: string): string | null {
+  if (value.kind !== 'language') throw wrongShape(target);
+  return value.tag;
+}
+
 /** The styles a document defines, in the order its styles part writes them. */
 export function hydratedStyles(
   value: AutomationValue,

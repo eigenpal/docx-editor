@@ -53,9 +53,9 @@ function isOn(value: string | undefined): boolean {
 
 /**
  * The `w:val` of the last `w:` child `localName` of a settings root: `''` for a child with no
- * value, and undefined when there is no such child.
+ * value, and undefined when there is no such child. @internal
  */
-function settingsValue(root: OoxmlElement | null, localName: string): string | undefined {
+export function settingsValue(root: OoxmlElement | null, localName: string): string | undefined {
   let value: string | undefined;
   for (const child of root?.children ?? []) {
     if (
@@ -72,14 +72,14 @@ function settingsValue(root: OoxmlElement | null, localName: string): string | u
   return value;
 }
 
-/** Whether a settings root turns on the `w:` toggle `localName`. The last declaration wins. */
-function settingsToggle(root: OoxmlElement | null, localName: string): boolean {
+/** Whether a settings root turns on the `w:` toggle `localName`. The last declaration wins. @internal */
+export function settingsToggle(root: OoxmlElement | null, localName: string): boolean {
   const value = settingsValue(root, localName);
   return value !== undefined && isOn(value || undefined);
 }
 
 /** The largest hyphenation zone that is read, in twips (22 in). Larger values are clamped. */
-const MAX_HYPHENATION_ZONE_TWIPS = 31_680;
+export const MAX_HYPHENATION_ZONE_TWIPS = 31_680;
 
 /**
  * The hyphenation settings of a settings root, with only the values that are set. With

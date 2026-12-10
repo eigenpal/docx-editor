@@ -62,6 +62,7 @@ A supported subset covers only the listed operations, not every Office.js member
 | Search | Partial | `ignorePunct`, `ignoreSpace`, and `matchWildcards` set to `true` fail with `NotSupported` | [Search](/docs/2.x/editor-api/search-and-navigation) |
 | Bookmarks | Partial | No document-wide offsets | [Search](/docs/2.x/editor-api/search-and-navigation) |
 | Font formatting | Partial | 18 underline styles; 16-color highlight palette | [Formatting](/docs/2.x/editor-api/formatting) |
+| Hyphenation and language | Partial | `Range.languageId` only; no East Asian or complex-script language members; settings writes refuse while tracking | [Formatting](/docs/2.x/editor-api/formatting#hyphenation-and-language) |
 | Paragraph formatting | Supported subset | Values on `Paragraph`; no full `ParagraphFormat` object | [Formatting](/docs/2.x/editor-api/formatting) |
 | Styles | Partial | Read-only definitions; `Body`, `Paragraph`, and `Range` `style` setters take paragraph styles only; `Table.style` takes a table style; `nameLocal` is the `styles.xml` name | [Formatting](/docs/2.x/editor-api/formatting) |
 | Lists | Partial | No picture bullets | [Lists](/docs/2.x/editor-api/lists) |

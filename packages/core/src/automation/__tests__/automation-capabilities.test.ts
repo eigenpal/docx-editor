@@ -198,6 +198,7 @@ describe('the operation vocabulary declares which operations write', () => {
       'compareFromBase64',
       'replaceDocumentFromBase64',
       'setDocumentProperties',
+      'setHyphenationSettings',
       'insertTableRows',
       'insertTable',
       'updateTable',

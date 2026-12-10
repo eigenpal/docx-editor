@@ -24,6 +24,7 @@ export {
 export { Document } from './document.ts';
 export { DocumentProperties } from './document-properties.ts';
 export { Font, UnderlineType } from './font.ts';
+export { LanguageId, type LanguageIdLiteral } from './language-id.ts';
 export {
   BorderUniversal,
   BorderUniversalCollection,

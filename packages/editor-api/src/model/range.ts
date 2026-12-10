@@ -37,6 +37,7 @@ import { ParagraphCollection, RangeCollection, type PromisedItem } from './colle
 import { BookmarkCollection } from './bookmarks.ts';
 import { requireStyleName, spanRefOf } from './addressing.ts';
 import { Font } from './font.ts';
+import type { LanguageId, LanguageIdLiteral } from './language-id.ts';
 import { ContentControl, ContentControlCollection } from './content-controls.ts';
 import {
   insertableText,
@@ -131,6 +132,17 @@ export class Range extends ModelObject implements PromisedItem {
   get font(): Font {
     this.#font ??= Font.of(this.context, `${this.path.label}.font`, this.path, 'span');
     return this.#font;
+  }
+
+  /**
+   * The text language (`w:lang/@w:val`) through the styles. `null`: mixed, absent, or not named.
+   * A write keeps East Asian and complex-script languages. `TrackMineOnly` tracks the write.
+   */
+  get languageId(): LanguageId | LanguageIdLiteral {
+    return this.loadedProperty<LanguageId>('languageId');
+  }
+  set languageId(value: LanguageId | LanguageIdLiteral) {
+    this.font.authorLanguage(value, `${this.path.label}.languageId`);
   }
 
   /** The paragraphs this range covers, in reading order. */
@@ -949,7 +961,9 @@ export class Range extends ModelObject implements PromisedItem {
     const selected =
       this.path.isFieldResult && request.select.length === 0
         ? ['text']
-        : this.selection(request, ['text', 'style', 'hyperlink']);
+        : this.selection(request, ['text', 'style', 'hyperlink', 'languageId']);
+    if (selected.includes('languageId'))
+      this.font.loadLanguage((value) => this.setLoadedProperty('languageId', value));
     if (selected.includes('hyperlink')) {
       this.loadTextInto('hyperlink', () => ({ op: 'getHyperlink', span: this.#span() }));
     }

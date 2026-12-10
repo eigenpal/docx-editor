@@ -117,6 +117,8 @@ To change the setting from code, run the `setAutoHyphenation` command:
 editor.exec({ type: 'setAutoHyphenation', enabled: true });
 ```
 
+In the automation API, assign `document.autoHyphenation`. See [Hyphenation and language](/docs/2.x/editor-api/formatting#hyphenation-and-language).
+
 ## Set the language of text
 
 The language of the text selects the patterns. Users set it with **Review > Language**. The item is the `review.language` chrome slot. It sets `w:lang` on the selected runs, or on the text that you type next at the caret. In suggesting mode, the change is a tracked formatting change.
@@ -149,6 +151,8 @@ The picker marks the languages that hyphenate. It names each language in the UI 
 </FrameworkTabs>
 
 The editor drops invalid and duplicate tags with a warning. The picker always shows the language of the selection, also when the list does not contain it.
+
+In the automation API, assign `range.languageId`, for example `'German'`. See [Hyphenation and language](/docs/2.x/editor-api/formatting#hyphenation-and-language).
 
 ### Replace the controls
 
