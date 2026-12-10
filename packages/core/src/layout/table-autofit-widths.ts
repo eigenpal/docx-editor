@@ -431,9 +431,17 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
     if (opensWithBreakingSpace(wordCuts, piece) && !opensWithoutBreak(piece)) close();
     const style = styleForFontSlot(piece.style, piece.fontSlot);
     const measure = (text: string): number => measureDisplayText(text, style, measurer);
-    if (piece.measureText !== undefined) {
-      advance(measure(piece.measureText));
-      segment += measure(piece.measureText);
+    // A legacy check box (`FORMCHECKBOX`, §17.16.5.20) is a box one font size wide, as the line
+    // draws it, not its placeholder glyph.
+    const fixedWidth =
+      piece.fieldAtom?.formControl?.kind === 'checkbox'
+        ? style.fontSizePt
+        : piece.measureText !== undefined
+          ? measure(piece.measureText)
+          : undefined;
+    if (fixedWidth !== undefined) {
+      advance(fixedWidth);
+      segment += fixedWidth;
       continue;
     }
     const boundaries =
