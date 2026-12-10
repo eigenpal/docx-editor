@@ -59,6 +59,18 @@ test('a TeX file that the engine cannot apply is refused', () => {
   expect(() => parseTexPatterns(7 as unknown as string)).toThrow(/must be a string/);
   expect(() => parseTexPatterns('\\patterns{a1b}', { leftMin: 0 })).toThrow(/leftMin/);
   expect(() => parseTexPatterns('\\patterns{a1b}', { rightMin: 11 })).toThrow(/rightMin/);
+  expect(() => parseTexPatterns('\\patterns{a1b c1d')).toThrow(/closing brace/);
+  expect(() => parseTexPatterns('\\patterns{A1B}')).toThrow(/unsupported pattern/);
+  expect(() => parseTexPatterns('\\patterns{a.b1c}')).toThrow(/unsupported pattern/);
+  expect(() => parseTexPatterns('\\patterns{8-7}')).toThrow(/unsupported pattern/);
+});
+
+test('a TeX group with a space before its brace counts, and a large group reads', () => {
+  expect(
+    parseTexPatterns('\\patterns{a1b}\n\\patterns {c1d}\n\\hyphenation {ta-ble}')
+  ).toMatchObject({ patterns: 'a1b c1d', exceptions: 'ta-ble' });
+  const many = Array.from({ length: 300_000 }, (_, index) => `a${index % 9}b`).join(' ');
+  expect(parseTexPatterns(`\\patterns{${many}}`).patterns.length).toBe(many.length);
 });
 
 test('a hyphen dictionary reads its patterns and its letter counts', () => {
@@ -91,6 +103,13 @@ test('a hyphen dictionary feature that the engine cannot apply is refused', () =
   expect(() => parseHyphenDic('UTF-8\n% only a comment\n')).toThrow(/no patterns/);
   expect(() => parseHyphenDic('UTF-8\na1b\n\uFFFD1c\n')).toThrow(/U\+FFFD/);
   expect(() => parseHyphenDic('UTF-8\nLEFTHYPHENMIN x\na1b\n')).toThrow(/leftMin/);
+  // Without a character set line, the first pattern would be lost.
+  expect(() => parseHyphenDic('a1b\nc1d\n')).toThrow(/character set/);
+  expect(() => parseHyphenDic('UTF-8\nnexTlevel\na1b\n')).toThrow(/NEXTLEVEL/);
+  expect(() => parseHyphenDic('UTF-8\nHYPHENCHAR x\na1b\n')).toThrow(/unknown line/);
+  expect(() => parseHyphenDic('UTF-8\nSOMEFLAG\na1b\n')).toThrow(/unknown line/);
+  expect(() => parseHyphenDic('UTF-8\nA1B\n')).toThrow(/unsupported pattern/);
+  expect(() => parseHyphenDic('UTF-8\n# note\na1b\n')).toThrow(/unknown line/);
 });
 
 test('parsed data plugs into the patterns option', async () => {

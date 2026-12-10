@@ -32,8 +32,11 @@ export interface HyphenationParseOptions {
 const MAX_TEXT = 4_000_000;
 /** The largest letter count before or after a hyphen. */
 const MAX_HYPHEN_MIN = 10;
-/** A Liang pattern: letters, single digits, word edges (`.`), and apostrophes. */
-const PATTERN = /^[.\p{L}\p{M}\d'’]+$/u;
+/**
+ * A Liang pattern: lowercase letters, single digits, and apostrophes, with a word edge (`.`)
+ * only at its start or end. The engine compares patterns with the lowercase word.
+ */
+const PATTERN = /^\.?[\p{L}\p{M}\d'’]+\.?$/u;
 /** An exception word: letters, apostrophes, and hyphens. */
 const EXCEPTION = /^[\p{L}\p{M}'’-]+$/u;
 const LETTER = /[\p{L}\p{M}]/u;
@@ -59,19 +62,24 @@ function hyphenMin(value: number | undefined, fallback: number, name: string): n
 
 function checkWords(words: readonly string[], pattern: RegExp, kind: string, format: string) {
   for (const word of words)
-    if (!pattern.test(word) || !LETTER.test(word))
+    if (
+      !pattern.test(word) ||
+      !LETTER.test(word) ||
+      (pattern === PATTERN && word !== word.toLowerCase())
+    )
       throw new TypeError(`${format}: unsupported ${kind} "${word.slice(0, 40)}"`);
 }
 
 /** The words of every TeX group that opens with `\command{`, without comments. */
-function texGroups(source: string, command: string): string[] {
+function texGroups(source: string, command: string, format: string): string[] {
   const words: string[] = [];
-  const opening = `\\${command}{`;
-  for (let start = source.indexOf(opening); start >= 0; start = source.indexOf(opening, start)) {
+  const opening = new RegExp(`\\\\${command}\\s*\\{`, 'g');
+  for (const match of source.matchAll(opening)) {
+    const start = match.index + match[0].length;
     const end = source.indexOf('}', start);
-    const body = source.slice(start + opening.length, end < 0 ? undefined : end);
-    words.push(...body.split(/\s+/).filter((word) => word.length > 0));
-    start = end < 0 ? source.length : end;
+    if (end < 0) throw new TypeError(`${format}: a \\${command} group has no closing brace`);
+    // A loop, not a spread: a large group would pass too many arguments to one call.
+    for (const word of source.slice(start, end).split(/\s+/)) if (word) words.push(word);
   }
   return words;
 }
@@ -82,7 +90,8 @@ function texGroups(source: string, command: string): string[] {
  * `installHyphenation()`.
  *
  * The file must be in UTF-8. The parser reads every `\patterns{…}` and `\hyphenation{…}` group
- * and ignores `%` comments and other TeX commands. The letter counts come from the
+ * and ignores `%` comments and other TeX commands. It refuses uppercase patterns and patterns
+ * with a hyphen or with a word edge (`.`) inside them, which the engine cannot apply. The letter counts come from the
  * `hyphenmins` `typesetting` entry of a hyph-utf8 header, else from the TeX defaults: 2 before
  * and 3 after a hyphen. Options override both.
  *
@@ -111,8 +120,8 @@ export function parseTexPatterns(
     .join('\n');
   if (source.includes('^^'))
     throw new TypeError(`${format}: the file uses ^^ escapes; use its UTF-8 version`);
-  const patterns = texGroups(source, 'patterns');
-  const exceptions = texGroups(source, 'hyphenation');
+  const patterns = texGroups(source, 'patterns', format);
+  const exceptions = texGroups(source, 'hyphenation', format);
   if (patterns.length === 0) throw new TypeError(`${format}: the file has no \\patterns group`);
   checkWords(patterns, PATTERN, 'pattern', format);
   checkWords(exceptions, EXCEPTION, 'exception word', format);
@@ -125,6 +134,9 @@ export function parseTexPatterns(
     exceptions: exceptions.join(' '),
   });
 }
+
+/** The character set names that libhyphen files use on their first line. */
+const CHARSET = /^(UTF-?8|ISO[-_]?8859[-_]?\d{1,2}|KOI8-[RU]|(MICROSOFT-)?CP\d{3,4}|TIS-?620)$/i;
 
 /** Hyphen dictionary keywords that the engine cannot apply. */
 const UNSUPPORTED_DIC_KEYWORDS = new Set([
@@ -144,9 +156,11 @@ const UNSUPPORTED_DIC_KEYWORDS = new Set([
  * Without those lines, the letter counts are 2 before and 2 after a hyphen. Options override
  * them.
  *
- * The engine applies standard Liang patterns only, so the parser refuses non-standard patterns
- * with a replacement (`/`, such as `ssz/sz=,1,2`), a second pattern level (`NEXTLEVEL`), and
- * `NOHYPHEN` and compound letter counts.
+ * The first line must name the character set, such as `UTF-8` or `ISO8859-1`. The engine
+ * applies standard, lowercase Liang patterns only, so the parser refuses non-standard patterns
+ * with a replacement (`/`, such as `ssz/sz=,1,2`), a second pattern level (`NEXTLEVEL`),
+ * `NOHYPHEN`, compound letter counts, unknown keywords, uppercase patterns, and patterns with
+ * a hyphen or with a word edge (`.`) inside them.
  *
  * @example
  * ```ts
@@ -173,15 +187,20 @@ export function parseHyphenDic(
   let leftMin: number | undefined;
   let rightMin: number | undefined;
   const patterns: string[] = [];
-  // The first line names the character set of the file.
+  // The first line names the character set of the file. A pattern there would be lost.
+  if (!CHARSET.test(lines[0]!.trim()))
+    throw new TypeError(`${format}: the first line must name the character set, such as UTF-8`);
   for (const raw of lines.slice(1)) {
     const line = raw.trim();
-    if (line === '' || line.startsWith('%') || line.startsWith('#')) continue;
-    const [keyword, value] = line.split(/\s+/, 2);
-    if (UNSUPPORTED_DIC_KEYWORDS.has(keyword!))
+    if (line === '' || line.startsWith('%')) continue;
+    const [word, value] = line.split(/\s+/, 2);
+    const keyword = word!.toUpperCase();
+    if (UNSUPPORTED_DIC_KEYWORDS.has(keyword))
       throw new TypeError(`${format}: ${keyword} is not supported`);
     if (keyword === 'LEFTHYPHENMIN') leftMin = Number(value);
     else if (keyword === 'RIGHTHYPHENMIN') rightMin = Number(value);
+    else if (/^[A-Z]{2,}$/.test(word!) || value !== undefined)
+      throw new TypeError(`${format}: unknown line "${line.slice(0, 40)}"`);
     else if (line.includes('/'))
       throw new TypeError(
         `${format}: non-standard pattern "${line.slice(0, 40)}" is not supported`

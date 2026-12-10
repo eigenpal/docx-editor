@@ -336,7 +336,11 @@ const modules = [hyphenationModule({ licenseKey, patterns })];
 
 - Decode a hyphen dictionary with the character set on its first line. `fetch().text()` decodes UTF-8. For `ISO8859-1`, use `new TextDecoder('iso-8859-1').decode(await response.arrayBuffer())`.
 - Both parsers take `{ leftMin, rightMin }` to override the letter counts of the file.
-- The engine applies standard Liang patterns. The parsers refuse what it cannot apply with a `TypeError` that names the feature: hyphen dictionary patterns with a replacement (`/`), `NEXTLEVEL`, `NOHYPHEN`, compound letter counts, and TeX `^^` escapes of 8-bit files.
+- The first line of a hyphen dictionary must name its character set, such as `UTF-8`.
+- The engine applies standard, lowercase Liang patterns. The parsers refuse what it cannot apply with a `TypeError` that names the feature:
+  - hyphen dictionary patterns with a replacement (`/`), `NEXTLEVEL`, `NOHYPHEN`, compound letter counts, and unknown keywords;
+  - uppercase patterns, and patterns with a hyphen or with a word edge (`.`) inside them;
+  - TeX `^^` escapes of 8-bit files, and a group without its closing brace.
 - A loader that throws keeps the words of its language whole. In an export, it reports `hyphenation-patterns-unavailable`.
 
 ## Check hyphenation support
