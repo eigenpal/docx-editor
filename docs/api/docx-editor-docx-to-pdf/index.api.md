@@ -22,6 +22,9 @@ export function createFontSource(bytes: Uint8Array, request: FontFaceRequest & {
 export function createPackagedFileFetch(options: PackagedFileFetchOptions): typeof fetch;
 
 // @public
+export function createPdfExportPool(options?: PdfExportPoolOptions): PdfExportPool;
+
+// @public
 export function customFonts(options: CustomFontsOptions): CustomFontsResolver;
 
 // @public
@@ -91,6 +94,9 @@ export interface ExportFontResolutionReport {
 
 // @public
 export function exportPdf(source: Uint8Array, options?: PdfExportOptions): Promise<PdfExportResult>;
+
+// @public
+export function exportPdfBatch(sources: Iterable<Uint8Array> | AsyncIterable<Uint8Array>, options?: PdfExportBatchOptions): AsyncGenerator<PdfBatchItem, void, undefined>;
 
 // @public
 export function exportPdfFrom(session: PdfExportSession, options?: PdfProjectionOptions): Promise<PdfExportResult>;
@@ -244,6 +250,17 @@ export type PackagedFileRead = (path: string | URL, options: {
 }) => Promise<Uint8Array>;
 
 // @public
+export type PdfBatchItem = {
+    readonly index: number;
+    readonly ok: true;
+    readonly result: PdfExportResult;
+} | {
+    readonly error: unknown;
+    readonly index: number;
+    readonly ok: false;
+};
+
+// @public
 export interface PdfDiagnostic {
     readonly code: string;
     readonly message: string;
@@ -273,6 +290,12 @@ export class PdfEncodingError extends Error {
 }
 
 // @public
+export interface PdfExportBatchOptions extends PdfExportPoolOptions {
+    readonly ordered?: boolean;
+    readonly warmUp?: boolean;
+}
+
+// @public
 export interface PdfExportOptions extends Omit<OpenFontBackedDocumentForExportOptions, 'fonts' | 'measurer' | 'producer' | 'reuseAcrossRevisions' | 'fontShaping'> {
     readonly comments?: boolean;
     readonly displayMode?: ReviewDisplayMode;
@@ -286,6 +309,52 @@ export interface PdfExportOptions extends Omit<OpenFontBackedDocumentForExportOp
     readonly maxPages?: number;
     readonly timeoutMs?: number;
     readonly useSystemFonts?: boolean;
+}
+
+// @public
+export interface PdfExportPool {
+    close(options?: PdfExportPoolCloseOptions): Promise<void>;
+    exportMany(sources: Iterable<Uint8Array> | AsyncIterable<Uint8Array>, options?: PdfPoolBatchOptions): AsyncGenerator<PdfBatchItem, void, undefined>;
+    exportPdf(source: Uint8Array, options?: PdfPoolExportOptions): Promise<PdfExportResult>;
+    ready(): Promise<void>;
+    stats(): PdfExportPoolStats;
+}
+
+// @public
+export interface PdfExportPoolCloseOptions {
+    readonly force?: boolean;
+}
+
+// @public
+export interface PdfExportPoolOptions {
+    readonly defaults?: Omit<PdfPoolExportOptions, 'signal'>;
+    readonly maxJobsPerWorker?: number;
+    readonly maxQueue?: number;
+    readonly maxQueueWaitMs?: number;
+    readonly maxWorkerHeapBytes?: number;
+    readonly optionsModule?: string | URL;
+    readonly resourceLimits?: {
+        readonly maxOldGenerationSizeMb?: number;
+        readonly maxYoungGenerationSizeMb?: number;
+    };
+    readonly warmUp?: boolean;
+    readonly workers?: number;
+}
+
+// @public
+export type PdfExportPoolState = 'running' | 'closing' | 'closed' | 'failed';
+
+// @public
+export interface PdfExportPoolStats {
+    readonly active: number;
+    readonly completed: number;
+    readonly failed: number;
+    readonly queued: number;
+    readonly rejected: number;
+    readonly replacedWorkers: number;
+    readonly state: PdfExportPoolState;
+    readonly timedOut: number;
+    readonly workers: number;
 }
 
 // @public
@@ -348,6 +417,32 @@ export class PdfPageLimitError extends RangeError {
     // (undocumented)
     readonly code = "pageLimitExceeded";
     // (undocumented)
+    readonly limit: number;
+}
+
+// @public
+export interface PdfPoolBatchOptions extends PdfPoolExportOptions {
+    readonly ordered?: boolean;
+}
+
+// @public
+export class PdfPoolError extends Error {
+    constructor(reason: PdfPoolErrorReason, message: string, options?: ErrorOptions);
+    readonly reason: PdfPoolErrorReason;
+}
+
+// @public
+export type PdfPoolErrorReason = 'workerOutOfMemory' | 'workerStopped' | 'workerStartFailed' | 'queueWaitTimeout' | 'conversionTimeout' | 'poolClosed' | 'batchStopped';
+
+// @public
+export type PdfPoolExportOptions = Pick<PdfExportOptions, 'fidelityPolicy' | 'fontPolicy' | 'comments' | 'timeoutMs' | 'maxOutputBytes' | 'maxPages' | 'useSystemFonts' | 'displayMode' | 'documentLigatures' | 'fontShaping' | 'revisionMarkup' | 'revisionAuthorSlots' | 'fieldDate' | 'resourceTimeoutMs' | 'fontResolutionTimeoutMs'> & {
+    readonly signal?: AbortSignal;
+};
+
+// @public
+export class PdfPoolQueueFullError extends Error {
+    constructor(limit: number, workers?: number);
+    readonly code = "poolQueueFull";
     readonly limit: number;
 }
 
@@ -433,5 +528,8 @@ export interface RevisionMarkupStyle<Mark extends string = RevisionMarkupMark> {
 export interface RevisionMarkupTextStyle<Mark extends string = RevisionMarkupMark> extends RevisionMarkupStyle<Mark> {
     readonly background: RevisionMarkupNamedColor | 'byAuthor' | 'none';
 }
+
+// @public
+export function warmUpPdfExport(options?: PdfExportOptions): Promise<void>;
 
 ```
