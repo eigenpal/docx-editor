@@ -53,15 +53,16 @@ export function prepareParagraphBreakInputs(
       stops: tabStops.stops.map(({ numberingOnly: _num, ...stop }) => stop),
     };
   }
-  // A hanging paragraph has an implied left tab at its text origin. An authored stop
-  // at that position takes precedence; later custom stops must not swallow this tab.
+  // A hanging paragraph has an implied left tab at its text origin (`w:ind`, ECMA-376 Part 1
+  // 17.3.1.12), also when a negative indent puts that origin left of the margin. An authored
+  // stop at that position takes precedence; later custom stops must not swallow this tab.
   // It stays marked as implied: the numbering suffix places the indent by its own rule.
   // Stops count from the leading margin, which is the right one in a right-to-left paragraph.
   const { hanging, firstLine } = inputs.indent;
   const leading = paragraphIsRtl(inputs.props) ? inputs.indent.right : inputs.indent.left;
   if (
     (hanging > 0 || firstLine < 0) &&
-    leading > 0 &&
+    leading !== 0 &&
     !tabStops.stops.some((stop) => stop.positionPt === leading && !stop.numberingOnly)
   ) {
     tabStops = {

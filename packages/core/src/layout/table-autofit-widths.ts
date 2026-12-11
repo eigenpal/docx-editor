@@ -30,9 +30,11 @@ import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import { PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 import { autofitPieces } from './table-autofit-pieces.ts';
+import { legacyCheckboxAdvancePt } from './field-pieces.ts';
 import {
   BREAK_AFTER_DASH,
   ENDS_WITH_BREAKING_SPACE,
+  spaceHoldsAcross,
   wordBoundaries,
   ZERO_WIDTH_SPACE,
 } from './cjk-line-break.ts';
@@ -389,7 +391,7 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
   let dashPending = false;
   // A dash that opens a run breaks after itself when text precedes it, as line breaking reads it.
   const wordCuts = visibleWordCuts(pieces, typography);
-  for (const piece of pieces) {
+  for (const [pieceIndex, piece] of pieces.entries()) {
     if (piece.style.hidden) continue;
     // A drawing that is not an inline atom (anchored, hidden, unresolved) takes no width in
     // the line, exactly as the line breaker skips its placeholder.
@@ -431,9 +433,17 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
     if (opensWithBreakingSpace(wordCuts, piece) && !opensWithoutBreak(piece)) close();
     const style = styleForFontSlot(piece.style, piece.fontSlot);
     const measure = (text: string): number => measureDisplayText(text, style, measurer);
-    if (piece.measureText !== undefined) {
-      advance(measure(piece.measureText));
-      segment += measure(piece.measureText);
+    // A legacy check box (`FORMCHECKBOX`, §17.16.5.20) takes the advance the line gives it,
+    // not the width of its placeholder glyph.
+    const fixedWidth =
+      piece.fieldAtom?.formControl?.kind === 'checkbox'
+        ? legacyCheckboxAdvancePt(measurer, piece.style)
+        : piece.measureText !== undefined
+          ? measure(piece.measureText)
+          : undefined;
+    if (fixedWidth !== undefined) {
+      advance(fixedWidth);
+      segment += fixedWidth;
       continue;
     }
     const boundaries =
@@ -470,8 +480,10 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
         firstAfterSpaces = false;
         continue;
       }
-      // Joined text follows: the candidate's spaces are word text, and the segment goes on.
-      const groupContinues = wordCuts?.joined(piece, to) === true;
+      // Joined text or a mark held by a space (UAX #14 LB13) follows: the spaces are word text.
+      const groupContinues =
+        wordCuts?.joined(piece, to) === true ||
+        spaceHoldsAcross(candidate, piece.text, to, pieces[pieceIndex + 1]?.text);
       const ink = groupContinues
         ? candidate
         : fixedSpaces.hangsWhole(piece)

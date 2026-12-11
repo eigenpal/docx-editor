@@ -238,6 +238,14 @@ test('a word that continues into another run, or holds an optional hyphen, is no
   expect(shown(soft)[0]!.replaceAll('\u00ad', '')).toBe('Die Sil');
 });
 
+test('a word whose run ends with a space after it hyphenates before the next run', () => {
+  // The space ends "Silbentrennung", so the letters of the next run start another word.
+  const lines = linesOf(
+    'Die Silbentrennung </w:t></w:r><w:r><w:rPr><w:sz w:val="22"/><w:lang w:val="de-DE"/></w:rPr><w:t>hilft'
+  );
+  expect(shown(lines)).toEqual(['Die Silbentren-', 'nung hilft']);
+});
+
 test('the first part of a hyphenated word keeps the room of its run border', () => {
   // `w:bdr` (§17.3.2.4, `CT_Border`) puts room before the run; the first part starts after it.
   const bordered = linesOf(

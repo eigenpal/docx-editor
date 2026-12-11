@@ -104,6 +104,7 @@ import {
   createLineExclusionClearance,
   createLineExclusionProbe,
   exclusionZoneAppliesToLine,
+  zoneOpensBefore,
 } from './line-exclusion-clearance.ts';
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
 import { legacyCheckboxAdvancePt, rangesWithin, type MutableChangeSite } from './field-pieces.ts';
@@ -652,7 +653,7 @@ export function breakParagraph(
     // paragraph has no offset in this one to be "past": its zone applies to every line here, so
     // those lines resume in the column beside it, not at the picture's near edge.
     const zoneIsOpen = zones.some(
-      (zone) => zone.anchorParagraphId !== paragraphId || line.end > zone.anchorModelStart
+      (zone) => zone.anchorParagraphId !== paragraphId || zoneOpensBefore(zone, line.end)
     );
     if (!zoneIsOpen) return false;
     const next = nextPassageAfterX(lineOrigin() + line.width, availableIntervals(zones));
@@ -874,10 +875,10 @@ export function breakParagraph(
       height: naturalHeight,
       baseline: naturalBaseline,
     });
-    finalizeTopAndBottomClearance();
+    finalizeTopAndBottomClearance(naturalHeight);
     commitBreakClearance();
     if (empty && (wrapAnchorStarts.size > 0 || topAndBottomAnchorStarts.size > 0))
-      clearEmptyParagraph(paragraphId);
+      clearEmptyParagraph(paragraphId, naturalHeight);
     else if (empty && firstLine) clearBlockedEmptyLine();
     // Mark wrap advances after merging, using the shape paint receives.
     coalesceIdeographicSpans(line);
@@ -952,7 +953,7 @@ export function breakParagraph(
     const piece = pieces[pieceIndex]!;
     if (piece.breakKind === 'column') {
       const opensParagraph: boolean = firstLineOpen && !line.spans.length && !line.drawings.length;
-      const metrics = measurer.lineMetrics(piece.style);
+      const metrics = breakLineBox(line, measurer, piece.style, true);
       appendBreakSpan(line, piece, paragraphId, lineOrigin() + line.width, metrics.height);
       growLineMetrics(line, metrics);
       closeLine();
@@ -1083,15 +1084,15 @@ export function breakParagraph(
       continue;
     }
     if (piece.text === PAGE_BREAK_CHAR) {
-      // An isolated page break (w:br, CT_Br, ECMA-376 Part 1 §17.3.3.1) ends at the
-      // paragraph mark (w:pPr/w:rPr, CT_ParaRPr, §17.3.1.29). A larger break-run
-      // font (w:sz, CT_HpsMeasure, §17.3.2.38) does not enlarge that empty line.
+      // An isolated page break (w:br, CT_Br, §17.3.3.1) takes the paragraph mark's size
+      // (CT_ParaRPr, §17.3.1.29), not a larger break-run font (w:sz, §17.3.2.38).
       const markSizesBreak =
         allPieces.length === 1 &&
         !pageBreaksIgnored &&
         !flow?.pageBreakMarkOnNextPage &&
         piece.style.fontSizePt > emptyStyle.fontSizePt;
-      const breakMetrics = measurer.lineMetrics(markSizesBreak ? emptyStyle : piece.style);
+      const breakStyle = markSizesBreak ? emptyStyle : piece.style;
+      const breakMetrics = breakLineBox(line, measurer, breakStyle, true);
       appendBreakSpan(line, piece, paragraphId, lineOrigin() + line.width, breakMetrics.height);
       if (pageBreaksIgnored || pieces[pieceIndex + 1]?.breakKind === 'line') continue;
       growLineMetrics(line, breakMetrics);
@@ -1377,9 +1378,8 @@ export function breakParagraph(
       const followingCluster = opticalFit ? 0 : (clusterTail?.(pieceIndex, boundary) ?? 0);
       const fitWidth =
         baseFitWidth + followingCluster + automaticGap() + (lineEndWhitespace ? 0 : endSpaces.room);
-      const pastMargin = line.width + fitWidth > lineAvailable() + OVERFLOW_TOLERANCE_PT;
-      // A justified line shrinks its spaces before a half-width final mark hangs. Only a word
-      // past the margin needs the mark's advance.
+      const pastMargin = lineEndSpaces.crosses(lineEndWhitespace, line, fitWidth, lineAvailable());
+      // A justified line shrinks its spaces for a word past the margin before its mark hangs.
       const shrinkMark =
         flow?.spaceShrink && !opticalFit && pastMargin
           ? spaceShrinkMarkAdvance(candidate, piece, measurer, typography, ends)

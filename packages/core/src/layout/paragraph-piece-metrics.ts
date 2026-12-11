@@ -17,6 +17,7 @@ import { isFormFieldPlaceholder } from './fixed-width-spaces.ts';
 import * as lineEndSpaces from './line-end-whitespace.ts';
 import { withoutLineEndWhitespace } from './trailing-spaces.ts';
 import type { TextMeasurer } from './semantic-records.ts';
+import { legacyCheckboxAdvancePt } from './field-pieces.ts';
 
 /** One measurable piece of a paragraph: text carrying one property set. */
 export interface Piece {
@@ -47,6 +48,8 @@ export interface Piece {
   /** With {@link equation}: the layout inputs that do not live on the shared projection. */
   readonly equationLayout?: FieldAwarePiece['equationLayout'];
   readonly unsupported?: FieldAwarePiece['unsupported'];
+  /** A field result that lays out as one atom, such as a legacy form control. */
+  readonly fieldAtom?: FieldAwarePiece['fieldAtom'];
   /**
    * The `w:rFonts` slot this piece's text resolves its face through, from
    * `applyEastAsiaFontSlots`. `style` stays the run's real resolution; every measurement
@@ -332,14 +335,18 @@ export function measureFollowingTabSegment(
   for (let index = pieceIndex; index < pieces.length; index += 1) {
     const piece = pieces[index]!;
     const style = styleForFontSlot(piece.style, piece.fontSlot);
-    // An inline picture, equation, or placeholder advances the segment by its own width.
+    // An inline picture, equation, or placeholder advances the segment by its own width. So
+    // does a legacy check box (`FORMCHECKBOX`, §17.16.5.20): it takes the advance the line
+    // gives it, not the width of its placeholder glyph.
     const atomWidth = piece.unsupported
       ? piece.unsupported.width
       : piece.inlineDrawing
         ? measureInlineDrawing(piece.inlineDrawing.projection).totalWidth
         : piece.equation
           ? equationLayoutOf(piece)!.geometry.box.width
-          : undefined;
+          : piece.fieldAtom?.formControl?.kind === 'checkbox'
+            ? legacyCheckboxAdvancePt(measurer, piece.style)
+            : undefined;
     if (atomWidth !== undefined) {
       if (inNumber && numberEnd === undefined && !sawDecimal) numberEnd = width;
       width += atomWidth;

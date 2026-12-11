@@ -29,11 +29,23 @@ export function exclusionZoneAppliesToLine(
   anchorLineStarts: ReadonlyMap<number, number>
 ): boolean {
   if (zone.anchorParagraphId !== paragraphId) return true;
-  // Page- and margin-positioned bands also wrap lines before their anchor character.
+  // Page- and margin-positioned bands also wrap lines before their anchor character. So does a
+  // side-wrapping band at its offset below the paragraph top (`positionV relativeFrom=
+  // "paragraph"`, §20.4.2.11, ST_RelFromV §20.4.3.5): the earlier lines do not move that top.
   if (zone.pageFramedBand) return true;
+  if (zone.paragraphTop !== undefined && zone.input.mode !== 'topAndBottom') return true;
   const anchorLineStart = anchorLineStarts.get(zone.anchorModelStart);
   if (anchorLineStart !== undefined && line.start >= anchorLineStart) return true;
   return line.end >= zone.anchorModelStart;
+}
+
+/**
+ * Whether a band of the line's own paragraph opens the passages beside it to a line that ends
+ * at `lineEnd`: from the anchor on, or on every line for a band at its offset below the
+ * paragraph top, which the earlier lines do not move (see {@link exclusionZoneAppliesToLine}).
+ */
+export function zoneOpensBefore(zone: ExclusionZone, lineEnd: number): boolean {
+  return zone.paragraphTop !== undefined || lineEnd > zone.anchorModelStart;
 }
 
 /** A taller run must not pull already placed text into a newly intersected rectangle. */
@@ -117,6 +129,35 @@ export function createLineExclusionClearance(context: {
   /** Page-content Y of the flow region's bottom, when the caller paginates. */
   regionBottom?: number;
 }) {
+  /**
+   * The width that the line holds in the passage where its pen stands. A pen that moved past a
+   * float to the passage beside it does not count that move: the passage only has to hold the
+   * text placed in it and the next object (§20.4.2.17 wrapSquare, CT_WrapSquare).
+   */
+  const passageUsedWidth = (
+    line: PendingLine,
+    top: number,
+    height: number,
+    zones: readonly ExclusionZone[]
+  ): number => {
+    const pen = context.left() + line.width;
+    const passage = mergeAvailableIntervalsAtY(
+      top,
+      zones,
+      context.left(),
+      context.right,
+      height
+    ).find((interval) => pen >= interval.start - 0.001 && pen <= interval.end + 0.001);
+    return passage ? Math.max(0, pen - passage.start) : line.width;
+  };
+  /**
+   * The height a wrap band tests a line at. A modern mode tests the line's content only, not the
+   * extra that an `auto` multiple adds (`wrapsContentOnly`, §17.3.1.33 spacing, CT_Spacing).
+   */
+  const wrapTestHeight = (spaced: number, content: number): number =>
+    context.lineSpacing.wrapsContentOnly && context.lineSpacing.gridPitch === undefined
+      ? Math.min(spaced, content)
+      : spaced;
   let appliedLine: PendingLine | undefined;
   /** The line whose only skip is the estimate taken before it had content. */
   let estimatedLine: PendingLine | undefined;
@@ -134,7 +175,9 @@ export function createLineExclusionClearance(context: {
       context.top(),
       line.height > 0 ? line.height : metrics.height,
       zones,
-      context.spaceAbove?.() ?? 0
+      context.spaceAbove?.() ?? 0,
+      undefined,
+      context.paragraphId
     );
     if (skip > (withContent ? (line.exclusionSkipBefore ?? 0) : 0) + 0.001) {
       appliedLine = line;
@@ -175,9 +218,12 @@ export function createLineExclusionClearance(context: {
     const story = storyPassage(zones);
     const skip = narrowRectangularWrapSkip(
       context.top() + (line.exclusionSkipBefore ?? 0),
-      Math.max(
-        metrics.height,
-        applyLineSpacing(context.lineSpacing, metrics.height, metrics.baseline).height
+      wrapTestHeight(
+        Math.max(
+          metrics.height,
+          applyLineSpacing(context.lineSpacing, metrics.height, metrics.baseline).height
+        ),
+        metrics.height
       ),
       zones,
       context.left() - (story?.lead ?? 0),
@@ -193,15 +239,20 @@ export function createLineExclusionClearance(context: {
     applyTopAndBottomSkipIfNeeded();
     const zones = context.zones();
     if (zones.length === 0) return;
+    const top = context.top() + (line.exclusionSkipBefore ?? 0);
+    const extent = Math.max(line.height, height + Math.max(0, line.height - line.baseline));
     const skip = narrowRectangularWrapSkip(
-      context.top() + (line.exclusionSkipBefore ?? 0),
-      Math.max(line.height, height + Math.max(0, line.height - line.baseline)),
+      top,
+      extent,
       zones,
       context.left(),
       context.right,
       // An oversized inline object still has to clear a blocked column. This
       // clips only its clearance footprint, never its authored paint geometry.
-      Math.min(line.width + width, Math.max(0, context.right - context.left()))
+      Math.min(
+        passageUsedWidth(line, top, extent, zones) + width,
+        Math.max(0, context.right - context.left())
+      )
     );
     if (skip > 0.001) {
       line.exclusionSkipBefore = (line.exclusionSkipBefore ?? 0) + skip;
@@ -250,15 +301,21 @@ export function createLineExclusionClearance(context: {
     pushTextLineDown(line, skip);
     return true;
   };
-  const finalizeTopAndBottomClearance = (): void => {
+  /**
+   * `contentHeight` is the line's height before line spacing. A modern mode tests a band against
+   * that content only, not against the extra that an `auto` multiple adds (`wrapsContentOnly`).
+   */
+  const finalizeTopAndBottomClearance = (contentHeight = Infinity): void => {
     const line = context.line();
     const zones = context.zones();
     if (zones.length === 0) return;
     const final = topAndBottomSkipBeforeLine(
       context.top(),
-      line.height,
+      wrapTestHeight(line.height, contentHeight),
       zones,
-      context.spaceAbove?.() ?? 0
+      context.spaceAbove?.() ?? 0,
+      undefined,
+      context.paragraphId
     );
     // The early skip measured the paragraph mark, not the placed runs. When only full-width
     // bands are in play, the final height decides, so a line that ends up clear stays put.
@@ -339,7 +396,8 @@ export function createLineExclusionClearance(context: {
     );
     if (skip > 0.001) pushTextLineDown(line, skip);
   };
-  const clearEmptyParagraph = (paragraphId: string): void => {
+  /** `contentHeight` is the line's height before line spacing; see {@link wrapTestHeight}. */
+  const clearEmptyParagraph = (paragraphId: string, contentHeight = Infinity): void => {
     // An anchor-only paragraph needs a passage for its floating objects' attachment.
     // Its own rectangles clear the mark too, but only inherited clearance moves their origin.
     const line = context.line();
@@ -347,9 +405,10 @@ export function createLineExclusionClearance(context: {
     const zones = context.zones();
     const top = context.top() + (line.exclusionSkipBefore ?? 0);
     const width = context.measurer.measure('¶', context.emptyStyle);
+    const height = wrapTestHeight(line.height, contentHeight);
     let inherited = narrowRectangularWrapSkip(
       top,
-      line.height,
+      height,
       zones.filter((zone) => zone.anchorParagraphId !== paragraphId),
       context.left(),
       context.right,
@@ -360,7 +419,7 @@ export function createLineExclusionClearance(context: {
     const left = context.left() - (story?.lead ?? 0);
     const skip = narrowRectangularWrapSkip(
       top,
-      line.height,
+      height,
       context.clearOwnEmptyAnchor === false
         ? zones.filter((zone) => zone.anchorParagraphId !== paragraphId || zone.storyPlaced)
         : zones,
@@ -375,7 +434,7 @@ export function createLineExclusionClearance(context: {
         inherited +
         narrowRectangularWrapSkip(
           top + inherited,
-          line.height,
+          height,
           zones.filter((zone) => zone.anchorParagraphId === paragraphId),
           left,
           context.right,
@@ -386,7 +445,7 @@ export function createLineExclusionClearance(context: {
       if (
         narrowRectangularWrapSkip(
           ownEnd,
-          line.height,
+          height,
           zones.filter((zone) => zone.anchorParagraphId !== paragraphId),
           context.left(),
           context.right,

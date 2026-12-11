@@ -1497,6 +1497,7 @@ export function layoutRowFragmentBounded(
       }
     );
     if (onlyContinuations && firstCellPt === null) firstCellPt = continuationPt;
+    const spent = isContinuation && cursor.blockIndex >= cell.blocks.length;
     let blocks: readonly BlockFragmentRecord[] = [];
     let contentBottom = contentTop;
     let nextCursor = cursor;
@@ -1571,7 +1572,9 @@ export function layoutRowFragmentBounded(
             : rowTop
           : fitted
             ? contentBottom + insets.bottom
-            : rowTop + topInset + defaultLineHeight + insets.bottom
+            : // A cell that ended on an earlier page holds no line in the rest of its split row
+              // (`w:cantSplit` absent, 17.4.6): only its padding counts.
+              rowTop + topInset + (spent ? 0 : defaultLineHeight) + insets.bottom
       )
     );
     if (cellBottom > rowBottom && !isDetached) rowBottom = cellBottom;

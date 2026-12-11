@@ -181,10 +181,17 @@ function hyphenateAtLineEnd(request: LineEndHyphenation): number {
     return 0;
   const piece = pieces[pieceIndex]!;
   if (piece.style.shaping?.direction === 'rtl') return 0;
-  // A word that continues in the next run is not hyphenated. A note reference mark ends the word.
-  const next = boundary === piece.text.length ? pieces[pieceIndex + 1] : undefined;
-  if (next && !next.noteNav && CONTINUES_WORD.test(next.text)) return 0;
+  // A word that continues in the next run is not hyphenated. A note reference mark ends the word,
+  // and so does a space at the end of this run.
   const candidate = piece.text.slice(consumed, boundary);
+  const next = boundary === piece.text.length ? pieces[pieceIndex + 1] : undefined;
+  if (
+    next &&
+    !next.noteNav &&
+    CONTINUES_WORD.test(next.text) &&
+    CONTINUES_WORD.test(candidate.at(-1) ?? '')
+  )
+    return 0;
   const letters = wordLetters(candidate);
   const wordStart = letters && wordStartOf(piece, pieces[pieceIndex - 1], consumed + letters[0]);
   if (!letters || wordStart === null) return 0;

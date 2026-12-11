@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A run of spaces at the end of a line beside a square-wrapped object that filled the passage moved its other spaces to a new empty line, and the text after it moved down by one line.",
+  "after": "The spaces hang at the edge of the passage on the line that they end, as they hang at the margin of a full line. The text after them keeps its place.",
+  "reason": "The change is confined to line breaking in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
+  "tests": ["packages/core/src/layout/__tests__/line-end-spaces-beside-float.test.ts"],
+  "changeset": "line-end-spaces-beside-float",
+  "migration": null
+}

@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An aligned tab stop measured a legacy check box by its placeholder glyph, so the box ended past the stop and could wrap to the next line.",
+  "after": "The stop measures the box by its drawn width, one font size, and the box ends at the stop.",
+  "reason": "The change is confined to tab measurement in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
+  "tests": ["packages/core/src/layout/__tests__/legacy-checkbox-aligned-tab.test.ts"],
+  "changeset": "checkbox-right-tab",
+  "migration": null
+}

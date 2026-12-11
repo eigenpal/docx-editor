@@ -107,7 +107,7 @@ import {
   atKeptBreakY,
   holdsOnlyColumnBreak,
   opensWithPageBreak,
-  paragraphHoldsNothing,
+  sectionMarkHoldsNothing,
   paragraphPaintsNothing,
 } from './body-flow-helpers.ts';
 import { shiftAnchoredDrawingY } from './drawing-overlap.ts';
@@ -1209,16 +1209,19 @@ function* layoutBlocksPass(
   const publishParagraphFrames = (
     anchorId: string,
     anchorY: number,
-    anchorLines: readonly LineRecord[] = []
+    anchorLines: readonly LineRecord[] = [],
+    anchorTop?: number
   ): void => {
     const inset = insetsFor(pages.length).top;
+    const text = { x: columnLeft(), y: anchorY, width: columnWidth() };
     for (const fragment of paragraphFrames.publish(
-      frameOrigins(pageIndexStart + pages.length + 1, geometryAt(pages.length), inset, {
-        x: columnLeft(),
-        y: anchorY,
-        width: columnWidth(),
-        height: contentHeight() - anchorY,
-      }),
+      frameOrigins(
+        pageIndexStart + pages.length + 1,
+        geometryAt(pages.length),
+        inset,
+        { ...text, height: contentHeight() - anchorY },
+        anchorTop
+      ),
       anchorId,
       flowColumnIndex,
       anchorLines,
@@ -1832,7 +1835,7 @@ function* layoutBlocksPass(
       !mark.frame &&
       paragraphSectionNode(mark.paragraph) !== undefined &&
       (listItems?.get(mark.paragraph.id) ?? mark.listItem) === undefined &&
-      paragraphHoldsNothing(mark, lines ?? breakBlock(mark, at), options.inlineDrawingLayout)
+      sectionMarkHoldsNothing(mark, lines ?? breakBlock(mark, at), options.inlineDrawingLayout)
       ? mark
       : undefined;
   };
@@ -2102,7 +2105,9 @@ function* layoutBlocksPass(
     // paragraphs draws one box, not three, and this is why.
     // A paragraph that opens with a page break leaves the group: its text opens a new box.
     const continuesAbove = leadingBreakGroups.joins(previousEntry, entry);
-    const continuesBelow = leadingBreakGroups.joins(entry, nextEntry);
+    // A collapsed section mark paints no rules, so the box above it closes on its own.
+    const continuesBelow =
+      leadingBreakGroups.joins(entry, nextEntry) && !collapsesSectionMark(index + 1);
     const fillContinuesAbove = fillGroupJoins(previousEntry, entry, continuesAbove);
     const fillContinuesBelow = fillGroupJoins(entry, nextEntry, continuesBelow);
     // Opens: the top rule, or `w:between` inside a group. Closes: the bottom rule, or nothing.
@@ -2420,8 +2425,9 @@ function* layoutBlocksPass(
         ? { ...rawMarker, box: { ...rawMarker.box, x: rawMarker.box.x + regionX } }
         : undefined;
       if (!frame && fragmentIndex === 0) {
-        publishParagraphFrames(paragraphId, fragmentParagraphStartY, pending);
-        noteAnchor(paragraphId, fragmentParagraphStartY - fragmentBefore - fragmentTopExtent);
+        const top = fragmentParagraphStartY - fragmentBefore - fragmentTopExtent;
+        publishParagraphFrames(paragraphId, fragmentParagraphStartY, pending, top);
+        noteAnchor(paragraphId, top);
       }
       const publishedFragment: ParagraphFragmentRecord = {
         kind: 'paragraph',
@@ -2447,8 +2453,9 @@ function* layoutBlocksPass(
         alignment: entry.alignment,
         spacing: { before: fragmentBefore, after: appliedAfter },
         indent,
-        ...(bottomBorderRecord ? { bottomBorder: bottomBorderRecord } : {}),
-        ...(strokes.length > 0 ? { borders: strokes } : {}),
+        // A collapsed section mark takes no height, so it paints no rules (§17.3.1.24).
+        ...(bottomBorderRecord && !collapsedMark ? { bottomBorder: bottomBorderRecord } : {}),
+        ...(strokes.length > 0 && !collapsedMark ? { borders: strokes } : {}),
         ...(collapsedMark || keptBreakLine || markPastBottom ? { outOfFlow: true as const } : {}),
         ...(shading === undefined || collapsedMark
           ? {}

@@ -21,14 +21,16 @@ test('catalog checkbox reserves its field size independently of font glyph metri
     );
     const boxes = spans.filter((span) => span.fieldAtom?.formControl?.kind === 'checkbox');
     expect(boxes.length).toBe(2);
+    // A 12pt box advances by one line height of its face (§17.16.5.20): 14pt at 11pt, scaled.
+    const advance = (14 * 12) / 11;
     for (const box of boxes) {
-      expect(box.box.width).toBe(12);
+      expect(box.box.width).toBeCloseTo(advance, 9);
       const start = caretAt(layout, {
         paragraphId: box.range.paragraphId,
         offset: box.range.start,
       })!;
       const end = caretAt(layout, { paragraphId: box.range.paragraphId, offset: box.range.end })!;
-      expect(end.x - start.x).toBe(12);
+      expect(end.x - start.x).toBeCloseTo(advance, 9);
       expect(
         caretStops(layout).some(
           (stop) =>

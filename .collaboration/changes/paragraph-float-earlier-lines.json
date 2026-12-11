@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A side-wrapping floating object anchored in the middle of a paragraph and positioned from that paragraph wrapped only the lines from its anchor on.",
+  "after": "It wraps every line of the paragraph that its band crosses, on both of its sides.",
+  "reason": "The change is confined to wrap zones in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
+  "tests": ["packages/core/src/layout/__tests__/own-float-earlier-lines.test.ts"],
+  "changeset": "paragraph-float-earlier-lines",
+  "migration": null
+}

@@ -12,6 +12,7 @@ import type { FontSlot } from './script-itemization.ts';
 import { isRunKerningEnabled } from './run-kerning.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 import { breaksAtCharacters } from './cjk-typography.ts';
+import { OVERFLOW_TOLERANCE_PT } from './paragraph-alignment-tolerance.ts';
 
 /**
  * Spaces that may hang/clip at a line end instead of wrapping onto a new line: U+0020, U+3000,
@@ -59,6 +60,27 @@ interface ClippedWordEnd {
   readonly length: number;
   readonly visibleWidth: number;
   readonly width: number;
+}
+
+/**
+ * The room a line-end space is fitted against. Line-end spaces hang where they cannot fit,
+ * also at the end of a passage beside a wrapping object (`wp:wrapSquare`, ECMA-376 Part 1,
+ * 20.4.2.17), where the line has no room left (`available` is 0). There they still stay on
+ * the line that they end and never move to a line of their own. A line with room keeps it:
+ * punctuation that hangs past the margin does not widen the room for the space after it.
+ */
+export function hangingRoom(hangs: boolean, available: number, lineWidth: number): number {
+  return hangs && available <= 0 ? Math.max(0, lineWidth) : available;
+}
+
+/** Whether a piece `fitWidth` wide crosses the line end, fitted against {@link hangingRoom}. */
+export function crosses(
+  hangs: boolean,
+  line: { readonly width: number },
+  fitWidth: number,
+  available: number
+): boolean {
+  return line.width + fitWidth > hangingRoom(hangs, available, line.width) + OVERFLOW_TOLERANCE_PT;
 }
 
 /** The advance of a word without its trailing spaces; undefined when it has none, or no ink. */

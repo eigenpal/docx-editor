@@ -102,3 +102,34 @@ test('a warm pass that changes the next section break lays out like a cold one',
     expect(shape(warm)).toEqual(shape(cold));
   }
 });
+
+test('before a continuous section, a bordered bare mark takes no height', () => {
+  const nextTop = (extra: string) => {
+    const read = readOoxmlPart(
+      `<w:document xmlns:w="${W}"><w:body>${filler(240)}${mark(extra)}` +
+        `<w:p><w:r><w:t>Next</w:t></w:r></w:p>` +
+        `<w:sectPr><w:type w:val="continuous"/>${SECT}</w:sectPr></w:body></w:document>`,
+      { name: '/word/document.xml', contentType: 'app/xml' }
+    );
+    if (!read.ok) throw new Error(read.reason);
+    const layout = layoutSemanticDocument(read.part, 0, { measurer: createFixedMeasurer() });
+    const next = layout.pages[0]!.fragments.find(
+      (fragment): fragment is ParagraphFragmentRecord =>
+        fragment.kind === 'paragraph' &&
+        fragment.lines.some((line) => line.spans.some((span) => span.text === 'Next'))
+    )!;
+    return next.box.y;
+  };
+  expect(nextTop(BORDER)).toBeCloseTo(nextTop(''), 6);
+  expect(nextTop('')).toBeCloseTo(12, 6);
+});
+
+test('after a page break, a bordered bare mark joins the break sheet and paints nothing', () => {
+  // The mark's own section starts a new page (`w:type` absent, so nextPage, §17.18.77). The
+  // empty mark after the page break stays on the break's sheet, as the plain mark does.
+  const breakThen = (extra: string) =>
+    lay(`<w:p><w:r><w:t>Page</w:t><w:br w:type="page"/></w:r></w:p>${mark(extra)}`);
+  expect(breakThen(BORDER).pages).toHaveLength(breakThen('').pages.length);
+  expect(breakThen(BORDER).pages).toHaveLength(2);
+  expect(painted(breakThen(BORDER))).toEqual([]);
+});
