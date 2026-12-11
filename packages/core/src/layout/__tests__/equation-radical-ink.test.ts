@@ -1,3 +1,5 @@
+// Radical geometry: `m:rad` (CT_Rad, ISO/IEC 29500-1 22.1.2.88) with an optional degree
+// (`m:deg`, CT_OMathArg, 22.1.2.26).
 import { expect, test } from 'bun:test';
 import {
   OFFICE_MATH_NAMESPACE_URI,
@@ -6,7 +8,11 @@ import {
   readOoxmlPart,
   type OoxmlGenericElementNode,
 } from '@docx-editor.dev/core/store';
-import { layoutEquation, type EquationGeometry } from '../equation-layout.ts';
+import {
+  createEquationLayouter,
+  layoutEquation,
+  type EquationGeometry,
+} from '../equation-layout.ts';
 import { equationInk } from '../equation-ink.ts';
 import { createFixedMeasurer } from '../fixed-measurer.ts';
 import { resolveRunStyle } from '../run-style.ts';
@@ -38,10 +44,17 @@ const texFace: TextMeasurer = {
 
 const RULE_THICKNESS = 133 / 2048;
 const INLINE_GAP = (1.25 * 133) / 2048;
+// One rule thickness and a quarter of the lowercase height of the default math face.
+const DISPLAY_GAP = (133 + 976 / 4) / 2048;
 
 const run = (text: string) => `<m:r><m:t>${text}</m:t></m:r>`;
 
-function layout(body: string, sizePt: number, measurer: TextMeasurer): EquationGeometry {
+function layout(
+  body: string,
+  sizePt: number,
+  measurer: TextMeasurer,
+  display = false
+): EquationGeometry {
   const read = readOoxmlPart(
     `<m:oMath xmlns:w="${WML_NAMESPACE_URI}" xmlns:m="${OFFICE_MATH_NAMESPACE_URI}">${body}</m:oMath>`,
     { name: '/word/document.xml', contentType: 'app/xml' }
@@ -50,7 +63,9 @@ function layout(body: string, sizePt: number, measurer: TextMeasurer): EquationG
   const projection = projectOmmlEquation(read.part.root as OoxmlGenericElementNode);
   if (!projection) throw new Error('missing projection');
   const style = Object.freeze({ ...resolveRunStyle([]), fontSizePt: sizePt });
-  return layoutEquation(projection, measurer, style).geometry;
+  return display
+    ? createEquationLayouter(measurer)(projection, style, { display: true }).geometry
+    : layoutEquation(projection, measurer, style).geometry;
 }
 
 function radical(geometry: EquationGeometry) {
@@ -131,4 +146,43 @@ test('the box holds the rule and the radicand, but not the empty font box above 
   // The radicand keeps its font box, so the line around it keeps its height.
   expect(geometry.radicand.box.y).toBeCloseTo(0, 6);
   expect(geometry.box.height).toBeCloseTo(geometry.radicand.box.height, 6);
+});
+
+test('a display equation keeps the display gap between the radicand ink and the rule', () => {
+  const size = 24;
+  const body = `<m:f><m:num>${run('a')}</m:num><m:den>${run('c')}</m:den></m:f>`;
+  const geometry = radical(layout(squareRoot(body), size, texFace, true));
+  const radicand = inkBand(geometry.radicand, texFace);
+  expect(radicand.top - (geometry.bar.y + geometry.bar.height)).toBeCloseTo(DISPLAY_GAP * size, 6);
+  const sign = inkBand(geometry.sign, texFace);
+  expect(sign.top).toBeCloseTo(geometry.bar.y, 6);
+});
+
+test('the degree hangs from the top of the rule and stays inside the box', () => {
+  const geometry = radical(
+    layout(`<m:rad><m:deg>${run('3')}</m:deg><m:e>${run('x')}</m:e></m:rad>`, 24, texFace)
+  );
+  const degree = geometry.degree!;
+  expect(degree.box.y).toBeCloseTo(geometry.bar.y, 6);
+  expect(degree.box.y + degree.box.height).toBeLessThanOrEqual(geometry.box.height + 1e-6);
+  // The sign starts after the part of the degree that sits before it.
+  expect(geometry.sign.box.x).toBeGreaterThan(0);
+});
+
+test('a measurer without glyph ink places the sign and the rule from font boxes', () => {
+  const size = 24;
+  const geometry = radical(layout(squareRoot(run('x')), size, tall));
+  const radicandTop = geometry.radicand.box.y;
+  // The rule keeps the inline gap above the font box of the radicand.
+  expect(radicandTop - (geometry.bar.y + geometry.bar.height)).toBeGreaterThanOrEqual(
+    INLINE_GAP * size - 1e-6
+  );
+  // The font box of the sign stands in for its ink: its top meets the top of the rule, and
+  // it reaches the bottom of the radicand font box.
+  const sign = inkBand(geometry.sign, tall);
+  expect(sign.top).toBeCloseTo(geometry.bar.y, 6);
+  expect(sign.bottom).toBeGreaterThanOrEqual(
+    geometry.radicand.box.y + geometry.radicand.box.height - 1e-6
+  );
+  expect(sign.bottom).toBeLessThanOrEqual(geometry.box.height + 1e-6);
 });
