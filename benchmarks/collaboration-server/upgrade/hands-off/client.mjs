@@ -16,6 +16,7 @@
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
 import * as collaboration from '@docx-editor.dev/pro/collaboration';
+import { createHocuspocusCollaboration } from '@docx-editor.dev/pro/collaboration/hocuspocus';
 import { createCollaborationDocumentPort } from '@docx-editor.dev/core/collaboration/replication';
 import {
   normalizeParagraphIdentity,
@@ -52,7 +53,7 @@ const textOf = (docx) =>
 
 let room;
 try {
-  room = await collaboration.createHocuspocusCollaboration({
+  room = await createHocuspocusCollaboration({
     url: option('--url'),
     roomId,
     identity: { actorId: `${name}-actor`, name },

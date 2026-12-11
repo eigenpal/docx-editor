@@ -195,6 +195,8 @@ export function collaborationServerExtension(
   let holdTimer: ReturnType<typeof setInterval> | null = null;
   /** The sockets of each room that hold the upgrade protocol. */
   const capable = new Map<string, Set<string>>();
+  /** The servers whose `destroy` drains first. */
+  const drainsOnStop = new WeakSet<object>();
   /** The running drain: its ID and how many clients answered. */
   let draining: { readonly id: string; answer(): void } | null = null;
   const isCapable = (parameters: URLSearchParams | undefined): boolean =>
@@ -677,6 +679,17 @@ export function collaborationServerExtension(
         }, 0);
         (timer as { unref?: () => void }).unref?.();
       }
+    },
+    async onListen(payload: { readonly instance: CollaborationServerInstance }): Promise<void> {
+      // The Hocuspocus `Server` stops on a signal with no hook before it closes its
+      // connections. Its `destroy` drains first, so a deployment that stops the server as it
+      // always did loses no edit of a connected client.
+      const server = payload.instance.server;
+      if (!server || options.drainOnStop === false || drainsOnStop.has(server)) return;
+      drainsOnStop.add(server);
+      const destroy = server.destroy.bind(server);
+      let stopping: Promise<void> | null = null;
+      server.destroy = () => (stopping ??= drain().then(destroy, destroy));
     },
     async connected(payload: CollaborationServerSocket): Promise<void> {
       if (!isCapable(payload.requestParameters)) return;
