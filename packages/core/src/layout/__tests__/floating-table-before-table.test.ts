@@ -26,7 +26,7 @@ function layout(body: string) {
   });
 }
 
-test('a text-positioned floating table before an in-flow table sits at that table and pushes it below', () => {
+test('a raised floating table before an in-flow table moves the lead line and the table below it', () => {
   const float = '<w:tblpPr w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="-40"/>';
   const result = layout(p('Lead') + table(2, float) + table(1) + p('After'));
   expect(result.pages).toHaveLength(1);
@@ -37,8 +37,11 @@ test('a text-positioned floating table before an in-flow table sits at that tabl
   const inFlow = tables.find((fragment) => !isOutOfFlowTableFragment(fragment))!;
   // The float takes the in-flow table's place, raised by its offset, on the same page.
   expect(floating.box.y).toBeCloseTo(18, 0);
-  // The in-flow table cannot sit beside a full-width float, so it starts below it.
-  expect(inFlow.box.y).toBeCloseTo(floating.box.y + floating.box.height, 6);
+  // The float covers the lead line, so the line moves below it and the in-flow table follows.
+  const lead = result.pages[0]!.fragments[0]!;
+  expect(lead.kind).toBe('paragraph');
+  expect(lead.box.y).toBeCloseTo(floating.box.y + floating.box.height, 6);
+  expect(inFlow.box.y).toBeCloseTo(lead.box.y + lead.box.height, 6);
   const after = result.pages[0]!.fragments.at(-1)!;
   expect(after.box.y).toBeCloseTo(inFlow.box.y + inFlow.box.height, 6);
 });
