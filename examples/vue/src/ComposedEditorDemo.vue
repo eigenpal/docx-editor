@@ -141,6 +141,7 @@ import {
 } from '@docx-editor.dev/pro';
 import { drawingModule } from '@docx-editor.dev/pro/drawing';
 import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
+import { DEMO_HYPHENATION_PATTERNS } from '../../shared/demo-hyphenation';
 import {
   CustomNodeChrome,
   CustomNodeContextMenu,
@@ -174,7 +175,7 @@ const showAdapterSwitcher =
 
 const proModules = [
   drawingModule(),
-  hyphenationModule(),
+  hyphenationModule({ patterns: DEMO_HYPHENATION_PATTERNS }),
   // The review settings panel's saved choice, or the example's start: initials markers for
   // comments and a manually opened pane for tracked changes.
   reviewModule({ pane: storedReviewPane() }),

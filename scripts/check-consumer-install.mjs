@@ -12,7 +12,6 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  statSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -169,38 +168,6 @@ function packPackage(packagePath) {
   return path.join(packDir, packed.filename);
 }
 
-/**
- * A host bundler keeps each hyphenation language in one chunk of its own, loaded on demand, and
- * the copyright and the license text of the data survive the build: in the data of the chunk,
- * which a minifier cannot remove, or in the license file that the bundler extracts.
- */
-function assertHyphenationChunks(outDir, bundler) {
-  const files = (function below(directory) {
-    return readdirSync(directory).flatMap((name) => {
-      const file = path.join(directory, name);
-      return statSync(file).isDirectory() ? below(file) : [file];
-    });
-  })(outDir);
-  const scripts = files.filter((file) => /\.(c|m)?js$/.test(file));
-  const texts = new Map(scripts.map((file) => [file, readFileSync(file, 'utf8')]));
-  const extracted = files
-    .filter((file) => /LICENSE/i.test(path.basename(file)))
-    .map((file) => readFileSync(file, 'utf8'))
-    .join('\n');
-  for (const [language, probe, notices] of [
-    ['de', 'Stephan Hennig', ['Copyright (c) 2013-2024', 'permission notice shall be']],
-    ['da', 'Frank Jensen', ['Copyright (C) 1994 Frank Jensen', 'permission notice shall be']],
-    ['no', 'Rune Kleveland', ['Ole Michael Selberg', 'notice and this notice are preserved.']],
-  ]) {
-    const holders = scripts.filter((file) => texts.get(file).includes(probe));
-    if (holders.length !== 1)
-      throw new Error(`${bundler}: ${language} patterns are in ${holders.length} chunks, not 1`);
-    for (const notice of notices)
-      if (!texts.get(holders[0]).includes(notice) && !extracted.includes(notice))
-        throw new Error(`${bundler}: the ${language} notice lost "${notice}" in the build`);
-  }
-}
-
 function assertNoConverters(appDir) {
   const lock = JSON.parse(readFileSync(path.join(appDir, 'package-lock.json'), 'utf8'));
   const installed = Object.keys(lock.packages ?? {}).filter((name) =>
@@ -268,7 +235,6 @@ try {
     packPackage('packages/vue'),
     packPackage('packages/fonts'),
     packPackage('packages/editor-api'),
-    packPackage('packages/hyphenation-patterns'),
     packPackage('packages/pro'),
     packPackage('packages/telemetry'),
   ];
@@ -318,6 +284,8 @@ import * as TelemetrySentry from '@docx-editor.dev/telemetry/sentry';
 import '@docx-editor.dev/core/styles/editor.css';
 
 const telemetry = createTelemetry({ exporters: [memoryExporter()] });
+// The host supplies every hyphenation language; this one only proves the option type-checks.
+const patterns = { de: () => ({ leftMin: 2, rightMin: 2, patterns: '1b', exceptions: '' }) };
 console.assert(typeof TelemetryOtel.otelExporter === 'function');
 console.assert(typeof TelemetrySentry.sentryExporter === 'function');
 
@@ -336,7 +304,7 @@ console.assert(exportedSurfaceChecks.every((entry) => typeof entry === 'object' 
 void exportedSurfaceChecks;
 
 createRoot(document.getElementById('root')!).render(
-  <DocxEditor modules={[telemetry.module, hyphenationModule({ preload: ['de-DE'] })]} />
+  <DocxEditor modules={[telemetry.module, hyphenationModule({ patterns, preload: ['de-DE'] })]} />
 );
 `
   );
@@ -488,7 +456,6 @@ export const POST = telemetryRoute({ forward: async (events) => { validateTeleme
   if (/(^|[{},])\s*\[contenteditable/.test(minified)) {
     throw new Error('consumer CSS contains an unscoped [contenteditable] rule');
   }
-  assertHyphenationChunks(path.join(reactAppDir, 'dist'), 'Vite');
   console.log('Fresh React consumer install/build passed (CSS compiled and scoped).');
 
   mkdirSync(path.join(vueAppDir, 'src'), { recursive: true });
@@ -631,7 +598,11 @@ import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
 
 const exportedSurfaceChecks = [Engine, EngineEditor, Pro, ProReact];
 console.assert(exportedSurfaceChecks.every((entry) => typeof entry === 'object' && entry !== null));
-const modules = [hyphenationModule()];
+const modules = [
+  hyphenationModule({
+    patterns: { de: () => ({ leftMin: 2, rightMin: 2, patterns: '1b', exceptions: '' }) },
+  }),
+];
 
 export default function Editor() {
   return <DocxEditor modules={modules} />;
@@ -697,10 +668,8 @@ export default function Page() {
   assertNoConverters(nextAppDir);
   const nextEnv = { NEXT_TELEMETRY_DISABLED: '1' };
   run('npm', ['run', 'build:webpack'], { cwd: nextAppDir, env: nextEnv });
-  assertHyphenationChunks(path.join(nextAppDir, '.next/static'), 'webpack');
   // Turbopack is the default bundler; build it last so `next start` serves its output.
   run('npm', ['run', 'build'], { cwd: nextAppDir, env: nextEnv });
-  assertHyphenationChunks(path.join(nextAppDir, '.next/static'), 'Turbopack');
   await assertNextPageRenders(nextAppDir, nextEnv);
   console.log('Fresh Next.js consumer build (Turbopack and webpack) and server render passed.');
 } finally {

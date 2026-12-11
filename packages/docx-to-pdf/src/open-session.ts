@@ -9,9 +9,8 @@ import {
   type OpenFontBackedDocumentForExportOptions,
   type OpenFontBackedDocumentForExportResult,
 } from '@docx-editor.dev/core/export';
-import { HARD_MAX_FONT_BYTES, hyphenationProviderInstalled } from '@docx-editor.dev/core/layout';
+import { HARD_MAX_FONT_BYTES } from '@docx-editor.dev/core/layout';
 import { installDrawing } from '@docx-editor.dev/pro/drawing';
-import { installHyphenation } from '@docx-editor.dev/pro/hyphenation';
 import { FONT_ASSET_ROOT, packagedFonts } from '@docx-editor.dev/fonts';
 import {
   cjkFonts,
@@ -61,12 +60,12 @@ export function openExportSession(
   /** `exportPdf` owns its session, paints the layout once, and does not change it. */
   singleReaderLayout = false
 ): Promise<OpenFontBackedDocumentForExportResult> {
-  // Charts and DrawingML diagram layout paint in every export. Documents that turn on automatic
-  // hyphenation (`w:autoHyphenation`) hyphenate their Danish, German, and Norwegian text; the
-  // export waits for the patterns that it needs. A provider that the host installed, for
-  // example with its own `patterns`, stays in place.
+  // Charts and DrawingML diagram layout paint in every export. Automatic hyphenation
+  // (`w:autoHyphenation`) uses the provider that the host installed with `installHyphenation()`
+  // and its `patterns`; the export waits for the patterns that it needs. Without a provider,
+  // words stay whole and the export reports nothing, as for a language without patterns:
+  // `inspectHyphenationSupport()` tells a host that the document needs hyphenation.
   installDrawing();
-  if (!hyphenationProviderInstalled()) void installHyphenation();
   const { fonts, fallbackFonts, lastResortFonts, useSystemFonts = true, ...core } = options;
   const origins: OpenFontBackedDocumentForExportOptions['fonts'] = [
     ...(fonts ? (Array.isArray(fonts) ? fonts : [fonts]) : []),

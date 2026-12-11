@@ -1,6 +1,7 @@
 {
   "name": "@docx-editor.dev/hyphenation-patterns",
   "version": "2.44.0",
+  "private": true,
   "description": "Hyphenation patterns for automatic hyphenation in @docx-editor.dev, one lazily loaded module per language.",
   "sideEffects": false,
   "type": "module",

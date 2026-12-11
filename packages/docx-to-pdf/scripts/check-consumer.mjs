@@ -31,7 +31,6 @@ try {
     'core',
     'fonts',
     'docx-to-markdown',
-    'hyphenation-patterns',
     'pro',
     'docx-to-pdf',
   ].map((name) => {

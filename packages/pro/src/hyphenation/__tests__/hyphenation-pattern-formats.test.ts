@@ -21,7 +21,7 @@ const bundled = (module: string) =>
     )
   );
 
-test('a vendored TeX file reads into the same data as the bundled language', () => {
+test('a vendored TeX file reads into the same data as the workspace pattern file', () => {
   for (const [file, module] of [
     ['hyph-de-1996.tex', 'de'],
     ['hyph-da.tex', 'da'],
@@ -91,7 +91,7 @@ test('a hyphen dictionary reads its patterns and its letter counts', () => {
   expect(parseHyphenDic('UTF-8\na1b\n', { rightMin: 4 }).rightMin).toBe(4);
 });
 
-test('a hyphen dictionary with the bundled patterns hyphenates like the bundled language', () => {
+test('a hyphen dictionary with the workspace patterns hyphenates like the workspace pattern file', () => {
   const data = bundled('da');
   const dic = `UTF-8\nLEFTHYPHENMIN ${data.leftMin}\nRIGHTHYPHENMIN ${data.rightMin}\n${data.patterns.split(' ').join('\n')}\n`;
   const fromDic = createHyphenator(parseHyphenDic(dic));
@@ -121,6 +121,6 @@ test('parsed data plugs into the patterns option', async () => {
   const provider = hyphenationProviderFor({
     sv: () => parseHyphenDic('UTF-8\nLEFTHYPHENMIN 2\nRIGHTHYPHENMIN 2\ns1b\n'),
   });
-  expect(provider.patternSetOf('sv-SE')).toBe('custom:sv');
-  expect((await provider.load('custom:sv')).points('lasbil')).toEqual([3]);
+  expect(provider.patternSetOf('sv-SE')).toBeString();
+  expect((await provider.load(provider.patternSetOf('sv')!)).points('lasbil')).toEqual([3]);
 });

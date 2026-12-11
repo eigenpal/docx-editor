@@ -3,11 +3,12 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Liang's algorithm over the bundled patterns, and the provider that installs them.
+// Liang's algorithm over the pattern package data, and the provider that installs it.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { createHyphenator, type HyphenationPatternData } from '../liang-hyphenator.ts';
-import { BUNDLED_PATTERN_SETS, HYPHENATION_LANGUAGES, hyphenationProvider } from '../languages.ts';
+import { hyphenationProviderFor } from '../languages.ts';
+import { PACKAGE_PATTERNS } from './package-patterns.ts';
 import type { Hyphenator } from '@docx-editor.dev/core/layout';
 
 function hyphenated(hyphenator: Hyphenator, word: string): string {
@@ -19,6 +20,8 @@ function hyphenated(hyphenator: Hyphenator, word: string): string {
   }
   return shown + word.slice(from);
 }
+
+const hyphenationProvider = hyphenationProviderFor(PACKAGE_PATTERNS);
 
 const patternsOf = (tag: string) =>
   hyphenationProvider.load(hyphenationProvider.patternSetOf(tag)!);
@@ -52,11 +55,14 @@ test('minimum letters before and after a hyphen, and exceptions, apply', () => {
   expect(hyphenator.points('x'.repeat(161))).toEqual([]);
 });
 
-test('the provider names one pattern set for each supported language', async () => {
-  expect([...HYPHENATION_LANGUAGES].sort()).toEqual(['da', 'de', 'nb', 'nn', 'no']);
-  expect(hyphenationProvider.patternSetOf('de-AT')).toBe('de');
-  expect(hyphenationProvider.patternSetOf('nb-NO')).toBe('no');
-  expect(hyphenationProvider.patternSetOf('nn_NO')).toBe('no');
+test('the provider names one pattern set for each supplied language', async () => {
+  expect(hyphenationProvider.patternSetOf('de-AT')).toBeString();
+  // Keys that share a loader share one pattern set, so Norwegian patterns load once.
+  const norwegian = hyphenationProvider.patternSetOf('nb-NO');
+  expect(norwegian).toBeString();
+  expect(hyphenationProvider.patternSetOf('nn_NO')).toBe(norwegian);
+  expect(hyphenationProvider.patternSetOf('no')).toBe(norwegian);
+  expect(hyphenationProvider.patternSetOf('da')).not.toBe(norwegian);
   expect(hyphenationProvider.patternSetOf('sv-SE')).toBeUndefined();
   expect(hyphenationProvider.patternSetOf('constructor')).toBeUndefined();
   await expect(hyphenationProvider.load('constructor')).rejects.toThrow();
@@ -98,7 +104,14 @@ test('each pattern file keeps its license notice and says that the Pro license d
   }
 });
 
-test('each vendored source has a loader, and each loader has a vendored source', async () => {
+test('the module source holds no pattern data and imports no pattern package', () => {
+  for (const file of ['../index.ts', '../languages.ts'])
+    expect(readFileSync(new URL(file, import.meta.url), 'utf8')).not.toContain(
+      "import('@docx-editor.dev/hyphenation-patterns"
+    );
+});
+
+test('each vendored source has a test loader, and each loads', async () => {
   const sources = JSON.parse(
     readFileSync(
       new URL('../../../../hyphenation-patterns/vendor/sources.json', import.meta.url),
@@ -106,7 +119,12 @@ test('each vendored source has a loader, and each loader has a vendored source',
     )
   ) as { files: { module: string }[] };
   const modules = sources.files.map((entry) => entry.module);
-  expect([...BUNDLED_PATTERN_SETS].sort()).toEqual([...modules].sort());
-  for (const module of modules)
-    expect((await hyphenationProvider.load(module)).points('Silbentrennung')).toBeArray();
+  for (const module of modules) {
+    expect(Object.keys(PACKAGE_PATTERNS)).toContain(module);
+    expect(
+      (await hyphenationProvider.load(hyphenationProvider.patternSetOf(module)!)).points(
+        'Silbentrennung'
+      )
+    ).toBeArray();
+  }
 });

@@ -354,9 +354,8 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 ### Automatic hyphenation
 
-- With `w:autoHyphenation` on and the [hyphenation module](/docs/2.x/pro/hyphenation), Danish, German, and Norwegian words hyphenate at line ends. The run language (`w:lang`) selects the patterns.
-- Without the module, every word stays whole. The document keeps its hyphenation settings when you save it.
-- Text in other languages, or with no language, keeps its words whole.
+- With `w:autoHyphenation` on and the [hyphenation module](/docs/2.x/pro/hyphenation), words hyphenate at line ends in each language that you supply patterns for. The run language (`w:lang`) selects the patterns.
+- Without the module, or for a language without patterns, every word stays whole. The document keeps its hyphenation settings when you save it.
 - `w:consecutiveHyphenLimit`, `w:doNotHyphenateCaps`, and `w:suppressAutoHyphens` apply. `w:hyphenationZone` applies before compatibility mode 15.
 - A word that continues into another run is not hyphenated. A word with an optional hyphen breaks only at its optional hyphens.
 - A word that does not fit on a full line hyphenates before it is cut at a character.
@@ -443,7 +442,6 @@ Your application controls any data sent to another service or model.
 | `@docx-editor.dev/core`, `react`, `vue`, and `i18n` | Apache 2.0 |
 | `@docx-editor.dev/fonts` | Apache-2.0 AND OFL-1.1 AND CC-BY-4.0 AND LicenseRef-GUST-Font-License |
 | `@docx-editor.dev/fonts-cjk` | Apache-2.0 AND OFL-1.1 |
-| `@docx-editor.dev/hyphenation-patterns` | MIT AND LicenseRef-Norwegian-Hyphenation-Notice |
 | `@docx-editor.dev/docx-to-pdf`, `editor-api`, and `pro` | EigenPal Pro License |
 
 Packages use Semantic Versioning in one fixed version group. Contributions require a [Contributor License Agreement](https://github.com/eigenpal/docx-editor/blob/main/CLA.md). For Pro terms, see the [pricing page](https://www.docx-editor.dev/pricing).

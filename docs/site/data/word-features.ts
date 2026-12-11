@@ -454,7 +454,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'preserved',
     tier: 'premium',
     notes:
-      'With the hyphenation module, Danish, German, and Norwegian text hyphenates at line ends, following the document settings. You can turn hyphenation on or off and set the text language. Other languages hyphenate only at optional hyphens.',
+      'With the hyphenation module and patterns that you supply, text hyphenates at line ends, following the document settings. You can turn hyphenation on or off and set the text language. Text without patterns hyphenates only at optional hyphens.',
   },
 
   // --- Lists & numbering -------------------------------------------------

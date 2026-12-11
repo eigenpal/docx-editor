@@ -122,13 +122,13 @@
     }
   },
   "dependencies": {
-    "@docx-editor.dev/hyphenation-patterns": "~2.44.0",
     "emf-converter": "5.0.4",
     "y-protocols": "^1.0.7"
   },
   "devDependencies": {
     "@docx-editor.dev/core": "workspace:*",
     "@docx-editor.dev/editor-api": "workspace:*",
+    "@docx-editor.dev/hyphenation-patterns": "workspace:*",
     "@docx-editor.dev/i18n": "workspace:*",
     "@docx-editor.dev/react": "workspace:*",
     "@docx-editor.dev/vue": "workspace:*",

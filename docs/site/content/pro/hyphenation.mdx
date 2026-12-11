@@ -1,6 +1,6 @@
 ---
 title: 'Automatic hyphenation'
-description: 'Hyphenate Danish, German, and Norwegian text at line ends in documents that turn on automatic hyphenation, with the hyphenation module.'
+description: 'Hyphenate text at line ends in documents that turn on automatic hyphenation, with the hyphenation module and the patterns that you supply.'
 category: 'Pro'
 order: 69
 ---
@@ -11,19 +11,12 @@ Without the module, the editor keeps every word whole at line ends. The document
 
 ## Languages and patterns
 
-The module hyphenates a language when it has hyphenation patterns for it. Patterns come from two sources:
+The module hyphenates a language when you give it hyphenation patterns for that language. The module holds no pattern data and installs no pattern package. You choose each pattern file, check its license, and pass it with the `patterns` option. See [Add languages](#add-languages).
 
-- **Bundled patterns.** Danish, German, and Norwegian work without setup. Their patterns are permissively licensed, and you can ship them in your app.
-- **Your own patterns.** For any other language, or to replace a bundled one, license a pattern file and register it. See [Add your own languages](#add-your-own-languages).
-
-| Language | Tags | Patterns | License |
-| --- | --- | --- | --- |
-| Danish | `da` | Bundled | MIT |
-| German, reformed spelling | `de` | Bundled | MIT |
-| Norwegian Bokmål and Nynorsk | `nb`, `nn`, `no` | Bundled | Permissive notice |
-| Any other language | Its primary subtag, such as `sv` | You supply them | The license that you obtain |
-
-The bundled patterns are in `@docx-editor.dev/hyphenation-patterns`, which `@docx-editor.dev/pro` installs for you. The EigenPal Pro License does not apply to them. Each module keeps its license notice in a comment that minifiers keep, and the package `LICENSE.md` lists all notices.
+| Language                     | Key in `patterns`                                     |
+| ---------------------------- | ----------------------------------------------------- |
+| Any language                 | Its primary subtag, such as `de` or `sv`              |
+| Norwegian Bokmål and Nynorsk | `nb`, `nn`, and `no`, because documents use all three |
 
 ## What controls hyphenation
 
@@ -38,9 +31,9 @@ The document controls hyphenation. The editor reads the settings that the DOCX f
 | One paragraph | `w:suppressAutoHyphens` in the paragraph properties | Keeps the words of that paragraph whole |
 | Language | `w:lang` on the run, its style, or the document defaults | Selects the patterns |
 
-The language comes from the text, not from the browser or the UI locale. A run marked `de-DE` or `de-AT` uses the German patterns. A run marked `nb-NO`, `nn-NO`, or `no` uses the Norwegian patterns. Text that you type takes the language of the text at the caret.
+The language comes from the text, not from the browser or the UI locale. A run marked `de-DE` or `de-AT` uses the patterns of the `de` key. Text that you type takes the language of the text at the caret.
 
-Text in another language keeps its words whole. Text with no language uses the default language that you set, or keeps its words whole. See [Text with no language](#text-with-no-language). `HYPHENATION_LANGUAGES` lists the supported primary language subtags.
+Text in a language without patterns keeps its words whole. Text with no language uses the default language that you set, or keeps its words whole. See [Text with no language](#text-with-no-language).
 
 ## What users see
 
@@ -57,7 +50,7 @@ The patterns of a language load the first time a document needs them. Until they
 
 ## Register the hyphenation module
 
-Pass `hyphenationModule()` to the editor through `modules`:
+Pass `hyphenationModule()` with your patterns to the editor through `modules`. In these examples, `./hyphenation/de.json` is pattern data that you converted at build time. See [Load prebuilt data](#load-prebuilt-data).
 
 <FrameworkTabs>
 <Framework value="react">
@@ -68,7 +61,8 @@ import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
 
 // Next.js; with Vite, read import.meta.env.VITE_DOCX_LICENSE.
 const licenseKey = process.env.NEXT_PUBLIC_DOCX_LICENSE;
-const modules = [hyphenationModule({ licenseKey, preload: ['de-DE'] })];
+const patterns = { de: () => import('./hyphenation/de.json') };
+const modules = [hyphenationModule({ licenseKey, patterns, preload: ['de-DE'] })];
 
 export function Editor({ bytes }: { bytes: Uint8Array }) {
   return (
@@ -98,7 +92,8 @@ import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
 defineProps<{ bytes: Uint8Array }>();
 
 const licenseKey = import.meta.env.VITE_DOCX_LICENSE;
-const modules = [hyphenationModule({ licenseKey, preload: ['de-DE'] })];
+const patterns = { de: () => import('./hyphenation/de.json') };
+const modules = [hyphenationModule({ licenseKey, patterns, preload: ['de-DE'] })];
 </script>
 
 <template>
@@ -114,6 +109,8 @@ const modules = [hyphenationModule({ licenseKey, preload: ['de-DE'] })];
 </Framework>
 </FrameworkTabs>
 
+- `patterns` is required. Options without a language are refused with a `TypeError`.
+- Define `patterns` once, outside your components. A new object lays out open documents again.
 - `preload` is optional. Tags without patterns are ignored.
 - Installation applies to the whole page or process and persists after editor disposal.
 - An editor that is already open lays out its document again when the module is installed.
@@ -286,7 +283,7 @@ Most DOCX applications write the language of the text into the file, so uploaded
 Set `defaultLanguage` to the language of your users, for example the language of their workspace:
 
 ```ts
-const modules = [hyphenationModule({ licenseKey, defaultLanguage: workspace.language })];
+const modules = [hyphenationModule({ licenseKey, patterns, defaultLanguage: workspace.language })];
 ```
 
 - It applies only to text whose run, style, and document defaults name no language. A language in the document always wins.
@@ -301,9 +298,9 @@ To give a new document a language, create it with `blankDocumentBytes({ language
 editor.load(blankDocumentBytes({ language: 'de-DE' }));
 ```
 
-## Add your own languages
+## Add languages
 
-Register patterns for any language with the `patterns` option, keyed by the primary language subtag. The engine applies standard Liang patterns: TeX pattern files (`hyph-sv.tex`) and hyphen dictionaries (`hyph_sv_SE.dic`).
+Register patterns for each language with the `patterns` option, keyed by the primary language subtag. The engine applies standard Liang patterns: TeX pattern files (`hyph-sv.tex`) and hyphen dictionaries (`hyph_sv_SE.dic`).
 
 Before you ship a pattern file:
 
@@ -330,7 +327,7 @@ const patterns = {
 const modules = [hyphenationModule({ licenseKey, patterns, preload: ['sv-SE'] })];
 ```
 
-Danish, German, and Norwegian stay bundled, so one document can mix all five languages. Each loader runs the first time a document needs its language.
+One document can mix all the languages that you register. Each loader runs the first time a document needs its language.
 
 | Format | Parser | Default letters before and after a hyphen |
 | --- | --- | --- |
@@ -353,13 +350,13 @@ try {
 }
 ```
 
-### Replace a bundled language
+### Serve every tag of a language
 
-A supplied subtag replaces the bundled one. This loader serves `de-DE`, `de-AT`, and `de-CH`:
+One key serves every tag with that primary subtag. This loader serves `de-DE`, `de-AT`, and `de-CH`:
 
 ```ts
 const patterns = {
-  de: async () => parseTexPatterns(await text('/hyphenation/licensed-german.tex')),
+  de: async () => parseTexPatterns(await text('/hyphenation/hyph-de-1996.tex')),
 };
 ```
 
@@ -401,7 +398,7 @@ installHyphenation({
 });
 ```
 
-`@docx-editor.dev/docx-to-pdf` keeps a setup that you install before the first export.
+`@docx-editor.dev/docx-to-pdf` uses the setup that you install before the first export.
 
 ### Show the language in the picker
 
@@ -471,7 +468,7 @@ See [Diagnostics](/docs/2.x/guides/diagnostics#hyphenation) for the codes.
 
 ## Bundle size
 
-Each bundled language is a separate module of `@docx-editor.dev/hyphenation-patterns`. Your bundler puts it in a chunk of its own, and the browser downloads only the languages that your documents use. The German chunk is the largest. When you bundle a server, keep `@docx-editor.dev/hyphenation-patterns` external or include its modules.
+The module holds no pattern data. A loader that returns a dynamic `import()` puts each language in a chunk of its own, and the browser downloads only the languages that your documents use. Pattern files are large: a German file is several hundred kilobytes.
 
 ## Use the module without an editor
 
@@ -480,17 +477,20 @@ For headless conversion, call `installHyphenation()` once at startup:
 ```ts
 import { installHyphenation } from '@docx-editor.dev/pro/hyphenation';
 
-installHyphenation({ licenseKey: process.env.DOCX_LICENSE });
+installHyphenation({
+  licenseKey: process.env.DOCX_LICENSE,
+  patterns: { de: () => import('./hyphenation/de.json') },
+});
 ```
 
 To set the language of text with no language, pass `defaultLanguage` to the export, for example `exportPdf(bytes, { defaultLanguage: 'de-DE' })`. It works as the module option does, for one export.
 
 An export of a document that turns on hyphenation waits for the patterns of the languages that it hyphenates, so you do not have to await the call. The wait takes at most half of the export resource time limit (`resourceTimeoutMs`). When patterns fail to load or do not arrive in time, the export keeps those words whole and reports the content warning `hyphenation-patterns-unavailable`. In `@docx-editor.dev/docx-to-pdf`, this is an `approximation` diagnostic. To try a language again, call `installHyphenation` again with the same options and a `preload` list that names the language.
 
-The pattern modules load with a dynamic `import()`, also from the CommonJS build. A test runner that runs CommonJS without ES module support, such as Jest without `--experimental-vm-modules`, cannot load them. Words then stay whole, and an export reports `hyphenation-patterns-unavailable` without a wait.
+A loader that uses a dynamic `import()` needs ES module support. A test runner that runs CommonJS without it, such as Jest without `--experimental-vm-modules`, cannot load the data. Words then stay whole, and an export reports `hyphenation-patterns-unavailable` without a wait.
 
 | Package | Hyphenation setup |
 | --- | --- |
-| `@docx-editor.dev/docx-to-pdf` | Installs the module automatically. A setup that you installed first, for example with your own `patterns`, stays in place. |
+| `@docx-editor.dev/docx-to-pdf` | Call `installHyphenation()` with your patterns before the first export. Without it, words stay whole and the export reports no diagnostic. Check `moduleInstalled` in `inspectHyphenationSupport()` to find documents that need it. |
 | `@docx-editor.dev/editor-api` | Add `@docx-editor.dev/pro` as a dependency and call `installHyphenation()` first. |
 | `@docx-editor.dev/docx-to-markdown` | Not needed. Markdown has no line ends to hyphenate. |

@@ -12,7 +12,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 //
 // The engine applies standard Liang patterns only. A file feature that the engine cannot apply
 // is refused with a `TypeError` that names it, so that no rule is dropped without notice.
-// `scripts/hyphenation/generate-patterns.mjs` reads the bundled languages with the same parser.
+// `scripts/hyphenation/generate-patterns.mjs` reads the workspace pattern files with the same parser.
 
 import type { HyphenationPatternData } from './liang-hyphenator.ts';
 
