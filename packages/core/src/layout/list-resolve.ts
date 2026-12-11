@@ -39,6 +39,7 @@ import { mapSymbolPuaText, mapSymbolBulletText } from './symbol-encoding.ts';
 import { markerSymbolFontAvailability } from './marker-symbol-font.ts';
 import { bulletMarkerStyle } from './marker-symbol-face.ts';
 import { withListMarkerSource } from './cell-list-marker.ts';
+import { markerComplexStyleFor, rememberMarkerComplexStyle } from './list-marker-complex-face.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 import { listMarkerRunStyle } from './list-marker-lane.ts';
@@ -377,6 +378,13 @@ function resolveListSequence(
     // (`symbol-face-metrics.ts`), and paint draws the Unicode twin in a face that has it.
     // Never mutate the cached level style.
     const markerStyle = authoredMarkerStyle;
+    // A right-to-left paragraph draws the marker's right-to-left characters in its
+    // complex-script face (`list-marker-complex-face.ts`).
+    const complexMarkerStyle = markerComplexStyleFor(
+      advanced.level.numFmt,
+      markerStyle,
+      prelude.paragraphProperties
+    );
     // `w:lvlPicBulletId` names a `w:numPicBullet` of the SAME part. A level naming one the
     // part never declared, or one whose VML this projection could not read, keeps its
     // `w:lvlText` — a missing image must never cost the reader the marker entirely.
@@ -414,6 +422,8 @@ function resolveListSequence(
       // The picture marker's identity and DRAWN extent. It replaces the marker glyph, so
       // it decides both the first line's start and the first line's height.
       picBullet ? `${picBullet.relationshipId}:${picBullet.width}:${picBullet.height}` : '',
+      // The face of the marker's right-to-left characters, which sizes and places them too.
+      complexMarkerStyle ? markerMeasureToken(complexMarkerStyle) : '',
     ].map(String);
     const cacheToken = framedTokenJoin(tokenParts);
 
@@ -434,6 +444,7 @@ function resolveListSequence(
       cacheToken,
     };
     withNumberingParagraphProperties(item, numberingParagraphProperties(advanced.level));
+    rememberMarkerComplexStyle(item, complexMarkerStyle);
     // Everything but the marker text (part 12), for keys that read its geometry instead.
     rememberListItemShape(
       item,
