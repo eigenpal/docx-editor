@@ -2010,7 +2010,6 @@ function* layoutBlocksPass(
       }
       if (
         positionedTablePolicy.has(entry.table.id) &&
-        !furnitureHoldsTables &&
         tableWrap.admitsAtAnchor(entry.table, tableDeps, {
           allowBreak: columns.count === 1,
           zones: admission(

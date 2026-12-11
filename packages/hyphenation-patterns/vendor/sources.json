@@ -4,7 +4,9 @@
     {
       "module": "de",
       "language": "German, reformed spelling",
-      "subtags": ["de"],
+      "subtags": [
+        "de"
+      ],
       "file": "hyph-de-1996.tex",
       "repository": "https://github.com/hyphenation/tex-hyphen",
       "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
@@ -15,7 +17,9 @@
     {
       "module": "da",
       "language": "Danish",
-      "subtags": ["da"],
+      "subtags": [
+        "da"
+      ],
       "file": "hyph-da.tex",
       "repository": "https://github.com/hyphenation/tex-hyphen",
       "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
@@ -26,13 +30,43 @@
     {
       "module": "no",
       "language": "Norwegian, Bokmål and Nynorsk",
-      "subtags": ["nb", "nn", "no"],
+      "subtags": [
+        "nb",
+        "nn",
+        "no"
+      ],
       "file": "hyph-no.tex",
       "repository": "https://github.com/hyphenation/tex-hyphen",
       "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
       "path": "hyph-utf8/tex/generic/hyph-utf8/patterns/tex",
       "sha256": "05a2ac5fbf88bdc78c580e5cb8a158e6aa760d13756604f9523aa99feec3ec65",
       "license": "All-permissive (copying and distribution, with or without modification, provided the copyright notice and the notice are preserved)"
+    },
+    {
+      "module": "fr",
+      "language": "French",
+      "subtags": [
+        "fr"
+      ],
+      "file": "hyph-fr.tex",
+      "repository": "https://github.com/hyphenation/tex-hyphen",
+      "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
+      "path": "hyph-utf8/tex/generic/hyph-utf8/patterns/tex",
+      "sha256": "526cad6fe8f52fcd3caa3fcaf667cb1740cfc14bca198680e00dc343a84594de",
+      "license": "MIT"
+    },
+    {
+      "module": "pl",
+      "language": "Polish",
+      "subtags": [
+        "pl"
+      ],
+      "file": "hyph-pl.tex",
+      "repository": "https://github.com/hyphenation/tex-hyphen",
+      "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
+      "path": "hyph-utf8/tex/generic/hyph-utf8/patterns/tex",
+      "sha256": "83ddbbd21bc06a44bc4f4a4c49c38782e809cff5f026b764c044daa29e818843",
+      "license": "MIT (the file is available under MIT or other licenses; MIT is used)"
     }
   ]
 }

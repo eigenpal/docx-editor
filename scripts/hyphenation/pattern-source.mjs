@@ -38,6 +38,14 @@ const NOTICES = {
     after: /^\s*name:\s*MIT\s*$/,
     expect: ['Permission is hereby granted', 'permission notice shall be'],
   },
+  fr: {
+    after: /^\s*name:\s*MIT\s*$/,
+    expect: ['Permission is hereby granted', 'permission notice shall be'],
+  },
+  pl: {
+    after: /^\s*name:\s*MIT\s*$/,
+    expect: ['Permission is hereby granted', 'permission notice shall be'],
+  },
   no: {
     after: /^\s*licence:\s*$/,
     expect: ['Copying and distribution of this file', 'notice and this notice are preserved.'],

@@ -36,9 +36,12 @@ test('a space before a slash is still a break opportunity', () => {
   expect(lines('aaaaa bbbbb cc / dd')).toEqual(['aaaaa bbbbb cc ', '/ dd']);
 });
 
-test('a space before a leader of one repeated mark is a break opportunity', () => {
+test('a space before a leader is a break opportunity', () => {
   expect(lines('aaaaa bbbbb cc ..... dd')).toEqual(['aaaaa bbbbb cc ', '..... dd']);
   expect(lines('aaaaa bbbbb cc ,,, dd')).toEqual(['aaaaa bbbbb cc ', ',,, dd']);
+  // A mark before a period or an ellipsis opens a leader too.
+  expect(lines('aaaaa bbbbb cc :\u2026\u2026 dd')).toEqual(['aaaaa bbbbb cc ', ':\u2026\u2026 dd']);
+  expect(lines('aaaaa bbbbb cc :.... dd')).toEqual(['aaaaa bbbbb cc ', ':.... dd']);
   // Two different marks are no leader: `?!` stays with the word.
   expect(lines('aaaaa bbbbb cc ?! dd')).toEqual(['aaaaa bbbbb ', 'cc ?! dd']);
 });
