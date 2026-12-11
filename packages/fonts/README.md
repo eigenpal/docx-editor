@@ -317,6 +317,10 @@ From the repository root, run `bun run check:google-catalog` to check the commit
 
 The packaged fonts include license texts in `licenses/`. Carlito, Liberation, Selawik, and the Noto fonts use the SIL Open Font License. Caladea uses the Apache License 2.0. TeX Gyre Adventor uses the GUST Font License. Twemoji Mozilla uses the Apache License 2.0 for code and CC BY 4.0 for emoji artwork. The package code uses Apache-2.0.
 
-Noto Emoji and Noto Sans Arabic are static instances generated with FontTools `instantiateVariableFont` at weight 400. The Arabic instance also uses width 100. The other fallback faces are unchanged upstream binaries. `assets/sources.json` records source URLs and SHA-256 hashes.
+Noto Emoji and Noto Sans Arabic are static instances generated with FontTools `instantiateVariableFont` at weight 400. The Arabic instance also uses width 100.
+
+Twemoji Mozilla is the v0.7.0 release with added ligatures, and its artwork is unchanged. The release draws an emoji sequence that contains U+FE0F from one `ccmp` ligature that includes U+FE0F, for example a keycap such as 1️⃣ or a ZWJ sequence such as 🏳️‍🌈. Chrome does not form those ligatures, so the sequence draws as its separate component glyphs, and a keycap draws blank. For each ligature that contains U+FE0F, the packaged face adds the same ligature without U+FE0F, mapped to the same glyph. `scripts/derive-twemoji-mozilla.py` makes this change with FontTools 4.69 and reproduces the packaged file. This is a change to the material under CC BY 4.0.
+
+The other fallback faces are unchanged upstream binaries. `assets/sources.json` records source URLs and SHA-256 hashes.
 
 The GUST Font License incorporates the LaTeX Project Public License 1.3c or any later version. It also requests that you rename modified fonts. Both texts ship in `licenses/`. The package identifies this license as `LicenseRef-GUST-Font-License` because GUST has no SPDX identifier.
