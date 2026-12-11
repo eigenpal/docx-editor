@@ -161,13 +161,15 @@ export const STARTS_WITH_BREAKING_SPACE = /^[^\S\u00a0\u2007\u202f\ufeff]/;
  * Marks that never open a line after a space, so a space before one is no break opportunity
  * (UAX #14 LB13): closing brackets, `!` and `?`, and the separators `,` `.` `:` `;`. A French
  * `mot :` therefore wraps as one unit. The percent sign `%` (class PO) is held the same way.
- * A tab before them still breaks.
+ * A tab before them still breaks, and so does a space before a leader, a run of one mark such
+ * as `.....`: a label then ends its line and the leader opens the next.
  */
 const GLUED_AFTER_SPACE = new Set(['!', '?', ',', '.', ':', ';', ')', ']', '}', '%']);
 
 /** Whether the space that ends `candidate` holds to a mark at `text[at]` (LB13 above). */
 export const spaceHoldsToMark = (candidate: string, text: string, at: number): boolean =>
   GLUED_AFTER_SPACE.has(text[at] ?? '') &&
+  text[at + 1] !== text[at] &&
   !candidate.endsWith('\t') &&
   ENDS_WITH_BREAKING_SPACE.test(candidate);
 

@@ -1,5 +1,6 @@
 // A space before a closing mark is no break opportunity (UAX #14 LB13): the word, the space,
-// and the mark wrap together, as in French `mot :`. A space before `/` still breaks.
+// and the mark wrap together, as in French `mot :`. A space before `/` or before a leader
+// (a run of one mark, such as `.....`) still breaks.
 
 import { expect, test } from 'bun:test';
 import { readOoxmlPart } from '@docx-editor.dev/core/store';
@@ -33,4 +34,11 @@ test('a closing mark after a space wraps with the word before the space', () => 
 
 test('a space before a slash is still a break opportunity', () => {
   expect(lines('aaaaa bbbbb cc / dd')).toEqual(['aaaaa bbbbb cc ', '/ dd']);
+});
+
+test('a space before a leader of one repeated mark is a break opportunity', () => {
+  expect(lines('aaaaa bbbbb cc ..... dd')).toEqual(['aaaaa bbbbb cc ', '..... dd']);
+  expect(lines('aaaaa bbbbb cc ,,, dd')).toEqual(['aaaaa bbbbb cc ', ',,, dd']);
+  // Two different marks are no leader: `?!` stays with the word.
+  expect(lines('aaaaa bbbbb cc ?! dd')).toEqual(['aaaaa bbbbb ', 'cc ?! dd']);
 });
