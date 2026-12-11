@@ -28,10 +28,33 @@ This package is not published yet. In this repository, workspace packages and ex
 
 Pass a loader for each language to the `patterns` option of `hyphenationModule()` or `installHyphenation()` from `@docx-editor.dev/pro/hyphenation`. The Pro package does not depend on this package. For setup, see [Automatic hyphenation](https://www.docx-editor.dev/docs/2.x/pro/hyphenation).
 
+To use every language of this package, pass `hyphenationPatterns`. It has one loader for each primary language subtag, and each loader imports one language on first use:
+
+```ts
+import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
+import { hyphenationPatterns } from '@docx-editor.dev/hyphenation-patterns';
+
+const modules = [hyphenationModule({ licenseKey, patterns: hyphenationPatterns })];
+```
+
+To add languages from your own server, spread it into one object, defined once outside your components. A key that you give replaces the package language with the same subtag:
+
+```ts
+import { hyphenationModule, parseHyphenDic } from '@docx-editor.dev/pro/hyphenation';
+import { hyphenationPatterns } from '@docx-editor.dev/hyphenation-patterns';
+
+const patterns = {
+  ...hyphenationPatterns,
+  sv: async () => parseHyphenDic(await (await fetch('/hyphenation/hyph_sv_SE.dic')).text()),
+};
+const modules = [hyphenationModule({ licenseKey, patterns })];
+```
+
+To pick languages, import one module for each:
+
 ```ts
 const norwegian = () => import('@docx-editor.dev/hyphenation-patterns/no');
 const patterns = {
-  da: () => import('@docx-editor.dev/hyphenation-patterns/da'),
   de: () => import('@docx-editor.dev/hyphenation-patterns/de'),
   nb: norwegian,
   nn: norwegian,

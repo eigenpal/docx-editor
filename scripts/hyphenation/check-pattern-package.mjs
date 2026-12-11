@@ -86,10 +86,9 @@ for (const entry of sources.files)
     if (!packed.includes(file)) errors.push(`npm pack: lacks ${file}`);
 // `notices:generate` writes the notices of published packages only, and this one is held back
 // while it is private.
-const required = ['LICENSE.md', 'README.md', 'dist/types.d.ts'];
+const required = ['LICENSE.md', 'README.md', 'dist/types.d.ts', 'dist/index.js', 'dist/index.d.ts'];
 if (DATA_MANIFEST.private !== true) required.push('THIRD_PARTY_NOTICES.md');
-for (const file of required)
-  if (!packed.includes(file)) errors.push(`npm pack: lacks ${file}`);
+for (const file of required) if (!packed.includes(file)) errors.push(`npm pack: lacks ${file}`);
 for (const file of packed)
   if (file.startsWith('vendor/') || file.startsWith('src/') || file.endsWith('.tex'))
     errors.push(`npm pack: ships ${file}`);
@@ -115,12 +114,13 @@ const docx = (lang) => fflate.zipSync({
   'word/settings.xml': fflate.strToU8('<w:settings xmlns:w="' + W + '"><w:autoHyphenation/></w:settings>'),
   'word/document.xml': fflate.strToU8('<w:document xmlns:w="' + W + '"><w:body>' + run(lang) + '<w:sectPr><w:pgSz w:w="3000" w:h="9000"/><w:pgMar w:left="400" w:right="400" w:top="400" w:bottom="400"/></w:sectPr></w:body></w:document>'),
 });
-const patterns = {
-  da: () => import('${PACKAGE_NAME}/da'),
-  de: () => import('${PACKAGE_NAME}/de'),
-  nb: () => import('${PACKAGE_NAME}/no'),
-};
 (async () => {
+  // Every language of the package, mixed with a language that the host supplies.
+  const { hyphenationPatterns } = await import('${PACKAGE_NAME}');
+  const patterns = {
+    ...hyphenationPatterns,
+    sv: () => ({ leftMin: 2, rightMin: 2, patterns: 's1b', exceptions: '' }),
+  };
   hyphenation.installHyphenation({ patterns });
   const result = {};
   for (const lang of Object.keys(TEXT)) {

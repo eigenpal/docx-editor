@@ -99,6 +99,24 @@ test('the data module keeps the notice in a legal comment and exports the same d
       expect(loaded.patterns).toBe(data.patterns);
       expect(loaded.leftMin).toBe(data.leftMin);
     }
+    // The index holds no pattern data, and its loaders serve each subtag of `sources.json`.
+    const index = readFileSync(path.join(dist, 'index.js'), 'utf8');
+    expect(index).not.toContain('"patterns"');
+    const { hyphenationPatterns } = await import(pathToFileURL(path.join(dist, 'index.js')).href);
+    expect(Object.isFrozen(hyphenationPatterns)).toBe(true);
+    expect(Object.keys(hyphenationPatterns).sort()).toEqual(
+      sources.files.flatMap((entry) => entry.subtags).sort()
+    );
+    for (const entry of sources.files) {
+      const data = JSON.parse(json(entry.module));
+      for (const subtag of entry.subtags) {
+        expect(hyphenationPatterns[subtag]).toBe(hyphenationPatterns[entry.subtags[0]]);
+        expect((await hyphenationPatterns[subtag]()).default.patterns).toBe(data.patterns);
+      }
+    }
+    expect(readFileSync(path.join(dist, 'index.d.ts'), 'utf8')).toContain(
+      'export declare const hyphenationPatterns'
+    );
   } finally {
     rmSync(dist, { recursive: true, force: true });
   }
@@ -109,7 +127,7 @@ test('the data package exports one module per language and ships its notices', (
     readFileSync(path.join(ROOT, 'packages/hyphenation-patterns/package.json'), 'utf8')
   );
   expect(Object.keys(manifest.exports).sort()).toEqual(
-    [...sources.files.map((entry) => `./${entry.module}`), './package.json'].sort()
+    ['.', ...sources.files.map((entry) => `./${entry.module}`), './package.json'].sort()
   );
   expect(manifest.files).toContain('LICENSE.md');
   expect(manifest.files).toContain('dist');
