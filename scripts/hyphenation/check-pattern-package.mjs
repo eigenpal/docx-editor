@@ -3,13 +3,14 @@
 // (run after `bun run build:packages`):
 //
 // - the data package ships each language once, as `dist/<language>.js` with its declarations,
-//   and the Pro package holds no pattern data: it imports each language by package name;
+//   and the Pro package holds no pattern data and never imports the data package: the host
+//   passes the patterns with the `patterns` option;
 // - each data module keeps the copyright and the license text of its source file verbatim, and
 //   says that the EigenPal Pro License does not apply to it;
 // - the packed file list of the data package has the modules and `LICENSE.md`, and leaves out
 //   the vendored source files and the JSON files;
 // - the ESM entry and the CJS entry of the Pro package both hyphenate Danish, German, and
-//   Norwegian text in Node.
+//   Norwegian text in Node with the modules of the data package as their `patterns`.
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -19,7 +20,8 @@ import { PACKAGE_DIR, PATTERNS_DIR, NOTICES_PATH, readSources } from './pattern-
 const ROOT = path.resolve(import.meta.dirname, '../..');
 const PRO = path.join(ROOT, 'packages/pro');
 const DATA_DIST = path.join(PACKAGE_DIR, 'dist');
-const PACKAGE_NAME = JSON.parse(readFileSync(path.join(PACKAGE_DIR, 'package.json'), 'utf8')).name;
+const DATA_MANIFEST = JSON.parse(readFileSync(path.join(PACKAGE_DIR, 'package.json'), 'utf8'));
+const PACKAGE_NAME = DATA_MANIFEST.name;
 const errors = [];
 const sources = readSources();
 
@@ -65,19 +67,11 @@ for (const entry of sources.files) {
     errors.push(
       `${entry.module}: pattern data in ${holders.map((file) => path.relative(ROOT, file)).join(', ') || 'no file'}`
     );
-  // Both builds of the Pro package import the language by package name.
-  const specifier = `${PACKAGE_NAME}/${entry.module}`;
-  const calls = [`import('${specifier}')`, `import("${specifier}")`];
-  for (const format of ['js', 'cjs'])
-    if (
-      !proScripts.some((file) => {
-        if (!file.endsWith(`.${format}`)) return false;
-        const text = readFileSync(file, 'utf8');
-        return calls.some((call) => text.includes(call));
-      })
-    )
-      errors.push(`pro: no .${format} file imports ${specifier} with import()`);
 }
+// The Pro package depends on no pattern package: no build of it names the data package.
+for (const file of proScripts)
+  if (readFileSync(file, 'utf8').includes(PACKAGE_NAME))
+    errors.push(`pro: ${path.relative(ROOT, file)} names ${PACKAGE_NAME}`);
 
 // 2. The packed file list of the data package.
 const packed = JSON.parse(
@@ -90,7 +84,11 @@ const packed = JSON.parse(
 for (const entry of sources.files)
   for (const file of [`dist/${entry.module}.js`, `dist/${entry.module}.d.ts`])
     if (!packed.includes(file)) errors.push(`npm pack: lacks ${file}`);
-for (const file of ['LICENSE.md', 'README.md', 'THIRD_PARTY_NOTICES.md', 'dist/types.d.ts'])
+// `notices:generate` writes the notices of published packages only, and this one is held back
+// while it is private.
+const required = ['LICENSE.md', 'README.md', 'dist/types.d.ts'];
+if (DATA_MANIFEST.private !== true) required.push('THIRD_PARTY_NOTICES.md');
+for (const file of required)
   if (!packed.includes(file)) errors.push(`npm pack: lacks ${file}`);
 for (const file of packed)
   if (file.startsWith('vendor/') || file.startsWith('src/') || file.endsWith('.tex'))
@@ -117,8 +115,13 @@ const docx = (lang) => fflate.zipSync({
   'word/settings.xml': fflate.strToU8('<w:settings xmlns:w="' + W + '"><w:autoHyphenation/></w:settings>'),
   'word/document.xml': fflate.strToU8('<w:document xmlns:w="' + W + '"><w:body>' + run(lang) + '<w:sectPr><w:pgSz w:w="3000" w:h="9000"/><w:pgMar w:left="400" w:right="400" w:top="400" w:bottom="400"/></w:sectPr></w:body></w:document>'),
 });
+const patterns = {
+  da: () => import('${PACKAGE_NAME}/da'),
+  de: () => import('${PACKAGE_NAME}/de'),
+  nb: () => import('${PACKAGE_NAME}/no'),
+};
 (async () => {
-  hyphenation.installHyphenation();
+  hyphenation.installHyphenation({ patterns });
   const result = {};
   for (const lang of Object.keys(TEXT)) {
     const opened = exporter.openDocumentForExport(docx(lang));
@@ -173,5 +176,5 @@ if (errors.length > 0) {
   process.exit(1);
 }
 console.log(
-  `Hyphenation package check passed: ${sources.files.length} languages in ${PACKAGE_NAME}, each shipped once with its notice, loaded by the Pro ESM and CJS entries.`
+  `Hyphenation package check passed: ${sources.files.length} languages in ${PACKAGE_NAME}, each shipped once with its notice, and hyphenating as the patterns of the Pro ESM and CJS entries.`
 );

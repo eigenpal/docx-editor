@@ -15,6 +15,7 @@ import {
 import { installHyphenationProvider } from '@docx-editor.dev/core/layout';
 import { zipDocument } from '../../collaboration/__tests__/document-peer-support.ts';
 import { hyphenationModule, installHyphenation } from '../index.ts';
+import { PACKAGE_PATTERNS } from './package-patterns.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const SETTINGS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings';
@@ -79,22 +80,24 @@ test('without the module a document keeps its words whole', async () => {
 });
 
 test('with preloaded languages the first layout already hyphenates', async () => {
-  await installHyphenation({ preload: ['de-DE'] });
-  const editor = open(document('de-DE', GERMAN), [hyphenationModule()]);
+  await installHyphenation({ patterns: PACKAGE_PATTERNS, preload: ['de-DE'] });
+  const editor = open(document('de-DE', GERMAN), [
+    hyphenationModule({ patterns: PACKAGE_PATTERNS }),
+  ]);
   expect(hyphenates(editor)).toBe(true);
 });
 
 test('the module hyphenates Norwegian after its patterns load, and leaves French whole', async () => {
   const norwegian = open(
     document('nb-NO', 'Et stort forsikringsselskap og arbeidsmarkedsdepartementet'),
-    [hyphenationModule({ licenseKey: 'test-key' })]
+    [hyphenationModule({ patterns: PACKAGE_PATTERNS, licenseKey: 'test-key' })]
   );
   for (let i = 0; i < 100 && !hyphenates(norwegian); i++)
     await new Promise((resolve) => setTimeout(resolve, 10));
   expect(hyphenates(norwegian)).toBe(true);
   const french = open(
     document('fr-FR', 'La constitutionnalisation des institutions internationales'),
-    [hyphenationModule()]
+    [hyphenationModule({ patterns: PACKAGE_PATTERNS })]
   );
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(hyphenates(french)).toBe(false);
@@ -112,8 +115,9 @@ test('a language that the host supplies hyphenates in the editor', async () => {
   expect(hyphenates(editor)).toBe(true);
 });
 
-test('bundled and supplied languages hyphenate side by side in one document', async () => {
+test('languages from a pattern package and from the host hyphenate side by side', async () => {
   const patterns = {
+    ...PACKAGE_PATTERNS,
     sv: () => ({ leftMin: 2, rightMin: 2, patterns: 's1b g1s', exceptions: '' }),
   };
   await installHyphenation({ patterns, preload: ['de-DE', 'sv-SE'] });
@@ -141,13 +145,34 @@ test('bundled and supplied languages hyphenate side by side in one document', as
 });
 
 test('an editor hyphenates text that names no language in its default language', async () => {
-  await installHyphenation({ preload: ['de-DE'] });
+  await installHyphenation({ patterns: PACKAGE_PATTERNS, preload: ['de-DE'] });
   const untagged = document('', GERMAN);
-  expect(hyphenates(open(untagged, [hyphenationModule()]))).toBe(false);
-  expect(hyphenates(open(untagged, [hyphenationModule({ defaultLanguage: 'de-DE' })]))).toBe(true);
+  expect(hyphenates(open(untagged, [hyphenationModule({ patterns: PACKAGE_PATTERNS })]))).toBe(
+    false
+  );
+  expect(
+    hyphenates(
+      open(untagged, [hyphenationModule({ patterns: PACKAGE_PATTERNS, defaultLanguage: 'de-DE' })])
+    )
+  ).toBe(true);
   // A language that the text names wins over the default.
   const english = document('en-US', GERMAN);
-  expect(hyphenates(open(english, [hyphenationModule({ defaultLanguage: 'de-DE' })]))).toBe(false);
-  expect(() => hyphenationModule({ defaultLanguage: 'de' })).not.toThrow();
-  expect(() => hyphenationModule({ defaultLanguage: 'de DE' })).toThrow(/language tag/);
+  expect(
+    hyphenates(
+      open(english, [hyphenationModule({ patterns: PACKAGE_PATTERNS, defaultLanguage: 'de-DE' })])
+    )
+  ).toBe(false);
+  expect(() =>
+    hyphenationModule({ patterns: PACKAGE_PATTERNS, defaultLanguage: 'de' })
+  ).not.toThrow();
+  expect(() => hyphenationModule({ patterns: PACKAGE_PATTERNS, defaultLanguage: 'de DE' })).toThrow(
+    /language tag/
+  );
+});
+
+test('the module and the install refuse options without a language', () => {
+  for (const options of [undefined, {}, { patterns: {} }, { patterns: null }] as never[]) {
+    expect(() => hyphenationModule(options)).toThrow(/patterns option/);
+    expect(() => installHyphenation(options)).toThrow(/patterns option/);
+  }
 });

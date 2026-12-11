@@ -17,7 +17,7 @@ const TEXT = 'Sjukförsäkringsavgift '.repeat(40);
 afterAll(() => installHyphenationProvider(null));
 
 // A host that installs its own hyphenation setup keeps it: an export session does not replace it
-// with the bundled languages. The session installs the bundled setup only when none is installed.
+// and installs none of its own: the host chooses the patterns.
 test('an export session keeps a hyphenation provider that the host installed', async () => {
   const loads: string[] = [];
   const host: HyphenationProvider = {

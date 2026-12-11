@@ -30,8 +30,6 @@ const shared = {
     '@hocuspocus/provider',
     // Loaded on first use by the metafile renderer, never bundled.
     'emf-converter',
-    // The hyphenation pattern data: a separate package under its own licenses, loaded on demand.
-    /^@docx-editor\.dev\/hyphenation-patterns\//,
   ],
 };
 

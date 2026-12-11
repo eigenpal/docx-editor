@@ -30,6 +30,7 @@ import {
 import { browserSpellcheckModule, customNodesModule, reviewModule } from '@docx-editor.dev/pro';
 import { drawingModule } from '@docx-editor.dev/pro/drawing';
 import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
+import { DEMO_HYPHENATION_PATTERNS } from '../../shared/demo-hyphenation';
 import { CustomNodeContextMenu, DocxEditorReview } from '@docx-editor.dev/pro/react';
 import { useWebrtcCollaboration } from '@docx-editor.dev/pro/react/webrtc';
 import { blankDocumentBytes } from '@docx-editor.dev/core/editor';
@@ -75,12 +76,12 @@ import {
  * e2e/fixtures/sdt-custom-tag-original.docx to see one). `drawingModule()` paints charts,
  * DrawingML diagrams saved without a drawing, glow and reflection effects, VML text paths, and
  * EMF/WMF pictures. `hyphenationModule()` hyphenates Danish, German, and Norwegian text in
- * documents that turn on automatic hyphenation. Each accepts `{ licenseKey }` — optional while
+ * documents that turn on automatic hyphenation, with the patterns that the demo passes. Each accepts `{ licenseKey }` — optional while
  * licensing is honor-system.
  */
 const PRO_MODULES = [
   drawingModule(),
-  hyphenationModule(),
+  hyphenationModule({ patterns: DEMO_HYPHENATION_PATTERNS }),
   // The example starts with the pane closed, so comments show as margin miniatures; the
   // header's settings panel saves other choices over that.
   reviewModule({ pane: storedReviewPane() }),

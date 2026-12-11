@@ -17,6 +17,7 @@ import {
   type DocxEditorInstance,
 } from '@docx-editor.dev/core/editor';
 import { hyphenationModule } from '../../hyphenation/index.ts';
+import { PACKAGE_PATTERNS } from '../../hyphenation/__tests__/package-patterns.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument, type Peer } from './document-peer-support.ts';
 
@@ -83,7 +84,10 @@ test('one peer toggles hyphenation and sets a language; the other converges', as
       container,
       document: peer.room.document,
       fonts: [],
-      modules: [hyphenationModule(), collaborationModule({ session: peer.room.session })],
+      modules: [
+        hyphenationModule({ patterns: PACKAGE_PATTERNS }),
+        collaborationModule({ session: peer.room.session }),
+      ],
     });
     views.push({ editor, container });
     return editor;

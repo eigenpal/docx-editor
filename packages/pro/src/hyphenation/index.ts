@@ -4,13 +4,15 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 /**
- * Automatic hyphenation for Danish, German, and Norwegian text.
+ * Automatic hyphenation with the patterns that your app supplies.
  *
  * The document controls hyphenation. `w:autoHyphenation` (ECMA-376 Part 1, §17.15.1.10)
  * turns it on, `w:hyphenationZone` (§17.15.1.53), `w:consecutiveHyphenLimit` (§17.15.1.22), and
  * `w:doNotHyphenateCaps` (§17.15.1.37) tune it, and `w:suppressAutoHyphens` (§17.3.1.34) turns it
  * off for one paragraph. The run language `w:lang` (§17.3.2.20) selects the patterns. This module
- * only gives the engine the patterns: without it, the engine keeps every word whole.
+ * only gives the engine the patterns that the `patterns` option supplies: without it, the engine
+ * keeps every word whole. The module holds no pattern data, so your app decides which languages
+ * it ships and under which license.
  *
  * @packageDocumentation
  */
@@ -34,13 +36,16 @@ export interface HyphenationOptions extends ProLicenseOptions {
    */
   readonly preload?: readonly string[];
   /**
-   * Languages that your app supplies, keyed by primary language subtag, such as
-   * `{ sv: () => fetchPatterns('sv') }`. Each loader returns Liang pattern data. A
-   * supplied language replaces a bundled language with the same subtag. You are responsible for
-   * the license of the data that you supply. Pass the same object each time: a new object
-   * installs a new provider, and open documents lay out again.
+   * The languages to hyphenate, keyed by primary language subtag, such as
+   * `{ de: () => loadPatterns('de') }`. Each loader returns Liang pattern data, or a
+   * module whose default export is that data. {@link parseTexPatterns} and
+   * {@link parseHyphenDic} read the common pattern formats. Give one key for each subtag that
+   * documents use: Norwegian text can name `nb`, `nn`, or `no`. Text in a language without a
+   * loader keeps its words whole. You are responsible for the license of the data that you
+   * supply. Pass the same object each time: a new object installs a new provider, and open
+   * documents lay out again.
    */
-  readonly patterns?: Readonly<Record<string, HyphenationLanguageLoader>>;
+  readonly patterns: Readonly<Record<string, HyphenationLanguageLoader>>;
 }
 
 /**
@@ -61,6 +66,17 @@ export interface HyphenationModuleOptions extends HyphenationOptions {
   readonly defaultLanguage?: string;
 }
 
+/** Refuses options without at least one language, because such a module could never hyphenate. */
+function languagesOf(options: HyphenationOptions | undefined) {
+  const patterns = options?.patterns;
+  if (!patterns || typeof patterns !== 'object' || Object.keys(patterns).length === 0)
+    throw new TypeError(
+      'Hyphenation needs the patterns option with at least one language, such as ' +
+        "{ patterns: { de: () => loadPatterns('de') } }"
+    );
+  return patterns;
+}
+
 /** A BCP 47 language tag, such as `de` or `de-CH`. */
 const LANGUAGE_TAG = /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,4}$/;
 
@@ -70,24 +86,27 @@ const LANGUAGE_TAG = /^[A-Za-z]{2,8}(-[A-Za-z0-9]{1,8}){0,4}$/;
  * License leaves this call out; its documents then keep their words whole.
  *
  * The returned promise settles when the `preload` languages have loaded. An export waits for
- * the patterns that it needs, so a headless host does not have to await it.
+ * the patterns that it needs, so a headless host does not have to await it. Refused with a
+ * `TypeError` when `patterns` holds no language.
  *
  * @public
  */
-export function installHyphenation(options: HyphenationOptions = {}): Promise<void> {
+export function installHyphenation(options: HyphenationOptions): Promise<void> {
+  const patterns = languagesOf(options);
   rememberLicenseKey(options.licenseKey);
-  installHyphenationProvider(hyphenationProviderFor(options.patterns));
+  installHyphenationProvider(hyphenationProviderFor(patterns));
   return options.preload ? loadHyphenationLanguages(options.preload) : Promise.resolve();
 }
 
 /**
  * The hyphenation module for `createDocxEditor({ modules })`. Creating it installs automatic
  * hyphenation process-wide, as {@link installHyphenation} does. Refused with a `TypeError` when
- * `defaultLanguage` is not a language tag.
+ * `patterns` holds no language, or when `defaultLanguage` is not a language tag.
  *
  * @public
  */
-export function hyphenationModule(options: HyphenationModuleOptions = {}): EditorModule {
+export function hyphenationModule(options: HyphenationModuleOptions): EditorModule {
+  languagesOf(options);
   const { defaultLanguage } = options;
   if (
     defaultLanguage !== undefined &&
@@ -103,11 +122,7 @@ export function hyphenationModule(options: HyphenationModuleOptions = {}): Edito
   });
 }
 
-export {
-  HYPHENATION_LANGUAGES,
-  type HyphenationLanguageLoader,
-  type HyphenationPatternSource,
-} from './languages.ts';
+export type { HyphenationLanguageLoader, HyphenationPatternSource } from './languages.ts';
 export type { HyphenationPatternData } from './liang-hyphenator.ts';
 export {
   parseHyphenDic,

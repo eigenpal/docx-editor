@@ -3,56 +3,18 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// The hyphenation patterns of each supported language, each loaded only when a document needs it.
+// The hyphenation patterns that a host supplies, each loaded only when a document needs it.
 //
 // `w:lang` (ECMA-376 Part 1, §17.3.2.20, `CT_Language`) names the language of a run as an
-// `ST_Lang` tag (§22.9.2.6). The engine asks this provider for the pattern set of a tag. Each
-// language is a separate file, so a browser downloads only the languages that its documents use.
-//
-// The pattern data is the separate package `@docx-editor.dev/hyphenation-patterns`, a regular
-// dependency of this package. It holds third-party data under its own licenses, with one ES
-// module per language. The EigenPal Pro License does not apply to it. This entry ships as ESM and
-// as CJS, like the rest of the package: the CJS build of `@docx-editor.dev/docx-to-pdf` requires
-// it, and Node 20.16 cannot require an ES module. Both builds load the data with a dynamic
-// `import()`, which a CJS file can use for an ES module.
+// `ST_Lang` tag (§22.9.2.6). The engine asks this provider for the pattern set of a tag. The
+// module holds no pattern data and depends on no pattern package: the host passes a loader for
+// each language, so that it decides which data it ships and under which license. A loader that
+// returns a dynamic `import()` keeps each language in a chunk of its own.
 
 import type { HyphenationProvider } from '@docx-editor.dev/core/layout';
 import { createHyphenator, type HyphenationPatternData } from './liang-hyphenator.ts';
 
 type PatternModule = { readonly default: HyphenationPatternData };
-
-/** One loader for each language of `@docx-editor.dev/hyphenation-patterns`. */
-const LOADERS = {
-  de: () => import('@docx-editor.dev/hyphenation-patterns/de'),
-  da: () => import('@docx-editor.dev/hyphenation-patterns/da'),
-  no: () => import('@docx-editor.dev/hyphenation-patterns/no'),
-} satisfies Record<string, () => Promise<PatternModule>>;
-
-type PatternSet = keyof typeof LOADERS;
-
-/** The bundled pattern sets, one for each entry of `packages/hyphenation-patterns/vendor/sources.json`. @internal */
-export const BUNDLED_PATTERN_SETS: readonly string[] = Object.freeze(Object.keys(LOADERS));
-
-/** The pattern set for each primary language subtag. Norwegian Bokmål and Nynorsk share one. */
-const PATTERNS_OF_LANGUAGE: Readonly<Record<string, PatternSet>> = {
-  da: 'da',
-  de: 'de',
-  nb: 'no',
-  nn: 'no',
-  no: 'no',
-};
-
-/**
- * The primary language subtags that the module bundles patterns for: Danish, German, and
- * Norwegian (`nb`, `nn`, and `no`). Add other languages with the `patterns` option of
- * `installHyphenation` or `hyphenationModule`. A run whose `w:lang` names a language without
- * patterns keeps its words whole.
- *
- * @public
- */
-export const HYPHENATION_LANGUAGES: readonly string[] = Object.freeze(
-  Object.keys(PATTERNS_OF_LANGUAGE)
-);
 
 /**
  * Pattern data for one language, or a module whose default export is that data, such as the
@@ -110,11 +72,11 @@ function patternDataOf(source: HyphenationPatternSource): HyphenationPatternData
 const primaryOf = (tag: string) => tag.split(/[-_]/, 1)[0]!.toLowerCase();
 
 /**
- * A provider with the bundled languages, and the languages in `languages`, which replace a
- * bundled language with the same primary subtag.
+ * A provider with the languages in `languages`, keyed by primary language subtag. A tag whose
+ * primary subtag has no loader gets no pattern set, so its words stay whole.
  */
 function createProvider(
-  languages: Readonly<Record<string, HyphenationLanguageLoader>> = {}
+  languages: Readonly<Record<string, HyphenationLanguageLoader>>
 ): HyphenationProvider {
   const custom = new Map<string, HyphenationLanguageLoader>();
   for (const [subtag, loader] of Object.entries(languages)) {
@@ -130,33 +92,25 @@ function createProvider(
   return Object.freeze({
     patternSetOf(tag: string) {
       const primary = primaryOf(tag);
-      if (custom.has(primary)) return `custom:${primary}`;
-      return Object.hasOwn(PATTERNS_OF_LANGUAGE, primary)
-        ? PATTERNS_OF_LANGUAGE[primary]
-        : undefined;
+      return custom.has(primary) ? `custom:${primary}` : undefined;
     },
     async load(patternSet: string) {
       const supplied = patternSet.startsWith('custom:')
         ? custom.get(patternSet.slice(7))
         : undefined;
-      if (supplied) return createHyphenator(patternDataOf(await supplied()));
-      if (!Object.hasOwn(LOADERS, patternSet)) throw new Error(`No patterns for ${patternSet}`);
-      return createHyphenator(patternDataOf(await LOADERS[patternSet as PatternSet]()));
+      if (!supplied) throw new Error(`No patterns for ${patternSet}`);
+      return createHyphenator(patternDataOf(await supplied()));
     },
   });
 }
 
-/** The provider with the bundled languages only. */
-export const hyphenationProvider: HyphenationProvider = createProvider();
-
 /** One provider for each `languages` object, so that the same options install once. */
 const providers = new WeakMap<object, HyphenationProvider>();
 
-/** The provider for `languages`, or the bundled provider when there are none. */
+/** The provider for `languages`. */
 export function hyphenationProviderFor(
-  languages: Readonly<Record<string, HyphenationLanguageLoader>> | undefined
+  languages: Readonly<Record<string, HyphenationLanguageLoader>>
 ): HyphenationProvider {
-  if (!languages) return hyphenationProvider;
   let provider = providers.get(languages);
   if (!provider) {
     provider = createProvider(languages);

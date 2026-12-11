@@ -125,13 +125,24 @@ test('the data package exports one module per language and ships its notices', (
   }
 });
 
-test('the Pro package loads the data package and holds no pattern data', () => {
+test('the Pro package holds no pattern data and does not depend on the data package', () => {
   const pro = JSON.parse(readFileSync(path.join(ROOT, 'packages/pro/package.json'), 'utf8'));
   const data = JSON.parse(
     readFileSync(path.join(ROOT, 'packages/hyphenation-patterns/package.json'), 'utf8')
   );
-  // A regular dependency, so that hyphenation works without more setup.
-  expect(pro.dependencies[data.name]).toBe(`~${data.version}`);
+  // The host passes the patterns; the Pro package installs without the data package.
+  expect(pro.dependencies?.[data.name]).toBeUndefined();
+  expect(pro.peerDependencies?.[data.name]).toBeUndefined();
+  expect(pro.devDependencies[data.name]).toBe('workspace:*');
   expect(pro.files).not.toContain('vendor');
   expect(readdirSync(path.join(ROOT, 'packages/pro/src/hyphenation'))).not.toContain('patterns');
+});
+
+test('the data package is held back from publishing', () => {
+  const data = JSON.parse(
+    readFileSync(path.join(ROOT, 'packages/hyphenation-patterns/package.json'), 'utf8')
+  );
+  const changesets = JSON.parse(readFileSync(path.join(ROOT, '.changeset/config.json'), 'utf8'));
+  expect(data.private).toBe(true);
+  expect(changesets.fixed.flat()).not.toContain(data.name);
 });

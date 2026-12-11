@@ -4,7 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Languages that a host supplies to the hyphenation module. A supplied language adds patterns
-// for a run language (`w:lang`, ECMA-376 Part 1, §17.3.2.20) or replaces a bundled one.
+// for a run language (`w:lang`, ECMA-376 Part 1, §17.3.2.20), and nothing else.
 import { expect, test } from 'bun:test';
 import { hyphenationProviderFor } from '../languages.ts';
 
@@ -14,14 +14,15 @@ test('a supplied language hyphenates, and a module default export also works', a
   const languages = { sv: () => ({ default: SUPPLIED }), fi: async () => SUPPLIED };
   const provider = hyphenationProviderFor(languages);
   expect(provider.patternSetOf('sv-SE')).toBe('custom:sv');
-  expect(provider.patternSetOf('de-DE')).toBe('de');
+  // A language without a loader has no pattern set: its words stay whole.
+  expect(provider.patternSetOf('de-DE')).toBeUndefined();
   expect((await provider.load('custom:sv')).points('xxabyy')).toEqual([3]);
   expect((await provider.load('custom:fi')).points('Köket')).toEqual([2]);
   // The same object gives the same provider, so installing the same options again is harmless.
   expect(hyphenationProviderFor(languages)).toBe(provider);
 });
 
-test('a supplied language replaces the bundled language with the same subtag', async () => {
+test('a supplied language key ignores letter case', async () => {
   const provider = hyphenationProviderFor({ DE: () => SUPPLIED });
   expect(provider.patternSetOf('de-AT')).toBe('custom:de');
   expect((await provider.load('custom:de')).points('Silbentrennung')).toEqual([]);

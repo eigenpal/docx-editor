@@ -30,7 +30,18 @@ npm install @docx-editor.dev/hyphenation-patterns
 
 ## Use the patterns
 
-`hyphenationModule()` from `@docx-editor.dev/pro/hyphenation` loads these modules when a document needs them. You do not need to import them yourself. For setup, see [Automatic hyphenation](https://www.docx-editor.dev/docs/2.x/pro/hyphenation).
+Pass a loader for each language to the `patterns` option of `hyphenationModule()` or `installHyphenation()` from `@docx-editor.dev/pro/hyphenation`. The Pro package does not depend on this package. For setup, see [Automatic hyphenation](https://www.docx-editor.dev/docs/2.x/pro/hyphenation).
+
+```ts
+const norwegian = () => import('@docx-editor.dev/hyphenation-patterns/no');
+const patterns = {
+  da: () => import('@docx-editor.dev/hyphenation-patterns/da'),
+  de: () => import('@docx-editor.dev/hyphenation-patterns/de'),
+  nb: norwegian,
+  nn: norwegian,
+  no: norwegian,
+};
+```
 
 Each module is an ES module whose default export is the pattern data. Load it with `import()`, also from CommonJS code:
 

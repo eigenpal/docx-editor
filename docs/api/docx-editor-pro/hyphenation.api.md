@@ -5,13 +5,10 @@
 ```ts
 
 // @public
-export const HYPHENATION_LANGUAGES: readonly string[];
-
-// @public
 export type HyphenationLanguageLoader = () => HyphenationPatternSource | Promise<HyphenationPatternSource>;
 
 // @public
-export function hyphenationModule(options?: HyphenationModuleOptions): EditorModule;
+export function hyphenationModule(options: HyphenationModuleOptions): EditorModule;
 
 // @public
 export interface HyphenationModuleOptions extends HyphenationOptions {
@@ -20,7 +17,7 @@ export interface HyphenationModuleOptions extends HyphenationOptions {
 
 // @public
 export interface HyphenationOptions extends ProLicenseOptions {
-    readonly patterns?: Readonly<Record<string, HyphenationLanguageLoader>>;
+    readonly patterns: Readonly<Record<string, HyphenationLanguageLoader>>;
     readonly preload?: readonly string[];
 }
 
@@ -44,7 +41,7 @@ export type HyphenationPatternSource = HyphenationPatternData | {
 };
 
 // @public
-export function installHyphenation(options?: HyphenationOptions): Promise<void>;
+export function installHyphenation(options: HyphenationOptions): Promise<void>;
 
 // @public
 export function parseHyphenDic(text: string, options?: HyphenationParseOptions): HyphenationPatternData;
