@@ -549,7 +549,8 @@ describe('first replies written at once', () => {
     const earlier = addCommentOn(alice, 0, 'earlier remark', 'Alice');
     replyOn(alice, earlier, 0, 'earlier reply');
     const parentId = addCommentOn(alice, 1, 'alice remark', 'Alice');
-    expect(threadEntryParaIds(bob)).toHaveLength(2);
+    // Each new comment writes its thread entry at once: two comments and one reply.
+    expect(threadEntryParaIds(bob)).toHaveLength(3);
     const wire = wires.get(bob);
     if (!wire) throw new Error('peer has no relay');
     wire.pause();
@@ -574,8 +575,9 @@ describe('first replies written at once', () => {
         const earlier = addCommentOn(alice, 1, 'earlier remark', 'Alice');
         replyOn(alice, earlier, 1, 'earlier reply');
       }
-      const parentId = addCommentOn(alice, 0, 'alice remark', 'Alice');
+      // Counted before the comment: a new comment writes its own thread entry at once.
       const entriesBefore = threadEntryParaIds(bob).length;
+      const parentId = addCommentOn(alice, 0, 'alice remark', 'Alice');
       const wire = wires.get(bob);
       if (!wire) throw new Error('peer has no relay');
       wire.pause();
