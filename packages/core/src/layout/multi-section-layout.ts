@@ -115,6 +115,7 @@ export type LayoutSectionFn = (
     readonly markJoinsBreakSheet?: boolean;
     readonly continuedPageInsets?: PageContentInsets;
     readonly continuedPageFurniture?: ContinuedPageHost;
+    readonly titlePageIndex?: 1;
     readonly bodyPageNumberFormat?: string;
   }
 ) => SectionLayoutResult;
@@ -656,11 +657,11 @@ export function* layoutMultiSectionDocumentSteps(
         })
       : undefined;
     const replayed = roundInputs && replayedSectionRound<SectionLayoutResult>(roundInputs);
-    const laid: SectionLayoutResult =
-      replayed ??
-      (yield* sectionProgress(
+    const layOut = (titlePageIndex?: 1) =>
+      sectionProgress(
         layoutSectionSteps(slice, revision, {
           ...rest,
+          ...(titlePageIndex ? { titlePageIndex } : {}),
           ...(sectionReserves ? { pageBottomReserves: sectionReserves } : {}),
           retainKeys,
           geometry,
@@ -699,7 +700,18 @@ export function* layoutMultiSectionDocumentSteps(
         continues ? (section.properties.pageNumbering?.start ?? nextDisplayed - 1) : progressStart,
         section.properties.pageNumbering?.fmt,
         revision
-      ));
+      );
+    let laid: SectionLayoutResult = replayed ?? (yield* layOut());
+    // A continued section that puts nothing on its host sheet starts on its next sheet, so that
+    // sheet is its first page and shows the `first` variant (`w:titlePg`, 17.10.6).
+    if (
+      !replayed &&
+      continues &&
+      furniture?.titlePage &&
+      laid.pages.length > 1 &&
+      laid.pages[0]!.fragments.length === 0
+    )
+      laid = yield* layOut(1);
     if (roundInputs && !replayed) rememberSectionRound(roundInputs, laid);
     sectionShells.push({ startIndex, at: laid.overflowShellAt });
     sectionReads.take(sectionSession);

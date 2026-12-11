@@ -966,7 +966,9 @@ export function furnitureLayoutContext(
       }
     | undefined,
   headerDistance: number,
-  footerDistance: number
+  footerDistance: number,
+  /** The section-local page that shows the `first` variant (`headerFooterVariantFor`). */
+  titlePageIndex = 0
 ): string {
   if (!furniture) return '';
   // Length-framed fields, entries, and sections: the marker token embeds expanded
@@ -978,7 +980,7 @@ export function furnitureLayoutContext(
       [...source].map(([variant, story]) => framedStoryEntry(`${prefix}${variant}`, story)).sort()
     );
   return (
-    `|hf:${headerDistance},${footerDistance},${furniture.titlePage ? 1 : 0}${furniture.evenAndOddHeaders ? 1 : 0};` +
+    `|hf:${headerDistance},${footerDistance},${furniture.titlePage ? 1 + titlePageIndex : 0}${furniture.evenAndOddHeaders ? 1 : 0};` +
     framedTokenJoin([
       stories('h', furniture.headers),
       stories('f', furniture.footers),

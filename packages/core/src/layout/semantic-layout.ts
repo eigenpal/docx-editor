@@ -511,9 +511,7 @@ function* layoutBlocksPass(
   const keptTables = tableKeepFlow(options, contentWidth, styleCascade);
 
   // PAGE FURNITURE. A header taller than the top-margin remainder pushes that page's content
-  // area down, and the header a page shows is the one its OWN variant
-  // resolves to — see `page-furniture-insets.ts` for why the worst case over the variants is
-  // not the same thing.
+  // area down, by the variant the page itself shows (`page-furniture-insets.ts`).
   const furniture = options.furniture;
   const headerDistance = geometry.headerDistance ?? 36;
   const footerDistance = geometry.footerDistance ?? 36;
@@ -524,7 +522,7 @@ function* layoutBlocksPass(
     options.furniturePageNumberStart ?? (options.pageIndexStart ?? 0) + 1;
   const hostNumber = options.continuedPageFurniture?.pageFieldSource?.pageNumber;
   const furnitureContext =
-    furnitureLayoutContext(furniture, headerDistance, footerDistance) +
+    furnitureLayoutContext(furniture, headerDistance, footerDistance, options.titlePageIndex) +
     (furniture?.evenAndOddHeaders || geometry.evenPageMargin
       ? `|fp:${furniturePageNumberStart & 1}${hostNumber === undefined ? '' : hostNumber & 1}`
       : '');
@@ -544,6 +542,7 @@ function* layoutBlocksPass(
     pageIndexStart,
     pageNumberStart: furniturePageNumberStart,
     ...(options.continuedPageInsets ? { continuedPageInsets: options.continuedPageInsets } : {}),
+    ...(options.titlePageIndex ? { titlePageIndex: options.titlePageIndex } : {}),
   });
   /**
    * What the body flow measures a page-field placeholder against.
@@ -616,6 +615,7 @@ function* layoutBlocksPass(
     pageIndexStart,
     pageNumberStart: furniturePageNumberStart,
     hostPageNumber: hostNumber,
+    ...(options.titlePageIndex ? { titlePageIndex: options.titlePageIndex } : {}),
     contentWidth: contentWidthForReflow,
     insetsFor,
     pageCount: () => pages.length,

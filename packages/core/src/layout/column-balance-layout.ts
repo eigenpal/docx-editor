@@ -53,6 +53,11 @@ export type BlockLayoutOptions<HostOptions extends object = object> = HostOption
   readonly continuedPageInsets?: PageContentInsets;
   /** The host sheet, whose furniture drawings and earlier floats the continued text wraps around. */
   readonly continuedPageFurniture?: ContinuedPageHost;
+  /**
+   * The section-local page that shows the `first` header and footer (`w:titlePg`). It is 1 when
+   * a continued section leaves its host sheet empty, so its first own sheet is its first page.
+   */
+  readonly titlePageIndex?: 1;
   /** Balance a continuous section's columns instead of filling each to the page bottom. */
   readonly balanceColumns?: boolean;
   /** A continuous section follows, so an empty section-mark paragraph takes no flow height. */

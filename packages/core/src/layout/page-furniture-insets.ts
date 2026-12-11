@@ -5,7 +5,7 @@ import {
 } from './character-header-pages.ts';
 // Per-page content-box insets, derived from the header and footer variant THAT page shows.
 //
-// Layout resolves the variant page by page (`w:titlePg` 17.6.55, `w:evenAndOddHeaders` 17.10.1)
+// Layout resolves the variant page by page (`w:titlePg` 17.10.6, `w:evenAndOddHeaders` 17.10.1)
 // and sizes that page's content box from the chosen variant's own height. A section-wide worst
 // case over every variant is wrong wherever the variants differ: a section that sets
 // `w:titlePg` but declares no `w:headerReference w:type="first"` has NO header on its first
@@ -99,6 +99,8 @@ export interface PageContentInsetInputs {
    * either section's variants say.
    */
   readonly continuedPageInsets?: PageContentInsets;
+  /** The section-local page that shows the `first` variant; see {@link headerFooterVariantFor}. */
+  readonly titlePageIndex?: number;
 }
 
 /**
@@ -107,13 +109,17 @@ export interface PageContentInsetInputs {
  * `w:titlePg` is a property of the SECTION, so its first page is the section's own first — the
  * local index. Alternating variants use displayed page numbering, including section restarts.
  * The physical document index remains separate for source-addressed header drawings.
+ * `titlePageIndex` is 1 for a continued section that puts none of its content on its host
+ * sheet: its first own sheet is then its first page.
  */
 export function headerFooterVariantFor(
   furniture: PageFurniture | undefined,
   pageNumberStart: number,
-  index: number
+  index: number,
+  titlePageIndex = 0
 ): HeaderFooterVariantName {
-  if (furniture && headerFooterVariantCanPaint(furniture, 'first') && index === 0) return 'first';
+  if (furniture && headerFooterVariantCanPaint(furniture, 'first') && index === titlePageIndex)
+    return 'first';
   if (
     furniture &&
     headerFooterVariantCanPaint(furniture, 'even') &&
@@ -160,7 +166,8 @@ export function createPageContentInsets(
     const variant = headerFooterVariantFor(
       furniture,
       inputs.pageNumberStart ?? inputs.pageIndexStart + 1,
-      index
+      index,
+      inputs.titlePageIndex
     );
     const pageNumber = (inputs.pageNumberStart ?? inputs.pageIndexStart + 1) + index;
     // A count-sized story whose PAGE field also moves its height is sized page by page.
