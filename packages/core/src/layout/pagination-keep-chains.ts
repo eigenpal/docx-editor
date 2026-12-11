@@ -205,6 +205,9 @@ export function keepNextChains(
       lineCount - tail(start, contentHeight - cursorY, contentHeight),
     tailFrom: (start, lines, from, cursorY, contentHeight) =>
       lines.length - tail(start, contentHeight - cursorY, contentHeight, lines.slice(from)),
-    opening: (start, room) => followingKeepOpening(current(), start, room),
+    // `start` follows the table. When a kept paragraph leads into the table, the chain
+    // head already priced the chain, so the table prices only the next block's opening.
+    opening: (start, room) =>
+      followingKeepOpening(current(), start, room, !source.blocks[start - 2]?.keeps?.keepNext),
   };
 }
