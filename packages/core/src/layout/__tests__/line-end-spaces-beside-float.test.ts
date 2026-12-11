@@ -6,6 +6,7 @@
 import { expect, test } from 'bun:test';
 import { createFixedMeasurer, layoutSemanticDocument } from '../semantic-layout.ts';
 import { linesOf, type LineRecord } from '../semantic-records.ts';
+import { crosses, hangingRoom } from '../line-end-whitespace.ts';
 import { layoutContext, load, squareAnchorAtLeft } from './anchored-drawing-test-fixtures.ts';
 
 const measurer = createFixedMeasurer(6, 14);
@@ -39,4 +40,14 @@ test('a space run wider than the passage beside a wrapping object hangs on its l
 test('a space run that fits the passage keeps the same lines', () => {
   const lines = layout(run('Label:') + run(' '.repeat(10)), 'Next');
   expect(lines.map(text)).toEqual(['Label:' + ' '.repeat(10), 'Next']);
+});
+
+test('only a passage with no room widens the room of its line-end spaces', () => {
+  // No room left beside the object: hanging spaces fit against the line itself.
+  expect(hangingRoom(true, 0, 80)).toBe(80);
+  // A line with room keeps it: punctuation already past the margin (line width 102 of 100)
+  // does not let the space after it stay on the line.
+  expect(hangingRoom(true, 100, 102)).toBe(100);
+  expect(crosses(true, { width: 102 }, 3, 100)).toBe(true);
+  expect(hangingRoom(false, 0, 80)).toBe(0);
 });
