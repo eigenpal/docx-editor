@@ -1362,7 +1362,7 @@
       "offlinePaused": "Offline. Die Bearbeitung ist wieder möglich, sobald die Verbindung besteht.",
       "upgradeRequired": "Diese App und das gemeinsame Dokument verwenden unterschiedliche Versionen der Zusammenarbeit. Speichern Sie eine Kopie und wenden Sie sich an Ihre Administration.",
       "newRoomRequired": "Dieses gemeinsame Dokument kann nicht fortgesetzt werden. Speichern Sie eine Kopie und teilen Sie sie erneut.",
-      "upgrading": null
+      "upgrading": "Das gemeinsame Dokument wird aktualisiert. Die Bearbeitung wird in Kürze fortgesetzt."
     }
   },
   "textFormField": {
