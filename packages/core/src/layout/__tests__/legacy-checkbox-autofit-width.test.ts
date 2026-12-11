@@ -1,9 +1,9 @@
 // A legacy check box in an automatically sized table cell.
 //
-// A legacy check box (`FORMCHECKBOX`, ECMA-376 Part 1 §17.16.5.20) is drawn as a box one font
-// size wide, not as its placeholder glyph. An automatically sized cell (`w:tcW` with
+// A legacy check box (`FORMCHECKBOX`, ECMA-376 Part 1 §17.16.5.20) advances by one line height
+// of its face, not by the width of its placeholder glyph. An automatically sized cell (`w:tcW` with
 // `w:type="auto"`, §17.4.71; `w:tblLayout` absent, §17.4.52) takes the width of its content,
-// so it measures the box at that width too, and the line that holds the box fits in the cell.
+// so it measures the box at that advance too, and the line that holds the box fits in the cell.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -49,5 +49,5 @@ test('an automatically sized cell holds a legacy check box at its drawn width', 
   if (paragraph.kind !== 'paragraph') throw new Error('Missing paragraph');
   expect(paragraph.lines).toHaveLength(1);
   const boxes = paragraph.lines[0]!.spans.filter((span) => span.text === '☐');
-  expect(boxes.map((box) => box.box.width)).toEqual([10, 10]);
+  expect(boxes.map((box) => box.box.width)).toEqual([11.5, 11.5]);
 });

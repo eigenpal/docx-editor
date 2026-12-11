@@ -17,6 +17,7 @@ import { isFormFieldPlaceholder } from './fixed-width-spaces.ts';
 import * as lineEndSpaces from './line-end-whitespace.ts';
 import { withoutLineEndWhitespace } from './trailing-spaces.ts';
 import type { TextMeasurer } from './semantic-records.ts';
+import { legacyCheckboxAdvancePt } from './field-pieces.ts';
 
 /** One measurable piece of a paragraph: text carrying one property set. */
 export interface Piece {
@@ -335,8 +336,8 @@ export function measureFollowingTabSegment(
     const piece = pieces[index]!;
     const style = styleForFontSlot(piece.style, piece.fontSlot);
     // An inline picture, equation, or placeholder advances the segment by its own width. So
-    // does a legacy check box (`FORMCHECKBOX`, §17.16.5.20): the line draws it as a box one
-    // font size wide, not as its placeholder glyph.
+    // does a legacy check box (`FORMCHECKBOX`, §17.16.5.20): it takes the advance the line
+    // gives it, not the width of its placeholder glyph.
     const atomWidth = piece.unsupported
       ? piece.unsupported.width
       : piece.inlineDrawing
@@ -344,7 +345,7 @@ export function measureFollowingTabSegment(
         : piece.equation
           ? equationLayoutOf(piece)!.geometry.box.width
           : piece.fieldAtom?.formControl?.kind === 'checkbox'
-            ? style.fontSizePt
+            ? legacyCheckboxAdvancePt(measurer, piece.style)
             : undefined;
     if (atomWidth !== undefined) {
       if (inNumber && numberEnd === undefined && !sawDecimal) numberEnd = width;

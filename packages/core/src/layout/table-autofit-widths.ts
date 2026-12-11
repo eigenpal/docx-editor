@@ -30,6 +30,7 @@ import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import { PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 import { autofitPieces } from './table-autofit-pieces.ts';
+import { legacyCheckboxAdvancePt } from './field-pieces.ts';
 import {
   BREAK_AFTER_DASH,
   ENDS_WITH_BREAKING_SPACE,
@@ -432,11 +433,11 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
     if (opensWithBreakingSpace(wordCuts, piece) && !opensWithoutBreak(piece)) close();
     const style = styleForFontSlot(piece.style, piece.fontSlot);
     const measure = (text: string): number => measureDisplayText(text, style, measurer);
-    // A legacy check box (`FORMCHECKBOX`, §17.16.5.20) is a box one font size wide, as the line
-    // draws it, not its placeholder glyph.
+    // A legacy check box (`FORMCHECKBOX`, §17.16.5.20) takes the advance the line gives it,
+    // not the width of its placeholder glyph.
     const fixedWidth =
       piece.fieldAtom?.formControl?.kind === 'checkbox'
-        ? style.fontSizePt
+        ? legacyCheckboxAdvancePt(measurer, piece.style)
         : piece.measureText !== undefined
           ? measure(piece.measureText)
           : undefined;

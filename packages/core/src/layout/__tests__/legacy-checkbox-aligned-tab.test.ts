@@ -1,7 +1,7 @@
 // A legacy check box after a right tab stop.
 //
-// A legacy check box (`FORMCHECKBOX`, ECMA-376 Part 1 §17.16.5.20) is drawn as a box one font
-// size wide, not as its placeholder glyph. A right tab stop (`w:tab`, §17.3.1.37, CT_TabStop;
+// A legacy check box (`FORMCHECKBOX`, ECMA-376 Part 1 §17.16.5.20) advances by one line height
+// of its face, not by the width of its placeholder glyph. A right tab stop (`w:tab`, §17.3.1.37, CT_TabStop;
 // `w:val="right"`, ST_TabJc §17.18.84) aligns the end of the text after it at the stop. The
 // box is that text, so it ends at the stop, and a stop at the right margin keeps the box on
 // the line.
@@ -51,14 +51,13 @@ describe('a legacy check box after a right tab stop', () => {
     const lines = lay(stop, CHECKBOX);
     expect(lines).toHaveLength(1);
     const box = lines[0]!.spans.find((span) => span.text === '☐')!;
-    // The box is one font size (10pt) wide.
-    expect(box.box.width).toBe(10);
+    // The box advances by one line height (11.5pt).
+    expect(box.box.width).toBeCloseTo(11.5, 9);
     expect(box.box.x + box.box.width).toBeCloseTo(stop, 6);
   });
 
-  test('takes the place of text of the same width', () => {
-    const text = lay(195, run('<w:t>ab</w:t>'))[0]!.spans.at(-1)!;
+  test('starts one advance before the stop', () => {
     const box = lay(195, CHECKBOX)[0]!.spans.at(-1)!;
-    expect(box.box.x).toBeCloseTo(text.box.x, 6);
+    expect(box.box.x).toBeCloseTo(195 - 11.5, 6);
   });
 });
