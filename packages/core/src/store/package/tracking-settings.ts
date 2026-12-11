@@ -19,7 +19,7 @@
 //     `w:rPrChange`.
 //
 // The last two govern WRITING only. A `w:moveFrom` already in a document that declares
-// `w:doNotTrackMoves` is still a move: the setting says what a producer emits from now on, not
+// `w:doNotTrackMoves` is still a move: the setting says how new edits are recorded, not
 // how to read what is already there.
 //
 // Every value is `ST_OnOff` and every element is optional, so absence is the answer rather

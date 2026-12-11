@@ -105,8 +105,8 @@ const BUILT_IN_HEADING_NAME = /^heading ([1-9])$/;
 /**
  * The label a picker shows for one paragraph style.
  *
- * Producers write built-in headings with a LOWERCASE `w:name` — `heading 4`, never
- * `Heading 4` — and a UI title-cases them. A picker printing `w:name` verbatim
+ * Files store built-in headings with a LOWERCASE `w:name` — `heading 4`, never
+ * `Heading 4` — and the picker title-cases them. A picker printing `w:name` verbatim
  * reads `Heading 1, Heading 2, Heading 3, heading 4, heading 5` on any document defining
  * more than three, because only the first three have a localized label of their own.
  *

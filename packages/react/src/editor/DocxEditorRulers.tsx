@@ -284,7 +284,7 @@ export function DocxEditorHorizontalRuler(props: DocxEditorRulerProps): ReactEle
  * {@link selectDocumentAbsent} — and nothing while the page is wider than the
  * viewport: the ruler rides the scroller at content x=0, so a horizontal scroll
  * would carry it out of view, and pinning it instead would paint ticks over page
- * text. Web word processors drop it on cramped viewports; so does this part, and it
+ * text. So this part hides on cramped viewports, and it
  * returns as soon as the page fits again.
  *
  * @public

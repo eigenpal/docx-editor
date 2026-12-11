@@ -96,7 +96,7 @@ const BORDER_ATTRIBUTE_SET: ReadonlySet<string> = new Set(BORDER_ATTRIBUTES);
 
 /**
  * `ST_Border` line values. Art values (`apples`, …) are also schema-valid and accepted, so a
- * border another producer wrote can be carried through a rewrite unchanged.
+ * border a file already holds can be carried through a rewrite unchanged.
  */
 export const PARAGRAPH_BORDER_LINE_VALUES = [
   'nil',
@@ -190,7 +190,7 @@ function validBorderAttribute(name: string, value: unknown): boolean {
 /**
  * The attributes of a file's edge that a `setParagraphBorders` write can carry forward.
  *
- * Another producer may write a width or a gap past the schema's range, or an attribute this op
+ * A file may hold a width or a gap past the schema's range, or an attribute this op
  * does not take. A write that keeps such an edge would be refused for something its caller never
  * touched, so the width and the gap clamp to their range and anything else invalid is dropped.
  */

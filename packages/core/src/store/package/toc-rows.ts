@@ -34,7 +34,7 @@ function rowAnchor(paragraph: OoxmlNode, depth = 0): string | undefined {
   return undefined;
 }
 
-/** Producers can link a plain TOC row through PAGEREF without a hyperlink wrapper. */
+/** A file can link a plain TOC row through PAGEREF without a hyperlink wrapper. */
 function rowPageRefAnchor(paragraph: OoxmlNode): string | undefined {
   const stack: { instruction: string; separated: boolean }[] = [];
   let overflow = 0;

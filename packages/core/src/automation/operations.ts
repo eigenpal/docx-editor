@@ -395,7 +395,7 @@ export type AutomationOperation =
   /**
    * The document's sections, in document order.
    *
-   * A document nobody sectioned still has one: the body-level `w:sectPr` producers write even for a
+   * A document nobody sectioned still has one: the body-level `w:sectPr` a file carries even for a
    * file that has never been sectioned. The index a section answers to is the one the furniture
    * lifecycle ops take, so a read here and a header written afterwards agree about which section
    * is which.
@@ -796,8 +796,8 @@ export type AutomationOperation =
    * `w:tag` caps at 64 characters, so a node whose identity is a query string fits and a node
    * carrying authors, a year and a locator does not. The payload answers that — it lives in a
    * customXml data part and the control points at it — and the store, the node and the control
-   * are ONE transaction. A control bound to a store that was never written is a document a DOCX application
-   * offers to repair, and repairing it throws the control away.
+   * are ONE transaction. A control bound to a store that was never written makes the document
+   * invalid, and repairing it throws the control away.
    *
    * It lives HERE rather than on the editor session so both hosts answer it identically: a
    * payload write needs package scope, and putting it on the session would make the browser the

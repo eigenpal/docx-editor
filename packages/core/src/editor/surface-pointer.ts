@@ -14,7 +14,7 @@ import {
 // left indent, the right margin, the leading between two lines and a cell's padding are all
 // outside every box it knows about. Clicks there — which is where people aim when they want
 // the start or the end of a line — landed wherever its own fallback chose. Resolving the
-// point against the layout records instead answers all of them the way a word processor does,
+// point against the layout records instead answers all of them correctly,
 // and answers them the same way headlessly.
 //
 // Geometry still comes from ONE place. The only thing measured here is where the pages layer

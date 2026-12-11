@@ -388,7 +388,7 @@ describe('editing a hyperlink on a real DOCX document loses nothing else', () =>
 
       test('the external relationship targets survive', () => {
         const { before, after } = roundTrip(edit.plan);
-        // Producers keep a relationship a link stopped using — an unused rel is not corruption,
+        // Files keep a relationship a link stopped using — an unused rel is not corruption,
         // and re-pointing a link must never delete a target another link may share.
         for (const target of hyperlinkTargets(before)) {
           expect(hyperlinkTargets(after)).toContain(target);

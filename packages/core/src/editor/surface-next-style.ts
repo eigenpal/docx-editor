@@ -50,8 +50,8 @@ export interface NextStyleWrites {
    * rule does not apply: a style that names no `w:next`, a `w:next` that points back at the
    * same style, or one that names a style the document never defines. `null` means "author
    * no `w:pStyle`" and is how the document's DEFAULT style is spelled — writing
-   * `<w:pStyle w:val="Normal"/>` on every new body paragraph would be legal but is not what
-   * producers emit.
+   * `<w:pStyle w:val="Normal"/>` on every new body paragraph would be legal but is not the
+   * usual form.
    */
   followerStyleId(paragraphId: string): string | null | undefined;
 }

@@ -279,7 +279,7 @@ export function withDefaultTabInterval(
  * one. The value is FILE-DERIVED, so a non-integer, non-positive or out-of-range `val` falls
  * back to the schema default rather than being trusted into layout arithmetic.
  *
- * `ST_TwipsMeasure` also admits a universal measure (`"2cm"`); producers write plain twips, and
+ * `ST_TwipsMeasure` also admits a universal measure (`"2cm"`); files usually hold plain twips, and
  * the spelled form falls back to the default rather than being parsed here.
  */
 export function defaultTabIntervalFromSettings(settings: OoxmlNode | null | undefined): number {

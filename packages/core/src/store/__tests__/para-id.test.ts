@@ -110,7 +110,7 @@ describe('normalizeParagraphIdentity', () => {
       `<w:document xmlns:w="${W}"><w:body>` +
         '<w:p><w:r><w:t>plain</w:t></w:r></w:p>' +
         '<w:tbl><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
-        // A w:p with a w:val attribute demotes to generic — still a paragraph to other DOCX applications.
+        // A w:p with a w:val attribute demotes to generic — still a paragraph in the saved file.
         '<w:p w:val="bogus"><w:r><w:t>demoted</w:t></w:r></w:p>' +
         '</w:body></w:document>'
     );

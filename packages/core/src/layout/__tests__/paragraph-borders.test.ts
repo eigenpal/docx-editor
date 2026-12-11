@@ -620,8 +620,8 @@ describe('misplaced body-level w:pBdr is not a thematic break', () => {
     expect(container.querySelectorAll('.docx-paragraph-border-bottom')).toHaveLength(1);
   });
   test('a misplaced body-level w:pBdr is kept as generic and paints no rule', () => {
-    // Producers write `w:pBdr` inside `w:pPr`. A producer that emits one as a BODY sibling has
-    // written something the schema does not allow, and the canonical tree demotes it to
+    // `w:pBdr` belongs inside `w:pPr`. A file that holds one as a BODY sibling has
+    // something the schema does not allow, and the canonical tree demotes it to
     // `generic` rather than losing it. The paragraphs either side must be unaffected: the
     // stray element is not a thematic break and must not put a rule on anything.
     //

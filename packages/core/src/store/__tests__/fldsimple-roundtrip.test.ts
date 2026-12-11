@@ -1,6 +1,6 @@
 // Round-trip regression: w:fldSimple/@w:instr must stay an exact string scalar.
 // A non-scalar coerced with String(value) becomes the literal "[object Object]" and
-// then survives save as if it were authored — web DOCX applications reject that package shape
+// then survives save as if it were authored — that package shape is corrupt
 // when combined with other save-normalization issues. This suite pins scalar-only
 // attribute emission and OPC default-xmlns relationship serialization.
 
@@ -306,7 +306,7 @@ describe('OPC rels root default xmlns with nested rebinding', () => {
     expect(saved.startsWith(`<Relationships xmlns="${REL}"`)).toBe(true);
     expect(saved).not.toMatch(/<ns\d+:Relationships/);
     // Dual default+prefixed declarations for the relationships URI with a prefixed
-    // root is the shape web DOCX applications call corrupt; a secondary alias for attrs/MC is fine.
+    // root is a corrupt package shape; a secondary alias for attrs/MC is fine.
     expect(saved).not.toMatch(/<ns\d+:Relationships[^>]*xmlns="/);
   }
 
@@ -463,7 +463,7 @@ describe('comprehensive fixture fldSimple round-trip', () => {
 
     const main = loaded.package.parts.get(loaded.package.mainDocumentPart);
     if (!main) throw new Error('missing main document');
-    // Fixture quirk (pre-existing, also opens in web DOCX applications): instr values are already
+    // Fixture quirk (pre-existing, and the package still opens): instr values are already
     // the literal "[object Object]". Repair in-memory only — do not rewrite the fixture.
     const repairedPart = withFldSimpleInstructions(main, FIELD_INSTRUCTIONS);
     expect(collectFldSimple(repairedPart.root).map(instrOf)).toEqual([...FIELD_INSTRUCTIONS]);

@@ -213,7 +213,7 @@ export interface DrawingRenderers {
     context: ChartRenderContext
   ) => DrawingGraphicProjection | null;
   /**
-   * The drawing part (`dsp:drawing`) a producer would save for a diagram at this extent, or null
+   * The drawing part (`dsp:drawing`) to save for a diagram at this extent, or null
    * when its layout is outside what the engine places.
    */
   readonly diagramLayout?: (

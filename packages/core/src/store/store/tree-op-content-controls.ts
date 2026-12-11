@@ -36,7 +36,7 @@ import { textFormFieldForEdit, textFormFieldsOf } from './text-form-fields.ts';
 // Content-control writes enforce locks in the store for UI and script callers alike.
 // Values retain their declared type: list items, ISO dates, or checkbox glyphs.
 // Bound controls are preserved and refused; writing only their content would disagree
-// with the unresolved custom XML binding when another DOCX application opens the document.
+// with the unresolved custom XML binding when the document is opened again.
 
 import {
   bindingLocksContent,
@@ -1429,7 +1429,7 @@ interface PropertyEdits {
  * Everything not named survives — including the unmodelled children (`w15:repeatingSection`, a
  * vendor extension) this change deliberately does not own — and the order is restored by
  * {@link orderedContentControlProperties} rather than by appending, because `CT_SdtPr` is a
- * sequence and DOCX applications reject one out of order.
+ * sequence and one out of order is invalid.
  */
 export function editedProperties(
   sdtPr: OoxmlElement | undefined,

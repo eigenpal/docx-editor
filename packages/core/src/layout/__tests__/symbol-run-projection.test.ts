@@ -220,7 +220,7 @@ describe('symbolGlyphOf', () => {
 });
 
 describe('a w:sym that opens the paragraph', () => {
-  // Producers write this shape for a toggled checkbox alone in a cell: the paragraph's only
+  // Files use this shape for a toggled checkbox alone in a cell: the paragraph's only
   // content is the `w:sym` glyph at offset 0. Its zero-width piece sits exactly at the
   // paragraph's start offset, which must not read as "before the visible range".
   const measurer = createFixedMeasurer(6, 14);

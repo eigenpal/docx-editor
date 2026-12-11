@@ -80,7 +80,7 @@ export function isConventionalMime(value: string): boolean {
   );
 }
 
-/** The type an extension-style image subtype (`image/.jpg`, written by some producers) means. */
+/** The type an extension-style image subtype (`image/.jpg`, found in some files) means. */
 const EXTENSION_SUBTYPE_IMAGE_TYPES: ReadonlyMap<string, string> = new Map([
   ['png', 'image/png'],
   ['jpg', 'image/jpeg'],

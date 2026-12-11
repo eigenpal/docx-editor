@@ -354,7 +354,7 @@ export function resolveRunStyle(
       case 'rFonts': {
         // `w:ascii` is the Latin face; `w:hAnsi` is the fallback this lane uses when it is
         // the only one authored. A theme attribute OVERRIDES the explicit one beside it
-        // (§17.3.2.26): producers write both, the concrete name only so legacy readers have
+        // (§17.3.2.26): files carry both, the concrete name only so legacy readers have
         // something to use, and following it would ignore a retheme the author can see.
         // An unresolvable theme slot falls back to that explicit name rather than to
         // nothing, because a stale face still beats no face at all.

@@ -207,7 +207,7 @@ function isBridgeableWhitespace(value: string): boolean {
 }
 
 /**
- * DOCX producers commonly divide a visually continuous phrase into one run per word. `writeText`
+ * Documents commonly divide a visually continuous phrase into one run per word. `writeText`
  * keeps leading and trailing whitespace outside delimiters so an isolated run always produces valid
  * Markdown. When whitespace is surrounded by matching styled runs in the same paragraph, it is
  * safe—and materially cleaner—to retain that style across the run boundary.

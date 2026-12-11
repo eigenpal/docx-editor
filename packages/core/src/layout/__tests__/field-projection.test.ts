@@ -442,7 +442,7 @@ describe('story page-field detection', () => {
     // it. Ignoring it was harmless while simple fields painted nothing — the sheet showed a
     // blank either way. Once the cached result paints, ignoring it means the story's page
     // context never varies, one layout is reused for every sheet, and a footer PAGE shows the
-    // producer's last saved number on every page. A wrong number is quieter than a blank, not
+    // file's last saved number on every page. A wrong number is quieter than a blank, not
     // smaller.
     const simpleOnly = parsePart(
       `<w:p><w:fldSimple w:instr="PAGE"/><w:fldSimple w:instr="NUMPAGES"/></w:p>`
@@ -847,7 +847,7 @@ describe('w:delInstrText — a tracked-deleted field instruction', () => {
     if (!paragraph) throw new Error('no paragraph');
     return paragraph;
   };
-  // Producers rewrite `w:instrText` as `w:delInstrText` inside a deletion; the machine must
+  // A deletion stores `w:instrText` as `w:delInstrText`; the machine must
   // ingest it per phase exactly like the live form, and it must never paint.
   const deletedField =
     '<w:p><w:r><w:t>A</w:t></w:r>' +

@@ -6,7 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // One paragraph: what it says, what it is, and the ways this slice changes it.
 //
 // IDENTITY IS THE DOCUMENT'S OWN. `uniqueLocalId` is the `w14:paraId` the part carries — the value
-// producers write, and the one `commentsExtended.xml` and coauthoring merges already anchor to —
+// files store, and the one `commentsExtended.xml` and coauthoring merges already anchor to —
 // never a position in a collection. Deleting the paragraph above this one does not change it, which
 // is the whole point: an agent that read a document, thought about it, and now wants to write to
 // "the paragraph I was looking at" cannot express that with an index. A paragraph the file gave
@@ -96,7 +96,7 @@ const LINE_SPACING_RULES: ReadonlySet<unknown> = new Set([
  * One paragraph: what it says, what it is, and the ways it can be changed.
  *
  * Identity is the document's own. {@link Paragraph.uniqueLocalId} is the `w14:paraId` the file
- * carries — the value producers write, and the one `commentsExtended.xml` and coauthoring merges
+ * carries — the value files store, and the one `commentsExtended.xml` and coauthoring merges
  * already anchor to — never a position in a collection. Deleting the paragraph above this one
  * does not change it, which is the point: an agent that read a document, thought about it, and
  * now wants to write to "the paragraph I was looking at" cannot express that with an index. A

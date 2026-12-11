@@ -17,7 +17,7 @@ const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
 const measurer = createFixedMeasurer(6, 14);
 
-/** The shape producers write for List Bullet: a delegating abstract + the style that owns it. */
+/** The usual file shape for List Bullet: a delegating abstract + the style that owns it. */
 const LINKED_NUMBERING = `
   <w:abstractNum w:abstractNumId="0">
     <w:multiLevelType w:val="singleLevel"/>

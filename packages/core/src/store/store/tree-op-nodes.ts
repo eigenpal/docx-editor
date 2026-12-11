@@ -560,7 +560,7 @@ function isValidXsdDateTimeZone(zone: string): boolean {
 }
 
 /**
- * Format a calendar date for `w:dateFormat` patterns producers commonly author.
+ * Format a calendar date for common `w:dateFormat` patterns.
  * Unrecognised tokens are left intact; invalid ISO input returns null.
  */
 export function formatSdtDateDisplay(iso: string, pattern: string | undefined): string | null {
@@ -678,10 +678,10 @@ export function cloneWithNewIds(node: OoxmlNode, nextId: () => string): OoxmlNod
  * A paragraph's property container: its `w:pPr`, whether or not the canonical read TYPED it.
  *
  * A `w:pPr` demotes to generic whenever the reader's known-node invariant refuses it, and one
- * shape that trips it is ordinary producer output — a paragraph mark (`w:rPr`) followed by
+ * shape that trips it is ordinary file content — a paragraph mark (`w:rPr`) followed by
  * `w:sectPr` or `w:pPrChange`, which is exactly the CT_PPr order (17.3.1.26). Matching only
  * `kind === 'paragraphProperties'` made every op that writes paragraph properties miss that
- * container and mint a SECOND `w:pPr`, which DOCX applications reject outright; the split appliers lost
+ * container and mint a SECOND `w:pPr`, which is schema-invalid; the split appliers lost
  * the tail's properties the same way. The element the paragraph actually has is the one an
  * op must write, so the lookup names it.
  */

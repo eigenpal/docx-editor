@@ -47,7 +47,7 @@ export type ListKind = 'bullet' | 'ordered';
 /**
  * The standard bullet glyphs and fonts, by level, cycling every three.
  *
- * The codepoints are the SYMBOL-FONT ones producers write, not their Unicode lookalikes:
+ * The codepoints are the SYMBOL-FONT ones files carry, not their Unicode lookalikes:
  * U+F0B7 in Symbol and U+F0A7 in Wingdings, both in the private-use range those legacy
  * fonts map through. Writing `•` (U+2022) and `§` (U+00A7) instead produced a file whose
  * glyphs differ from the standard ones the moment the named font is present, because the font maps
@@ -209,10 +209,10 @@ const ALIGNMENTS = new Set(['left', 'center', 'right']);
  * `xsd:sequence`: `start, numFmt, lvlRestart, pStyle, isLgl, suff, lvlText,
  * lvlPicBulletId, lvlJc, pPr, rPr`. This used to emit `numFmt, lvlText, start, lvlJc, pPr`,
  * which puts `w:start` two slots late and `w:lvlText` ahead of its own predecessors — so
- * every list this engine created was schema-invalid. DOCX applications call such a `numbering.xml`
- * unreadable content, repair the file, and drop the part and every list with it.
+ * every list this engine created was schema-invalid. Such a `numbering.xml` is
+ * unreadable content, and a repair drops the part and every list with it.
  *
- * `w:lvlJc="left"` and `w:ind w:left=` are the TRANSITIONAL spellings producers write. The
+ * `w:lvlJc="left"` and `w:ind w:left=` are the TRANSITIONAL spellings files use. The
  * schema copy under `reference/` is ISO 29500 Strict, where those same slots read
  * `start`/`end`; that is a namespace difference, not a defect here.
  *
@@ -353,7 +353,7 @@ export const CT_NUMBERING_SEQUENCE = ['numPicBullet', 'abstractNum', 'num', 'num
  * "After the last sibling of my own kind, or 0" is the rule this replaces, and it is wrong
  * twice over: on a part holding a `w:numPicBullet` the fallback put the first
  * `w:abstractNum` at index 0 — ahead of the picture bullet — and appending at the end put
- * `w:num` after `w:numIdMacAtCleanup`. Both make DOCX applications repair the file.
+ * `w:num` after `w:numIdMacAtCleanup`. Both make the file need repair.
  *
  * The rule here is "after the last sibling whose slot is at or before mine". Whitespace and
  * elements the sequence does not model are TRANSPARENT: they neither move the insert nor
@@ -619,7 +619,7 @@ export function ensureListDefinition(
  *
  * `nsid?, multiLevelType?, tmpl?, name?, styleLink?, numStyleLink?, lvl*` is a strict
  * `xsd:sequence`, so a grafted `w:lvl` must land after every header element. Among the
- * `w:lvl` siblings themselves the schema imposes no order, but producers write them by `ilvl`
+ * `w:lvl` siblings themselves the schema imposes no order, but files order them by `ilvl`
  * and this keeps that shape.
  */
 const CT_ABSTRACT_NUM_SEQUENCE = [
@@ -700,7 +700,7 @@ export function ensureNumberingLevel(
   if (levels.some((node) => parsedIlvl(node) === level)) return pkg;
   // `CT_AbstractNum` caps `lvl` at nine (17.9.1). An abstract already at the cap whose
   // levels do not include this one is authored junk (duplicate ilvls); a tenth would make
-  // the part schema-invalid, which DOCX applications repair by dropping it.
+  // the part schema-invalid, and a repair drops it.
   if (levels.length >= LEVEL_COUNT) return null;
 
   const authored = authoredElements(levelXml(kind, level), [
@@ -825,7 +825,7 @@ const NUMBERING_OVERRIDE = `<Override PartName="${NUMBERING_PART}" ContentType="
  *   * Every failure returns null and `ensureListDefinition` refuses the whole operation.
  *     Returning `pkg` unchanged was silent corruption: `/word/numbering.xml` was already in
  *     `parts`, so `writeOoxmlPackage` emitted a part with no content-type override — invalid
- *     OPC, which DOCX applications repair by dropping it. No oracle sees content types, so nothing
+ *     OPC, and a repair drops the part. No oracle sees content types, so nothing
  *     caught it.
  *
  * The inserted markup is an ENGINE LITERAL — no file-derived value is interpolated — so

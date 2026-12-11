@@ -1,6 +1,6 @@
 // Legacy symbol-font encoding (U+F020–U+F0FF) → Unicode, for list markers.
 //
-// Producers write a Symbol/Wingdings bullet as the font's own byte PLUS 0xF000: the default
+// Files store a Symbol/Wingdings bullet as the font's own byte PLUS 0xF000: the default
 // bullet is `<w:lvlText w:val=""/>` with `<w:rFonts w:ascii="Symbol"/>`, not U+2022.
 // Those codepoints are in the Private Use Area, so they mean "glyph 0xB7 of THIS font" and
 // nothing at all to any other font. A (3,0) symbol-cmap Symbol/Wingdings resolves them; a
@@ -11,7 +11,7 @@
 // authored family is really available, the file's own codepoint is left alone so the
 // intended typeface draws it. Pure and DOM-free — no font loading happens here.
 
-/** PUA offset producers add to a symbol font's byte value. */
+/** PUA offset files add to a symbol font's byte value. */
 const SYMBOL_PUA_BASE = 0xf000;
 
 const SYMBOL_PUA_END = 0xf0ff;

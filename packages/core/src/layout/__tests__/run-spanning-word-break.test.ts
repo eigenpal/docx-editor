@@ -2,8 +2,8 @@
 //
 // `<w:del>which</w:del><w:ins>that</w:ins>` is one word. So is a word whose second half is bold,
 // or in another face, or carries any run property at all. Breaking at the run boundary put half
-// a word at the end of one line and half at the start of the next — which no word processor
-// does, and which then changed where every following line broke, so a document's line and page
+// a word at the end of one line and half at the start of the next — which is wrong line
+// breaking, and which then changed where every following line broke, so a document's line and page
 // count drifted.
 
 import { describe, expect, spyOn, test } from 'bun:test';

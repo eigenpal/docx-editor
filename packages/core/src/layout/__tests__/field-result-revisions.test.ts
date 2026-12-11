@@ -7,7 +7,7 @@
 // nothing for a reviewer to see. Fields are how DOCX files carry cross-references, page numbers and
 // form-field values, so this covered a lot of a real contract.
 //
-// The two arms below are the two shapes producers actually write, and they need different capture
+// The two arms below are the two shapes files actually contain, and they need different capture
 // points — one wraps the whole `begin`…`end` sequence, the other wraps only the result run.
 
 import { describe, expect, test } from 'bun:test';
@@ -79,7 +79,7 @@ const FIELD_CHROME =
   '<w:r><w:fldChar w:fldCharType="separate"/></w:r>';
 
 describe('a deletion around only the field RESULT', () => {
-  // How producers record a legacy form field whose filled-in value was replaced: begin and end sit
+  // How a file records a legacy form field whose filled-in value was replaced: begin and end sit
   // outside the deletion, and only the run holding the displayed value is struck.
   const body =
     '<w:p>' +
@@ -145,7 +145,7 @@ describe('a deletion around only the field RESULT', () => {
 });
 
 describe('a revision around the WHOLE field', () => {
-  // How producers record an inserted cross-reference: `w:ins` encloses begin, instruction,
+  // How a file records an inserted cross-reference: `w:ins` encloses begin, instruction,
   // separate, result and end together.
   const inserted =
     '<w:p>' +

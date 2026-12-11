@@ -625,7 +625,7 @@ function renderInline(
         const inner = renderInline(ctx, child.children, paragraphPPr, fields, depth + 1);
         if (inner === '') break;
         const relId = attributeValueOf(child, 'id', RELATIONSHIPS_NAMESPACE_URI);
-        // Match by id alone: producers vary the relationship Type string, and the
+        // Match by id alone: files vary the relationship Type string, and the
         // external/fragment gate below is what actually protects the output.
         const record = relId ? ctx.docRels.find((r) => r.id === relId) : undefined;
         // An internal-mode rel target is a part path, not a URL — only its fragment

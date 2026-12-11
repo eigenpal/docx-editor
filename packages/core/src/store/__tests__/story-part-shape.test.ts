@@ -4,7 +4,7 @@
 // both DELETE what they conclude nothing names. They asked it with `storyRootsOf(part).length`,
 // which counts EDITABLE stories. Once `w:separator` and `w:continuationSeparator` stopped being
 // stories, a notes part holding only those counted zero and was skipped whole. That is the
-// footnotes part producers write into every document that ever held a footnote.
+// footnotes part that every document that ever held a footnote carries.
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart } from '../package/ooxml-tree.ts';

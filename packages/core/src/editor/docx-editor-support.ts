@@ -174,7 +174,7 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
       return { supported: true, mutating: true };
     case 'setLineSpacing': {
       // Bounds are `w:spacing/@w:line`'s own. A non-positive line height is refused here with a
-      // typed reason, not written as a `w:spacing` that other applications will not open.
+      // typed reason, not written as an invalid `w:spacing`.
       const rules = ['multiple', 'exact', 'atLeast'];
       if (!rules.includes(command.rule)) {
         return {
@@ -371,7 +371,7 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
           ) {
             return { supported: false, code: 'invalidArgs', reason: 'unknown tab leader' };
           }
-          // Two stops at one position is markup producers never write, and the reader keeps
+          // Two stops at one position is markup files never hold, and the reader keeps
           // only the last — so the file would say one thing and the editor another.
           if (positions.has(stop.positionTwips)) {
             return {

@@ -210,7 +210,7 @@ export function synthesizeAtomicField(
   }
   // An AUTONUM-family field has no separator and no cached result — the number is computed
   // at display time and never stores it — so the synthesized sequential value is its only
-  // display, and it wins over whatever stray cache a producer wrote. An anchor the scan never
+  // display, and it wins over whatever stray cache the file holds. An anchor the scan never
   // saw paints nothing, the field's historical rendering.
   if (pending.autonumSpec && ctx.refFields?.autonumValueOf) {
     const value = ctx.refFields.autonumValueOf(pending.beginId);
@@ -236,7 +236,7 @@ export function synthesizeAtomicField(
         )
       : null;
   if (dateText !== null) return { text: dateText, props: pending.props, style: pending.style };
-  // A non-empty cached result is what the producer last painted; it wins over synthesis. In
+  // A non-empty cached result is the last saved display; it wins over synthesis. In
   // the body, page fields nested in it get a marker, so document finalize fills each page's
   // value in place.
   if (pending.cachedText.length > 0) {

@@ -1,6 +1,6 @@
 // A simple field struck in suggesting mode: `w:del` cannot hold a `w:fldSimple`
 // (`CT_RunTrackChange` takes `EG_ContentRunContent`), so the field is written in its complex
-// form, all of it inside one `w:del`. A desktop word processor writes the same shape.
+// form, all of it inside one `w:del`. This is the usual shape of a struck simple field.
 
 import { describe, expect, test } from 'bun:test';
 import { ADA, apply, paragraphId, part, xml } from './tracked-edit-fixture.ts';

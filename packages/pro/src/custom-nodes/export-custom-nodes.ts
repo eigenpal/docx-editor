@@ -184,7 +184,7 @@ export function prepareForExport(
  * Every part holding a story, main part first.
  *
  * By SHAPE rather than by name: a header part is whatever the relationships called it, and a
- * document from another producer is entitled to name it something this list would not have
+ * document is entitled to name it something this list would not have
  * guessed.
  */
 function storyPartNames(pkg: OoxmlPackage): readonly string[] {

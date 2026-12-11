@@ -362,7 +362,7 @@ function resolveListSequence(
       prelude.perLevel.set(advanced.level, levelDerived);
     }
     const { indent, markerStyle: authoredMarkerStyle } = levelDerived;
-    // Producers write a Symbol/Wingdings bullet as font-byte + 0xF000 (`` = U+F0B7 in
+    // Files store a Symbol/Wingdings bullet as font-byte + 0xF000 (`` = U+F0B7 in
     // Symbol), which is a private-use codepoint no other font can draw. Mapping it here —
     // where the marker's FAMILY is finally known — keeps measurement and paint on the same
     // string; doing it in the painter would size the marker box for a glyph nobody draws.

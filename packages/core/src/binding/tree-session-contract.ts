@@ -217,8 +217,8 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    * Memoized per package revision.
    *
    * The font-substitution notice reads this one: `documentFonts` reports what the
-   * document DECLARES, and producers write latent styles (Balloon Text naming Segoe UI)
-   * into documents that never render a character in them.
+   * document DECLARES, and documents often carry latent styles (Balloon Text naming Segoe UI)
+   * that never render a character.
    */
   renderedFontFamilies(): readonly string[];
   /**
@@ -354,7 +354,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    * when the write was refused.
    *
    * Only the body changes: the id, author, date, thread state, replies and range markers stay, so
-   * the comment keeps its place in its thread in other DOCX applications.
+   * the comment keeps its place in its thread.
    */
   setCommentText(commentId: string, text: string, options?: PackageWriteOptions): boolean;
   /** Replace several validated comment bodies in one package transaction. */
@@ -393,7 +393,7 @@ export interface TreeDocxSessionView extends HeadlessDocumentView {
    *
    * A package write reaching through the body store, exactly as a comment is: the customXml data
    * part, the node inside it and the bound `w:sdt` commit together or not at all. A control bound
-   * to a store that was never written is a document other DOCX applications offer to repair.
+   * to a store that was never written makes the document invalid.
    *
    * Omitting the payload authors the ordinary tagged control, which is what a node small enough
    * to live in its `w:tag` needs.

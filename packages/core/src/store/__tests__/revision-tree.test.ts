@@ -70,7 +70,7 @@ describe('typed revision family', () => {
 
   test('a w:ins wrapping a w:fldSimple stays a revision', () => {
     // `w:fldSimple` is a member of `EG_ContentRunContent`, which `CT_RunTrackChange` admits, and
-    // it is how producers write an inserted cross-reference. Omitting it from the allowed children
+    // it is the usual shape of an inserted cross-reference. Omitting it from the allowed children
     // demoted the WRAPPER rather than the field: the insertion stopped being a revision at all,
     // so it disappeared from the page and from the review surface together.
     const part = doc(

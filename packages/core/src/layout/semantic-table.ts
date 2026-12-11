@@ -154,7 +154,7 @@ export const MAX_TABLE_ROW_HEIGHT_PT = 31_680 / 20;
  * `w:trPr/w:trHeight` (17.4.80) resolved for layout. Points leave the reader already —
  * twips convert once here, matching every other table geometry boundary.
  *
- * Producer quirk (matches Form025U and common UI export): a present `@w:val` with an omitted
+ * Common file shape (as in Form025U): a present `@w:val` with an omitted
  * `@w:hRule` is treated as `atLeast`, not ECMA's `auto`. Explicit `auto` still ignores val.
  */
 export type TableRowHeightRule = 'auto' | 'atLeast' | 'exact';
@@ -596,8 +596,8 @@ function readTableRows(
   const table = healedTableView(source); // Repeated row/cell containers show as a save merges them.
 
   const tblPr = childNamed(table, 'tblPr');
-  // A table's appearance mostly lives in its STYLE. Producers write
-  // `<w:tblStyle w:val="TableGrid"/>` and keeps the grid in styles.xml, so reading the
+  // A table's appearance mostly lives in its STYLE. Files often contain
+  // `<w:tblStyle w:val="TableGrid"/>` and keep the grid in styles.xml, so reading the
   // table's own `w:tblPr` alone draws a borderless table where the style draws a full grid.
   const styleId =
     tblPr && childNamed(tblPr, 'tblStyle')

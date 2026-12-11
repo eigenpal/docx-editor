@@ -924,7 +924,7 @@ describe('split and join carry w14 paragraph identity', () => {
     expect(tailId).not.toBe('4C000001');
     expect(Number.parseInt(tailId!, 16)).toBeGreaterThan(0);
     expect(Number.parseInt(tailId!, 16)).toBeLessThan(0x80000000);
-    // Producers write the pair together; the tail's textId mirrors its paraId.
+    // Files carry the pair together; the tail's textId mirrors its paraId.
     const serialized = serializeOoxmlPart(next);
     expect(serialized).toContain(`w14:paraId="${tailId}" w14:textId="${tailId}"`);
   });

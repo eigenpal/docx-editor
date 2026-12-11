@@ -7,7 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // node — a run-level `w:sdt` whose `w:tag` carries the definition's identity
 // and attrs, `contentLocked` by default so neither external users nor inline
 // typing can drift the label away from the attrs, with the literal label text
-// as its content (what other DOCX applications and the free tier render).
+// as its content (what the free tier renders, and what shows without the definition).
 
 import type { Editor } from '@docx-editor.dev/core/contracts/editor';
 import type { PaginatedSurface } from '@docx-editor.dev/core/editor';
@@ -144,7 +144,7 @@ export interface CustomNodeInput<
   /**
    * The `w:tag` attrs. Derived by the definition's `tagAttrs` when it declares one.
    *
-   * DOCX applications cap the encoded tag at 64 characters, so this is the node's IDENTITY and
+   * The encoded tag is kept to 64 characters, so this is the node's IDENTITY and
    * nothing else.
    */
   readonly attrs?: Readonly<Record<string, string>>;
@@ -163,7 +163,7 @@ export interface CustomNodeInput<
    * `sdtContentLocked` also forbids deleting the node.
    *
    * A node carrying a payload is uneditable whatever this says: the engine refuses content edits
-   * inside a bound control, and so do other DOCX applications.
+   * inside a bound control, whose content comes from its data binding.
    */
   readonly lock?: false | 'sdtLocked' | 'sdtContentLocked' | 'contentLocked';
   /** `w:alias` — the human title shown on the control, and the chrome's floating label. */

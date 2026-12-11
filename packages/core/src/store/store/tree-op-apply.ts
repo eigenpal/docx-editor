@@ -1499,8 +1499,8 @@ const RELATIONSHIP_NAMESPACE_URI =
 /**
  * A `w:hyperlink` element with the attributes an op asked for.
  *
- * `w:history="1"` is written on every link producers create — it is the "followed links" flag,
- * and a link without it reads as an oddity in other applications' UI. Attribute VALUES are validated
+ * `w:history="1"` is written on every created link — it is the "followed links" flag,
+ * and links in saved documents nearly always carry it. Attribute VALUES are validated
  * by `validateHyperlinkTarget` before this runs, so nothing unescapable reaches the tree; the
  * serializer escapes on the way out regardless.
  */
@@ -1573,7 +1573,7 @@ function hyperlinkElement(
  *
  * `w:rStyle` is the FIRST child of `w:rPr` (CT_RPr, ECMA-376 §17.3.2.27) and there is at
  * most one, so an existing reference is REPLACED in place rather than joined by a second —
- * two `w:rStyle` children make the `w:rPr` schema-invalid, which DOCX applications repair by dropping
+ * two `w:rStyle` children make the `w:rPr` schema-invalid, and a repair of that drops
  * the run's formatting entirely.
  */
 function withCharacterStyle(
@@ -1637,7 +1637,7 @@ function withCharacterStyle(
  * paragraph break would. The three buckets are then reassembled with the middle wrapped, in
  * one `replaceChildren`, so the whole insert is a single tree revision.
  *
- * `styleId` marks the wrapped runs with a character style (`w:rStyle`), which is how producers
+ * `styleId` marks the wrapped runs with a character style (`w:rStyle`), which is how documents
  * make a new link LOOK like one. It is written here rather than through `setRunProperties`
  * because `w:rStyle` is preserved, not accepted: it is not in the set a property write
  * replaces, so routing it through one would make a later bold toggle delete it. Direct
@@ -1882,16 +1882,16 @@ function inlineContentControlElement(
   // the parser produces, so a document that round-trips through this op is
   // indistinguishable from one that was authored elsewhere.
   const propertiesId = nextId();
-  // Producers write `w:id` on every control they author — and web DOCX applications DROP an
-  // id-less control on resave, which silently deleted the chip on a cloud
+  // Controls in saved files carry `w:id` — and an id-less control can be DROPPED
+  // on resave, which silently deleted the chip on a cloud
   // round-trip. Deterministic (FNV-1a over the minted node id + tag): same
   // session state produces the same bytes, so the save/reopen digests stay
   // stable. ST_DecimalNumber, positive, never zero. Emitted in CT_SdtPr's
   // schema sequence (alias, tag, id, lock) — the deep validator enforces it.
   const wordId = String(fnv1a32(`${propertiesId} ${op.tag}`) & 0x7fffffff || 1);
   // `w:dataBinding` sits after `w:lock` and before `w:label` in CT_SdtPr's
-  // sequence (§17.5.2.6). Out of order, DOCX applications refuse the whole document rather
-  // than ignoring the element, so this is load-bearing rather than tidy —
+  // sequence (§17.5.2.6). Out of order, it makes the whole document invalid rather
+  // than one ignored element, so this is load-bearing rather than tidy —
   // `CONTENT_CONTROL_PROPERTY_ORDER` spells the same sequence and
   // `insert-custom-node-payload.test.ts` asserts what this emits.
   const binding = op.dataBinding;
@@ -2476,8 +2476,8 @@ export function segmentsForChild(child: OoxmlNode, segments: readonly Segment[])
  * across it is cut in two, with `w:rPr` duplicated onto both halves so formatting survives.
  *
  * A HYPERLINK divides by recursion, and the result is TWO hyperlinks carrying the same
- * authored attributes — the same target, tooltip and history on each half. That is what producers
- * write when Enter lands inside a link, and the alternative (sending the whole link to one
+ * authored attributes — the same target, tooltip and history on each half. That is the expected
+ * markup when Enter lands inside a link, and the alternative (sending the whole link to one
  * side) either drags text backwards out of the sentence it belongs to or carries it forward
  * into a paragraph the user meant to be empty. Either half may come back empty, in which case
  * only the other is emitted; an empty `w:hyperlink` is markup with nothing to click.
@@ -2670,8 +2670,8 @@ function applySplit(
   // (`tree-op-split-mark.ts`).
   const headPPr = pPr ? withoutOriginalMark(pPr) : undefined;
   // The HEAD keeps the original paragraph's `w14:paraId` (it is spread below); the tail
-  // is the new paragraph and gets a fresh deterministic mint, exactly as producers assign a
-  // new id to the paragraph an Enter creates. Seeded by (head id, offset) so one
+  // is the new paragraph and gets a fresh deterministic mint: the paragraph an Enter creates
+  // always gets a new id. Seeded by (head id, offset) so one
   // `splitParagraphMany` and its equivalent sequence of single splits mint identically.
   const identity = splitIdentityOf(part, paragraph);
   const tailParagraph = {

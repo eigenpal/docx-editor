@@ -622,7 +622,7 @@ describe('inertness and security', () => {
 
 describe('w:delInstrText addressing', () => {
   test('a tracked-deleted field forms one atom and swallows its delInstrText', () => {
-    // Producers rewrite `w:instrText` as `w:delInstrText` inside a deletion. The offset
+    // Inside a deletion, `w:instrText` becomes `w:delInstrText`. The offset
     // authority must treat it exactly like the live form: instruction chrome, zero model
     // width, swallowed by the field's one reserved unit.
     const part = parse(

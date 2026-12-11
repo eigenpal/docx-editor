@@ -13,7 +13,7 @@
 //   * Increase Indent re-read the style's indent and rewrote the same single step forever.
 //
 // Separately, `w:beforeAutospacing` REPLACES the measurement beside it, so on a document
-// whose defaults carry the flag — what producers write for HTML-shaped content — a space-before
+// whose defaults carry the flag — common for HTML-shaped content — a space-before
 // write landed in the XML and moved nothing on the page at all.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';

@@ -61,7 +61,7 @@ function rowLevelChildren(node: OoxmlElement): OoxmlNode[] {
   return out;
 }
 
-// Producer-created nested rows include tracked cell paragraph marks. Those marks
+// Tracked nested rows in files include tracked cell paragraph marks. Those marks
 // distinguish a complete row decision from a standalone nested row-end marker.
 function hasTrackedCellParagraphs(
   row: OoxmlElement,

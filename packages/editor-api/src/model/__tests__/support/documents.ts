@@ -34,11 +34,11 @@ export function docx(body: string): Uint8Array {
   });
 }
 
-/** A paragraph. An empty one is a bare `<w:p/>`, which is what producers write for a blank line. */
+/** A paragraph. An empty one is a bare `<w:p/>`, which is how a file stores a blank line. */
 export const p = (text: string): string =>
   text.length === 0 ? '<w:p/>' : `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 
-/** A paragraph carrying the identity producers write, so nothing has to be minted for it. */
+/** A paragraph carrying its own `w14:paraId` identity, so nothing has to be minted for it. */
 export const pWithId = (text: string, paraId: string): string =>
   `<w:p w14:paraId="${paraId}" w14:textId="${paraId}"><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 

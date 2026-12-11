@@ -9,8 +9,8 @@
 // string, which is where a payload of any shape lives. Splitting the two keeps consumers from ever
 // rendering the payload: it is not what the binding names, so consumers copy it and move on.
 //
-// THE SWEEP. DOCX applications do not delete a node when a user deletes the control bound to it, and
-// nothing in OOXML asks them to. So orphans are a fact of the format, not a bug to prevent, and
+// THE SWEEP. Deleting a control does not delete the node bound to it, and
+// nothing in OOXML asks for that. So orphans are a fact of the format, not a bug to prevent, and
 // `withoutOrphanCustomXmlNodes` is the answer: given the ids the story still binds, every other
 // node goes. One mechanism covers deletion here and deletion elsewhere, the difference being only
 // when it runs.
@@ -109,7 +109,7 @@ function textElement(
   ]);
   // `xml:space="preserve"` on an edge space, and only then. A binding supplies the control's
   // text verbatim, so `(Smith 2024) ` and `(Smith 2024)` are different labels — but the default
-  // in XML is that a reader MAY normalize, and producers drop the attribute from the bound run
+  // in XML is that a reader MAY normalize, and a re-save can drop the attribute from the bound run
   // whenever the text does not need it. Re-asserting here means the store keeps saying what it
   // means whatever a round trip does to the body's copy. Written only when it is needed, so an
   // ordinary label adds no attribute the file did not want.
@@ -237,7 +237,7 @@ export function withoutCustomXmlNode(
  * Drop every node no longer referenced, given the ids the document still binds.
  *
  * This is the whole deletion story. Deleting a control in THIS editor can remove its node
- * directly, but a control deleted elsewhere leaves the node behind — other applications have no lifecycle link
+ * directly, but a control deleted elsewhere leaves the node behind: the format has no link
  * between the two and no way to run our code. Reconciling against what the story actually binds
  * collects both, and is the only thing that can collect the second.
  *

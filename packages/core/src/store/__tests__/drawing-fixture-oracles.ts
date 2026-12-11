@@ -40,7 +40,7 @@ export const FIXTURE_ORACLES: Readonly<Record<string, FixtureLayoutPaintOracle>>
     },
   },
   'list-pagination-break.docx': {
-    // Producer-authored VML uses repeated inert styles and page wrap anchors.
+    // The authored VML uses repeated inert styles and page wrap anchors.
     // The paint harness injects ready resources; the package tests refuse external fetches.
     drawingCount: 28,
     // Fixed-measurer baseline: all 717 authored w:cr breaks remain line breaks.

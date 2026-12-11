@@ -437,7 +437,7 @@ describe('a document holds its comments, and a script reads the same ones the ra
 
     const next = reopen(host);
     expect(flagOf(next.host, commentsOf(next.host, next.body)[0]!)).toBe(true);
-    // One id, not two: the repaired file opens in other DOCX applications.
+    // One id, not two: the repaired file stays valid.
     expect((savedPartBytes(next.host, 'word/comments.xml').match(/w14:paraId/g) ?? []).length).toBe(
       1
     );

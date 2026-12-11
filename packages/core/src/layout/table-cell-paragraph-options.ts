@@ -38,7 +38,7 @@ export interface CellParagraphPlacementOptions {
   /**
    * The empty `w:p` a cell must end with when its content ends with a `w:tbl`: placed at
    * `top` so it stays addressable, but charged nothing — no spacing, no rules, no line
-   * box. That is how the format's producers draw it.
+   * box. That is how this paragraph lays out.
    */
   readonly collapseHeight?: boolean;
   /** The collapsing paragraph is the cell's only content; its paragraph borders keep its line. */

@@ -5,7 +5,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // Custom nodes: the tag codec and the recognition pass, pinned against the REAL
 // round-trip evidence (e2e/fixtures/sdt-custom-tag-*.docx — the same file
-// before and after a web DOCX editor edited and re-saved it, 2026-08-05).
+// before and after an edit and re-save outside this editor, 2026-08-05).
 // Recognition must answer identically on both, which is the whole point of
 // anchoring on run-level SDTs with `w:tag`.
 

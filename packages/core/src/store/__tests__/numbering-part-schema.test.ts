@@ -1,5 +1,5 @@
-// The list definitions this engine MINTS have to be schema-valid, or DOCX applications call
-// `numbering.xml` unreadable content, repairs the file, and drops the part — and every
+// The list definitions this engine MINTS have to be schema-valid. An invalid
+// `numbering.xml` is unreadable content, and a repair drops the part — and every
 // list in the document with it.
 //
 // Three separate ways that happened, all on the first-bullet path of a document that never
@@ -78,7 +78,7 @@ const ROOT_RELS =
 
 const DOC_RELS = `<Relationships xmlns="${REL_NS}"></Relationships>`;
 
-/** `rootPrefix` writes the whole part under a prefix, the shape OPC permits and DOCX applications do not. */
+/** `rootPrefix` writes the whole part under a namespace prefix, a shape OPC permits. */
 function contentTypes(extra = '', rootPrefix = ''): string {
   const q = (name: string): string => (rootPrefix ? `${rootPrefix}:${name}` : name);
   const xmlns = rootPrefix ? `xmlns:${rootPrefix}="${CT_NS}"` : `xmlns="${CT_NS}"`;
@@ -407,7 +407,7 @@ describe('the saved package reopens with the list intact', () => {
   test('the SERIALIZED part carries the CT_Lvl order, not just the in-memory tree', () => {
     const next = ensured(load(), 'bullet').pkg;
     const xml = serializeOoxmlPart(next.parts.get(NUMBERING_PART)!);
-    // What a DOCX application actually reads: the emitted bytes, in schema order.
+    // What the saved file actually holds: the emitted bytes, in schema order.
     expect(xml).toContain(
       '<w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="bullet"/><w:lvlText'
     );

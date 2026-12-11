@@ -140,7 +140,7 @@ describe('one transaction authors the store, the node and the control', () => {
   });
 
   test('w:dataBinding sits after w:lock, where CT_SdtPr says it does', () => {
-    // Out of order, DOCX applications refuse the whole document rather than ignoring the element, so this
+    // Out of order, the whole document is invalid, not only the element, so this
     // is the assertion that keeps the file openable.
     const store = storeWith();
     expect(insert(store).ok).toBe(true);

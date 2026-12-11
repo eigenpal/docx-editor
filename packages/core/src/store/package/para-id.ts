@@ -1,6 +1,6 @@
 // `w14:paraId` — the stable paragraph identity.
 //
-// Producers stamp every `<w:p>` with an 8-hex `w14:paraId` (paired with
+// Files stamp every `<w:p>` with an 8-hex `w14:paraId` (paired with
 // `w14:textId`). Other parts anchor to it: `commentsExtended.xml` threads comment
 // replies by it, tracked-changes/coauthoring merge references it, and the public
 // contract addresses paragraphs by it (`DocAnchor.paraId`). This module owns the
@@ -171,7 +171,7 @@ export function w14PrefixInScopeAt(part: OoxmlPart, node: OoxmlElement): string 
   return null;
 }
 
-/** The minted `[w14:paraId, w14:textId]` pair. `textId` mirrors `paraId`: it has no uniqueness requirement, no consumer reads it, and one allocator is simpler than two — but producers write both, so we write both. */
+/** The minted `[w14:paraId, w14:textId]` pair. `textId` mirrors `paraId`: it has no uniqueness requirement, no consumer reads it, and one allocator is simpler than two — but files carry both, so we write both. */
 export function mintedParagraphIdentityAttributes(
   prefix: string,
   value: string
@@ -264,7 +264,7 @@ function isWmlParagraphElement(node: OoxmlNode): node is OoxmlElement {
   );
 }
 
-/** Document-order WML `<w:p>` elements at any depth — typed AND demoted-generic (a demoted `w:p` is still a paragraph to other DOCX applications), including paragraphs nested in table cells, SDTs and textbox content. */
+/** Document-order WML `<w:p>` elements at any depth — typed AND demoted-generic (a demoted `w:p` is still a paragraph in the file), including paragraphs nested in table cells, SDTs and textbox content. */
 function collectWmlParagraphs(root: OoxmlElement): OoxmlElement[] {
   const paragraphs: OoxmlElement[] = [];
   const visit = (node: OoxmlNode): void => {
@@ -324,7 +324,7 @@ function freezeElement(element: OoxmlElement): OoxmlElement {
  * by the paragraph's structural node id) for paragraphs whose id is missing,
  * malformed, zero, out of range, or a duplicate. Adds the root `xmlns` binding
  * the minted attributes need. Returns the INPUT PART REFERENCE when there is
- * nothing to do — a document another application saved yesterday re-serializes byte-identical.
+ * nothing to do — a document saved with valid ids re-serializes byte-identical.
  *
  * Attribute-only rebuilds move no child, so every node keeps its structural-path
  * id; the copy respreads only the ancestors of changed paragraphs.

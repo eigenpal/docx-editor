@@ -18,7 +18,7 @@ import { applySetLegacyCheckbox } from './legacy-checkbox-fields.ts';
 // The rewrite is fail-closed per field: it re-locates the anchor at apply time and touches
 // only a result made of plain runs (`w:rPr` / `w:t` / `w:tab`). A result carrying revision
 // markup, nested fields, bookmarks or any other structure is left exactly as it was — a
-// stale cached value is recoverable in other DOCX applications; a corrupted revision is not.
+// stale cached value is recoverable by a field update; a corrupted revision is not.
 
 import { locatePlainFields, plainRunText, type LocatedField } from './tree-op-field-locate.ts';
 import {

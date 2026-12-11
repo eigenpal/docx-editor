@@ -1,9 +1,9 @@
-// Tracked changes copied from a word processor paste as revisions, not as formatting.
+// Tracked changes in desktop clipboard HTML paste as revisions, not as formatting.
 //
 // The fixture is a real desktop clipboard capture (macOS), anonymized: deletions, insertions,
 // inserted and deleted paragraph marks, two authors, a deletion inside an insertion, tracked
 // run and paragraph formatting, a move, and inserted and deleted table rows. The expected
-// markup is what the same word processor rebuilds when it pastes that HTML itself.
+// markup is the revision markup that the HTML describes.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();

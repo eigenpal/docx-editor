@@ -32,7 +32,7 @@ export interface RunPropertyLike {
 const FONT_NAME = /^[\p{L}\p{N}\p{M} \-.+_]{1,64}$/u;
 const STYLE_ID_MAX = 128;
 const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/;
-/** `basedOn` walk cap: application UI limits sit far below this. */
+/** `basedOn` walk cap: real style chains sit far below this. */
 const CHAIN_CAP = 16;
 /** `w:sz` bounds, matching the engine's `setMarkAttr` gate. */
 const SZ_MIN = 2;
@@ -65,7 +65,7 @@ export function validStyleId(raw: string | undefined): string | null {
  * The family an `w:rFonts` element names: the theme attributes through the font scheme,
  * then `ascii ?? hAnsi` (the spelling the engine reads back).
  *
- * Theme first, matching §17.3.2.26 and `resolveRunStyle` in the layout lane: producers write
+ * Theme first, matching §17.3.2.26 and `resolveRunStyle` in the layout lane: files carry
  * both, the concrete name only so readers that cannot resolve a theme have something to
  * use. Reading it in preference would make this answer a different font from the one the
  * document is painted in, which is what the font box would then display.

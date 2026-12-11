@@ -365,7 +365,7 @@ describe('customNodeXml, for a server with no editor', () => {
       'w:xpath="/ns0:docxEditor/ns0:node[@id=&apos;cx1&apos;]/ns0:label"'
     );
     expect(built.store.itemXml).toContain('<label>(Smith 2024)</label>');
-    // CT_SdtPr order: out of sequence, DOCX applications refuse the document rather than the
+    // CT_SdtPr order: out of sequence, the whole document is invalid, not only the
     // element.
     expect(built.xml.indexOf('<w:lock')).toBeLessThan(built.xml.indexOf('<w:dataBinding'));
   });

@@ -277,7 +277,7 @@ test('a reply keeps its markers beside its thread, before a later comment on the
 });
 
 test('a reply joins its thread when each end marker is followed by its reference', () => {
-  // Other producers write `end:N ref:N` pairs. The reply still goes inside its parent only.
+  // Some files carry `end:N ref:N` pairs. The reply still goes inside its parent only.
   const store = storeOf(
     loadCommentFixture({
       body:

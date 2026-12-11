@@ -49,7 +49,7 @@ describe('writing nodes', () => {
   });
 
   test('writing the same id twice replaces rather than appends', () => {
-    // Two nodes with one id make the binding xpath ambiguous, and DOCX applications take the first match —
+    // Two nodes with one id make the binding xpath ambiguous, and it takes the first match —
     // so an append would leave the control showing its old text for good.
     const { pkg, partName } = storeFixture();
     const once = withCustomXmlNode(pkg, partName, { id: 'cx1', label: 'first', data: '1' });

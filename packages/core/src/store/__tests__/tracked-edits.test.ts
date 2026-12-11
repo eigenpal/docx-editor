@@ -485,8 +485,8 @@ describe('a tracked deletion', () => {
 
   test('a bookmark id is a DIFFERENT id space and never counted', () => {
     // `w:id` on a bookmark is attacker-controlled and unbounded (`ST_DecimalNumber` is
-    // xsd:integer). Counting it produced `w:id="1e+22"` — not an integer, and a file DOCX applications
-    // call unreadable.
+    // xsd:integer). Counting it produced `w:id="1e+22"` — not an integer, so the file
+    // is unreadable.
     const before = part(
       `<w:p><w:bookmarkStart w:id="10000000000000000000000" w:name="b"/>` +
         `<w:r><w:t>text</w:t></w:r><w:bookmarkEnd w:id="10000000000000000000000"/></w:p>`
@@ -550,7 +550,7 @@ describe('a tracked deletion', () => {
 
 // Offsets come from `paragraphOffsetIndex`, which is `segmentsOf`'s own walk. Before that,
 // this module carried a private length function that disagreed with the authority about three
-// things at once, and every one of them is a paragraph shape producers write routinely.
+// things at once, and every one of them is a common paragraph shape.
 describe('the offset model is the shared one', () => {
   /** "ab" + a footnote reference + "cd": five model units, not four. */
   const WITH_NOTE =

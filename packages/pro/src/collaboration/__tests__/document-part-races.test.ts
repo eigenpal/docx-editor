@@ -186,7 +186,7 @@ describe('concurrent first-create of a notes part', () => {
 
   test('an uncontested first note keeps the order the notes part has', async () => {
     // The repair reorders members when it adopts. It must not reorder anything otherwise, or
-    // every document that merely HAS a notes part starts drifting from what the producer wrote.
+    // every document that merely HAS a notes part starts drifting from what the file holds.
     const { alice, bob } = await harness.pair(threeParagraphs());
     applyLifecycle(alice, {
       op: 'insertNote',

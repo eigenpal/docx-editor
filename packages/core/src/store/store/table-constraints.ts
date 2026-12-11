@@ -1,6 +1,6 @@
 // Store-owned table editing bounds — shared authority for topology validation and resize.
 
-/** Far above anything producers author (the usual UI cap is 63) while keeping allocation bounded. */
+/** Far above the column count of real tables, while keeping allocation bounded. */
 export const MAX_TABLE_COLUMNS = 1024;
 
 /** Minimum grid column width in twips (~0.21") for column resize operations. */

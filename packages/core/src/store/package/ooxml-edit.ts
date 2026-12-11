@@ -126,8 +126,8 @@ export interface EditOptions {
  * on a five-hundred-page document that doubled the cost of every one. And an insertion aimed
  * at the front edge of a deletion relocates past it only when that deletion is THIS
  * transaction's own: typing over a selection. Backspace, then a keystroke, is two
- * transactions, and there the typed text belongs in FRONT of the struck character, as producers
- * writes it. Adjacency alone cannot tell the two apart; the ids can.
+ * transactions, and there the typed text belongs in FRONT of the struck character, as files
+ * record it. Adjacency alone cannot tell the two apart; the ids can.
  */
 export interface TransactionRevisionIds {
   /** A fresh `@w:id`, from this transaction's one walk of the part. */

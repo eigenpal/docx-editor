@@ -80,7 +80,7 @@ describe('documentOutline', () => {
           styledParagraph('H1', 'Conclusion'),
         styles: stylesXml(
           style({ styleId: 'H1', name: 'heading 1' }) +
-            // Case-insensitive: producers write `heading 2`, files in the wild vary.
+            // Case-insensitive: files usually write `heading 2`, but the case varies.
             style({ styleId: 'H2', name: 'Heading 2' }) +
             style({ styleId: 'Normal', name: 'Normal' })
         ),

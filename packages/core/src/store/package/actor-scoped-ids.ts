@@ -41,7 +41,7 @@ import type { OoxmlPackage } from './ooxml-package.ts';
  */
 export const ACTOR_ID_STRIPE = 65_536;
 
-/** DOCX applications read `ST_DecimalNumber` revision and comment ids as signed 32-bit. */
+/** `ST_DecimalNumber` revision and comment ids stay in the signed 32-bit range. */
 export const MAX_DECIMAL_ID = 2_147_483_647;
 
 /** `rId` scanners in this package already reject more than nine digits. */

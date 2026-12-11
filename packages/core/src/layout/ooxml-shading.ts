@@ -79,10 +79,10 @@ function mixHex(fill: string, color: string, coverage: number): string {
 /**
  * Resolve a `w:shd` attribute bag to a validated RRGGBB fill, or undefined.
  *
- * `w:themeFill` is a REFERENCE, and producers always write the value it resolved to alongside
+ * `w:themeFill` is a REFERENCE, and files carry the value it resolved to alongside
  * it: `<w:shd w:val="clear" w:fill="D9E2F3" w:themeFill="accent1" w:themeFillTint="33"/>`.
  * Reading `w:fill` in that case is not inventing a colour from the theme — it is reading
- * the colour the producer computed. Dropping the fill because a theme reference sat next
+ * the colour resolved at save time. Dropping the fill because a theme reference sat next
  * to it left every accent-shaded cell and paragraph unpainted.
  *
  * `val="nil"` clears shading, and `clear` paints the fill alone. Any other pattern mixes

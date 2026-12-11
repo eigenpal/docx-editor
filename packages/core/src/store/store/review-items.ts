@@ -463,7 +463,7 @@ function rangeGrip(
   if (target < start || target > end) return null;
   if (target === start && position.offset < range.start.offset) return null;
   if (target === end && position.offset > range.end.offset) return null;
-  // A format change, a paragraph mark, or a marker pair a producer wrote empty decorates no
+  // A format change, a paragraph mark, or a marker pair written empty decorates no
   // characters at all. It covers its own offset and nothing else, which is what makes it the
   // most specific thing a caret at that offset can be pointing at.
   if (start === end && range.start.offset === range.end.offset) return GRIP_POINT;

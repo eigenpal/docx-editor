@@ -8,7 +8,7 @@
 // and text. Like a classic chart, a chartex chart renders from the values cached in its own
 // XML (`cx:lvl`); its embedded workbook and external data are never read.
 //
-// Producers wrap a chartex drawing in `mc:AlternateContent` whose Choice requires one of the
+// Files wrap a chartex drawing in `mc:AlternateContent` whose Choice requires one of the
 // chartex namespaces below. The engine understands that Choice: the chart renders when an
 // installed renderer supports it. Otherwise its fallback picture shows when it has one that
 // paints, and otherwise its labelled `chart` placeholder (`mc-fallback-projection.ts`), so

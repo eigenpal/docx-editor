@@ -63,7 +63,7 @@ export const DEFAULT_PARAGRAPH_KEEPS: ParagraphKeeps = Object.freeze({
 
 /**
  * `w:val` of an `CT_OnOff` toggle. Absent attribute means true (the element's presence IS
- * the assertion); `0`/`false`/`off` is the explicit negation producers write when a style turns
+ * the assertion); `0`/`false`/`off` is the explicit negation files contain when a style turns
  * an inherited toggle back off.
  */
 function onOff(attributes: Readonly<Record<string, string>> | undefined): boolean {

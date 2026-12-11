@@ -125,7 +125,7 @@ describe('a simple PAGE field', () => {
   const page = '<w:p><w:fldSimple w:instr=" PAGE "><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p>';
 
   test('evaluates per sheet rather than painting the cached number', () => {
-    // The cached result is whatever sheet the producer last saved from. Painting it verbatim
+    // The cached result is whatever sheet the file was last saved from. Painting it verbatim
     // put that number on every page — a wrong page number is quieter than a blank one, not
     // smaller.
     for (const [pageNumber, expected] of [

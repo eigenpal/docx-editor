@@ -21,7 +21,7 @@ import { resolveRelationship } from '../store/package/relationships.ts';
 const NUMBERING_RELATIONSHIP_TYPE =
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering';
 
-/** Where producers write the numbering part when the main document declares no relationship. */
+/** The usual numbering part name when the main document declares no relationship. */
 const DEFAULT_NUMBERING_PART_NAME = '/word/numbering.xml';
 
 /** Distinct picture-bullet relationship ids one resolver will ever send to the decode port. */

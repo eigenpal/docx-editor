@@ -203,7 +203,7 @@ function dispatchCommand(
           //
           // The autospacing flag on the same side goes with the measurement, because it
           // REPLACES it: `w:beforeAutospacing="1"` is worth 14pt whatever `w:before` says, so
-          // a paragraph inheriting the flag — which is what producers write for HTML-shaped
+          // a paragraph inheriting the flag — which is common in files with HTML-shaped
           // content, as `w:before="100" w:beforeAutospacing="1"` — swallowed this write
           // whole and the page did not move. The flag clears the same way when a value
           // is typed. An explicit `0` is written rather than the attribute dropped: dropping

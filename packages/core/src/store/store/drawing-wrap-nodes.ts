@@ -29,7 +29,7 @@ function nodesById(node: OoxmlNode, into: Map<string, OoxmlNode>): Map<string, O
 
 /**
  * `next` with every element the edit created made generic, where `previous` is the drawing it
- * replaces. A drawing inside `mc:Choice` (a text box or shape as producers write it, with a VML copy
+ * replaces. A drawing inside `mc:Choice` (a text box or shape as files store it, with a VML copy
  * in `mc:Fallback`) keeps its drawing elements generic, and a typed one under a generic parent
  * breaks the tree invariants. Elements the edit kept, such as a text box's paragraphs, keep their
  * kind. The XML that is saved is the same.

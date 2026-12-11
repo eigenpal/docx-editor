@@ -489,7 +489,7 @@ export function defaultNoteSeparatorRuleStyle(
 
 /**
  * True when a separator note contains only OOXML separator markers (and empty noteRef
- * atoms producers often write beside them) — no measurable text or paragraph borders.
+ * atoms files often contain beside them) — no measurable text or paragraph borders.
  */
 export function isMarkerOnlySeparatorNote(
   note: OoxmlNode,

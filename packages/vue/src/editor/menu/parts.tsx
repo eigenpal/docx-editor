@@ -764,8 +764,8 @@ export interface MenuProps {
   /**
    * Icon shown before the trigger's label.
    *
-   * OPT-IN and unset by default, because word processors do not put icons on a menu bar and
-   * the packaged bar should look like the thing it is imitating. It exists because every
+   * OPT-IN and unset by default, because a classic menu bar shows text labels only, and
+   * the packaged bar keeps that look. It exists because every
    * other control in this library takes one — toolbar parts, menu rows — and a product with
    * its own visual language should not have to rebuild the trigger to add a glyph to it.
    *

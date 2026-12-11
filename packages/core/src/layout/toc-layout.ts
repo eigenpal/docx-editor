@@ -65,7 +65,7 @@ export function tocFieldChromeParagraphIds(part: OoxmlPart): ReadonlySet<string>
   if (cached) return cached;
   const ids = new Set<string>();
   for (const toc of detectBodyTocs(part)) {
-    // Producers open the field inside the FIRST ENTRY's paragraph: begin, the instruction and
+    // The field usually opens inside the FIRST ENTRY's paragraph: begin, the instruction and
     // the separator are followed by that entry's hyperlink in the same `w:p`. Suppressing
     // that paragraph deletes a real row, which shifted every cached entry upward and moved
     // the page break.

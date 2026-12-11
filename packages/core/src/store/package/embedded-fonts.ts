@@ -5,7 +5,7 @@
 // part per style through `w:embedRegular`, `w:embedBold`, `w:embedItalic` and
 // `w:embedBoldItalic`.
 //
-// Producers obfuscate those parts. The first 32 bytes are XORed with a key derived from a GUID
+// Those parts are obfuscated. The first 32 bytes are XORed with a key derived from a GUID
 // on the relationship, so the bytes are not a usable face until that is undone — reading them
 // straight through yields a font every shaper rejects.
 //

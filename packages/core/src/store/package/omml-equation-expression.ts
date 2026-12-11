@@ -43,7 +43,7 @@ export interface EquationControlSource {
 
 /**
  * Run shading from `w:shd` (`CT_Shd`, ISO/IEC 29500-1 17.3.2.32 and 17.3.5). Theme attributes
- * stay in the source. Layout reads the hex values that producers write beside them.
+ * stay in the source. Layout reads the hex values that files carry beside them.
  */
 export interface EquationRunShading {
   /** `w:val`: the `ST_Shd` pattern (17.18.78). */

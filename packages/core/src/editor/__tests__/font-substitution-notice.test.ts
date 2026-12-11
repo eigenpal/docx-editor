@@ -168,7 +168,7 @@ describe('font substitution notice', () => {
   });
 
   test('a family declared only by an unused style is not reported', () => {
-    // Producers write latent styles into real files — Balloon Text names Segoe UI in nearly
+    // Real files carry latent styles — Balloon Text names Segoe UI in nearly
     // every document — and no rendered character resolves to them. The notice reads the
     // RENDERED families, so the declaration stays in the picker and out of the warning.
     installed = [];

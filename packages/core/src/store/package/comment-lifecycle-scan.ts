@@ -25,7 +25,7 @@ export const COMMENTS_TYPE =
 const COMMENTS_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments';
 const COMMENTS_EXTENDED_TYPE =
   'application/vnd.openxmlformats-officedocument.wordprocessingml.commentsExtended+xml';
-/** Producers still write the transitional Override on many real files. */
+/** Many real files still carry the transitional Override. */
 const COMMENTS_EXTENDED_TYPE_MS = 'application/vnd.ms-word.commentsExtended+xml';
 const COMMENTS_EXTENDED_TYPES = [COMMENTS_EXTENDED_TYPE, COMMENTS_EXTENDED_TYPE_MS] as const;
 const COMMENTS_EXTENDED_REL =
@@ -166,7 +166,7 @@ export function commentsPartNameForStory(pkg: OoxmlPackage, storyPartName: strin
  *
  * Still no conventional-NAME fallback: a story that declares its own comments part must not
  * inherit the body's `commentsExtended.xml` when paraIds collide. The main document is a
- * different matter — it is where producers put the relationship, and a header that resolved its
+ * different matter — it is where files put the relationship, and a header that resolved its
  * comments part from there has to resolve the thread state from there too, or every reply in
  * furniture reads as a root comment and survives its own thread's deletion as an orphan.
  */

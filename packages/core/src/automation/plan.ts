@@ -1729,7 +1729,7 @@ export function createBatchPlanner(host: BatchPlannerHost): BatchPlanner {
           return refuse(paragraph.code, 'that handle does not name a paragraph', paragraph.detail);
         const story = packageReads.story(paragraph.value.story);
         const read = story?.paragraph(paragraph.value.paragraphId);
-        // A document from another producer may carry no `w14:paraId`; empty text says "this
+        // A document may carry no `w14:paraId`; empty text says "this
         // document does not write one" rather than inventing an identity the file lacks.
         return query({ kind: 'text', text: read?.paraId ?? '' });
       }

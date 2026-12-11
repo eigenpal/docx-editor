@@ -136,7 +136,7 @@ function attribute(
 /**
  * The package with the MAIN DOCUMENT relating `targetPartName`, added only if it is missing.
  *
- * DOCX applications resolve the comments part through the main document's relationship and through no
+ * The comments part resolves through the main document's relationship and through no
  * other, so that is where this lane mints one. Two things make it a helper rather than a call:
  * `withRelationship` appends unconditionally, so a second call would write a duplicate record;
  * and the part may already exist because a STORY relates it, in which case the creation branch
@@ -159,7 +159,7 @@ export function withMainDocumentRelationship(
   }
   // Mint an empty `.rels` tree when the owner has none. `withRelationship` refuses that
   // case rather than guessing, and a comment write that created `comments.xml` with no
-  // relationship left DOCX applications to repair the part away. Hyperlink and furniture writes already
+  // relationship left an orphan part that a repair removes. Hyperlink and furniture writes already
   // go through `withRelationshipsPartFor` so the journal carries `putXmlPart` of the empty
   // root and then `putRelationship`.
   const prepared = withRelationshipsPartFor(pkg, owner);
@@ -486,7 +486,7 @@ export function addComment(store: TreeDocumentStore, request: AddCommentRequest)
         return appended.ok ? withPart(current, appended.part) : current;
       });
 
-      // The story markers last. `insertCommentMarker` orders coincident markup for other DOCX applications
+      // The story markers last. `insertCommentMarker` orders coincident markup in the expected sequence
       // (starts outer→inner, ends inner→outer, refs outer→inner). REFERENCE is applied before
       // END so a brand-new range still serializes end→ref; both go in before START when the
       // range is in one paragraph, because splitting the run at the start reshapes the children
@@ -684,7 +684,7 @@ function resolvedEntry(
  *
  * A THREAD, not one remark: resolution applies to a conversation, and review panes grey the replies with
  * the comment they answer. Resolving only the parent would leave a file whose reply still reads as
- * open under a closed remark — a state producers do not write and no reader would draw sensibly.
+ * open under a closed remark — a state no valid thread has and no reader would draw sensibly.
  *
  * The thread is the bounded, relationship-scoped index {@link indexCommentThread}: nested
  * `@w15:paraIdParent` and `@w16cid:parentId` descendants, plus coincident-anchor replies the
@@ -785,7 +785,7 @@ export function setCommentResolvedWithBudget(
         // Through `withMainDocumentRelationship`, not a raw `withRelationship` on the story.
         // A package that loaded without a modeled `.rels` tree would otherwise skip
         // `putRelationship`, and a peer would hold `commentsExtended.xml` that nothing
-        // points at — DOCX applications repair that part away and the resolved state never lands.
+        // points at — a repair removes that orphan part and the resolved state never lands.
         next = createRelationship
           ? withMainDocumentRelationship(withExtended, COMMENTS_EXTENDED_REL, extendedName)
           : withExtended;
@@ -847,7 +847,7 @@ function commentsWithId(part: OoxmlPart, commentId: string): OoxmlElement[] {
  * Only the body changes. The `w:comment` keeps its id, author, initials, date and any other
  * attribute, and the new paragraph keeps the `w14:paraId` of the old LAST paragraph as written:
  * that is the key `commentsExtended.xml` uses for the resolved state and for a reply's parent, so
- * a new one would detach the thread in other DOCX applications. The body becomes one paragraph of plain text, as
+ * a new one would detach the thread. The body becomes one paragraph of plain text, as
  * `addComment` writes it. The story's range markers are not touched.
  *
  * Unchanged means unchanged on the card: text equal to what the card reads succeeds and writes

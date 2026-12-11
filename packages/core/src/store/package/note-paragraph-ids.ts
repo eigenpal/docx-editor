@@ -59,7 +59,7 @@ export function withNoteParagraphIds(note: OoxmlNode, host: OoxmlPart, seed: str
       const kept = value !== null && isValidParaId(value) ? value.toUpperCase() : null;
       if (kept !== null && !used.has(kept)) {
         used.add(kept);
-        // Producers write both ids; a kept `paraId` without its `textId` gets one.
+        // Files carry both ids; a kept `paraId` without its `textId` gets one.
         const hasTextId = node.attributes.some(
           (attribute) =>
             attribute.namespaceUri === W14_NAMESPACE_URI && attribute.localName === 'textId'

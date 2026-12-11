@@ -1,5 +1,5 @@
 // The customXml DATA PART: a package-level XML store a document carries alongside its body,
-// and the only place a payload too large for `w:tag` can live and still survive other DOCX applications.
+// and the only place a payload too large for `w:tag` can live and still survive a round trip.
 //
 // WHY THIS SHAPE
 //
@@ -23,14 +23,14 @@
 //   - `w:dataBinding` survives, with its `prefixMappings`, `storeItemID` and `xpath` intact;
 //   - the payload in the store survives unchanged;
 //   - `ds:itemID` still matches `w:storeItemID`;
-//   - the child order below is right — DOCX applications refuse a document whose `sdtPr` children are out
-//     of sequence, so a file that comes back at all had them in order;
-//   - a bound control with no type child is READ-ONLY in other DOCX applications. The text is painted from the
+//   - the child order below is right — a document whose `sdtPr` children are out
+//     of sequence is invalid, so a file that comes back at all had them in order;
+//   - a bound control with no type child is READ-ONLY. The text is painted from the
 //     xpath and a user cannot type into it, which is why the store is the source of truth and
 //     the two can never drift. Making one editable there means adding `<w:text/>` to turn
 //     the binding two-way, which is an opt-in, not the default.
 //
-// One normalization to expect: producers drop `xml:space="preserve"` from the bound run when the
+// One normalization to expect: a re-save can drop `xml:space="preserve"` from the bound run if the
 // text has no leading or trailing space, so a label that needs it must re-assert it.
 //
 // SECURITY: everything read back out of one of these parts came from a file the sender
@@ -98,7 +98,7 @@ export function datastoreItemIdFor(seed: string): string {
   const b = block('b');
   const c = block('c');
   const d = block('d');
-  // 8-4-4-4-12, the shape producers write and expect to read back.
+  // 8-4-4-4-12, the usual GUID shape in these parts.
   return `{${a}-${b.slice(0, 4)}-${b.slice(4)}-${c.slice(0, 4)}-${c.slice(4)}${d}}`;
 }
 
@@ -206,7 +206,7 @@ export function customXmlDataParts(pkg: OoxmlPackage, storyPartName: string): Cu
     // A relationship of the right type is the sender's claim, not proof. Without the checks
     // below, any XML part in the package can be presented as a store — including
     // `/word/_rels/document.xml.rels`, which a caller would then write payload nodes into,
-    // producing a relationships part with foreign children that DOCX applications repair away.
+    // producing a relationships part with foreign children, which is invalid.
     if (RELS_PART.test(resolved.partName)) continue;
     const props = relationshipsOf(pkg, resolved.partName).find(
       (r) => r.type === CUSTOM_XML_PROPS_REL && r.targetMode !== 'External'
@@ -367,7 +367,7 @@ export function withCustomXmlDataPart(
   // never read back, idempotency was lost, and every call authored another one.
   // The STORY's `.rels` too, not just the item's. A document that has never needed a
   // relationship carries no `.rels` for its main part — a bare two-part package is legal and
-  // DOCX applications open one — and `withRelationship` refuses rather than inventing the part, so without
+  // it is valid — and `withRelationship` refuses rather than inventing the part, so without
   // this the first store a document ever gets is refused with `store-not-authored`.
   const stored = withRelationship(
     withRelationshipsPartFor(next, storyPartName),

@@ -99,7 +99,7 @@ describe('toggle properties combine across the levels of the style hierarchy', (
     // used ... Attempt to read the value in the style. If it does not exist and the style has
     // a basedOn element with a non-empty value, repeat step 1 using the style specified by the
     // basedOn element." The walk STOPS at the tip, so a style and its base that both say bold
-    // are one true, not two that cancel. Producers write exactly this whenever an author re-ticks
+    // are one true, not two that cancel. Files hold exactly this whenever an author re-ticks
     // bold on a style whose base is already bold.
     const styles =
       `<w:style w:type="paragraph" w:styleId="Base"><w:rPr><w:b/></w:rPr></w:style>` +

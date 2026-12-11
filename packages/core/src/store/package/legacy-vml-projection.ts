@@ -55,8 +55,8 @@ export type { LegacyGraphicProjection } from './legacy-vml-shapes.ts';
 
 const emptyEdges = Object.freeze({ top: 0, right: 0, bottom: 0, left: 0 });
 const memo = new WeakMap<OoxmlNode, DrawingProjection | null>();
-// Layer order is a signed CSS integer, not a geometric coordinate. Producers routinely
-// writes 251658240 here; the coordinate reader's one-million limit rejects that.
+// Layer order is a signed CSS integer, not a geometric coordinate. Files routinely
+// carry 251658240 here; the coordinate reader's one-million limit rejects that.
 function layerOrder(raw = '0'): number {
   if (raw.toLowerCase() === 'auto') return 0;
   if (!/^[+-]?\d{1,10}$/.test(raw)) return NaN;

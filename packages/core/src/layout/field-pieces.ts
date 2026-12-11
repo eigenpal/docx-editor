@@ -506,7 +506,7 @@ export interface PendingFieldProjection {
    * Parsed SYMBOL instruction, or null when the field is not one.
    *
    * Captured while the machine still holds the raw instruction — at `separate`, or at the
-   * outermost `end` for the begin/instr/end shape producers also write — because `onFldCharEnd`
+   * outermost `end` for the begin/instr/end shape files also contain — because `onFldCharEnd`
    * resets the buffer before the flush reads anything. SYMBOL has no cached result in real
    * files, so the flush renders from this and it wins over any stale cached text.
    */
@@ -532,7 +532,7 @@ export interface PendingFieldProjection {
    *
    * Captured at the same points as {@link symbolSpec}. Display text only — the macro / target
    * is discarded at parse and nothing ever executes or navigates. Unlike SYMBOL, a cached
-   * result WINS when present (it is what the producer last painted); the flush synthesizes from
+   * result WINS when present (it is the last saved display); the flush synthesizes from
    * this only when the cache is empty.
    */
   buttonSpec: ButtonFieldSpec | null;
@@ -647,7 +647,7 @@ export interface PendingFieldProjection {
    * an insertion with no underline.
    *
    * Both shapes reach here: a `w:del` around only the RESULT run with `begin`/`end` outside it
-   * (how producers record a form field whose value was replaced), and a wrapper around the whole
+   * (how a file records a form field whose value was replaced), and a wrapper around the whole
    * `begin`…`end` sequence. The second used to demote instead — `atomicFieldSpansOf` did not
    * descend into revision wrappers — until that walk was widened so the store and layout would
    * stop disagreeing about what such a field is worth. Anything reasoning about "a wrapped field

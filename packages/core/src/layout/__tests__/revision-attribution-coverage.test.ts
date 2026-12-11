@@ -12,7 +12,7 @@
 //
 // Stated over the whole fixture corpus rather than over hand-written XML because the bug this
 // exists for lived in field RESULT text, which no synthetic revision test had a reason to
-// build — the shape only shows up in documents real producers wrote.
+// build — the shape only shows up in real documents.
 
 import { describe, expect, test } from 'bun:test';
 import { readFileSync, readdirSync } from 'node:fs';

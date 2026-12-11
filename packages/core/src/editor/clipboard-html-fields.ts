@@ -11,7 +11,7 @@
 // with a bounded tokenizer and never parsed as markup or executed; instruction text is escaped
 // into `w:instrText`, and field instructions stay inert in the engine. Comment size, marker
 // count and instruction length are capped. Only inert field types survive the paste: a field
-// that runs a command or loads a file or address when a word processor updates it (`DDEAUTO`,
+// that runs a command or loads a file or address when it is updated (`DDEAUTO`,
 // `INCLUDETEXT`, `INCLUDEPICTURE`, `LINK`) keeps its result text and loses its field, and so
 // does a field whose instruction starts with a nested field or a `HYPERLINK` to anything but
 // a web, mail or phone address or a bookmark. Markers
@@ -178,7 +178,7 @@ function keptFieldRuns(runs: readonly FieldRun[]): readonly boolean[] {
   const keep = runs.map(() => true);
   // Each open field: whether its separator has been seen, the runs that belong to it, its
   // instruction text, and whether a nested field opened before its own keyword. Such a field's
-  // type is only known once a word processor updates the nested one, so it does not stay.
+  // type is only known once the nested one is updated, so it does not stay.
   const open: {
     separated: boolean;
     own: number[];

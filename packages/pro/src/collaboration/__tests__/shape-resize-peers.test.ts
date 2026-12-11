@@ -49,7 +49,7 @@ const wsp = (cx: number, cy: number, geometry: string, x = 0) =>
   '<a:solidFill><a:srgbClr val="4472C4"/></a:solidFill><a:ln w="12700"><a:solidFill>' +
   '<a:srgbClr val="1F3763"/></a:solidFill></a:ln></wps:spPr><wps:bodyPr/></wps:wsp>';
 
-/** A rectangle as a DOCX producer writes it: DrawingML in `mc:Choice`, VML in `mc:Fallback`. */
+/** A rectangle in its usual saved form: DrawingML in `mc:Choice`, VML in `mc:Fallback`. */
 const BOX =
   `<mc:AlternateContent ${NS}><mc:Choice Requires="wps">` +
   anchor(1, 'Box', 1270000, 762000, SHAPE_URI, wsp(1270000, 762000, 'rect')) +

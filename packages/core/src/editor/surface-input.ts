@@ -262,9 +262,9 @@ export function createKeyDownHandler(
         surface.insertNote('endnote');
         return;
       }
-      // The Format Painter, on Alt rather than on the desktop word processor's Shift pair.
+      // The Format Painter, on Alt rather than on the usual Shift pair.
       //
-      // Ctrl+Shift+C / Ctrl+Shift+V is what a desktop application binds, and neither half is
+      // Ctrl+Shift+C / Ctrl+Shift+V is the usual desktop binding, and neither half is
       // available to a page: Ctrl+Shift+C opens the browser's element inspector, which
       // `preventDefault` does not cancel, and Ctrl/Cmd+Shift+V is already
       // paste-without-formatting below — a browser-native paste chord, and the only one the

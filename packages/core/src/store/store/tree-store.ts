@@ -460,8 +460,8 @@ export class TreeDocumentStore {
      * emits an op per RUN — so a Select All + Bold in suggesting mode paid a document-wide
      * walk thousands of times over, quadratic in document size. And one press is ONE decision:
      * cards group on `localName` plus the address, so a fresh id per record turned a two-
-     * paragraph Bold into seven cards the reviewer had to answer one at a time, where producers
-     * write one. A revision spanning many elements that share an id is the shape this module
+     * paragraph Bold into seven cards the reviewer had to answer one at a time, where saved
+     * files hold one. A revision spanning many elements that share an id is the shape this module
      * is built around.
      *
      * PER WRAPPER NAME because the grouping is, and the CARD is not. `w:rPrChange` and

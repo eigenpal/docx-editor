@@ -76,9 +76,9 @@ describe('paragraphSpacing resolves w:spacing before/after', () => {
   });
 });
 
-// `w:beforeAutospacing` / `w:afterAutospacing` (§17.3.1.2, §17.3.1.13). Producers write the pair
+// `w:beforeAutospacing` / `w:afterAutospacing` (§17.3.1.2, §17.3.1.13). Files carry the pair
 // `w:before="100" w:beforeAutospacing="1"` on every paragraph of a document that has been
-// through its HTML filter, and the 100 twips beside the flag is NOT the value: the flag means
+// through an HTML filter, and the 100 twips beside the flag is NOT the value: the flag means
 // the consumer picks, and layout picks HTML's `<p>` margin. Reading the literal laid such a
 // document out 9pt tight per paragraph boundary, which is enough to lose a page.
 describe('paragraphSpacing resolves w:beforeAutospacing / w:afterAutospacing', () => {

@@ -3,7 +3,7 @@
 // Dragging across cells does not mean the same thing as dragging across text. Sweeping from
 // A1 to B2 selects FOUR CELLS, not the run of characters between the first and the last —
 // which would take in everything painted in between and let a single delete unpick the table.
-// A word processor selects the rectangle, and so does this.
+// The correct selection is the rectangle, and this selects it.
 //
 // It is expressed as a SIBLING of the text selection rather than a variant of it. A union
 // would push a narrowing branch into every reader of `SemanticSelection` — ordering, deletion,
@@ -733,7 +733,7 @@ export function cellSelectionGrid(
 /**
  * A cell selection as plain text: tabs between cells, newlines between rows.
  *
- * What a spreadsheet and every other word processor put on the clipboard for a rectangle, and
+ * The conventional clipboard text for a rectangle of cells, and
  * the only shape that survives the trip: the text range a rectangle stands in for would paste
  * back as one run of characters with the grid gone.
  */

@@ -97,7 +97,7 @@ export function storyRootsOf(part: OoxmlPart): readonly OoxmlStoryRoot[] {
  *
  * A shape test, deliberately not `storyRootsOf(part).length > 0`. That counts EDITABLE stories,
  * and a notes part holding nothing but `w:separator` and `w:continuationSeparator` has none —
- * which is the footnotes part producers write into every document that ever held a footnote. A
+ * which is the footnotes part kept by every document that ever held a footnote. A
  * caller asking "should I walk this part at all" that used the editable count skipped it
  * entirely, and the two callers that ask are a payload sweep and an export strip: both DELETE
  * what they conclude nothing names.

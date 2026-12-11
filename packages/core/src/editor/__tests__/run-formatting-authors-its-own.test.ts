@@ -30,7 +30,7 @@ const styles = (defaults: string) =>
   `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/>${defaults}` +
   '</w:rPr></w:rPrDefault></w:docDefaults></w:styles>';
 
-/** `docDefaults` as producers write them: two properties outside the op vocabulary. */
+/** `docDefaults` as files usually carry them: two properties outside the op vocabulary. */
 const PRODUCER_STYLES = styles(
   '<w:noProof/><w:lang w:val="en-US" w:eastAsia="en-US" w:bidi="ar-SA"/>'
 );

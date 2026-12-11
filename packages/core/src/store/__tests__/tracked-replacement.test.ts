@@ -66,7 +66,7 @@ describe('a replacement', () => {
     expect(out).toMatch(
       /<w:del[^>]*><w:r><w:delText>alpha<\/w:delText><\/w:r><\/w:del><w:ins[^>]*><w:r><w:t>omega<\/w:t><\/w:r><\/w:ins>/
     );
-    // TWO ids, as producers write them: they number every revision element uniquely, and a reader
+    // TWO ids, as files carry them: every revision element has a unique number, and a reader
     // keyed on the id saw one collided revision when the halves shared one. The pair is
     // still one moment — the insert adopts the deletion's date — and the review lane pairs
     // it on adjacency, so accept and reject resolve both halves together (#691).
@@ -269,7 +269,7 @@ describe('a replacement', () => {
   });
 
   test('a far piece under the same id, with live words between, is a different decision', () => {
-    // A producer's redline reuses one `@w:id` across an editing burst, so two `w:del` under one
+    // A redline can reuse one `@w:id` across an editing burst, so two `w:del` under one
     // identity can have untouched words standing between them. Reading the strike's end as
     // the paragraph-wide maximum carried the replacement past those words: the accepted text
     // came out "AAFFXEE" instead of "AAXFFEE".

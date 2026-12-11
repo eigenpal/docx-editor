@@ -457,8 +457,8 @@ const WORDPROCESSINGML_MAIN_TYPES: ReadonlySet<string> = new Set([
 
 /**
  * Whether a main part's content type names a WordprocessingML document. Any other XML type
- * passes on to a root element check: some producers omit the Override and type the part by its
- * extension Default, and some write a nonstandard WordprocessingML type.
+ * passes on to a root element check: some files omit the Override and type the part by its
+ * extension Default, and some use a nonstandard WordprocessingML type.
  */
 function mainDocumentKind(contentType: string): 'wordprocessingml' | 'other-xml' | 'not-xml' {
   const essence = asciiFold(contentType.split(';')[0]!.trim());

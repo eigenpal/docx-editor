@@ -248,7 +248,7 @@ export function applyDeleteTracked(
         // still holds content stays, because it is still saying something about that
         // content. A CONTROL is not a wrapper: it is document structure the user placed,
         // so it keeps its (possibly emptied) `w:sdtContent` — dropping it left a `w:sdt`
-        // husk with properties and no content element, a shape producers never write.
+        // husk with properties and no content element, a shape documents do not hold.
         const structural =
           node.kind === 'contentControl' ||
           node.kind === 'contentControlContent' ||

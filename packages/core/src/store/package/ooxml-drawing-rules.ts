@@ -499,7 +499,7 @@ const WP14_NAMESPACE_URI = 'http://schemas.microsoft.com/office/word/2010/wordpr
 
 /**
  * 2010 drawing-extension trailing children of `wp:anchor` (`wp14:sizeRelH` /
- * `wp14:sizeRelV`). Producers emit them on ordinary anchored pictures; they stay generic
+ * `wp14:sizeRelV`). Ordinary anchored pictures carry them; they stay generic
  * (preserved, ignored by layout) and must not demote the typed anchor.
  */
 function anchorSizeRelKind(child: OoxmlNode): 'drawingSizeRelH' | 'drawingSizeRelV' | null {

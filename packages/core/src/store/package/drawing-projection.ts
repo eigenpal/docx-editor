@@ -342,7 +342,7 @@ export const DEFAULT_SUPPORTED_MC_REQUIRES: ReadonlySet<string> = new Set([
   RELATIONSHIPS_NAMESPACE_URI,
   WML_NAMESPACE_URI,
   MC_NAMESPACE_URI,
-  // Producers wrap `wps:wsp` shapes in `mc:Choice Requires="wps"`; the engine renders the
+  // Files wrap `wps:wsp` shapes in `mc:Choice Requires="wps"`; the engine renders the
   // solid-geometry subset and placeholders the rest, so the Choice branch is understood.
   'http://schemas.microsoft.com/office/word/2010/wordprocessingShape',
   'http://schemas.microsoft.com/office/word/2010/wordprocessingGroup',
@@ -1629,7 +1629,7 @@ function collectDrawingsInPartBounded(
   //
   // `from` is the node whose subtree actually holds the story. For a plain `w:drawing` that
   // is the drawing itself; for an `mc:AlternateContent` it is the CHOSEN branch, never the
-  // wrapper — producers emit every anchored text box with a VML fallback carrying a duplicate
+  // wrapper — files carry every anchored text box with a VML fallback carrying a duplicate
   // `w:txbxContent`, and descending the wrapper would project that dead copy too.
   const descendIntoTextboxStory = (
     from: OoxmlNode,

@@ -1404,7 +1404,7 @@ describe('showingPlcHdr first-input replacement', () => {
       end: 4,
     });
     // The store lane cannot read the glossary, so the type's prompt stands in for the
-    // block's text; the reference itself survives for other DOCX applications and for the next open.
+    // block's text; the reference itself survives in the saved file and for the next open.
     const restored = findContentControl(emptied, control.id)!;
     expect(isShowingPlaceholder(restored)).toBe(true);
     expect(hasGlossaryPlaceholderRef(restored)).toBe(true);

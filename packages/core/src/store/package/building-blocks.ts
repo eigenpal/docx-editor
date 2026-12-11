@@ -47,7 +47,7 @@ export interface BuildingBlockGalleryFilter {
 }
 
 /**
- * Producers write the control's gallery as the display name of the gallery ("Quick Parts") while a
+ * Files often record the control's gallery as its display name ("Quick Parts") while a
  * block records the schema value (`docParts`). Both spellings resolve to the schema value.
  */
 const GALLERY_DISPLAY_NAMES: ReadonlyMap<string, string> = new Map<string, string>([

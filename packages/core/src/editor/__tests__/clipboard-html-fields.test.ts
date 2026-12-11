@@ -1,6 +1,6 @@
-// Fields copied from a word processor paste as fields, so a table of contents stays one.
+// Fields in desktop clipboard HTML paste as fields, so a table of contents stays one.
 //
-// The HTML follows the word processor's clipboard form: each field's begin marker, instruction
+// The HTML follows the desktop clipboard form: each field's begin marker, instruction
 // and separator sit in a `supportFields` conditional comment, the result is ordinary HTML, and
 // a later comment holds the end marker. Entries are hyperlinks to `_Toc` bookmarks, each with a
 // nested PAGEREF field for its page number.
