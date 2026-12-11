@@ -1,8 +1,8 @@
 {
   "impact": "compatible",
   "fields": [],
-  "before": "Removing a content control that was all of a tracked deletion (w:del) left the w:del as an empty element, which review lists showed as a deletion with no text.",
-  "after": "The emptied w:del goes with the control, as an emptied w:ins already did. Range markers kept by the removal take its place. A w:del that holds other content keeps it.",
+  "before": "Removing a content control that was all of a tracked deletion (w:del), move (w:moveFrom or w:moveTo), or a deletion inside an insertion left the emptied tracked change as an empty element, which review lists showed as a change with no text.",
+  "after": "Each emptied tracked change goes with the control, as an emptied w:ins already did, and so does a tracked change that held only that one. Range markers kept by the removal take their place. A tracked change that holds other content keeps it.",
   "reason": "The editing replica decides to replace the emptied wrapper with its kept children before it writes ordinary node operations that released readers already apply, the same path that an emptied w:ins uses. No shared field, operation, snapshot field, or protocol message changes.",
   "tests": [
     "packages/pro/src/collaboration/__tests__/document-emptied-control-keeps-markers.test.ts",

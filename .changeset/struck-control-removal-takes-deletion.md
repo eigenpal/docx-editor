@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Removing a struck content control whole also removes the tracked deletion (`w:del`) that held only that control. The empty deletion no longer stays as a review item with no text.
+Removing a content control whole also removes a tracked change (`w:ins`, `w:del`, `w:moveFrom`, or `w:moveTo`) that held only that control, including a deletion inside an insertion. The empty tracked change no longer stays as a review item with no text.
