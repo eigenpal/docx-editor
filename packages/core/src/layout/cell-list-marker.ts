@@ -4,6 +4,7 @@ import type { ResolvedListItem } from './list-resolve.ts';
 import { markerMeasureToken } from './list-marker-measure-key.ts';
 import { bulletMarkerStyle } from './marker-symbol-face.ts';
 import { listMarkerRunStyle } from './list-marker-lane.ts';
+import { markerComplexStyleFor, rememberMarkerComplexStyle } from './list-marker-complex-face.ts';
 import { runStylesEqual } from './run-style.ts';
 import {
   cascadeParagraphFormatting,
@@ -68,9 +69,20 @@ export function cellListItem(
   };
   const markerStyle =
     item.numFmt === 'bullet' ? bulletMarkerStyle(resolved, source.markerText) : resolved;
-  const result = runStylesEqual(markerStyle, item.markerStyle)
-    ? item
-    : { ...item, markerStyle, cacheToken: `${item.cacheToken}|${markerMeasureToken(markerStyle)}` };
+  if (runStylesEqual(markerStyle, item.markerStyle)) {
+    if (!byStyle) cellItems.set(item, (byStyle = new WeakMap()));
+    byStyle.set(cellStyle, item);
+    return item;
+  }
+  const complex = markerComplexStyleFor(item.numFmt, markerStyle, cascaded.paragraphProperties);
+  const result = {
+    ...item,
+    markerStyle,
+    cacheToken: [item.cacheToken, markerMeasureToken(markerStyle)]
+      .concat(complex ? [markerMeasureToken(complex)] : [])
+      .join('|'),
+  };
+  rememberMarkerComplexStyle(result, complex);
   if (!byStyle) cellItems.set(item, (byStyle = new WeakMap()));
   byStyle.set(cellStyle, result);
   return result;

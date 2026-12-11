@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A numbered list marker in a right-to-left paragraph drew every character in its Latin face.",
+  "after": "The marker's right-to-left characters, such as its period or parentheses, draw in its complex-script face. Only layout and paint change.",
+  "reason": "Layout reads the same tree and emits no new operations or shared fields, so synchronization and saved output are unchanged.",
+  "tests": ["packages/core/src/layout/__tests__/list-marker-complex-face.test.ts"],
+  "changeset": "rtl-marker-complex-face",
+  "migration": null
+}

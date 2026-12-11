@@ -10,7 +10,8 @@ import { validFontFamily } from '../store/package/run-defaults.ts';
 import { collectFlowBlocks } from '../store/package/content-control-walk.ts';
 import { buildNumberingIndex } from './numbering-index.ts';
 import { buildStyleCascadeTable } from './style-cascade.ts';
-import { resolveStoryListItems } from './list-resolve.ts';
+import { resolveStoryListItems, type ResolvedListItem } from './list-resolve.ts';
+import { markerComplexStyle } from './list-marker-complex-face.ts';
 import { hostedTextboxContents, textboxStoryListItems } from './textbox-story-layout.ts';
 import { parseSymbolInstruction } from './field-symbol.ts';
 import { openListFieldMarkerTest } from '../store/package/field-nodes.ts';
@@ -183,6 +184,8 @@ export function usedNumberingFontFamilies(
           for (const candidate of [
             item.markerStyle.fontFamily,
             eastAsianMarker ? item.markerStyle.fontFamilyEastAsia : null,
+            // The complex-script face of a right-to-left marker's period or parentheses.
+            markerComplexStyle(item as ResolvedListItem)?.fontFamily,
           ]) {
             const family = validFontFamily(candidate ?? undefined);
             if (family === null) continue;
