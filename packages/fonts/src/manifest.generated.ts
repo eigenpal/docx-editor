@@ -174,8 +174,8 @@ export const FONT_ASSET_MANIFEST: readonly FontAssetManifestEntry[] = [
   },
   {
     file: 'TwemojiMozilla.ttf',
-    byteLength: 1474284,
-    hash: 'sha256:6d90152ee0d29e82fe2a87793af5aa4b7ad13e6538360889e141e81ed299ee8e',
+    byteLength: 1474380,
+    hash: 'sha256:a29ba778e9ea1ff05793afe4cffd9041f6b8d324ec3ba17985abe4fe604ae1a0',
   },
 ];
 
