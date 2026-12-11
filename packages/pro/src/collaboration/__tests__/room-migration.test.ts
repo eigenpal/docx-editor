@@ -24,7 +24,7 @@ import {
   type MigrationContents,
   type MigrationParagraph,
 } from '../room-migration.ts';
-import { zipDocument } from './document-peer-support.ts';
+import { R, REL, zipDocument } from './document-peer-support.ts';
 
 const EARLIER_ID = 'earlier-room-1234567890abcdef';
 const SCHEMA = DOCUMENT_COLLABORATION_VERSIONS.sharedSchemaVersion;
@@ -229,6 +229,30 @@ describe('migrating a saved room', () => {
     if (!migrated.ok) throw new Error(JSON.stringify(migrated));
     expect(migrated.report.hidden).toBeGreaterThan(0);
     expect(migrated.report.hiddenAt).toEqual([{ part: '/word/document.xml', paragraph: 2 }]);
+  });
+
+  test('a DrawingML text paragraph in a chart part is compared and not counted as hidden', async () => {
+    // ECMA-376 §21.1.2.2.6 `a:p` (`CT_TextParagraph`) is not a `w:p` (§17.3.1.22, `CT_P`).
+    const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
+    const C = 'http://schemas.openxmlformats.org/drawingml/2006/chart';
+    const exported = zipDocument('<w:p><w:r><w:t>Shown</w:t></w:r></w:p><w:sectPr/>', {
+      overrides:
+        '<Override PartName="/word/charts/chart1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>',
+      documentRels: `<Relationships xmlns="${REL}"><Relationship Id="rId9" Type="${R}/chart" Target="charts/chart1.xml"/></Relationships>`,
+      extraXml: {
+        'word/charts/chart1.xml':
+          `<c:chartSpace xmlns:c="${C}" xmlns:a="${A}"><c:chart><c:title><c:tx><c:rich>` +
+          '<a:bodyPr/><a:p><a:r><a:t>Capacity</a:t></a:r></a:p>' +
+          '</c:rich></c:tx></c:title></c:chart></c:chartSpace>',
+      },
+    });
+    const contents = await migrationContentsOf(exported);
+    expect(
+      contents.paragraphs.map(({ part, text, shown }) => ({ part, text, shown }))
+    ).toContainEqual({ part: '/word/charts/chart1.xml', text: 'Capacity', shown: true });
+    const migrated = await migrateCollaborationRoom({ state: earlierRoom(), exported });
+    if (!migrated.ok) throw new Error(JSON.stringify(migrated));
+    expect(migrated.report.hidden).toBe(0);
   });
 
   test('saved state reports whether it needs a migration', () => {

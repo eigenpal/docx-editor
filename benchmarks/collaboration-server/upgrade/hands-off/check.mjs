@@ -9,7 +9,8 @@
 //
 // --earlier  a directory with the `.tgz` files of core and pro of the earlier format
 // --later    the same for the later format
-// --only     run one scenario: drain, clients-first, overlap, cold-rooms, crash
+// --only     run one scenario: drain, clients-first, overlap, cold-rooms, crash, or
+//            same-format, for two builds of one format
 // --keep     keep the working directory and print where it is
 //
 // Each participant types tokens such as `a17;` and records each one that its session
@@ -217,6 +218,15 @@ async function readRoom(directory, port, room) {
   return line.text;
 }
 
+/** Wait until storage holds the room with an export. */
+async function stored(rooms, room) {
+  const deadline = Date.now() + 15_000;
+  while (!existsSync(path.join(rooms, `${room}.digest`))) {
+    if (Date.now() > deadline) throw new Error(`${room} was not stored`);
+    await sleep(50);
+  }
+}
+
 function expect(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -337,6 +347,8 @@ const scenarios = {
     const first = await startServer(earlier, earlierPort, rooms, 'earlier-1');
     const alice = startClient(earlier, earlierPort, room, 'alice', 'create', ['--prefix', 'a']);
     await alice.line((line) => line.typedCount >= 20, 'alice to type');
+    // The room exists in storage, as a room does that a deployment meets.
+    await stored(rooms, room);
 
     const second = await startServer(later, laterPort, rooms, 'later-1');
     const carol = startClient(later, laterPort, room, 'carol', 'join', ['--prefix', 'c']);
@@ -454,6 +466,69 @@ const scenarios = {
   },
 };
 
+/**
+ * Scenarios for two builds of one format, run with `--only`. A release that adds the room
+ * upgrade protocol must work beside the releases of its format that lack it.
+ */
+const sameFormat = {
+  /**
+   * One room, one participant of each build. The server changes from the build without the
+   * protocol to the build with it, and back. Nobody reloads, and no token is lost.
+   */
+  async 'same-format'({ earlier, later, work }) {
+    const rooms = path.join(work, 'rooms-same-format');
+    mkdirSync(rooms);
+    const port = await freePort();
+    const room = roomName('same-format');
+    const typedBy = (client) => client.lines.filter((line) => line.typedCount).at(-1)?.typedCount ?? 0;
+    const more = async (client, count, what) => {
+      const from = typedBy(client);
+      await client.line((line) => line.typedCount >= from + count, what);
+    };
+    let server = await startServer(earlier, port, rooms, 'without-protocol-1');
+    const plain = startClient(earlier, port, room, 'plain', 'create', ['--prefix', 'p']);
+    await plain.line((line) => line.joined, 'the participant without the protocol to create');
+    const capable = startClient(later, port, room, 'capable', 'join', ['--prefix', 'q']);
+    await capable.line((line) => line.joined, 'the participant with the protocol to join');
+    await more(plain, 20, 'typing on the first server');
+    await more(capable, 20, 'typing on the first server');
+    // A participant types offline too, so wait until each one is with the next server.
+    const swap = async (directory, id) => {
+      const marks = [plain, capable].map((client) => client.lines.length);
+      await stop(server);
+      const next = await startServer(directory, port, rooms, id);
+      await Promise.all(
+        [plain, capable].map((client, at) =>
+          client.line(
+            (line) => client.lines.indexOf(line) >= marks[at] && line.status === 'ready',
+            `${client.label} to reach ${id}`
+          )
+        )
+      );
+      return next;
+    };
+    server = await swap(later, 'with-protocol');
+    await more(plain, 20, 'typing after the server gained the protocol');
+    await more(capable, 20, 'typing after the server gained the protocol');
+    const withProtocol = server;
+    server = await swap(earlier, 'without-protocol-2');
+    // Only the participant that holds the protocol is asked, and it answers.
+    const drained = withProtocol.events('rooms-drained').at(-1);
+    expect(drained?.asked === 1 && drained.answered === 1, `drain: ${JSON.stringify(drained)}`);
+    await more(plain, 20, 'typing after the rollback');
+    await more(capable, 20, 'typing after the rollback');
+    plain.kill();
+    capable.kill();
+    const [plainEnd, capableEnd] = await Promise.all([tokensOf(plain), tokensOf(capable)]);
+    expect((await plain.exited) === 0 && (await capable.exited) === 0, 'a participant reloaded');
+    const text = await readRoom(earlier, port, room);
+    expectTokens(text, plainEnd.typed, 'the participant without the protocol');
+    expectTokens(text, capableEnd.typed, 'the participant with the protocol');
+    await stop(server);
+    return { plain: plainEnd.typed.length, capable: capableEnd.typed.length };
+  },
+};
+
 const earlierTarballs = option('--earlier');
 const laterTarballs = option('--later');
 if (!earlierTarballs || !laterTarballs) {
@@ -470,7 +545,8 @@ try {
     later: install(work, 'later', path.resolve(laterTarballs)),
   };
   const only = option('--only');
-  for (const [name, scenario] of Object.entries(scenarios)) {
+  const selected = only && sameFormat[only] ? sameFormat : scenarios;
+  for (const [name, scenario] of Object.entries(selected)) {
     if (only && only !== name) continue;
     try {
       const result = await scenario(context);
