@@ -55,3 +55,33 @@ test('a legacy mode beside a wrapping object brings a stop past the edge back to
   expect(lines).toHaveLength(1);
   expect(endOf(lines[0]!, 'wwwww')).toBeCloseTo(468, 4);
 });
+
+/** A 144pt picture at the right edge of the 468pt column: the passage beside it ends at 324pt. */
+function layoutBesideRightObject(stop: string) {
+  const xml = squareAnchorAtLeft({ text: 'X' })
+    .replace(
+      '<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset>',
+      `<wp:positionH relativeFrom="column"><wp:posOffset>${324 * 12_700}</wp:posOffset>`
+    )
+    .replace(
+      '<w:p><w:r><w:drawing>',
+      `<w:p><w:pPr><w:tabs>${stop}</w:tabs></w:pPr><w:r><w:drawing>`
+    )
+    .replace('<w:r><w:t>X</w:t></w:r>', run('Name') + tab + run('value'));
+  const part = load(xml);
+  const result = layoutSemanticDocument(part, 1, {
+    measurer,
+    inlineDrawingLayout: layoutContext(part),
+    compatibilityMode: 15,
+  });
+  return linesOf(result) as LineRecord[];
+}
+
+test('a tab whose stop a wrapping object covers to the line end opens the next line', () => {
+  const lines = layoutBesideRightObject('<w:tab w:val="left" w:pos="7200"/>');
+  expect(texts(lines)[0]).toBe('Name');
+  // A stop inside the passage keeps the tab and its text on the first line.
+  expect(texts(layoutBesideRightObject('<w:tab w:val="left" w:pos="3600"/>'))).toEqual([
+    'Name\tvalue',
+  ]);
+});

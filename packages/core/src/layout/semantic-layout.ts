@@ -46,7 +46,7 @@ import type { OoxmlElement, OoxmlPart } from '@docx-editor.dev/core/store';
 import { WML_MAIN_DOCUMENT_PART } from '../store/package/opc-names.ts';
 import { summarizeFlushedPage } from './field-projection.ts';
 import { publishSingleSectionLayout } from './single-section-publish.ts';
-import { furnitureMovesUnderPageCount } from './furniture-page-count.ts';
+import { recountedFurniture, seededFurnitureCount } from './furniture-page-count.ts';
 import {
   aggregateParagraphTokensForTableBlock,
   framedTokenJoin,
@@ -347,7 +347,8 @@ function* layoutInModeSteps(
   );
   const optionsForBody = refFields === null ? optionsWithLists : { ...optionsWithLists, refFields };
 
-  function* runBodySteps(opts: SemanticLayoutOptions): LayoutSteps<SemanticLayout> {
+  function* runBodySteps(raw: SemanticLayoutOptions, recount = true): LayoutSteps<SemanticLayout> {
+    const opts = recount && sections.length === 1 ? seededFurnitureCount(raw) : raw;
     const [roundBlocks, roundSections] = noteRoundBlocks(part, blocks, sections, opts);
     if (sections.length > 1) {
       // Reports document pages as each section completes them, labelled as a single section's.
@@ -392,9 +393,8 @@ function* layoutInModeSteps(
     );
     const published = publishSingleSectionLayout(laid, sectionNumbering, opts);
     // A NUMPAGES field showing the count found moves a header or footer: lay out once more.
-    if (opts.bodyBlockLimit !== undefined || !furnitureMovesUnderPageCount(published, furniture))
-      return published;
-    return yield* runBodySteps({ ...opts, furniturePageCount: published.pages.length });
+    const recounted = recountedFurniture(published, furniture, opts, recount);
+    return recounted ? yield* runBodySteps(recounted, false) : published;
   }
   const finish = (layout: SemanticLayout): SemanticLayout => {
     let projected = withLayoutDisplayMode(layout, displayMode);

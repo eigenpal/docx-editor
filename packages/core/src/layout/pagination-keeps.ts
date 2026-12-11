@@ -812,7 +812,8 @@ export function markJoinFlowKeys(keys: string[], joins: boolean): string[] {
 
 /**
  * Fold complete keep-chain dependencies last, after all other flow-key folds.
- * Two backwards digest lanes cover ordinary chains and chains through one table.
+ * One backwards digest lane follows kept paragraphs and kept tables, so a head's key reads
+ * every block its chain can price, through as many tables as the chain reads.
  * Fixed-size SHA-256 digests bound storage and construction work to the input size.
  * An edit at any depth therefore invalidates every head whose placement reads it.
  */
@@ -823,7 +824,7 @@ export function keepNextFlowKeys(
   tableAt?: (index: number) => boolean
 ): string[] {
   // Mark only suffixes that a kept head reads. Ordinary paragraphs need no digest.
-  // Bits 1/2 select the plain/through-table lanes; skipped frames forward either lane.
+  // Flag bits: 1 keeps, 2 table, 4 skipped frame (forwards the lane).
   const needed = new Uint8Array(keys.length + 1);
   const flags = new Uint8Array(keys.length);
   const heads: number[] = [];
@@ -837,17 +838,15 @@ export function keepNextFlowKeys(
     if (skip) needed[index + 1]! |= needed[index]!;
     else if (keep) {
       heads.push(index);
-      needed[index + 1]! |= table ? 1 : 2;
-      if (!table) needed[index + 1]! |= needed[index]!;
+      needed[index + 1] = 1;
     }
   }
   if (heads.length === 0) return keys;
   const encoder = new TextEncoder();
   const digest = (value: string) =>
     value.length <= 256 ? value : `\0h${sha256FontBytes(encoder.encode(value))}`;
-  const plain: string[] = new Array(keys.length + 1);
-  const through: string[] = new Array(keys.length + 1);
-  plain[keys.length] = through[keys.length] = '.';
+  const lane: string[] = new Array(keys.length + 1);
+  lane[keys.length] = '.';
   for (let index = keys.length - 1; index >= 0; index -= 1) {
     if (!needed[index]) continue;
     const skip = (flags[index]! & 4) !== 0;
@@ -855,28 +854,11 @@ export function keepNextFlowKeys(
     const keep = (flags[index]! & 1) !== 0;
     const terminal = index + 1 === keys.length ? '.' : '';
     const own = skip ? '-' : `${keys[index]!.length}:${keys[index]}`;
-    const plainValue = own + (skip || (keep && !table) ? plain[index + 1] : terminal);
-    const throughValue =
-      own +
-      (skip
-        ? through[index + 1]
-        : keep
-          ? table
-            ? `>${plain[index + 1]}`
-            : through[index + 1]
-          : terminal);
-    if (needed[index]! & 1) plain[index] = digest(plainValue);
-    if (needed[index]! & 2)
-      through[index] =
-        needed[index]! & 1 && plainValue === throughValue ? plain[index]! : digest(throughValue);
+    const next = skip || keep ? `${table && !skip ? '>' : ''}${lane[index + 1]}` : terminal;
+    lane[index] = digest(own + next);
   }
   const flow = [...keys];
-  for (const index of heads)
-    flow[index] = extendedFlowKey(
-      keys[index]!,
-      '~kn~',
-      flags[index]! & 2 ? plain[index + 1]! : through[index + 1]!
-    );
+  for (const index of heads) flow[index] = extendedFlowKey(keys[index]!, '~kn~', lane[index + 1]!);
   return flow;
 }
 

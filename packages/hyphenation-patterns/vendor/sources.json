@@ -4,9 +4,7 @@
     {
       "module": "de",
       "language": "German, reformed spelling",
-      "subtags": [
-        "de"
-      ],
+      "subtags": ["de"],
       "file": "hyph-de-1996.tex",
       "repository": "https://github.com/hyphenation/tex-hyphen",
       "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
@@ -17,9 +15,7 @@
     {
       "module": "da",
       "language": "Danish",
-      "subtags": [
-        "da"
-      ],
+      "subtags": ["da"],
       "file": "hyph-da.tex",
       "repository": "https://github.com/hyphenation/tex-hyphen",
       "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
@@ -30,11 +26,7 @@
     {
       "module": "no",
       "language": "Norwegian, Bokmål and Nynorsk",
-      "subtags": [
-        "nb",
-        "nn",
-        "no"
-      ],
+      "subtags": ["nb", "nn", "no"],
       "file": "hyph-no.tex",
       "repository": "https://github.com/hyphenation/tex-hyphen",
       "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
@@ -45,9 +37,7 @@
     {
       "module": "fr",
       "language": "French",
-      "subtags": [
-        "fr"
-      ],
+      "subtags": ["fr"],
       "file": "hyph-fr.tex",
       "repository": "https://github.com/hyphenation/tex-hyphen",
       "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",
@@ -58,9 +48,7 @@
     {
       "module": "pl",
       "language": "Polish",
-      "subtags": [
-        "pl"
-      ],
+      "subtags": ["pl"],
       "file": "hyph-pl.tex",
       "repository": "https://github.com/hyphenation/tex-hyphen",
       "commit": "5684c0f51c0b81133db2efbe60a408b4155a3ff5",

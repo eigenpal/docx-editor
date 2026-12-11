@@ -404,7 +404,7 @@ function stackedLines(
     if (!line) return null;
     shrunk.push(line);
   }
-  const width = Math.max(...shrunk.map((line) => line.width));
+  const width = shrunk.reduce((widest, line) => Math.max(widest, line.width), 0);
   const fragments = shrunk.map(({ width: own, fragment }) => {
     const slack = width - own;
     const dx =

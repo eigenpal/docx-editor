@@ -695,7 +695,7 @@ describe('keep-next flow keys around tables', () => {
     expect(reads(flow, 2)).toEqual(keys.slice(3));
   });
 
-  test('a chain stops at a table that does not keep, and reads through one table only', () => {
+  test('a chain stops at a table that does not keep, and reads through every kept table', () => {
     const tables = new Set([3, 6]);
     const plain = keepNextFlowKeys(
       keys,
@@ -710,6 +710,6 @@ describe('keep-next flow keys around tables', () => {
       undefined,
       (at) => tables.has(at)
     );
-    expect(reads(kept, 2)).toEqual(['b3', 'b4', 'b5', 'b6']);
+    expect(reads(kept, 2)).toEqual(keys.slice(3));
   });
 });

@@ -4,7 +4,12 @@
 
 import { expect, test } from 'bun:test';
 import { readOoxmlPart, WML_NAMESPACE_URI } from '../../store/package/ooxml-tree.ts';
+import {
+  characterHeaderPageToken,
+  registerCharacterHeaderPages,
+} from '../character-header-pages.ts';
 import { createFixedMeasurer } from '../fixed-measurer.ts';
+import { withFurniturePageCount } from '../furniture-page-count.ts';
 import { layoutHeaderFooterStory } from '../hf-layout.ts';
 import { createLayoutSession } from '../layout-session.ts';
 import { layoutSemanticDocument } from '../semantic-layout.ts';
@@ -32,7 +37,7 @@ const footer = read(
   '/word/footer1.xml'
 );
 
-function layoutDocument(paragraphs: number, session = createLayoutSession()) {
+function layoutDocument(paragraphs: number, session = createLayoutSession(), revision = 0) {
   const body = Array.from(
     { length: paragraphs },
     (_, index) => `<w:p><w:r><w:t>Line ${index}</w:t></w:r></w:p>`
@@ -44,7 +49,7 @@ function layoutDocument(paragraphs: number, session = createLayoutSession()) {
     '/word/document.xml'
   );
   const story = layoutHeaderFooterStory(footer, 400, measurer, 'page-count');
-  return layoutSemanticDocument(document, 0, {
+  return layoutSemanticDocument(document, revision, {
     measurer,
     session,
     furniture: {
@@ -80,4 +85,37 @@ test('a warm session lays the counted footer out the same way again', () => {
   const warm = layoutDocument(120, session);
   expect(warm.pages.length).toBe(cold.pages.length);
   expect(bottomInset(warm, 0)).toBeCloseTo(bottomInset(cold, 0), 6);
+});
+
+test('a warm pass under an unchanged page count keeps the previous pages', () => {
+  const session = createLayoutSession();
+  const cold = layoutDocument(120, session);
+  const warm = layoutDocument(120, session, 1);
+  expect(warm.pages[0]).toBe(cold.pages[0]);
+  expect(warm.pages.at(-1)).toBe(cold.pages.at(-1));
+});
+
+test('a warm pass under a shorter page count gives the footer its one line again', () => {
+  const session = createLayoutSession();
+  layoutDocument(120, session);
+  const shorter = layoutDocument(20, session, 1);
+  expect(shorter.pages.length).toBeLessThan(10);
+  expect(bottomInset(shorter, 0)).toBeCloseTo(MARGIN, 6);
+});
+
+test('counted furniture keeps the page-specific header stories of its source', () => {
+  const source = {
+    titlePage: false,
+    evenAndOddHeaders: false,
+    headers: new Map(),
+    footers: new Map(),
+  };
+  registerCharacterHeaderPages(source, {
+    token: 'styleref',
+    reserveHeight: () => 0,
+    resolve: () => undefined,
+  });
+  const counted = withFurniturePageCount(source, 12);
+  expect(counted).not.toBe(source);
+  expect(characterHeaderPageToken(counted!)).toBe('styleref');
 });

@@ -55,6 +55,11 @@ test('a TeX file without a hyphenmins header takes the TeX letter counts, and op
   });
 });
 
+test('a pattern that holds only an apostrophe keeps the letters beside it together', () => {
+  expect(parseTexPatterns("\\patterns{2'2 a1b}").patterns).toBe("2'2 a1b");
+  expect(() => parseTexPatterns('\\patterns{212}')).toThrow(/unsupported pattern/);
+});
+
 test('a TeX file that the engine cannot apply is refused', () => {
   expect(() => parseTexPatterns('% no patterns\n\\hyphenation{ab-c}')).toThrow(/no \\patterns/);
   expect(() => parseTexPatterns('\\patterns{^^e4b1c}')).toThrow(/\^\^ escapes/);

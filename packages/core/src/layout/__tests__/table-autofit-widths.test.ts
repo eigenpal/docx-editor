@@ -867,6 +867,17 @@ describe('autofit layout', () => {
     // A run in an East Asian language selects the East Asian line-break analysis: same unit.
     const eastAsian = '<w:r><w:rPr><w:lang w:eastAsia="zh-CN"/></w:rPr><w:t>MARK</w:t></w:r>';
     expect(columns(table('', run('NAME:') + field + eastAsian)).widths[1]).toBe(84);
+    // Each placeholder character takes the advance of the digit zero, not of an en space.
+    const fixed = createFixedMeasurer(6, 12);
+    const narrowEnSpace = {
+      ...fixed,
+      measure: (text: string, style: Parameters<typeof fixed.measure>[1]) =>
+        fixed.measure(text, style) - text.split('\u2002').length + 1,
+    };
+    const measured = columns(table('', run('NAME:') + field + run('MARK')), {
+      measurer: narrowEnSpace,
+    });
+    expect(measured.widths[1]).toBe(84);
   });
 
   test('a centered nested table does not count its indent', () => {
