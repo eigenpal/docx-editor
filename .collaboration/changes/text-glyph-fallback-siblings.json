@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Only Basic Latin and Latin-1 (U+20-7E, U+A0-FF) tried the text fallback face ahead of Noto Sans Symbols 2, Noto Sans Math, and Noto Sans Arabic; Latin Extended, combining marks, Greek and Cyrillic prose letters, curly quotes, dashes, ellipsis, typographic spaces, Euro, and plain trademark still fell into the symbol or math faces.",
+  "after": "For a run whose script falls back per cluster, all prose text ranges in TEXT_GLYPH_FALLBACK_RANGE try the text fallback face (matching weight first, then regular) ahead of the symbol, math, and Arabic faces in layout, paint, and on-demand font loading. Symbols, mathematical operators, Greek math variants, format/joiner controls, and joining scripts keep their order.",
+  "reason": "Glyph fallback and measurement are local to each participant. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/glyph-fallback-latin-text-face.test.ts",
+    "packages/core/src/layout/__tests__/glyph-fallback-families.test.ts",
+    "packages/core/src/editor/__tests__/embedded-font-faces.test.ts"
+  ],
+  "changeset": "text-glyph-fallback-siblings",
+  "migration": null
+}
