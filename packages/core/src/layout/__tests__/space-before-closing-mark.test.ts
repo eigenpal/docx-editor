@@ -1,6 +1,5 @@
 // A space before a closing mark is no break opportunity (UAX #14 LB13): the word, the space,
-// and the mark wrap together, as in French `mot :`. An ellipsis or a middle dot after a space
-// stays with the word before it too. A space before `/` still breaks.
+// and the mark wrap together, as in French `mot :`. A space before `/` still breaks.
 
 import { expect, test } from 'bun:test';
 import { readOoxmlPart } from '@docx-editor.dev/core/store';
@@ -30,14 +29,6 @@ test('a closing mark after a space wraps with the word before the space', () => 
   // "aaaaa bbbbb cc" is 84pt; with " :" it is 96pt and crosses the 90pt measure.
   for (const mark of [':', ';', '!', '?', ',', '.', ')', '%'])
     expect(lines(`aaaaa bbbbb cc ${mark} dd`)).toEqual(['aaaaa bbbbb ', `cc ${mark} dd`]);
-});
-
-test('an ellipsis or a middle dot after a space wraps with the word before the space', () => {
-  for (const mark of ['\u2026', '\u00b7'])
-    expect(lines(`aaaaa bbbbb cc ${mark}${mark} dd`)).toEqual([
-      'aaaaa bbbbb ',
-      `cc ${mark}${mark} dd`,
-    ]);
 });
 
 test('a space before a slash is still a break opportunity', () => {

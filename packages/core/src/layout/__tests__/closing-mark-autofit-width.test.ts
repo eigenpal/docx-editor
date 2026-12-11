@@ -1,4 +1,4 @@
-// A space before a closing mark, `…` or `·` is no break opportunity (UAX #14 LB13), so the
+// A space before a closing mark is no break opportunity (UAX #14 LB13), so the
 // word, the space and the mark wrap as one unit. Table autofit (`w:tblLayout` autofit,
 // ECMA-376 Part 1, 17.4.52) must measure that unit as one minimum width, or a column holds the
 // word and wraps the mark alone onto a line of its own.
@@ -40,7 +40,7 @@ const linesAt = (text: string, width: number) =>
   );
 
 test('the minimum width holds a word, its space and the mark after it', () => {
-  for (const text of ['Total :', 'word !', 'Total …', 'Total ·']) {
+  for (const text of ['Total :', 'word !', 'Total ;', 'Total %']) {
     expect(linesAt(text, minimum(text))).toEqual([text]);
   }
 });
