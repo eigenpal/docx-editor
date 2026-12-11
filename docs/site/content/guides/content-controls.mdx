@@ -321,7 +321,7 @@ You can fill a data-bound plain text, checkbox, date, combo box, or dropdown con
 | Plain text values | Single-line controls drop line breaks. Multiline controls keep them. An edit stores each line break as a line feed. |
 | Checkbox values | Read as `true`, `false`, `1`, or `0`. An edit stores `true` or `false`. |
 | List values | An edit stores the item's value, or the typed text when it matches no item. |
-| Date values | An edit stores the value in the form `w:storeMappedDataAs` names: the displayed text (the default), an `xsd:date`, or an `xsd:dateTime`. |
+| Date values | An edit stores the value in the form `w:storeMappedDataAs` names: the displayed text (the default), an `xsd:date`, or an `xsd:dateTime`. An `xsd:dateTime` is the local midnight of the day, at the UTC offset the stored value already uses. A stored local midnight of the `w:fullDate` day opens on that day. |
 | Prompt | An edit that restores the control's prompt stores an empty value. |
 | Unresolved bindings | When the store or the node is missing, or the XPath is unsupported, an edit changes only the control. The binding stays. |
 | Saved content kept | Rich text controls, controls with no type, unsupported values, and unsupported XPath. |

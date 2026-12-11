@@ -536,6 +536,64 @@ describe('value controls write their stored form', () => {
     expect(out.store).toContain('<ns0:court>9 December 2026</ns0:court>');
   });
 
+  describe('a dateTime store (w:storeMappedDataAs, §17.5.2.40)', () => {
+    // Producers store the local midnight of the day as a UTC instant: 15 March at UTC+1 is the
+    // evening before. The control's w:fullDate (§17.5.2.7) keeps the day the writer saw.
+    const dateTime = (fullDate: string) =>
+      `<w:date w:fullDate="${fullDate}"><w:dateFormat w:val="dd/MM/yyyy"/><w:lid w:val="en-GB"/>` +
+      '<w:storeMappedDataAs w:val="dateTime"/><w:calendar w:val="gregorian"/></w:date>';
+    const open = (stored: string, fullDate: string, shown: string) =>
+      mount(
+        docx(
+          inline('Hearing', `${binding('/ns0:form/ns0:hearing')}${dateTime(fullDate)}`, shown),
+          STORE.replace('<ns0:hearing/>', `<ns0:hearing>${stored}</ns0:hearing>`)
+        )
+      );
+    const setDay = (editor: Editor, iso: string) =>
+      editor.surface!.session.applyTreeOps([
+        {
+          op: 'setContentControlValue',
+          controlId: controlId(editor, 'Hearing'),
+          value: { kind: 'date', iso },
+        },
+      ]);
+
+    test('opens on the w:fullDate day, and a new day keeps the zone offset', async () => {
+      const editor = open('2026-03-14T23:00:00Z', '2026-03-15T00:00:00Z', '15/03/2026');
+      expect(lines(editor)[0]).toBe('Hearing: 15/03/2026 end');
+      expect((await saved(editor)).store).toContain(
+        '<ns0:hearing>2026-03-14T23:00:00Z</ns0:hearing>'
+      );
+      expect(setDay(editor, '2026-03-20').committed).toBe(true);
+      expect(lines(editor)[0]).toBe('Hearing: 20/03/2026 end');
+      expect((await saved(editor)).store).toContain(
+        '<ns0:hearing>2026-03-19T23:00:00Z</ns0:hearing>'
+      );
+    });
+
+    test('a zone west of UTC keeps its offset too', async () => {
+      const editor = open('2026-03-15T05:00:00Z', '2026-03-15T00:00:00Z', '15/03/2026');
+      expect(lines(editor)[0]).toBe('Hearing: 15/03/2026 end');
+      expect(setDay(editor, '2026-04-01').committed).toBe(true);
+      expect((await saved(editor)).store).toContain(
+        '<ns0:hearing>2026-04-01T05:00:00Z</ns0:hearing>'
+      );
+    });
+
+    test('a stored instant that is no local midnight of that day shows its own day', () => {
+      const editor = open('2026-03-10T09:30:00Z', '2026-03-15T00:00:00Z', '15/03/2026');
+      expect(lines(editor)[0]).toBe('Hearing: 10/03/2026 end');
+    });
+
+    test('with no earlier value, the day is stored at UTC midnight', async () => {
+      const editor = open('', '2026-03-15T00:00:00Z', '15/03/2026');
+      expect(setDay(editor, '2026-12-09').committed).toBe(true);
+      expect((await saved(editor)).store).toContain(
+        '<ns0:hearing>2026-12-09T00:00:00Z</ns0:hearing>'
+      );
+    });
+  });
+
   test('a drop-down list stores the item value, not its display text', async () => {
     const list =
       '<w:dropDownList><w:listItem w:displayText="North Office" w:value="LDS"/>' +

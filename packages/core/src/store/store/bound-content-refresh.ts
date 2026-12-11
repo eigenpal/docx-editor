@@ -27,6 +27,7 @@ import {
   MAX_BOUND_VALUE_LENGTH,
 } from '../package/custom-xml-binding.ts';
 import { createNodeIdAllocator, replaceNode } from '../package/ooxml-edit.ts';
+import { storedDateDay } from './bound-date-time.ts';
 import { withPart, type OoxmlPackage } from '../package/ooxml-package.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { resolveInternalTarget } from '../package/opc-names.ts';
@@ -97,8 +98,9 @@ function inputFor(
       return text.trim() === '' ? null : { kind: 'text', text };
     case 'date': {
       if (text.trim() === '') return { kind: 'text', text: '' };
-      const day = /^\s*(\d{4}-\d{2}-\d{2})(?:[T\s]|$)/.exec(text);
-      return day ? { kind: 'date', iso: day[1]! } : null;
+      // A dateTime that is the local midnight of the `w:fullDate` day shows that day.
+      const day = storedDateDay(text, properties.date?.fullDate);
+      return day ? { kind: 'date', iso: day } : null;
     }
     default:
       return null;

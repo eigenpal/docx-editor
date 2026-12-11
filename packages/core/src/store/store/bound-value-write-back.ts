@@ -20,7 +20,8 @@
 // or `false` for a check box; the list item's `w:value` for a list control when the text is one
 // of its items, else the text; an empty string while the control shows its placeholder. A date
 // control follows `w:storeMappedDataAs` (§17.5.2.40; `ST_SdtDateMappingType`, §17.18.76): `text`
-// (the default) stores the displayed text, `date` an `xsd:date`, `dateTime` an `xsd:dateTime`.
+// (the default) stores the displayed text, `date` an `xsd:date`, `dateTime` an `xsd:dateTime`:
+// the local midnight of the day, at the zone offset the store already used (`bound-date-time.ts`).
 
 import {
   contentControlPropertiesOf,
@@ -47,11 +48,19 @@ import {
   refreshBoundContentControls,
 } from './bound-content-refresh.ts';
 import { parseIsoDate } from './content-control-dates.ts';
+import { dateTimeForDay } from './bound-date-time.ts';
+
+/** A date control's store value and `w:fullDate` before the edit, for its zone offset. */
+interface PreviousDateValue {
+  readonly stored: string | null;
+  readonly fullDate?: string;
+}
 
 /** The value a two-way control stores, or null when it has none this pass can state. */
 export function storedValueOfControl(
   control: OoxmlNode,
-  properties: ContentControlProperties
+  properties: ContentControlProperties,
+  previous?: PreviousDateValue
 ): string | null {
   if (properties.showingPlaceholder) return '';
   const text = contentControlTextOf(control, '\n');
@@ -72,7 +81,7 @@ export function storedValueOfControl(
       const day = full && parseIsoDate(full) ? full.slice(0, 10) : null;
       // A date the control cannot state keeps the text, so the store never loses the value.
       if (!day) return text;
-      return mode === 'date' ? day : `${day}T00:00:00Z`;
+      return mode === 'date' ? day : dateTimeForDay(day, previous);
     }
     default:
       return null;
@@ -82,6 +91,8 @@ export function storedValueOfControl(
 interface TwoWayControl {
   readonly node: OoxmlElement;
   readonly properties: ContentControlProperties;
+  /** `w:fullDate` of the control before the transaction, for a date control. */
+  readonly previousFullDate?: string;
 }
 
 /** The two-way bound controls in a story part. */
@@ -108,11 +119,28 @@ function editedControls(
     if (!part || part === previous) continue;
     for (const control of twoWayControlsIn(part.root)) {
       // Structural sharing: a control the ops did not reach is the same object as before.
-      if (previous && findNode(previous, control.node.id) === control.node) continue;
-      edited.push(control);
+      const earlier = previous ? findNode(previous, control.node.id) : null;
+      if (earlier === control.node) continue;
+      const fullDate =
+        earlier && earlier.kind === 'contentControl'
+          ? contentControlPropertiesOf(earlier).date?.fullDate
+          : undefined;
+      edited.push(fullDate === undefined ? control : { ...control, previousFullDate: fullDate });
     }
   }
   return edited;
+}
+
+/** The store value a bound dateTime control held before the edit, with its old `w:fullDate`. */
+function previousDateValue(
+  pkg: OoxmlPackage,
+  properties: ContentControlProperties,
+  fullDate: string | undefined
+): PreviousDateValue | undefined {
+  if (properties.type !== 'date' || properties.date?.storeMappedDataAs !== 'dateTime') return;
+  if (fullDate === undefined) return;
+  const target = boundTargetOf(bindingStores(pkg), properties.dataBinding!);
+  return { stored: target ? bindingTargetValue(target) : null, fullDate };
 }
 
 /** Write `value` to the node `binding` resolves to. Returns the key written, or null. */
@@ -230,8 +258,12 @@ export function writeBackBoundValues(
   if (storeParts.size === 0) return after;
   let next = after;
   const written = new Set<string>();
-  for (const { node, properties } of edited) {
-    const value = storedValueOfControl(node, properties);
+  for (const { node, properties, previousFullDate } of edited) {
+    const value = storedValueOfControl(
+      node,
+      properties,
+      previousDateValue(next, properties, previousFullDate)
+    );
     if (value === null) continue;
     const result = writeStoreValue(next, storeParts, properties.dataBinding!, value);
     if (!result) continue;
