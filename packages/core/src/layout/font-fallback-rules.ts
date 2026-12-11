@@ -71,6 +71,29 @@ export const GLYPH_FALLBACK_FAMILIES: readonly string[] = Object.freeze([
   'Noto Emoji',
 ]);
 
+/**
+ * The text face of {@link GLYPH_FALLBACK_FAMILIES}. A Latin letter, digit, or punctuation mark
+ * that the run's own face lacks draws in it, ahead of the symbol, math, and Arabic faces before
+ * it in the list.
+ *
+ * Those faces map the Basic Latin and Latin-1 characters as well: Noto Sans Symbols 2 draws a
+ * digit 1.1 em wide, and Noto Sans Math and Noto Sans Arabic draw sans-serif digits. A document
+ * whose embedded font is a subset without digits (Word saves only the characters a document
+ * uses, and leaves out list numbers) then showed `1.2` in the symbol face. Word, and
+ * fontconfig with LibreOffice, draw a missing letter or digit in a text face.
+ */
+export const TEXT_GLYPH_FALLBACK_FAMILY = 'Times New Roman';
+
+/** The characters that {@link TEXT_GLYPH_FALLBACK_FAMILY} draws first: printable Basic Latin and Latin-1. */
+export const TEXT_GLYPH_FALLBACK_RANGE = 'U+20-7E, U+A0-FF';
+
+const TEXT_GLYPH_FALLBACK_CHARACTERS = /^[\u0020-\u007E\u00A0-\u00FF]+$/u;
+
+/** Whether every character of `text` is one that {@link TEXT_GLYPH_FALLBACK_FAMILY} draws first. */
+export function takesTextGlyphFallbackFirst(text: string): boolean {
+  return TEXT_GLYPH_FALLBACK_CHARACTERS.test(text);
+}
+
 const SYMBOL_GLYPH_FALLBACKS = GLYPH_FALLBACK_FAMILIES.slice(0, 2);
 const TEXT_GLYPH_FALLBACKS = GLYPH_FALLBACK_FAMILIES.slice(0, 5);
 const EAST_ASIAN_GLYPH_FALLBACKS = GLYPH_FALLBACK_FAMILIES.slice(0, 8);
@@ -97,7 +120,9 @@ const GLYPH_FALLBACK_STEPS: readonly (readonly [RegExp, readonly (readonly strin
   ],
   // Emoji presentation takes a color face first, whatever the faces before it cover.
   [/\p{Emoji_Presentation}|\uFE0F/u, [EMOJI_GLYPH_FALLBACKS, GLYPH_FALLBACK_FAMILIES]],
-  // Letters, marks, digits, and mathematics: the symbol faces do not carry them.
+  // Letters, marks, digits, and mathematics. The symbol, math, and Arabic faces map the Latin
+  // digits and letters too, so the shaper and the painter take the text face first for those
+  // ({@link TEXT_GLYPH_FALLBACK_FAMILY}).
   [
     /[\p{L}\p{M}\p{N}\p{Sm}]/u,
     [TEXT_GLYPH_FALLBACKS, EMOJI_GLYPH_FALLBACKS, GLYPH_FALLBACK_FAMILIES],

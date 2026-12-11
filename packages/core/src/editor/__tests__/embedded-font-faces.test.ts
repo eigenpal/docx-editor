@@ -87,6 +87,33 @@ function fakeEnvironment(options: { failWhenFamilyMatches?: string } = {}) {
 }
 
 describe('registerEmbeddedFontFaces', () => {
+  test('registers the text fallback family again for Latin characters only', async () => {
+    const env = fakeEnvironment();
+    const registration = await registerEmbeddedFontFaces(
+      [source('Times New Roman'), source('Times New Roman', 700)],
+      env.environment
+    );
+    const alias = registration.alias('Times New Roman')!;
+    const text = registration.textFallbackAlias();
+    expect(text).toBe(`${alias}-latin`);
+    const ranged = env.added.filter((face) => face.family === text);
+    expect(
+      ranged.map((face) => (face.descriptors as { unicodeRange?: string }).unicodeRange)
+    ).toEqual(['U+20-7E, U+A0-FF', 'U+20-7E, U+A0-FF']);
+    // The family's own alias keeps every character.
+    expect(
+      env.added
+        .filter((face) => face.family === alias)
+        .every((face) => (face.descriptors as { unicodeRange?: string }).unicodeRange === undefined)
+    ).toBe(true);
+  });
+
+  test('a load without the text fallback family has no Latin text alias', async () => {
+    const env = fakeEnvironment();
+    const registration = await registerEmbeddedFontFaces([source('Brand Sans')], env.environment);
+    expect(registration.textFallbackAlias()).toBeUndefined();
+  });
+
   test('reads each face once, and keeps the source rather than a copy of its bytes', async () => {
     const env = fakeEnvironment();
     let reads = 0;

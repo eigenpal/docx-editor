@@ -113,3 +113,36 @@ test('a run without a script item keeps the order of the script it shapes in', (
     'docx-arabic',
   ]);
 });
+
+// The shaper draws a Latin letter, digit, or punctuation mark that the run's face lacks in the
+// text face first (`TEXT_GLYPH_FALLBACK_FAMILY`). The alias of that face for Latin characters
+// only leads the glyph fallback faces, so the browser draws those characters in it too, while
+// a symbol still passes it and reaches the symbol face.
+test('the text face for Latin characters leads the glyph fallback faces', () => {
+  const lookup = withGlyphFallbackAliases(
+    (family: string) => (family === 'Brand Sans' ? 'docx-brand' : undefined),
+    ['docx-symbols', 'docx-math', 'docx-serif'],
+    undefined,
+    'docx-serif-latin'
+  );
+  expect(families(paintedStack(lookup, '1.2')).slice(0, 6)).toEqual([
+    'docx-brand',
+    'docx-serif-latin',
+    'docx-symbols',
+    'docx-math',
+    'docx-serif',
+    'Brand Sans',
+  ]);
+});
+
+test('a run of a joining script keeps its script order without the Latin text face', () => {
+  const lookup = withGlyphFallbackAliases(
+    (family: string) => (family === 'Brand Sans' ? 'docx-brand' : undefined),
+    ['docx-symbols', 'docx-arabic', 'docx-serif'],
+    (alias, script) => alias === 'docx-arabic' && script === 'Arab',
+    'docx-serif-latin'
+  );
+  const arabic = families(paintedStack(lookup, 'مرحبا 12', '<w:rtl/>'));
+  expect(arabic.slice(0, 4)).toEqual(['docx-brand', 'docx-arabic', 'docx-symbols', 'docx-serif']);
+  expect(arabic).not.toContain('docx-serif-latin');
+});
