@@ -9,6 +9,10 @@
     "node": "^20.16.0 || >=22.3.0"
   },
   "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
     "./da": {
       "types": "./dist/da.d.ts",
       "default": "./dist/da.js"
