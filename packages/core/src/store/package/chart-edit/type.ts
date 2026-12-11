@@ -1,7 +1,8 @@
 // The chart types that `insertChart` and `setChartType` write, and the one a chart part has: the
 // plot element of each type (ECMA-376 Part 1, 21.2.2: `c:barChart`, `c:lineChart`, …), its
 // series, and its axes. A type change writes the plot element again: each series keeps its
-// index, order, name, data, color, and extensions, and gets the parts its new type needs
+// index, order, name, data, color, and extensions, keeps the data points, data labels,
+// trendlines, and error bars its new type holds, and gets the parts its new type needs
 // (markers, `c:invertIfNegative`, `c:smooth`). The axes stay when the new type uses the same
 // kind of axes; else the plot area gets new default axes. DOM-free.
 
@@ -23,6 +24,7 @@ import {
   withKids,
   without,
 } from './xml.ts';
+import { carriedParts, labelsFor } from './series-parts.ts';
 
 /** Every chart type the editor writes. */
 export const CHART_TYPES: readonly ChartType[] = [
@@ -242,8 +244,9 @@ function seriesLookXml(spec: TypeSpec, type: ChartType, color: ChartColor | null
 const renamed = (el: Element, local: string): Element => ({ ...el, localName: local });
 
 /**
- * One series of the new plot from a series of the old one: its index, order, name, data,
- * color, pie point colors (between pie and doughnut charts), and extensions.
+ * One series of the new plot from a series of the old one: its index, order, name, data, color,
+ * and extensions, with the data points, data labels, trendlines, error bars, and options that
+ * the new series type holds (`series-parts.ts`).
  */
 function convertSeries(
   ser: Element,
@@ -253,21 +256,23 @@ function convertSeries(
   spec: TypeSpec
 ): Element {
   const xy = spec.axes === 'xy';
-  const pointsKept = spec.axes === 'none' && plotColorsPoints(from);
   const color = plotColorsPoints(from) ? null : seriesColor(ser, plotDrawsLines(from));
   const idx = cChild(ser, 'idx') ?? chartElement(`<c:idx val="${at}"/>`);
   const order = cChild(ser, 'order') ?? chartElement(`<c:order val="${at}"/>`);
   const cat = cChild(ser, 'cat') ?? cChild(ser, 'xVal');
   const val = cChild(ser, 'val') ?? cChild(ser, 'yVal');
   const tx = cChild(ser, 'tx');
+  // Points colored one by one in a pie or doughnut go when the new plot colors whole series.
+  const keepPoints = !plotColorsPoints(from) || spec.axes === 'none';
+  const parts = carriedParts(ser, { plot: spec.plot, grouping: spec.grouping, xy }, keepPoints);
   const kids: Element[] = [idx, order];
   if (tx) kids.push(tx);
   for (const el of chartFragment(seriesLookXml(spec, type, color))) kids.push(el);
-  if (spec.plot === 'barChart') kids.push(chartElement('<c:invertIfNegative val="0"/>'));
   // A series can have a point of its own for each of thousands of points: a loop, no spread.
-  if (pointsKept) for (const dPt of cChildren(ser, 'dPt')) kids.push(dPt);
+  for (const el of [...parts.options, ...parts.beforeData]) kids.push(el);
   if (cat) kids.push(renamed(cat, xy ? 'xVal' : 'cat'));
   if (val) kids.push(renamed(val, xy ? 'yVal' : 'val'));
+  for (const el of parts.afterData) kids.push(el);
   if (spec.plot === 'lineChart' || spec.plot === 'scatterChart')
     kids.push(chartElement('<c:smooth val="0"/>'));
   const ext = cChild(ser, 'extLst');
@@ -430,7 +435,11 @@ export function changeChartType(chart: Element, plot: Element, type: ChartType):
   const spec = SPECS[type];
   const { ids, axes } = axesFor(plotArea, plot, type);
   const series = cChildren(plot, 'ser').map((ser, at) => convertSeries(ser, at, plot, type, spec));
-  const labels = cChild(plot, 'dLbls');
+  const plotLabels = cChild(plot, 'dLbls');
+  // §21.2.2.49: the labels of the whole plot stay, without a position the new plot cannot draw.
+  const labels =
+    plotLabels &&
+    labelsFor(plotLabels, { plot: spec.plot, grouping: spec.grouping, xy: spec.axes === 'xy' });
   const { open, close } = plotXml(type, ids);
   const shell = chartElement(`${open}${close}`);
   // The series and the data labels go after `c:varyColors`, before the rest of the plot.

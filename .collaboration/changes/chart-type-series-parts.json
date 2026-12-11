@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "setChartType rebuilt each series with only its index, order, name, data, color, and extensions. Series data labels, data points of axis charts, trendlines, error bars, and pie explosion were dropped.",
+  "after": "setChartType keeps the series parts that the new series type allows, in schema order. It drops label positions the new plot cannot draw, X-direction error bars on category plots, and parts the new series type cannot hold.",
+  "reason": "The change alters only the chart part that a local setChartType writes. Shared operations, fields, messages, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/store/package/chart-edit/__tests__/chart-type-series-parts.test.ts",
+    "packages/pro/src/collaboration/__tests__/chart-editing.test.ts"
+  ],
+  "changeset": "chart-type-keeps-series-labels",
+  "migration": null
+}
