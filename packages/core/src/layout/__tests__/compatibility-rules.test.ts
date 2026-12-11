@@ -62,6 +62,7 @@ const MODE_MATRIX = {
   wrappedAnchorsStayBelowTopMargin: 'modern',
   lineAnchorsBeforeBandPush: 'legacy',
   sectionMarkAfterTableKeepsLine: 'modern',
+  leadingPageBreakTextKeepsSpaceBefore: 'legacy',
   ownTableKeepsPageTopSpaceBefore: 'legacy',
   columnAlignmentFollowsIndents: 'legacy',
 } as const satisfies Record<ModeRuleName, 'legacy' | 'modern'>;

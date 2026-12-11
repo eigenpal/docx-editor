@@ -294,6 +294,10 @@ export const MODE_RULES = {
     'An empty paragraph that only carries the mark of a section before a continuous section keeps its line and its space after when a table is directly before it. Its space before is not applied. In legacy modes it takes no room there either',
     'ECMA-376 Part 1 §17.6.18 sectPr'
   ),
+  leadingPageBreakTextKeepsSpaceBefore: legacy(
+    'A paragraph that opens with a page break gives its space before to its text on the next page. In modern modes that text takes no space before',
+    'ECMA-376 Part 1 §17.3.1.33 spacing, §17.3.3.1 br'
+  ),
   ownTableKeepsPageTopSpaceBefore: legacy(
     'A paragraph at the top of a page keeps its space before when a floating table it anchors covers the top of the text area',
     'ECMA-376 Part 1 §17.4.57 tblpPr'

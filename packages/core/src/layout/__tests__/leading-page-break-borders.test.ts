@@ -101,18 +101,21 @@ describe('a bordered paragraph that opens with a page break', () => {
     }
   }
 
-  test('moves its space before to the text in every mode', () => {
+  // A legacy mode gives the space before to the text on the next sheet. A modern mode gives
+  // that text no space before (`leadingPageBreakTextKeepsSpaceBefore`).
+  test('moves its space before to the text in a legacy mode and drops it in a modern mode', () => {
     for (const mode of [undefined, 11, 12, 14, 15]) {
+      const moved = mode === 15 ? 0 : 12;
       for (const count of [8, 12]) {
         const plain = lay(load(fill(count) + leading('after', '', { before: 240 })), mode);
         const [plainBreak, plainText] = fragmentsAt(plain, count);
         expect(plainBreak!.fragment.lines[0]!.box.y).toBe(count === 12 ? 156 : 112);
-        expect(plainText!.fragment.spacing.before).toBe(12);
-        expect(plainText!.fragment.lines[0]!.box.y).toBe(12);
+        expect(plainText!.fragment.spacing.before).toBe(moved);
+        expect(plainText!.fragment.lines[0]!.box.y).toBe(moved);
         const ruled = lay(load(fill(count) + leading('after', TOP, { before: 240 })), mode);
         const [, text] = fragmentsAt(ruled, count);
-        expect(sides(text!.fragment)).toEqual(['top@12']);
-        expect(text!.fragment.lines[0]!.box.y).toBe(13);
+        expect(sides(text!.fragment)).toEqual([`top@${moved}`]);
+        expect(text!.fragment.lines[0]!.box.y).toBe(moved + 1);
       }
     }
   });
@@ -125,8 +128,8 @@ describe('a bordered paragraph that opens with a page break', () => {
   const spacedBreak = (attributes: string) =>
     `<w:p><w:pPr><w:spacing ${attributes} w:line="280" w:lineRule="exact"/></w:pPr>${br}` +
     '<w:r><w:t>after</w:t></w:r></w:p>';
-  const textTop = (body: string, position: number) => {
-    const [, text] = fragmentsAt(lay(load(body), 15), position);
+  const textTop = (body: string, position: number, mode = 14) => {
+    const [, text] = fragmentsAt(lay(load(body), mode), position);
     return text!.fragment.lines[0]!.box.y;
   };
 
@@ -134,6 +137,7 @@ describe('a bordered paragraph that opens with a page break', () => {
     const above = fill(10) + spaced('above', 'w:before="0" w:after="240"');
     expect(textTop(above + spacedBreak('w:before="240" w:after="0"'), 11)).toBe(0);
     expect(textTop(above + spacedBreak('w:before="360" w:after="0"'), 11)).toBe(6);
+    expect(textTop(above + spacedBreak('w:before="360" w:after="0"'), 11, 15)).toBe(0);
   });
 
   test('moves an automatic space before, collapsed the same way', () => {
@@ -236,10 +240,15 @@ describe('a shaded paragraph that opens with a page break', () => {
   });
 
   test('ignores the space before and the top rule on the break line', () => {
-    const layout = lay(load(fill(12) + leading('after', BOX + SHADING, { before: 240 })), 15);
-    const [breakLine, text] = fragmentsAt(layout, 12);
-    expect(breakLine!.fragment.shadingBox!.y).toBe(168);
-    expect(text!.fragment.lines[0]!.box.y).toBe(13);
+    for (const [mode, top] of [
+      [14, 13],
+      [15, 1],
+    ] as const) {
+      const layout = lay(load(fill(12) + leading('after', BOX + SHADING, { before: 240 })), mode);
+      const [breakLine, text] = fragmentsAt(layout, 12);
+      expect(breakLine!.fragment.shadingBox!.y).toBe(168);
+      expect(text!.fragment.lines[0]!.box.y).toBe(top);
+    }
   });
 });
 

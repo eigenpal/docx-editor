@@ -2279,9 +2279,14 @@ function* layoutBlocksPass(
     // Lines holding only a leading page break take no space before and draw no rule. Both
     // open the text after the breaks, on its own sheet.
     let breakLinesOnly = !frame && leadingBreak();
-    // Collapsed with the space after above, in every mode: the text keeps what it would get.
+    // Collapsed with the space after above: the text keeps what it would get. Modern modes
+    // give that text no space before (`leadingPageBreakTextKeepsSpaceBefore`).
     const collapsedBefore = collapsedSpaceBefore(spacing.before, previousSpaceAfter);
-    const textBefore = breakLinesOnly ? collapsedBefore : 0;
+    const textBefore =
+      breakLinesOnly &&
+      hasCompatibilityRule(options.compatibilityMode, 'leadingPageBreakTextKeepsSpaceBefore')
+        ? collapsedBefore
+        : 0;
     const appliedBefore = breakLinesOnly
       ? 0
       : appliedSpaceBefore(
