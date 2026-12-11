@@ -183,6 +183,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     clipToBox: 'layout-only',
     outOfFlow: 'layout-only',
     positionedFrame: 'layout-only',
+    anchorDisplacement: 'layout-only',
   } satisfies Record<keyof ParagraphFragmentRecord, MarkdownFieldPolicy>,
   listMarker: {
     text: 'explicitly-omitted',
