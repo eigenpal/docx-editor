@@ -61,7 +61,11 @@ function sharesSideRuleGridLine(
   const leftRule = left.state === 'edge' && SIMPLE_SIDE_STYLES.includes(left.style);
   const rightRule = right.state === 'edge' && SIMPLE_SIDE_STYLES.includes(right.style);
   if (!leftRule && !rightRule) return false;
-  if (!unequalSides && leftRule && rightRule && left.widthPt !== right.widthPt) return false;
+  if (leftRule && rightRule && left.widthPt !== right.widthPt) {
+    if (!unequalSides) return false;
+    // Unequal rules share the grid line as simple rules only; no control covers a compound one.
+    if (compoundSideRule(left) || compoundSideRule(right)) return false;
+  }
   return true;
 }
 
@@ -589,6 +593,11 @@ function sharedGridLineDecision(
       : undefined;
   if (partialLead !== undefined)
     return { legacyMode, modernGridWidth, outerRuleOffsetPt: partialLead / 2 };
+  // The legacy modes centre a cell's simple side rules on their grid lines and measure its
+  // margins from those centres when the left and right rules differ in width as well:
+  // captured controls in modes 12 and 14 with 0.5/1.5, 1.5/0.5 and 3/0.5pt rules, fixed and
+  // AutoFit layout, with and without a table indent (`w:tblInd`, 17.4.50).
+  if (legacyMode) return { legacyMode, modernGridWidth, outerRuleOffsetPt, unequalSides: true };
   return { legacyMode, modernGridWidth, outerRuleOffsetPt };
 }
 
