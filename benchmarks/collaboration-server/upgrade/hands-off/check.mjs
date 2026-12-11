@@ -200,7 +200,7 @@ function startClient(directory, port, room, name, mode, extra = []) {
 async function stop(server) {
   server.kill('SIGTERM');
   await server.exited;
-  return server.lines.find((line) => line.drained)?.drained ?? null;
+  return server.events('rooms-drained').at(-1) ?? null;
 }
 
 /** The tokens a participant typed, once it ended. */

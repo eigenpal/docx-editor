@@ -296,6 +296,11 @@ export interface CollaborationServerOptions {
    */
   readonly holdMs?: number;
   /**
+   * Drain before the Hocuspocus `Server` stops, on a signal or on `destroy()`. Default
+   * `true`. A server that runs Hocuspocus without its `Server` calls `drain()` itself.
+   */
+  readonly drainOnStop?: boolean;
+  /**
    * Give each stored room without a current export one, in the background, when the server
    * starts. Default `true`. Used only when storage has `list`.
    */
@@ -348,6 +353,8 @@ export interface CollaborationServerInstance {
       }[];
     }
   >;
+  /** The Hocuspocus `Server` that listens for this instance, when one does. */
+  readonly server?: { destroy(): Promise<void> };
 }
 
 /** What Hocuspocus passes to `onLoadDocument`, as far as the extension reads it. @public */
@@ -399,6 +406,8 @@ export interface CollaborationServerExtension {
   onStoreDocument?(payload: CollaborationServerStore): Promise<void>;
   /** Keeps the server instance, and starts the export backfill. */
   onConfigure(payload: { readonly instance: CollaborationServerInstance }): Promise<void>;
+  /** Makes the Hocuspocus `Server` drain before it stops. */
+  onListen(payload: { readonly instance: CollaborationServerInstance }): Promise<void>;
   /** Notes a connection that holds the upgrade protocol. */
   connected(payload: CollaborationServerSocket): Promise<void>;
   /** Forgets the connection. */
@@ -409,10 +418,11 @@ export interface CollaborationServerExtension {
   onDestroy(): Promise<void>;
   /**
    * Ask every connected client to stop editing and to send what it holds, and wait until
-   * each one answers or `timeoutMs` passes (default 2000). Call it before you stop the
-   * server, then stop the server as before: the stored room then holds every edit that a
-   * connected client made, and a server of a later format upgrades that room. A client
-   * that drained admits no edit until a server accepts it again.
+   * each one answers or `timeoutMs` passes (default 2000). The stored room then holds every
+   * edit that a connected client made, and a server of a later format upgrades that room. A
+   * client that drained admits no edit until a server accepts it again. The Hocuspocus
+   * `Server` drains by itself before it stops (`drainOnStop`). With another server, call
+   * this before you close the connections.
    */
   drain(options?: { readonly timeoutMs?: number }): Promise<CollaborationDrainResult>;
   /**

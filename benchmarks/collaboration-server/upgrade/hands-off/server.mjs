@@ -7,8 +7,7 @@
 // <room>.holder.json (hold), <room>.previous (backup of an upgraded room). The storage
 // compares on a conditional save, as a database would with a version column.
 //
-// On SIGTERM the server drains its clients when the build has a drain, then stops. It prints
-// one JSON line for each event.
+// It prints one JSON line for each event.
 
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -94,10 +93,5 @@ const server = new Server({
 await server.listen();
 say({ listening: port, format: COLLABORATION_FORMAT_VERSION, drains: typeof extension.drain });
 
-process.on('SIGTERM', async () => {
-  // A build before the room upgrade protocol has no drain. It stops as it always did.
-  if (typeof extension.drain === 'function') say({ drained: await extension.drain() });
-  await server.destroy();
-  say({ stopped: true });
-  process.exit(0);
-});
+// No shutdown code here: the Hocuspocus `Server` stops on SIGTERM by itself, as most
+// deployments run it. A build with the room upgrade protocol drains first, by itself.
