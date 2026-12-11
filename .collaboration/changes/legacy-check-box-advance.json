@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A legacy check box form field advanced by its size in points, and PDF export painted its placeholder glyph.",
+  "after": "The check box advances by one line height of the run face at its size, and PDF export draws a square box with an X when checked.",
+  "reason": "Only layout width and paint change. The stored field characters, form field data, operations, shared nodes, and serialization keep their shapes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-checkbox-glyph-replace.test.ts",
+    "packages/core/src/layout/__tests__/legacy-checkbox-advance.test.ts"
+  ],
+  "changeset": "legacy-check-box-advance",
+  "migration": null
+}

@@ -106,7 +106,7 @@ import {
   exclusionZoneAppliesToLine,
 } from './line-exclusion-clearance.ts';
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
-import { rangesWithin, type MutableChangeSite } from './field-pieces.ts';
+import { legacyCheckboxAdvancePt, rangesWithin, type MutableChangeSite } from './field-pieces.ts';
 import {
   buildInlineDrawingRecord,
   inlineDrawingVerticalLayout,
@@ -1262,7 +1262,7 @@ export function breakParagraph(
       let width = piece.noteSeparator
         ? Math.min(piece.noteSeparator === 'separator' ? 144 : lineAvailable(), lineAvailable())
         : piece.fieldAtom?.formControl?.kind === 'checkbox'
-          ? faceStyle.fontSizePt
+          ? legacyCheckboxAdvancePt(measurer, piece.style)
           : measurer.measure(displayText(measureSource, faceStyle), faceStyle);
       exclusionProbe.setWidth(width);
       // The anchor probe and placement use the same paragraph-wide break decision.
