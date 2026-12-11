@@ -47,10 +47,10 @@ test('the minimum width holds a word, its space and the mark after it', () => {
   for (const text of ['Total :', 'word !', 'Total ;', 'Total %']) {
     expect(linesAt(text, minimum(text))).toEqual([text]);
   }
-  // The mark in a run of its own, with the space before or after the run seam.
-  for (const text of ['Total |:', 'Total| :']) {
-    expect(linesAt(text, minimum(text))).toEqual(['Total :']);
-  }
+  // The mark in a run of its own after the space. A space that opens the mark's run is a
+  // break opportunity for line breaking, so autofit does not hold it either.
+  expect(linesAt('Total |:', minimum('Total |:'))).toEqual(['Total :']);
+  expect(minimum('Total| :')).toBe(minimum('Total'));
 });
 
 test('a tab before the mark and a plain word after a space still break', () => {

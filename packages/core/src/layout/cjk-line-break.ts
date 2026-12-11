@@ -175,12 +175,6 @@ export const spaceHoldsToMark = (candidate: string, text: string, at: number): b
 export const spaceHoldsAcross = (candidate: string, text: string, at: number, next = '') =>
   at < text.length ? spaceHoldsToMark(candidate, text, at) : spaceHoldsToMark(candidate, next, 0);
 
-/** Whether `text` opens with spaces that hold to the mark after them, as ` :` does. */
-export const opensWithHeldSpace = (text: string): boolean => {
-  const spaces = text.length - text.trimStart().length;
-  return spaces > 0 && spaceHoldsToMark(text.slice(0, spaces), text, spaces);
-};
-
 /** Every kinsoku member and every ideographic range sits at or above this code unit. */
 const FIRST_IDEOGRAPHIC_UNIT = 0x2e80;
 /** The first combining mark. No code point below it joins the cluster before it. */

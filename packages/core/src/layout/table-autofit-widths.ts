@@ -33,7 +33,6 @@ import { autofitPieces } from './table-autofit-pieces.ts';
 import {
   BREAK_AFTER_DASH,
   ENDS_WITH_BREAKING_SPACE,
-  opensWithHeldSpace,
   spaceHoldsAcross,
   wordBoundaries,
   ZERO_WIDTH_SPACE,
@@ -429,9 +428,8 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
       continue;
     }
     // A run that opens with a breaking space breaks before it, as the line breaker does,
-    // unless it continues a fitted group, is a form field placeholder, or holds a mark (LB13).
-    if (opensWithBreakingSpace(wordCuts, piece) && !opensWithoutBreak(piece))
-      if (!opensWithHeldSpace(piece.text)) close();
+    // unless it continues a fitted group or is a form field placeholder: those never break.
+    if (opensWithBreakingSpace(wordCuts, piece) && !opensWithoutBreak(piece)) close();
     const style = styleForFontSlot(piece.style, piece.fontSlot);
     const measure = (text: string): number => measureDisplayText(text, style, measurer);
     // A legacy check box (`FORMCHECKBOX`, §17.16.5.20) is a box one font size wide, as the line
