@@ -545,7 +545,9 @@ export function layoutHeaderFooterStory(
             pendingAnchoredDrawings,
             inlineDrawingLayout,
             contentWidth,
-            source
+            source,
+            // A footer's top follows its own height, so its page bands stay unshifted.
+            topMarginOrigin
           );
           const nextZones = tableZones.length ? [...tableZones, ...drawingZones] : drawingZones;
           if (drawingZones.length === 0) {

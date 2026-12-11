@@ -651,11 +651,19 @@ function pageFramedBandY(
   const vertical = projection.position?.vertical;
   if (!options.frameBase || !vertical) return null;
   // Header paragraphs use cell flow, but their top-margin bands use the sheet origin.
-  const headerTopMargin =
-    options.frameBase.storyKind === 'header' &&
-    options.cellAnchorScope?.inTableCell === false &&
-    vertical.relativeFrom === 'topMargin';
-  if (options.anchorCellBox != null && !headerTopMargin) return null;
+  const headerParagraph =
+    options.frameBase.storyKind === 'header' && options.cellAnchorScope?.inTableCell === false;
+  const headerTopMargin = headerParagraph && vertical.relativeFrom === 'topMargin';
+  // A `relativeFrom="page"` top-and-bottom band (§20.4.3.5 ST_RelFromV, §20.4.2.20
+  // wrapTopAndBottom) of a header paragraph sits where the page places it, not at its anchor line. It resolves in page-content space, and the story
+  // starts at the sheet top `topMarginFrameOrigin` below the page edge.
+  const sheetTop = options.frameBase.topMarginFrameOrigin;
+  const headerPage =
+    headerParagraph &&
+    projection.wrap === 'topAndBottom' &&
+    vertical.relativeFrom === 'page' &&
+    sheetTop !== undefined;
+  if (options.anchorCellBox != null && !headerTopMargin && !headerPage) return null;
   if (!pageFramedVertically(vertical.relativeFrom) || projection.anchor?.simplePos) return null;
   const box = Object.freeze({
     x: options.contentLeft,
@@ -672,7 +680,8 @@ function pageFramedBandY(
     cellBox: null,
     layoutInCell: false,
   });
-  return resolved.layoutFallback ? null : resolved.y;
+  if (resolved.layoutFallback) return null;
+  return headerPage ? resolved.y + options.frameBase.contentInsetTop + sheetTop : resolved.y;
 }
 
 function intervalToken(intervals: readonly ScanlineInterval[]): string {
