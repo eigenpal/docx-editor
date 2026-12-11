@@ -668,6 +668,21 @@ export function breakParagraph(
     return true;
   };
 
+  /**
+   * Whether a tab of `width` from the pen ends past the passage the pen is in, with no passage
+   * to its right on this line: a floating object's wrap zone (`wp:wrapSquare`, CT_WrapSquare,
+   * ECMA-376 Part 1, 20.4.2.17) covers the stop and reaches the line end. The tab character
+   * (`w:tab`, CT_Empty, 17.3.3.32) then opens the next line. A passage to the right keeps it.
+   * Beside only a frame, a table, or page furniture, the tab keeps its line.
+   */
+  const tabStopPastLastPassage = (width: number): boolean => {
+    const zones = activeExclusionZones();
+    if (!zones.some((zone) => zone.sourceKind === undefined)) return false;
+    const pen = lineOrigin() + line.width;
+    if (pen + width <= lineOrigin() + lineAvailable() + 0.5) return false;
+    return !nextPassageAfterX(pen, availableIntervals(zones));
+  };
+
   const advancePastAnchorExclusionForPlacement = (modelStart: number): void => {
     if (
       sameParagraphAnchorStarts.length === 0 ||
@@ -1222,6 +1237,10 @@ export function breakParagraph(
             chopsWord,
           })
         ) {
+          closeLine();
+          placed = tabPlacement(tabContext, penX(), stopXAtPen(), segmentRight);
+        }
+        if (holdsContent() && tabStopPastLastPassage(placed.width)) {
           closeLine();
           placed = tabPlacement(tabContext, penX(), stopXAtPen(), segmentRight);
         }
