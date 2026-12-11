@@ -92,9 +92,15 @@ test('the compatibility opt-in is namespace scoped and participates in warm layo
     expect(resolveRunStyle(cell.runProperties).fontSizePt).toBe(12);
     expect(paragraphAlignment(cell.paragraphProperties)).toBe('left');
   }
+  // A settings part declares the mode, so the unrelated setting is compared with an empty one.
+  const unset = buildStyleCascadeTable(
+    styles(),
+    undefined,
+    read(`<w:settings xmlns:w="${W}"/>`).root
+  );
   expect(
     buildStyleCascadeTable(styles(), undefined, settings('true', 'urn:unrelated')).cacheToken
-  ).toBe(legacy.cacheToken);
+  ).toBe(unset.cacheToken);
   const source = read(
     `<w:document xmlns:w="${W}"><w:body><w:tbl><w:tblPr><w:tblStyle w:val="Sized"/><w:tblW w:w="3000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>Table text</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>`
   );

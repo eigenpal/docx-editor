@@ -484,7 +484,7 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
       // Joined text or a mark held by a space (UAX #14 LB13) follows: the spaces are word text.
       const groupContinues =
         wordCuts?.joined(piece, to) === true ||
-        spaceHoldsAcross(candidate, piece.text, to, pieces[pieceIndex + 1]?.text);
+        spaceHoldsAcross(candidate, piece.text, to, pieces[pieceIndex + 1]?.text, typography);
       const ink = groupContinues
         ? candidate
         : fixedSpaces.hangsWhole(piece)

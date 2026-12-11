@@ -180,9 +180,19 @@ export const spaceHoldsToMark = (candidate: string, text: string, at: number): b
   !candidate.endsWith('\t') &&
   ENDS_WITH_BREAKING_SPACE.test(candidate);
 
-/** {@link spaceHoldsToMark} at `at`, or at the start of `next` when `at` ends `text`. */
-export const spaceHoldsAcross = (candidate: string, text: string, at: number, next = '') =>
-  at < text.length ? spaceHoldsToMark(candidate, text, at) : spaceHoldsToMark(candidate, next, 0);
+/**
+ * {@link spaceHoldsToMark} at `at`, or at the start of `next` when `at` ends `text`. Under the
+ * compatibility rule `spaceBreaksBeforeClosingMark` no space holds.
+ */
+export const spaceHoldsAcross = (
+  candidate: string,
+  text: string,
+  at: number,
+  next = '',
+  policy?: { readonly settings?: { readonly spaceBreaksBeforeClosingMark?: true } }
+) =>
+  policy?.settings?.spaceBreaksBeforeClosingMark !== true &&
+  (at < text.length ? spaceHoldsToMark(candidate, text, at) : spaceHoldsToMark(candidate, next, 0));
 
 /** Every kinsoku member and every ideographic range sits at or above this code unit. */
 const FIRST_IDEOGRAPHIC_UNIT = 0x2e80;
@@ -423,7 +433,9 @@ export type LineOpenDecision =
 export function lineOpenDecisionAt(
   lastEmitted: string,
   candidate: string,
-  afterIntraPieceCut: boolean
+  afterIntraPieceCut: boolean,
+  /** False under the rule `spaceBreaksBeforeClosingMark`: no space holds to a mark. */
+  spaceHoldsMarks = true
 ): LineOpenDecision {
   const opportunity =
     afterIntraPieceCut ||
@@ -444,7 +456,7 @@ export function lineOpenDecisionAt(
   // A combining mark never opens a line, even where grapheme rules end a cluster before it.
   if (marksContinue(lastUnit || undefined) && isCombiningMark(candidate.codePointAt(0)))
     return 'forbidden';
-  if (spaceHoldsToMark(lastEmitted, candidate, 0)) return 'continues';
+  if (spaceHoldsMarks && spaceHoldsToMark(lastEmitted, candidate, 0)) return 'continues';
   if (lastUnit < FIRST_IDEOGRAPHIC_UNIT && firstUnit < FIRST_IDEOGRAPHIC_UNIT) {
     // A run seam can split a combining mark, tone mark, or vowel sign from its base. Below
     // U+0300 no code point extends a cluster, so ASCII seams skip the check.

@@ -63,6 +63,12 @@ export interface CjkTypographySettings {
    */
   readonly noBreakSpaceJoinsSpaces?: true;
   /**
+   * The compatibility rule `spaceBreaksBeforeClosingMark` (a legacy mode other than 14): a
+   * space before a closing mark is a line-break opportunity in Latin text.
+   * @internal
+   */
+  readonly spaceBreaksBeforeClosingMark?: true;
+  /**
    * The compatibility setting `w:useWord97LineBreakRules`. With `balancedWidths`, lines in a
    * legacy mode keep natural inter-word spaces in proportional faces.
    * @internal

@@ -35,11 +35,8 @@ import type { OoxmlProperty } from '../store/store/tree-op-types.ts';
 import { defaultParagraphStyleIdOf } from '../store/package/default-paragraph-style.ts';
 import { stableHash } from '../store/comparators/canonical.ts';
 import { rowEndMarkToken } from './row-end-mark-style.ts';
-import {
-  cjkTypographyFromSettings,
-  defaultsTypography,
-  type CjkTypographySettings,
-} from './cjk-typography.ts';
+import { defaultsTypography, type CjkTypographySettings } from './cjk-typography.ts';
+import { typographyUnderCompatibility } from './typography-compatibility.ts';
 import {
   indentTwips,
   paragraphAlignment,
@@ -484,15 +481,7 @@ export function buildStyleCascadeTable(
 ): StyleCascadeTable {
   // One read of the compatibility profile; the cache token folds every rule it turns on.
   const compatibility = compatibilityProfileFromSettings(settingsRoot);
-  let typography = cjkTypographyFromSettings(settingsRoot);
-  if (compatibility.has('lineEndPunctuationAtEveryAlignment'))
-    typography = Object.freeze({ ...typography, legacyLineEndPunctuation: true as const });
-  if (compatibility.has('alternateLineEndFit'))
-    typography = Object.freeze({ ...typography, alternateLineEndFit: true as const });
-  if (compatibility.has('noBreakSpaceJoinsSpaces'))
-    typography = Object.freeze({ ...typography, noBreakSpaceJoinsSpaces: true as const });
-  if (typography.balancedWidths && compatibility.has('balancedSpaceShrink'))
-    typography = Object.freeze({ ...typography, balancedSpaceShrink: true as const });
+  let typography = typographyUnderCompatibility(settingsRoot, compatibility);
   const ligaturesEnabled = compatibility.has('optionalLigatures');
   const ligatureCompatibility = ligaturesEnabled ? {} : { disableOptionalLigatures: true as const };
   const strictTableHierarchy = compatibility.has('strictTableStyleHierarchy');

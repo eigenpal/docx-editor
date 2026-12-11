@@ -441,6 +441,8 @@ export interface CjkTypographySettings {
     readonly noBreakSpaceJoinsSpaces?: true;
     readonly punctuationKerning?: boolean;
     readonly sourceEastAsianFont?: boolean;
+    // @internal
+    readonly spaceBreaksBeforeClosingMark?: true;
     readonly strict: boolean;
     // @internal
     readonly word97LineBreaks?: true;

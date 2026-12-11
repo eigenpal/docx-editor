@@ -91,6 +91,7 @@ The `docx/no-raw-compatibility-mode` lint rule rejects a comparison of `compatib
 | `ownTableKeepsPageTopSpaceBefore` | `legacy` | A paragraph at the top of a page keeps its space before when a floating table it anchors covers the top of the text area |
 | `columnAlignmentFollowsIndents` | `legacy` | An object aligned left or right in its column aligns with the left or right indent of its anchor paragraph |
 | `noBreakSpaceJoinsSpaces` | Mode 14 and `modern` modes | A space beside a no-break space (U+00A0) is no line-break opportunity. The words on both sides wrap as one word, across runs too, and an autofit column minimum holds the group |
+| `spaceBreaksBeforeClosingMark` | `legacy` modes other than 14, with a settings part | A space before a closing mark such as `:` or `,` is a line-break opportunity in Latin text, so the mark may open the next line |
 | `quarterTurnedFloatsLayOutTurned` | Modes 11 and 14, and `modern` modes | A floating DrawingML shape, text box, picture, or group that turns nearer a quarter turn aligns and wraps text by its turned box. An offset position still places its extent. A wrap polygon turns with the object in every mode |
 | `adjustLineHeightInTable` | `w:adjustLineHeightInTable` | Cell paragraphs snap to the line grid |
 | `noColumnBalance` | `w:noColumnBalance` in `legacy` modes | Columns fill in order without balancing |
