@@ -2,7 +2,7 @@
   "impact": "no-impact",
   "fields": [],
   "before": "Documents with lowered inline pictures, stacked text frames, lifted top-and-bottom objects in table cells, or page-count footers paginate with different line positions.",
-  "after": "Layout places these constructs at their specified positions. Page furniture lays out again when its height depends on the page count. A space before a closing mark breaks or holds by compatibility mode and run language. A header picture that the page positions with top-and-bottom wrap moves only the header lines it covers. A continuous section whose content all starts on the next page shows its first-page header there. A table that meets a floating object with no room below it keeps the rows above the object and continues on the next page. A raised floating table anchored at a table moves the earlier lines it covers below it, as it does for a paragraph anchor.",
+  "after": "Layout places these constructs at their specified positions. Page furniture lays out again when its height depends on the page count. A space before a closing mark breaks or holds by compatibility mode and run language. A header picture that the page positions with top-and-bottom wrap moves only the header lines it covers. A continuous section whose content all starts on the next page shows its first-page header there. A table that meets a floating object with no room below it keeps the rows above the object and continues on the next page. A raised floating table anchored at a table moves the earlier lines it covers below it, as it does for a paragraph anchor. The bottom border of an exact-height last row sits below the row height in floating tables and in rows that hold form fields.",
   "reason": "Only the DOM-free layout pass changes. The tree store, operations, node identity, snapshots, and protocol messages do not change, so collaborating editors stay compatible.",
   "tests": [
     "packages/core/src/layout/__tests__/furniture-page-count.test.ts",
@@ -14,7 +14,8 @@
     "packages/core/src/layout/__tests__/table-float-collision.test.ts",
     "packages/core/src/layout/__tests__/paragraph-document-order.test.ts",
     "packages/core/src/layout/__tests__/floating-table-before-table.test.ts",
-    "packages/core/src/layout/__tests__/raised-table-earlier-lines.test.ts"
+    "packages/core/src/layout/__tests__/raised-table-earlier-lines.test.ts",
+    "packages/core/src/layout/__tests__/table-exact-terminal-shapes.test.ts"
   ],
   "changeset": "form-pagination-layout",
   "migration": null

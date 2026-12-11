@@ -28,6 +28,7 @@ const CONTENT_ELEMENTS = new Set([
   'hyperlink',
   'fldSimple',
   'fldChar',
+  'ffData',
   'instrText',
   'bookmarkStart',
   'bookmarkEnd',
@@ -81,8 +82,13 @@ export function canProbeBorderRows(rows: readonly SemanticTableRow[], columns: n
           )
             return false;
           if (visited + stack.length + node.children.length > MAX_CANDIDATE_NODES) return false;
+          // Form field properties (`w:ffData`, CT_FFData, ECMA-376 Part 1, 17.16.17) inside a
+          // field character (17.16.18) describe the field and take no room, like run properties.
           const childProperties =
-            properties || node.localName === 'pPr' || node.localName === 'rPr';
+            properties ||
+            node.localName === 'pPr' ||
+            node.localName === 'rPr' ||
+            node.localName === 'ffData';
           for (const child of node.children)
             stack.push({ node: child, depth: depth + 1, properties: childProperties });
         }
