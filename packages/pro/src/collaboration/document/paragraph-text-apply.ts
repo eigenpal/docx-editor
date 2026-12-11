@@ -59,6 +59,7 @@ import {
   type TextIdentities,
 } from './paragraph-text-identity.ts';
 import { rebaseRevisions } from './paragraph-text-revisions.ts';
+import { keepStoredWrappers } from './paragraph-text-wrapper-writes.ts';
 import { formatDecidedDeletions } from './paragraph-text-decision-span.ts';
 import { formatDecision } from './paragraph-text-decisions.ts';
 import { writeInlineText } from './paragraph-text-view.ts';
@@ -905,10 +906,8 @@ export function applyInlinePlan(
     const record = registry.schema.nodes.get(id);
     if (!record || adopted.has(id)) continue;
     const tokens = encoded.get(id) ?? tokensOfParagraph(after, registry.limits);
-    // A paragraph this edit removes shows nothing afterwards. A journal that removes a
-    // paragraph leaves what it held where it was, as an inline element another decision of
-    // the same edit took out, so its last tokens do not keep an embed alive: the embed goes
-    // unless another paragraph shows it.
+    // A paragraph this edit removes shows nothing, and what its journal left in place for another
+    // decision to take out keeps no embed alive: the embed goes unless another paragraph shows it.
     const removedHere = registry.isTombstoned(id);
     for (const token of tokens) {
       if (removedHere) break;
@@ -919,13 +918,14 @@ export function applyInlinePlan(
     const before = text
       ? tokensOfText(text, shown?.hidden, { limits: registry.limits, paragraphId: id })
       : [];
+    const steps = diffTokens(before, tokens, true, typed && typedStartIn(after, typed));
     writes.push({
       id,
       record,
       text,
       before,
-      after: tokens,
-      steps: diffTokens(before, tokens, true, typed && typedStartIn(after, typed)),
+      after: keepStoredWrappers(before, tokens, steps, registry.limits, id),
+      steps,
       identities: shown?.identities.ids ?? [],
       shownIdentities: shown?.identities ?? null,
       hidden: shown?.hidden ?? new Set(),

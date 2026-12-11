@@ -328,6 +328,8 @@ When a participant undoes the accept of a suggested deletion, the suggestion com
 
 When one participant suggests deleting text while another participant types, formats, or suggests inside it, the text that stays in the suggestion saves as deleted text (`w:delText`). A reject at the same time as a format change leaves no deleted text outside a deletion. Format `docx-collaboration:1.5.5.1` participants can save live text inside a deletion, or deleted text outside one. A file that has deleted text outside a deletion, or live text inside one, saves with valid text elements from a format `docx-collaboration:1.6.6.2` room.
 
+When one participant suggests deleting text that holds a whole inline content control (`w:sdt`) while another participant suggests text inside the control, the control stays one element with its ID. The deletion then covers the content of the control around the suggested text, so a reject restores the control and an accept keeps it with the suggested text. Format `docx-collaboration:1.5.5.1` participants save three copies of the control with one ID.
+
 The canonical model version increases to 2, because participants read the same shared text as different document content. Format `docx-collaboration:1.5.5.1` participants and format `docx-collaboration:1.6.6.2` participants refuse each other's rooms.
 
 Export each saved room with your current release. Check the paragraph order in the export before you reseed the room. Change the browser storage key, and upgrade clients, servers, export workers, and agents together.

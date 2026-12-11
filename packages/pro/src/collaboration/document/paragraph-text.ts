@@ -63,6 +63,7 @@ import {
   shellData,
   wrapperData,
 } from './paragraph-text-revisions.ts';
+import { agreeWrapperRevisions } from './paragraph-text-wrapper-revisions.ts';
 
 /** The record field that holds a paragraph's shared inline text. */
 export const INLINE_FIELD = 'inline';
@@ -615,7 +616,8 @@ export function decodeItems(
   }
   // Text whose place is not shown here still shows, at the end.
   for (const piece of view.following?.atEnd ?? []) show(piece);
-  return repairItems(items, placements, paragraphId, view.onRepair);
+  // One wrapper reads as one element, whatever revisions its characters saw around it.
+  return agreeWrapperRevisions(repairItems(items, placements, paragraphId, view.onRepair));
 }
 
 /**
