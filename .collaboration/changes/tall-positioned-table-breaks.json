@@ -2,12 +2,9 @@
   "impact": "no-impact",
   "fields": [],
   "before": "A page- or margin-positioned table taller than a page stayed whole when its anchor paragraph had a page break, space before, or another positioned table. The rows below the page bottom were cut off.",
-  "after": "Such a table breaks across pages like the same table below a plain anchor, so all of its rows show. A table that the page margins hold keeps the earlier placement, also on a page with footnotes.",
+  "after": "Such a table breaks across pages like the same table below a plain anchor, so all of its rows show. A table that a page holds keeps the earlier placement.",
   "reason": "The change is confined to table pagination in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
-  "tests": [
-    "packages/core/src/layout/__tests__/pinned-table-break.test.ts",
-    "packages/core/src/layout/__tests__/pinned-table-note-reserve.test.ts"
-  ],
+  "tests": ["packages/core/src/layout/__tests__/pinned-table-break.test.ts"],
   "changeset": "tall-positioned-table-breaks",
   "migration": null
 }
