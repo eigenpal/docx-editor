@@ -211,6 +211,9 @@ describe('a section mark that stays in flow', () => {
     const layout = lay(part);
     expect(markOf(layout).outOfFlow).toBe(true);
     expect(byText(layout, 'two').box.y).toBe(14);
+    // It takes no height, so its rule would cross the next line: it paints none.
+    expect(markOf(layout).borders).toBeUndefined();
+    expect(markOf(layout).bottomBorder).toBeUndefined();
   });
 
   // A bare section mark shows no list number, even when it resolves numbering (see

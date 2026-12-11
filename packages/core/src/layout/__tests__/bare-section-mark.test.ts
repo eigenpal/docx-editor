@@ -123,3 +123,13 @@ test('before a continuous section, a bordered bare mark takes no height', () => 
   expect(nextTop(BORDER)).toBeCloseTo(nextTop(''), 6);
   expect(nextTop('')).toBeCloseTo(12, 6);
 });
+
+test('after a page break, a bordered bare mark joins the break sheet and paints nothing', () => {
+  // The mark's own section starts a new page (`w:type` absent, so nextPage, §17.18.77). The
+  // empty mark after the page break stays on the break's sheet, as the plain mark does.
+  const breakThen = (extra: string) =>
+    lay(`<w:p><w:r><w:t>Page</w:t><w:br w:type="page"/></w:r></w:p>${mark(extra)}`);
+  expect(breakThen(BORDER).pages).toHaveLength(breakThen('').pages.length);
+  expect(breakThen(BORDER).pages).toHaveLength(2);
+  expect(painted(breakThen(BORDER))).toEqual([]);
+});

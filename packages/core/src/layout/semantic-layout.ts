@@ -2451,8 +2451,9 @@ function* layoutBlocksPass(
         alignment: entry.alignment,
         spacing: { before: fragmentBefore, after: appliedAfter },
         indent,
-        ...(bottomBorderRecord ? { bottomBorder: bottomBorderRecord } : {}),
-        ...(strokes.length > 0 ? { borders: strokes } : {}),
+        // A collapsed section mark takes no height, so it paints no rules (§17.3.1.24).
+        ...(bottomBorderRecord && !collapsedMark ? { bottomBorder: bottomBorderRecord } : {}),
+        ...(strokes.length > 0 && !collapsedMark ? { borders: strokes } : {}),
         ...(collapsedMark || keptBreakLine || markPastBottom ? { outOfFlow: true as const } : {}),
         ...(shading === undefined || collapsedMark
           ? {}
