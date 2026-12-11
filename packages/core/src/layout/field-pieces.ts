@@ -43,7 +43,7 @@ import {
   resolvedChangeSites,
 } from './revision-projection.ts';
 import type { ResolvedRunStyle, ThemeFonts } from './run-style.ts';
-import type { SpanLinkRecord } from './semantic-records.ts';
+import type { SpanLinkRecord, TextMeasurer } from './semantic-records.ts';
 import type { OmmlEquationProjection } from '@docx-editor.dev/core/store';
 import type { EquationLayoutInput } from './equation-layout.ts';
 import { isFieldResultText } from './field-result-text.ts';
@@ -820,4 +820,18 @@ export function applyEastAsiaFontSlots(
     }
   }
   return out;
+}
+
+/**
+ * The advance of a FORMCHECKBOX box (§17.16.5.20): one line height of the run's face at the
+ * check box size, the `w:size` (§17.16.29) of its `w:checkBox` (CT_FFCheckBox, §17.16.7) or,
+ * with `w:sizeAuto` (§17.16.30), the run size. The advance is wider than the size itself and
+ * than the placeholder glyph. Paint draws a box of the size in the middle of the advance.
+ */
+export function legacyCheckboxAdvancePt(
+  measurer: Pick<TextMeasurer, 'lineMetrics'>,
+  style: ResolvedRunStyle
+): number {
+  const height = measurer.lineMetrics(style).height;
+  return Number.isFinite(height) && height > 0 ? height : style.fontSizePt;
 }

@@ -28,6 +28,7 @@ import {
 } from '@docx-editor.dev/core/layout';
 import { lineEndBlankWidth } from '@docx-editor.dev/core/output';
 import { ownedGapAfter } from './owned-gap.ts';
+import { legacyCheckboxOperators } from './legacy-checkbox.ts';
 import { paragraphGridOffsetX } from './paragraph-grid-origin.ts';
 import { EmbeddedFace } from './fonts.ts';
 import { paintedBaselineUnits, PDF_PAINT_GRID_PT, shiftedBaselinePt } from './baseline-grid.ts';
@@ -174,6 +175,8 @@ export class TextWriter {
       const box = noteSeparatorRuleBox(span, line);
       return `${color(span.style.color)} rg ${rect(box, storyOrigin.x - visit.page.box.x, storyOrigin.y - visit.page.box.y, pageHeight(page), true)} f`;
     }
+    const checkbox = legacyCheckboxOperators(visit, pageHeight(page));
+    if (checkbox !== undefined) return checkbox;
     if (/^[\t\n\r\f]+$/.test(span.text)) {
       if (span.tabLeader) return this.leader(visit, page);
       // An underlined tab draws its rule across the tab: paint it as a space of the tab's
