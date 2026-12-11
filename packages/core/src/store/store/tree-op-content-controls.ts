@@ -1739,10 +1739,15 @@ export function removeControlNode(
       : null;
   const after = childrenAfterControl(part, owner, control.id, kept, keepContent, filler);
   const { children, touched } = after;
-  // A control proposed as a tracked insertion goes with its `w:ins` when nothing else is in it
-  // (an empty wrapper would stay as a review item); the markers kept take the wrapper's place.
+  // A control in a tracked insertion or deletion goes with its `w:ins` or `w:del` when nothing
+  // else is in it. Each wrapper (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.18 and 17.13.5.14)
+  // marks the content inside it, so an empty one marks nothing and would stay as an empty review
+  // item. A struck control removed whole is such a case. The markers kept take the wrapper's place.
   const alone = children.every((child) => !keepContent && kept.includes(child));
-  const outer = owner.kind === 'revisionInsert' && alone && parentOf(part, owner.id);
+  const outer =
+    (owner.kind === 'revisionInsert' || owner.kind === 'revisionDelete') &&
+    alone &&
+    parentOf(part, owner.id);
   if (outer) {
     return fromEdit(
       replaceChildren(

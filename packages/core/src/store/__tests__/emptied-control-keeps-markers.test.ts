@@ -273,6 +273,38 @@ describe('removing a control keeps the markers whose partners stay', () => {
     expect(removed).toContain(`<w:r><w:t>ab</w:t></w:r>${BM_START}<w:r><w:t>cd</w:t></w:r>`);
   });
 
+  test('a control removed from a tracked deletion leaves its marker in place of the deletion', () => {
+    const struck =
+      `<w:del w:id="8" w:author="Bo" w:date="2026-01-01T00:00:00Z">` +
+      `${sdt(BM_START + '<w:r><w:delText>X</w:delText></w:r>')}</w:del>`;
+    const before = part(`<w:p>${run('ab')}${struck}${run('cd')}${BM_END}</w:p>`);
+    const removed = xml(
+      apply(before, {
+        op: 'removeContentControl',
+        controlId: findOuterControl(before)!,
+        keepContent: false,
+      })
+    );
+    expect(removed).not.toContain('<w:del');
+    expect(removed).toContain(`<w:r><w:t>ab</w:t></w:r>${BM_START}<w:r><w:t>cd</w:t></w:r>`);
+  });
+
+  test('a deletion that holds more than the removed control keeps the rest', () => {
+    const struck =
+      `<w:del w:id="8" w:author="Bo" w:date="2026-01-01T00:00:00Z">` +
+      `<w:r><w:delText>Y</w:delText></w:r>${sdt('<w:r><w:delText>X</w:delText></w:r>')}</w:del>`;
+    const before = part(`<w:p>${run('ab')}${struck}${run('cd')}</w:p>`);
+    const removed = xml(
+      apply(before, {
+        op: 'removeContentControl',
+        controlId: findOuterControl(before)!,
+        keepContent: false,
+      })
+    );
+    expect(removed).toMatch(/<w:del [^>]*><w:r><w:delText>Y<\/w:delText><\/w:r><\/w:del>/);
+    expect(removed).not.toContain('>X<');
+  });
+
   test('a block control removed from a table cell leaves its marker in the cell paragraph', () => {
     const before = part(
       `<w:tbl><w:tr><w:tc>${sdt(`<w:p>${BM_START}${run('X')}</w:p>`)}</w:tc></w:tr></w:tbl><w:p>${run('y')}${BM_END}</w:p>`

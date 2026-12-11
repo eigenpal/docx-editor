@@ -448,6 +448,30 @@ describe('a script writes through the same refusals the keyboard meets', () => {
     expect(savedMainXml(host)).toContain('Acme');
   });
 
+  // A `w:del` (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.14) marks the content inside it as
+  // deleted. When the control was all of that content, the emptied `w:del` marks nothing and goes
+  // with the control. Otherwise it stays in the file as a deletion with no text.
+  test('deleting a struck control with its content takes the emptied deletion with it', () => {
+    const host = open(
+      docx(
+        `<w:p><w:r><w:t xml:space="preserve">Cooling range</w:t></w:r>` +
+          `<w:del w:id="6" w:author="Bo" w:date="2026-01-01T00:00:00Z">` +
+          `<w:sdt><w:sdtPr><w:tag w:val="cite"/><w:lock w:val="contentLocked"/></w:sdtPr>` +
+          `<w:sdtContent><w:r><w:delText>[4]</w:delText></w:r></w:sdtContent></w:sdt></w:del>` +
+          `<w:r><w:t>.</w:t></w:r></w:p>`
+      )
+    );
+    const control = controlsOf(host, roots(host).body)[0]!;
+    const response = host.execute({
+      operations: [{ op: 'deleteContentControl', contentControl: control, keepContent: false }],
+    });
+    expect(response.results.every((result) => result.status === 'ok')).toBe(true);
+    const saved = savedMainXml(host);
+    expect(saved).not.toContain('<w:del');
+    expect(saved).not.toContain('[4]');
+    expect(saved).toContain('Cooling range');
+  });
+
   test('a handle to a deleted control refuses rather than naming its neighbour', () => {
     const host = withControls();
     const { body } = roots(host);
