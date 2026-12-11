@@ -491,6 +491,6 @@ A loader that uses a dynamic `import()` needs ES module support. A test runner t
 
 | Package | Hyphenation setup |
 | --- | --- |
-| `@docx-editor.dev/docx-to-pdf` | Call `installHyphenation()` with your patterns before the first export. Without it, words stay whole. |
+| `@docx-editor.dev/docx-to-pdf` | Call `installHyphenation()` with your patterns before the first export. Without it, words stay whole and the export reports no diagnostic. Check `moduleInstalled` in `inspectHyphenationSupport()` to find documents that need it. |
 | `@docx-editor.dev/editor-api` | Add `@docx-editor.dev/pro` as a dependency and call `installHyphenation()` first. |
 | `@docx-editor.dev/docx-to-markdown` | Not needed. Markdown has no line ends to hyphenate. |

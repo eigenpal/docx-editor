@@ -14,11 +14,7 @@ This package holds the hyphenation patterns that automatic hyphenation in `@docx
 
 ## Install
 
-`@docx-editor.dev/pro` depends on this package, so the Pro package installs it for you. To install it on its own:
-
-```bash
-npm install @docx-editor.dev/hyphenation-patterns
-```
+This package is not published yet. In this repository, workspace packages and examples use it with `"@docx-editor.dev/hyphenation-patterns": "workspace:*"`. `@docx-editor.dev/pro` does not depend on it.
 
 ## Languages
 

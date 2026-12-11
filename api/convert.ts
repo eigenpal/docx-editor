@@ -24,6 +24,21 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { resolveRevisionMarkup, type ResolvedRevisionMarkup } from '@docx-editor.dev/core/editor';
 import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
+import { installHyphenation } from '@docx-editor.dev/pro/hyphenation';
+
+// The export hyphenates with the same patterns as the demo editors, so the PDF breaks its lines
+// as the editor does. The exporter installs no hyphenation of its own. Each specifier is a
+// literal, so the function bundle traces the three pattern modules.
+const norwegian = () => import('@docx-editor.dev/hyphenation-patterns/no');
+void installHyphenation({
+  patterns: {
+    da: () => import('@docx-editor.dev/hyphenation-patterns/da'),
+    de: () => import('@docx-editor.dev/hyphenation-patterns/de'),
+    nb: norwegian,
+    nn: norwegian,
+    no: norwegian,
+  },
+});
 
 const MAX_UPLOAD = 20 * 1024 * 1024;
 const DEADLINE_MS = 60_000;

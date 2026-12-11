@@ -13,29 +13,37 @@ const SUPPLIED = { leftMin: 2, rightMin: 2, patterns: 'a1b', exceptions: 'kö-ke
 test('a supplied language hyphenates, and a module default export also works', async () => {
   const languages = { sv: () => ({ default: SUPPLIED }), fi: async () => SUPPLIED };
   const provider = hyphenationProviderFor(languages);
-  expect(provider.patternSetOf('sv-SE')).toBe('custom:sv');
+  expect(provider.patternSetOf('sv-SE')).toBeString();
   // A language without a loader has no pattern set: its words stay whole.
   expect(provider.patternSetOf('de-DE')).toBeUndefined();
-  expect((await provider.load('custom:sv')).points('xxabyy')).toEqual([3]);
-  expect((await provider.load('custom:fi')).points('Köket')).toEqual([2]);
+  expect((await provider.load(provider.patternSetOf('sv')!)).points('xxabyy')).toEqual([3]);
+  expect((await provider.load(provider.patternSetOf('fi')!)).points('Köket')).toEqual([2]);
   // The same object gives the same provider, so installing the same options again is harmless.
   expect(hyphenationProviderFor(languages)).toBe(provider);
 });
 
 test('a supplied language key ignores letter case', async () => {
   const provider = hyphenationProviderFor({ DE: () => SUPPLIED });
-  expect(provider.patternSetOf('de-AT')).toBe('custom:de');
-  expect((await provider.load('custom:de')).points('Silbentrennung')).toEqual([]);
+  expect(provider.patternSetOf('de-AT')).toBeString();
+  expect((await provider.load(provider.patternSetOf('de')!)).points('Silbentrennung')).toEqual([]);
 });
 
 test('invalid languages and pattern data are refused', async () => {
   expect(() => hyphenationProviderFor({ 'sv-SE': () => SUPPLIED })).toThrow(/primary subtag/);
+  // Keys that differ only in letter case name one language twice.
+  expect(() => hyphenationProviderFor({ NB: () => SUPPLIED, nb: () => SUPPLIED })).toThrow(
+    /given twice/
+  );
   expect(() => hyphenationProviderFor({ __proto__x: () => SUPPLIED })).toThrow();
   expect(() =>
     hyphenationProviderFor({ sv: 'not a function' as unknown as () => typeof SUPPLIED })
   ).toThrow(/loader function/);
   const broken = hyphenationProviderFor({ sv: () => ({ ...SUPPLIED, leftMin: 0 }) });
-  await expect(broken.load('custom:sv')).rejects.toThrow(/Invalid hyphenation pattern data/);
+  await expect(broken.load(broken.patternSetOf('sv')!)).rejects.toThrow(
+    /Invalid hyphenation pattern data/
+  );
   const empty = hyphenationProviderFor({ sv: () => ({}) as typeof SUPPLIED });
-  await expect(empty.load('custom:sv')).rejects.toThrow(/Invalid hyphenation pattern data/);
+  await expect(empty.load(empty.patternSetOf('sv')!)).rejects.toThrow(
+    /Invalid hyphenation pattern data/
+  );
 });

@@ -56,9 +56,13 @@ test('minimum letters before and after a hyphen, and exceptions, apply', () => {
 });
 
 test('the provider names one pattern set for each supplied language', async () => {
-  expect(hyphenationProvider.patternSetOf('de-AT')).toBe('custom:de');
-  expect(hyphenationProvider.patternSetOf('nb-NO')).toBe('custom:nb');
-  expect(hyphenationProvider.patternSetOf('nn_NO')).toBe('custom:nn');
+  expect(hyphenationProvider.patternSetOf('de-AT')).toBeString();
+  // Keys that share a loader share one pattern set, so Norwegian patterns load once.
+  const norwegian = hyphenationProvider.patternSetOf('nb-NO');
+  expect(norwegian).toBeString();
+  expect(hyphenationProvider.patternSetOf('nn_NO')).toBe(norwegian);
+  expect(hyphenationProvider.patternSetOf('no')).toBe(norwegian);
+  expect(hyphenationProvider.patternSetOf('da')).not.toBe(norwegian);
   expect(hyphenationProvider.patternSetOf('sv-SE')).toBeUndefined();
   expect(hyphenationProvider.patternSetOf('constructor')).toBeUndefined();
   await expect(hyphenationProvider.load('constructor')).rejects.toThrow();
@@ -118,7 +122,9 @@ test('each vendored source has a test loader, and each loads', async () => {
   for (const module of modules) {
     expect(Object.keys(PACKAGE_PATTERNS)).toContain(module);
     expect(
-      (await hyphenationProvider.load(`custom:${module}`)).points('Silbentrennung')
+      (await hyphenationProvider.load(hyphenationProvider.patternSetOf(module)!)).points(
+        'Silbentrennung'
+      )
     ).toBeArray();
   }
 });

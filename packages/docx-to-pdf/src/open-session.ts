@@ -63,7 +63,8 @@ export function openExportSession(
   // Charts and DrawingML diagram layout paint in every export. Automatic hyphenation
   // (`w:autoHyphenation`) uses the provider that the host installed with `installHyphenation()`
   // and its `patterns`; the export waits for the patterns that it needs. Without a provider,
-  // words stay whole and the export reports `hyphenation-patterns-unavailable`.
+  // words stay whole and the export reports nothing, as for a language without patterns:
+  // `inspectHyphenationSupport()` tells a host that the document needs hyphenation.
   installDrawing();
   const { fonts, fallbackFonts, lastResortFonts, useSystemFonts = true, ...core } = options;
   const origins: OpenFontBackedDocumentForExportOptions['fonts'] = [

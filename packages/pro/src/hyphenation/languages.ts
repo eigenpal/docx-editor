@@ -78,7 +78,11 @@ const primaryOf = (tag: string) => tag.split(/[-_]/, 1)[0]!.toLowerCase();
 function createProvider(
   languages: Readonly<Record<string, HyphenationLanguageLoader>>
 ): HyphenationProvider {
-  const custom = new Map<string, HyphenationLanguageLoader>();
+  // One pattern set for each loader: keys that share a loader, such as Norwegian `nb`, `nn`, and
+  // `no`, share one set, so the engine builds and holds its patterns once.
+  const setOfSubtag = new Map<string, string>();
+  const loaderOfSet = new Map<string, HyphenationLanguageLoader>();
+  const setOfLoader = new Map<HyphenationLanguageLoader, string>();
   for (const [subtag, loader] of Object.entries(languages)) {
     const key = subtag.toLowerCase();
     if (!PRIMARY_SUBTAG.test(key))
@@ -87,17 +91,22 @@ function createProvider(
       );
     if (typeof loader !== 'function')
       throw new TypeError(`The hyphenation language "${subtag}" needs a loader function`);
-    custom.set(key, loader);
+    let patternSet = setOfLoader.get(loader);
+    if (!patternSet) {
+      patternSet = `custom:${setOfLoader.size}`;
+      setOfLoader.set(loader, patternSet);
+      loaderOfSet.set(patternSet, loader);
+    }
+    if (setOfSubtag.has(key))
+      throw new TypeError(`The hyphenation language "${subtag}" is given twice`);
+    setOfSubtag.set(key, patternSet);
   }
   return Object.freeze({
     patternSetOf(tag: string) {
-      const primary = primaryOf(tag);
-      return custom.has(primary) ? `custom:${primary}` : undefined;
+      return setOfSubtag.get(primaryOf(tag));
     },
     async load(patternSet: string) {
-      const supplied = patternSet.startsWith('custom:')
-        ? custom.get(patternSet.slice(7))
-        : undefined;
+      const supplied = loaderOfSet.get(patternSet);
       if (!supplied) throw new Error(`No patterns for ${patternSet}`);
       return createHyphenator(patternDataOf(await supplied()));
     },
