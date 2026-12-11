@@ -6,7 +6,12 @@ import { caretAt, caretStops } from '../semantic-interaction.ts';
 
 const fixture = new URL('../../../../../e2e/fixtures/form-controls-catalog.docx', import.meta.url);
 
-test('catalog checkbox reserves its field size independently of font glyph metrics and caret edges', () => {
+// A FORMCHECKBOX (ECMA-376 Part 1 §17.16.5.20) advances by one line height of its face at the
+// check box size (`w:size`, §17.16.29): the catalog boxes are 12 pt, and the fixed measurer gives
+// a line of 14 pt at 11 pt. The glyph width never changes that advance.
+const BOX_ADVANCE = (14 * 12) / 11;
+
+test('catalog checkbox reserves one line height of its size, independent of glyph metrics and caret edges', () => {
   const loaded = readOoxmlPackage(new Uint8Array(readFileSync(fixture)));
   if (!loaded.ok) throw new Error(loaded.reason);
   const part = loaded.package.parts.get(loaded.package.mainDocumentPart)!;
@@ -22,13 +27,13 @@ test('catalog checkbox reserves its field size independently of font glyph metri
     const boxes = spans.filter((span) => span.fieldAtom?.formControl?.kind === 'checkbox');
     expect(boxes.length).toBe(2);
     for (const box of boxes) {
-      expect(box.box.width).toBe(12);
+      expect(box.box.width).toBeCloseTo(BOX_ADVANCE, 9);
       const start = caretAt(layout, {
         paragraphId: box.range.paragraphId,
         offset: box.range.start,
       })!;
       const end = caretAt(layout, { paragraphId: box.range.paragraphId, offset: box.range.end })!;
-      expect(end.x - start.x).toBe(12);
+      expect(end.x - start.x).toBeCloseTo(BOX_ADVANCE, 9);
       expect(
         caretStops(layout).some(
           (stop) =>
