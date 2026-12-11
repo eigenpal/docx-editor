@@ -1,8 +1,8 @@
 // A Latin digit, letter, or punctuation mark that a run's face lacks takes the text glyph
 // fallback face (Times New Roman), not the symbol, math, or Arabic face before it in the
-// chain. Word saves an embedded font as a subset of the characters a document uses, and list
-// numbers are not among them, so the subset of a heading font often has no digits. Noto Sans
-// Symbols 2 maps the digits too, 1.1 em wide, and `1.2` drew as a spaced-out `1 . 2`.
+// chain. An embedded font subset holds only the characters that the document text uses, and
+// list numbers are not among them, so the subset of a heading font often has no digits. Noto
+// Sans Symbols 2 maps the digits too, 1.1 em wide, and `1.2` drew as a spaced-out `1 . 2`.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import {

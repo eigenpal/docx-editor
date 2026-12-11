@@ -77,10 +77,10 @@ export const GLYPH_FALLBACK_FAMILIES: readonly string[] = Object.freeze([
  * it in the list.
  *
  * Those faces map the Basic Latin and Latin-1 characters as well: Noto Sans Symbols 2 draws a
- * digit 1.1 em wide, and Noto Sans Math and Noto Sans Arabic draw sans-serif digits. A document
- * whose embedded font is a subset without digits (Word saves only the characters a document
- * uses, and leaves out list numbers) then showed `1.2` in the symbol face. Word, and
- * fontconfig with LibreOffice, draw a missing letter or digit in a text face.
+ * digit 1.1 em wide, and Noto Sans Math and Noto Sans Arabic draw sans-serif digits. An
+ * embedded font subset (`w:embedTrueTypeFonts` with `w:saveSubsetFonts`) holds only the
+ * characters that the document text uses, so list numbers are often missing from it. A missing
+ * Latin letter, digit, or punctuation mark belongs in a text face, not in the symbol face.
  */
 export const TEXT_GLYPH_FALLBACK_FAMILY = 'Times New Roman';
 
@@ -88,6 +88,7 @@ export const TEXT_GLYPH_FALLBACK_FAMILY = 'Times New Roman';
 export const TEXT_GLYPH_FALLBACK_RANGE = 'U+20-7E, U+A0-FF';
 
 const TEXT_GLYPH_FALLBACK_CHARACTERS = /^[\u0020-\u007E\u00A0-\u00FF]+$/u;
+const TEXT_GLYPH_FALLBACK_CHARACTER = /[\u0020-\u007E\u00A0-\u00FF]/u;
 
 /** Whether every character of `text` is one that {@link TEXT_GLYPH_FALLBACK_FAMILY} draws first. */
 export function takesTextGlyphFallbackFirst(text: string): boolean {
@@ -125,6 +126,12 @@ const GLYPH_FALLBACK_STEPS: readonly (readonly [RegExp, readonly (readonly strin
   // ({@link TEXT_GLYPH_FALLBACK_FAMILY}).
   [
     /[\p{L}\p{M}\p{N}\p{Sm}]/u,
+    [TEXT_GLYPH_FALLBACKS, EMOJI_GLYPH_FALLBACKS, GLYPH_FALLBACK_FAMILIES],
+  ],
+  // Latin punctuation and signs: the text face draws them first ({@link TEXT_GLYPH_FALLBACK_RANGE}),
+  // so a host loads it with the symbol faces before it.
+  [
+    TEXT_GLYPH_FALLBACK_CHARACTER,
     [TEXT_GLYPH_FALLBACKS, EMOJI_GLYPH_FALLBACKS, GLYPH_FALLBACK_FAMILIES],
   ],
   [
