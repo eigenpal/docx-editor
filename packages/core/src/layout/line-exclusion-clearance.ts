@@ -464,12 +464,11 @@ export function createLineExclusionClearance(context: {
   const clearBlockedEmptyLine = (): void => {
     const line = context.line();
     if (context.holdsContent()) return;
-    // Only floating drawings, from the body or from a header or footer. Empty paragraphs beside
-    // a floating table keep their place, whether the table is in the body or in a header or
-    // footer.
-    const zones = context
-      .zones()
-      .filter((zone) => zone.sourceKind !== 'table' && zone.furnitureSource?.kind !== 'table');
+    // Floating drawings, from the body or from a header or footer, and body floating tables
+    // (`w:tblpPr`, CT_TblPPr, ECMA-376 Part 1, 17.4.57). A table leaves the mark a passage
+    // only when it is wider than `TABLE_WRAP_MIN_PASSAGE_PT`, as for text. Empty paragraphs
+    // beside a header or footer table keep their place.
+    const zones = context.zones().filter((zone) => zone.furnitureSource?.kind !== 'table');
     if (zones.length === 0) return;
     const top = context.top() + (line.exclusionSkipBefore ?? 0);
     const width = context.measurer.measure('¶', context.emptyStyle);
