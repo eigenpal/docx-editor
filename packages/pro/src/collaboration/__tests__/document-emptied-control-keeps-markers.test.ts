@@ -156,6 +156,80 @@ test('a direct deletion of the whole control keeps the bookmark start on both pe
   expect(await xml(bob)).toBe(before);
 });
 
+// "He" [2,5) "[4]" "il": a reviewer struck the whole locked control, so the control is all of a
+// `w:del` (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.14). Removing the control empties the
+// `w:del`, which then marks no content and goes with the control.
+const STRUCK =
+  `<w:p>${run('He')}<w:del w:id="6" w:author="Bo" w:date="2026-01-01T00:00:00Z">` +
+  `<w:sdt><w:sdtPr><w:tag w:val="cite"/><w:lock w:val="contentLocked"/></w:sdtPr>` +
+  `<w:sdtContent><w:r><w:delText>[4]</w:delText></w:r></w:sdtContent></w:sdt></w:del>` +
+  `${run('il')}</w:p><w:p>${run('other')}</w:p>`;
+
+test('a direct deletion of a struck control removes the emptied deletion on both peers', async () => {
+  const { alice, bob, converge } = await peers(STRUCK);
+  const before = await xml(bob);
+  alice.surface!.setEditingMode('edit');
+  select(alice, 2, 5);
+  alice.surface!.deleteForward();
+  converge();
+  for (const editor of [alice, bob]) {
+    const saved = await xml(editor);
+    expect(saved).not.toContain('<w:sdt>');
+    expect(saved).not.toContain('<w:del');
+    expect(saved).toContain('<w:t>He</w:t>');
+  }
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(await xml(bob)).toBe(before);
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  converge();
+  expect(await xml(bob)).not.toContain('<w:del');
+});
+
+test('typing beside a struck control during its removal converges without an empty deletion', async () => {
+  const { pair, alice, bob, flush, converge } = await peers(STRUCK);
+  alice.surface!.setEditingMode('edit');
+  bob.surface!.setEditingMode('edit');
+  pair.pause();
+  select(alice, 2, 5);
+  alice.surface!.deleteForward();
+  select(bob, 6, 6);
+  bob.surface!.type('X');
+  flush();
+  pair.resume();
+  converge();
+  for (const editor of [alice, bob]) {
+    const saved = await xml(editor);
+    expect(saved).not.toContain('<w:del');
+    expect(saved).toContain('X');
+  }
+});
+
+// A struck insertion: a `w:del` inside a `w:ins` (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.14
+// and 17.13.5.18) holds the whole control. Removing the control empties both wrappers.
+const STRUCK_INSERTION = STRUCK.replace(
+  '<w:del w:id="6"',
+  '<w:ins w:id="7" w:author="Al" w:date="2026-01-01T00:00:00Z"><w:del w:id="6"'
+).replace('</w:del>', '</w:del></w:ins>');
+
+test('a direct deletion of a struck inserted control removes both emptied wrappers', async () => {
+  const { alice, bob, converge } = await peers(STRUCK_INSERTION);
+  const before = await xml(bob);
+  expect(before).toContain('<w:ins ');
+  alice.surface!.setEditingMode('edit');
+  select(alice, 2, 5);
+  alice.surface!.deleteForward();
+  converge();
+  for (const editor of [alice, bob]) {
+    const saved = await xml(editor);
+    expect(saved).not.toMatch(/<w:(?:sdt|ins|del)[ >]/);
+    expect(saved).toContain('<w:t>He</w:t>');
+  }
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  converge();
+  expect(await xml(bob)).toBe(before);
+});
+
 // A block control between two paragraphs: a bookmark starts in it, a comment range ends in it.
 const BLOCK =
   `<w:p><w:commentRangeStart w:id="3"/>${run('before')}</w:p>` +

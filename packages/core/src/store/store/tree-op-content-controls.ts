@@ -23,7 +23,11 @@ import {
   type CheckboxSymbol,
 } from './content-control-checkbox.ts';
 import { valueContent, withParagraphDiff } from './content-control-value-content.ts';
-import { childrenAfterControl, removedControlLeftovers } from './retained-range-markers.ts';
+import {
+  childrenAfterControl,
+  emptiedRevisionWrapper,
+  removedControlLeftovers,
+} from './retained-range-markers.ts';
 import { validateCommitTextFormField } from './tree-op-field-results.ts';
 import { enforcesFormsProtection, sectionProtectsForms } from './forms-protection.ts';
 export {
@@ -1743,16 +1747,17 @@ export function removeControlNode(
       : null;
   const after = childrenAfterControl(part, owner, control.id, kept, keepContent, filler);
   const { children, touched } = after;
-  // A control proposed as a tracked insertion goes with its `w:ins` when nothing else is in it
-  // (an empty wrapper would stay as a review item); the markers kept take the wrapper's place.
+  // A tracked change (CT_RunTrackChange) that held only this control goes with it, as an empty
+  // one marks nothing (`emptiedRevisionWrapper`). The markers kept take the wrapper's place.
   const alone = children.every((child) => !keepContent && kept.includes(child));
-  const outer = owner.kind === 'revisionInsert' && alone && parentOf(part, owner.id);
-  if (outer) {
+  const emptied = emptiedRevisionWrapper(part, owner, alone);
+  if (emptied) {
+    const { wrapper, outer } = emptied;
     return fromEdit(
       replaceChildren(
         part,
         outer.id,
-        outer.children.flatMap((child) => (child.id === owner.id ? children : [child])),
+        outer.children.flatMap((child) => (child.id === wrapper.id ? children : [child])),
         options
       ),
       contentControlEffect(outer.id, 'flow-structural')

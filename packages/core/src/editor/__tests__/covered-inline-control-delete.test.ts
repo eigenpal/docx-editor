@@ -312,6 +312,29 @@ describe('a range that holds exactly the control content', () => {
   });
 });
 
+// A reviewer struck a whole locked control: the control is all of a `w:del` (CT_RunTrackChange,
+// ECMA-376 Part 1, 17.13.5.14). A selection of its struck text removes the control. The `w:del`
+// then marks no content, so it goes too. It must not stay as a deletion with no text.
+describe('a selection of a struck locked control', () => {
+  test('removes the control and the emptied tracked deletion around it', () => {
+    const struck =
+      '<w:del w:id="6" w:author="Bo" w:date="2026-01-01T00:00:00Z">' +
+      '<w:sdt><w:sdtPr><w:tag w:val="cite"/><w:lock w:val="contentLocked"/></w:sdtPr>' +
+      '<w:sdtContent><w:r><w:delText>[4]</w:delText></w:r></w:sdtContent></w:sdt></w:del>';
+    const m = mount(
+      `<w:p>${run('First.')}</w:p><w:p>${run(BEFORE)}${struck}${run(AFTER)}</w:p>` +
+        `<w:p>${run('Last.')}</w:p>`
+    );
+    m.select([m.middle, START], [m.middle, START + '[4]'.length]);
+    m.surface.deleteForward();
+    const xml = m.xmlNow();
+    expect(xml).not.toContain('<w:sdt>');
+    expect(xml).not.toContain('<w:del');
+    expect(xml).toContain(BEFORE.trim());
+    expect(xml).toContain(AFTER.trim());
+  });
+});
+
 describe('a block control with no type element', () => {
   test('emptied by a deletion, it keeps its empty paragraph and shows no prompt', () => {
     const m = mount(

@@ -18,7 +18,8 @@
 // A pair that starts and ends inside the removed container goes with it, as the range it
 // marked is gone.
 
-import { WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
+import { parentNodeOf } from '../package/ooxml-edit.ts';
+import { isContentRevisionKind, WML_NAMESPACE_URI } from '../package/ooxml-shared.ts';
 import type { OoxmlElement, OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { isInlineControl, runContentOf } from './content-control-checkbox.ts';
 
@@ -149,6 +150,32 @@ export function removedControlLeftovers(
 ): OoxmlNode[] {
   if (!content) return [];
   return keepContent ? [...content.children] : retainedRangeMarkers(content);
+}
+
+/**
+ * The tracked change a control removal empties, and the element that holds it.
+ *
+ * `w:ins`, `w:del`, `w:moveFrom`, and `w:moveTo` (CT_RunTrackChange, ECMA-376 Part 1, 17.13.5.18,
+ * 17.13.5.14, 17.13.5.22, and 17.13.5.25) mark the content inside them. When the removal leaves
+ * `owner` with only the markers it keeps (`alone`), the wrapper marks nothing and goes. A wrapper
+ * that holds only that wrapper, such as a `w:ins` around a `w:del`, goes with it. Null when the
+ * owner is not a tracked change, holds other content, or has no parent.
+ */
+export function emptiedRevisionWrapper(
+  part: OoxmlPart,
+  owner: OoxmlElement,
+  alone: boolean
+): { readonly wrapper: OoxmlElement; readonly outer: OoxmlElement } | null {
+  if (!alone || !isContentRevisionKind(owner.kind)) return null;
+  let wrapper = owner;
+  let outer = parentNodeOf(part, owner.id);
+  for (let depth = 0; outer && depth < MAX_DEPTH; depth += 1) {
+    const only = outer.children.length === 1 && outer.children[0]!.id === wrapper.id;
+    if (!only || !isContentRevisionKind(outer.kind)) break;
+    wrapper = outer;
+    outer = parentNodeOf(part, outer.id);
+  }
+  return outer ? { wrapper, outer } : null;
 }
 
 function isParagraph(node: OoxmlNode | undefined): node is OoxmlElement {

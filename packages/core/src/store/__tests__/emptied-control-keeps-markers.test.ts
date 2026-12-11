@@ -16,6 +16,7 @@ const sdt = (inner: string, properties = '') =>
 const link = (inner: string) => `<w:hyperlink w:anchor="target">${inner}</w:hyperlink>`;
 const BM_START = '<w:bookmarkStart w:id="1" w:name="mark"/>';
 const BM_END = '<w:bookmarkEnd w:id="1"/>';
+const REV = 'w:author="Bo" w:date="2026-01-01T00:00:00Z"';
 /** The emptied control shows the five-space placeholder after the kept bookmark start. */
 const PROMPT_AFTER_START =
   /<w:showingPlcHdr\/><\/w:sdtPr><w:sdtContent><w:bookmarkStart w:id="1" w:name="mark"\/><w:r><w:t xml:space="preserve"> {5}<\/w:t><\/w:r><\/w:sdtContent>/;
@@ -271,6 +272,87 @@ describe('removing a control keeps the markers whose partners stay', () => {
     );
     expect(removed).not.toContain('<w:ins');
     expect(removed).toContain(`<w:r><w:t>ab</w:t></w:r>${BM_START}<w:r><w:t>cd</w:t></w:r>`);
+  });
+
+  test('a control removed from a tracked deletion leaves its marker in place of the deletion', () => {
+    const struck =
+      `<w:del w:id="8" w:author="Bo" w:date="2026-01-01T00:00:00Z">` +
+      `${sdt(BM_START + '<w:r><w:delText>X</w:delText></w:r>')}</w:del>`;
+    const before = part(`<w:p>${run('ab')}${struck}${run('cd')}${BM_END}</w:p>`);
+    const removed = xml(
+      apply(before, {
+        op: 'removeContentControl',
+        controlId: findOuterControl(before)!,
+        keepContent: false,
+      })
+    );
+    expect(removed).not.toContain('<w:del');
+    expect(removed).toContain(`<w:r><w:t>ab</w:t></w:r>${BM_START}<w:r><w:t>cd</w:t></w:r>`);
+  });
+
+  test('a deletion that holds more than the removed control keeps the rest', () => {
+    const struck =
+      `<w:del w:id="8" w:author="Bo" w:date="2026-01-01T00:00:00Z">` +
+      `<w:r><w:delText>Y</w:delText></w:r>${sdt('<w:r><w:delText>X</w:delText></w:r>')}</w:del>`;
+    const before = part(`<w:p>${run('ab')}${struck}${run('cd')}</w:p>`);
+    const removed = xml(
+      apply(before, {
+        op: 'removeContentControl',
+        controlId: findOuterControl(before)!,
+        keepContent: false,
+      })
+    );
+    expect(removed).toMatch(/<w:del [^>]*><w:r><w:delText>Y<\/w:delText><\/w:r><\/w:del>/);
+    expect(removed).not.toContain('>X<');
+  });
+
+  // `w:moveFrom` and `w:moveTo` are CT_RunTrackChange too (ECMA-376 Part 1, 17.13.5.22 and
+  // 17.13.5.25). An emptied one marks nothing and goes; the move range markers beside it stay.
+  for (const [name, wrap] of [
+    ['a move source', (inner: string) => `<w:moveFrom w:id="8" ${REV}>${inner}</w:moveFrom>`],
+    ['a move destination', (inner: string) => `<w:moveTo w:id="8" ${REV}>${inner}</w:moveTo>`],
+    // A struck insertion: the `w:del` and the `w:ins` around it both mark only the control.
+    [
+      'a deletion inside an insertion',
+      (inner: string) => `<w:ins w:id="9" ${REV}><w:del w:id="8" ${REV}>${inner}</w:del></w:ins>`,
+    ],
+    [
+      'an insertion inside a deletion',
+      (inner: string) => `<w:del w:id="9" ${REV}><w:ins w:id="8" ${REV}>${inner}</w:ins></w:del>`,
+    ],
+  ] as const) {
+    test(`a control removed from ${name} leaves no empty tracked change`, () => {
+      const range = '<w:moveFromRangeStart w:id="3" w:name="m"/>';
+      const before = part(
+        `<w:p>${run('ab')}${range}${wrap(sdt(BM_START + '<w:r><w:delText>X</w:delText></w:r>'))}` +
+          `<w:moveFromRangeEnd w:id="3"/>${run('cd')}${BM_END}</w:p>`
+      );
+      const removed = xml(
+        apply(before, {
+          op: 'removeContentControl',
+          controlId: findOuterControl(before)!,
+          keepContent: false,
+        })
+      );
+      expect(removed).not.toMatch(/<w:(?:ins|del|moveFrom|moveTo)[ >]/);
+      expect(removed).toContain(`${range}${BM_START}<w:moveFromRangeEnd w:id="3"/>`);
+    });
+  }
+
+  test('an insertion that holds a struck control and other content keeps the other content', () => {
+    const before = part(
+      `<w:p>${run('ab')}<w:ins w:id="9" ${REV}>${run('Y')}<w:del w:id="8" ${REV}>` +
+        `${sdt('<w:r><w:delText>X</w:delText></w:r>')}</w:del></w:ins>${run('cd')}</w:p>`
+    );
+    const removed = xml(
+      apply(before, {
+        op: 'removeContentControl',
+        controlId: findOuterControl(before)!,
+        keepContent: false,
+      })
+    );
+    expect(removed).toMatch(/<w:ins [^>]*><w:r><w:t>Y<\/w:t><\/w:r><\/w:ins>/);
+    expect(removed).not.toContain('<w:del');
   });
 
   test('a block control removed from a table cell leaves its marker in the cell paragraph', () => {
