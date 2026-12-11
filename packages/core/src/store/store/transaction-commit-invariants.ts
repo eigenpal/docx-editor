@@ -45,7 +45,7 @@ export function commitInvariantRefusal(
   // Package invariants are checked HERE and nowhere else, for the same reason part
   // validation moved to the commit: a transaction may pass through a package that has a
   // relationship to a part it has not created yet, as long as nothing can observe it. What
-  // must never be published is a package DOCX applications refuse to open.
+  // must never be published is a package that breaks these invariants.
   const packageValidation = validatePackageInvariants(working);
   if (!packageValidation.ok) {
     return {

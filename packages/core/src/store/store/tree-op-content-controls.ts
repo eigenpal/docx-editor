@@ -1087,7 +1087,7 @@ export function contentControlLockRefusal(part: OoxmlPart, op: TreeDocOp): TreeO
  *
  * Removing the control the caller NAMED is not refused. The desync this prevents is content
  * changing while something still claims to mirror a part; removing that control removes the claim,
- * and refusing it instead would make a bound control indelible in an editor where other DOCX applications delete it.
+ * and refusing it instead would make a bound control impossible to delete.
  *
  * A read-only bound control the caller did NOT name is a different question, and it is refused.
  * Setting an enclosing control's value rebuilds that content from nothing, so the binding, its

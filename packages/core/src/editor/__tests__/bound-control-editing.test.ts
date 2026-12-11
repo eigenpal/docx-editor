@@ -537,8 +537,8 @@ describe('value controls write their stored form', () => {
   });
 
   describe('a dateTime store (w:storeMappedDataAs, §17.5.2.40)', () => {
-    // Producers store the local midnight of the day as a UTC instant: 15 March at UTC+1 is the
-    // evening before. The control's w:fullDate (§17.5.2.7) keeps the day the writer saw.
+    // A stored value can be the local midnight of the day as a UTC instant: 15 March at UTC+1
+    // is the evening before. The control's w:fullDate (§17.5.2.7) keeps the chosen day.
     const dateTime = (fullDate: string) =>
       `<w:date w:fullDate="${fullDate}"><w:dateFormat w:val="dd/MM/yyyy"/><w:lid w:val="en-GB"/>` +
       '<w:storeMappedDataAs w:val="dateTime"/><w:calendar w:val="gregorian"/></w:date>';

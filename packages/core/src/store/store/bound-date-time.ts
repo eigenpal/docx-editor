@@ -2,9 +2,9 @@
 //
 // A date control with `w:storeMappedDataAs w:val="dateTime"` (ECMA-376 Part 1, §17.5.2.40;
 // `ST_SdtDateMappingType`, §17.18.76) stores an XML Schema dateTime, and the standard names no
-// time zone for it. Producers store the local midnight of the chosen day as a UTC instant, so a
-// writer east of UTC stores the evening before: 15 March at UTC+1 is `2026-03-14T23:00:00Z`.
-// The control's `w:fullDate` (§17.5.2.7) keeps the day that writer saw.
+// time zone for it. A stored value can be the local midnight of the chosen day as a UTC
+// instant, so a day chosen east of UTC is stored as the evening before: 15 March at UTC+1 is
+// `2026-03-14T23:00:00Z`. The control's `w:fullDate` (§17.5.2.7) keeps the chosen day.
 //
 // Both rules here depend only on the document, never on the time zone of the machine that runs
 // them, so every collaboration participant derives the same day and the same stored value.
