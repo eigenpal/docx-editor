@@ -1,8 +1,8 @@
-// A keycap emoji (UTS #51: a digit, `#`, or `*`, U+FE0F, and U+20E3) draws in the packaged
-// color face as one glyph. Twemoji Mozilla forms it from one `ccmp` ligature, and its digit and
-// U+20E3 alone are empty glyphs. Chrome does not form that ligature with the U+FE0F in it, so
-// the keycap drew blank (the symptom of Mozilla bug 1278614). The packaged face also forms the
-// keycap from the digit and U+20E3, which is the sequence a browser is left with.
+// An emoji sequence with U+FE0F (UTS #51) draws in the packaged color face as one glyph.
+// Twemoji Mozilla forms a keycap (a digit, `#`, or `*`, U+FE0F, and U+20E3) and a ZWJ sequence
+// such as 🏳️‍🌈 from one `ccmp` ligature that includes U+FE0F. Chrome does not form those
+// ligatures, so a keycap drew blank and a ZWJ sequence drew as its separate components. The
+// packaged face also forms each sequence without U+FE0F, which is the sequence a browser shapes.
 import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import {
@@ -66,13 +66,33 @@ function environment(family: string) {
 const shapeIn = (family: string, text: string) =>
   harfBuzz.shape({ text, fontSizeHalfPoints: 24, bidiLevel: 0, environment: environment(family) });
 
-for (const base of ['0', '1', '7', '9', '#', '*'])
+const glyphIds = (text: string) => shapeIn('Twemoji Mozilla', text).glyphs.map((glyph) => glyph.id);
+
+for (const base of ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '#', '*'])
   test(`${base} with U+20E3 forms the keycap glyph of ${base} U+FE0F U+20E3 in the color face`, () => {
-    const full = shapeIn('Twemoji Mozilla', `${base}️⃣`);
-    const bare = shapeIn('Twemoji Mozilla', `${base}⃣`);
-    expect(full.glyphs).toHaveLength(1);
-    expect(bare.glyphs.map((glyph) => glyph.id)).toEqual([full.glyphs[0]!.id]);
+    const full = glyphIds(`${base}\u{FE0F}\u{20E3}`);
+    expect(full).toHaveLength(1);
+    expect(glyphIds(`${base}\u{20E3}`)).toEqual(full);
   });
+
+for (const [name, sequence] of [
+  ['rainbow flag', '\u{1F3F3}\u{FE0F}\u{200D}\u{1F308}'],
+  ['heart on fire', '\u{2764}\u{FE0F}\u{200D}\u{1F525}'],
+  ['eye in speech bubble', '\u{1F441}\u{FE0F}\u{200D}\u{1F5E8}\u{FE0F}'],
+  ['transgender flag', '\u{1F3F3}\u{FE0F}\u{200D}\u{26A7}\u{FE0F}'],
+] as const)
+  test(`the ${name} ZWJ sequence forms one glyph with and without U+FE0F`, () => {
+    const full = glyphIds(sequence);
+    expect(full).toHaveLength(1);
+    expect(glyphIds(sequence.replaceAll('\u{FE0F}', ''))).toEqual(full);
+  });
+
+test('a sequence without U+FE0F is not cut short by a shorter ligature', () => {
+  // ⛹🏾 is its own ligature, and ⛹🏾‍♀️ without U+FE0F must still reach the longer one.
+  const full = glyphIds('\u{26F9}\u{1F3FE}\u{200D}\u{2640}\u{FE0F}');
+  expect(full).toHaveLength(1);
+  expect(glyphIds('\u{26F9}\u{1F3FE}\u{200D}\u{2640}')).toEqual(full);
+});
 
 test('a keycap in a text run moves whole to the color face, one em wide', () => {
   const shaper = withGlyphFallbacks({ fonts, shaper: harfBuzz } as LayoutShapingOptions, [

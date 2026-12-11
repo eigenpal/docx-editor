@@ -319,7 +319,7 @@ The packaged fonts include license texts in `licenses/`. Carlito, Liberation, Se
 
 Noto Emoji and Noto Sans Arabic are static instances generated with FontTools `instantiateVariableFont` at weight 400. The Arabic instance also uses width 100.
 
-Twemoji Mozilla is the v0.7.0 release with 12 ligatures added, and its artwork is unchanged. The release draws a keycap emoji such as 1️⃣ from one `ccmp` ligature of the digit, U+FE0F, and U+20E3. The digit and U+20E3 alone are empty glyphs. In Chrome that ligature does not form, so the keycap draws as two empty glyphs (the symptom of Mozilla bug 1278614). The added ligatures map the digits `0`–`9`, `#`, and `*` followed by U+20E3 to the same keycap glyphs. They were added to the same ligature subtable with FontTools 4.69, which saved the font with `recalcTimestamp=False`. This is a change to the material under CC BY 4.0.
+Twemoji Mozilla is the v0.7.0 release with added ligatures, and its artwork is unchanged. The release draws an emoji sequence that contains U+FE0F from one `ccmp` ligature that includes U+FE0F, for example a keycap such as 1️⃣ or a ZWJ sequence such as 🏳️‍🌈. Chrome does not form those ligatures, so the sequence draws as its separate component glyphs, and a keycap draws blank. For each ligature that contains U+FE0F, the packaged face adds the same ligature without U+FE0F, mapped to the same glyph. `scripts/derive-twemoji-mozilla.py` makes this change with FontTools 4.69 and reproduces the packaged file. This is a change to the material under CC BY 4.0.
 
 The other fallback faces are unchanged upstream binaries. `assets/sources.json` records source URLs and SHA-256 hashes.
 

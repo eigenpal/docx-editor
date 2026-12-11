@@ -2,4 +2,4 @@
 '@docx-editor.dev/fonts': patch
 ---
 
-Keycap emoji such as 1️⃣, #️⃣, and *️⃣ draw in Twemoji Mozilla in Chrome. The release forms a keycap only from a ligature that includes U+FE0F, and in Chrome that ligature did not form, so the keycap drew as two empty glyphs. The packaged Twemoji Mozilla adds the same ligatures without U+FE0F. The artwork is unchanged.
+Emoji sequences with U+FE0F, such as the keycap 1️⃣ and the ZWJ sequence 🏳️‍🌈, draw as one color emoji in Chrome. Before, a keycap drew blank and a ZWJ sequence drew as its separate parts. The packaged Twemoji Mozilla adds each such ligature without U+FE0F, and its artwork is unchanged.

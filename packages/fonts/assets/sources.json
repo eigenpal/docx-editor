@@ -235,8 +235,8 @@
   },
   "TwemojiMozilla.ttf": {
     "derivedFrom": "Twemoji.Mozilla.ttf",
-    "keycapLigatures": "0-9, #, * + U+20E3 -> the glyph of the same sequence with U+FE0F",
-    "installedSha256": "a29ba778e9ea1ff05793afe4cffd9041f6b8d324ec3ba17985abe4fe604ae1a0"
+    "derivation": "scripts/derive-twemoji-mozilla.py: each ligature with U+FE0F, also without U+FE0F",
+    "installedSha256": "52f2ac67b6527ac88d93c8f81dddd6ca28cbcd2ea1c996420008cfeb32bcfa3f"
   },
   "TwemojiMozilla-LICENSE.md": {
     "url": "https://raw.githubusercontent.com/mozilla/twemoji-colr/master/LICENSE.md",
