@@ -14,7 +14,7 @@ This package holds the hyphenation patterns that automatic hyphenation in `@docx
 
 ## Install
 
-This package is not published yet. In this repository, workspace packages and examples use it with `"@docx-editor.dev/hyphenation-patterns": "workspace:*"`. `@docx-editor.dev/pro` does not depend on it.
+This package is private. In this repository, workspace packages and examples use it with `"@docx-editor.dev/hyphenation-patterns": "workspace:*"`. `@docx-editor.dev/pro` does not depend on it.
 
 ## Languages
 
@@ -73,4 +73,4 @@ console.log(german.leftMin, german.rightMin, german.license);
 
 The patterns are third-party data, and each language keeps the license of its source file. The EigenPal Pro License does not apply to this package. `LICENSE.md` lists the copyright, the license text, and the source of each language. Each module also holds its notice in a comment that minifiers keep.
 
-The unchanged source files are in the [`vendor` folder](https://github.com/eigenpal/docx-editor/tree/main/packages/hyphenation-patterns/vendor) of the repository. They are not in the npm package.
+The unchanged source files are in the [`vendor` folder](https://github.com/eigenpal/docx-editor/tree/main/packages/hyphenation-patterns/vendor) of the repository. They are not in the built package.

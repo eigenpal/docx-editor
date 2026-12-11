@@ -406,16 +406,7 @@ Add the language to the picker's `languages` prop if the default list does not h
 
 ### Check the setup
 
-```ts
-import { readOoxmlPackage } from '@docx-editor.dev/core/store';
-import { inspectHyphenationSupport } from '@docx-editor.dev/core/layout';
-
-const loaded = readOoxmlPackage(bytes);
-if (loaded.ok) {
-  const report = inspectHyphenationSupport(loaded.package);
-  console.log(report.languages); // [{ tag: 'sv-SE', supported: true }, ...]
-}
-```
+To check which languages of a document have patterns, read the headless report. See [Read the headless report](#read-the-headless-report).
 
 ## Check hyphenation support
 

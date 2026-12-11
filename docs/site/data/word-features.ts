@@ -159,6 +159,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     notes:
       "The browser spellchecker and proofing extensions check the pages, with each run's language and no-proofing setting. An accepted fix is an ordinary edit with undo and collaboration. Each browser decides whether it uses the run language.",
+    docsLink: '/docs/2.x/pro/spellcheck',
   },
   {
     id: 'text.format-painter',
@@ -455,6 +456,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'premium',
     notes:
       'With the hyphenation module and patterns that you supply, text hyphenates at line ends, following the document settings. You can turn hyphenation on or off and set the text language. Text without patterns hyphenates only at optional hyphens.',
+    docsLink: '/docs/2.x/pro/hyphenation',
   },
 
   // --- Lists & numbering -------------------------------------------------
@@ -1215,7 +1217,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Find, create, fill, and remove controls through the interface or API; a tracked paragraph deletion removes them too. Clearing an unlocked inline text control restores its prompt when tracking is off. Locks, rich text data bindings, tracked deletions, temporary controls, and multi-paragraph block controls restrict edits; paragraph breaks cannot split inline controls.',
+      'Find, create, fill, and remove controls through the interface or API; a tracked paragraph deletion removes them too. Clearing an unlocked inline text control restores its prompt when tracking is off. Locks, rich text data bindings, tracked deletions, temporary controls, and multi-paragraph block controls restrict edits.',
     docsLink: '/docs/2.x/guides/content-controls',
   },
   {
