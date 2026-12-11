@@ -7,6 +7,7 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 import { expect, test } from 'bun:test';
 import { readOoxmlPart } from '../../store/index.ts';
+import { runBorderStrokesForLine } from '../run-border-strokes.ts';
 import {
   layoutSemanticDocument,
   linesOf,
@@ -119,4 +120,22 @@ test('a text border on a box takes no line height; on text it still does', () =>
   expect(box.box.height).toBeCloseTo(10 * 1.15, 6);
   const word = linesOf(layout(para(bordered(text('Boxed')) + text(' Label'))))[0]!;
   expect(word.box.height).toBeCloseTo(10 * 1.15 + 2, 6);
+});
+
+test('a spaced border on a box pads its sides only and stays inside the line', () => {
+  // `w:space` 4pt with a 1pt stroke: the rules hug the box above and below, so stacked boxes
+  // never draw into the line above or below; the space still pads the left and right sides.
+  const bdr = '<w:bdr w:val="single" w:sz="8" w:space="4" w:color="auto"/>';
+  const bordered = checkbox(null).replaceAll('<w:sz w:val="20"/>', `<w:sz w:val="20"/>${bdr}`);
+  const lines = linesOf(layout(para(bordered) + para(bordered)));
+  for (const line of lines) {
+    const strokes = runBorderStrokesForLine(line);
+    const top = strokes.find((stroke) => stroke.side === 'top')!.box;
+    const bottom = strokes.find((stroke) => stroke.side === 'bottom')!.box;
+    const left = strokes.find((stroke) => stroke.side === 'left')!.box;
+    const box = line.spans.find((span) => span.text === '☐')!.box;
+    expect(top.y).toBeGreaterThanOrEqual(line.box.y - 1);
+    expect(bottom.y + bottom.height).toBeLessThanOrEqual(line.box.y + line.box.height + 1);
+    expect(left.x).toBeCloseTo(box.x - 4 - 1, 6);
+  }
 });
