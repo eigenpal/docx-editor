@@ -73,3 +73,21 @@ test('a line with an inline picture shrinks its spaces, except the two beside th
   // 3.5pt is more than the three lending spaces give, though five spaces could.
   expect(text(firstLine(runs, 146.5)).trimEnd()).toBe('aa bb  cc dd');
 });
+
+test('a line of one word keeps its second word when its one space can give up a quarter', () => {
+  // "aa bb" is 44pt with one space that lends up to 1pt; the line without "bb" has no space
+  // to stretch, so the shrink always costs less than the stretch it saves.
+  const words = run('aa bb');
+  expect(text(firstLine(words, 43.5)).trimEnd()).toBe('aa bb');
+  expect(text(firstLine(words, 42.5)).trimEnd()).toBe('aa');
+  // Compatibility mode 14 does not shrink spaces at all.
+  expect(text(firstLine(words, 43.5, 14)).trimEnd()).toBe('aa');
+});
+
+test('a line of tabs and spaces alone does not shrink to keep its first word', () => {
+  // The tab reaches the 36pt default stop; "bb" then ends at 60pt. The space before it could
+  // lend the missing 0.5pt, but the tab and the space hold no word, so "bb" wraps.
+  const runs = '<w:r><w:tab/></w:r>' + run(' bb cc');
+  expect(text(firstLine(runs, 60.5))).toContain('bb');
+  expect(text(firstLine(runs, 59.5))).not.toContain('bb');
+});

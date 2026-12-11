@@ -373,7 +373,14 @@ export function spaceShrinkFit(
     beforeSpaces += capacities[index - first]! / rule.limit;
   }
   const existingSpaces = beforeSpaces - terminalSpace;
-  if (existingSpaces <= 0) return false;
+  // A shorter line of one word has no space to stretch, so any shrink within the limit costs
+  // less than it: a justified cell line keeps its second word when its one space gives up at
+  // most a quarter of its advance.
+  // A line of tabs and spaces alone keeps no word to stretch against, so its first word wraps.
+  if (existingSpaces <= 0) {
+    const holdsWord = spans.slice(first, beforeEnd).some((span) => /[^\s]/u.test(span.text));
+    return holdsWord ? (markInside ? 'inside' : 'hangs') : false;
+  }
   const shorterSlack = Math.max(0, available - wordStartWidth + terminalSpace);
   // With balanced spaces, the shorter line widens its narrower spaces first.
   const expansion =
