@@ -12,10 +12,14 @@ import { paragraphMinimumWidthPt } from '../table-autofit-widths.ts';
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const measurer = createFixedMeasurer(6, 14);
 
+/** One paragraph; each `|` in `text` starts a new run. */
 function paragraph(text: string): OoxmlNode {
+  const runs = text
+    .split('|')
+    .map((part) => `<w:r><w:t xml:space="preserve">${part}</w:t></w:r>`)
+    .join('');
   const read = readOoxmlPart(
-    `<w:document xmlns:w="${W}"><w:body><w:p><w:r><w:t xml:space="preserve">${text}</w:t>` +
-      '</w:r></w:p></w:body></w:document>',
+    `<w:document xmlns:w="${W}"><w:body><w:p>${runs}</w:p></w:body></w:document>`,
     { name: '/word/document.xml', contentType: 'app/xml' }
   );
   if (!read.ok) throw new Error(read.reason);
@@ -42,6 +46,10 @@ const linesAt = (text: string, width: number) =>
 test('the minimum width holds a word, its space and the mark after it', () => {
   for (const text of ['Total :', 'word !', 'Total ;', 'Total %']) {
     expect(linesAt(text, minimum(text))).toEqual([text]);
+  }
+  // The mark in a run of its own, with the space before or after the run seam.
+  for (const text of ['Total |:', 'Total| :']) {
+    expect(linesAt(text, minimum(text))).toEqual(['Total :']);
   }
 });
 

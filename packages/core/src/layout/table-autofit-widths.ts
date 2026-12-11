@@ -33,7 +33,8 @@ import { autofitPieces } from './table-autofit-pieces.ts';
 import {
   BREAK_AFTER_DASH,
   ENDS_WITH_BREAKING_SPACE,
-  spaceHoldsToMark,
+  opensWithHeldSpace,
+  spaceHoldsAcross,
   wordBoundaries,
   ZERO_WIDTH_SPACE,
 } from './cjk-line-break.ts';
@@ -390,7 +391,7 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
   let dashPending = false;
   // A dash that opens a run breaks after itself when text precedes it, as line breaking reads it.
   const wordCuts = visibleWordCuts(pieces, typography);
-  for (const piece of pieces) {
+  for (const [pieceIndex, piece] of pieces.entries()) {
     if (piece.style.hidden) continue;
     // A drawing that is not an inline atom (anchored, hidden, unresolved) takes no width in
     // the line, exactly as the line breaker skips its placeholder.
@@ -428,8 +429,9 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
       continue;
     }
     // A run that opens with a breaking space breaks before it, as the line breaker does,
-    // unless it continues a fitted group or is a form field placeholder: those never break.
-    if (opensWithBreakingSpace(wordCuts, piece) && !opensWithoutBreak(piece)) close();
+    // unless it continues a fitted group, is a form field placeholder, or holds a mark (LB13).
+    if (opensWithBreakingSpace(wordCuts, piece) && !opensWithoutBreak(piece))
+      if (!opensWithHeldSpace(piece.text)) close();
     const style = styleForFontSlot(piece.style, piece.fontSlot);
     const measure = (text: string): number => measureDisplayText(text, style, measurer);
     // A legacy check box (`FORMCHECKBOX`, §17.16.5.20) is a box one font size wide, as the line
@@ -481,7 +483,8 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
       }
       // Joined text or a mark held by a space (UAX #14 LB13) follows: the spaces are word text.
       const groupContinues =
-        wordCuts?.joined(piece, to) === true || spaceHoldsToMark(candidate, piece.text, to);
+        wordCuts?.joined(piece, to) === true ||
+        spaceHoldsAcross(candidate, piece.text, to, pieces[pieceIndex + 1]?.text);
       const ink = groupContinues
         ? candidate
         : fixedSpaces.hangsWhole(piece)
