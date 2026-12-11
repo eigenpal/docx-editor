@@ -3159,6 +3159,8 @@ export function paragraphContextualSpacing(props: readonly OoxmlProperty[]): boo
 // @public
 export interface ParagraphFragmentRecord {
     readonly alignment: 'left' | 'center' | 'right' | 'both';
+    // @internal
+    readonly anchorDisplacement?: number;
     readonly borders?: readonly ParagraphBorderStrokeRecord[];
     readonly bottomBorder?: ParagraphBottomBorderRecord;
     // (undocumented)
@@ -4313,6 +4315,8 @@ export interface SemanticLayoutOptions {
     readonly fieldDate?: Date;
     readonly fieldResults?: FieldResultsMode;
     readonly furniture?: PageFurniture;
+    // @internal
+    readonly furniturePageCount?: number;
     // (undocumented)
     readonly geometry?: PageGeometry;
     readonly inlineDrawingLayout?: InlineDrawingLayoutContext;
