@@ -11,6 +11,7 @@
 
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
 import { cellAnchorScope } from './cell-anchor-layout.ts';
+import { anchorParagraphBox } from './cell-lifted-anchors.ts';
 import {
   anchoredDrawingAtomsInParagraph,
   publishAnchoredDrawingsForParagraph,
@@ -87,7 +88,7 @@ export function publishDeferredRowAnchors(
     for (const cell of cells) {
       for (const block of cell.blocks) {
         if (block.kind === 'paragraph' && block.paragraphId === pending.paragraphId) {
-          paragraphBox = block.box;
+          paragraphBox = anchorParagraphBox(block);
           lines = block.lines;
           cellFrameBox = cell.box;
           cellId = cell.id;

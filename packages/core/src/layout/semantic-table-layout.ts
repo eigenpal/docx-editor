@@ -48,17 +48,12 @@ import { emptyParagraphStyleFields } from './empty-paragraph-style.ts';
 // paragraph fragments already live in. Cell paragraph breaks go through the shared
 // `breakParagraph`, so they hit the same cache with keys at the cell's content width.
 
-import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
+import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import { withoutAnchorSinks } from './table-probe-deps.ts';
 import { cellAlignedContentHeight } from './cell-anchor-align-extent.ts';
 import { lineEffectRoom } from './run-text-effect-extent.ts';
 export { layoutOnePassRow, measureRowHeight } from './table-row-probes.ts';
-import {
-  clipInlineDrawingRecordToRegion,
-  shiftInlineDrawingRecord,
-  type AnchoredDrawingRecord,
-  type DrawingAnchorFrameContext,
-} from './drawing-layout.ts';
+import { clipInlineDrawingRecordToRegion, shiftInlineDrawingRecord } from './drawing-layout.ts';
 import { authoredCellFields, authoredRowFields } from './table-row-record-fields.ts';
 import {
   exactSpacingExtensionPt,
@@ -70,20 +65,11 @@ import {
 } from './table-cell-spacing.ts';
 import { cellLineFits, clipsExactCellRow, rowFlowBounds } from './table-cell-paragraph-options.ts';
 import { exclusionLayoutToken } from './drawing-exclusion.ts';
-import type {
-  FieldLinkProjector,
-  FieldPageContext,
-  HyperlinkProjector,
-} from './field-projection.ts';
-import { paragraphLayoutKey, type ParagraphLayoutCache } from './layout-cache.ts';
+import { paragraphLayoutKey } from './layout-cache.ts';
 import { cellBreakKeyInputs, cellBreakKeyParts } from './cell-break-key.ts';
 import { rememberCellLine } from './table-row-geometry-reuse.ts';
 import { alignCellLine } from './cell-line-alignment.ts';
-import {
-  inlinePictureClip,
-  withInlinePictureRoom,
-  type InlinePictureRoom,
-} from './drawing-page-clip.ts';
+import { inlinePictureClip, withInlinePictureRoom } from './drawing-page-clip.ts';
 import {
   cellParagraphLines,
   zonesReachingCellParagraph,
@@ -112,8 +98,6 @@ import {
   markRevisionFields,
   paragraphMarkMarkupVisible,
   visibleParagraphMarkRevisionsOf,
-  type RevisionAuthorFilter,
-  type RevisionDisplayMode,
 } from './revision-projection.ts';
 import {
   collapsedSpaceBefore,
@@ -129,7 +113,7 @@ import type { CellParagraphPlacementOptions } from './table-cell-paragraph-optio
 import { cellReservedMarkHeights } from './table-cell-end-mark.ts';
 import { mergedRowSizing, unsizedRowFloorPt } from './table-unsized-row-floor.ts';
 import { DEFAULT_RUN_STYLE } from './run-style.ts';
-import { type StyleCascadeTable, type TableCellStyleFormatting } from './style-cascade.ts';
+import { type TableCellStyleFormatting } from './style-cascade.ts';
 import { cellBorderContinuation, cellGroupKeys } from './cell-border-groups.ts';
 import {
   groupOpeningEdge,
@@ -152,10 +136,7 @@ import type {
   TableCellFragmentRecord,
   TableFragmentRecord,
   TableRowFragmentRecord,
-  TextMeasurer,
-  LayoutBox,
 } from './semantic-records.ts';
-import { type ResolvedListItem } from './list-resolve.ts';
 import {
   directionalListFirstLineShift,
   listMarkerAlignShift,
@@ -165,10 +146,8 @@ import {
 } from './list-marker.ts';
 import { annotateTableFragmentGeometry } from './semantic-table-interaction.ts';
 import { cellListItem } from './cell-list-marker.ts';
-import { type TableBorderOwnershipBudget } from './table-borders.ts';
-import { type TableVMergeResolveBudget } from './table-vmerge.ts';
 import { type CellContentInsets } from './table-cell-geometry.ts';
-import { authoredRowMinimumFloorPt, type RowMinimumInsetMap } from './table-row-minimum-insets.ts';
+import { authoredRowMinimumFloorPt } from './table-row-minimum-insets.ts';
 import {
   cellFlowBox,
   layOutWaitingBottomToTopCells,
@@ -211,184 +190,14 @@ export const MIN_CELL_BOX_PT = 1;
 
 export { TablePaginationError, type TablePaginationErrorCode } from './table-pagination-error.ts';
 
-/** Coupled text-box layout and cache invalidation for a hosted-story table flow lane. */
-export interface HostedStoryFlowDeps {
-  readonly layoutTextboxStoryFor: import('./inline-textbox-flow.ts').TextboxStoryLayouter;
-  readonly hostedListTokenForParagraph: ((paragraph: OoxmlNode) => string) | null;
-}
-
-export interface TableFlowDeps {
-  /** Layout-only outer extent; the authored content and clip heights remain unchanged. */
-  readonly exactTerminalBorder?: { readonly row: SemanticTableRow; readonly widthPt: number };
-  /** Height an exact row gains above its authored box when it opens a continuation fragment. */
-  readonly exactOpeningExtension?: { readonly row: SemanticTableRow; readonly pt: number };
-  /** The current row already has the full page band (possibly below repeated headers). */
-  readonly rowAtPageStart?: boolean;
-  /** A spaced table's row below its first opens a fragment the table continues in. */
-  readonly opensTableBreak?: true;
-  readonly paragraphLineUnitPt?: number;
-  /** Story paragraphs outside cells snap to `paragraphLineUnitPt`; see {@link withStoryLineGrid}. */
-  readonly snapsStoryLines?: true;
-  /** A header or footer story keeps its last automatic space after; cells and frames drop it. */
-  readonly keepsStoryEndAutoSpacing?: true;
-  /** Whether a positioned table of this story carries `w:tblOverlap w:val="never"`. */
-  readonly floatRefusesOverlap?: (tableId: string) => boolean;
-  readonly measurer: TextMeasurer;
-  /** Layout-only insets for one repeated-header/body occurrence. */
-  readonly cellContentInsets?: ReadonlyMap<string, CellContentInsets>;
-  /** Occurrence-specific row-minimum clearance, separate from a vMerge content span. */
-  readonly cellMinimumContentInsets?: RowMinimumInsetMap;
-  readonly cache?: ParagraphLayoutCache<readonly PendingLine[]> | undefined;
-  readonly producer: string;
-  /** Produces a stable id from the paragraph-local line identity. */
-  readonly nextLineId: (
-    paragraphId: string,
-    start: number,
-    lineIndex: number,
-    occurrence?: string
-  ) => string;
-  /** Stable visual occurrence for repeated header rows on the current page. */
-  readonly pageOccurrenceKey?: () => string;
-  readonly styleCascade?: StyleCascadeTable;
-  /** Body tables' lead paragraphs by first row id, and the row being placed's cell edges. */
-  readonly tableTopLeads?: ReadonlyMap<string, import('./cell-edge-neighbours.ts').EdgeNeighbour>;
-  readonly cellEdges?: ReadonlyMap<string, import('./cell-edge-neighbours.ts').CellEdgeNeighbours>;
-  /** When set (header/footer page projection), PAGE/NUMPAGES resolve against this context. */
-  readonly pageContext?: FieldPageContext;
-  /** Derived footnote/endnote marks for noteReference / noteRef projection. */
-  readonly noteMarks?: import('./note-projection.ts').NoteMarkContext;
-  /** Body list items (cells too); absent for stories off the body counter stream. */
-  readonly listItems?: ReadonlyMap<string, ResolvedListItem>;
-  /** Text-box story layout and its host break-key invalidation, structurally inseparable. */
-  readonly hostedStory?: HostedStoryFlowDeps;
-  /**
-   * `w:settings/w:defaultTabStop` in points; absent keeps the 0.5" schema default. A cell
-   * paragraph tabs on the same document-wide grid as a body paragraph.
-   */
-  readonly defaultTabStopPt?: number;
-  readonly compatibilityMode?: number;
-  /** False in a header or footer before mode 15; see `CellAnchorScope.anchorsWrapText`. */
-  readonly anchorsWrapText?: boolean;
-  readonly outOfCellFloatParagraphs?: ReadonlySet<string>; // see table-out-of-cell-floats.ts
-  /** Story boxes start their first table at traversal depth one. */
-  readonly tableNestingOffset?: 1;
-  /** The story is a text box's content. */
-  readonly textBoxStory?: true;
-  /** The story is a footnote or endnote. Its exact rows keep their rules inside them. */
-  readonly noteStory?: true;
-  /** The cell content belongs to a fixed-layout table (`nestedAutofitStructure`). */
-  readonly parentTableFixed?: true | undefined;
-  /**
-   * Turns a typed `w:hyperlink` into the sanitized record its spans carry. A link in a
-   * table cell is an ordinary link; without this it would paint its text and be dead.
-   */
-  readonly projectLink?: HyperlinkProjector;
-  /** Same seam for HYPERLINK fields: a field in a table cell is an ordinary field. */
-  readonly projectFieldLink?: FieldLinkProjector;
-  /** Field-code inspection projection. @internal */
-  readonly showFieldCodes?: boolean;
-  /** @internal */
-  readonly fieldCodeRanges?: import('./field-code-toc.ts').FieldCodeRanges;
-  /** TOC link ranges by paragraph id. Required: outside a TOC, pass `undefined`. @internal */
-  readonly tocLinkStyleRanges: import('./toc-link-formatting.ts').TocLinkRanges | undefined;
-  /** Document properties for document-property fields; the same object every flow shares. */
-  readonly documentProperties?: import('@docx-editor.dev/core/store').DocumentProperties;
-  /**
-   * True when this table is in BODY flow, whose page fields are substituted at document finalize.
-   * Propagates to every cell paragraph so a body-table PAGE field paints a placeholder; a table
-   * in a header/footer keeps this false and its own live page path.
-   */
-  readonly bodyPageFields?: import('./field-page-furniture.ts').BodyPageFieldContext | false;
-  /**
-   * The story's resolved REF inputs — a REF field in a table cell is an ordinary field.
-   * Present only in body flow, which folds the resolved values into every cell break key.
-   */
-  readonly refFields?: import('./field-ref.ts').RefFieldContext;
-  readonly inlineDrawingLayout?: import('./drawing-layout.ts').InlineDrawingLayoutContext;
-  /** Row page bottom, and the legacy crossing sink of row-start probes (`cellAnchorPageFit`). */
-  readonly cellPageBottom?: number;
-  readonly onCellAnchorCrossing?: () => void;
-  /** Where inline pictures may paint sideways: the cell box, or a header's sheet; else the text. */
-  readonly inlinePictureRoom?: InlinePictureRoom | undefined;
-  /** Per-paragraph drawing projection/resource token for break cache keys. */
-  readonly drawingTokenForParagraph?: (paragraph: OoxmlNode) => string;
-  /** Per-paragraph semantic projection identity for cached cell lines. */
-  readonly projectionTokenForParagraph?: (paragraph: OoxmlNode) => string;
-  /** @deprecated Prefer {@link drawingTokenForParagraph}. */
-  readonly drawingLayoutToken?: string;
-  /**
-   * Shared sparse ownership-interval budget for border finalize across nested tables in
-   * one layout pass. Created once per flow; omit only in isolated unit tests.
-   */
-  readonly borderOwnershipBudget?: TableBorderOwnershipBudget;
-  /**
-   * Shared cell-visit budget for vMerge span resolve across nested tables in one layout
-   * pass. Exhaustion fails soft (remaining restarts keep rowSpan 1).
-   */
-  readonly vMergeResolveBudget?: TableVMergeResolveBudget;
-  /**
-   * This layout is a MEASUREMENT, not a placement: nothing it produces is painted.
-   *
-   * A probe of one row lays out every nested table inside it, and planning merge heights in
-   * those tables means probing THEIR rows, which lays out the tables below them again. That
-   * multiplies rather than adds — a merge at each level of a nest a file controls ran three
-   * times slower per level and took minutes at `MAX_TABLE_NESTING`. So a probe measures
-   * nested tables unplanned, which is the height they had before this module existed.
-   *
-   * Erring tall is the safe direction: the caller reserves more room than the real
-   * placement needs, which can move a row to a fresh page early but can never overflow the
-   * page it was admitted onto.
-   */
-  readonly measuringOnly?: boolean;
-  /** A kept row's successor opens with its whole `w:keepLines` paragraphs (`table-row-keeps.ts`). */
-  readonly keepLinesOpening?: boolean;
-  /**
-   * Which tracked revisions this pass resolves away. A cell paragraph must resolve the same
-   * mode as a body paragraph, or one table would show the proposed result while the text
-   * around it showed the original.
-   */
-  readonly displayMode?: RevisionDisplayMode;
-  readonly revisionAuthorFilter?: RevisionAuthorFilter;
-  readonly anchorFrameBase?: () => Omit<
-    DrawingAnchorFrameContext,
-    'paragraphBox' | 'anchorLineBox' | 'anchorCharacterX' | 'columnBox' | 'cellBox' | 'layoutInCell'
-  >;
-  readonly pageContentClip?: () => import('./semantic-records.ts').LayoutBox;
-  readonly collectAnchoredDrawings?: (drawings: readonly AnchoredDrawingRecord[]) => void;
-  /** Root anchor sink — preserved when row defer strips {@link collectAnchoredDrawings}. */
-  readonly publishAnchoredDrawings?: (drawings: readonly AnchoredDrawingRecord[]) => void;
-  readonly columnBoxForParagraph?: (
-    paragraphBox: import('./semantic-records.ts').LayoutBox
-  ) => import('./semantic-records.ts').LayoutBox;
-  readonly deferAnchoredDrawings?: (pending: {
-    readonly paragraph: OoxmlNode;
-    readonly paragraphId: string;
-    readonly paragraphBox: LayoutBox;
-    readonly lines: readonly LineRecord[];
-    readonly cellOriginX: number;
-    readonly cellContentWidth: number;
-  }) => void;
-  readonly onAnchorShift?: (paragraphId: string, dy: number) => void;
-  readonly onAnchorRepublish?: (
-    paragraphId: string,
-    drawings: readonly AnchoredDrawingRecord[]
-  ) => void;
-  /** When true, row finalize forwards deferred anchors without publishing them. */
-  readonly anchorDeferOnly?: boolean;
-  /** Body-page wrap exclusion zones active while breaking cell paragraphs. */
-  readonly pageExclusionZones?: () => readonly import('./drawing-exclusion.ts').ExclusionZone[];
-  /** Document-order index for filtering wrap zones to earlier anchors only. */
-  readonly paragraphOrderIndex?: (paragraphId: string) => number | undefined;
-  /** The first paragraph of a table that opens the body, which keeps its end mark (`cellHidesEndMark`). */
-  readonly documentFirstParagraphId?: string;
-  /** The cell box whose flow places nested floating tables (`cell-float-tables.ts`). */
-  readonly cellFloatBox?: import('./cell-float-tables.ts').CellFloatBox;
-  /**
-   * Reports every break-cache key a cell paragraph is cached under, so the host's
-   * cache retention can name a table's cell entries without laying the table out.
-   */
-  readonly onCellBreakKey?: (key: string) => void;
-}
+export type { HostedStoryFlowDeps, TableFlowDeps } from './table-flow-deps.ts';
+import type { TableFlowDeps } from './table-flow-deps.ts';
+import {
+  anchorParagraphBox,
+  relayBelowLiftedBand,
+  withLiftedPlacement,
+  type LiftedPlacement,
+} from './cell-lifted-anchors.ts';
 
 export { sumCols } from './table-cell-spacing.ts';
 
@@ -576,7 +385,11 @@ function placeCellParagraph(
   // paragraph starts. Two cells of the same text and width under the same float would
   // otherwise share a cache entry and the one that sits clear of the picture would inherit
   // the wrapped break of the one that does not.
-  const exclusionToken = exclusionLayoutToken(pageZones) + story.token;
+  const anchorDisplacement = options?.anchorDisplacement ?? 0;
+  const exclusionToken =
+    exclusionLayoutToken(pageZones) +
+    story.token +
+    (anchorDisplacement ? `|lift:${anchorDisplacement}` : '');
   const positionedExclusionToken = positionedParagraphExclusionToken(exclusionToken, top);
   // `positioned` false names the break apart from where the paragraph sits, for a held break.
   const keyParts = cellBreakKeyParts(
@@ -637,6 +450,7 @@ function placeCellParagraph(
           contentLeft: 0,
           contentRight: cellBoxWidth,
           paragraphStartY: top,
+          ...(anchorDisplacement ? { anchorParagraphStartY: top - anchorDisplacement } : {}),
           ...cellAnchorFlow(cellBoxWidth, available, anchorScope),
           ...story.flow,
           ...(pageZones.length > 0 ? { pageExclusionZones: pageZones } : {}),
@@ -968,6 +782,7 @@ function placeCellParagraph(
     kind: 'paragraph' as const,
     id: `${paragraphId}#f${fragmentIndex}`,
     ...(complete ? { paragraphEnd: true as const } : {}),
+    ...(anchorDisplacement ? { anchorDisplacement } : {}),
     paragraphId,
     fragmentIndex,
     range: {
@@ -1008,7 +823,7 @@ function placeCellParagraph(
   publishCellParagraphAnchors(deps, {
     paragraph,
     paragraphId,
-    paragraphBox: fragment.box,
+    paragraphBox: anchorParagraphBox(fragment),
     lines: records,
     originX,
     top,
@@ -1017,7 +832,15 @@ function placeCellParagraph(
     anchorScope,
   });
 
-  if (complete && startsParagraph && !collapseHeight && !pageZones.length && !rtl && !listItem)
+  if (
+    complete &&
+    startsParagraph &&
+    !collapseHeight &&
+    !pageZones.length &&
+    !rtl &&
+    !listItem &&
+    !anchorDisplacement
+  )
     rememberCellLine(
       fragment,
       paragraph,
@@ -1121,7 +944,8 @@ function flowBlocksInBoxBounded(
     placedCount: number,
     lineStart = 0,
     offset?: number,
-    fragmentIndex = 0
+    fragmentIndex = 0,
+    lift?: LiftedPlacement
   ) => {
     const block = blocks[index]!;
     const collapsible = cellTerminatorCollapses(block, {
@@ -1135,7 +959,7 @@ function flowBlocksInBoxBounded(
       left,
       Math.max(1, right - left),
       at,
-      floats ? floats.paragraphDeps(deps) : deps,
+      withLiftedPlacement(floats ? floats.paragraphDeps(deps) : deps, lift),
       spaceAfter,
       {
         inTableCell,
@@ -1159,6 +983,7 @@ function flowBlocksInBoxBounded(
         collapseHeight: collapsible,
         collapseInEmptyCell: collapsible && placedCount === 0,
         collapseBandAbove: at - top,
+        ...(lift?.anchorDisplacement ? { anchorDisplacement: lift.anchorDisplacement } : {}),
         ...(tableCellStyle ? { tableCellStyle } : {}),
         borderNeighbours: {
           previous: index > 0 ? blocks[index - 1] : undefined,
@@ -1226,7 +1051,7 @@ function flowBlocksInBoxBounded(
       lineIndex === 0 &&
       startOffset === undefined &&
       !(blockIndex === cursor.blockIndex && heldBreak) &&
-      floats !== undefined &&
+      inTableCell &&
       !anchorsAnyDrawing(block, deps.inlineDrawingLayout);
     const restart = {
       fragmentIndex: fragments.length,
@@ -1235,7 +1060,7 @@ function flowBlocksInBoxBounded(
       previousSpaceAfter,
       afterTable: lastEmittedTable,
     };
-    const placed = place(
+    const first = place(
       blockIndex,
       y,
       previousSpaceAfter,
@@ -1245,13 +1070,27 @@ function flowBlocksInBoxBounded(
       startOffset,
       paragraphFragmentIndex
     );
-    if (!placed.fitted || !placed.fragment) {
+    if (!first.fitted || !first.fragment) {
       break;
     }
+    // A lifted top-and-bottom object moves the earlier lines its band crosses below it.
+    const lifted =
+      fresh || !inTableCell
+        ? undefined
+        : relayBelowLiftedBand({
+            ...{ blocks, blockIndex, at: y, placed: first, flowTop: top, left, right, restarts },
+            fragments,
+            context: deps.inlineDrawingLayout,
+            place: (index, at, after, afterTable, count, lift) =>
+              place(index, at, after, afterTable, count, 0, undefined, 0, lift),
+          });
+    if (lifted)
+      fragments.splice(lifted.fragmentIndex, fragments.length, ...lifted.fragments.slice(0, -1));
+    const placed = lifted?.anchor ?? first;
     // A paragraph that cannot be laid out again ends the run a raised float can move.
     if (fresh) restarts.push(restart);
     else restarts.length = 0;
-    fragments.push(placed.fragment);
+    fragments.push(placed.fragment ?? first.fragment);
     y = placed.bottom;
     fitted = true;
     if (placed.complete) {

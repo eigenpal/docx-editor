@@ -470,6 +470,13 @@ export interface ParagraphFragmentRecord {
   /** A fixed text frame clips its painted ink to this fragment's box; source ranges remain intact. */
   readonly clipToBox?: true;
   /**
+   * How far a cell paragraph sits below the top that its anchored objects follow: it moved
+   * below a lifted object of its own (`cell-lifted-anchors.ts`).
+   *
+   * @internal
+   */
+  readonly anchorDisplacement?: number;
+  /**
    * The fragment retains its source identity without consuming body flow height: a positioned
    * text frame (with {@link ParagraphFragmentRecord.positionedFrame}), an empty section-mark
    * paragraph before a continuous section, or the empty line in front of a paragraph's leading
