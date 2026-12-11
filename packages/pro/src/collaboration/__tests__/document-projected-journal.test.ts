@@ -43,6 +43,8 @@ function fixture(limits: Partial<DocumentLimits> = {}) {
     limits: { ...DEFAULT_DOCUMENT_LIMITS, ...limits },
     replacementLoserRuns: () => hidden,
     nodeCount: () => nodes.size,
+    // No part kept as one value: every node is a record.
+    schema: { parts: new Y.Map() },
     splitTextRange: () => null,
     kindOf: (id: string) => (nodes.get(id)?.isText ? 'textValue' : 'element'),
     hasNode: (id: string) => nodes.has(id),

@@ -38,6 +38,7 @@ import type { DocumentRegistry } from './registry.ts';
 import type { LogicalId } from './identity.ts';
 import { sharedEffect, type SharedEffect, type SharedNodeDescriptor } from './shared-effect.ts';
 import { routeInlineEffects, type InlinePlan } from './paragraph-text-writer.ts';
+import { totalNodeCount } from './opaque-parts.ts';
 
 type ProjectionRefusal = Extract<ApplyJournalResult, { readonly ok: false }>;
 
@@ -369,7 +370,7 @@ export function projectJournalToShared(
   const incoming = journal.effects.map(sharedEffect);
   const hidden = registry.replacementLoserRuns();
   const minted = incoming.filter((effect) => effect.kind === 'putNode').length;
-  if (registry.nodeCount() + minted > registry.limits.maxNodes) {
+  if (totalNodeCount(registry) + minted > registry.limits.maxNodes) {
     return { ok: false, code: 'too-many-nodes' };
   }
   // Bound incoming lists before collecting future moves. Do not flatten unvalidated
