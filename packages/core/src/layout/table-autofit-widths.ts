@@ -440,7 +440,10 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
         ? legacyCheckboxAdvancePt(measurer, piece.style)
         : piece.measureText !== undefined
           ? measure(piece.measureText)
-          : undefined;
+          : // A text form field placeholder is one unit at its own advance (`placeholderMeasureText`).
+            fixedSpaces.isFormFieldPlaceholder(piece)
+            ? measure(fixedSpaces.placeholderMeasureText(piece, piece.text))
+            : undefined;
     if (fixedWidth !== undefined) {
       advance(fixedWidth);
       segment += fixedWidth;

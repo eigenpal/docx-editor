@@ -17,7 +17,8 @@
 // One exception. A text form field (FORMTEXT, §17.16.5.22; `w:fldChar`, CT_FldChar, §17.16.18)
 // shows a run of U+2002 as its empty result. The U+2002 run that opens the result of such a
 // field is a placeholder, not white space: it takes room on its line, it counts in the aligned
-// width, it sets the line height, and no line ends before, inside, or after it. A U+2002 later
+// width, it sets the line height, and no line ends before, inside, or after it. Each of its
+// characters takes the advance of the digit zero (`placeholderMeasureText`). A U+2002 later
 // in the same result is ordinary white space. The same holds for a text form field in a
 // `w:fldSimple` (CT_SimpleField, §17.16.19).
 //
@@ -212,6 +213,16 @@ export function isolateFixedWidthSpaces(
 /** Whether a piece or a span is the placeholder of an empty text form field. */
 export function isFormFieldPlaceholder(value: object): boolean {
   return (value as Marked)[placeholder] !== undefined;
+}
+
+/**
+ * The text a placeholder is measured as: each U+2002 of the empty result of a text form field
+ * (FORMTEXT, ECMA-376 Part 1, 17.16.5.22) takes the advance of the digit zero in the run's
+ * face, which is wider than an en space in most sans-serif faces. Paint still draws `text`.
+ * Other text is measured as it is.
+ */
+export function placeholderMeasureText(owner: object, text: string): string {
+  return isFormFieldPlaceholder(owner) ? text.replace(/\u2002/g, '0') : text;
 }
 
 /** The marker a span cut from `piece` carries, so line alignment can find a placeholder. */

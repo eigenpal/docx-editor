@@ -135,7 +135,12 @@ import {
 } from './text-wrapping-break-clear.ts';
 import { canChopPiece, isLayoutOwnedPiece } from './layout-owned-piece.ts';
 import { fitTextGroups, fittedLineOpenDecision, keepsLineEndSpaces } from './fit-text-groups.ts';
-import { hangsWhole, isolateFixedWidthSpaces, whiteSpaceTextOf } from './fixed-width-spaces.ts';
+import {
+  hangsWhole,
+  isolateFixedWidthSpaces,
+  placeholderMeasureText,
+  whiteSpaceTextOf,
+} from './fixed-width-spaces.ts';
 import type { WordCarryContext } from './word-carry.ts';
 import { carryWordAtOptionalHyphens } from './optional-hyphen-break.ts';
 import { lineEndHyphenator } from './hyphenation/automatic-hyphen-break.ts';
@@ -1259,7 +1264,7 @@ export function breakParagraph(
         spanRange.start
       );
       const automaticGap = borders.gapBefore(cjkGap, piece.style, candidate, spanRange.start);
-      const measureSource = piece.measureText ?? candidate;
+      const measureSource = piece.measureText ?? placeholderMeasureText(piece, candidate);
       let width = piece.noteSeparator
         ? Math.min(piece.noteSeparator === 'separator' ? 144 : lineAvailable(), lineAvailable())
         : piece.fieldAtom?.formControl?.kind === 'checkbox'
