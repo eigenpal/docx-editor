@@ -2,7 +2,7 @@
 //
 // Page typing in suggesting mode edits your own insertion in place: the words you delete from
 // it leave, and the words you type join it. A tracked edit through the editing API does the
-// same, as it does in Word, so a caller can revise its own proposal without rejecting it
+// same, so a caller can revise its own proposal without rejecting it
 // first. Your struck text, and explicit proposals, still refuse.
 
 import { describe, expect, test } from 'bun:test';

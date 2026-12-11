@@ -112,8 +112,8 @@ export function fontResolverFamilies(
   }
   const keptFolds = (size: number): ReadonlySet<string> =>
     new Set(declared.slice(0, Math.max(size, 0)).map((family) => family.toLowerCase()));
-  // Only the symbol faces the declared list would not carry anyway need reserving. Producers
-  // writes a symbol face on the run too, so a checkbox face is usually declared as well —
+  // Only the symbol faces the declared list would not carry anyway need reserving. Files
+  // name a symbol face on the run too, so a checkbox face is usually declared as well —
   // and `documentFonts()` sorts by code point, which puts Symbol, Webdings and Wingdings
   // near the end of a long list. One that lands inside the bound costs nothing; one that
   // lands past it is the case the reservation exists for.

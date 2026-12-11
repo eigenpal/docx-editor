@@ -81,7 +81,7 @@ describe('a paragraph mark can carry more than one decision', () => {
 });
 
 describe('a mark inside a table cell is a mark', () => {
-  // `CT_Tbl` declares `w:tblPr` without `minOccurs`, so it is required, and producers write
+  // `CT_Tbl` declares `w:tblPr` without `minOccurs`, so it is required, and files carry
   // `w:tcW` on every cell. A fixture the reader happens to accept is still a damaged document.
   const CELL_DOC =
     '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>' +
@@ -119,7 +119,7 @@ describe('a resolved view shows no attribution', () => {
 });
 
 describe('a moved paragraph carries its mark like any other', () => {
-  // `EG_ParaRPrTrackChanges` is `ins? del? moveFrom? moveTo?`. Producers write `w:moveFrom` on the
+  // `EG_ParaRPrTrackChanges` is `ins? del? moveFrom? moveTo?`. Files carry `w:moveFrom` on the
   // mark of the copy the paragraph left and `w:moveTo` on the copy it arrived at, so a move of
   // whole paragraphs is recorded on the mark and nowhere else.
   test('both move halves are projected', () => {

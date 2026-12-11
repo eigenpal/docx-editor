@@ -2,8 +2,8 @@
 //
 // A simple field holds its result runs inside one element, which the revision and run-split
 // lanes do not enter. The complex form has the same meaning (begin, instruction, separate,
-// the same result runs, end), and it is the form the document is saved in by the reference
-// word processor anyway. So an edit that reaches inside an editable simple field's result
+// the same result runs, end), and it is the more common form in saved
+// documents anyway. So an edit that reaches inside an editable simple field's result
 // first rewrites the field, then edits ordinary runs.
 
 import { fldSimpleInstr, isFldSimple } from '../package/field-nodes.ts';

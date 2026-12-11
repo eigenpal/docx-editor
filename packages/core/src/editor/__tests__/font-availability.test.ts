@@ -154,7 +154,7 @@ describe('fontResolverFamilies', () => {
   });
 
   test('a symbol face the cut would drop is still asked for, declared or not', () => {
-    // Producers write the symbol face on the run as well, so a checkbox face is usually
+    // Files name the symbol face on the run as well, so a checkbox face is usually
     // declared too — and `documentFonts()` sorts by code point, which puts Wingdings past
     // the cut in any long list.
     const declared = [...Array.from({ length: 70 }, (_, index) => `Face ${index}`), 'Wingdings'];

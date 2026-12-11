@@ -718,8 +718,8 @@ export function formattingAt(
   // it with an automatic value, and resolving that here needs to know whether the paragraph
   // is in a list or a cell — two answers only the layout holds, and guessing either one
   // makes the control disagree with the page it sits above. The measurement is the honest
-  // answer, and it is the same answer for the one question asked of it today: producers write
-  // `w:before="100"` beside the flag, so an auto-spaced paragraph reads non-zero and the
+  // answer, and it is the same answer for the one question asked of it today: files usually
+  // carry `w:before="100"` beside the flag, so an auto-spaced paragraph reads non-zero and the
   // menu offers Remove.
   const spacePtOf = (
     properties: readonly SurfaceProperty[],
@@ -902,7 +902,7 @@ function paragraphsTouched(
 /**
  * The paragraph-mark edit that keeps a whole-paragraph format change honest.
  *
- * Producers write the same run properties onto the paragraph MARK (`w:pPr/w:rPr`) whenever
+ * Documents carry the same run properties on the paragraph MARK (`w:pPr/w:rPr`) whenever
  * formatting is applied to an entire paragraph. That mark is what a list marker inherits
  * its face from, so without it, sizing a bulleted paragraph left the bullet at the old
  * size beside text that had grown.

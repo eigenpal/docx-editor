@@ -43,7 +43,7 @@ const OPTIONAL_RELATIONSHIP_TYPES: ReadonlyMap<string, OptionalPartRole> = new M
     'http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties',
     'document-properties',
   ],
-  // The pre-standard spelling some producers still write for the core properties relationship.
+  // The pre-standard spelling some files still use for the core properties relationship.
   [`${OFFICE_RELS}/metadata/core-properties`, 'document-properties'],
 ]);
 

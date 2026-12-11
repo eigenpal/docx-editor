@@ -199,7 +199,7 @@ describe('one decision is one card', () => {
     expect(items[1]!.addresses.map((address) => address.id)).toEqual(['36']);
   });
 
-  // Producers wrap every part of a struck field in its own `w:del`: the two `w:fldChar` runs,
+  // Files wrap every part of a struck field in its own `w:del`: the two `w:fldChar` runs,
   // the instruction run, and the result text. Four of those five cover no characters and
   // share the result's start offset, so a grouping keyed by start position kept one and
   // stranded the rest as blank `Deleted` cards.
@@ -471,8 +471,8 @@ describe('comments', () => {
 });
 
 describe('threading when the file does not spell it with w15', () => {
-  // Both ranges cover exactly the same characters: the shape producers give a reply, and all that
-  // survives a tool that drops `commentsExtended.xml`.
+  // Both ranges cover exactly the same characters: the usual shape of a reply, and all that
+  // survives when `commentsExtended.xml` is lost.
   const coincident = story(
     `<w:p>${run('AB')}${cStart('0')}${cStart('1')}${run('CD')}${cEnd('1')}${cEnd('0')}</w:p>`
   );
@@ -747,7 +747,7 @@ describe('where a card sits', () => {
 
 // Offsets come from `paragraphOffsetIndex` — `segmentsOf`'s own walk — rather than from a
 // private character count per module. These are the cases where the private counts and the
-// authority disagreed, and every one of them is markup producers write.
+// authority disagreed, and every one of them is markup files contain.
 describe('the offset model has ONE authority', () => {
   const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const link = (text: string, id = 'rId9') =>
@@ -771,7 +771,7 @@ describe('the offset model has ONE authority', () => {
   });
 
   test('markers written INSIDE a hyperlink still yield an anchor', () => {
-    // What producers write when you comment on link text: the markers go inside `w:hyperlink`.
+    // A comment on link text in a file: the markers go inside `w:hyperlink`.
     const part = story(
       `<w:p><w:hyperlink r:id="rId9" xmlns:r="${R}">` +
         `${cStart('1')}${run('link')}${cEnd('1')}</w:hyperlink></w:p>`

@@ -1,6 +1,6 @@
 // A rich paste in suggesting mode is ONE proposed insertion that keeps its formatting.
 //
-// The expected shape is what a desktop word processor writes when it pastes with tracking on:
+// The expected shape of a paste with tracking on:
 // every run, paragraph mark and table row carries the pasting author's `w:ins`; insertions
 // the source proposed are absorbed; deletions it proposed stay, nested inside the insertion.
 

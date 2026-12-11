@@ -212,7 +212,7 @@ const TITLE_BAR_STYLE: CSSProperties = {
 };
 
 /**
- * Title over menus, the way word processors stack them: the document's name identifies what
+ * Title over menus: the document's name identifies what
  * you are looking at, the menu bar acts on it. They share a column so the left slot (a
  * logo) and the right slot (host actions) span both rows.
  */

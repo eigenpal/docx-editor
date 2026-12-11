@@ -34,7 +34,7 @@ import {
   table,
 } from './support/protocol.ts';
 
-/** A fixture that already carries the identity producers write, so an open mints nothing. */
+/** A fixture that already carries `w14:paraId` identity, so an open mints nothing. */
 const AUTHORED = docx(
   pWithId('alpha', '11111111') + pWithId('beta', '22222222') + pWithId('gamma', '33333333')
 );

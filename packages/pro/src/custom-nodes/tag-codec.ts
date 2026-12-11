@@ -6,9 +6,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // The `w:tag` codec for custom nodes: `<prefix>:<name>?<urlencoded attrs>`.
 //
 // The tag is the node's IDENTITY inside a run-level SDT — the one anchor that
-// survives an external open→edit→save cycle (verified against a web DOCX editor,
-// 2026-08-05: see e2e/fixtures/sdt-custom-tag-roundtrip.docx). Applications cap
-// `w:tag` at 64 characters, so encoding refuses anything longer rather than
+// survives an open→edit→save cycle outside this editor (fixture:
+// e2e/fixtures/sdt-custom-tag-roundtrip.docx). This code keeps `w:tag` to
+// 64 characters, the portable length, so encoding refuses anything longer rather than
 // truncating an identity. Anything that does not fit belongs in the node's PAYLOAD — a
 // customXml data part the control binds to — which is what `insertCustomNode`'s `data` writes.
 //
@@ -16,7 +16,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // names become object keys, so the decoder refuses the prototype-polluting
 // names outright, and attrs are returned on a null-prototype object.
 
-/** DOCX applications refuse to store more than 64 characters in `w:tag`. */
+/** The longest `w:tag` this code writes or reads: 64 characters, the portable length. */
 export const MAX_TAG_LENGTH = 64;
 
 const FORBIDDEN_ATTR_NAMES = new Set(['__proto__', 'constructor', 'prototype']);
@@ -74,7 +74,7 @@ export interface DecodedCustomNodeTag {
  * whose tags mean something else entirely.
  */
 export function decodeCustomNodeTag(tag: string): DecodedCustomNodeTag | null {
-  // Applications never store more than 64 characters in `w:tag`; a longer value in a
+  // This code never writes more than 64 characters to `w:tag`; a longer value in a
   // crafted file is not one of ours. Rejecting early also bounds the parse.
   if (tag.length > MAX_TAG_LENGTH) return null;
   const colon = tag.indexOf(':');

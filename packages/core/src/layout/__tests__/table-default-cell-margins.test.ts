@@ -25,7 +25,7 @@ function part(xml: string, name: string): OoxmlPart {
   return result.part;
 }
 
-/** `TableNormal` exactly as producers write it, plus a named style based on it. */
+/** `TableNormal` exactly as files store it, plus a named style based on it. */
 const PRODUCER_STYLES =
   `<w:styles xmlns:w="${W}">` +
   '<w:style w:type="table" w:styleId="TableNormal" w:default="1">' +
@@ -419,7 +419,7 @@ describe('the empty paragraph a nested table forces at the end of a cell', () =>
     // numbered paragraph empty — and `publishListMarker` then hands paint a marker on a
     // zero-height line, which paint centres half a line above its own row. Suppressing the
     // marker would hide something the author asked for; the honest answer is that a
-    // paragraph carrying a list marker is not the terminator producers write.
+    // paragraph carrying a list marker is not the usual terminator.
     const numbering =
       '<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">' +
       '<w:numFmt w:val="bullet"/><w:lvlText w:val="&#8226;"/>' +

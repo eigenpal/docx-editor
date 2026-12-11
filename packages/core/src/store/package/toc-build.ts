@@ -362,7 +362,7 @@ export function buildTocEntryParagraph(
   } as unknown as OoxmlNode;
 }
 
-/** Splice the field opening in after a paragraph's properties, where producers put it. */
+/** Splice the field opening in after a paragraph's properties, where it normally sits. */
 function withOpeningRun(paragraph: OoxmlNode, opening: OoxmlNode): OoxmlNode {
   const children = (paragraph as unknown as { children: readonly OoxmlNode[] }).children;
   const at = children[0]?.kind === 'paragraphProperties' ? 1 : 0;

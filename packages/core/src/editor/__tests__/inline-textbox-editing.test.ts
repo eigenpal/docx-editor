@@ -20,7 +20,7 @@ const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const WPS = 'http://schemas.microsoft.com/office/word/2010/wordprocessingShape';
 const MC = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
 
-/** An inline text box in an `mc:AlternateContent` run, as producers write one. */
+/** An inline text box in an `mc:AlternateContent` run, as files usually carry one. */
 export function inlineTextboxRun(text: string, id = 7): string {
   return (
     `<w:r><mc:AlternateContent xmlns:mc="${MC}" xmlns:wps="${WPS}"><mc:Choice Requires="wps">` +

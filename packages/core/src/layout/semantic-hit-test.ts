@@ -30,7 +30,7 @@ import { snapToSoundMarkCluster } from './sound-mark-hit.ts';
 // range, no element rectangle and no remeasurement of painted output. That is what makes the
 // behaviour identical between adapters and provable headlessly.
 //
-// The rules it encodes are the ones a word processor is expected to follow, and every one of
+// The rules it encodes are the expected editing behavior, and every one of
 // them is about a point that is NOT on a glyph:
 //
 //   - left of a line's first glyph (an indent, a margin, a cell's left padding) is the START

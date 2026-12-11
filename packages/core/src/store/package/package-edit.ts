@@ -796,7 +796,7 @@ export function withRelationshipsPartFor(pkg: OoxmlPackage, ownerPart: string): 
   for (const name of pkg.partBytes.keys()) {
     if (partNameKey(name) === partNameKey(relsName)) return pkg;
   }
-  // Bind the namespace to the DEFAULT prefix, as every producer-written `.rels` does. Without the
+  // Bind the namespace to the DEFAULT prefix, as `.rels` parts in files do. Without the
   // binding the serializer has no prefix to reach for and invents one, so this part alone would
   // come out as `<ns1:Relationships xmlns:ns1="…">` while every sibling `.rels` in the same
   // package is `<Relationships xmlns="…">`. Equivalent to a namespace-aware reader, and a
@@ -823,7 +823,7 @@ export function withRelationship(
   // A package whose `.rels` parts are not modelled as trees — one omitting the `rels` content
   // default, which still loads because relationships are read from the zip entries — cannot
   // gain a relationship here. Reporting it is the point: writing the comment body and the
-  // story markers with nothing pointing at the part leaves a reference DOCX applications repair away, and
+  // story markers with nothing pointing at the part leaves a dangling reference, and
   // a silent identity return is indistinguishable from "no work needed".
   if (!relsPart) return { pkg, relationshipId, ok: false };
 
@@ -917,7 +917,7 @@ function targetPartName(record: RelationshipRecord): string | null {
  * The two invariants a package must satisfy before it is published.
  *
  * Both describe the half-written state that splitting a multi-part write across transactions
- * produces, and both make a package DOCX applications refuse to open:
+ * produces, and both make the package invalid:
  *
  *  - a relationship pointing at a part nobody created;
  *  - a part with no content type, which is unopenable even though the XML is well formed.

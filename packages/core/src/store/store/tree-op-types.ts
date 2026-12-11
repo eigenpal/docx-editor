@@ -648,8 +648,8 @@ export type TreeDocOp =
        * holding one run of `text`.
        *
        * The write half of the custom-node contract (pro-review-and-custom-nodes):
-       * a node's identity lives in `w:tag`, `sdtLocked` keeps users of other applications from
-       * unwrapping the anchor, and the literal run text is what other DOCX applications (and the
+       * a node's identity lives in `w:tag`, `sdtLocked` keeps users from
+       * unwrapping the anchor, and the literal run text is what readers without the module (and the
        * free tier) render. The TAG IS ATTACKER-ADJACENT ON READ but authored
        * here; it is written as an ordinary attribute value, so the serializer's
        * escaping covers it like every other attribute.
@@ -671,7 +671,7 @@ export type TreeDocOp =
        * all three — the store's `ds:itemID`, the XPath to the node's label, and
        * the prefix declaration that XPath's steps resolve through.
        *
-       * A control that carries one is READ-ONLY in other DOCX applications (verified against
+       * A control that carries one is READ-ONLY (verified against
        * `sdt-custom-node-databinding-roundtrip.docx`), and this engine
        * refuses content edits inside it for the same reason — see
        * `bindingRefusal`. That is what keeps the store and the page from
@@ -996,7 +996,7 @@ export type TreeDocOp =
        * One transaction for the whole transition: the content, `w:showingPlcHdr`, and the
        * type's own record of the value (`@w:lastValue`, `@w:fullDate`, `w14:checked`) move
        * together, because a control whose glyph says checked and whose flag says unchecked is
-       * a document other DOCX applications and this engine read differently.
+       * a document that two readers can read differently.
        */
       readonly op: 'setContentControlValue';
       readonly controlId: string;

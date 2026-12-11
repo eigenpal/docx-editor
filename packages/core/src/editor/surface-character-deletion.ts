@@ -11,14 +11,93 @@ import type { SemanticPosition, SemanticSelection } from '@docx-editor.dev/core/
 import {
   findNode,
   paragraphTextOf,
+  parentNodeOf,
   type OoxmlPart,
   type TreeDocOp,
 } from '@docx-editor.dev/core/store';
 import { paragraphMarkDeleted } from '../layout/revision-visibility.ts';
+import {
+  contentControlPropertiesOf,
+  contentControlsIn,
+} from '../store/package/content-control-nodes.ts';
+import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
+import { noteEmptiedPrompt } from './surface-prompt-deletion.ts';
 import type { SurfaceCommitOptions } from './surface-commit-state.ts';
 import { collapsedAt } from './surface-selection-ops.ts';
 
 type Direction = 'backward' | 'forward';
+
+/** The inline control kinds a reader types a value into. */
+const TYPED_VALUE_KINDS: ReadonlySet<string> = new Set(['plainText', 'date', 'comboBox']);
+
+/**
+ * What Backspace or Delete does at the edge of an inline control that takes a typed value: a
+ * plain text (`w:text`, ECMA-376 Part 1, §17.5.2.44), date (§17.5.2.7) or combo box (§17.5.2.5)
+ * control. Backspace at the start of its value and Delete at the end of it stop there (`stop`):
+ * the caret is in the field, and the text beside the field is not what the key aims at. In an
+ * empty control the key removes the control (`remove`). Null for any other caret.
+ */
+function valueControlEdge(
+  part: OoxmlPart,
+  position: SemanticPosition,
+  direction: Direction
+): { readonly kind: 'stop' } | { readonly kind: 'remove'; readonly controlId: string } | null {
+  const paragraph = findNode(part, position.paragraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph') return null;
+  const controls = contentControlsIn(paragraph);
+  if (controls.length === 0) return null;
+  const offsets = paragraphOffsetIndex(paragraph);
+  for (const { node } of controls) {
+    const properties = contentControlPropertiesOf(node);
+    // A prompt is not a value: the prompt rule (`surface-prompt-deletion.ts`) owns it.
+    if (!TYPED_VALUE_KINDS.has(properties.type ?? '') || properties.showingPlaceholder) continue;
+    const span = offsets.spanOf(node);
+    if (!span || proposedForDeletion(part, node.id)) continue;
+    if (span.start === span.end && span.start === position.offset)
+      return { kind: 'remove', controlId: node.id };
+    const edge = direction === 'backward' ? span.start : span.end;
+    if (span.start < span.end && edge === position.offset) return { kind: 'stop' };
+  }
+  return null;
+}
+/** Whether a node sits inside a proposed deletion (`w:del`), which a press steps over. */
+function proposedForDeletion(part: OoxmlPart, id: string): boolean {
+  for (let node = parentNodeOf(part, id); node; node = parentNodeOf(part, node.id)) {
+    if (node.kind === 'revisionDelete') return true;
+    if (node.kind === 'paragraph') return false;
+  }
+  return false;
+}
+
+/** The typed-value inline control whose whole value `start`..`end` is, or undefined. */
+function wholeValueControl(
+  part: OoxmlPart,
+  paragraphId: string,
+  start: number,
+  end: number
+): string | undefined {
+  const paragraph = findNode(part, paragraphId);
+  if (!paragraph || paragraph.kind !== 'paragraph') return undefined;
+  const offsets = paragraphOffsetIndex(paragraph);
+  for (const { node } of contentControlsIn(paragraph)) {
+    const properties = contentControlPropertiesOf(node);
+    if (!TYPED_VALUE_KINDS.has(properties.type ?? '') || properties.showingPlaceholder) continue;
+    const span = offsets.spanOf(node);
+    if (span?.start === start && span.end === end) return node.id;
+  }
+  return undefined;
+}
+
+/** Notes the emptied control when the press brought its prompt back (`w:showingPlcHdr`). */
+function noteIfEmptied(part: OoxmlPart | null, paragraphId: string, controlId: string): void {
+  const paragraph = part ? findNode(part, paragraphId) : null;
+  if (!part || !paragraph || paragraph.kind !== 'paragraph') return;
+  const control = contentControlsIn(paragraph).find(({ node }) => node.id === controlId)?.node;
+  if (!control || !contentControlPropertiesOf(control).showingPlaceholder) return;
+  const span = paragraphOffsetIndex(paragraph).spanOf(control);
+  if (span) noteEmptiedPrompt(part, controlId, span.start);
+}
+
 type Armed = SurfaceCommitOptions['rearmPending'];
 
 /** What the deletion lane borrows from the mount closure. `R` is the store's apply result. */
@@ -87,6 +166,15 @@ export function createSurfaceCharacterDeletion<R>(deps: SurfaceCharacterDeletion
   }
 
   return {
+    /**
+     * Whether a press at `position` meets the edge of a typed value (`valueControlEdge`). At a
+     * paragraph edge that press stays in the control instead of joining paragraphs.
+     */
+    atValueEdge(position: SemanticPosition, direction: Direction): boolean {
+      const part = deps.partOf(position.paragraphId);
+      return !!part && valueControlEdge(part, position, direction) !== null;
+    },
+
     /** One Backspace or Delete at `position`. A forward caret falls back to `stay`. */
     deleteCharacter(
       position: SemanticPosition,
@@ -94,19 +182,39 @@ export function createSurfaceCharacterDeletion<R>(deps: SurfaceCharacterDeletion
       armed: Armed,
       stay?: SemanticPosition
     ): void {
+      const part = deps.partOf(position.paragraphId);
+      const edge = part ? valueControlEdge(part, position, direction) : null;
+      if (edge?.kind === 'stop') return;
+      if (edge?.kind === 'remove') {
+        const ops: TreeDocOp[] = [
+          { op: 'removeContentControl', controlId: edge.controlId, keepContent: false },
+        ];
+        deps.commit(
+          () => deps.applyOps(ops, position),
+          () => collapsedAt(position),
+          { rearmPending: armed }
+        );
+        return;
+      }
       const text = deps.textOf(position.paragraphId);
       const { start, end } = characterReach(text, position.offset, direction);
       const ops: TreeDocOp[] = [
         { op: 'deleteText', paragraphId: position.paragraphId, start, end },
       ];
       const options = { rearmPending: armed, deleteDirection: direction };
-      if (direction === 'forward') return commitForward(ops, position, end, options, stay);
-      const target = { ...position, offset: start };
-      deps.commit(
-        () => deps.applyOps(ops, target),
-        () => collapsedAt(target),
-        options
-      );
+      const emptying = part && wholeValueControl(part, position.paragraphId, start, end);
+      // An emptied value shows its prompt again, and the caret goes to the prompt's start.
+      if (direction === 'forward' && !emptying) commitForward(ops, position, end, options, stay);
+      else {
+        const target = { ...position, offset: start };
+        deps.commit(
+          () => deps.applyOps(ops, target),
+          () => collapsedAt(target),
+          options
+        );
+      }
+      if (emptying)
+        noteIfEmptied(deps.partOf(position.paragraphId), position.paragraphId, emptying);
     },
 
     /** Ctrl+Backspace or Ctrl+Delete of `start` to `end`. The caret lands as for one character. */

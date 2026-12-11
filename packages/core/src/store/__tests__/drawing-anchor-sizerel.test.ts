@@ -1,5 +1,5 @@
-// Producers emit `wp14:sizeRelH`/`wp14:sizeRelV` (2010 drawing extensions, CT_Anchor trailing
-// children) on ordinary anchored pictures. They must not demote the typed anchor — the
+// Ordinary anchored pictures carry `wp14:sizeRelH`/`wp14:sizeRelV` (2010 drawing extensions,
+// CT_Anchor trailing children). They must not demote the typed anchor — the
 // letterhead EMF in real correspondence disappears entirely when they do.
 
 import { describe, expect, test } from 'bun:test';

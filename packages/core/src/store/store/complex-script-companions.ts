@@ -3,8 +3,8 @@
 // A `w:rtl` or `w:cs` run formats from `w:bCs`, `w:iCs`, `w:szCs` and `w:rFonts/@w:cs`
 // and ignores the Latin properties there (layout's `resolveRunStyle`). A Bold press that
 // wrote `w:b` alone would do nothing visible to Arabic or Hebrew text, so a write to such a
-// run carries the companion too — the pair producers save there. Other runs get exactly
-// what was asked for: producers write a bare `w:b` on most left-to-right runs.
+// run carries the companion too — the pair files carry there. Other runs get exactly
+// what was asked for: files carry a bare `w:b` on most left-to-right runs.
 
 import type { OoxmlNode } from '../package/ooxml-tree.ts';
 import type { OoxmlProperty } from './tree-op-types.ts';

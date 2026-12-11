@@ -6,7 +6,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // Text wrap on a text box and a line in two collaborating editors. Concurrent wrap changes converge
 // to one wrap; undo, redo, deletion against a wrap change, an offline change that reconnects, a
 // late join, and save and reopen all keep one document. Concurrent moves and height changes of a
-// text box written as producers write it keep one position and one autofit choice.
+// text box in its usual saved form keep one position and one autofit choice.
 import { expect, test } from 'bun:test';
 import * as Y from 'yjs';
 import { Awareness } from 'y-protocols/awareness';
@@ -40,7 +40,7 @@ const anchor = (id: number, name: string, graphic: string) =>
   `uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">${graphic}` +
   '</a:graphicData></a:graphic></wp:anchor></w:drawing>';
 
-/** A text box as producers write it: DrawingML in `mc:Choice`, a VML copy in `mc:Fallback`. */
+/** A text box in its usual saved form: DrawingML in `mc:Choice`, a VML copy in `mc:Fallback`. */
 const TEXTBOX =
   `<mc:AlternateContent ${NS}><mc:Choice Requires="wps">` +
   anchor(

@@ -17,7 +17,7 @@ function children(node: OoxmlElement, name: string): OoxmlElement[] {
 const attr = (node: OoxmlElement, name: string) =>
   node.attributes.find((a) => a.namespaceUri === WML_NAMESPACE_URI && a.localName === name)?.value;
 
-/** Producers omit an old row-property snapshot when a newly added height replaces no properties.
+/** Files omit an old row-property snapshot when a newly added height replaces no properties.
  * Recognize only its complete, otherwise unchanged table/grid/cell snapshot bundle. */
 export function implicitTableRowProperties(
   part: OoxmlPart,

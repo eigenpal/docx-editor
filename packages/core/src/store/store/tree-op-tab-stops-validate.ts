@@ -40,7 +40,7 @@ export function validateSetParagraphTabStops(
       return 'invalid-range';
     }
   }
-  // Two stops at one position is markup producers never write, and the reader keeps only
+  // Two stops at one position is ambiguous markup, and the reader keeps only
   // the last — so accepting it would mean the file says one thing and the editor
   // another. The dialog dedupes already; this covers the public command.
   if (new Set(op.stops.map((stop) => Math.round(stop.positionTwips))).size !== op.stops.length) {

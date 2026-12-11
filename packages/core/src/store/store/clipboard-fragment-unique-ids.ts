@@ -6,7 +6,7 @@
 // up. That is the standard sequence and exactly what two replicas compute identically from one
 // snapshot: both peers paste the same picture and both call it `wp:docPr/@id="6"`. The tree
 // converges, so nothing reports it — only the id namespace is wrong, and only the merged
-// document shows it. DOCX applications treat a `docPr` id as document-global and renumber on open, a
+// document shows it. A `docPr` id is document-global, so a duplicate is renumbered on open, a
 // shared bookmark id makes one hyperlink resolve to the other peer's marker, and a shared
 // revision id makes Accept on your insertion accept theirs.
 //
@@ -137,7 +137,7 @@ function raiseHighest(highest: number, raw: string | undefined): number {
 /**
  * Bookmark `@w:id`, over the owner part and every notes part a transplant lands in.
  *
- * No reserved value: `ST_DecimalNumber` admits 0, producers write `_GoBack` with `w:id="0"`, and
+ * No reserved value: `ST_DecimalNumber` admits 0, files carry `_GoBack` with `w:id="0"`, and
  * `tree-op-bookmark-ids.ts` already lets a stripe-0 actor take it. So a striped paste may mint
  * 0 where the dense walk (seeded at `highest + 1`, and `highest` starts at 0) never could.
  * Occupancy is what keeps that safe, not a reservation.
@@ -174,7 +174,7 @@ function mintBookmarkIds(
 /**
  * Revision `@w:id`, in first-appearance order over the travelling content.
  *
- * No reserved value here either: producers number revisions from 0 and only ever compare them for
+ * No reserved value here either: files number revisions from 0 and only ever compare them for
  * equality.
  *
  * Membership is `carriesRevisionId`, the same predicate `rewriteIdentifiers` rewrites through,

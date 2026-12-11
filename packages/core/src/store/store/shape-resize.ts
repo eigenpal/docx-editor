@@ -7,8 +7,8 @@
 // - A group (`wpg:wgp`) in `a:xfrm/a:ext` of its `wpg:grpSpPr` (CT_GroupTransform2D, 20.1.7.5).
 //   Its `a:chOff` and `a:chExt` (20.1.7.2, 20.1.7.1) stay: the members keep their child
 //   coordinates, and the group maps the child extents onto the new extents.
-// A resize writes the new size to `wp:extent` and to that `a:ext`, so the two agree as a
-// DOCX producer writes them.
+// A resize writes the new size to `wp:extent` and to that `a:ext`, so the two agree as
+// they do in saved files.
 //
 // A drawing in `mc:AlternateContent` (ECMA-376 Part 3, 7.5) can keep a VML copy in
 // `mc:Fallback` (Part 3, 7.7). When that copy is one shape or group (Part 4, 19.1.2.19 `shape`,

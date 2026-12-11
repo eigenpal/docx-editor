@@ -1,5 +1,5 @@
 // The plain-text clipboard flavour is the proposed text: deleted words and deleted paragraph
-// marks stay out, as a desktop word processor leaves them out. The Original view copies the
+// marks stay out. The Original view copies the
 // text before the changes, which is what it shows.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';

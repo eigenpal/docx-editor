@@ -174,7 +174,7 @@ export function drawingPropertyIdOccupancy(pkg: OoxmlPackage): {
 /**
  * Mint a `wp:docPr` id unused anywhere in the package.
  *
- * Package-wide rather than per-part: DOCX applications treat these ids as document-global, and a collision
+ * Package-wide rather than per-part: these ids are document-global, and a collision
  * makes them renumber on open.
  *
  * Solo: `highest + 1`, the standard dense sequence. With a collaboration actor bound —

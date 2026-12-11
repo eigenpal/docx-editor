@@ -2,7 +2,7 @@
 //
 // A text box in a DOCX file often appears twice: `mc:Choice` holds the DrawingML shape with its
 // `wps:txbx/w:txbxContent`, and `mc:Fallback` holds a VML `v:textbox/w:txbxContent` for readers
-// that do not understand DrawingML. Producers write the two story copies identically. Edits change
+// that do not understand DrawingML. The two story copies are normally identical. Edits change
 // only the DrawingML copy, so an export snapshot copies it over the fallback wherever the two
 // differ. A file whose copies already agree is written back unchanged.
 //

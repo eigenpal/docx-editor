@@ -99,7 +99,7 @@ describe('collectRenderedFontFamilies', () => {
   });
 
   test('the eastAsia face renders only when the run carries East Asian text', () => {
-    // CJK-locale producers stamp w:eastAsia on nearly every run. A Latin-only run
+    // Files from CJK locales stamp w:eastAsia on nearly every run. A Latin-only run
     // resolves no glyph through it, so reporting it rendered raises a false missing-font
     // notice and burns a resolver slot.
     const latinOnly = open(
@@ -194,7 +194,7 @@ describe('collectRenderedFontFamilies', () => {
   });
 
   test('a w:sym face is not a rendered text face', () => {
-    // Producers write `w:sym w:font="MS Gothic"` for a checkbox and `Wingdings` for a bullet.
+    // Files use `w:sym w:font="MS Gothic"` for a checkbox and `Wingdings` for a bullet.
     // A symbol face paints one glyph, moves no text metrics, and is not a family the picker
     // offers or the editor asks a resolver for — so the substitution notice, which reports
     // faces an app could have supplied, must not name it. The run's own face still counts:

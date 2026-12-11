@@ -35,7 +35,7 @@ const MONTH_NAMES = [
 /**
  * Format a date the way the control's own `w:dateFormat` asks.
  *
- * A BOUNDED token substitution over the patterns producers write, not a locale engine: the format
+ * A BOUNDED token substitution over the common patterns, not a locale engine: the format
  * comes out of an untrusted file, so it is walked once, left to right, with no backtracking and
  * no repetition driven by a file-supplied count.
  */

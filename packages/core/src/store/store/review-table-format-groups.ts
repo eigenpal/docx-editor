@@ -96,7 +96,7 @@ export function groupTableFormatting(
           last.ids.add(alignment.node.id);
           last.alignment = alignment.node.id;
         }
-        // Producers write unchanged table snapshots alongside a cell-width edit.
+        // Files often carry unchanged table snapshots alongside a cell-width edit.
         // With one unambiguous row group, those snapshots belong to its entry.
         // Keep meaningful table changes and multi-group lifetimes independent.
         if (tableGroups.length === 1 && grid.length > 0)

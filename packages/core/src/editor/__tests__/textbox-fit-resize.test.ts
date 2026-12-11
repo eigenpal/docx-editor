@@ -1,4 +1,4 @@
-// A text box with "Resize shape to fit text" (`a:spAutoFit`), as producers often write one, takes the
+// A text box with "Resize shape to fit text" (`a:spAutoFit`), as files often carry one, takes the
 // height of its text. A resize that changes its height turns the fit off (`a:noAutofit`), so the
 // box keeps the height it was given instead of snapping back. A width-only resize keeps the fit.
 
@@ -39,7 +39,7 @@ const FITTED = anchor({
   uri: SHAPE_URI,
 });
 
-/** The same box as producers write it: DrawingML in `mc:Choice`, a VML copy in `mc:Fallback`. */
+/** The same box as files carry it: DrawingML in `mc:Choice`, a VML copy in `mc:Fallback`. */
 const FALLBACK_FITTED = FITTED.replace(
   '<w:r><w:drawing>',
   `<w:r><mc:AlternateContent xmlns:mc="${MC}"><mc:Choice Requires="wps"><w:drawing>`

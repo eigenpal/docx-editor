@@ -153,8 +153,8 @@ describe('w:pPr is emitted in CT_PPr order', () => {
   test('even when the paragraph it rewrites was authored out of order', () => {
     // Nothing demotes this `w:pPr`: the shape rule checks where the MARK sits, not the
     // order of the base properties. The op then rewrote both children in place and left
-    // them where they were, so an edit on an already doubtful file produced one that DOCX applications
-    // report as unreadable — `w:pStyle` must lead CT_PPr's sequence.
+    // them where they were, so an edit on an already doubtful file produced an
+    // unreadable one — `w:pStyle` must lead CT_PPr's sequence.
     const part = load(
       '<w:p><w:pPr><w:jc w:val="center"/><w:pStyle w:val="Body"/></w:pPr>' +
         '<w:r><w:t>x</w:t></w:r></w:p>'

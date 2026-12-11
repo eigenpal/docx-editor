@@ -298,10 +298,10 @@ describe('adding a comment', () => {
 
 describe('replying', () => {
   test('serializes coincident parent/reply markers in classic order', () => {
-    // Consumers accept a thread only when the shared range serializes as
+    // A thread holds only when the shared range serializes as
     // start_parent, start_reply, end_reply, end_parent, ref_parent, ref_reply.
     // Interleaved per-comment end→ref pairs (end_r, ref_r, end_p, ref_p) keep
-    // commentsExtended intact in our reader but make other DOCX applications drop paraIdParent.
+    // commentsExtended intact in our reader but break the paraIdParent link.
     const store = open();
     const target = paragraphWithText(store.part, 20);
     const parent = addComment(store, {
@@ -436,8 +436,8 @@ describe('replying', () => {
   });
 
   test('a reply to a parent with no paraId mints one for the parent rather than guessing', () => {
-    // The fixture's own comments carry no `w14:paraId` — it is an extension, and files from
-    // other editors omit it — while `w15:commentsEx` keys the thread by exactly that. Linking
+    // The fixture's own comments carry no `w14:paraId` — it is an extension, and files often
+    // omit it — while `w15:commentsEx` keys the thread by exactly that. Linking
     // by position is what the design refuses, so the parent is STAMPED in the same
     // transaction. Only the comment being replied to is touched; an untouched document is
     // never rewritten on load.

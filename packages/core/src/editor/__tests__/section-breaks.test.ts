@@ -701,7 +701,7 @@ describe('a caret answers without writing anything', () => {
 });
 
 describe('the lock pre-check reads WML locks, not every element named lock', () => {
-  // It matched on the local name alone, so VML's `o:lock` — which producers write inside
+  // It matched on the local name alone, so VML's `o:lock` — which files carry inside
   // `v:shapetype` for every legacy picture — turned it true. One stray shape then cost the
   // gate its cheap exact answers: past the span bound it answered "allowed" for a break it
   // already knew would refuse, and ordering the selection flushed pending input on the way.

@@ -73,7 +73,7 @@ export type CustomNodeExportResult =
  * Order matters and is the reverse of the write's. The BODY goes first, so the sweep that follows
  * sees the controls that actually survive; the stores go last, once nothing binds them. Doing it
  * the other way would strip a store while a control still quoted its `w:storeItemID`, which is a
- * document DOCX applications open and offer to repair.
+ * document that needs repair.
  */
 export function withExportedCustomNodes(
   pkg: OoxmlPackage,

@@ -2,7 +2,7 @@
 //
 // Table ops patch only named property leaves inside `w:tblPr`, `w:trPr`, `w:tcPr`, and
 // `w:tblGrid`. Everything else in the container survives untouched, and replacements land
-// in ECMA schema order so normalized serialization stays readable by other DOCX applications.
+// in ECMA schema order so normalized serialization stays schema-valid.
 
 import { type OoxmlElement, type OoxmlNode } from '../package/ooxml-tree.ts';
 import {

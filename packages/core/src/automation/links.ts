@@ -60,7 +60,7 @@ function wmlAttribute(node: OoxmlNode, localName: string): string | undefined {
 }
 
 /**
- * `_GoBack` and friends: names producers write for themselves.
+ * `_GoBack` and friends: hidden bookmarks that record editing state, not content.
  *
  * A bookmark collection hides them by default, and for good reason — `_GoBack` marks
  * where the caret was at the last save, so a caller iterating a document's bookmarks would be

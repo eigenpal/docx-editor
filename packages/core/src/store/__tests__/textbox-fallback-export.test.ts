@@ -1,6 +1,6 @@
 // A text box's VML fallback story follows its DrawingML story on save (issue #1070).
 //
-// Producers write both `w:txbxContent` copies identically. An edit changes the DrawingML copy, so
+// Files carry both `w:txbxContent` copies identically. An edit changes the DrawingML copy, so
 // the saved file carries that copy in the fallback too. Copies that already agree are written
 // back unchanged.
 

@@ -153,7 +153,7 @@ describe('nested revisions resolve by containment', () => {
   });
 
   test('a wrapper reduced to markers is hollow too, and the markers are hoisted', () => {
-    // Producers write proofing marks and bookmark / comment-range boundaries directly inside a
+    // Files carry proofing marks and bookmark / comment-range boundaries directly inside a
     // wrapper, beside the runs. Striking the runs leaves the markers; each pairs with a
     // counterpart elsewhere, so they stay in the paragraph while the wrapper goes.
     for (const [open, close] of [
@@ -174,7 +174,7 @@ describe('nested revisions resolve by containment', () => {
   });
 
   test('a wrapper that arrived hollow is not this decision’s to remove', () => {
-    // A producer-written `<w:ins/>` at a content position, empty or holding only a marker,
+    // An authored `<w:ins/>` at a content position, empty or holding only a marker,
     // stays: the sweep removes only what the resolution itself emptied, so an unrelated
     // accept by another author changes nothing else.
     for (const inner of ['', '<w:proofErr w:type="spellStart"/>']) {

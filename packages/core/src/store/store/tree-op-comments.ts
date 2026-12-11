@@ -56,8 +56,8 @@ function locateOffset(
   // Nodes an atom swallowed: a complex field is one offset unit spread over its begin, its
   // instruction, its separator, its cached result and its end. Each of those after the first
   // measures zero, so a boundary would otherwise match INSIDE the group — between the field's
-  // begin and its instruction — where the marker is lost the next time a producer rebuilds the
-  // field. The boundary belongs after the whole group.
+  // begin and its instruction — where the marker is lost the next time the field is
+  // rebuilt. The boundary belongs after the whole group.
   // `removeNodeIds` names the field's INNER nodes (`w:fldChar`, `w:instrText`), so the set is
   // mapped up to the container's own children — the runs holding them — before it is useful
   // here. Built only when a multi-node atom is present, which is the only case it changes.

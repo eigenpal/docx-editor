@@ -21,7 +21,7 @@ const FN = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/
 
 const paragraph = (text: string) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 
-/** Producers write both separators into a footnotes part even when nothing cites a note. */
+/** Files carry both separators into a footnotes part even when nothing cites a note. */
 const FOOTNOTES =
   `<w:footnotes xmlns:w="${W}">` +
   '<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>' +

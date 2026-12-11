@@ -204,7 +204,9 @@ describe('moveTable', () => {
     expect(landingIn('<w:lock w:val="contentLocked"/>')).toBe('locked');
     expect(landingIn('<w:lock w:val="sdtContentLocked"/>')).toBe('locked');
     expect(landingIn('<w:lock w:val="sdtLocked"/>')).toBeNull();
-    expect(landingIn('<w:dataBinding w:xpath="/a" w:storeItemID="{0}"/><w:text/>')).toBe('bound');
+    expect(landingIn('<w:dataBinding w:xpath="/a" w:storeItemID="{0}"/><w:richText/>')).toBe(
+      'bound'
+    );
     // A paragraph in another table's cell is in another story container.
     const part = load(p('one') + table('other') + p('mid') + table('cell') + p('two'));
     const other = blockAt(part, 1);

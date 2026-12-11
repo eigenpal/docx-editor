@@ -1,5 +1,5 @@
-// The data part this authors has to be the one DOCX applications already accept. `sdt-custom-tag-roundtrip.docx`
-// is a web DOCX application's own output for a document carrying one, so this part matches it: the
+// The data part this authors has to be a valid one. `sdt-custom-tag-roundtrip.docx`
+// is a known-good document carrying one, so this part matches it: the
 // same part names, the same two relationship types, the same content type, and properties
 // carrying a `ds:itemID` in the shape `w:storeItemID` will have to quote back.
 import { describe, expect, test } from 'bun:test';
@@ -144,7 +144,7 @@ describe('a package that lies about its stores', () => {
     // properties part, and that part carries the properties content type and a `ds:itemID`.
     // The one thing wrong with it is that the "store" is `/word/_rels/document.xml.rels` —
     // and without the guard a caller writes payload nodes straight into it, shipping a
-    // relationships part with foreign children for DOCX applications to repair away.
+    // relationships part with foreign children, which is invalid.
     const pkg = crafted('comprehensive-element-test.docx', (entries) => {
       withStoryRelationships(
         entries,
@@ -171,7 +171,7 @@ describe('a package that lies about its stores', () => {
 
   test('a store is not adopted unless its properties really are properties', () => {
     // The props part decides the `ds:itemID` a binding quotes, so a planted one that is not
-    // TYPED as properties would let the sender choose which store DOCX applications bind the control to.
+    // TYPED as properties would let the sender choose which store the control binds to.
     // Everything here is well formed except the content type, which is left as the package's
     // `xml` default.
     const pkg = crafted('comprehensive-element-test.docx', (entries) => {
@@ -235,8 +235,8 @@ describe('a package that lies about its stores', () => {
 
   test('an id the package already carries is not reused', () => {
     // The derivation is public, so a sender can precompute the id this module WOULD mint and
-    // plant a store holding it — two stores, one `ds:itemID`, and DOCX applications bind the control to
-    // whichever it prefers. The id is taken from an authoring run against the untouched
+    // plant a store holding it — two stores, one `ds:itemID`, and the control binds to
+    // either of them. The id is taken from an authoring run against the untouched
     // fixture, then planted in a copy of it: the seed reads the main part, `core.xml` and
     // `settings.xml`, none of which the planted parts change, so the second run mints exactly
     // the same id unless the collision check moves it.
@@ -308,7 +308,7 @@ describe('the item id', () => {
   test('differs between two documents made from one template', () => {
     // The narrower case, and the one that survived the first fix: two files from one corporate
     // template have byte-identical BODY content when opened, so a seed of body bytes alone
-    // hands them the same GUID and DOCX applications bind a pasted control to the wrong payload.
+    // hands them the same GUID and a pasted control binds to the wrong payload.
     const template = fixture('comprehensive-element-test.docx');
     const edited = {
       ...template,

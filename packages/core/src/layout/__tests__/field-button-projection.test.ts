@@ -2,8 +2,8 @@
 //
 // The display text paints and real files carry no cached result for these fields, so
 // without synthesis they paint nothing. The macro / jump target is never executed, resolved,
-// or navigated — display only. A cached result, when a file does carry one, wins: it is what
-// the producer last painted.
+// or navigated — display only. A cached result, when a file does carry one, wins: it is the
+// last saved display.
 
 import { describe, expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlNode, type OoxmlPart } from '@docx-editor.dev/core/store';

@@ -677,18 +677,31 @@ interface ControlChromeMetadata {
 
 const controlChromeMemos = new WeakMap<OoxmlElement, ControlChromeMetadata>();
 
+/** Control types whose binding writes edits back to the store node (`isValueBoundKind`). */
+const TWO_WAY_BOUND_TYPES: ReadonlySet<ContentControlBoundaryRecord['controlType']> = new Set([
+  'plainText',
+  'checkbox',
+  'dropdown',
+  'comboBox',
+  'date',
+]);
+
 function controlChromeOf(control: OoxmlElement): ControlChromeMetadata {
   const cached = controlChromeMemos.get(control);
   if (cached !== undefined) return cached;
   const properties = contentControlPropertiesOf(control);
   const alias = propertyVal(properties, 'alias');
   const tag = propertyVal(properties, 'tag');
+  const controlType = mapContentControlType(properties);
   const chrome: ControlChromeMetadata = {
     ...(alias !== undefined ? { alias } : {}),
     ...(tag !== undefined ? { tag } : {}),
-    controlType: mapContentControlType(properties),
+    controlType,
     placeholder: propertyChild(properties, 'showingPlcHdr') !== undefined,
-    bound: propertyChild(properties, 'dataBinding') !== undefined,
+    // A binding on a value kind is two-way (`dataBinding`, §17.5.2.6), so it locks nothing.
+    bound:
+      propertyChild(properties, 'dataBinding') !== undefined &&
+      !TWO_WAY_BOUND_TYPES.has(controlType),
   };
   controlChromeMemos.set(control, chrome);
   return chrome;

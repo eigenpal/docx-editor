@@ -7,13 +7,13 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 //
 // This module is the RECOGNITION half of the contract: definitions, the module registration,
 // and the pass that turns a document's inline SDTs into typed, recognized nodes. A node's
-// identity rides in `w:tag`, which DOCX applications cap at 64 characters; anything larger is a
+// identity rides in `w:tag`, kept to 64 characters (the portable length); anything larger is a
 // PAYLOAD in a customXml data part the control binds to, resolved here and handed to the hooks
 // already checked against the definition's `schema`.
 //
 // The write side is `insert-custom-node.ts` / `update-custom-node.ts`; a document opened without
-// a matching definition renders its SDT content literally, which is also the free tier's and
-// other DOCX applications' fallback.
+// a matching definition renders its SDT content literally, which is also the free tier's
+// fallback.
 
 import type { EditorModule } from '@docx-editor.dev/core/editor';
 import {
@@ -37,7 +37,7 @@ export interface RecognizedCustomNode {
   readonly name: string;
   /** Attrs after the definition's `fromDocx` had its say. Untrusted input. */
   readonly attrs: Readonly<Record<string, string>>;
-  /** The SDT's literal content text — what users of other DOCX applications see and may have edited. */
+  /** The SDT's literal content text — what shows without the definition, maybe edited. */
   readonly text: string;
   /** The SDT node's stable id in the canonical tree. */
   readonly nodeId: string;
@@ -94,8 +94,8 @@ export interface CustomNodeDiagnostic {
  * identity.
  *
  * A definition claims a tag PREFIX, so `acme` recognizes every `acme:*` tag. An SDT whose prefix
- * no definition claims stays literal — which is also what the free tier and other DOCX applications
- * render, so an unrecognized node never loses content or locks editing.
+ * no definition claims stays literal — which is also what the free tier
+ * renders, so an unrecognized node never loses content or locks editing.
  *
  * Build one with {@link defineCustomNode}, which validates the shape, then register it through
  * {@link customNodesModule}.
@@ -149,7 +149,7 @@ export interface CustomNodeDefinition<
    * nodes need nothing here. Add it when a reader that opens the document WITHOUT the payload
    * store should still be able to tell which one this is — a `sourceId` on a citation, say.
    *
-   * DOCX applications cap the encoded tag at 64 characters, prefix and name included.
+   * The encoded tag is kept to 64 characters, prefix and name included.
    */
   readonly tagAttrs?: (data: InferSchemaOutput<Schema>) => Readonly<Record<string, string>>;
   /**

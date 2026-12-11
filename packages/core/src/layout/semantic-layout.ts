@@ -2089,7 +2089,7 @@ function* layoutBlocksPass(
     const nextEntry = prepared[index + 1];
     const listItem = listItems?.get(paragraph.id) ?? entry.listItem;
     // `w:firstLine` moves the first line right of the indent, `w:hanging` moves it left.
-    // The schema treats them as mutually exclusive; where a producer writes both, hanging
+    // The schema treats them as mutually exclusive; where a file states both, hanging
     // wins.
     // A NUMBERED/BULLETED paragraph's first-line slot belongs to the MARKER: `listMarkerBox`
     // places it at `left - hanging` (or at `left + firstLine` for a positive-firstLine

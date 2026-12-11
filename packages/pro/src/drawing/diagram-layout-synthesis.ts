@@ -52,7 +52,7 @@ const UNMODELLED_LAYOUTS = new Set([
 ]);
 
 /**
- * The drawing a producer would save for these parts at this extent, or null when the layout is
+ * The drawing that represents these parts at this extent, or null when the layout is
  * outside the supported subset.
  */
 export function synthesizeDiagramDrawing(

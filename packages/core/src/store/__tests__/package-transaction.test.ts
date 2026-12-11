@@ -160,7 +160,7 @@ describe('package invariants', () => {
 
   test('a new part gets its SPECIFIC type, not the xml default it would have inherited', () => {
     // The `.xml` default would satisfy the invariant while leaving the part typed
-    // `application/xml`. DOCX applications read the comment part by content type, so inheriting the
+    // `application/xml`. The comment part is identified by its content type, so inheriting the
     // default produces a package that opens and has no comments in it.
     const before = fixture();
     const naive = withPart(before, part('/word/commentsExtended.xml', `<w:x xmlns:w="${W}"/>`));

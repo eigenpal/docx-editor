@@ -1,9 +1,9 @@
 // Empty content controls show their prompt.
 //
-// Producers save a control the user never filled as `<w:sdtContent/>` and, on open, display the
+// A control the user never filled can be saved as `<w:sdtContent/>`; it then displays the
 // placeholder its `w:placeholder/w:docPart` names in the glossary part ("Click here to enter a
 // date."). The engine's own form for a control showing its prompt is the prompt's runs under
-// `w:showingPlcHdr`, which is what producers write once the control has been rendered and
+// `w:showingPlcHdr`, which is how files store a control that has been rendered and
 // what `insertContentControl` authors: the caret can sit in it, a press selects it whole, and
 // the first keystroke replaces it. An empty control had none of that — a zero-width gap the
 // caret could not enter, with typed text landing beside it — so the open normalizes it into

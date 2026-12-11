@@ -408,7 +408,7 @@ describe('the main part must be a WordprocessingML document', () => {
   });
 
   test('another XML main type opens when its root is a WordprocessingML document', () => {
-    // A nonstandard type that a producer wrote: the root decides, as for generic XML.
+    // A nonstandard type in the file: the root decides, as for generic XML.
     const nonstandard =
       'application/vnd.openxmlformats-officedocument.wordprocessingml.document+xml';
     expect(readOoxmlPackage(withMain(nonstandard)).ok).toBe(true);

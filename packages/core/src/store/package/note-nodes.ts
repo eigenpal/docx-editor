@@ -36,7 +36,7 @@ export const NOTE_ATOM_CHAR = '\uFFFC';
 
 /** Signed 32-bit compatible note id range (positive allocation only). */
 export const NOTE_ID_MIN = 1;
-/** Largest note id DOCX applications accept — signed 32-bit. */
+/** Largest valid note id — signed 32-bit. */
 export const NOTE_ID_MAX = 0x7fffffff;
 
 /** Reserved separator / continuation ids — never allocated for normal notes. */

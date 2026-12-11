@@ -27,7 +27,7 @@ export function revisionIdWalkRecorder(): { readonly walks: number; reset(): voi
 /**
  * The next free `@w:id` for a revision in this part.
  *
- * `ST_DecimalNumber`, and only ever compared for equality — producers write them densely from
+ * `ST_DecimalNumber`, and only ever compared for equality — files number them densely from
  * zero and nothing reads them as an order. Taking one past the highest in use keeps a new
  * revision from joining an existing one by accident, which is what an id collision means.
  *
@@ -44,11 +44,11 @@ export function nextRevisionId(part: OoxmlPart, actorId?: string): () => string 
     // REVISION ids only. `@w:id` is also carried by bookmarks, comments and permissions,
     // and those are separate id spaces — a `w:bookmarkStart` id is attacker-controlled and
     // unbounded (`ST_DecimalNumber` is xsd:integer), so scanning them all let a 23-digit
-    // bookmark id produce `w:id="1e+22"`: not an integer, and a file DOCX applications call unreadable.
+    // bookmark id produce `w:id="1e+22"`: not an integer, and an invalid file.
     if (REVISION_ID_BEARING.has(node.localName) && node.namespaceUri === WML_NAMESPACE_URI) {
       for (const attribute of node.attributes) {
         if (attribute.namespaceUri !== WML_NAMESPACE_URI || attribute.localName !== 'id') continue;
-        // Strictly parsed and clamped: DOCX applications read a revision id as a 32-bit signed integer,
+        // Strictly parsed and clamped: a revision id is read as a 32-bit signed integer,
         // so a larger value is not something to count past — it is something to ignore.
         if (!/^\d{1,10}$/.test(attribute.value)) continue;
         const value = Number(attribute.value);
@@ -165,5 +165,5 @@ export function carriesRevisionId(node: OoxmlNode): boolean {
   );
 }
 
-/** `ST_DecimalNumber` is unbounded; application readers are not. */
+/** `ST_DecimalNumber` is unbounded; a revision id is read as 32-bit. */
 const MAX_REVISION_ID = MAX_DECIMAL_ID;

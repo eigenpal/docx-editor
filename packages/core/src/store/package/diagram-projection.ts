@@ -1,6 +1,6 @@
 // Read-only projection of a DrawingML diagram drawing from its saved drawing part.
 //
-// The saved `dsp:drawing` holds the shapes the producer last laid out, in the coordinate space of
+// The saved `dsp:drawing` holds the shapes as last laid out, in the coordinate space of
 // the graphic frame. Each `dsp:sp` has the same shape properties as a `wps:wsp`, plus an
 // optional DrawingML text body and its own text rectangle (`dsp:txXfrm`). Shapes paint
 // through the vector shape components; text lowers to read-only stories that lay out in

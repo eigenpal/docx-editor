@@ -193,7 +193,7 @@ export function PaginatedDocxEditorShell({
           return editor.setRunProperty('highlight', { val: 'none' });
         const name = HIGHLIGHT_BY_HEX.get(raw.startsWith('#') ? raw : `#${raw}`);
         // `w:highlight` takes a NAME from a fixed list, not a hex. An unmapped colour is
-        // refused rather than written as something other DOCX applications drop on open.
+        // refused rather than written as an invalid `w:highlight` value.
         return name ? editor.setRunProperty('highlight', { val: name }) : undefined;
       }
       case 'alignment':

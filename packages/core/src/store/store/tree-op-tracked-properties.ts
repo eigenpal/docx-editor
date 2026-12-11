@@ -95,7 +95,7 @@ function recordNameOf(container: PropertyChangeContainer): 'rPr' | 'pPr' {
  * `CT_PPrChange` records a `CT_PPrBase`, which by construction cannot hold `w:rPr` or
  * `w:sectPr` — `CT_PPr` is `CT_PPrBase`, then `w:rPr`, then `w:sectPr`, then the change
  * wrapper. So the paragraph mark and the section break are not part of what a paragraph
- * property change records, and putting them in produces a `w:pPr` DOCX applications call unreadable.
+ * property change records, and putting them in produces a schema-invalid `w:pPr`.
  *
  * The MARK REVISIONS come out even though `CT_ParaRPrOriginal` admits them, because a reject
  * restores the container from the record and they are somebody's PENDING DECISION about the
@@ -185,7 +185,7 @@ export function withPropertyChangeRecord(options: {
   //
   // Narrowed the SAME way either source is, because the comparison below has the narrowed
   // container on its other side. `CT_ParaRPrOriginal` admits `EG_ParaRPrTrackChanges`, so a
-  // record another producer wrote legitimately carries a `w:ins` — and taking that one raw
+  // record already in a file legitimately carries a `w:ins` — and taking that one raw
   // made the two sides unequal for good: a write landing exactly on the recorded original
   // re-attributed somebody else's proposal instead of dropping it, and copied their `w:ins`
   // in beside the live one, two revisions sharing an `@w:id`.

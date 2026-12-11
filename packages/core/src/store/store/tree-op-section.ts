@@ -116,7 +116,7 @@ const childrenOf = (node: OoxmlNode | null): readonly OoxmlNode[] =>
  * `cols`, `titlePg`, header/footer references — keeps its authored bytes and its node
  * identity, so a margin drag cannot degrade fidelity anywhere it did not touch. The one
  * deliberate drop is the `pgSz` paper `code` when the dimensions change: a stale paper
- * code contradicts the new size, and producers rewrite it on their own next save.
+ * code contradicts the new size, and the attribute is optional.
  */
 export function applySetSectionProperties(
   part: OoxmlPart,
@@ -434,7 +434,7 @@ export function applySetParagraphTabStops(
         [
           wmlAttribute('val', stop.alignment),
           wmlAttribute('pos', String(stop.positionTwips)),
-          // `w:leader` defaults to `none`, so the common stop stays as producers write it rather
+          // `w:leader` defaults to `none`, so the common stop stays as files store it rather
           // than carrying a redundant attribute. A `clear` never carries one: it removes a
           // stop, and the leader travelled with the stop it is removing.
           ...('leader' in stop && stop.leader && stop.leader !== 'none'
@@ -462,9 +462,9 @@ export function applySetParagraphTabStops(
     // `CT_PPrBase` is a strict `xsd:sequence`, and `w:tabs` sits at slot 11 — after
     // `keepNext`, `keepLines`, `pageBreakBefore`, `framePr`, `widowControl`, `numPr`,
     // `suppressLineNumbers`, `pBdr` and `shd`, not just after `pStyle` and `numPr`. Ranking
-    // against the whole sequence is the only way to land in a slot DOCX applications will read: a
+    // against the whole sequence is the only way to land in a schema-valid slot: a
     // `w:pPr` that already carried `w:keepNext` otherwise came out with `w:tabs` in front
-    // of it, which `xmllint --schema wml.xsd` rejects and DOCX applications report as unreadable.
+    // of it, which `xmllint --schema wml.xsd` rejects as invalid.
     const index = schemaInsertIndex(pPr.children, CT_PPR_SEQUENCE, 'tabs');
     return fromEdit(insertChildren(part, pPr.id, index, [tabs], options), effect);
   }
@@ -650,7 +650,7 @@ function defaultSectionChildren(metrics: SectionMetrics, nextId: () => string): 
  * One section's children with `w:type` set to the requested break.
  *
  * `nextPage` REMOVES the element rather than writing it: an absent `w:type` already means
- * nextPage (§17.6.22), and that is the markup producers write for the plain break. Removing it
+ * nextPage (§17.6.22), and that is the usual markup for the plain break. Removing it
  * is also what makes a next-page break inside a continuous section really start a page —
  * the cloned type would otherwise keep the two halves on one sheet.
  */
@@ -775,8 +775,8 @@ function mergedSectionChildren(
 
 /**
  * `CT_SectPr`'s child sequence — a minted element must precede every LATER-sequence
- * sibling already present (`docGrid`, `sectPrChange`, …), or DOCX applications report the file as
- * corrupt. `w:headerReference` / `w:footerReference` are deliberately absent: they head
+ * sibling already present (`docGrid`, `sectPrChange`, …), or the file is
+ * invalid. `w:headerReference` / `w:footerReference` are deliberately absent: they head
  * the sequence, so leaving them out keeps them ahead of everything minted here.
  */
 const SECT_PR_SEQUENCE = [
@@ -820,7 +820,7 @@ function sectionInsertIndex(children: readonly OoxmlNode[], localName: string): 
 /**
  * `CT_PPr` child order (17.3.1.26). `w:rPr` sits after every base property and before
  * `w:sectPr`, so a mark written at the end of `w:pPr` would land on the wrong side of a
- * section mark and DOCX application readers reject it.
+ * section mark and make the `w:pPr` schema-invalid.
  */
 const AFTER_PARAGRAPH_MARK = new Set(['sectPr', 'pPrChange']);
 

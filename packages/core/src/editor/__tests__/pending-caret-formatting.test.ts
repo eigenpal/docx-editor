@@ -30,7 +30,7 @@ const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 const STYLE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles';
 
-/** `docDefaults` as producers write them: two properties OUTSIDE the op vocabulary, so an op
+/** `docDefaults` as files usually carry them: two properties OUTSIDE the op vocabulary, so an op
  *  that echoed the cascade would be refused — proving the base is authored-only. */
 const PRODUCER_STYLES =
   `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr>` +

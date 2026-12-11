@@ -34,7 +34,7 @@ export function effectiveBorderSide(
 /**
  * Layer one border box over another: a side the later box OMITS inherits.
  *
- * This is what makes a table style visible. Producers write the grid into the style's
+ * This is what makes a table style visible. Files usually put the grid in the style's
  * `w:tblBorders` and the document says only `<w:tblStyle w:val="TableGrid"/>`, so a reader
  * that looks at the table's own `w:tblPr` alone draws nothing at all. An explicit `none`
  * is not an omission — it is the document turning the inherited rule off.

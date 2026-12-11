@@ -28,7 +28,7 @@ const rpr = (sz: number) => `<w:rPr><w:sz w:val="${sz}"/></w:rPr>`;
 const text = (value: string, sz = 20) =>
   `<w:r>${rpr(sz)}<w:t xml:space="preserve">${value}</w:t></w:r>`;
 
-/** FORMCHECKBOX as producers write it; `size` is half-points, null for `w:sizeAuto`. */
+/** FORMCHECKBOX as files store it; `size` is half-points, null for `w:sizeAuto`. */
 function checkbox(size: number | null, sz = 20, checked = false): string {
   const sizing = size === null ? '<w:sizeAuto/>' : `<w:size w:val="${size}"/>`;
   return (

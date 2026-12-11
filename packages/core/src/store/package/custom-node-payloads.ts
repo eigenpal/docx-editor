@@ -80,7 +80,7 @@ export const MAX_DATA_BINDING_ATTRIBUTE_LENGTH = 2_048;
  *
  * The control characters are refused rather than escaped, exactly as `authorableHyperlinkTarget`
  * refuses them: XML 1.0 cannot represent them in an attribute value at all, so a document
- * carrying one is one DOCX applications refuse to open.
+ * carrying one is not well-formed XML.
  */
 export function isAuthorableDataBinding(binding: unknown): boolean {
   if (typeof binding !== 'object' || binding === null) return false;
@@ -126,7 +126,7 @@ export function boundCustomXmlNodeIds(part: OoxmlPart, storeItemId: string): Set
  * body — consumers enumerate the data store from the main part, but nothing stops a control
  * elsewhere quoting the same `w:storeItemID` — and the two callers that decide what is an orphan
  * both destroy data when they are wrong. The sweep would collect a payload a header still paints;
- * the export would strip a store a header still names, which is a document DOCX applications offer to repair.
+ * the export would strip a store a header still names, which is a document that needs repair.
  *
  * Costs one walk per story per store, on open and on export. Neither is a keystroke.
  */

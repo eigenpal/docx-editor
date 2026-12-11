@@ -242,7 +242,7 @@ describe('a comment dies with the words it covered', () => {
   test('an edit elsewhere leaves a comment the file shipped orphaned exactly as found', () => {
     const { pkg, paragraphId, length, commentId } = withOneComment();
     const mainName = pkg.mainDocumentPart;
-    // Strand it the way a foreign producer can: drop the start marker, leaving an end with
+    // Strand it as a damaged file can: drop the start marker, leaving an end with
     // nothing before it. Stranded in the PACKAGE, before any store opens it, so this is a file
     // that ARRIVED this way rather than an edit the engine made.
     const story = pkg.parts.get(mainName)!;

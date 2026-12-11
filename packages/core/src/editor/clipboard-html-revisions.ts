@@ -1,6 +1,6 @@
 // Tracked changes in clipboard HTML, read back as revisions.
 //
-// A word processor copies tracked text as `<ins>` and `<del>` elements. `cite` holds the author
+// Clipboard HTML marks tracked text with `<ins>` and `<del>` elements. `cite` holds the author
 // as a `mailto:` URI and `datetime` holds the revision date to the minute. An `<o:p>` inside
 // one of them says the paragraph mark was inserted or deleted. A formatting change is a
 // `mso-prop-change:"Author" 20260304T0506` declaration, and every property it changed keeps
@@ -96,9 +96,9 @@ function attributionFromMso(value: string | undefined): HtmlRevisionAttribution 
 /**
  * The revision an `<ins>` or `<del>` element records, or `null` when it is only formatting.
  *
- * In word processor clipboard HTML it always means a revision. Elsewhere, only an element whose `cite` names
- * an author does: a web page's `<del>` is usually a styled price or a correction, and it
- * keeps pasting as struck text.
+ * In desktop clipboard HTML it always means a revision. Elsewhere, only an element whose
+ * `cite` names an author does: a web page's `<del>` is usually a styled price or a
+ * correction, and it keeps pasting as struck text.
  */
 export function htmlRevisionOf(
   element: Element,

@@ -201,7 +201,7 @@ const FONT_SLOT_THEMES: ReadonlyMap<string, string> = new Map([
  * `w:rFonts` is the one run property carrying SEVERAL independent settings, so replacing it
  * wholesale to change the Latin font deleted the run's East Asian and complex-script faces
  * and its `w:hint`. That loss is invisible here — this engine resolves the Latin slot — and
- * shows up on save: CJK text in that run reopens in other DOCX applications in a different font.
+ * shows up on save: CJK text in that run reopens in a different font.
  *
  * `w:hint` rides along untouched. It says which slot ambiguous characters resolve through,
  * which is a property of the text, not of the font just picked.

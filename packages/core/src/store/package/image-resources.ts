@@ -35,7 +35,7 @@ export { MAX_SVG_ROOT_SCAN_BYTES, resolveSvgIntrinsicSize } from './svg-intrinsi
  *
  * BMP and WebP are here for the same reason the other three are: an `<img>` decodes them
  * natively, so they need a signature and a structural header and nothing else. BMP is what
- * older documents carry; WebP is what current producers write.
+ * older documents carry; WebP is what newer documents carry.
  */
 export type SupportedImageMime =
   'image/png' | 'image/jpeg' | 'image/gif' | 'image/bmp' | 'image/webp';
@@ -161,7 +161,7 @@ const CONTENT_TYPE_TO_MIME: ReadonlyMap<string, RenderableImageMime | PreservedI
     ['image/jpeg', 'image/jpeg'],
     ['image/jpg', 'image/jpeg'],
     ['image/gif', 'image/gif'],
-    // `image/bmp` is the registered type; older producers also write these two.
+    // `image/bmp` is the registered type; older files also carry these two.
     ['image/bmp', 'image/bmp'],
     ['image/x-ms-bmp', 'image/bmp'],
     ['image/x-bmp', 'image/bmp'],

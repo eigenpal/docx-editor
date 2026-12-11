@@ -831,7 +831,7 @@ describe('an attached actor stripes drawing property ids', () => {
 
   test('two transact actors inserting a first picture mint different wp:docPr ids', () => {
     // The defect this pins: both peers took `id="1"`, so the merged document held two
-    // drawings under one document-global id and DOCX applications renumbered them on open.
+    // drawings under one document-global id, a collision the file must not hold.
     const alice = insertFirstPicture(storeOf(), 'alice');
     const bob = insertFirstPicture(storeOf(), 'bob');
     expect(alice).toBe(actorStripe('alice'));

@@ -1,7 +1,7 @@
 // Floating VML text art (a text watermark) and VML picture colour adjustments.
 //
-// The markup below is the shape a desktop word processor writes for a diagonal, half
-// transparent text watermark and for a washed-out picture watermark.
+// The markup below is the usual shape of a diagonal, half
+// transparent text watermark and of a washed-out picture watermark.
 
 import { describe, expect, test } from 'bun:test';
 import { projectDrawingsInPart, type DrawingProjection } from '../package/drawing-projection.ts';

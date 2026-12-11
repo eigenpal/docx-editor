@@ -97,8 +97,8 @@ describe('reading document protection', () => {
 
   test('an absent @w:enforcement is not enforced, for every restriction', () => {
     // `ST_OnOff` ATTRIBUTE, not a `CT_OnOff` element: there is no presence to read as a yes,
-    // and producers write `w:enforcement="1"` whenever they protect. Reading absence as enforced
-    // would make a document from a producer that omits one attribute completely dead.
+    // and protected files carry `w:enforcement="1"`. Reading absence as enforced
+    // would make a document that omits one attribute completely dead.
     for (const edit of ['readOnly', 'comments', 'trackedChanges', 'forms'] as const) {
       const state = readDocumentProtection(
         settingsRoot(build(`<w:documentProtection w:edit="${edit}"/>`))

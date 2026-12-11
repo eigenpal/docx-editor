@@ -277,7 +277,7 @@ export interface OoxmlParagraphNode extends OoxmlElementBase<
  * Nothing here is a runtime URL — the sanitized projection is computed separately (see
  * `hyperlinkTargetOf`), and only that reaches a DOM or navigation sink.
  *
- * Bookmark markers are admitted as children because producers write them inside links; anything
+ * Bookmark markers are admitted as children because files carry them inside links; anything
  * else it can carry (a drawing, a field, a nested SDT) stays `generic` at its position, so a
  * link around a picture keeps both the picture and the link.
  *

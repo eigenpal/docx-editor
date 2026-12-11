@@ -1653,7 +1653,7 @@ describe('tracked changes in notes', () => {
   });
 
   test('a note card can be replied to', () => {
-    // Producers write `w:footnoteRef` as the first run of every footnote, and the comment
+    // Files carry `w:footnoteRef` as the first run of every footnote, and the comment
     // offset walk counted that atom as zero characters while the offset model counts one:
     // every offset at or after it was refused, so no note could be commented on at all.
     const editor = mount(noteDoc());

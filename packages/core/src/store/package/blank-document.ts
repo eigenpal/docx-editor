@@ -5,7 +5,7 @@
 // blank template authors its defaults explicitly — Calibri at 11pt with the Normal
 // style's paragraph spacing — in `w:docDefaults`. This template does the same, so the
 // engine measures, paints and reports exactly what the toolbar shows, and the saved
-// file opens in other DOCX applications looking identical.
+// file carries those same defaults explicitly.
 //
 // The font family is authored DIRECTLY (`w:ascii="Calibri"`), not as a theme reference:
 // no theme part ships here, and layout's theme-font resolution is a separate lane. The
@@ -231,8 +231,8 @@ export interface BlankDocumentOptions {
   readonly bidiLanguage?: string;
   /**
    * The language of the text, as a BCP 47 tag such as `de-DE`, written as the run defaults'
-   * `w:lang/@w:val` (ECMA-376 Part 1, §17.3.2.20). Proofing and automatic hyphenation read it,
-   * in this editor and in other applications. Pass the language of your user. Without it, the
+   * `w:lang/@w:val` (ECMA-376 Part 1, §17.3.2.20). Proofing and automatic hyphenation read it.
+   * Pass the language of your user. Without it, the
    * document names no language. A value that is not a language tag is ignored.
    */
   readonly language?: string;
@@ -244,7 +244,7 @@ const LANGUAGE_TAG = /^[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8}){0,4}$/;
  * A blank document, freshly zipped per call (the caller may hand the
  * bytes to a loader that takes ownership). Calibri 11pt and the Normal paragraph
  * spacing are authored in `w:docDefaults`, the built-in style gallery in `styles.xml`,
- * and US Letter geometry in the section. Other DOCX applications open the saved file.
+ * and US Letter geometry in the section. The saved file is a valid DOCX package.
  *
  * A right-to-left interface usually wants `{ direction: 'rtl', bidiLanguage: 'ar-SA' }` (or
  * the reader's own language), so the first paragraph is ready for right-to-left typing. Pass

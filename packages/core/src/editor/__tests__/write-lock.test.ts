@@ -31,7 +31,7 @@ const BODY =
   TOC +
   control('<w:lock w:val="contentLocked"/>', 'Locked text') +
   control(
-    '<w:dataBinding w:xpath="/root/a" w:storeItemID="{11111111-1111-1111-1111-111111111111}"/><w:text/>',
+    '<w:dataBinding w:xpath="/root/a" w:storeItemID="{11111111-1111-1111-1111-111111111111}"/><w:richText/>',
     'Bound text'
   ) +
   para('Last text');
@@ -125,7 +125,7 @@ describe('snapshot().writeLock', () => {
       '<w:dataBinding w:xpath="/root/b" w:storeItemID="{11111111-1111-1111-1111-111111111111}"/>';
     const { editor } = mount(
       docx(
-        `<w:p>${run('Lead ')}<w:sdt><w:sdtPr>${binding}<w:text/></w:sdtPr>` +
+        `<w:p>${run('Lead ')}<w:sdt><w:sdtPr>${binding}<w:richText/></w:sdtPr>` +
           `<w:sdtContent>${run('Value')}</w:sdtContent></w:sdt>${run(' tail')}</w:p>`
       )
     );

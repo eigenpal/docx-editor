@@ -616,7 +616,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         // (`walkParagraph` over `atomicFieldSpansOf`) only zeroes the nodes of ATOMIC spans,
         // so ordinary `w:t` between its begin and separate keeps real model offsets — and
         // layout must paint what the store addresses, or every offset after the field lies.
-        // Producers would not save such content, but a file that carries it shows it.
+        // Such content is unusual, but a file that carries it shows it.
         if (pending?.atomic) continue;
       }
 
@@ -697,7 +697,7 @@ export function unmergedPiecesOfParagraphForDisplay(input: DisplayWalkInput): Fi
         const modelWidth = positional ? 0 : text.length;
         if (text.length === 0) continue;
 
-        // A field can be tracked as a whole — producers write a deleted hyperlink as `w:del`
+        // A field can be tracked as a whole — a deleted hyperlink is stored as `w:del`
         // around the begin/instr/separate/result/end run — and its result text is BUFFERED
         // here and flushed when the field closes, by which time the walk has already left the
         // wrapper and `revisions` is empty again. Apply the suppression at buffer time or a

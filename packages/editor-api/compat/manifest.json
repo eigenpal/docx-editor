@@ -413,7 +413,7 @@
     },
     {
       "uid": "Word.ContentControl#xmlMapping",
-      "reason": "Custom-XML-bound content control writes are refused until XML mapping is a separate supported lane (per the redesign plan); the mapping object itself is out of scope here. DocxEditor's own read-only isBound boolean exposes binding presence for advisory preflight without exposing XPath, namespace mappings, store ids, or custom XML content."
+      "reason": "The XML mapping object is out of scope. Writes to a bound plain text, checkbox, date, combo box, or drop-down list control succeed and also write the value to the bound custom XML node; writes to a bound rich text control are refused. DocxEditor's own read-only isBound boolean exposes binding presence for advisory preflight without exposing XPath, namespace mappings, store ids, or custom XML content."
     },
     {
       "uid": "Word.Range#start",
@@ -791,7 +791,7 @@
     },
     {
       "uid": "Word.ContentControl#insertText",
-      "note": "Text-like controls accept all three locations and return the range of the written text. Replace goes through the control's own value path, so the prompt a control was showing is replaced whole and a w:temporary wrapper is removed \u2014 upstream's own behaviour, reached through the one write path the keyboard also takes, which is why a locked or custom-XML-bound control refuses this call with the same named reason a keystroke gets. Text-like controls support all locations; date, checkbox, and other typed controls refuse with NotSupported. A control that a tracked deletion removes whole (w:del or w:moveFrom around w:sdt) is deleted content: every location, and setValue, refuses with NotImplemented (edit.revision-unsupported), with tracking on or off."
+      "note": "Text-like controls accept all three locations and return the range of the written text. Replace goes through the control's own value path, so the prompt a control was showing is replaced whole and a w:temporary wrapper is removed \u2014 upstream's own behaviour, reached through the one write path the keyboard also takes, which is why a locked control or a custom-XML-bound rich text control refuses this call with the same named reason a keystroke gets. A bound plain text control takes the write and also writes the value to its custom XML node. Text-like controls support all locations; date, checkbox, and other typed controls refuse with NotSupported. A control that a tracked deletion removes whole (w:del or w:moveFrom around w:sdt) is deleted content: every location, and setValue, refuses with NotImplemented (edit.revision-unsupported), with tracking on or off."
     },
     {
       "uid": "Word.ContentControlCollection",

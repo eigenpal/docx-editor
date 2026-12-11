@@ -3,10 +3,10 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// A comment authored in any story leaves a package other DOCX applications can read.
+// A comment authored in any story leaves a package whose comments resolve.
 //
-// `comments.xml` is related from the MAIN DOCUMENT part; consumers resolve it through no other
-// relationship. The write minted it on the story part instead, and the helper that mints one
+// `comments.xml` is related from the MAIN DOCUMENT part; no other relationship resolves
+// it. The write minted it on the story part instead, and the helper that mints one
 // fails closed when the owner has no `.rels` part — which a header, a footer and a notes part
 // normally do not have. So a comment authored in furniture wrote `comments.xml` and its
 // content-type override with nothing at all pointing at them.
@@ -155,7 +155,7 @@ async function savedParts(editor: DocxEditorInstance): Promise<Map<string, strin
 /**
  * A package where the HEADER already relates `comments.xml`, which is what an earlier version
  * of this engine wrote. Reopening one and adding a comment must repair it rather than leave
- * other DOCX applications unable to see any of them.
+ * every comment unreachable from the main document part.
  */
 function headerOwnsCommentsRelDocx(): Uint8Array {
   const entries = unzipSync(fixture());
@@ -193,7 +193,7 @@ describe('a package that relates comments from a story is repaired', () => {
   });
 });
 
-/** A header relating a NON-CONVENTIONAL comments part, which OPC permits and producers write. */
+/** A header relating a NON-CONVENTIONAL comments part, which OPC permits and files contain. */
 function headerRelatesRenamedCommentsDocx(): Uint8Array {
   const entries = unzipSync(fixture());
   entries['word/commentsAlt.xml'] = strToU8(`<w:comments xmlns:w="${W}"/>`);

@@ -1,7 +1,7 @@
 // FORMCHECKBOX / FORMDROPDOWN legacy form fields render from their `w:ffData` state.
 //
 // The checkbox state is the authority — ☐/☒ paints from `w:checked`, never from a stale
-// cached glyph. The dropdown prefers its cached result (what the producer last painted) and
+// cached glyph. The dropdown prefers its cached result (the last saved display) and
 // falls back to the selected `w:listEntry` only when the cache is empty. Everything hostile or
 // malformed falls back to the previous behavior (cached text or nothing), never a throw.
 
@@ -45,7 +45,7 @@ function project(body: string, mode: RevisionDisplayMode = 'all-markup') {
   return piecesOfParagraph(paragraphOf(body), [], undefined, undefined, undefined, undefined, mode);
 }
 
-/** FORMCHECKBOX the way producers write it: begin(ffData)/instr/end, NO separate. */
+/** FORMCHECKBOX as files store it: begin(ffData)/instr/end, NO separate. */
 function checkboxField(checkBoxInner: string, chromeRpr = ''): string {
   return (
     `<w:r>${chromeRpr}<w:fldChar w:fldCharType="begin">` +
@@ -57,7 +57,7 @@ function checkboxField(checkBoxInner: string, chromeRpr = ''): string {
   );
 }
 
-/** FORMDROPDOWN the way producers write it: begin(ffData)/instr/separate/result/end. */
+/** FORMDROPDOWN as files store it: begin(ffData)/instr/separate/result/end. */
 function dropdownField(ddListInner: string, result = ''): string {
   return (
     `<w:r><w:fldChar w:fldCharType="begin">` +

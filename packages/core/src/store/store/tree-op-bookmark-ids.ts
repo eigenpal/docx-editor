@@ -15,10 +15,10 @@ import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 /**
  * The next free bookmark `@w:id` in this part.
  *
- * `ST_DecimalNumber`, and DOCX applications read it as a signed 32-bit integer. Solo documents take the
+ * `ST_DecimalNumber`, read as a signed 32-bit integer. Solo documents take the
  * lowest unused id starting at 1 — that is what `insertBookmarks` minted before striping, so
  * a file with a gap at 2 keeps minting 2, not one past the highest. Counting past a 23-digit
- * attacker-controlled `@w:id` once produced `w:id="1e+22"`, which DOCX applications call unreadable.
+ * attacker-controlled `@w:id` once produced `w:id="1e+22"`, which is not a valid integer.
  *
  * When a collaboration actor is bound on the store transaction, the next id is the next
  * unused value in that actor's stripe. Two peers inserting or refreshing a TOC from the
@@ -39,7 +39,7 @@ export function nextBookmarkId(part: OoxmlPart, actorId?: string): () => string 
   let next = 1;
   return () => {
     while (used.has(String(next))) next += 1;
-    // Past the signed 32-bit ceiling there is no "one higher" that DOCX applications will read. Wrapping
+    // Past the signed 32-bit ceiling there is no "one higher" that stays a valid id. Wrapping
     // to the lowest unused id keeps a crafted `@w:id` from forcing `w:id="1e+22"`.
     if (next > MAX_DECIMAL_ID) {
       for (let candidate = 1; candidate <= MAX_DECIMAL_ID; candidate += 1) {

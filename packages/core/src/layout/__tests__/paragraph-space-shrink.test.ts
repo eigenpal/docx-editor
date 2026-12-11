@@ -171,7 +171,7 @@ test('modes 16 and 17 justify exactly as mode 15 does', () => {
     );
 });
 
-// Producers often keep the space after a word in its own run (tracked edits, character
+// Files often keep the space after a word in its own run (tracked edits, character
 // spacing), and East Asian break rules split every word from its space. The word before
 // that space is complete, so it borrows inter-word space like a same-run word.
 test('a word whose space sits in the next run borrows inter-word space', () => {

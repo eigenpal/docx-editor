@@ -2,7 +2,7 @@
 //
 // The painted pages are contenteditable, so the browser draws the caret itself — one DEVICE
 // pixel, which on a 2x display is a hairline that reads as a rendering artefact rather than
-// a cursor. Every desktop word processor draws a two-pixel insertion point, so the engine
+// a cursor. A two-pixel insertion point reads as a cursor, so the engine
 // paints its own and suppresses the native one for exactly as long as it does.
 //
 // It also appears where the native caret does not. An EMPTY paragraph paints no text span,

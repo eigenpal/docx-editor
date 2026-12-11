@@ -1,7 +1,7 @@
 // Space compression adapted from PR #707's paragraph-justify.ts (2ce89f6e7).
 // Publish spacing in Core so PDF, browser paint, and caret measurement agree.
-// Justified lines (`w:jc`, ECMA-376 Part 1 §17.3.1.13 and §17.18.44): the format's producers
-// use a 75% space floor and prefer expansion near natural spacing.
+// Justified lines (`w:jc`, ECMA-376 Part 1 §17.3.1.13 and §17.18.44): justified spacing
+// uses a 75% space floor and prefer expansion near natural spacing.
 import { measureDisplayText } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
 import { fitTextGroupOf } from './fit-text-groups.ts';

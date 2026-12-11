@@ -156,7 +156,7 @@ export function formatOrdinal(value: number): string {
   return `${n}${suffix}`;
 }
 
-/** `hex` (§17.18.59): uppercase hexadecimal, the spelling producers write. */
+/** `hex` (§17.18.59): uppercase hexadecimal, the usual spelling in files. */
 export function formatHex(value: number): string {
   return clampListValue(value).toString(16).toUpperCase();
 }

@@ -1,5 +1,5 @@
 // Synthetic chartex packages: one inline chartex drawing, optionally wrapped in the
-// `mc:AlternateContent` producers write around it, whose chartex part the test supplies.
+// `mc:AlternateContent` that files usually carry around it, whose chartex part the test supplies.
 
 import { strToU8, zipSync } from 'fflate';
 import { readOoxmlPackage, type OoxmlPackage } from '../package/ooxml-package.ts';

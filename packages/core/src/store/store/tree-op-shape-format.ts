@@ -1,6 +1,6 @@
 // Set the fill and outline of a shape, a text box, a line, or each shape of a group.
 //
-// The markup is what producers write for the same edit:
+// The markup is the usual markup for the same edit in saved files:
 // - A solid fill is `a:solidFill/a:srgbClr`, with `a:alpha` (1000ths of a percent of opacity)
 //   for a transparency. A theme colour is `a:schemeClr` with `a:lumMod` and `a:lumOff` for a
 //   tint or shade; the VML copy takes the `RRGGBB` it resolves to.
@@ -13,7 +13,7 @@
 //
 // A legacy VML shape takes the VML spelling: `filled`, `fillcolor`, `stroked`, `strokecolor`,
 // `strokeweight`, and `v:stroke/@dashstyle` for a dash. A DrawingML shape whose `mc:Fallback` draws the same shapes writes them there
-// too, as saved files do. VML has no transparency attribute on the shape, and producers
+// too, as saved files do. VML has no transparency attribute on the shape, and this
 // writes none to the fallback; a legacy shape refuses a transparency.
 
 import { cloneWithNewIds, fromEdit } from './tree-op-nodes.ts';

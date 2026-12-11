@@ -106,7 +106,7 @@ describe('setContentControlValue command', () => {
 
   test('refuses a bound control with code bound, and can() agrees', () => {
     const body = pMixed(
-      sdt(`<w:dataBinding w:xpath="/a" w:storeItemID="{G}"/><w:text/>`, run('bound'))
+      sdt(`<w:dataBinding w:xpath="/a" w:storeItemID="{G}"/><w:richText/>`, run('bound'))
     );
     const editor = mount(body);
     caretAt(editor.surface!, 2);

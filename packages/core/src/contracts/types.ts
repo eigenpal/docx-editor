@@ -620,7 +620,7 @@ export interface Revision {
   readonly author: string;
   /**
    * OPTIONAL. `CT_TrackChange` requires `@w:id` and `@w:author` and makes `@w:date`
-   * optional, and producers that omit it are ordinary. Requiring it here forced either a
+   * optional, and files that omit it are ordinary. Requiring it here forced either a
    * fabricated date — a content change — or dropping the revision from the list.
    */
   readonly date?: string;

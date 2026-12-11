@@ -175,7 +175,7 @@ describe('a line with other content under a direct mark', () => {
     expect(heights(layout)).toEqual(Array(4).fill(line(12)));
   });
 
-  // 8pt runs under the 12pt Normal style, the way producers write a paragraph formatted 8pt.
+  // 8pt runs under the 12pt Normal style, the usual file shape of a paragraph formatted 8pt.
   const small = (text: string) => run(text, '<w:sz w:val="16"/>');
   const smallScript = (text: string) =>
     run(text, '<w:sz w:val="16"/><w:vertAlign w:val="superscript"/>');

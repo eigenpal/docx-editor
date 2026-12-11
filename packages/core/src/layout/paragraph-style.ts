@@ -31,7 +31,7 @@ export function paragraphHasDirectMarkFormatting(paragraph: OoxmlNode): boolean 
  *
  * LAST WINS, like every other toggle read off the cascade (`paragraphKeeps` does the same
  * for `w:keepNext`). An any-wins `.some()` cannot be switched off: a Chapter or Heading style
- * carries `w:pageBreakBefore`, and producers write `w:val="0"` on the one instance whose author
+ * carries `w:pageBreakBefore`, and files carry `w:val="0"` on the one instance whose author
  * unchecked the box — that paragraph still broke, so the document grew a blank page and every
  * page number after it was wrong.
  *
@@ -80,7 +80,7 @@ export interface ParagraphSpacing {
  * The attribute means "the consumer decides", and the authored `@before` / `@after` beside it
  * is IGNORED rather than used as the value. The answer is HTML's default `<p>` margin,
  * 14pt, which is what a document round-tripped through an HTML filter carries — and this
- * one is everywhere, because producers write `w:before="100" w:beforeAutospacing="1"` for it.
+ * one is everywhere, because files store it as `w:before="100" w:beforeAutospacing="1"`.
  * Reading only the literal 100 twips lays every such paragraph out 9pt tight, which moves page
  * breaks.
  */
@@ -578,7 +578,7 @@ export function borderEdgeFromAttributes(
 /**
  * Every edge of one `w:pBdr` element.
  *
- * `w:start`/`w:end` are the logical-direction synonyms some producers write instead of
+ * `w:start`/`w:end` are the logical-direction synonyms some files use instead of
  * `w:left`/`w:right`; the physical name wins when a file states both, because that is the
  * one the transitional schema (§17.3.1.24) actually declares.
  */

@@ -1,4 +1,6 @@
 import { applySplitTrackedOp, forgetChangedParts } from './split-cut-tracker.ts';
+import { boundWriteBack, noteBoundStoreWrite } from './bound-value-write-back.ts';
+import { commitInvariantRefusal } from './transaction-commit-invariants.ts';
 import { createFormsTextReplacementContext } from './forms-text-replacement.ts';
 import { restoreHistoryPackage } from './history-package-index.ts';
 import { unchangedPackage } from './ooxml-node-equality.ts';
@@ -25,14 +27,13 @@ import { applyProtectedTextFormEdit } from './tree-op-field-results.ts';
 // package reference and transfers its node index instead of rebuilding complete lookup maps.
 
 import { runWithTransactionActor } from '../package/actor-scoped-ids.ts';
-import { validateOoxmlPartDelta, type OoxmlPart } from '../package/ooxml-tree.ts';
+import type { OoxmlPart } from '../package/ooxml-tree.ts';
 import {
   createStagedPackageWriter,
   singlePartPackage,
   withPart,
   type OoxmlPackage,
 } from '../package/ooxml-package.ts';
-import { validatePackageInvariants } from '../package/package-edit.ts';
 import { settingsPartOf } from '../package/note-properties.ts';
 import { placeholderTextOf } from '../package/building-blocks.ts';
 import { documentProtectionRefusal, lifecycleProtectionRefusal } from './forms-protection.ts';
@@ -459,8 +460,8 @@ export class TreeDocumentStore {
      * emits an op per RUN — so a Select All + Bold in suggesting mode paid a document-wide
      * walk thousands of times over, quadratic in document size. And one press is ONE decision:
      * cards group on `localName` plus the address, so a fresh id per record turned a two-
-     * paragraph Bold into seven cards the reviewer had to answer one at a time, where producers
-     * write one. A revision spanning many elements that share an id is the shape this module
+     * paragraph Bold into seven cards the reviewer had to answer one at a time, where saved
+     * files hold one. A revision spanning many elements that share an id is the shape this module
      * is built around.
      *
      * PER WRAPPER NAME because the grouping is, and the CARD is not. `w:rPrChange` and
@@ -729,6 +730,18 @@ export class TreeDocumentStore {
         ...(rejection.detail ? { detail: rejection.detail } : {}),
       };
     }
+    // A two-way bound control writes its value back to its store node (`w:dataBinding`,
+    // §17.5.2.6), in this transaction: one revision and one undo step.
+    const bound = applied > 0 ? boundWriteBack(before, working, touched, this.storyPartName) : null;
+    noteBoundStoreWrite(this, bound?.shellWritten ?? false);
+    if (bound) {
+      for (const name of bound.changed) touched.add(name);
+      working = bound.pkg;
+      if (bound.storyChanged && IMPACT_RANK['flow-structural'] > IMPACT_RANK[impact]) {
+        impact = 'flow-structural';
+      }
+    }
+
     // Ops that left every part as it was change nothing: no revision, no undo step, no update.
     if (applied === 0 || unchangedPackage(before, working)) return { ok: true, change: null };
 
@@ -738,44 +751,9 @@ export class TreeDocumentStore {
       ? collapsedSelection(explicitSelectionAfter)
       : (opCaret ?? undefined);
 
-    // The commit boundary is where fail-closed lives now: the SAME invariant rules the
-    // primitives used to run each, applied once to the final tree. Validated as a DELTA
-    // against the tree this transaction started from — that tree was validated when it was
-    // published, and structural sharing means everything the ops did not touch is object-
-    // identical to it, so only the changed subtrees need walking. An invalid result
-    // abandons the whole transaction — no revision, no history entry, no notification —
-    // exactly as a per-op rejection would have, so nothing invalid is ever published.
-    for (const name of touched) {
-      const previous = before.parts.get(name);
-      const next = working.parts.get(name);
-      if (next === undefined) continue;
-      // A part this transaction CREATED has no previous tree to diff against, so it is
-      // validated whole; an edited part is validated as a delta, because everything the ops
-      // did not touch is object-identical to a tree that was already validated.
-      const validation = previous
-        ? validateOoxmlPartDelta(previous, next)
-        : validateOoxmlPartDelta(next, next);
-      if (!validation.ok) {
-        return {
-          ok: false,
-          reason: 'tree-invariant',
-          detail: JSON.stringify(validation.issues),
-        };
-      }
-    }
-
-    // Package invariants are checked HERE and nowhere else, for the same reason part
-    // validation moved to the commit: a transaction may pass through a package that has a
-    // relationship to a part it has not created yet, as long as nothing can observe it. What
-    // must never be published is a package DOCX applications refuse to open.
-    const packageValidation = validatePackageInvariants(working);
-    if (!packageValidation.ok) {
-      return {
-        ok: false,
-        reason: 'package-invariant',
-        detail: JSON.stringify(packageValidation.issues),
-      };
-    }
+    // Fail closed at the commit boundary: an invalid part or package abandons the transaction.
+    const invalid = commitInvariantRefusal(before, working, touched);
+    if (invalid) return invalid;
 
     if (recordsHistory) {
       if (this.composition) {

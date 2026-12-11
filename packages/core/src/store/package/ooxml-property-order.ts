@@ -6,7 +6,7 @@ import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from './ooxml-tr
 
 /**
  * `CT_PPr`'s child sequence (ECMA-376 17.3.1.26). A `w:pPr` whose children are out of this
- * order is not merely untidy — DOCX applications report the file as unreadable — and the flat property
+ * order is not merely untidy — it makes the file unreadable — and the flat property
  * list an op carries has no order of its own, so the merge imposes this one.
  */
 export const CT_PPR_SEQUENCE: readonly string[] = [

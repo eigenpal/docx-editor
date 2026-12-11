@@ -138,8 +138,12 @@ import {
   insertOwnerOf,
   promptInsertionLanding,
   typedInsertText,
+  selectedPromptTyping,
+  typingDestination,
 } from './content-control-prompt-landing.ts';
 import { createContentControlHover } from './content-control-hover.ts';
+import { controlTabTarget } from './content-control-tab.ts';
+import { typingInDropdown } from './content-control-keys.ts';
 import {
   contentControlAtSelection,
   controlOutsidePrompt,
@@ -360,7 +364,7 @@ import { createSurfaceBookmarks, storyContentBox } from './surface-bookmarks.ts'
 import { historySelectionIn, storyCaretBand, type HistoryMark } from './surface-history-reveal.ts';
 import { defaultTableLabel, type TableInteractionLabelKey } from './table-chrome.ts';
 import { createSurfaceTableInteraction } from './surface-table-interaction.ts';
-import { focusPagesLayerInPlace, focusSurfaceInPlace } from './surface-focus.ts';
+import { focusPagesLayerInPlace, focusSurfaceInPlace, popupFocus } from './surface-focus.ts';
 import { bindProofingModule } from './surface-proofing-host.ts';
 import { createSurfaceFormat } from './surface-format.ts';
 import { createSurfaceFormatPainter } from './surface-format-painter.ts';
@@ -375,7 +379,11 @@ import {
   followOpenNoteToHead,
   withinOpenNote,
 } from './surface-note-story.ts';
-import { absorbAtomicControls, leaveAtomicControl } from './surface-atomic-controls.ts';
+import {
+  absorbAtomicControls,
+  leaveAtomicControl,
+  navigatedSelection,
+} from './surface-atomic-controls.ts';
 import { createReviewViewState } from './surface-review-view.ts';
 import { selectionsEqual } from './dom-selection.ts';
 import { createSurfaceSelectionSync } from './surface-selection-sync.ts';
@@ -2425,9 +2433,9 @@ export function mountPaginatedSurface(
   function setContentControlWidgetOpen(controlId: string, open: boolean): void {
     for (const chrome of pagesLayer.querySelectorAll<HTMLElement>('[data-docx-content-control]')) {
       if (chrome.getAttribute('data-docx-content-control') !== controlId) continue;
-      if (open) chrome.dataset.open = '';
-      else delete chrome.dataset.open;
+      chrome.toggleAttribute('data-open', open);
     }
+    popupFocus(pagesLayer, open, () => selectionSync.mirrorToDom(true));
   }
 
   const pictureWidget = createContentControlPictureWidget({
@@ -2656,8 +2664,15 @@ export function mountPaginatedSurface(
       } else {
         index = index < 0 ? editable.length - 1 : (index - 1 + editable.length) % editable.length;
       }
-      const target = editable[index]!;
-      return selectControlContent(target.id);
+      return selectControlContent(editable[index]!.id);
+    },
+    activate: (controlId, kind) => openContentControlWidget(controlId, kind),
+    tab(direction) {
+      const controls = [...contentControlsInLayout(currentLayout)];
+      const target = controlTabTarget(controls, selection, contentControlAtCaret, direction);
+      if (!target || !selectControlContent(target.id)) return false;
+      if (target.controlType === 'richText') setSelection(collapsedAt(orderedRange().from));
+      return true;
     },
     setValue(controlId, value) {
       const reason = contentControlsOps.disabledReason(controlId, 'edit');
@@ -3151,9 +3166,10 @@ export function mountPaginatedSurface(
   }
 
   /** Where typed or composed text leaves the caret; a tracked insertion keeps the prompt. */
-  function typedLanding(paragraphId: string, offset: number, length: number): number {
+  function typedLanding(paragraphId: string, offset: number, length: number, inside?: string) {
     const part = partOfNodeId(session, paragraphId) ?? session.part();
-    return promptInsertionLanding(part, paragraphId, offset, length, !!trackedAuthorOrNone());
+    const tracked = !!trackedAuthorOrNone();
+    return promptInsertionLanding(part, paragraphId, offset, length, tracked, inside);
   }
 
   /** Suggesting attributes text and structural row edits as tracked changes. */
@@ -4474,29 +4490,22 @@ export function mountPaginatedSurface(
       finishThenThrowHeld(flushPendingInputAndLayout, typeBuffer.takeHostError),
 
     type(text) {
-      if (typeParagraphs(text)) return; // A paragraph break is never run text.
+      if (typeParagraphs(text) || typingInDropdown(currentLayout, selection)) return; // Not run text.
       // Insert at the selection's START, not its head: deleting a selection removes the range from
       // its start, so inserting at the head (maybe the far end) puts the text where the removed
       // characters used to be rather than where the user was typing.
       const plan = typingSelectionPlan();
-      // In SUGGESTING the deletion keeps the characters it strikes, so the replacement goes
-      // after them — only then are the two halves adjacent, which is what lets the pane
-      // fold them into one `Replaced "x" with "y"` card. The plan's `replaceAt` owns that
-      // rule for every replacing lane, including where the range spans paragraph marks.
-      const target = plan.replaceAt ?? plan.collapseTo;
-      // The caret's own control OWNS the insert: at a control's trailing edge the store's
-      // default lands beside it (right for a link), but typing stays inside a control.
-      const inside =
-        !plan.outsidePromptId && plan.ops.length === 0
-          ? insertOwnerOf(contentControlAtCaret(), session)
-          : undefined;
+      const tracked = !!trackedAuthorOrNone();
+      const prompt = selectedPromptTyping(currentLayout, selection, session, tracked);
+      const caretOwner = () => insertOwnerOf(contentControlAtCaret(), session);
+      const { ops, target, inside } = typingDestination(plan, prompt, caretOwner);
       const insertion = typedInsertText(target, text, inside);
       // Text that replaces a range goes into the first replaced character's run.
       const insertOps = orderReplacement(target.paragraphId, [
-        ...plan.ops,
+        ...ops,
         plan.outsidePromptId && insertion.op === 'insertText'
           ? { ...insertion, bias: 'left' }
-          : typingContinuation.continued(insertion, plan.ops.length === 0),
+          : typingContinuation.continued(insertion, ops.length === 0),
       ]);
       // Consume the stored caret format (armed only at a collapsed caret, so it cannot
       // coexist with the delete ops below): the typed range gets the caret run's own
@@ -4507,11 +4516,11 @@ export function mountPaginatedSurface(
         target.offset,
         text.length,
         undefined,
-        plan.ops.length > 0 ? insertOps : undefined
+        ops.length > 0 ? insertOps : undefined
       );
       // Typing at a prompt's edge replaces the prompt, so the text lands where the prompt
       // began; a caret counted from the pressed offset sat past the paragraph's new end.
-      const landing = typedLanding(target.paragraphId, target.offset, text.length);
+      const landing = typedLanding(target.paragraphId, target.offset, text.length, inside);
       const redoMark = { paragraphId: target.paragraphId, start: landing, end: landing };
       // Letters in a right-to-left script start a `w:rtl` run, joined to the caret format.
       const formatOps = typedDirectionOps(target, landing, text, pendingOps);
@@ -4559,7 +4568,7 @@ export function mountPaginatedSurface(
       // deleting the character before it, re-anchored where the caret lands.
       const armed = armedAtCaret() ?? undefined;
       const position = hiddenMarks.shown(selection.head);
-      if (position.offset === 0) {
+      if (position.offset === 0 && !characterDeletion.atValueEdge(position, 'backward')) {
         // Backspace at the start of a paragraph pulls it into the previous one. Refusing
         // here made the key look broken: a caret at the paragraph start is where a user
         // presses Backspace precisely because they want the paragraphs merged.
@@ -4725,9 +4734,10 @@ export function mountPaginatedSurface(
         return;
       }
       const layout = editingLayout();
+      const origin = hiddenMarks.shown(selection.head);
       let moved = navigateInActiveScope(
         layout,
-        hiddenMarks.shown(selection.head),
+        origin,
         command,
         desiredX,
         hfScope?.getActive() ?? null,
@@ -4787,10 +4797,8 @@ export function mountPaginatedSurface(
       // reader never dragged, so it is revealed by its start, where the next keystroke goes.
       // An extended range takes a locked control whole, even from an anchor a host placed inside
       // it; a plain move absorbs only prompts, as `leaveAtomicControl` already moved it out.
-      const next =
-        extend && !atomicNavigation
-          ? target
-          : absorbAtomicControls(layout, target, { atomic: extend && atomicNavigation });
+      const step = !extend && (command === 'left' || command === 'right');
+      const next = navigatedSelection(layout, origin, target, extend, atomicNavigation, step);
       const absorbed = !extend && !selectionsEqual(next, target);
       const before = selection;
       setSelection(next, true, absorbed ? 'none' : 'head', absorbed ? undefined : moved.caret);
@@ -4813,7 +4821,7 @@ export function mountPaginatedSurface(
       const armed = armedAtCaret() ?? undefined;
       const position = hiddenMarks.shown(selection.head);
       const text = textOf(position.paragraphId);
-      if (position.offset < text.length) {
+      if (position.offset < text.length || characterDeletion.atValueEdge(position, 'forward')) {
         deleteCharacter(position, 'forward', armed);
         return;
       }

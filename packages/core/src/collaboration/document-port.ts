@@ -1,3 +1,4 @@
+import { reconcileBoundStores } from '../store/store/bound-value-write-back.ts';
 import {
   findNode,
   replaceNode,
@@ -343,7 +344,10 @@ export function createCollaborationDocumentPort(
       pkg: OoxmlPackage,
       mutation: CollaborationMutation
     ): CollaborationApplyResult {
-      const result = store.publishRemotePackage(pkg, mutation);
+      // Shared state merges a bound control's text and its store node separately; every
+      // participant derives the store from the merged text the same way (`w:dataBinding`,
+      // ECMA-376 Part 1, §17.5.2.6).
+      const result = store.publishRemotePackage(reconcileBoundStores(pkg), mutation);
       return result.ok
         ? { ok: true as const, changed: result.change !== null }
         : { ok: false as const, reason: result.detail ?? result.reason };

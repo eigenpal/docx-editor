@@ -406,7 +406,7 @@ export function simpleFieldPieceExtras(projected: SimpleFieldProjection): PieceE
  * the branch order:
  *
  * - Allowlisted PAGE / NUMPAGES / SECTIONPAGES evaluate from the page context when one is
- *   supplied — the cached result is whatever sheet the producer last saved from.
+ *   supplied — the cached result is whatever sheet the file was last saved from.
  * - A simple SYMBOL renders from its instruction like the complex shape does; there is no
  *   trustworthy cached result to prefer. An unresolvable spec falls through.
  * - A simple MACROBUTTON / GOTOBUTTON displays everything after its first argument; the

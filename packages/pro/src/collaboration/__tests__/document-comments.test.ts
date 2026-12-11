@@ -89,7 +89,7 @@ const EMPTY = documentBytes(
   '<w:p><w:r><w:t>Alpha</w:t></w:r></w:p><w:p><w:r><w:t>Bravo</w:t></w:r></w:p>'
 );
 
-// A comment written by another producer, with no `commentsExtended.xml` record.
+// A comment loaded from the file, with no `commentsExtended.xml` record.
 const LOADED_COMMENT = documentBytes(
   '<w:p><w:commentRangeStart w:id="0"/><w:r><w:t>Alpha</w:t></w:r><w:commentRangeEnd w:id="0"/>' +
     '<w:r><w:commentReference w:id="0"/></w:r></w:p><w:p><w:r><w:t>Bravo</w:t></w:r></w:p>',

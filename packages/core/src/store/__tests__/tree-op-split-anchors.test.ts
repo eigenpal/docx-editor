@@ -142,8 +142,8 @@ describe('a split places zero-length content by its position (comprehensive fixt
   });
 
   test('a comment range keeps its text between its markers', () => {
-    // Enter inside comment 0's annotated run: the range now spans the break, which is what
-    // producers write — the start marker stays with the head, the end marker travels with the
+    // Enter inside comment 0's annotated run: the range now spans the break, which is the usual
+    // file shape — the start marker stays with the head, the end marker travels with the
     // rest of the annotated text.
     const [head, tail] = halves(document(), COMMENTED, 40);
     expect(shapeOf(head)).toEqual(['r', 'commentRangeStart#0', 'r']);

@@ -75,7 +75,7 @@ describe('withoutPart', () => {
     expect(removed.ok).toBe(true);
     expect(removed.pkg.parts.has('/word/footnotes.xml')).toBe(false);
     // The reference goes with the part: a relationship naming a part that is gone is exactly
-    // what DOCX applications offer to repair.
+    // what makes a package need repair.
     expect(relationshipsOf(removed.pkg, STORY).some((r) => r.type === NOTES_REL)).toBe(false);
     // And the Override, which otherwise names a part the package no longer holds.
     const entries = unzipSync(writeOoxmlPackage(removed.pkg));
@@ -122,7 +122,7 @@ describe('withRelationshipsPartFor', () => {
     const minted = next.parts.get(relsName);
     expect(minted?.root.localName).toBe('Relationships');
     expect(minted?.root.children).toEqual([]);
-    // The DEFAULT prefix, as every producer-written `.rels` uses. Without the binding the serializer
+    // The DEFAULT prefix, as `.rels` parts in files use. Without the binding the serializer
     // invents one, and this part alone comes out `<ns1:Relationships …>`.
     expect(
       strFromU8(unzipSync(writeOoxmlPackage(next))['word/_rels/document.xml.rels']!)

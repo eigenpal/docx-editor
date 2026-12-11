@@ -133,8 +133,8 @@ function settingsPartOfPackage(pkg: OoxmlPackage): OoxmlPart | null {
 // ---------------------------------------------------------------------------
 
 /**
- * `CT_Settings` members that PRECEDE `w:documentProtection`. DOCX applications read `settings.xml` in
- * schema order and reports a file whose members are out of sequence as damaged, so the element
+ * `CT_Settings` members that PRECEDE `w:documentProtection`. `CT_Settings` is a schema
+ * sequence, and a file whose members are out of sequence is damaged, so the element
  * lands after the last of these and before everything else — never appended.
  */
 const SETTINGS_BEFORE_PROTECTION: ReadonlySet<string> = new Set([
@@ -189,9 +189,9 @@ const SETTINGS_BEFORE_PROTECTION: ReadonlySet<string> = new Set([
  * WEAKEN a protection the author declared — off and on would look like a round trip and would
  * not be one.
  *
- * Lifting keeps `@w:edit` and sets `w:enforcement="0"`, which is what Stop Protection
- * writes, and refuses when the element carries a password: other applications ask for it, and this editor
- * never verifies one.
+ * Lifting keeps `@w:edit` and sets `w:enforcement="0"`, which turns the protection
+ * off, and refuses when the element carries a password: lifting that protection needs the
+ * password, and this editor never verifies one.
  */
 export function applyDocumentProtection(
   pkg: OoxmlPackage,

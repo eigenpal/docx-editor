@@ -32,8 +32,6 @@ export function contentControlAtSelection(
       pageIndex: caret.pageIndex,
     });
   };
-  const atHead = probe(selection.head, 0);
-  if (atHead) return atHead;
   const collapsed =
     selection.anchor.paragraphId === selection.head.paragraphId &&
     selection.anchor.offset === selection.head.offset;
@@ -41,8 +39,13 @@ export function contentControlAtSelection(
   // continues the field, and ArrowRight is what leaves it. The edge itself hit-tests outside,
   // and a hair to its left is not always the control: an automatic inter-script gap
   // (`w:autoSpaceDE`/`w:autoSpaceDN`) before the next text puts the caret past that gap. An
-  // inline control's model range answers the edge without geometry.
-  if (collapsed) return endingAt(layout, selection.head) ?? probe(selection.head, -INSIDE);
+  // inline control's model range answers the edge without geometry. It is asked first: a
+  // zero-width prompt that starts at the same edge hit-tests at the caret's own x.
+  const ending = collapsed ? endingAt(layout, selection.head) : null;
+  if (ending) return ending;
+  const atHead = probe(selection.head, 0);
+  if (atHead) return atHead;
+  if (collapsed) return probe(selection.head, -INSIDE);
   const headFirst =
     selection.head.paragraphId === selection.anchor.paragraphId &&
     selection.head.offset < selection.anchor.offset;
@@ -53,7 +56,10 @@ export function contentControlAtSelection(
   );
 }
 
-/** The innermost non-empty inline control whose content ends at `position`. */
+/**
+ * The innermost non-empty inline control whose content ends at `position`. A prompt is left
+ * out: typing replaces a prompt rather than continuing it, so its edge does not claim the caret.
+ */
 function endingAt(
   layout: SemanticLayout,
   position: SemanticPosition
@@ -62,7 +68,7 @@ function endingAt(
   for (const control of layout.contentControls ?? []) {
     const range = control.range;
     if (!range || range.paragraphId !== position.paragraphId) continue;
-    if (range.end !== position.offset || range.start === range.end) continue;
+    if (range.end !== position.offset || range.start === range.end || control.placeholder) continue;
     if (!best || control.nestingDepth > best.nestingDepth) best = control;
   }
   return best;

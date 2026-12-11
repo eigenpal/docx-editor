@@ -117,7 +117,7 @@ export function isTrackedEdit(op: TreeDocOp): boolean {
  *
  * Asked because `w:doNotTrackFormatting` (§17.15.1.50) turns exactly those off: a document
  * may ask for its formatting changes to be applied without a `w:rPrChange` while its text
- * edits stay tracked. That is a producer instruction, so it gates the WRITE and never how an
+ * edits stay tracked. That governs new edits, so it gates the WRITE and never how an
  * existing record is read.
  *
  * Read from the STORE's own table rather than restated here — the store shares one `@w:id`

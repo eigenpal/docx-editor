@@ -1,4 +1,4 @@
-// Producers emit decorative rules and signature marks as `wps:wsp` custom-geometry shapes
+// Documents carry decorative rules and signature marks as `wps:wsp` custom-geometry shapes
 // wrapped in run-level `mc:AlternateContent` (Choice Requires="wps", Fallback VML).
 // The projection must (1) select the wps Choice branch instead of dropping the atom, and
 // (2) type solid-fill polygon geometry so paint can draw the shape instead of a card.

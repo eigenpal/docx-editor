@@ -71,7 +71,10 @@ export interface ContentControlBoundaryRecord {
   readonly effectiveLock: ContentControlLock;
   /** `w:showingPlcHdr` is present on the control's properties. */
   readonly placeholder: boolean;
-  /** `w:dataBinding` is present — content edits are refused as bound. */
+  /**
+   * `w:dataBinding` makes the content read-only, so content edits are refused as bound. A
+   * binding on a plain text, date, list or check box control is two-way and leaves this false.
+   */
   readonly bound: boolean;
   /** 0 for a top-level control; increments through nested wrappers under the shared nesting bound. */
   readonly nestingDepth: number;

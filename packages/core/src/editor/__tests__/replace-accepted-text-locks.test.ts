@@ -43,7 +43,9 @@ function restrictedDocx(condition: Condition): Uint8Array {
     let xml = strFromU8(parts[name]!);
     if (name === 'word/document.xml')
       xml = xml.replace('<w:sectPr>', `<w:p>${box}</w:p><w:sectPr>`);
-    xml = xml.replaceAll('<w:text/></w:sdtPr>', `${RESTRICTION[condition]}<w:text/></w:sdtPr>`);
+    // A bound plain text control is two-way, so the bound case binds a rich text control.
+    const type = condition === 'bound' ? '<w:richText/>' : '<w:text/>';
+    xml = xml.replaceAll('<w:text/></w:sdtPr>', `${RESTRICTION[condition]}${type}</w:sdtPr>`);
     parts[name] = strToU8(xml);
   }
   if (condition === 'protected') {

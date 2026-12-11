@@ -335,7 +335,7 @@ export function parsePageNumbering(sectPr: OoxmlNode): SectionPageNumbering | un
   const startRaw = attribute(pgNumType, 'start');
   if (startRaw !== undefined && /^-?\d{1,7}$/.test(startRaw)) {
     const start = Number(startRaw);
-    // Page starts are positive; producers reject 0 / negative in practice. Cap hostile sizes.
+    // Page starts are positive; 0 / negative are invalid in practice. Cap hostile sizes.
     if (Number.isFinite(start) && start >= 0 && start <= 9999) numbering.start = start;
   }
 
@@ -441,7 +441,7 @@ function parseSectionPropertiesUncached(sectPr: OoxmlNode): SectionProperties {
       definitions: equalWidth ? [] : columnDefinitions(cols, count, contentWidthTwips),
       ...(count > 1 && readOnOffChild(sectPr, 'bidi') ? { rightToLeft: true as const } : {}),
     },
-    // Render-truthful: producers write swapped dimensions AND the attribute, but a file may
+    // Render-truthful: files usually carry swapped dimensions AND the attribute, but a file may
     // carry only one. Width exceeding height IS a landscape page whatever the attribute
     // says, because layout paginates against the dimensions.
     landscape: orientation === 'landscape' || width > height,

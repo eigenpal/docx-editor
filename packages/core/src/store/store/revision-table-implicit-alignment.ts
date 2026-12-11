@@ -12,7 +12,7 @@ function children(node: OoxmlElement, name: string): OoxmlElement[] {
 const attr = (node: OoxmlElement, name: string) =>
   node.attributes.find((a) => a.namespaceUri === WML_NAMESPACE_URI && a.localName === name)?.value;
 
-/** Producers record a newly introduced row alignment in the table snapshot bundle,
+/** Files record a newly introduced row alignment in the table snapshot bundle,
  * without trPrChange. Require the complete bundle before inferring an absent old jc. */
 export function implicitTableRowAlignments(
   part: OoxmlPart,

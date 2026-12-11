@@ -100,6 +100,19 @@ An inline control stays in one paragraph. Inside it, the editor refuses Enter, a
 
 At either edge of the control, a break goes beside the control. To start a new line inside a rich text control, press **Shift+Enter**.
 
+A plain text control (`w:text`) is different. Inside it and at its end, a multiline control (`w:multiLine`) takes a line break from **Enter** or **Shift+Enter**. A single-line control takes a line break from **Shift+Enter** only. **Enter** does not change it.
+
+### Use the keyboard in a control
+
+| Key | Action |
+| --- | --- |
+| **Tab**, **Shift+Tab** | In a control that is not rich text, go to the next or previous control in document order and select its content. A rich text control gets the caret at its start. From the last control, **Tab** goes to the first. In a rich text control, the keys insert a tab. |
+| **Space** | Toggle the checkbox at the caret. |
+| **Alt+Down** (**Option+Down** on macOS) | Open the list of a dropdown or combo box, or the calendar of a date control. A dropdown takes no typed text; pick its value from the list. |
+| **Backspace**, **Delete** | At the start of a plain text, date, or combo box value, **Backspace** changes nothing. At the end of the value, **Delete** changes nothing, also at the end of a paragraph. |
+
+When you delete the last character of a value, the control shows its prompt again. The next **Backspace** or **Delete** removes the control, including a data-bound control. Undo brings it back. A press with the caret before the control changes only the text before it.
+
 ## Inspect and create controls
 
 `useContentControl()` reports the control at the caret and whether you can write it:
@@ -184,7 +197,7 @@ editor.exec({
 | --- | --- | --- |
 | Fill or edit | The control or an ancestor locks its content. | `locked` |
 | Remove | The control or an ancestor locks its wrapper, or an enclosing control locks its content. | `locked` |
-| Fill | The control declares `w:dataBinding`. | `bound` |
+| Fill | The control is a rich text or other untyped control with `w:dataBinding`. | `bound` |
 | Fill | The value does not match the control type. | `typeMismatch` |
 | Create | The selection crosses paragraphs. | Inline controls cannot wrap block content. |
 | Create | The position is inside a hyperlink, field, or inline control. | No valid sibling position. |
@@ -198,7 +211,7 @@ These creation options and props change lock behavior. The editor reads each one
 | `lockedControlNavigation: 'atomic'` | Content-locked inline controls become one caret unit. |
 | `contentLockPolicy: { allowFormattingInLockedContent: true }` | Run formatting passes the content lock. |
 
-`formFill` changes Tab navigation only. It does not prevent edits outside controls. Use [document protection](/docs/2.x/guides/document-protection) to restrict edits.
+Without `formFill`, Tab moves between controls only when the caret is in a control that is not rich text. `formFill` changes Tab navigation only. It does not prevent edits outside controls. Use [document protection](/docs/2.x/guides/document-protection) to restrict edits.
 
 ### Caret movement in content-locked controls
 
@@ -227,7 +240,9 @@ A content lock refuses text edits and character formatting with code `locked`. I
 
 Typing or pasting over the whole content of a `contentLocked` control replaces the control with the new text. An unlocked control around it stays, with the new text inside. Over part of the control, or with Enter, a break, or a note, the edit is refused with code `locked`. In suggesting mode, a replacement over a whole block-level `contentLocked` control is refused with code `locked`.
 
-A data-bound control (`w:dataBinding`) refuses text edits and run formatting with the same `locked` result. Paragraph formatting stays available.
+A data-bound plain text, checkbox, date, combo box, or dropdown control takes edits. Each edit also writes the control's value to the bound custom XML node, in the same undo step. Other controls bound to the same node show the new value. For details, see [Data-bound controls](#data-bound-controls).
+
+A data-bound rich text or other untyped control refuses text edits and run formatting with the same `locked` result. Paragraph formatting stays available.
 
 In a table, the rows and columns away from a locked control change as usual. A row insert or delete is refused in a row that holds a locked control. A column insert is refused when the table holds an `sdtLocked` or `sdtContentLocked` control, and a column delete is refused when it would remove one. A column delete can remove a `contentLocked` control with its cell. These refusals have code `locked`.
 
@@ -249,7 +264,7 @@ React and Vue accept the same `contentLockPolicy` prop. Bold, italic, color, fon
 
 - Typing, deletion, paragraph styles, and lists still refuse with `locked`.
 - Tracked character formatting in suggesting mode still refuses.
-- Data-bound controls still refuse character formatting with `bound`.
+- Data-bound rich text controls still refuse character formatting with `bound`.
 - The option does not remove saved locks or binding restrictions. The saved `w:lock` value stays the same.
 - The option applies to local edits only. Collaborators receive permitted formatting even when their own policy refuses it.
 
@@ -270,7 +285,7 @@ Style the default menus with the `docx-content-control-menu`, `docx-content-cont
 
 ## Limits
 
-- Data-bound controls show the bound value when the document opens. Direct writes refuse with `bound`.
+- Data-bound controls show the bound value when the document opens. Writes to a data-bound rich text control refuse with `bound`.
 - Commands that create, fill, or remove controls do not create revisions.
 - A control that a tracked deletion removes whole takes no new text. Typing, pasting, or composing inside it puts the text beside the deletion, as beside other deleted text. A lock or data binding on it still refuses typing inside it. A value command on it refuses with code `unsupported`.
 - In suggesting mode, delete gestures on a `contentLocked` control propose one tracked deletion.
@@ -293,16 +308,24 @@ Style the default menus with the `docx-content-control-menu`, `docx-content-cont
 - For legacy form fields, see [Legacy text form fields](/docs/2.x/guides/fields#legacy-text-form-fields).
 - Binding resolution and glossary support follow [DOCX fidelity](/docs/2.x/docx-fidelity#document-structure-and-content-controls).
 
-Data-bound controls refresh their value from the bound store:
+## Data-bound controls
+
+A data-bound control (`w:dataBinding`) shows the value of one node in a custom XML part or a document property part. When the document opens, each data-bound control shows its node's value.
+
+You can fill a data-bound plain text, checkbox, date, combo box, or dropdown control as you fill other controls. Each edit writes the control's value to its node, in the same undo step. Other controls bound to the same node then show the new value. A data-bound rich text control, or a control with no type, stays read-only.
 
 | Aspect | Behavior |
 | --- | --- |
 | Stores | Custom XML parts in the package, and the core and extended document properties. |
-| XPath | Absolute paths of child elements, with optional positions such as `[2]`. The last step can select an element, an attribute, or `text()`. |
-| Plain text values | Single-line controls drop line breaks. Multiline controls keep them. |
-| Checkbox values | `true`, `false`, `1`, or `0`. |
+| XPath | Paths of child steps (`/`) and descendant steps (`//`), with optional positions such as `[2]`. The last step can select an element, an attribute, or `text()`. A name without a prefix matches only an element in no namespace. |
+| Plain text values | Single-line controls drop line breaks. Multiline controls keep them. An edit stores each line break as a line feed. |
+| Checkbox values | Read as `true`, `false`, `1`, or `0`. An edit stores `true` or `false`. |
+| List values | An edit stores the item's value, or the typed text when it matches no item. |
+| Date values | An edit stores the value in the form `w:storeMappedDataAs` names: the displayed text (the default), an `xsd:date`, or an `xsd:dateTime`. An `xsd:dateTime` is the local midnight of the day, at the UTC offset the stored value already uses. A stored local midnight of the `w:fullDate` day opens on that day. |
+| Prompt | An edit that restores the control's prompt stores an empty value. |
+| Unresolved bindings | When the store or the node is missing, or the XPath is unsupported, an edit changes only the control. The binding stays. |
 | Saved content kept | Rich text controls, controls with no type, unsupported values, and unsupported XPath. |
-| Collaboration | The participant that creates the room refreshes the controls. Other participants use the room's content. |
+| Collaboration | The participant that creates the room refreshes the controls. Edits and their node writes reach all participants. When concurrent edits to one control merge, each participant writes the merged text to the node. |
 
 ## See also
 

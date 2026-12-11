@@ -1,4 +1,4 @@
-// Run properties and n-ary properties that common OMML producers write. Each one draws as
+// Run properties and n-ary properties that OMML commonly contains. Each one draws as
 // math, never as the bounded text fallback, and the stored OMML stays unchanged.
 //
 // ISO/IEC 29500-1: w:color (17.3.2.6), w:highlight (17.3.2.15), w:noProof (17.3.2.21),

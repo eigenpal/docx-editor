@@ -286,7 +286,7 @@ function inExclusions(
 }
 
 /**
- * The elements producers write beside a cell-terminating `w:p` that paint nothing.
+ * The elements files carry beside a cell-terminating `w:p` that paint nothing.
  *
  * Anything else — a run, a `w:ins`, a `w:hyperlink` — is content, and a paragraph holding
  * it keeps its line box wherever it sits.
@@ -360,7 +360,7 @@ function flowBlocksWithParent(children: readonly OoxmlNode[]): readonly Parented
  * merged paragraph at an offset taken from the STORE and read back out of spans the LAYOUT
  * walk produced, so the two have to agree about how long the member is. They agree for every
  * ordinary construct and part ways in two places: a field whose `w:fldChar begin` sits in one
- * member and whose `end` sits in the next — producers write that for a TOC — closes across the
+ * member and whose `end` sits in the next — a TOC is stored that way — closes across the
  * mark once the members share a paragraph and swallows the second member into one atomic
  * field; and content past a nesting cap counts differently on each side. Both publish one
  * member's text at another member's offsets, which is worse than the break this change exists
@@ -429,7 +429,7 @@ function measureMember(
 /**
  * Does every field this paragraph opens also close inside it?
  *
- * `w:fldChar begin` in one paragraph and `end` in the next is ordinary producer output — a TOC is
+ * `w:fldChar begin` in one paragraph and `end` in the next is an ordinary file shape — a TOC is
  * written that way. Two such paragraphs laid out as ONE close the field across the mark, and
  * the field projection then covers the whole of the second member with a single atomic offset:
  * every character of it published inside the first member's range, and the paragraph itself

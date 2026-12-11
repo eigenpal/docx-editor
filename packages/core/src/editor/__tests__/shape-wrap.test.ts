@@ -46,10 +46,10 @@ const textbox = (id: number, name: string, y: number) =>
 
 const TEXTBOX = textbox(15, 'Note', 250 * EMU);
 
-/** A text box as producers write it: the DrawingML copy in `mc:Choice`, a VML copy in `mc:Fallback`. */
+/** A text box as files carry it: the DrawingML copy in `mc:Choice`, a VML copy in `mc:Fallback`. */
 const WP14 = 'http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing';
 const FALLBACK_TEXTBOX = textbox(16, 'Fallback note', 450 * EMU)
-  // Producers write a relative size after the graphic on almost every text box; `wp:inline` takes none.
+  // Files carry a relative size after the graphic on almost every text box; `wp:inline` takes none.
   .replace(
     '</a:graphic></wp:anchor>',
     `</a:graphic><wp14:sizeRelH xmlns:wp14="${WP14}" relativeFrom="margin"><wp14:pctWidth>0` +

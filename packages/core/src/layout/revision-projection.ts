@@ -626,7 +626,7 @@ export function paragraphMarkMarkupVisible(
  * decorate, so a surface shows it as a mark of its own beside the paragraph: a struck-through ¶.
  *
  * A LIST, because the group is `ins? del? moveFrom? moveTo?` and the first two can both be
- * there: that pair is what producers write when a second author proposes removing a mark the first
+ * there: that pair is what a file holds when a second author proposes removing a mark the first
  * proposed adding, and it is what this engine's own writer emits (`tree-op-tracked.ts`).
  * Answering with the first one hid the second author's decision from the PAGE. The review pane
  * walks the tree itself and always listed both, which is the worse shape of the two: a card
@@ -652,7 +652,7 @@ const MARK_REVISION_KINDS: Readonly<Record<string, RevisionKind | undefined>> = 
 /**
  * The tracked FORMAT change on a paragraph's own mark, from `w:pPr/w:rPr/w:rPrChange`.
  *
- * `CT_ParaRPr` ends with it (§17.13.5.32), and producers write it when a user changes the mark's
+ * `CT_ParaRPr` ends with it (§17.13.5.32), and a file carries it when a user changes the mark's
  * own run properties with tracking on. It reaches the fragment rather than a span because it
  * decorates no characters, and it is not in `props`: a fragment's `props` carry the mark's
  * `w:rPr` by NAME only, with none of its children.

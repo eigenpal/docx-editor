@@ -231,9 +231,21 @@ export function declaredLockOf(control: OoxmlNode): ContentControlLockFlags {
   return lockFlagsFromValue(attributeValueOf(lock, 'val'));
 }
 
-/** Whether the control declares `w:dataBinding`. */
+/** The `w:sdtPr` children that make a binding two-way (`isValueBoundKind`). */
+const VALUE_TYPE_CHILDREN = ['text', 'date', 'comboBox', 'dropDownList', 'checkbox'] as const;
+
+/**
+ * Whether the control's `w:dataBinding` (§17.5.2.6) makes its content read-only.
+ *
+ * A bound plain text (`w:text`, §17.5.2.44), date, combo box, drop-down list or check box
+ * control is two-way: an edit writes its value back to the store node
+ * (`bound-value-write-back.ts`), so the binding refuses nothing. Any other bound control,
+ * such as rich text, stays read-only.
+ */
 export function isBoundContentControl(control: OoxmlNode): boolean {
-  return sdtPrChild(contentControlPropertiesOf(control), 'dataBinding') !== undefined;
+  const properties = contentControlPropertiesOf(control);
+  if (sdtPrChild(properties, 'dataBinding') === undefined) return false;
+  return !VALUE_TYPE_CHILDREN.some((name) => sdtPrChild(properties, name) !== undefined);
 }
 
 /** Whether the control declares a repeating-section extension (`w15:repeatingSection`). */
@@ -373,8 +385,9 @@ export function contentControlValueTypeOf(control: OoxmlNode): ContentControlVal
 
 /**
  * Whether typing can never enter this control: its content is locked (`contentLocked`,
- * `sdtContentLocked`), bound to a data store (`w:dataBinding`), or a glyph or picture rather
- * than text (`w14:checkbox`, `w:picture`).
+ * `sdtContentLocked`), bound to a data store (`w:dataBinding`), a glyph or picture rather
+ * than text (`w14:checkbox`, `w:picture`), or a drop-down list (`w:dropDownList`, ECMA-376
+ * Part 1, §17.5.2.15), whose value is one of its list items.
  *
  * An unowned insertion at the outer edge of such a control lands beside it (`insertionSite`),
  * and the keyboard never names one as the owner of a keystroke (`insertOwnerOf`). Entering it
@@ -383,7 +396,7 @@ export function contentControlValueTypeOf(control: OoxmlNode): ContentControlVal
 export function refusesTypedContent(control: OoxmlNode): boolean {
   if (declaredLockOf(control).content || isBoundContentControl(control)) return true;
   const type = contentControlValueTypeOf(control);
-  return type === 'checkbox' || type === 'picture';
+  return type === 'checkbox' || type === 'picture' || type === 'dropdown';
 }
 
 /** Ancestor content controls of a node, outermost first. */
@@ -547,7 +560,7 @@ function isValidXsdDateTimeZone(zone: string): boolean {
 }
 
 /**
- * Format a calendar date for `w:dateFormat` patterns producers commonly author.
+ * Format a calendar date for common `w:dateFormat` patterns.
  * Unrecognised tokens are left intact; invalid ISO input returns null.
  */
 export function formatSdtDateDisplay(iso: string, pattern: string | undefined): string | null {
@@ -633,7 +646,7 @@ export function parseCheckboxValue(value: string): boolean | null {
   return null;
 }
 
-/** True when this node or any enclosing content control declares `w:dataBinding`. */
+/** True when this node or any enclosing content control has a binding that locks its content. */
 export function isBoundAt(part: OoxmlPart, nodeId: string): boolean {
   const self = findContentControl(part, nodeId);
   if (self && isBoundContentControl(self)) return true;
@@ -665,10 +678,10 @@ export function cloneWithNewIds(node: OoxmlNode, nextId: () => string): OoxmlNod
  * A paragraph's property container: its `w:pPr`, whether or not the canonical read TYPED it.
  *
  * A `w:pPr` demotes to generic whenever the reader's known-node invariant refuses it, and one
- * shape that trips it is ordinary producer output — a paragraph mark (`w:rPr`) followed by
+ * shape that trips it is ordinary file content — a paragraph mark (`w:rPr`) followed by
  * `w:sectPr` or `w:pPrChange`, which is exactly the CT_PPr order (17.3.1.26). Matching only
  * `kind === 'paragraphProperties'` made every op that writes paragraph properties miss that
- * container and mint a SECOND `w:pPr`, which DOCX applications reject outright; the split appliers lost
+ * container and mint a SECOND `w:pPr`, which is schema-invalid; the split appliers lost
  * the tail's properties the same way. The element the paragraph actually has is the one an
  * op must write, so the lookup names it.
  */

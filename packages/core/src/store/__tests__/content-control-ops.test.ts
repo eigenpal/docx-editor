@@ -209,7 +209,7 @@ describe('setContentControlValue writes the value each type accepts', () => {
 
   test('a control the file bound to custom XML refuses the write and keeps the binding', () => {
     const bound = parseDoc(
-      `<w:p><w:sdt><w:sdtPr><w:dataBinding w:xpath="/root/name" w:storeItemID="{ABC}"/><w:text/></w:sdtPr>` +
+      `<w:p><w:sdt><w:sdtPr><w:dataBinding w:xpath="/root/name" w:storeItemID="{ABC}"/><w:richText/></w:sdtPr>` +
         `<w:sdtContent><w:r><w:t>bound</w:t></w:r></w:sdtContent></w:sdt></w:p>`
     );
     expect(
@@ -1131,7 +1131,7 @@ describe('setContentControlValue', () => {
     const part = loadV2(
       '<w:sdt><w:sdtPr>' +
         '<w:dataBinding w:xpath="/a" w:storeItemID="{GUID}"/>' +
-        '<w:text/>' +
+        '<w:richText/>' +
         '</w:sdtPr><w:sdtContent><w:p><w:r><w:t>x</w:t></w:r></w:p></w:sdtContent></w:sdt>'
     );
     expect(
@@ -1404,7 +1404,7 @@ describe('showingPlcHdr first-input replacement', () => {
       end: 4,
     });
     // The store lane cannot read the glossary, so the type's prompt stands in for the
-    // block's text; the reference itself survives for other DOCX applications and for the next open.
+    // block's text; the reference itself survives in the saved file and for the next open.
     const restored = findContentControl(emptied, control.id)!;
     expect(isShowingPlaceholder(restored)).toBe(true);
     expect(hasGlossaryPlaceholderRef(restored)).toBe(true);
@@ -1415,7 +1415,7 @@ describe('showingPlcHdr first-input replacement', () => {
       '<w:p><w:sdt><w:sdtPr>' +
         '<w:showingPlcHdr/>' +
         '<w:dataBinding w:xpath="/a" w:storeItemID="{G}"/>' +
-        '<w:text/>' +
+        '<w:richText/>' +
         '</w:sdtPr><w:sdtContent><w:r><w:t>Prompt</w:t></w:r></w:sdtContent></w:sdt></w:p>'
     );
     // Inside the prompt: at an outer edge the insert lands beside a bound control instead.

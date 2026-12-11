@@ -68,7 +68,9 @@ import {
   type InlineControlBesideCaret,
 } from './surface-locked-control-delete.ts';
 import {
+  forgetEmptiedPrompt,
   keepPromptsWhole,
+  reachedPromptPress,
   promptRemoval,
   promptSelected,
   promptsIn,
@@ -373,33 +375,12 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
         collapseTo: { paragraphId, offset: start },
       };
     }
-    const press = keepPromptsWhole(part, plan, tracked);
+    const key = ranged || reach !== undefined ? undefined : direction;
+    const press = keepPromptsWhole(part, plan, tracked, key);
     if (!press) return ranged ? { kind: 'plan', plan } : { kind: 'plan' };
     if (press.kind === 'refused') return unchanged;
     if (press.kind === 'plan') return { kind: 'remove', ...press.plan };
-    return reachedPrompt(press.prompt, direction, tracked);
-  }
-
-  /** A press from a caret that reached only `prompt`: select it, or propose its deletion. */
-  function reachedPrompt(
-    prompt: Prompt,
-    direction: 'backward' | 'forward',
-    tracked: boolean
-  ): AtomicControlDeletion {
-    const start = { paragraphId: prompt.paragraphId, offset: prompt.start };
-    const end = { paragraphId: prompt.paragraphId, offset: prompt.end };
-    const backward = direction === 'backward';
-    if (tracked && prompt.struck) {
-      // Already proposed for deletion: the key steps over it.
-      const past = backward ? start : end;
-      return { kind: 'select', selection: { anchor: past, head: past } };
-    }
-    const removal = tracked ? removalOf(prompt, true, direction) : null;
-    if (removal) return { kind: 'remove', ...removal };
-    return {
-      kind: 'select',
-      selection: backward ? { anchor: end, head: start } : { anchor: start, head: end },
-    };
+    return reachedPromptPress(press.prompt, direction, tracked, !!press.fromStart, removalOf);
   }
 
   /**
@@ -990,6 +971,7 @@ export function createSurfaceRangeEditOps(deps: SurfaceRangeEditDeps): SurfaceRa
     },
     clearPromptBoundary: () => {
       outsidePromptId = undefined;
+      forgetEmptiedPrompt();
     },
     promptBoundary: () => (typingOutsidePrompt() ? outsidePromptId : undefined),
     deleteSelectionOps,

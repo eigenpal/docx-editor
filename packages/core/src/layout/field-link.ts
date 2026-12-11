@@ -1,6 +1,6 @@
 // HYPERLINK field (§17.16.5.25) instruction parsing.
 //
-// `HYPERLINK "target" [switches]` is how producers write a link as a FIELD rather than as a typed
+// `HYPERLINK "target" [switches]` is how a file stores a link as a FIELD rather than as a typed
 // `w:hyperlink` element. The instruction is attacker-controlled: tokenization is one bounded
 // pass over a length-capped string, every captured value is length-capped again, and every
 // failure resolves to null (the caller paints the cached result as plain text, exactly as it

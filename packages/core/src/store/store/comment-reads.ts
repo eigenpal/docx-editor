@@ -16,7 +16,7 @@
 //
 // A file using neither can still state a reply in Part 1 terms alone, by anchoring it over
 // exactly the characters the parent covers — the ranges are the only part of a thread that
-// survives a producer dropping the extension parts. Read all three, explicit before inferred;
+// survives the loss of the extension parts. Read all three, explicit before inferred;
 // a comment whose text merely opens with "Reply:" is prose and is never treated as structure.
 //
 // IT LIVES IN THE STORE LANE, so every lane reads a reviewer's remarks through one derivation.
@@ -131,7 +131,7 @@ interface MarkerPoint {
  * boundary it sits on, and that boundary is only right if everything before it measured what
  * the ops and the caret say it measures. The private count got two things wrong: it never
  * descended into `w:hyperlink`, so a comment after a link anchored short by the link's length
- * and markers written INSIDE one — which is what producers write for a comment on link text —
+ * and markers written INSIDE one — which is how files mark a comment on link text —
  * yielded no anchor at all and reported the comment orphaned; and it gave a note reference or
  * an atomic field nothing where the model gives them one unit each.
  */
@@ -224,7 +224,7 @@ function computeMarkersInParagraph(
  * Every comment anchor in one story, in document order.
  *
  * Overlapping and nested ranges are supported because each anchor is resolved independently —
- * Producers write both, and a model that assumed ranges nest cleanly would mis-anchor them.
+ * files contain both, and a model that assumed ranges nest cleanly would mis-anchor them.
  *
  * A start with no matching end anchors to the end of its own paragraph and is reported orphaned
  * rather than guessed at: extending it to the next end marker would attach a reviewer's remark
@@ -297,7 +297,7 @@ function commentAnchorsOfStoryWithPolicy(
  * Every authored paragraph in one story part, in reading order.
  *
  * A notes part also holds separator and continuation-separator stories. They are not editable
- * caret roots, but layout renders them and producers can retain comment markers inside them. Export
+ * caret roots, but layout renders them and they can hold comment markers. Export
  * provenance therefore scans the whole supplied story part, including normal notes, separators,
  * table cells, content controls, and nested textbox stories.
  */

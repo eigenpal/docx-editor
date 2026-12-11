@@ -63,8 +63,8 @@ describe('resolveOoxmlShadingFill', () => {
   });
 
   test('a theme reference keeps the fill the producer resolved next to it', () => {
-    // Producers write both: the reference AND the computed value. Reading `w:fill` here is
-    // reading what the producer resolved, not inventing a colour from the theme.
+    // Files carry both: the reference AND the computed value. Reading `w:fill` here is
+    // reading the value resolved at save time, not inventing a colour from the theme.
     expect(resolveOoxmlShadingFill({ themeFill: 'accent1', fill: 'F0F4F8' })).toBe('F0F4F8');
     expect(
       resolveOoxmlShadingFill({

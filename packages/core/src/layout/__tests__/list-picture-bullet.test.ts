@@ -21,7 +21,7 @@ const O = 'urn:schemas-microsoft-com:office:office';
 
 const measurer = createFixedMeasurer(6, 14);
 
-/** A `w:numPicBullet` whose VML shape is exactly what producers write for an image bullet. */
+/** A `w:numPicBullet` whose VML shape is the usual file shape for an image bullet. */
 function picBullet(id: string, style: string, imagedata = `<v:imagedata r:id="rId1"/>`): string {
   return (
     `<w:numPicBullet w:numPicBulletId="${id}"><w:pict>` +

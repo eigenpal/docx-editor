@@ -52,7 +52,7 @@ export interface AdjacentDeletion {
  * A revision's identity as one string: `@w:id`, `@w:author`, `@w:date`.
  *
  * The id alone is not an identity. It comes out of the file, `ST_DecimalNumber` constrains
- * nothing, and producers reuse one across an editing burst — so two unrelated wrappers can carry
+ * nothing, and files reuse one across an editing burst — so two unrelated wrappers can carry
  * the same number. Everything that remembers a revision across ops keys on this.
  */
 export function revisionKey(id: string, author: string, date: string | undefined): string {
@@ -123,7 +123,7 @@ function pastContainingDeletion(
  * One deletion is several `w:del` elements whenever the struck stretch crosses something a
  * wrapper cannot contain — a field, a note reference, a bookmark edge, another author's
  * strike — and a replacement aimed at the front of the first belongs after the last. Only the
- * CONTIGUOUS chain reaching the aim counts: a producer's redline reuses one `@w:id` across a whole
+ * CONTIGUOUS chain reaching the aim counts: a file's redline reuses one `@w:id` across a whole
  * editing burst, so two pieces under one identity can have live words standing between them.
  *
  * Walked only when the relocation is actually going to happen, which is a replacement and not
@@ -192,7 +192,7 @@ export function replacedEnd(
     // A later piece joins the chain only when nothing LIVE stands between: markup a `w:del`
     // cannot contain measures nothing, and another author's strike is struck text too. Live
     // words between two pieces mean two decisions that happen to share a number, which is
-    // ordinary in a producer's redline — it reuses one `@w:id` across an editing burst — and
+    // ordinary in a file's redline — it reuses one `@w:id` across an editing burst — and
     // carrying the replacement past them dropped it on the wrong side of untouched words.
     if (!allStruck(end, piece.start)) break;
     end = piece.end;

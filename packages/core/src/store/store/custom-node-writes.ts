@@ -3,7 +3,7 @@
 // ONE TRANSACTION, three writes: the customXml data part (created if the document has none for
 // the namespace), the node inside it, and the `w:sdt` in the body whose `w:dataBinding` names
 // that node. Partial application is the failure this must not have — a control bound to a store
-// that was never written is a document DOCX applications offer to repair, and repairing it means throwing
+// that was never written is a damaged document, and repairing it means throwing
 // the control away.
 //
 // The order is deliberate. The store goes in first, so the id the binding quotes is one the
@@ -11,7 +11,7 @@
 // anywhere (a locked paragraph, an offset out of range, a protected document) abandons the store
 // write with it rather than leaving a payload nothing points at.
 //
-// WHY THE STORE IS THE SOURCE OF TRUTH. A bound control with no type child is read-only in other DOCX applications:
+// WHY THE STORE IS THE SOURCE OF TRUTH. A bound control with no type child is read-only:
 // the text is painted from the xpath and a user cannot type into it (verified,
 // `sdt-custom-node-databinding-roundtrip.docx`). This engine refuses content edits inside a
 // bound control for its own reasons — see `contentControlBindingRefusal` — so the two agree. The
@@ -383,7 +383,7 @@ function boundNodesOf(
 /**
  * Remove a control and, in the same transaction, the payload it bound.
  *
- * The sweep would collect the node eventually — that is what makes deletion in other applications survivable —
+ * The sweep would collect the node eventually — that is what makes a stale payload survivable —
  * but "eventually" is the next open, and a document saved in between carries a payload for a
  * chip that is gone. Doing it here means the ordinary case is exact and the sweep is a backstop.
  */

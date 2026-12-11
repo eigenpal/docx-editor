@@ -1,6 +1,6 @@
 // Table styles (17.7.6): `w:tblStyle`, `w:tblLook`, `w:tblStylePr`, `w:cnfStyle`, `w:tblHeader`.
 //
-// Producers put a table's appearance in styles.xml and write only `<w:tblStyle w:val="..."/>`
+// Files usually put a table's appearance in styles.xml and write only `<w:tblStyle w:val="..."/>`
 // into the document. A reader that looks at the table's own `w:tblPr` draws a borderless,
 // unshaded table where the style draws a full grid with a header row and banding.
 
@@ -16,7 +16,7 @@ function part(xml: string, name: string) {
   return result.part;
 }
 
-/** `Table Grid`, as producers actually write it: the grid lives in the style. */
+/** `Table Grid`, as files actually store it: the grid lives in the style. */
 const TABLE_GRID =
   `<w:styles xmlns:w="${W}">` +
   '<w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/>' +

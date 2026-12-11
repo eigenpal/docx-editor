@@ -90,8 +90,8 @@ describe('insertCustomNode', () => {
     expect(xml).toContain('w:lock');
     expect(xml).toContain('w:lock w:val="contentLocked"');
     expect(xml).toContain('acme:citation?sourceId=s1');
-    // Producers write `w:id` on every control; web editors DROP an id-less control on
-    // resave, so the id is part of surviving a cloud round-trip.
+    // Files carry `w:id` on every control; an id-less control can be DROPPED on
+    // resave, so the id is part of surviving a round-trip.
     expect(xml).toMatch(/<w:id w:val="\d+"\/><w:lock/);
 
     const reopened = createDocxEditor({

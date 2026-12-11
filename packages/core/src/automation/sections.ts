@@ -1,7 +1,7 @@
 // Sections and page setup.
 //
 // A SECTION IS A `w:sectPr`, and a document always has at least one — the body-level properties,
-// which producers write even for a file that has never been sectioned. A `w:sectPr` on a paragraph's
+// which a file carries even when it has never been sectioned. A `w:sectPr` on a paragraph's
 // mark ENDS a section, so the marks come first in document order and the body-level one governs
 // what is left. That is the order `collectSectionPropertyNodes` reports and the order the header
 // lifecycle ops index by, so nothing here renumbers: a section index means the same thing to a

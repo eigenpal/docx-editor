@@ -43,7 +43,7 @@ export function nextCommentId(part: OoxmlPart | undefined, actorId?: string): st
     if (node.kind === 'textValue') return;
     if (node.kind === 'comment') {
       const raw = attribute(node, WML_NAMESPACE_URI, 'id');
-      // `ST_DecimalNumber` is unbounded in the schema and signed 32-bit in DOCX applications, so a value
+      // `ST_DecimalNumber` is unbounded in the schema but read as signed 32-bit, so a value
       // outside that range is ignored for seeding rather than used and overflowed.
       if (raw !== undefined && /^\d{1,10}$/.test(raw)) {
         const value = Number(raw);

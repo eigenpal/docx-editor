@@ -148,7 +148,7 @@ describe('every D8 run property resolves', () => {
 });
 
 describe('a w:rFonts theme reference resolves against the theme part', () => {
-  // Producers write the body font as `w:asciiTheme="minorHAnsi"`, usually in `w:docDefaults`,
+  // Files store the body font as `w:asciiTheme="minorHAnsi"`, usually in `w:docDefaults`,
   // so in a themed document EVERY run reaches here with no explicit family. Leaving those
   // unresolved put the whole document on the surface's fallback face.
   const theme = { major: 'Aharoni', minor: 'Grandview' };
@@ -164,7 +164,7 @@ describe('a w:rFonts theme reference resolves against the theme part', () => {
   });
 
   test('the theme attribute overrides the explicit name beside it', () => {
-    // Producers write both: the concrete name is there for readers that cannot resolve a
+    // Files carry both: the concrete name is there for readers that cannot resolve a
     // theme, and following it would ignore a retheme the author can see (§17.3.2.26).
     expect(themed({ ascii: 'Calibri', asciiTheme: 'minorHAnsi' })).toBe('Grandview');
   });

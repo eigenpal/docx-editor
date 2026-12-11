@@ -55,7 +55,7 @@ function wmlValue(node: OoxmlNode | undefined): string | null {
 /**
  * Read `w:numPr` off one paragraph.
  *
- * `w:numId="0"` is not a list. ECMA-376 gives it the meaning "no numbering", and producers write it
+ * `w:numId="0"` is not a list. ECMA-376 gives it the meaning "no numbering", and files use it
  * when a style numbers a paragraph and the paragraph turns it off — so treating it as a list
  * would report a list whose items paint no markers, and would let a caller move levels inside it.
  */

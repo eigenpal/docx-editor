@@ -90,7 +90,7 @@ test('tracked placement writes in a lock record one paragraph property change', 
 
 const BOUND = docx(
   '<w:sdt><w:sdtPr><w:tag w:val="t"/>' +
-    '<w:dataBinding w:storeItemID="{1}" w:xpath="/root/value"/><w:text/></w:sdtPr><w:sdtContent>' +
+    '<w:dataBinding w:storeItemID="{1}" w:xpath="/root/value"/><w:richText/></w:sdtPr><w:sdtContent>' +
     '<w:p><w:pPr><w:ind w:left="240"/></w:pPr><w:r><w:t>LOCKED</w:t></w:r></w:p>' +
     '</w:sdtContent></w:sdt><w:p><w:r><w:t>free</w:t></w:r></w:p>'
 );

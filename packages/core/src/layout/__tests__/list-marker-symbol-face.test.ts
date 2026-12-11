@@ -1,6 +1,6 @@
 // An AUTHORED symbol face sizing its own marker line.
 //
-// Producers write a bulleted level as `w:lvlText` U+F0B7 with `w:rFonts w:ascii="Symbol"`: the
+// Files store a bulleted level as `w:lvlText` U+F0B7 with `w:rFonts w:ascii="Symbol"`: the
 // font's own byte on the private-use page. When the face is really there the codepoint must
 // survive, because the face both draws the glyph and sets the line's ascent. Captured
 // control, 12 pt: Symbol ascends 12.064 pt against the paragraph's 11.520, so its line grows

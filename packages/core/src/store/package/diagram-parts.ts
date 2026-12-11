@@ -2,7 +2,7 @@
 //
 // A diagram `a:graphicData` holds `dgm:relIds`, whose `r:dm` names the data model part. The
 // data model carries a vendor extension, `dsp:dataModelExt/@relId`, that names the saved
-// drawing part: the shapes the producer last laid out. Producers write that relationship on the STORY
+// drawing part: the shapes as last laid out. Files carry that relationship on the STORY
 // part (the part holding the `w:drawing`), not on the data part, so it resolves there first.
 // Only parsed internal parts resolve; external targets never load.
 //

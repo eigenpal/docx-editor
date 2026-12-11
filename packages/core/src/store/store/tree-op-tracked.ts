@@ -894,7 +894,7 @@ function splitRunAndInsert(
  *
  * Splitting a run and putting the new characters back leaves `<w:t>ab</w:t><w:t>c</w:t>` —
  * valid, and read identically by anything that concatenates, but it accumulates one element
- * per keystroke and is not what producers write.
+ * per keystroke and is not how saved files look.
  */
 export function coalesced(mint: () => string, nodes: readonly OoxmlNode[]): OoxmlNode[] {
   const out: OoxmlNode[] = [];
@@ -927,7 +927,7 @@ export function childrenOf(node: OoxmlNode): readonly OoxmlNode[] {
  * Fold adjacent revision wrappers that are the same revision into one.
  *
  * Striking a character at a time leaves `<w:del id=0/><w:del id=0/><w:del id=0/>` — one
- * decision by every reader that groups on the id, but three elements where producers write one,
+ * decision by every reader that groups on the id, but three elements where saved files hold one,
  * and three more on the next keystroke. Same id, same author, same date, side by side: one
  * wrapper holding all their runs.
  */

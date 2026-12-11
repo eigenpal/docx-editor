@@ -284,7 +284,7 @@ function computeRevisionItemsOf(
       });
     }
 
-    // Keyed on the ELEMENT too. `@w:id` has no uniqueness constraint and producers write one
+    // Keyed on the ELEMENT too. `@w:id` has no uniqueness constraint and files carry one
     // date per editing burst, so an insertion and a deletion can legally share the triple —
     // and grouping on it alone showed them as one `insert` card with both texts run together,
     // whose Accept deleted the half the card claimed to be inserting.
@@ -464,8 +464,8 @@ function computeRevisionItemsOf(
  * the standard states outright. Three sources, strongest first: `@w15:paraIdParent`, then
  * `@w16cid:parentId` — both in namespaces outside Part 1 — and finally a COINCIDENT anchor, a
  * comment whose `w:commentRangeStart`/`End` cover exactly the characters an earlier comment's
- * cover. The ranges are Part 1's own vocabulary and the only part of a thread that survives a
- * producer dropping the extension parts. Coincidence is the last resort and never overrides a
+ * cover. The ranges are Part 1's own vocabulary and the only part of a thread that survives the
+ * loss of the extension parts. Coincidence is the last resort and never overrides a
  * stated link.
  *
  * Deliberately not containment. A remark on one word inside another remark's sentence nests
@@ -499,8 +499,8 @@ export function commentItemsOf(
     const anchor = anchorById.get(comment.id);
     if (!anchor || anchor.orphaned) continue;
     // A ZERO-WIDTH range is evidence of nothing. Two comments that both cover no characters
-    // sit at the same offset for any number of reasons — adjacent markers, a range the
-    // producer wrote empty — and reading that as a thread put two unrelated authors in one
+    // sit at the same offset for any number of reasons — adjacent markers, a range
+    // written empty — and reading that as a thread put two unrelated authors in one
     // card. Only a range with characters in it can say "these two remarks are about the same
     // words".
     if (

@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// A read-only waterfall chart, wrapped in `mc:AlternateContent` as producers write it, in two
+// A read-only waterfall chart, wrapped in `mc:AlternateContent` as files store it, in two
 // collaborating editors: both render it from the shared chartex part and its chart style
 // parts, through concurrent prose edits, undo, redo, deleting the chart while the other
 // participant types, and a reconnect; the chartex and style parts save unchanged.

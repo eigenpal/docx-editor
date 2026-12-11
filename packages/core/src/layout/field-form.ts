@@ -9,7 +9,7 @@ import { parseAdvanceInstruction, type AdvanceFieldSpec } from './advance-field.
 // - FORMCHECKBOX always renders from ffData — the checked bit is the authority, so a stale
 //   cached glyph never wins. ☒ (U+2612) when checked, ☐ (U+2610) when not; an explicit
 //   `w:size` overrides the run's font size, `w:sizeAuto` keeps it.
-// - FORMDROPDOWN prefers its cached result (what the producer last painted) and synthesizes the
+// - FORMDROPDOWN prefers its cached result (the last saved display) and synthesizes the
 //   selected entry only when the file cached none at all — a cached result that exists but
 //   is hidden stays hidden.
 //

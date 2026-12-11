@@ -3,7 +3,7 @@
 // Each `m:oMath` or `m:oMathPara` atom copies twice. Receivers read OMML from an
 // `<!--[if gte msEquation 12]>` comment when the document root declares the `m` prefix;
 // italic and bold variables travel as `<i>` and `<b>` wrappers, and run color as a span.
-// Browsers and other editors read the MathML in the downlevel `<![if !msEquation]>` block.
+// Other receivers read the MathML in the downlevel `<![if !msEquation]>` block.
 // All text and values are escaped, so no comment can close early, and node and depth
 // limits bound the walk.
 import { escapeXml, escapeXmlAttribute } from '../store/package/sinks.ts';

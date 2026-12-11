@@ -584,7 +584,7 @@ describe('the caches key on everything their answer depends on', () => {
 
 describe('the caret x of a trimmed line end', () => {
   test('comes from the span that holds the offset, not from the right edge', () => {
-    // Two runs each contributing one trailing space — ordinary in producer-split text. The
+    // Two runs each contributing one trailing space — ordinary in run-split text. The
     // caret used to paint at the far right edge, past the space it had just stepped back over.
     const layout = lay(
       `<w:p><w:r><w:t xml:space="preserve">${'word '.repeat(14)}word</w:t></w:r>` +

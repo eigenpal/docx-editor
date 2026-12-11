@@ -36,9 +36,10 @@ import { textFormFieldForEdit, textFormFieldsOf } from './text-form-fields.ts';
 // Content-control writes enforce locks in the store for UI and script callers alike.
 // Values retain their declared type: list items, ISO dates, or checkbox glyphs.
 // Bound controls are preserved and refused; writing only their content would disagree
-// with the unresolved custom XML binding when another DOCX application opens the document.
+// with the unresolved custom XML binding when the document is opened again.
 
 import {
+  bindingLocksContent,
   contentControlContentNodeOf,
   contentControlPropertiesContainerOf,
   contentControlPropertiesOf,
@@ -71,6 +72,7 @@ import {
   TEXT_DEPS,
   contentControlContentOf,
   fromEdit,
+  isBoundContentControl,
   parentOf,
   parseCheckboxValue,
 } from './tree-op-nodes.ts';
@@ -1073,23 +1075,25 @@ export function contentControlLockRefusal(part: OoxmlPart, op: TreeDocOp): TreeO
 }
 
 /**
- * Whether `w:dataBinding` refuses an op.
+ * Whether `w:dataBinding` (ECMA-376 Part 1, §17.5.2.6; `CT_DataBinding`) refuses an op.
  *
- * A bound control's content MIRRORS a node in a custom XML part. This engine preserves the
- * binding without evaluating it, so it cannot keep the two sides in step: the only honest answer
- * to a write is to refuse it and leave both sides as the file wrote them. `setContentControlValue`
- * always answered this way; ordinary typing, formatting and deleting did not, which meant the
- * value could be changed through the path a keystroke takes while the part still held the old one.
+ * A bound plain text (`w:text`, §17.5.2.44), date (§17.5.2.7), combo box (§17.5.2.5),
+ * drop-down list (§17.5.2.15) or check box control is TWO-WAY. Its value is one string, and
+ * the transaction writes that string back to the store node the binding resolves to
+ * (`bound-value-write-back.ts`), so the two sides stay in step and nothing here refuses it.
+ *
+ * Any other bound control, such as rich text, mirrors a node that one edit cannot write back.
+ * Its content stays read-only: a write is refused and both sides stay as the file wrote them.
  *
  * Removing the control the caller NAMED is not refused. The desync this prevents is content
  * changing while something still claims to mirror a part; removing that control removes the claim,
- * and refusing it instead would make a bound control indelible in an editor where other DOCX applications delete it.
+ * and refusing it instead would make a bound control impossible to delete.
  *
- * A bound control the caller did NOT name is a different question, and it is refused. Setting an
- * enclosing control's value rebuilds that content from nothing, so the binding, its `w:xpath` and
- * the projection the file wrote all disappear — not as the decision the caller made, but as the
- * collateral of one about something else. A script that means to drop a bound field can still name
- * it and delete it.
+ * A read-only bound control the caller did NOT name is a different question, and it is refused.
+ * Setting an enclosing control's value rebuilds that content from nothing, so the binding, its
+ * `w:xpath` and the projection the file wrote all disappear — not as the decision the caller made,
+ * but as the collateral of one about something else. A script that means to drop a bound field
+ * can still name it and delete it.
  */
 export function contentControlBindingRefusal(
   part: OoxmlPart,
@@ -1115,7 +1119,7 @@ export function contentControlBindingRefusal(
   for (const touch of resolveReach(part, reach).touches) {
     if (namedControlAnswersForItself && !touch.discarded) continue;
     if (touch.removed || touch.paragraphPropertiesOnly) continue;
-    if (contentControlPropertiesOf(touch.control).dataBinding) return 'bound';
+    if (isBoundContentControl(touch.control)) return 'bound';
   }
   return null;
 }
@@ -1425,7 +1429,7 @@ interface PropertyEdits {
  * Everything not named survives — including the unmodelled children (`w15:repeatingSection`, a
  * vendor extension) this change deliberately does not own — and the order is restored by
  * {@link orderedContentControlProperties} rather than by appending, because `CT_SdtPr` is a
- * sequence and DOCX applications reject one out of order.
+ * sequence and one out of order is invalid.
  */
 export function editedProperties(
   sdtPr: OoxmlElement | undefined,
@@ -1579,7 +1583,7 @@ export function applySetContentControlValue(
   if (typeof resolved === 'string') return { ok: false, reason: resolved };
   const { control, lock } = resolved;
   const properties = contentControlPropertiesOf(control);
-  if (properties.dataBinding) return { ok: false, reason: 'bound' };
+  if (bindingLocksContent(properties)) return { ok: false, reason: 'bound' };
   if (lockForbidsEdit(lock)) return { ok: false, reason: 'locked' };
 
   const offered = valueInputOf(properties, op.value);

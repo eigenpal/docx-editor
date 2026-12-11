@@ -47,7 +47,7 @@ function relatedPartName(
   contentType: string | readonly string[],
   conventional: string
 ): string {
-  // The story first, then the MAIN document, because that is where producers keep the comments
+  // The story first, then the MAIN document, because that is where files keep the comments
   // relationship and where this lane now mints it. A story that names its own part still wins.
   const owners =
     storyPartName === pkg.mainDocumentPart

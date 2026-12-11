@@ -65,7 +65,7 @@ export function docx(body: string, styles?: string, extras: DocxExtras = {}): Ui
 export const p = (text: string): string =>
   text.length === 0 ? `<w:p/>` : `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 
-/** A paragraph that already carries the identity producers write, so nothing is minted for it. */
+/** A paragraph that already carries `w14:paraId` identity, so nothing is minted for it. */
 export const pWithId = (text: string, paraId: string): string =>
   `<w:p w14:paraId="${paraId}" w14:textId="${paraId}"><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 
