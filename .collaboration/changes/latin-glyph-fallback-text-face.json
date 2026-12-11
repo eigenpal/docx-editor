@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A Latin digit, letter, or punctuation mark that a run's font lacked was shaped and painted in the first glyph fallback face that maps it, Noto Sans Symbols 2, whose digits are 1.1 em wide.",
+  "after": "For a run whose script falls back per cluster, such a character takes the text fallback face (Times New Roman or its substitute) first, in layout and in paint. Symbols, mathematical operators, CJK characters, and runs of joining scripts keep their order.",
+  "reason": "Glyph fallback and measurement are local to each participant. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/glyph-fallback-latin-text-face.test.ts",
+    "packages/core/src/output/__tests__/glyph-fallback-font-stack-paint.test.ts",
+    "packages/core/src/editor/__tests__/embedded-font-faces.test.ts"
+  ],
+  "changeset": "latin-glyph-fallback-text-face",
+  "migration": null
+}

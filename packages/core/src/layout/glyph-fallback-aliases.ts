@@ -25,6 +25,12 @@ export type AliasDeclaresScript = (alias: string, script: string) => boolean;
 interface HeldAliases {
   readonly aliases: readonly string[];
   readonly declares?: AliasDeclaresScript;
+  /**
+   * The alias of the text face that draws only the Latin letters, digits, and punctuation
+   * (`TEXT_GLYPH_FALLBACK_RANGE`). It leads the glyph fallback faces of a run whose script
+   * falls back per cluster, as the shaper tries the text face first for those characters.
+   */
+  readonly text?: string;
 }
 
 /** The same bound the stack builders apply to an alias: engine-minted, never file-derived. */
@@ -39,7 +45,8 @@ const aliasesByLookup = new WeakMap<FontAliasLookup, HeldAliases>();
 export function withGlyphFallbackAliases<T extends FontAliasLookup>(
   lookup: T,
   aliases: readonly (string | undefined)[],
-  declares?: AliasDeclaresScript
+  declares?: AliasDeclaresScript,
+  text?: string
 ): T {
   const held = [...new Set(aliases.filter((alias): alias is string => !!alias))].filter((alias) =>
     ALIAS_NAME.test(alias)
@@ -48,6 +55,7 @@ export function withGlyphFallbackAliases<T extends FontAliasLookup>(
     aliasesByLookup.set(lookup, {
       aliases: Object.freeze(held),
       ...(declares ? { declares } : {}),
+      ...(text && ALIAS_NAME.test(text) ? { text } : {}),
     });
   return lookup;
 }
@@ -74,7 +82,11 @@ export function glyphFallbackStackOf(
     declaring.length === 0 || declaring.length === aliases.length
       ? aliases
       : [...declaring, ...aliases.filter((alias) => !declaring.includes(alias))];
-  return ordered.map((alias) => `"${alias}", `).join('');
+  // The shaper tries the text face first for a Latin letter, digit, or punctuation mark when
+  // the run's script falls back per cluster. The text alias covers only those characters, so
+  // every other character still takes the faces after it, in the order above.
+  const text = held.text && (!script || fallsBackPerCluster(script)) ? [held.text] : [];
+  return [...text, ...ordered].map((alias) => `"${alias}", `).join('');
 }
 
 function safeDeclares(declares: AliasDeclaresScript, alias: string, script: string): boolean {

@@ -34,6 +34,7 @@ import {
   GLYPH_FALLBACK_FAMILIES,
   glyphFallbackFamiliesFor,
   EMOJI_GLYPH_FALLBACK_FAMILIES,
+  TEXT_GLYPH_FALLBACK_FAMILY,
   reportsSubstitution,
 } from '../layout/font-fallback-rules.ts';
 import {
@@ -520,6 +521,8 @@ export function createEditorFallbackFonts(request: (held: boolean) => void) {
             alias(family: string): string | undefined;
             /** Whether the face under an alias can shape a script, for the stack order. */
             declaresScript: AliasDeclaresScript;
+            /** The alias of the text face for Latin characters only, which leads the stack. */
+            textFallbackAlias?: () => string | undefined;
           }
         | null
         | undefined
@@ -527,7 +530,8 @@ export function createEditorFallbackFonts(request: (held: boolean) => void) {
       withGlyphFallbackAliases(
         lookup,
         demand.families().map((family) => faces?.alias(family)),
-        faces ? (alias, script) => faces.declaresScript(alias, script) : undefined
+        faces ? (alias, script) => faces.declaresScript(alias, script) : undefined,
+        demand.has(TEXT_GLYPH_FALLBACK_FAMILY) ? faces?.textFallbackAlias?.() : undefined
       ),
     /**
      * Apply the family rules to one answer of the host. `key` names the document load and font
