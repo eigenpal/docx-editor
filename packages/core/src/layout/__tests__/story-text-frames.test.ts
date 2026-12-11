@@ -430,12 +430,51 @@ test('page-number frames that wrap text out of place, follow page parity, or spa
     // A self-sized frame holds one line: a second line, or a drawing, keeps the flow.
     framed(framePr('around'), '<w:r><w:t>One</w:t><w:br/><w:t>Two</w:t></w:r>'),
     framed(framePr('around'), '<w:r><w:drawing/></w:r>' + pageField('PAGE', '1')),
-    // A frame without a width shrinks to one paragraph only.
-    number(framePr('none')) + number(framePr('none')),
+    // A wrapping frame without a width shrinks to one paragraph only.
+    number(framePr('around')) + number(framePr('around')),
   ]) {
     const { paragraphs } = lay(content + text('Version 9'), 'ftr');
     expect(paragraphs.some((paragraph) => paragraph.outOfFlow)).toBe(false);
   }
+});
+
+test('a frame without a width stacks one-line paragraphs and takes no story room', () => {
+  // Left of the margin, clear of the story's own text.
+  const framePr =
+    '<w:framePr w:wrap="none" w:vAnchor="text" w:hAnchor="page" w:x="647" w:y="-436"/>';
+  const { story, paragraphs } = lay(
+    framed(framePr + '<w:jc w:val="right"/>', '<w:r><w:t>Ab</w:t></w:r>') +
+      framed(framePr, '<w:r><w:t>Abcd</w:t></w:r>') +
+      text('Version 9'),
+    'ftr'
+  );
+  const [short, long, anchor] = paragraphs;
+  expect(short!.outOfFlow).toBe(true);
+  expect(long!.outOfFlow).toBe(true);
+  expect(anchor!.box.y).toBe(0);
+  expect(story.flowHeight).toBe(anchor!.box.height);
+  // The frame is as wide as its longer line; the right-aligned line ends at that width.
+  expect(short!.box.width).toBe(long!.box.width);
+  expect(long!.box.y).toBeGreaterThan(short!.box.y);
+  expect(inkRight(short!)).toBeCloseTo(inkRight(long!), 3);
+});
+
+test('stacked frame lines keep clear of the story text by their own ink', () => {
+  const framePr = (y: number) =>
+    `<w:framePr w:wrap="none" w:vAnchor="text" w:hAnchor="page" w:x="647" w:y="${y}"/>`;
+  const stack = (y: number) =>
+    framed(framePr(y), `<w:r><w:t>${'A'.repeat(60)}</w:t></w:r>`) +
+    framed(framePr(y), '<w:r><w:t>Ab</w:t></w:r>');
+  const centered = text('Version 9', '<w:jc w:val="center"/>');
+  // The long line passes above the centered text; the short line beside it misses its ink.
+  const clear = lay(stack(-436) + centered, 'ftr').paragraphs;
+  expect(clear[0]!.outOfFlow).toBe(true);
+  expect(clear[0]!.box.x + clear[0]!.box.width).toBeGreaterThan(
+    clear[2]!.lines[0]!.spans[0]!.box.x
+  );
+  // Moved down one line, the long line's ink meets the text, which keeps ordinary flow.
+  const over = lay(stack(-200) + centered, 'ftr').paragraphs;
+  expect(over[0]!.outOfFlow).toBeFalsy();
 });
 
 test('a page number that wraps text keeps its own right indent and floats', () => {

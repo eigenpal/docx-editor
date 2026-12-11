@@ -228,7 +228,10 @@ function plainContent(paragraph: OoxmlElement, fields: boolean): boolean {
       node.attributes.some((item) => item.localName === 'type' && item.value !== 'textWrapping')
     )
       return false;
-    if (node.kind !== 'paragraphProperties') pending.push(...node.children);
+    // Run properties (`w:rPr`, CT_RPr, §17.3.2.28) hold only formatting, also from extension
+    // namespaces such as ligature settings, and never content this lane refuses.
+    if (node.kind !== 'paragraphProperties' && node.localName !== 'rPr')
+      pending.push(...node.children);
   }
   return visible || !text;
 }
@@ -307,8 +310,9 @@ function indented(fragment: ParagraphFragmentRecord): boolean {
 }
 
 /**
- * The frame's paragraphs laid out at the frame width. A frame without `w:w` holds one line of one
- * paragraph and shrinks to it, the way a page number does; any other auto-width frame is refused.
+ * The frame's paragraphs laid out at the frame width. A frame without `w:w` shrinks to its one
+ * line, the way a page number does, or to the widest of its paragraphs' single lines
+ * (`stackedLines`); any other auto-width frame is refused.
  */
 function sizedFrame(
   group: FrameGroup,
@@ -321,7 +325,6 @@ function sizedFrame(
   readonly contentHeight: number;
 } | null {
   const auto = group.frame.autoWidth;
-  if (auto && group.paragraphs.length !== 1) return null;
   const laidOut = (width: number) => {
     const flow = layoutFrame(group.paragraphs, width);
     if (flow.blocks.length !== group.paragraphs.length) return null;
@@ -333,6 +336,8 @@ function sizedFrame(
   const flow = laidOut(auto ? storyWidth : group.frame.width);
   if (!flow) return null;
   if (!auto) return { frame: group.frame, fragments: flow.fragments, contentHeight: flow.bottom };
+  if (group.paragraphs.length > 1)
+    return group.frame.wrap === 'none' ? stackedLines(group.frame, flow, storyWidth) : null;
   // Borders, shading or a list marker, direct or from a style, paint outside the one line the
   // frame shrinks to; a right-to-left paragraph (`w:bidi`, CT_OnOff, ECMA-376 Part 1 §17.3.1.6)
   // mirrors the indents it holds (`w:ind`, CT_Ind, §17.3.1.12). Neither is sized. A
@@ -368,6 +373,59 @@ function sizedFrame(
     fragments: [fitted.fragment],
     contentHeight: sized.bottom,
   };
+}
+
+/**
+ * A frame without `w:w` that does not wrap text (`w:wrap="none"`) and whose paragraphs each hold
+ * one line, such as a title, a reference, and a date stacked in a footer. The frame is as wide as its widest line, and each paragraph aligns in
+ * that width (`w:jc`, CT_Jc, §17.3.1.13). A paragraph with a border, shading, a list marker, or
+ * mirrored indents, or one that wraps, refuses the group, as for a frame of one paragraph.
+ */
+function stackedLines(
+  frame: ParagraphFrame,
+  flow: { readonly fragments: readonly ParagraphFragmentRecord[]; readonly bottom: number },
+  storyWidth: number
+): {
+  readonly frame: ParagraphFrame;
+  readonly fragments: readonly ParagraphFragmentRecord[];
+  readonly contentHeight: number;
+} | null {
+  const shrunk: { readonly width: number; readonly fragment: ParagraphFragmentRecord }[] = [];
+  for (const fragment of flow.fragments) {
+    if (
+      fragment.borders?.length ||
+      fragment.bottomBorder ||
+      fragment.shading ||
+      fragment.marker ||
+      (rightToLeft(fragment) && indented(fragment))
+    )
+      return null;
+    const line = shrinkFrameLine(fragment, storyWidth) ?? emptyFrame(fragment);
+    if (!line) return null;
+    shrunk.push(line);
+  }
+  const width = Math.max(...shrunk.map((line) => line.width));
+  const fragments = shrunk.map(({ width: own, fragment }) => {
+    const slack = width - own;
+    const dx =
+      fragment.alignment === 'center' ? slack / 2 : fragment.alignment === 'right' ? slack : 0;
+    const placed = dx ? translateParagraphFragment(fragment, dx, 0) : fragment;
+    return { ...placed, box: { ...fragment.box, x: 0, width } };
+  });
+  return { frame: { ...frame, width }, fragments, contentHeight: flow.bottom };
+}
+
+/** Whether any text of stacked frame lines, placed at `box`, meets the story's content. */
+function stackedInkMeets(
+  fragments: readonly ParagraphFragmentRecord[],
+  box: LayoutBox,
+  content: readonly BlockFragmentRecord[]
+): boolean {
+  return fragments.some((fragment) =>
+    translateParagraphFragment(fragment, box.x, box.y).lines.some((line) =>
+      line.spans.some((span) => span.text.trim() && meetsOrdinaryContent(span.box, content))
+    )
+  );
 }
 
 /**
@@ -604,7 +662,14 @@ export function placeStoryTextFrames(
       ? selfSizedReach(box, fragments[0]!, frame, group.fields ?? { page: 0, other: 0 })
       : box;
     if (!overlapDecided && !pushesStory(sized, geometry)) {
-      if (meetsOrdinaryContent(reach, content)) return null;
+      // Stacked lines that wrap no text (`w:wrap="none"`, §17.3.1.11) keep clear of the story
+      // by their own ink: a long first line may pass over the story's band, while the short
+      // lines beside its text leave that text in place.
+      const meets =
+        group.paragraphs.length > 1 && frame.wrap === 'none'
+          ? stackedInkMeets(fragments, box, content)
+          : meetsOrdinaryContent(reach, content);
+      if (meets) return null;
       // A footer frame that keeps text off its sides would move the story lines its band
       // crosses, and with them the footer's top; that stays in ordinary flow.
       if (frame.wrap === 'notBeside' && frame.verticalAnchor !== 'text' && geometry.footer) {
