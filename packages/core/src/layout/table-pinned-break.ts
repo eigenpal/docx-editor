@@ -16,9 +16,10 @@
 // - Later fragments open at the top of the next page. Rows split at line boundaries,
 //   `w:cantSplit` rows included. A row with an exact height (`w:trHeight`, 17.4.80, with
 //   `w:hRule="exact"`, `ST_HeightRule`, 17.18.37) moves whole to the next page. On a page band
-//   that cannot hold it, it fills the band and is cut at the bottom margin. The body flow resumes
-//   on the last page as after a breaking text-anchored table (`resumeAfterBreak` in `table-text-float-break.ts`): below the last row
-//   and `w:bottomFromText`, or beside a last part that leaves a passage for text.
+//   that cannot hold it, it fills the band and is cut at the bottom margin. The body flow
+//   resumes on the last page as after a breaking text-anchored table (`resumeAfterBreak` in
+//   `table-text-float-break.ts`): below the last row and `w:bottomFromText`, or beside a last
+//   part that leaves a passage for text.
 // - When the start lies above the body cursor, the table would cover text already on the
 //   page, so it opens the next page and starts there by the same rule.
 //
@@ -268,14 +269,14 @@ export function pinnedTableBreak(
     return undefined;
   const probe = probeTable(table, structure, flow.width, deps);
   const height = probe.box.height;
-  // An anchor that keeps whole-table placement keeps only a table that a page band holds.
-  // A taller table breaks whatever its anchor, so none of its rows is cut off.
-  const keepsWhole = (deps as TableFlowDeps & PinnedBreakDeps).pinnedBreakAllowed?.(table.id);
-  if (keepsWhole === false && height <= flow.bottom + EPSILON) return undefined;
-  const authored = tableFloatOriginY(float, height, flow.verticalFrames);
   // Reaching below the bottom margin is judged against the margin line, so a footnote reserve
   // that shortens this page's band neither starts a break nor flips it between passes.
   const margin = flow.verticalFrames.margin;
+  // An anchor that keeps whole-table placement keeps only a table that the margin band holds.
+  // A taller table breaks whatever its anchor, so none of its rows is cut off.
+  const breakAllowed = (deps as TableFlowDeps & PinnedBreakDeps).pinnedBreakAllowed?.(table.id);
+  if (breakAllowed === false && height <= margin.height + EPSILON) return undefined;
+  const authored = tableFloatOriginY(float, height, flow.verticalFrames);
   const marginBottom = Math.max(flow.bottom, margin.top + margin.height);
   const pageEdge = flow.verticalFrames.page.top + flow.verticalFrames.page.height;
   const atMargin = hasCompatibilityRule(deps.compatibilityMode, 'positionedTableBreaksAtMargin');
