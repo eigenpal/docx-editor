@@ -296,7 +296,7 @@ The editor reports each code once for each opened document. It checks again when
 
 | Code | Cause | Action |
 | --- | --- | --- |
-| <a id="hyphenation-module-required" />`hyphenation.module-required` | The document turns on automatic hyphenation, and no hyphenation module is installed. Words stay whole. | Add `hyphenationModule()` from `@docx-editor.dev/pro/hyphenation`, or call `installHyphenation()` on a server. |
+| <a id="hyphenation-module-required" />`hyphenation.module-required` | The document turns on automatic hyphenation, and no hyphenation module is installed. Words stay whole. | Add `hyphenationModule({ patterns })` from `@docx-editor.dev/pro/hyphenation`, or call `installHyphenation({ patterns })` on a server. The module needs the patterns of each language. See [Add languages](/docs/2.x/pro/hyphenation#add-languages). |
 | <a id="hyphenation-unsupported-language" />`hyphenation.unsupported-language` | The installed module has no patterns for a language that the document uses. Words in that language stay whole. | None, if the language does not need hyphenation. Read `inspectHyphenationSupport(pkg).languages` for the tags. |
 
 ### Performance

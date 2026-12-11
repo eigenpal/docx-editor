@@ -90,7 +90,9 @@ The editor passes each run's proofing settings to the browser:
 
 The editor applies each fix as typed text. Undo reverts the fix in one step, and a tracked change records it in suggesting mode. In a collaboration session, each participant sees suggestions from their own checker. Other participants receive the text change when someone accepts a suggestion.
 
-The packaged context menus of the React and Vue adapters keep the browser's menu on Shift+right-click. ### Build your own context menu
+The packaged context menus of the React and Vue adapters keep the browser's menu on Shift+right-click.
+
+### Build your own context menu
 
 First remove the packaged menu. In a composed layout, leave out `DocxEditor.ContextMenu` (`DocxEditorContextMenu` in Vue), or pass it `disabled`. On the packaged `<DocxEditor>`, pass `contextMenu={false}` (`:context-menu="false"` in Vue).
 

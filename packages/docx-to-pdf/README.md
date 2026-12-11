@@ -66,7 +66,7 @@ Use `openDocumentForExport` and `exportPdfFrom` to reuse font resolution and lay
 | `maxPages` | `10000` | Limits output pages after layout. You can lower this limit. |
 | `signal` | — | Cancels conversion through an `AbortSignal`. |
 
-Before version 2.45, `fidelityPolicy` defaulted to `'strict'`. PDF conversion reports each family drawn in a face of other widths, as the editor's font notice does, and a strict default refused most documents that use fonts the server does not have. To keep refusing unsupported or approximate output, pass `fidelityPolicy: 'strict'`.
+Before version 2.45, `fidelityPolicy` defaulted to `'strict'`. To keep refusing unsupported or approximate output, pass `fidelityPolicy: 'strict'`.
 
 The result includes `bytes`, `pageCount`, `layoutRevision`, `displayMode`, `fontResolution`, `diagnostics`, and `timings`. Timings report milliseconds spent opening the document, laying out pages, painting content, and encoding the PDF. Each result owns its byte buffer.
 

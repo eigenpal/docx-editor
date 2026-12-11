@@ -268,7 +268,7 @@ Each warm worker uses about 170 MiB before it converts a document. As a guide, a
 
 Picture data is outside the JavaScript heap, so `resourceLimits` does not limit it. One large picture can use up to about 1 GiB in its worker for a short time. For untrusted input, size the memory of the container as `workers` × (heap limit + about 1 GiB). Or lower `maxPages` and refuse large uploads.
 
-On a 14-core test machine, four workers converted about three times as many documents each second as one worker.
+As a guide, four workers convert about three times as many documents each second as one worker, when the machine has enough cores.
 
 Page compression runs on the Node.js thread pool, which all workers share. The default size is four threads. When you use more than four workers, set the `UV_THREADPOOL_SIZE` environment variable to the number of workers before Node.js starts.
 
