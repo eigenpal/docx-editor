@@ -1,4 +1,5 @@
 import { sectionProgress } from './section-progress.ts';
+import { pageCountToken, withFurniturePageCount } from './furniture-page-count.ts';
 import { characterHeaderPageToken } from './character-header-pages.ts';
 // Per-section incremental layout for multi-section documents.
 //
@@ -146,7 +147,7 @@ function furnitureStoryEntries(
  */
 function furnitureGeometryFingerprint(furniture: PageFurniture | undefined): string {
   if (!furniture) return '';
-  return `hf:${furniture.titlePage ? 1 : 0}${furniture.evenAndOddHeaders ? 1 : 0};h:${furnitureStoryEntries(furniture.headers, false, 'h')};f:${furnitureStoryEntries(furniture.footers, false, 'f')};cs:${characterHeaderPageToken(furniture)}`;
+  return `${pageCountToken(furniture)}hf:${furniture.titlePage ? 1 : 0}${furniture.evenAndOddHeaders ? 1 : 0};h:${furnitureStoryEntries(furniture.headers, false, 'h')};f:${furnitureStoryEntries(furniture.footers, false, 'f')};cs:${characterHeaderPageToken(furniture)}`;
 }
 
 /**
@@ -156,7 +157,7 @@ function furnitureGeometryFingerprint(furniture: PageFurniture | undefined): str
  */
 export function furnitureFingerprint(furniture: PageFurniture | undefined): string {
   if (!furniture) return '';
-  return `hf:${furniture.titlePage ? 1 : 0}${furniture.evenAndOddHeaders ? 1 : 0};h:${furnitureStoryEntries(furniture.headers, true, 'h')};f:${furnitureStoryEntries(furniture.footers, true, 'f')};cs:${characterHeaderPageToken(furniture)}`;
+  return `${pageCountToken(furniture)}hf:${furniture.titlePage ? 1 : 0}${furniture.evenAndOddHeaders ? 1 : 0};h:${furnitureStoryEntries(furniture.headers, true, 'h')};f:${furnitureStoryEntries(furniture.footers, true, 'f')};cs:${characterHeaderPageToken(furniture)}`;
 }
 
 export function furnitureForSection(
@@ -164,8 +165,10 @@ export function furnitureForSection(
   sectionIndex: number,
   sectionCount: number
 ): PageFurniture | undefined {
-  if (options.sectionFurniture) return options.sectionFurniture[sectionIndex];
-  if (sectionIndex === sectionCount - 1) return options.furniture;
+  const count = options.furniturePageCount;
+  if (options.sectionFurniture)
+    return withFurniturePageCount(options.sectionFurniture[sectionIndex], count);
+  if (sectionIndex === sectionCount - 1) return withFurniturePageCount(options.furniture, count);
   return undefined;
 }
 

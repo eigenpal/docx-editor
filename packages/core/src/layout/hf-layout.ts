@@ -981,6 +981,8 @@ export function furnitureLayoutContext(
       stories('h', furniture.headers),
       stories('f', furniture.footers),
       characterHeaderPageToken(furniture),
+      // The page count a pass sizes its stories under (`furniture-page-count.ts`).
+      String((furniture as { readonly pageCount?: number }).pageCount ?? ''),
     ])
   );
 }

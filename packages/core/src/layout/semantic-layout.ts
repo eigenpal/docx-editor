@@ -46,6 +46,7 @@ import type { OoxmlElement, OoxmlPart } from '@docx-editor.dev/core/store';
 import { WML_MAIN_DOCUMENT_PART } from '../store/package/opc-names.ts';
 import { summarizeFlushedPage } from './field-projection.ts';
 import { publishSingleSectionLayout } from './single-section-publish.ts';
+import { furnitureMovesUnderPageCount } from './furniture-page-count.ts';
 import {
   aggregateParagraphTokensForTableBlock,
   framedTokenJoin,
@@ -95,7 +96,11 @@ import {
   paragraphFragmentBorders,
 } from './paragraph-fragment-borders.ts';
 import { holdsOnlyPageBreak } from './pending-line.ts';
-import { interimSectionAligner, publishLayoutPass } from './layout-pass-publish.ts';
+import {
+  interimSectionAligner,
+  publishLayoutPass,
+  withLayoutDisplayMode,
+} from './layout-pass-publish.ts';
 import { createLeadingBreakGroups } from './leading-break-border-group.ts';
 import { type TableAnchorFrames } from './semantic-table.ts';
 import * as tableFloat from './table-float-position.ts';
@@ -385,19 +390,14 @@ function* layoutInModeSteps(
       }),
       { ...interim, measurer: options.measurer }
     );
-    return publishSingleSectionLayout(laid, sectionNumbering, opts);
+    const published = publishSingleSectionLayout(laid, sectionNumbering, opts);
+    // A NUMPAGES field showing the count found moves a header or footer: lay out once more.
+    if (opts.bodyBlockLimit !== undefined || !furnitureMovesUnderPageCount(published, furniture))
+      return published;
+    return yield* runBodySteps({ ...opts, furniturePageCount: published.pages.length });
   }
   const finish = (layout: SemanticLayout): SemanticLayout => {
-    let projected = layout;
-    if (layout.displayMode !== displayMode) {
-      const { contentControls, controlContextToken, ...base } = layout;
-      projected = {
-        ...base,
-        displayMode,
-        ...(contentControls !== undefined ? { contentControls } : {}),
-        ...(controlContextToken !== undefined ? { controlContextToken } : {}),
-      };
-    }
+    let projected = withLayoutDisplayMode(layout, displayMode);
     // Reused records keep the labels they were laid out with; renumbered ones get theirs here.
     // A sliced open's prefix passes only append blocks, which renumber nothing before them.
     if (options.session && options.bodyBlockLimit === undefined) {

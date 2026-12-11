@@ -26,6 +26,11 @@ import type {
 } from './semantic-records.ts';
 import { headerFooterVariantCanPaint } from '../store/package/hf-references.ts';
 import { marginIgnoresFurniture, marginInset } from './page-body-margins.ts';
+import {
+  furnitureHeightFollowsPage,
+  furnitureStoryHeight,
+  type CountedPageFurniture,
+} from './furniture-page-count.ts';
 
 /** Which header/footer variant a page shows (ECMA-376 §17.10.5). */
 export type HeaderFooterVariantName = 'default' | 'first' | 'even';
@@ -130,18 +135,25 @@ export function createPageContentInsets(
 ): (index: number) => PageContentInsets {
   const { furniture, pageHeight, marginTop, marginBottom } = inputs;
   const memo = new Map<string, PageContentInsets>();
+  const pageCount = (furniture as CountedPageFurniture | undefined)?.pageCount;
   const edge = (
     distance: number,
     story: HeaderFooterStoryLayout | undefined,
     margin: number,
-    reserveHeight = 0
+    reserveHeight = 0,
+    pageNumber = 0
   ) =>
     // A negative margin is exact (§17.6.11): the header or footer overlaps the body instead of
     // pushing it. An absent variant reserves nothing: the page has no furniture on that edge
     // at all, so the authored margin is the whole inset.
     marginIgnoresFurniture(margin)
       ? marginInset(margin)
-      : Math.max(margin, story ? distance + Math.max(story.flowHeight, reserveHeight) : 0);
+      : Math.max(
+          margin,
+          story
+            ? distance + Math.max(furnitureStoryHeight(story, pageNumber, pageCount), reserveHeight)
+            : 0
+        );
   return (index: number): PageContentInsets => {
     // Local page 0 of a continued section is the host's sheet, not this section's first page.
     if (index === 0 && inputs.continuedPageInsets) return inputs.continuedPageInsets;
@@ -150,7 +162,13 @@ export function createPageContentInsets(
       inputs.pageNumberStart ?? inputs.pageIndexStart + 1,
       index
     );
-    const key = furniture && characterHeaderPageToken(furniture) ? `${variant}:${index}` : variant;
+    const pageNumber = (inputs.pageNumberStart ?? inputs.pageIndexStart + 1) + index;
+    // A count-sized story whose PAGE field also moves its height is sized page by page.
+    const perPage =
+      (furniture && characterHeaderPageToken(furniture)) ||
+      furnitureHeightFollowsPage(furniture?.footers.get(variant), pageCount) ||
+      furnitureHeightFollowsPage(furniture?.headers.get(variant), pageCount);
+    const key = perPage ? `${variant}:${index}` : variant;
     const cached = memo.get(key);
     if (cached) return cached;
     const header = headerStoryForPage(furniture, variant, inputs.pageIndexStart + index);
@@ -160,10 +178,11 @@ export function createPageContentInsets(
       marginTop,
       header && !marginIgnoresFurniture(marginTop)
         ? characterHeaderReserveHeight(furniture, inputs.pageIndexStart + index)
-        : 0
+        : 0,
+      pageNumber
     );
     const bottom = Math.min(
-      edge(inputs.footerDistance, furniture?.footers.get(variant), marginBottom),
+      edge(inputs.footerDistance, furniture?.footers.get(variant), marginBottom, 0, pageNumber),
       pageHeight - top - MIN_FURNITURE_COLUMN
     );
     const insets: PageContentInsets = Object.freeze({
