@@ -44,15 +44,15 @@ const READY: ImageResourceState = Object.freeze({
   dpiY: 96,
 });
 
-function pictureRun(runProperties: string): string {
+function pictureRun(runProperties: string, heightEmu = PICTURE_EMU): string {
   return (
     `<w:r><w:rPr>${runProperties}</w:rPr><w:drawing>` +
     '<wp:inline distT="0" distB="0" distL="0" distR="0">' +
-    `<wp:extent cx="${PICTURE_EMU}" cy="${PICTURE_EMU}"/><wp:docPr id="1" name="picture"/>` +
+    `<wp:extent cx="${PICTURE_EMU}" cy="${heightEmu}"/><wp:docPr id="1" name="picture"/>` +
     `<a:graphic><a:graphicData uri="${PIC}"><pic:pic>` +
     '<pic:nvPicPr><pic:cNvPr id="1" name=""/><pic:cNvPicPr/></pic:nvPicPr>' +
     '<pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
-    `<pic:spPr><a:xfrm><a:ext cx="${PICTURE_EMU}" cy="${PICTURE_EMU}"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>` +
+    `<pic:spPr><a:xfrm><a:ext cx="${PICTURE_EMU}" cy="${heightEmu}"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>` +
     '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'
   );
 }
@@ -133,6 +133,25 @@ describe('run position on a DrawingML inline picture', () => {
     expect(pictureDrop(raised)).toBeCloseTo(-6, 6);
     expect(raised.baseline).toBeCloseTo(plain.baseline + 6, 6);
     expect(raised.box.height).toBeCloseTo(plain.box.height + 6, 6);
+  });
+
+  test('a lowered picture in a larger run keeps the line at the run height', () => {
+    // A 4pt picture in a 20pt run, beside 6.5pt text: only the drop goes below the baseline,
+    // and the run's font sets the line height with the rest of its room above the baseline.
+    const small = (position: string) =>
+      parsePart(
+        `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}">` +
+          '<w:body><w:p>' +
+          pictureRun(`${position}<w:sz w:val="40"/>`, 4 * 12_700) +
+          '<w:r><w:rPr><w:sz w:val="13"/></w:rPr><w:t>Text</w:t></w:r>' +
+          '</w:p></w:body></w:document>',
+        OWNER
+      );
+    const plain = firstLine(small(''));
+    const lowered = firstLine(small('<w:position w:val="-16"/>'));
+    expect(pictureDrop(lowered)).toBeCloseTo(8, 6);
+    expect(lowered.box.height).toBeCloseTo(plain.box.height, 6);
+    expect(lowered.baseline).toBeCloseTo(plain.box.height - 8, 6);
   });
 
   test('a character style supplies the position', () => {

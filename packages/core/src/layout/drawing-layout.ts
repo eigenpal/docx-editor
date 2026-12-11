@@ -166,6 +166,7 @@ export function inlineDrawingVerticalLayout(
 ): InlineDrawingVerticalLayout {
   // A quarter-turned shape sits on the line as its turned box, with its extent centred in it.
   const height = measure.height + 2 * measure.turnedInset;
+  if (runPositionPt < 0) return loweredDrawingLayout(measure, height, -runPositionPt);
   // The bottom effect extent sits on the baseline with the drawing: a short drawing keeps it
   // inside the text ascent.
   const boxTopY = Math.max(
@@ -181,6 +182,28 @@ export function inlineDrawingVerticalLayout(
   // its own descent (`inline-object-line-descent`).
   const lineHeight = Math.max(textLineHeight, drawingBottom + measure.distB);
   return Object.freeze({ extentTopY, lineHeight, baseline });
+}
+
+/**
+ * A drawing lowered `drop` points by its run's `w:position` (CT_SignedHpsMeasure, ECMA-376
+ * Part 1, 17.3.2.24). Only the drop and `distB` go below the baseline. The run's font still
+ * sets the least height of the line; the line flow adds that when it closes the line
+ * (`loweredRunHeight`), above the baseline.
+ */
+function loweredDrawingLayout(
+  measure: InlineDrawingMeasure,
+  height: number,
+  drop: number
+): InlineDrawingVerticalLayout {
+  const above = measure.distT + measure.effectT + height + measure.effectB - drop;
+  const below = drop + measure.distB;
+  const baseline = Math.max(above, 0);
+  const boxTopY = baseline + drop - height - measure.effectB;
+  return Object.freeze({
+    extentTopY: boxTopY + measure.turnedInset,
+    lineHeight: baseline + below,
+    baseline,
+  });
 }
 
 /** @deprecated Prefer {@link inlineDrawingVerticalLayout}. */
