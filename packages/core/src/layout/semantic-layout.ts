@@ -2105,7 +2105,9 @@ function* layoutBlocksPass(
     // paragraphs draws one box, not three, and this is why.
     // A paragraph that opens with a page break leaves the group: its text opens a new box.
     const continuesAbove = leadingBreakGroups.joins(previousEntry, entry);
-    const continuesBelow = leadingBreakGroups.joins(entry, nextEntry);
+    // A collapsed section mark paints no rules, so the box above it closes on its own.
+    const continuesBelow =
+      leadingBreakGroups.joins(entry, nextEntry) && !collapsesSectionMark(index + 1);
     const fillContinuesAbove = fillGroupJoins(previousEntry, entry, continuesAbove);
     const fillContinuesBelow = fillGroupJoins(entry, nextEntry, continuesBelow);
     // Opens: the top rule, or `w:between` inside a group. Closes: the bottom rule, or nothing.

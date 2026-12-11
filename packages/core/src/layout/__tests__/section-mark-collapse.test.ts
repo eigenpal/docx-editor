@@ -216,6 +216,26 @@ describe('a section mark that stays in flow', () => {
     expect(markOf(layout).bottomBorder).toBeUndefined();
   });
 
+  test('closes the box of a bordered paragraph above it, which would join the mark', () => {
+    // Identical box borders join paragraphs into one group (§17.3.1.24). The mark paints no
+    // rules, so the paragraph above it draws its own bottom rule.
+    const box =
+      '<w:pBdr>' +
+      ['top', 'left', 'bottom', 'right']
+        .map((side) => `<w:${side} w:val="single" w:sz="8" w:space="1" w:color="000000"/>`)
+        .join('') +
+      '</w:pBdr>';
+    const part = load(
+      paragraph('one', box) +
+        `<w:p><w:pPr>${box}${sect(TALL)}</w:pPr></w:p>` +
+        paragraph('two') +
+        sect(TALL, 'continuous')
+    );
+    const one = byText(lay(part), 'one');
+    const bottom = one.bottomBorder ?? one.borders?.find((stroke) => stroke.side === 'bottom');
+    expect(bottom).toBeDefined();
+  });
+
   // A bare section mark shows no list number, even when it resolves numbering (see
   // `paragraphListPrelude`), so it collapses like any other empty mark.
   test('collapses when the mark paragraph resolves a list number', () => {
