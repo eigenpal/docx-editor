@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Forms with lowered inline pictures, stacked text frames, lifted top-and-bottom objects in table cells, or page-count footers paginate with different line positions.",
+  "after": "Layout places these constructs at their specified positions. Page furniture lays out again when its height depends on the page count.",
+  "reason": "Only the DOM-free layout pass changes. The tree store, operations, node identity, snapshots, and protocol messages do not change, so collaborating editors stay compatible.",
+  "tests": [
+    "packages/core/src/layout/__tests__/furniture-page-count.test.ts",
+    "packages/core/src/layout/__tests__/cell-lifted-anchors.test.ts",
+    "packages/core/src/layout/__tests__/inline-picture-run-position.test.ts"
+  ],
+  "changeset": "form-pagination-layout",
+  "migration": null
+}
