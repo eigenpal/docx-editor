@@ -5,6 +5,8 @@
 // its rows would reach a crossing float's wrap band, it moves into a passage beside the bands
 // it would reach when one holds its width: it keeps its `w:jc` alignment (ECMA-376 Part 1,
 // 17.4.28) and indent inside that passage. Otherwise the whole fragment starts below the band.
+// When no row can start below the bands on that page, the fragment keeps its place and ends
+// at the first band: the rows that end above it stay, and the rest go to the next page.
 // A table that ends above the band stays where it is. Rows never move inside a fragment that
 // is already open, so a fragment never gets a gap between its rows.
 //
@@ -62,6 +64,8 @@ export interface TableFloatClearanceHost {
   readonly place?: (left: number) => void;
   /** Bottom of the band the page being filled offers the table. */
   readonly bottom: () => number;
+  /** Ends the open fragment, which has no rows yet, at `top`: later rows go to the next page. */
+  readonly stopAt?: (top: number) => void;
   /**
    * Whether only repeated header rows precede the cursor in the column being filled. A later
    * column's top is as fresh as a page top, even with content in an earlier column.
@@ -176,10 +180,10 @@ function tableStartOrder(
  * Clearance for an in-flow table's fragments, or null when the flow publishes no wrap zones.
  * Zones are read per call: each page the table reaches has its own.
  *
- * Bounds: a band that reaches the page bottom is not an obstacle. On a page or column the
- * table opens, a fragment whose first row cannot start below the band keeps its place: no band
- * pushes a fragment from page to page, and a row that a break already carried to a fresh page
- * or column, which cannot advance again, never moves below a band where it cannot start.
+ * Bounds: on a page or column the table opens, a fragment whose first row cannot start below
+ * the band keeps its place: no band pushes a fragment from page to page, and a row that a break
+ * already carried to a fresh page or column, which cannot advance again, never moves below a
+ * band where it cannot start. Elsewhere such a fragment ends at the band's top.
  */
 export function tableFloatClearance(
   structure: SemanticTableStructure,
@@ -219,7 +223,7 @@ export function tableFloatClearance(
   const clearedTop = (
     top: number,
     fragment: PendingTableFragment
-  ): { readonly top: number; readonly left?: number } => {
+  ): { readonly top: number; readonly left?: number; readonly stop?: number } => {
     const zones = zonesOf();
     const column = host.flow.flowColumn?.();
     if (zones !== bandsFor || column !== bandsColumn) {
@@ -233,36 +237,32 @@ export function tableFloatClearance(
     const left = host.left();
     const bottom = host.bottom();
     const crossing = bands.filter(
-      (band) =>
-        band.bottom < bottom - EPSILON &&
-        band.left < left + width - EPSILON &&
-        band.right > left + EPSILON
+      (band) => band.left < left + width - EPSILON && band.right > left + EPSILON
     );
     let y = top;
+    let first: CollisionBand | undefined;
     for (let step = 0; step < MAX_CLEARANCE_STEPS; step += 1) {
       // Sorted by top: when the fragment does not reach the first band still below it, it
       // reaches none of the later ones.
       const band = crossing.find((candidate) => candidate.bottom > y + EPSILON);
-      if (!band || !fragment.reaches(y, band.top)) return { top: y };
-      const beside = passageLeft(y, fragment, bottom);
+      if (!band || !fragment.reaches(y, band.top)) break;
+      const beside = passageLeft(y, fragment);
       if (beside !== undefined) return { top: y, left: beside };
+      first ??= band;
       y = band.bottom;
     }
+    // No row starts below the bands on this page: the rows that end above the first one stay.
+    if (first && (y >= bottom - EPSILON || !fragment.fitsAt(y))) return { top, stop: first.top };
     return { top: y };
   };
   /** Where the table stands in the first passage at `top` that holds it beside every band. */
-  const passageLeft = (
-    top: number,
-    fragment: PendingTableFragment,
-    bottom: number
-  ): number | undefined => {
+  const passageLeft = (top: number, fragment: PendingTableFragment): number | undefined => {
     const { columnLeft, columnWidth } = host.flow;
     if (!columnLeft || !columnWidth || !host.place) return undefined;
     const column = { left: columnLeft(), width: columnWidth() };
     const reached = bands.filter(
       (band) =>
         band.bottom > top + EPSILON &&
-        band.bottom < bottom - EPSILON &&
         (band.top <= top + EPSILON || fragment.reaches(top, band.top))
     );
     const blocked = reached
@@ -288,6 +288,10 @@ export function tableFloatClearance(
       const top = host.flow.cursorY;
       const placed = clearedTop(top, fragment);
       if (placed.left !== undefined) host.place!(placed.left);
+      if (placed.stop !== undefined) {
+        if (!host.opensRegion()) host.stopAt?.(placed.stop);
+        return false;
+      }
       const cleared = placed.top;
       if (cleared <= top + EPSILON || cleared >= host.bottom() - EPSILON) return false;
       const opensRegion = host.opensRegion();

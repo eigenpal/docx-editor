@@ -215,6 +215,7 @@ export function* paginateTableInFlowSteps(
           left: () => tableLeft,
           place: (left) => (tableLeft = left),
           bottom: contentHeight,
+          stopAt: (top) => (firstFragmentBottom = top + closingReserve),
           opensRegion: () =>
             rows.every((placed) => placed.isHeaderRepeat) && !flow.regionHoldsContent(fragmentTop),
           moved: (top, opensRegion) => {
