@@ -17,7 +17,9 @@ const parameters = (url: string) => new URL(url).searchParams;
 describe('the collaboration format parameter', () => {
   test('is added to a URL without a query', () => {
     const url = withCollaborationFormatParameter('wss://collab.example.test/rooms');
-    expect(url).toBe(`wss://collab.example.test/rooms?${COLLABORATION_FORMAT_PARAMETER}=${FORMAT}`);
+    expect(url).toBe(
+      `wss://collab.example.test/rooms?${COLLABORATION_FORMAT_PARAMETER}=${FORMAT}&collaborationUpgrade=1`
+    );
   });
 
   test('keeps the parameters the URL already holds', () => {

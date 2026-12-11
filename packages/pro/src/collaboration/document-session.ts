@@ -83,6 +83,7 @@ import {
   type EncodedSelection,
 } from './document-awareness.ts';
 import { CollaborationSchemaError } from './errors.ts';
+import { admitsEdit } from './room-upgrade.ts';
 import type { CollaborationHandle, CollaborationIdentityUpdate } from './types.ts';
 import type { DocumentCollaborationSession } from './document-session-contract.ts';
 import { UndoGroups, type CollaborationUndoGroup } from './document-undo-group.ts';
@@ -359,8 +360,7 @@ class DocumentSession implements DocumentCollaborationSession {
 
   private canWriteSharedState(): boolean {
     if (this.destroyed || !this.hasCompatibleSharedSchema()) return false;
-    const status = this.statusState.status();
-    return status === 'ready' || (this.offlineEditing && status === 'disconnected');
+    return admitsEdit(this.statusState.snapshot(), this.offlineEditing);
   }
 
   /** Every authorable mutation replicates, so only session readiness gates a write. */

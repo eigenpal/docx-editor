@@ -11,6 +11,7 @@ import type {
   CollaborationFailureCode,
   CollaborationStatus,
 } from '@docx-editor.dev/core/collaboration';
+import { isUpgradeWait } from './room-upgrade.ts';
 
 /**
  * The notice the status part shows, or none while everything is in order.
@@ -24,6 +25,8 @@ import type {
  * - `stalled`: edits have waited longer than `STALLED_AFTER_MS`; rejoining loads the room.
  * - `editRefused`: the room refused the last edit, and the editor undid it.
  * - `outOfSync`: this copy no longer agrees with the room; rejoining loads the room's copy.
+ * - `upgrading`: the room server is being replaced, or the deployment has not reached it yet.
+ *   Editing pauses and resumes without a person.
  * - `upgradeRequired`: this client and the room use different collaboration formats, and either
  *   side can be the older one. A rejoin cannot fix it; an upgrade of the older side can.
  * - `newRoomRequired`: the room itself cannot continue (two seeds merged, a damaged blob, or
@@ -40,6 +43,7 @@ export type CollaborationNoticeKind =
   | 'stalled'
   | 'editRefused'
   | 'outOfSync'
+  | 'upgrading'
   | 'upgradeRequired'
   | 'newRoomRequired';
 
@@ -59,6 +63,7 @@ export const NOTICE_MESSAGE_KEYS = Object.freeze({
   stalled: 'collaboration.status.stalled',
   editRefused: 'collaboration.status.editRefused',
   outOfSync: 'collaboration.status.outOfSync',
+  upgrading: 'collaboration.status.upgrading',
   upgradeRequired: 'collaboration.status.upgradeRequired',
   newRoomRequired: 'collaboration.status.newRoomRequired',
 } as const satisfies Record<CollaborationNoticeKind, string>);
@@ -78,6 +83,7 @@ const ROOM_FAILURES: ReadonlySet<CollaborationFailureCode> = new Set([
 
 /** Failures that mean this client and the room use different formats. */
 const FORMAT_MISMATCHES: ReadonlySet<CollaborationFailureCode> = new Set([
+  'collaboration-client-outdated',
   'collaboration-format-mismatch',
   'protocol-version-mismatch',
   'schema-version-mismatch',
@@ -110,6 +116,7 @@ export function collaborationNoticeOf(state: {
       }
       return state.recovering ? 'syncing' : 'outOfSync';
     case 'disconnected':
+      if (state.reasonCode !== undefined && isUpgradeWait(state.reasonCode)) return 'upgrading';
       return state.offlineEditing ? 'offline' : 'offlinePaused';
     case 'ready':
       if (state.waiting) return state.stalled ? 'stalled' : 'waiting';

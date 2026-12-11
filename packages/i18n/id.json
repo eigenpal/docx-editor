@@ -1361,7 +1361,8 @@
       "stalled": "Perubahan terbaru belum tiba. Bergabung lagi untuk memuat dokumen bersama.",
       "offlinePaused": "Offline. Pengeditan akan dilanjutkan saat koneksi kembali.",
       "upgradeRequired": "Aplikasi ini dan dokumen bersama menggunakan versi kolaborasi yang berbeda. Simpan salinan dan hubungi administrator Anda.",
-      "newRoomRequired": "Dokumen bersama ini tidak dapat dilanjutkan. Simpan salinan dan bagikan lagi."
+      "newRoomRequired": "Dokumen bersama ini tidak dapat dilanjutkan. Simpan salinan dan bagikan lagi.",
+      "upgrading": null
     }
   },
   "textFormField": {

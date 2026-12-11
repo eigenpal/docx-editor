@@ -1361,7 +1361,8 @@
       "stalled": "As alterações mais recentes não chegaram. Entre novamente para carregar o documento compartilhado.",
       "offlinePaused": "Offline. A edição será retomada quando a conexão voltar.",
       "upgradeRequired": "Este aplicativo e o documento compartilhado usam versões de colaboração diferentes. Salve uma cópia e fale com o administrador.",
-      "newRoomRequired": "Este documento compartilhado não pode continuar. Salve uma cópia e compartilhe-a novamente."
+      "newRoomRequired": "Este documento compartilhado não pode continuar. Salve uma cópia e compartilhe-a novamente.",
+      "upgrading": null
     }
   },
   "textFormField": {

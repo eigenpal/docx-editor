@@ -1361,7 +1361,8 @@
       "stalled": "最新更改尚未到达。请重新加入以加载共享文档。",
       "offlinePaused": "已离线。连接恢复后可继续编辑。",
       "upgradeRequired": "此应用与共享文档使用的协作版本不同。请保存副本并联系管理员。",
-      "newRoomRequired": "此共享文档无法继续。请保存副本并重新共享。"
+      "newRoomRequired": "此共享文档无法继续。请保存副本并重新共享。",
+      "upgrading": null
     }
   },
   "textFormField": {
