@@ -33,6 +33,7 @@ import { autofitPieces } from './table-autofit-pieces.ts';
 import {
   BREAK_AFTER_DASH,
   ENDS_WITH_BREAKING_SPACE,
+  spaceHoldsToMark,
   wordBoundaries,
   ZERO_WIDTH_SPACE,
 } from './cjk-line-break.ts';
@@ -478,8 +479,9 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
         firstAfterSpaces = false;
         continue;
       }
-      // Joined text follows: the candidate's spaces are word text, and the segment goes on.
-      const groupContinues = wordCuts?.joined(piece, to) === true;
+      // Joined text or a mark held by a space (UAX #14 LB13) follows: the spaces are word text.
+      const groupContinues =
+        wordCuts?.joined(piece, to) === true || spaceHoldsToMark(candidate, piece.text, to);
       const ink = groupContinues
         ? candidate
         : fixedSpaces.hangsWhole(piece)

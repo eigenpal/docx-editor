@@ -159,8 +159,8 @@ export const STARTS_WITH_BREAKING_SPACE = /^[^\S\u00a0\u2007\u202f\ufeff]/;
 
 /**
  * Marks that never open a line after a space, so a space before one is no break opportunity
- * (UAX #14 LB13): closing brackets, `!` and `?`, the separators `,` `.` `:` `;`, and `%`. A
- * French `mot :` therefore wraps as one unit. The ellipsis `…` (UAX #14 class IN) and the
+ * (UAX #14 LB13): closing brackets, `!` and `?`, and the separators `,` `.` `:` `;`. A French
+ * `mot :` therefore wraps as one unit. The percent sign `%` (class PO) is held the same way. The ellipsis `…` (UAX #14 class IN) and the
  * middle dot `·` also stay with the word before them, so a leader of them after a space
  * wraps with that word. A tab before them still breaks.
  */
@@ -178,6 +178,12 @@ const GLUED_AFTER_SPACE = new Set([
   '\u2026',
   '\u00b7',
 ]);
+
+/** Whether the space that ends `candidate` holds to a mark at `text[at]` (LB13 above). */
+export const spaceHoldsToMark = (candidate: string, text: string, at: number): boolean =>
+  GLUED_AFTER_SPACE.has(text[at] ?? '') &&
+  !candidate.endsWith('\t') &&
+  ENDS_WITH_BREAKING_SPACE.test(candidate);
 
 /** Every kinsoku member and every ideographic range sits at or above this code unit. */
 const FIRST_IDEOGRAPHIC_UNIT = 0x2e80;
