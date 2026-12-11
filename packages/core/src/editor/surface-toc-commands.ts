@@ -11,7 +11,8 @@ import {
   type SelectionMark,
   type TreeDocOp,
 } from '@docx-editor.dev/core/store';
-import { resolveTocSources } from '../store/package/toc-sources.ts';
+import { resolveTocSources, tocListsCaptions } from '../store/package/toc-sources.ts';
+import { detectBodyTocs, tocSimpleFieldId } from '../store/package/toc-detect.ts';
 import type { SurfaceEditingMode } from './paginated-surface-contract.ts';
 
 export interface TocCommandDeps {
@@ -46,6 +47,22 @@ export interface TocRemovalRefusal {
   readonly reason: string;
 }
 
+/**
+ * Why Insert › Table of contents refuses: the document already has a table of contents, and a
+ * second one built from the same headings repeats it.
+ */
+export const TOC_EXISTS_REFUSAL =
+  'the document already has a table of contents; refresh it instead';
+
+/**
+ * Why Refresh table of contents refuses a table of contents it found: its switches or sources
+ * are ones the editor cannot rebuild, or the field cannot be written now.
+ */
+export const TOC_NOT_REFRESHABLE = 'the editor cannot refresh this table of contents';
+
+/** Why Refresh table of contents refuses in a document with no table of contents. */
+export const NO_TOC_IN_DOCUMENT = 'the document has no table of contents';
+
 const NO_TOC = 'there is no table of contents to remove';
 const CANNOT_REMOVE = 'the table of contents cannot be removed';
 
@@ -72,6 +89,28 @@ export function tocSelectionMark(
     (end >= 0 ? bodyParagraphIds[end + 1] : undefined) ??
     (begin > 0 ? bodyParagraphIds[begin - 1] : undefined);
   return paragraphId === undefined ? undefined : { paragraphId, start: 0, end: 0 };
+}
+
+/**
+ * Whether a refresh in `mode` rebuilds the whole result. A TOC written as a simple field
+ * (`w:fldSimple`, §17.16.19) holds its result inside one paragraph, so it has no rows whose
+ * page numbers could be rewritten: a page-number refresh rebuilds it.
+ */
+export function refreshesWhole(toc: DetectedToc, mode: 'entire' | 'pageNumbers'): boolean {
+  return mode === 'entire' || tocSimpleFieldId(toc) !== undefined;
+}
+
+/**
+ * `previous` after a whole refresh. A refresh rewrites a simple field as a complex field with
+ * a new begin marker, so a TOC outside a content control is found by its first paragraph.
+ */
+export function refreshedToc(
+  tocs: readonly DetectedToc[],
+  previous: DetectedToc
+): DetectedToc | null {
+  const same = tocs.find((toc) => toc.id === previous.id);
+  if (same || tocSimpleFieldId(previous) === undefined) return same ?? null;
+  return tocs.find((toc) => toc.beginParagraphId === previous.beginParagraphId) ?? null;
 }
 
 export function createTocCommands(deps: TocCommandDeps) {
@@ -149,5 +188,23 @@ export function createTocCommands(deps: TocCommandDeps) {
     return true;
   }
 
-  return { canRefreshToc, pointAtToc, removal: { removeTocRefusal, removeToc } };
+  /**
+   * Whether the body holds a table of contents built from the document outline or `TC`
+   * fields: a `TOC` field (ECMA-376 §17.16.5.68) without the `\a` or `\c` switch. A list
+   * of figures or tables does not count.
+   */
+  function hasTableOfContents(): boolean {
+    return detectBodyTocs(deps.session.part()).some((toc) => !tocListsCaptions(toc.instruction));
+  }
+
+  /** Whether a table of contents resolves for the id, the right-click, or the caret. */
+  const hasTocTarget = (tocId?: string): boolean => deps.target(tocId) !== null;
+
+  return {
+    canRefreshToc,
+    hasTableOfContents,
+    hasTocTarget,
+    pointAtToc,
+    removal: { removeTocRefusal, removeToc },
+  };
 }

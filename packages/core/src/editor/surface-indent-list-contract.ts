@@ -5,15 +5,17 @@
 // buttons, and the keys that step out of a list or an indent. `PaginatedSurface` extends it,
 // so a host reads these members on the surface as before.
 
+import type { ListNumberingValue } from '../contracts/editor-queries.ts';
+
 /** Indent and list commands of the paginated surface. */
 export interface SurfaceIndentAndListOps {
   /**
-   * Word's Increase/Decrease Indent, over every paragraph the selection touches.
+   * Increase/Decrease Indent, over every paragraph the selection touches.
    *
    * A NUMBERED or BULLETED paragraph changes LEVEL: `w:numPr/w:ilvl` moves by one, which
    * re-resolves its marker from `numbering.xml` — so a bullet becomes a hollow circle, a
-   * `1.` becomes an `a.`, exactly as Word demotes a list item. A level the definition
-   * does not declare is DECLARED on the way, with Word's default format for that depth
+   * `1.` becomes an `a.`, exactly as a demoted list item should. A level the definition
+   * does not declare is DECLARED on the way, with the default format for that depth
    * (its stock bullets and number formats cycle every three levels) — a definition that
    * stops at `ilvl 0` never blocks the press. Everything else moves its `w:ind/@left` by
    * one default tab stop, never past the margin.
@@ -61,7 +63,7 @@ export interface SurfaceIndentAndListOps {
    * Whether Increase/Decrease Indent would do anything right now.
    *
    * A list item at level 0 cannot outdent and one at level 8 cannot indent — `w:ilvl`
-   * has nine levels and Word greys the control out at the ends. A missing level
+   * has nine levels and the control is disabled at the ends. A missing level
    * DEFINITION never disables it: `adjustIndent` declares the level as it goes. The one
    * residue: a `w:numStyleLink` definition missing the level refuses the declaration
    * (its levels belong to the linked style), so there the press is a safe no-op rather
@@ -87,10 +89,10 @@ export interface SurfaceIndentAndListOps {
    * the refusal the surface publishes.
    */
   removeParagraphIndent(paragraphId: string): boolean;
-  /** Whether the paragraph at the caret is a list item, for Tab's Word-like fallback. */
+  /** Whether the paragraph at the caret is a list item, for Tab's list fallback. */
   isListParagraph(): boolean;
   /**
-   * Word's Bullets and Numbering buttons.
+   * The Bullets and Numbering buttons.
    *
    * Turns every paragraph the selection touches into a list of `kind`, or takes them all
    * out when they are already one. The definition is created in `numbering.xml` on first
@@ -99,4 +101,21 @@ export interface SurfaceIndentAndListOps {
   toggleList(kind: 'bullet' | 'ordered'): boolean;
   /** Whether every paragraph the selection touches is already a list of `kind`. */
   isListActive(kind: 'bullet' | 'ordered'): boolean;
+  /**
+   * Restart the numbered list at the caret: the caret item and the later items of its list
+   * count again from `startAt` (default 1). False, with a published refusal, when
+   * {@link restartListNumberingRefusal} names a reason.
+   */
+  restartListNumbering(startAt?: number): boolean;
+  /** Why {@link restartListNumbering} would refuse at the caret, or null when it would act. */
+  restartListNumberingRefusal(startAt?: number): string | null;
+  /**
+   * Continue the numbered list before the caret's list: the caret item, which starts its
+   * list, and the later items of that list count on from the earlier list.
+   */
+  continueListNumbering(startAt?: number): boolean;
+  /** Why {@link continueListNumbering} would refuse at the caret, or null when it would act. */
+  continueListNumberingRefusal(startAt?: number): string | null;
+  /** The numbering of the numbered list item at the caret, or null outside one. */
+  listNumberingValue(): ListNumberingValue | null;
 }

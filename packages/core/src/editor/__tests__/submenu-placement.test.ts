@@ -1,6 +1,8 @@
-import { expect, test } from 'bun:test';
+import { describe, expect, test } from 'bun:test';
 import {
+  dropdownOpensAbove,
   placeContextMenu,
+  placeDropdownMenu,
   placeSubmenu,
   showInTopLayer,
   submenuKeys,
@@ -85,4 +87,41 @@ test('the top layer reports a refused popover as not shown', () => {
     matches: () => false,
   } as unknown as HTMLElement;
   expect(showInTopLayer(panel)).toBe(false);
+});
+
+describe('dropdownOpensAbove', () => {
+  const view = { top: 100, bottom: 900 };
+  test('opens below while the menu fits under its button', () => {
+    expect(dropdownOpensAbove({ top: 200, bottom: 222 }, 440, view)).toBe(false);
+  });
+  test('opens above a button near the bottom of the view', () => {
+    expect(dropdownOpensAbove({ top: 850, bottom: 872 }, 440, view)).toBe(true);
+  });
+  test('stays below when the room above is smaller still', () => {
+    expect(dropdownOpensAbove({ top: 300, bottom: 322 }, 700, view)).toBe(false);
+  });
+  test('stays below when the menu fits on neither side, so its first row stays in view', () => {
+    // A short editor area: 417 px of view, a 442 px menu, more room above than below.
+    const short = { top: 143, bottom: 560 };
+    expect(dropdownOpensAbove({ top: 408, bottom: 430 }, 442, short)).toBe(false);
+  });
+});
+
+describe('placeDropdownMenu', () => {
+  test('marks the menu above or below from the window', () => {
+    const button = document.createElement('button');
+    const menu = document.createElement('div');
+    document.body.append(button, menu);
+    const rect = (top: number, height: number) =>
+      ({ top, bottom: top + height, height, left: 0, right: 0, width: 0, x: 0, y: top }) as DOMRect;
+    button.getBoundingClientRect = () => rect(window.innerHeight - 30, 22);
+    menu.getBoundingClientRect = () => rect(0, 440);
+    placeDropdownMenu(button, menu);
+    expect(menu.dataset.placement).toBe('above');
+    button.getBoundingClientRect = () => rect(10, 22);
+    placeDropdownMenu(button, menu);
+    expect(menu.dataset.placement).toBe('below');
+    button.remove();
+    menu.remove();
+  });
 });

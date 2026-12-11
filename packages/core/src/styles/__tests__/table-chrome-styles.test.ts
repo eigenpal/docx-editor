@@ -97,3 +97,63 @@ describe('table chrome stylesheet contract (Task 9 fix round 2)', () => {
     expect(declarations.get('z-index')).toBe('var(--doc-z-chrome)');
   });
 });
+
+/**
+ * The declarations that win on an element with `classes` and ancestors with `ancestorClasses`,
+ * from the rules whose selector is one compound of those classes, or a descendant pair. The
+ * rules hold only class selectors, so specificity is the class count, then source order.
+ */
+function winningDeclarations(
+  css: string,
+  classes: readonly string[],
+  ancestorClasses: readonly string[] = []
+): Map<string, string> {
+  const root = postcss.parse(css, { from: cssPath });
+  const own = new Set(classes);
+  const ancestors = new Set(ancestorClasses);
+  const compound = (text: string, set: Set<string>): string[] | null => {
+    const names = text.match(/^(\.[a-z0-9_-]+)+$/i) ? text.slice(1).split('.') : null;
+    return names && names.every((name) => set.has(name)) ? names : null;
+  };
+  const found: Array<{ specificity: number; order: number; prop: string; value: string }> = [];
+  let order = 0;
+  root.walkRules((rule) => {
+    if (rule.parent?.type !== 'root') return;
+    for (const selector of rule.selectors) {
+      const parts = selector.trim().split(/\s+/);
+      const target = compound(parts.at(-1)!, own);
+      if (!target) continue;
+      const context = parts.slice(0, -1).map((part) => compound(part, ancestors));
+      if (context.some((names) => !names)) continue;
+      const specificity = target.length + context.reduce((sum, names) => sum + names!.length, 0);
+      rule.walkDecls((decl) => {
+        found.push({ specificity, order: order++, prop: decl.prop, value: decl.value.trim() });
+      });
+    }
+  });
+  found.sort((a, b) => a.specificity - b.specificity || a.order - b.order);
+  return new Map(found.map((entry) => [entry.prop, entry.value]));
+}
+
+describe('table color popups (#2542)', () => {
+  const POPUP = ['docx-toolbar__swatch-popup', 'docx-table-chrome__panel'];
+
+  test('the popup anchors at one inline edge and takes the width of the grid', () => {
+    const css = readFileSync(cssPath, 'utf8');
+    for (const ancestors of [[], ['docx-toolbar__more-panel']]) {
+      const winning = winningDeclarations(css, POPUP, ancestors);
+      expect(winning.get('inset-inline-end'), ancestors.join()).toBe('0');
+      expect(winning.get('inset-inline-start'), ancestors.join()).toBe('auto');
+      expect(winning.get('width'), ancestors.join()).toBe('max-content');
+      expect(winning.get('max-width'), ancestors.join()).toBe('calc(100vw - 16px)');
+      // The physical insets would not follow a right-to-left interface.
+      expect(winning.has('left') || winning.has('right'), ancestors.join()).toBe(false);
+    }
+  });
+
+  test('the popup has the padding of the text color popup', () => {
+    const css = readFileSync(cssPath, 'utf8');
+    const text = winningDeclarations(css, ['docx-toolbar__swatch-popup']);
+    expect(winningDeclarations(css, POPUP).get('padding')).toBe(text.get('padding'));
+  });
+});

@@ -255,7 +255,7 @@ describe('contentControls query', () => {
     expect(editor.query({ type: 'contentControlAt' })).toMatchObject({ tag: 'block-tag' });
   });
 
-  test('foreign-namespace sdt is not enumerated as a Word control', () => {
+  test('foreign-namespace sdt is not enumerated as a content control', () => {
     const X = 'http://example.com/foreign';
     const bytes = zipSync({
       '[Content_Types].xml': strToU8(

@@ -8,10 +8,10 @@
 // of it goes together, as ONE package edit and therefore one undo step.
 //
 // A THREAD, not one remark, for the same reason `setCommentResolved` resolves a thread: a reply
-// whose parent is gone has nothing left to answer, and Word deletes the conversation.
+// whose parent is gone has nothing left to answer, and the conversation is deleted.
 //
-// The REAPING half exists because deleting text is how a comment usually dies. Word deletes a
-// comment when the words it covered are deleted, and this engine used to keep the record: the
+// The REAPING half exists because deleting text is how a comment usually dies. Deleting the words
+// a comment covered deletes the comment, and this engine used to keep the record: the
 // rail went on drawing a card with an author, a date and nothing under it, and saving produced a
 // file whose comment pointed at characters that no longer existed.
 //
@@ -21,8 +21,8 @@
 // reused the same `w:id` is a different remark. So a comment the file itself shipped orphaned
 // is left exactly as found, shortening a range does not take the remark with it, and — the
 // case that is easy to get wrong — losing only the `w:commentRangeStart` does not either: the
-// `w:commentReference` is what places a comment, and Word keeps one whose reference and words
-// are still there.
+// `w:commentReference` is what places a comment, and a comment whose reference and words
+// are still there stays.
 
 import { findNode, removeNode, replaceNode } from './ooxml-edit.ts';
 import { commentDeletionBudget } from './comment-deletion-budget.ts';
@@ -390,7 +390,7 @@ export function deleteCommentThreadWithBudget(
 /**
  * Delete one reply while preserving its parent, siblings and descendants.
  *
- * Descendants are reparented to the deleted reply's parent before its record is removed. Office's
+ * Descendants are reparented to the deleted reply's parent before its record is removed. The Office.js
  * public reply model is flat, but foreign files can carry nested `w15:paraIdParent` or
  * `w16cid:parentId` links; leaving either link pointed at a missing record would orphan comments
  * this operation did not ask to delete.

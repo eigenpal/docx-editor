@@ -1,7 +1,7 @@
 import type { OoxmlPackage } from '@docx-editor.dev/core/store';
 import { ensureStyleDefinition } from '../store/package/style-definition-edit.ts';
 
-/** Materialize Word's built-in only when Enter actually needs a blank list separator. */
+/** Materialize the built-in style only when Enter actually needs a blank list separator. */
 export function ensureSeparatorStyle(
   defaultStyleId: string | null,
   styleId: string

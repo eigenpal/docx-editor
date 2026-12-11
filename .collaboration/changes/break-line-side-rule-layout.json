@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A line break grew its line by the break run box, and uncovered mode-15 side-rule table shapes kept the full-stroke cell inset.",
+  "after": "A break sizes only an unsized line, and those table shapes centre simple side rules on their grid lines. Only layout geometry changes.",
+  "reason": "Layout reads the same tree and emits no new operations or shared fields, so synchronization and saved output are unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/break-line-height.test.ts",
+    "packages/core/src/layout/__tests__/modern-edge-aligned-side-rules.test.ts"
+  ],
+  "changeset": "break-line-and-side-rule-insets",
+  "migration": null
+}

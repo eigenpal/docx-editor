@@ -12,7 +12,8 @@ import {
   packageTransactionPublished,
   runObservedStoreTransaction,
 } from '../package/canonical-primitive-capture.ts';
-import { readOoxmlPackage, type OoxmlPackage } from '../package/ooxml-package.ts';
+import type { OoxmlPackage } from '../package/ooxml-package.ts';
+import { readFragmentPackage } from '../package/fragment-package-read.ts';
 import { withoutStoryEndParagraph } from '../package/ooxml-story-end-repair.ts';
 import { mergeFragmentIntoPackage, type FragmentMergeResult } from './clipboard-fragment-merge.ts';
 import {
@@ -22,12 +23,16 @@ import {
 } from './tree-op-fragment.ts';
 import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { paragraphLength } from './tree-op-segments.ts';
+import { isParagraphPropertiesNode } from './tree-op-nodes.ts';
 import { findNode } from '../package/ooxml-edit.ts';
 import { storyParagraphs, storyRootsOf } from '../package/story-blocks.ts';
 import type { PackageTransactResult, StoryScope, TreePackageStore } from './tree-package-store.ts';
 import type { TreeDocOp } from './tree-op-types.ts';
 import type { RevisionAttributionInput } from './tree-op-validate.ts';
 import { trackedFragment } from './clipboard-fragment-tracked.ts';
+import { expandedForCells } from './fragment-cell-source.ts';
+import type { HistoryGroup } from './history-group.ts';
+import { transactionStoryPart } from './tree-store.ts';
 
 /** Decoded fragment payloads above this cap are refused before any package work. */
 export const MAX_FRAGMENT_DECODED_BYTES = 16 * 1024 * 1024;
@@ -46,7 +51,7 @@ export interface FragmentPasteInput {
    * A paste freshens three package-wide namespaces — bookmark `@w:id`, revision `@w:id` and
    * `wp:docPr/@id` — and the merge reads the actor off the open transaction. Without one, two
    * replicas pasting the same fragment from one snapshot mint the same numbers, and only the
-   * merged document shows it. Omitted (solo) keeps Word's dense sequences.
+   * merged document shows it. Omitted (solo) keeps the standard dense sequences.
    */
   readonly actorId?: string;
   /**
@@ -54,10 +59,105 @@ export interface FragmentPasteInput {
    * insertion (`trackedFragment`). The caller tracks `priorOps` itself.
    */
   readonly revision?: RevisionAttributionInput;
+  /**
+   * The history group this paste is a frame of. The paste then starts the group's undo entry,
+   * or extends the open one, locally and in the collaboration journal. Set by the editor
+   * surface for a grouped paste; omitted, the paste is its own undo step.
+   * @internal
+   */
+  readonly historyGroup?: HistoryGroup;
+  /**
+   * A paste over a cell rectangle (`w:tc`, CT_Tc, ECMA-376 Part 1 §17.4.65): each target is a
+   * selected cell, where its text goes once `priorOps` clear it, and its row in the rectangle.
+   * Paragraph `row` of the fragment, repeating when the rectangle has more rows, goes into the
+   * cell as runs at that place; the cell keeps its own paragraph properties. A table with a
+   * plain grid fills cell by cell instead: the cell takes the content of source cell (`row`,
+   * `column`), repeating (`fragment-cell-source.ts`). `paragraphId` and `offset` then name
+   * the caret only. Any other fragment refuses (`fragment-cells:blocks`).
+   * @internal
+   */
+  readonly cells?: readonly FragmentCellTarget[];
+  /**
+   * Paste a table over selected rows: the pasted table lands above row `rowId` of table
+   * `tableId` (`pasteTableRows`), and `paragraphId` / `offset` only name the caret. A fragment
+   * that is not one table refuses with `fragment-not-a-table`, so the caller can paste as text.
+   */
+  readonly tableRows?: { readonly tableId: string; readonly rowId: string };
+  /**
+   * Where the fragment goes, read from the story after `priorOps` apply, in the same
+   * transaction: more ops to apply first, and the landing point in place of `paragraphId` and
+   * `offset`. A text drag uses it to remove its source and land the fragment as one write,
+   * because the drop point after the removal is known only from the edited story. Null
+   * refuses the paste (`fragment-landing:stale`) and leaves the document as it was.
+   * @internal
+   */
+  readonly landing?: (story: OoxmlPart) => FragmentLanding | null;
+}
+
+/** The ops and the landing point that {@link FragmentPasteInput.landing} reads. @internal */
+export interface FragmentLanding {
+  /** Ops to apply after `priorOps` and before the fragment, such as a paragraph join. */
+  readonly ops: readonly TreeDocOp[];
+  /** The paragraph that the fragment goes into. */
+  readonly paragraphId: string;
+  /** The UTF-16 offset in that paragraph, after every op applies. */
+  readonly offset: number;
+}
+
+/** One selected cell that a rich paste fills. @internal */
+export interface FragmentCellTarget {
+  /** The cell paragraph that takes the pasted runs. */
+  readonly paragraphId: string;
+  /** The UTF-16 offset in that paragraph, after the clearing ops apply. */
+  readonly offset: number;
+  /** The cell's row in the rectangle, counted from 0. */
+  readonly row: number;
+  /** The cell's grid column in the rectangle, counted from 0. A table fragment reads it. */
+  readonly column?: number;
+}
+
+/** A run that holds nothing but properties and line breaks (`br`, §17.3.3.1). */
+const isBlankRun = (node: OoxmlNode): boolean =>
+  node.kind === 'run' &&
+  node.children.every((part) => part.kind === 'runProperties' || part.kind === 'hardBreak');
+
+/**
+ * A paragraph that holds nothing but properties and blank runs, also inside the insertion
+ * (`ins`, §17.13.5.18) that suggesting mode wraps them in.
+ */
+function isBlankParagraph(block: OoxmlNode): boolean {
+  if (block.kind !== 'paragraph') return false;
+  return block.children.every(
+    (child) =>
+      isParagraphPropertiesNode(child) ||
+      isBlankRun(child) ||
+      (child.localName === 'ins' && child.children.every(isBlankRun))
+  );
 }
 
 /**
- * The end of the pasted content: where Word leaves the caret after a paste.
+ * The blocks a pasted table puts above selected rows: the table itself, or the content of its
+ * only cell, which pastes as paragraphs. Null when the fragment is not one table.
+ */
+function tableRowBlocks(blocks: readonly OoxmlNode[]): readonly OoxmlNode[] | null {
+  // A blank paragraph around the table is the line break a browser copy adds after it.
+  const content = blocks.filter((block) => !isBlankParagraph(block));
+  const table = content.length === 1 ? content[0]! : undefined;
+  if (!table || table.kind !== 'table') return null;
+  const rows = table.children.filter((child) => child.kind === 'tableRow');
+  // Rows inside a content control do not repeat as rows of another table.
+  if (table.children.some((child) => child.kind === 'contentControl')) return null;
+  const cells = rows.length === 1 ? rows[0]!.children.filter((c) => c.kind === 'tableCell') : [];
+  if (cells.length !== 1) return rows.length > 0 ? [table] : null;
+  const inner = cells[0]!.children.filter(
+    (child) =>
+      child.kind === 'paragraph' || child.kind === 'table' || child.kind === 'contentControl'
+  );
+  return inner.length > 0 ? inner : null;
+}
+
+/**
+ * The end of the pasted content: where the caret goes after a paste.
  *
  * The id names a paragraph the story holds after the change published, including when a
  * collaboration session re-keyed the paragraphs that the paste created.
@@ -132,11 +232,20 @@ export function applyFragmentPaste(
   if (input.fragmentBytes.byteLength > MAX_FRAGMENT_DECODED_BYTES) {
     return { ok: false, reason: 'invalidArgs', detail: 'fragment-too-large' };
   }
-  const read = readOoxmlPackage(input.fragmentBytes);
+  const read = readFragmentPackage(input.fragmentBytes);
   if (!read.ok) {
     return { ok: false, reason: 'invalidArgs', detail: `fragment-read:${read.reason}` };
   }
-  const blocks = withoutStoryEndParagraph(read.package);
+  const unpacked = withoutStoryEndParagraph(read.package);
+  // Over cells, one copy per target cell BEFORE the merge, so the merge renumbers each copy.
+  const expanded = input.cells ? expandedForCells(unpacked, input.cells, MAX_FRAGMENT_NODES) : null;
+  if (expanded === 'over-budget') {
+    return { ok: false, reason: 'invalidArgs', detail: 'fragment-over-budget' };
+  }
+  if (input.cells && !expanded) {
+    return { ok: false, reason: 'invalidArgs', detail: 'fragment-cells:blocks' };
+  }
+  const blocks = expanded ? expanded.pkg : unpacked;
   const proposed = input.revision ? trackedFragment(blocks, input.revision) : blocks;
   if (!proposed) return { ok: false, reason: 'invalidArgs', detail: 'fragment-untrackable' };
   const fragment: OoxmlPackage = proposed;
@@ -170,6 +279,11 @@ export function applyFragmentPaste(
   let blockCount = 0;
   let refusalDetail = '';
   let tailDistance: number | null = null;
+  // The landing point: the input's, or the one `input.landing` read inside the transaction.
+  let at: { readonly paragraphId: string; readonly offset: number } = {
+    paragraphId: input.paragraphId,
+    offset: input.offset,
+  };
 
   const outcome: FragmentPasteResult = runObservedStoreTransaction(
     store,
@@ -178,6 +292,23 @@ export function applyFragmentPaste(
         (ctx) => {
           for (const op of input.priorOps ?? []) {
             if (!ctx.apply(op)) return;
+          }
+          if (input.landing) {
+            const landing = input.landing(transactionStoryPart(storyStore));
+            if (!landing) {
+              refusalDetail = 'fragment-landing:stale';
+              ctx.apply({
+                op: 'insertText',
+                paragraphId: '\0fragment-abort',
+                offset: 0,
+                text: 'x',
+              });
+              return;
+            }
+            for (const op of landing.ops) {
+              if (!ctx.apply(op)) return;
+            }
+            at = { paragraphId: landing.paragraphId, offset: landing.offset };
           }
           // The merge MUST run against the transaction's WORKING package — the one the
           // selection-clearing ops above just edited. Merging from `store.currentPackage()`
@@ -197,11 +328,56 @@ export function applyFragmentPaste(
           }
           if (!packageApplied) return;
           blockCount = landed.blocks.length;
+          if (input.tableRows) {
+            const blocks = tableRowBlocks(landed.blocks);
+            if (!blocks) {
+              refusalDetail = 'fragment-not-a-table';
+              ctx.apply({
+                op: 'insertText',
+                paragraphId: '\0fragment-abort',
+                offset: 0,
+                text: 'x',
+              });
+              return;
+            }
+            ctx.apply({ op: 'pasteTableRows', ...input.tableRows, blocks });
+            return;
+          }
+          if (expanded && input.cells) {
+            // The copies landed in target order: each cell takes its own run of blocks.
+            // Without its last mark, the last paragraph joins the cell paragraph as runs, and
+            // the cell keeps that paragraph's properties.
+            const planned = expanded.counts.reduce((sum, count) => sum + count, 0);
+            if (landed.blocks.length !== planned) {
+              refusalDetail = 'fragment-cells:blocks';
+              ctx.apply({
+                op: 'insertText',
+                paragraphId: '\0fragment-abort',
+                offset: 0,
+                text: 'x',
+              });
+              return;
+            }
+            let next = 0;
+            for (const [index, cell] of input.cells.entries()) {
+              const count = expanded.counts[index] ?? 0;
+              const applied = ctx.apply({
+                op: 'insertFragment',
+                paragraphId: cell.paragraphId,
+                offset: cell.offset,
+                blocks: landed.blocks.slice(next, next + count),
+                lastMarkCovered: false,
+              });
+              next += count;
+              if (!applied) return;
+            }
+            return;
+          }
           if (
             !ctx.apply({
               op: 'insertFragment',
-              paragraphId: input.paragraphId,
-              offset: input.offset,
+              paragraphId: at.paragraphId,
+              offset: at.offset,
               blocks: landed.blocks,
               lastMarkCovered: input.lastMarkCovered,
             })
@@ -214,7 +390,7 @@ export function applyFragmentPaste(
           if (input.revision && landed.blocks[0]?.kind !== 'paragraph') {
             ctx.apply({
               op: 'setParagraphMarkRevision',
-              paragraphId: input.paragraphId,
+              paragraphId: at.paragraphId,
               kind: 'ins',
               revision: input.revision,
             });
@@ -245,16 +421,17 @@ export function applyFragmentPaste(
       // unit below publishes a synthetic change without one, so it travels on the result.
       const caret = result.change.caret;
       const end = caret ? { paragraphId: caret.paragraphId, offset: caret.start } : undefined;
-      if (end)
-        tailDistance = paragraphDistance(storyStore.part, input.paragraphId, end.paragraphId);
-      const change = store.promoteStoryTransactionToPackageUnit(
+      if (end) tailDistance = paragraphDistance(storyStore.part, at.paragraphId, end.paragraphId);
+      const change = store.promoteGroupedStoryTransaction(
         beforePackage,
         storyStore,
-        checkpoint
+        checkpoint,
+        input.historyGroup
       );
       return { ok: true as const, change, blockCount, ...(end ? { end } : {}) };
     },
-    (outcome) => packageTransactionPublished(outcome)
+    (outcome) => packageTransactionPublished(outcome),
+    input.historyGroup
   );
   if (!outcome.ok || !outcome.end) return outcome;
   const { end: transactionEnd, ...rest } = outcome;
@@ -262,7 +439,7 @@ export function applyFragmentPaste(
   const published = store.resolveStory(scope);
   const end = publishedPasteEnd(
     transactionEnd,
-    input.paragraphId,
+    at.paragraphId,
     tailDistance,
     published.ok ? published.store.part : null
   );

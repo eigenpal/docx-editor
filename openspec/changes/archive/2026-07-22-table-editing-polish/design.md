@@ -10,7 +10,7 @@ The `TableResize` extension handles column border dragging. The issue is likely 
 2. Drag delta applied to wrong column index
 3. Width redistribution only affects the last column instead of adjacent columns
 
-**Fix:** Ensure resize handles appear on all inter-column borders. When dragging, adjust the width of the column to the left (decrease/increase) and the column to the right (inverse change) to maintain total table width. This matches Word's behavior.
+**Fix:** Ensure resize handles appear on all inter-column borders. When dragging, adjust the width of the column to the left (decrease/increase) and the column to the right (inverse change) to maintain total table width.
 
 ## Row formatting inheritance
 

@@ -8,6 +8,30 @@
 
 import type { ColorValue } from './types';
 
+/** Keys for the table furniture's accessible names, resolved by `tableInteractionLabel`. */
+export type TableInteractionLabelKey =
+  | 'table.insertRowBelow'
+  | 'table.insertColumnRight'
+  | 'table.deleteRow'
+  | 'table.deleteColumn'
+  | 'table.selectTable'
+  | 'table.dragRow'
+  | 'table.dragColumn'
+  | 'table.dragTable'
+  | 'table.rowOptions'
+  | 'table.columnOptions'
+  | 'table.rowGrip'
+  | 'table.columnGrip'
+  | 'table.tableOptions'
+  | 'table.insertRowAbove'
+  | 'table.insertColumnLeft'
+  | 'table.moveRowUp'
+  | 'table.moveRowDown'
+  | 'table.moveColumnLeft'
+  | 'table.moveColumnRight'
+  | 'table.selectRow'
+  | 'table.selectColumn';
+
 /** Where the caret sits inside a table: its shape and current cell. */
 export interface TableContext {
   readonly rows: number;
@@ -16,6 +40,16 @@ export interface TableContext {
   readonly rowIndex: number;
   /** Zero-based, within the row. */
   readonly columnIndex: number;
+  /**
+   * How many rows the selection covers: 1 at a caret, and the height of a cell selection,
+   * with merged cells resolved. `deleteRow` removes this many rows.
+   */
+  readonly selectedRows: number;
+  /**
+   * How many grid columns the selection covers: 1 at a caret, and the width of a cell
+   * selection, with merged cells resolved. `deleteColumn` removes this many columns.
+   */
+  readonly selectedColumns: number;
 }
 
 /** Which cell edges a table border command targets. */

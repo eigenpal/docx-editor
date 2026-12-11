@@ -65,7 +65,7 @@ The bundled substitutes match character widths for the glyphs they cover:
 | `fontPolicy` | Behavior |
 | --- | --- |
 | `'best-effort'` (default) | Allows approximate measurement for unresolved fonts. |
-| `'strict'` | Rejects font-source failures, and missing regular, bold, italic, or bold-italic faces among checked families. Fails with `ExportResourceError` code `layoutFailed`. |
+| `'strict'` | Rejects font-source failures, missing regular, bold, italic, or bold-italic faces among checked families, and families drawn in a `similar` or `coverage` substitute. Fails with `ExportResourceError` code `layoutFailed`. |
 
 Strict mode checks all four static faces, even when the document uses only regular text. It also fails when another source recovered from a font-source failure. Strict mode does not guarantee matching page breaks.
 
@@ -98,7 +98,8 @@ The exporter does not await callback promises. `fontPolicy` and `onFontResolutio
 
 | Symptom | Action |
 | --- | --- |
-| Page breaks differ from a reference rendering | Supply the source fonts through `fonts` and match `displayMode`. |
+| Page breaks differ from the expected layout | Supply the source fonts through `fonts` and match `displayMode`. |
+| `font-substitution` warning | Supply the original font, or map the family to a font with the same widths through `customFonts({ substitute })`. A CJK, mathematics, symbol, Arabic, or emoji fallback face gets no warning. |
 | `incomplete-font` warning | Supply the regular, bold, italic, and bold italic faces that `faces` does not list. |
 | `font-origin-failed` warning | Fix the resolver or path in `fontResolution.originFailures`. For remote sources, check network access. |
 | Google Fonts does not change a font | Move the replacement to `fonts`. `fallbackFonts` never overrides a resolved face. |

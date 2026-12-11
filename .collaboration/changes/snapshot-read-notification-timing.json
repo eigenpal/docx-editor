@@ -1,0 +1,16 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "An editor read that landed buffered typing notified listeners inside the read, in the reading editor and in an editor that received the commit at once.",
+  "after": "Those notifications wait until the next event of that editor or a microtask after the read. The commit, its operations, and the shared document state are unchanged.",
+  "reason": "Only the local delivery time of event listeners moves. The typed text commits through the same transaction and reaches other participants with the same operations, which converge, undo, redo, and reopen.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-read-landed-typing.test.ts",
+    "packages/core/src/editor/__tests__/editor-read-purity.test.ts",
+    "packages/core/src/editor/__tests__/snapshot-buffered-typing.test.ts",
+    "packages/core/src/editor/__tests__/editor-events.test.ts",
+    "packages/react/test/snapshot-read-render-phase.test.tsx"
+  ],
+  "changeset": "snapshot-read-render-notifications",
+  "migration": null
+}

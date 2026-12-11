@@ -1,7 +1,9 @@
 import { flattenChromeMenuSlots } from './chrome-menu-slots.ts';
 import { FILE_CHROME_GROUP } from './file-chrome-controls.ts';
 import { REVIEW_CHROME_GROUP } from './review-chrome-controls.ts';
+import { LAYOUT_CHROME_GROUP } from './layout-chrome-controls.ts';
 import { INSERT_CHROME_GROUP } from './insert-chrome-controls.ts';
+import { TABLE_CHROME_GROUP } from './table-chrome-controls.ts';
 import { CHART_CHROME_GROUP, SHAPE_CHROME_GROUP } from './object-chrome-controls.ts';
 import type { ChromeMenu } from './chrome-menu-entries.ts';
 // Legacy editor chrome, expressed as data (interactive-paginated-editing M6V.1).
@@ -424,7 +426,7 @@ export const CHROME_GROUPS = [
     labelKey: 'formattingBar.groups.format',
     controls: [
       {
-        // Word's Format Painter, and a toggle with THREE resting states rather than two:
+        // Format Painter, and a toggle with THREE resting states rather than two:
         // off, armed for one application, and locked on until Escape. The extra state is
         // not in this descriptor — `toolbarCommandState` reports it as the control's
         // `value`, the way the editing-mode pill reports which mode is live, because a
@@ -533,69 +535,7 @@ export const CHROME_GROUPS = [
   },
   SHAPE_CHROME_GROUP,
   CHART_CHROME_GROUP,
-  {
-    id: 'table',
-    labelKey: 'formattingBar.groups.table',
-    contextual: true,
-    controls: [
-      {
-        id: 'insert',
-        labelKey: 'toolbar.table',
-        paths: GENERATED_ICON_PATHS['table'],
-        state: { kind: 'command' },
-      },
-      {
-        id: 'borderTarget',
-        shape: 'dropdown',
-        labelKey: 'table.borders.tooltip',
-        paths: GENERATED_ICON_PATHS['border_all'],
-        state: { kind: 'value' },
-      },
-      {
-        id: 'borderColor',
-        shape: 'colorSplit',
-        swatch: '#000000',
-        labelKey: 'table.borderColor',
-        paths: GENERATED_ICON_PATHS['border_color'],
-        state: { kind: 'value' },
-      },
-      {
-        id: 'borderStyle',
-        shape: 'dropdown',
-        labelKey: 'table.borders.styleAriaLabel',
-        paths: GENERATED_ICON_PATHS['border_horizontal'],
-        state: { kind: 'value' },
-      },
-      {
-        id: 'borderWidth',
-        shape: 'dropdown',
-        labelKey: 'table.borderWidth',
-        paths: GENERATED_ICON_PATHS['line_weight'],
-        state: { kind: 'value' },
-      },
-      {
-        id: 'cellFill',
-        shape: 'colorSplit',
-        swatch: '#ffffff',
-        labelKey: 'table.cellFillColor',
-        paths: GENERATED_ICON_PATHS['format_color_fill'],
-        state: { kind: 'value' },
-      },
-      {
-        id: 'mergeCells',
-        labelKey: 'table.mergeCells',
-        paths: GENERATED_ICON_PATHS['call_merge'],
-        state: { kind: 'command' },
-      },
-      // Opens the Split Cells dialog, which supplies the counts; see `chromeProbeForSlot`.
-      {
-        id: 'splitCell',
-        labelKey: 'table.splitCell',
-        paths: GENERATED_ICON_PATHS['call_split'],
-        state: { kind: 'command' },
-      },
-    ],
-  },
+  TABLE_CHROME_GROUP,
   {
     // The Paragraph dialog, and anything else that edits a paragraph by VALUE rather than
     // by step. Contextual for the same reason the File group is: the dialog belongs behind
@@ -627,6 +567,7 @@ export const CHROME_GROUPS = [
   },
   FILE_CHROME_GROUP,
   INSERT_CHROME_GROUP,
+  LAYOUT_CHROME_GROUP,
 ] as const;
 
 // `satisfies`-style conformance check, phrased as a plain annotated alias because the
@@ -669,7 +610,8 @@ export type ChromeGroupId =
   | 'table'
   | 'paragraph'
   | 'file'
-  | 'insert';
+  | 'insert'
+  | 'layout';
 
 /**
  * The public slot vocabulary: `${groupId}.${controlId}` for every control that actually
@@ -723,6 +665,7 @@ export type ChromeSlotId =
   | 'review.acceptAllChanges'
   | 'review.rejectAllChanges'
   | 'review.authors'
+  | 'review.language'
   | 'review.editingMode'
   | 'contentControl.showAll'
   | 'contentControl.formFill'
@@ -757,6 +700,11 @@ export type ChromeSlotId =
   | 'table.cellFill'
   | 'table.mergeCells'
   | 'table.splitCell'
+  | 'table.headerRow'
+  | 'table.moveRowUp'
+  | 'table.moveRowDown'
+  | 'table.moveColumnLeft'
+  | 'table.moveColumnRight'
   | 'file.open'
   | 'file.save'
   | 'file.exportMarkdown'
@@ -776,9 +724,14 @@ export type ChromeSlotId =
   | 'insert.sectionBreakNextPage'
   | 'insert.sectionBreakContinuous'
   | 'insert.toc'
+  | 'insert.refreshToc'
   | 'insert.bookmark'
   | 'insert.goToBookmark'
-  | 'insert.watermark';
+  | 'insert.header'
+  | 'insert.footer'
+  | 'insert.pageNumbers'
+  | 'insert.watermark'
+  | 'layout.hyphenation';
 
 /**
  * Every control id in the chrome, as a literal union. Unique WITHIN a group, not
@@ -905,6 +858,8 @@ export function formattingBarChromeGroups(
 // setup, breaks — because the formatting bar is derived from `defaultChromeGroups()` and
 // those groups are all `contextual`. Both structures read the SAME registry.
 
+import { INSERT_MENU } from './chrome-insert-menu.ts';
+
 export type {
   ChromeMenu,
   ChromeMenuEntry,
@@ -976,39 +931,12 @@ export const CHROME_MENUS: readonly ChromeMenu[] = [
       // That is also why the row carries no `shortcutKey`: there is no one chord to print.
       { kind: 'item', slot: 'format.painter', labelKey: 'formattingBar.formatPainter' },
       { kind: 'item', slot: 'format.clear' },
+      { kind: 'separator' },
+      // Checkable: checked while the document hyphenates (`w:autoHyphenation`, §17.15.1.10).
+      { kind: 'item', slot: 'layout.hyphenation' },
     ],
   },
-  {
-    id: 'insert',
-    labelKey: 'toolbar.insert',
-    // `image.insert` opens the adapters' shared file picker; the row dispatches through the
-    // same slot as `DocxEditor.Toolbar.ImageInsert`, so a host that wants a different picker
-    // still replaces one part, not a second registry.
-    entries: [
-      { kind: 'item', slot: 'image.insert' },
-      { kind: 'item', slot: 'insert.textBox' },
-      { kind: 'item', slot: 'insert.chart', picker: 'chartType' },
-      { kind: 'item', slot: 'table.insert', picker: 'tableGrid' },
-      { kind: 'separator' },
-      { kind: 'item', slot: 'insert.footnote' },
-      { kind: 'item', slot: 'insert.endnote' },
-      { kind: 'separator' },
-      {
-        kind: 'submenu',
-        labelKey: 'toolbar.break',
-        paths: GENERATED_ICON_PATHS['page_break'],
-        items: [
-          { kind: 'item', slot: 'insert.pageBreak' },
-          { kind: 'item', slot: 'insert.sectionBreakNextPage' },
-          { kind: 'item', slot: 'insert.sectionBreakContinuous' },
-        ],
-      },
-      { kind: 'item', slot: 'insert.toc' },
-      { kind: 'item', slot: 'insert.bookmark', shortcutKey: 'toolbar.bookmarkShortcut' },
-      { kind: 'item', slot: 'insert.goToBookmark' },
-      { kind: 'item', slot: 'insert.watermark' },
-    ],
-  },
+  INSERT_MENU,
   {
     // The adapters supply the document-dependent reviewer rows beneath Markup Options.
     id: 'review',
@@ -1037,6 +965,9 @@ export const CHROME_MENUS: readonly ChromeMenu[] = [
       { kind: 'item', slot: 'review.bookmarks' },
       { kind: 'separator' },
       { kind: 'item', slot: 'review.protectDocument' },
+      { kind: 'separator' },
+      // Opens the list of languages; a pick sets `w:lang` (§17.3.2.20) on the selection.
+      { kind: 'item', slot: 'review.language', picker: 'language' },
       { kind: 'separator' },
       { kind: 'item', slot: 'review.compareDocuments' },
     ],

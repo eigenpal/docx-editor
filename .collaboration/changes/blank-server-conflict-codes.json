@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A server runtime opened only DOCX bytes. Paragraph conflicts in one automation batch refused with ConflictingChanges and no inner code; the refusal detail was a paragraph id.",
+  "after": "createServer('blank') opens the blank template that the editor adapters already use. Paragraph conflicts carry a reason token that selects edit.tracked-paragraph-conflict or edit.paragraph-conflict. The template file moved to the store lane with the same bytes.",
+  "reason": "Batch planning refusals happen before any operation is applied or replicated, and the blank template bytes are unchanged. Shared data, operation fields, text offsets, and the stored representation stay unchanged.",
+  "tests": [
+    "packages/editor-api/src/model/__tests__/model-tracked-batch-paragraph.test.ts",
+    "packages/editor-api/src/runtime/__tests__/runtime-create-blank.test.ts",
+    "packages/core/src/editor/__tests__/blank-document-styles.test.ts"
+  ],
+  "changeset": "blank-server-conflict-codes",
+  "migration": null
+}

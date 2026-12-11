@@ -30,7 +30,7 @@ import { healedTableView } from './tree-op-table-heal.ts';
 
 export interface EditableTableTopology {
   readonly table: OoxmlTableNode;
-  /** Absent when the authored table omits `w:tblGrid` (common in Word exports). */
+  /** Absent when the authored table omits `w:tblGrid` (common in real exports). */
   readonly grid: OoxmlTableGridNode | undefined;
   readonly gridColumns: readonly OoxmlElement[];
   readonly rows: readonly {

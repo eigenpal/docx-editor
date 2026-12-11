@@ -26,7 +26,7 @@ afterEach(() => {
 const fixture = () =>
   zipDocument(
     '<w:sdt><w:sdtPr><w:tag w:val="bound"/>' +
-      '<w:dataBinding w:storeItemID="{1}" w:xpath="/root/value"/><w:text/></w:sdtPr>' +
+      '<w:dataBinding w:storeItemID="{1}" w:xpath="/root/value"/><w:richText/></w:sdtPr>' +
       '<w:sdtContent><w:p><w:pPr><w:ind w:left="240"/></w:pPr>' +
       '<w:r><w:t>BOUND</w:t></w:r></w:p></w:sdtContent></w:sdt>' +
       '<w:p><w:r><w:t>outside</w:t></w:r></w:p><w:sectPr/>'
@@ -121,23 +121,44 @@ for (const action of ['accept', 'reject'] as const) {
 test('concurrent formats in one bound paragraph both apply, undo, and redo', async () => {
   const { pair, alice, bob, flush } = await pairUp();
   pair.pause();
+  expect(alice.exec({ type: 'setAlignment', align: 'center' })).toMatchObject({ ok: true });
+  expect(bob.exec({ type: 'toggleList', kind: 'bullet' })).toMatchObject({ ok: true });
+  pair.resume();
+  await flush();
+  expectConverged(alice, bob);
+  const merged = boundProperties(bob);
+  expect(merged).toContain('<w:jc w:val="center"/>');
+  expect(merged).toContain('<w:numPr>');
+  // The list keeps the first line at 240: the text one 360 hanging indent after it.
+  expect(merged).toContain('<w:ind w:left="600"/>');
+  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  await flush();
+  expectConverged(alice, bob);
+  expect(boundProperties(bob)).not.toContain('<w:jc ');
+  expect(boundProperties(bob)).toContain('<w:numPr>');
+  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+  await flush();
+  expectConverged(alice, bob);
+  expect(boundProperties(bob)).toContain('<w:jc w:val="center"/>');
+  expectBoundTextKept(alice, bob);
+});
+
+test('a concurrent indent and list toggle in one bound paragraph converge', async () => {
+  // Both gestures write the paragraph's own indent, so one of the two values stands.
+  const { pair, alice, bob, flush } = await pairUp();
+  pair.pause();
   expect(alice.exec({ type: 'setIndent', left: 720 })).toMatchObject({ ok: true });
   expect(bob.exec({ type: 'toggleList', kind: 'bullet' })).toMatchObject({ ok: true });
   pair.resume();
   await flush();
   expectConverged(alice, bob);
   const merged = boundProperties(bob);
-  expect(merged).toContain('<w:ind w:left="720"/>');
   expect(merged).toContain('<w:numPr>');
-  expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+  expect(merged).toMatch(/<w:ind w:left="(720|600)"\/>/);
+  expect(bob.exec({ type: 'undo' }).ok).toBe(true);
   await flush();
   expectConverged(alice, bob);
-  expect(boundProperties(bob)).toContain('<w:ind w:left="240"/>');
-  expect(boundProperties(bob)).toContain('<w:numPr>');
-  expect(alice.exec({ type: 'redo' }).ok).toBe(true);
-  await flush();
-  expectConverged(alice, bob);
-  expect(boundProperties(bob)).toContain('<w:ind w:left="720"/>');
+  expect(boundProperties(bob)).not.toContain('<w:numPr>');
   expectBoundTextKept(alice, bob);
 });
 

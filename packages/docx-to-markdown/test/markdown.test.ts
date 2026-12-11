@@ -263,7 +263,7 @@ describe('record-only Markdown export', () => {
     expect(result.markdown).not.toContain('| # Cell heading |');
   });
 
-  test('keeps stateful inline styles valid across adjacent and overlapping Word runs', async () => {
+  test('keeps stateful inline styles valid across adjacent and overlapping runs', async () => {
     const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
     const result = await exportMarkdown(
       docx(

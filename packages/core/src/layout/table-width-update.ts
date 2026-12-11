@@ -185,6 +185,8 @@ function sameLineHeights(a: LineRecord, b: LineRecord): boolean {
     a.baseline === b.baseline &&
     a.leading === b.leading &&
     a.trailingSpacing === b.trailingSpacing &&
+    a.effectDepth === b.effectDepth &&
+    a.effectRise === b.effectRise &&
     !a.drawings?.length &&
     !b.drawings?.length
   );

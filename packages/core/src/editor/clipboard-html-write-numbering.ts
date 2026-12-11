@@ -12,11 +12,16 @@ export interface HtmlNumberingIndex {
   readonly styleLinks: ReadonlyMap<string, string>;
 }
 
-/** The HTML-facing format of one level. `w:isLgl` (§17.9.9) renders decimal
+/** The HTML-facing format of one level. `w:isLgl` (§17.9.4) renders decimal
  *  whatever the level declares — the same rule the painter applies, so the
  *  copied HTML never shows roman where the editor shows decimal. */
 function levelFormat(level: NumberingLevel): string {
-  return level.isLgl ? 'decimal' : level.numFmt;
+  if (level.isLgl) return 'decimal';
+  // A custom two-digit sample (CT_NumFmt, ECMA-376 Part 1, 17.9.17) is `decimalZero`, which HTML
+  // can show. Other custom formats copy as decimal.
+  if (level.numFmt === 'custom')
+    return level.format === '01, 02, 03, ...' ? 'decimalZero' : 'decimal';
+  return level.numFmt;
 }
 
 /**

@@ -233,6 +233,12 @@ test('inline image moves retain one identity through concurrent moves, history, 
   );
 });
 
+/**
+ * Let the remote change's layout pass run. A collaborator's edit leaves that pass, and the
+ * paint that shows the edit, to the scheduler's own task (#2393).
+ */
+const remotePass = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 test('concurrent image movement and deletion converge without duplicating the image', async () => {
   const peers = await harness.pair(source());
   const alice = open(peers.alice);
@@ -240,6 +246,7 @@ test('concurrent image movement and deletion converge without duplicating the im
   select(alice, 0, 1);
   expect((await alice.executeImageCommand(image)).ok).toBe(true);
   peers.alice.room.session.flushPendingJournals();
+  await remotePass();
   const drawingId = opened[0]!.container
     .querySelector('[data-drawing-node-id]')!
     .getAttribute('data-drawing-node-id')!;
@@ -283,6 +290,7 @@ test('an image move keeps concurrent metadata edits', async () => {
   select(alice, 0, 1);
   expect((await alice.executeImageCommand(image)).ok).toBe(true);
   peers.alice.room.session.flushPendingJournals();
+  await remotePass();
   const id = (index: number) =>
     opened[index]!.container.querySelector('[data-drawing-node-id]')!.getAttribute(
       'data-drawing-node-id'

@@ -7,12 +7,13 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 //
 // ITS PARAGRAPHS ARE THE DOCUMENT'S, NOT THE TOP LEVEL'S. A paragraph inside a table cell — or
 // inside a table inside a cell, or inside a block-level content control — is an ordinary editable
-// paragraph, and Word's own paragraph collection contains it. So does this one. A collection that
-// listed only the body's direct children would answer a smaller document than the one on screen.
+// paragraph, and the Office.js paragraph collection contains it. So does this one. A collection
+// that listed only the body's direct children would answer a smaller document than the one on
+// screen.
 //
 // `clear()` LEAVES ONE EMPTY PARAGRAPH, because a `w:body` with no paragraph at all is not what
-// Word produces when a reader selects everything and presses delete. A body that ALREADY holds no
-// paragraph has nothing to clear and says so (`InvalidArgument`) rather than inventing a block:
+// an editor produces when a reader selects everything and presses delete. A body that ALREADY holds
+// no paragraph has nothing to clear and says so (`InvalidArgument`) rather than inventing a block:
 // creating a paragraph in a story that has none is a different operation from editing one, and this
 // slice does not implement it.
 
@@ -57,11 +58,11 @@ import { searchOptions, type SearchOptions } from './search-options.ts';
  *
  * Its paragraphs are the DOCUMENT'S, not just the top level's. A paragraph inside a table cell,
  * or inside a table inside a cell, or inside a block-level content control, is an ordinary
- * editable paragraph and appears here, exactly as it does in Word's own paragraph collection. A
+ * editable paragraph and appears here, exactly as it does in the Office.js paragraph collection. A
  * collection listing only direct children would describe a smaller document than the one on
  * screen.
  *
- * {@link Body.clear} leaves one empty paragraph, matching what Word produces when a reader
+ * {@link Body.clear} leaves one empty paragraph, matching what an editor produces when a reader
  * selects everything and deletes. A body that already holds no paragraph reports
  * `InvalidArgument` rather than inventing a block.
  *
@@ -141,7 +142,7 @@ export class Body extends ModelObject {
    * The whole story's text.
    *
    * Its paragraphs joined by a carriage return — one paragraph mark each — which is the separator
-   * Word's own text property uses, so a caller counting characters counts what Word counts.
+   * the Office.js text property uses, so a caller counting characters counts what Office.js counts.
    */
   get text(): string {
     return this.loadedProperty<string>('text');

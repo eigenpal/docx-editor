@@ -215,7 +215,7 @@ Parts containing drawings SHALL pass the canonical tree fingerprint on an unedit
 
 Allocation SHALL seed from the maximum drawing id already present in the document, plus one, and SHALL NOT derive an id from a clock, timestamp, random source, or hash. It SHALL never allocate `0`.
 
-`wp:docPr/@id` is `ST_DrawingElementId` — `xsd:unsignedInt`, so `0` to `4294967295` — and it is **required**. Word additionally expects it unique within the document and treats `0` as invalid; a package where every drawing carries `id="0"` renders only one image.
+`wp:docPr/@id` is `ST_DrawingElementId` — `xsd:unsignedInt`, so `0` to `4294967295` — and it is **required**. Consumers additionally expect it unique within the document and treat `0` as invalid; a package where every drawing carries `id="0"` renders only one image.
 
 Relationship ids for new media SHALL likewise be allocated from the existing relationship ids of the target part, and SHALL NOT be a clock or random value.
 
@@ -237,6 +237,6 @@ Relationship ids for new media SHALL likewise be allocated from the existing rel
 
 #### Scenario: Exported ids stay inside unsignedInt
 
-- **WHEN** a package containing engine-authored drawings is saved and opened in Word
+- **WHEN** a package containing engine-authored drawings is saved and opened in other DOCX applications
 - **THEN** it opens without a repair prompt
 - **AND** a conformance test asserts the bound directly

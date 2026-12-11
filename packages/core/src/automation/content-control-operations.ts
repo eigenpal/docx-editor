@@ -80,7 +80,7 @@ export type AutomationContentControlOperation =
     }
   /** `w:tag`, or empty where the file wrote none. Never invented. */
   | { readonly op: 'getContentControlTag'; readonly contentControl: AutomationHandle }
-  /** `w:alias` — what Word's UI calls the title. Empty where absent. */
+  /** `w:alias` — what the UI calls the title. Empty where absent. */
   | { readonly op: 'getContentControlTitle'; readonly contentControl: AutomationHandle }
   /**
    * `w:id` as a STRING, and empty where the file wrote none.
@@ -146,7 +146,7 @@ export type AutomationContentControlOperation =
       readonly title?: string | null;
       readonly lock?: AutomationContentControlLock;
     }
-  /** Remove the control. `keepContent` is Word's own "Remove content control". */
+  /** Remove the control. `keepContent` is the standard "Remove content control". */
   | {
       readonly op: 'deleteContentControl';
       readonly contentControl: AutomationHandle;

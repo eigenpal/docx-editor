@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A table of contents could be refreshed from its context menu or the refreshToc command.",
+  "after": "A table of contents can also be refreshed from the Refresh button of its label tab. The button runs the same refresh, with the same operation and undo step.",
+  "reason": "The tab is local chrome. Its button runs the existing refresh operation, so it adds no operation, no shared field, and no awareness field, and released clients share rooms as before.",
+  "tests": [
+    "packages/core/src/editor/__tests__/toc-label-tab.test.ts",
+    "packages/pro/src/collaboration/__tests__/toc-label-tab-peers.test.ts"
+  ],
+  "changeset": "toc-label-tab",
+  "migration": null
+}

@@ -5,27 +5,19 @@ category: 'Guides'
 seoTitle: 'Fonts and text measurement'
 ---
 
-The editor shapes text with HarfBuzz when it has usable font bytes. Without them, it uses fallback measurement: canvas in a browser when available, fixed measurement elsewhere. The document still opens, but line and page breaks can differ from the original.
+## Recommended setup
 
-CSS fonts and font picker entries do not supply font bytes. Only a configured font source makes measurement accurate.
+Exact line and page breaks require the font files your document uses. Give every editor a `fonts` option. The TypeScript type lets you omit it, but the editor then prints a setup error to the console at run time. To use no font files on purpose, pass `fonts={[]}` in React or `:fonts="[]"` in Vue. Configure `packagedFonts()` and `googleFonts()` together. The first supplies substitutes for common DOCX fonts. The second loads additional families from the Google Fonts catalog. The editor uses embedded font files automatically.
 
-## Configure document fonts
+Without a `source`, `googleFonts()` downloads font files from the public jsDelivr CDN. `useFonts(packagedFonts())` alone makes no third-party requests.
 
-Pass resolvers to `useDocxSource`. Vue provides the same API.
+Use `googleFonts({ source: '/fonts' })` with a [self-hosted catalog](#serve-fonts-from-your-own-server) to avoid third-party font requests. Add `customFonts()` for [licensed brand fonts](#load-your-own-fonts).
 
-```ts
-import { useDocxSource } from '@docx-editor.dev/react';
-import { packagedFonts } from '@docx-editor.dev/fonts';
-import { googleFonts } from '@docx-editor.dev/fonts/google';
+Install the font package alongside your editor:
 
-const { document, fonts } = useDocxSource(url, {
-  fonts: [packagedFonts(), googleFonts()],
-});
+```sh
+npm install @docx-editor.dev/fonts
 ```
-
-The list is a precedence order. The first source that supplies a face wins. No optional font source is enabled by default.
-
-To pass fonts to the `fonts` prop directly, wrap them in `useFonts`. An inline resolver is a different function on each render. Each identity change calls `setFonts()` and resolves the fonts again. The editor keeps the document, selection, and undo history.
 
 <FrameworkTabs>
 <Framework value="react">
@@ -48,311 +40,92 @@ function Editor({ bytes }: { bytes: Uint8Array }) {
 <script setup lang="ts">
 import { packagedFonts } from '@docx-editor.dev/fonts';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
-import {
-  DocxEditorContent,
-  DocxEditorRoot,
-  DocxEditorViewport,
-  useFonts,
-} from '@docx-editor.dev/vue';
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
 
 defineProps<{ bytes: Uint8Array }>();
 const fonts = useFonts(packagedFonts(), googleFonts());
 </script>
 
 <template>
-  <DocxEditorRoot :document="bytes" :fonts="fonts">
-    <DocxEditorViewport>
-      <DocxEditorContent />
-    </DocxEditorViewport>
-  </DocxEditorRoot>
+  <DocxEditor :document="bytes" :fonts="fonts" />
 </template>
 ```
 
 </Framework>
 </FrameworkTabs>
 
-Each `useFonts` argument is a resolver, a fragment, a configuration, or a promise for one. Arguments compose in order, and the first wins.
+### Plan for the deploy size
 
-In Vue, a function argument is always the value, never a getter. Use `computed(() => packagedFonts())` to build one lazily.
+A bundler copies every font file that `packagedFonts()` can load, including its glyph fallback faces, into your build output: 31 files, about 13 MB. With the editor code, the `dist` folder of a Vite app is about 20 MB. The browser downloads only the families that a document uses. It downloads the faces that the text uses first, and the other faces of those families in the background. A face of another family downloads when the editor needs it, such as a font that you pick in the toolbar.
 
-## Choose a font source
+## Troubleshoot missing fonts
 
-| Source | Third-party requests | Loads |
+The editor prints a console message when document text uses a family without a font file. The editor names each family once.
+
+| Message | Level | Cause |
 | --- | --- | --- |
-| Fonts embedded in the DOCX | No | The faces in the file, automatically |
-| `packagedFonts()` | No | The packaged faces the document's text uses |
-| `defaultFonts()` | No | All 20 faces of the five defaults, before the document opens |
-| `googleFonts()` | Yes, for cataloged families | The catalog faces the document's text uses |
-| `customFonts()` | Depends on your URLs | All configured faces when the editor resolves fonts |
-| `loadFonts()` | Depends on your URLs | The URLs you list, immediately |
-| No usable source | No | Nothing; fallback measurement |
+| `[docx-editor] No fonts option` | Error | You did not pass `fonts`. The editor prints this when the document opens, also before text renders, and also when you listen for diagnostics. Add the [recommended setup](#recommended-setup). |
+| `[docx-editor] No font file for:` | Warning | Your `fonts` option has no file for a family that the document uses. |
+| `[docx-editor] fonts: the editor ignores this list` | Error | You passed a list of font sources. Merge them with `useFonts()` instead. |
 
-A DOCX file can embed a font with a bold slot that holds a copy of the regular face. This happens when the font has no bold face. The editor reads the weight of each embedded face. Bold text in a face that is not bold draws with a synthesized bold. Each glyph of synthesized bold text advances 1/50 em further, and line breaks include that extra width.
+To use no font files on purpose, pass an empty list: `fonts={[]}` in React, `:fonts="[]"` in Vue, or `fonts: []` in `createDocxEditor`. Layout is the same as without the option, and the console stays quiet. The diagnostics still report.
 
-`@docx-editor.dev/fonts` ships these open-licensed, metric-compatible substitutes:
+The message says how the editor measures each family:
 
-| Original font   | Substitute        | License           | In `defaultFonts()` |
-| --------------- | ----------------- | ----------------- | ------------------- |
-| Calibri         | Carlito           | SIL OFL           | Yes                 |
-| Cambria         | Caladea           | SIL OFL           | Yes                 |
-| Times New Roman | Liberation Serif  | SIL OFL           | Yes                 |
-| Arial           | Liberation Sans   | SIL OFL           | Yes                 |
-| Courier New     | Liberation Mono   | SIL OFL           | Yes                 |
-| Century Gothic  | TeX Gyre Adventor | GUST Font License | No                  |
-| Segoe UI        | Selawik           | SIL OFL           | No                  |
+- **The fonts installed on this computer.** The browser draws and measures the installed face, so line and page breaks can differ from one reader to the next.
+- **A fallback font.** Nothing supplies the family, so line and page breaks differ from the original.
+- **Fallback metrics.** An editor mounted in a DOM without a canvas, such as a jsdom or happy-dom test, measures text with fixed metrics. Page numbers, line counts, and page fits are approximate. There, the missing `fonts` message is a warning, not an error.
 
-- `packagedFonts()` covers all seven families. It also serves Helvetica with the Liberation Sans faces.
-- To load all seven eagerly, call `defaultFonts({ families: ALL_DEFAULT_FONT_FAMILIES })`. The two extra families add about 797 KB.
-- Narrow `packagedFonts()` and `googleFonts()` with `allow`, for example `packagedFonts({ allow: ['Calibri'] })`.
-- Substitutes match advance widths, but kerning can still change line breaks. Supply licensed bytes when pixels must match.
-- Importing the package fetches nothing. Font binaries load as separate assets.
+A CSS font declaration or a font picker entry does not supply a file to the editor. With `packagedFonts()` alone, families outside its coverage can use a fallback face or browser measurement. Browser measurement depends on the fonts on each reader’s computer, so page breaks can differ.
 
-The preferred names `DefaultFontFamily`, `DEFAULT_FONT_FAMILIES`, and `ALL_DEFAULT_FONT_FAMILIES` replace the deprecated `WordDefaultFamily`, `WORD_DOCUMENT_DEFAULT_FAMILIES`, and `ALL_WORD_DEFAULT_FAMILIES`. The deprecated aliases still work.
-
-### Fallback fonts
-
-A document can name a font that no source supplies, or use a character that its font lacks. `packagedFonts()` then serves a fallback face. [PDF export](/docs/2.x/export/pdf/fonts) uses the same face, so the editor and the PDF break lines at the same places.
-
-| Text | Fallback face |
+| What you see | What to do |
 | --- | --- |
-| A missing family with a serif, sans-serif, or monospaced name | Liberation Serif, Liberation Sans, or Liberation Mono |
-| Georgia, Verdana | Liberation Serif, Liberation Sans |
-| Cambria Math, mathematical operators and letters | Noto Sans Math |
-| Symbols, a missing symbol family | Noto Sans Symbols 2 |
-| Arabic | Noto Sans Arabic |
-| Emoji | Twemoji Mozilla, then Noto Emoji |
-| Chinese, Japanese, and Korean | Noto Sans CJK JP, with [`cjkFonts()`](/docs/2.x/guides/cjk#packaged-browser-fallback) |
+| The family appears in the Google Fonts catalog | Add `googleFonts()`. If you host the catalog, check that the requested file exists on your server. |
+| The family is a licensed brand font | Supply its regular, bold, and italic files as needed with `customFonts()`. |
+| Breaks differ with a packaged substitute | Supply the original files. A substitute can have different kerning. |
 
-- A fallback face loads when the document's text needs it. A document whose fonts cover its text loads none.
-- A family that the browser has installed keeps its own face.
-- A fixed `FontConfiguration` loads nothing after the document opens. A fallback face that it holds is in use from the first layout.
-- `defaultFonts()` loads no fallback face. Use `packagedFonts()`, or a resolver that serves these families under their own names.
-- To turn off the symbol, mathematics, Arabic, and emoji faces, pass `packagedFonts({ fallbackFaces: false })`. The `allow` option does not limit them.
-- Small capitals in a font without a small-capitals feature follow the browser in the editor. PDF export draws them at 80% of the font size, so such a line can differ.
+To handle the message in your app, register an `onDiagnostic` listener when you create the editor. Listen for events with kind `font.failed` and code `font.missing` or `font.installed`. The listener suppresses the built-in console warning. The error for a missing `fonts` option still prints. See [Capture diagnostics](/docs/2.x/guides/diagnostics#capture-diagnostics) and [Log missing font families](#log-missing-font-families).
 
-### Load fonts before or after the document opens
+## Serve fonts from your own server
 
-`packagedFonts()` and `defaultFonts()` measure the same for the families they share.
+Copy the pinned catalog files into your static assets:
 
-| Behavior | `packagedFonts()` | `defaultFonts()` |
-| --- | --- | --- |
-| Runs | After the document is parsed | Before the document opens |
-| Covers | All seven packaged families | The five common DOCX default fonts |
-| Loads | The faces the document's text uses | All 20 faces, 7.4 MB |
-| First layout | Fallback measurement, then re-paginates | Correct on the first pass |
-| Undo history across the swap | Kept | Kept |
-
-### Choose how font faces load
-
-A font family has up to four faces: regular, bold, italic, and bold italic. Set `loading` on `packagedFonts()` or `googleFonts()`:
-
-```ts
-packagedFonts({ loading: 'eager' });
+```sh
+npx -p @docx-editor.dev/fonts docx-editor-fonts mirror public/fonts
 ```
 
-| `loading` | Behavior |
-| --- | --- |
-| `'progressive'` (default) | The text switches to its own fonts when the faces it uses arrive, and the other faces load in the background. |
-| `'eager'` | The text switches to its own fonts when every face of its families arrives. |
-| `'lazy'` | Each face loads when the text first uses it. |
-
-A font that you pick in the toolbar keeps the text in its previous font until the new font loads.
-
-A large document (over about 512 KB of uncompressed content) resolves its fonts before its first layout, so it loads every face of its families and lays out once.
-
-Pass `defaultFonts` when a visible re-pagination is worse than the extra bytes. `useDocxSource` then waits for fonts before it returns the document.
-
-```ts
-import { defaultFonts } from '@docx-editor.dev/fonts';
-
-const { document, fonts } = useDocxSource(url, { fonts: defaultFonts });
-```
+Serve that directory at `/fonts`. In either adapter, use `googleFonts({ source: '/fonts' })` in place of `googleFonts()`. The browser requests catalog files only from your server. Run the mirror command again after a package upgrade. For a server route, see [Serve fonts with a request handler](/docs/2.x/guides/font-resolution#serve-fonts-with-a-request-handler).
 
 ## Load your own fonts
 
-Use `customFonts()` for brand or licensed fonts. Put it first so its faces take precedence.
+Put `customFonts()` first so your licensed files take precedence. Match the document’s family name, weight, and style. Define the source once in a module that either adapter can import:
 
-```tsx
+```ts
+// brand-fonts.ts
 import { customFonts } from '@docx-editor.dev/core/editor';
-import { packagedFonts } from '@docx-editor.dev/fonts';
-import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 
-function Editor({ bytes }: { bytes: Uint8Array }) {
-  const fonts = useFonts(
-    customFonts({
-      sources: [
-        { url: '/fonts/AcmeSans-Regular.ttf', family: 'Acme Sans', weight: 400, style: 'normal' },
-        { url: '/fonts/AcmeSans-Bold.ttf', family: 'Acme Sans', weight: 700, style: 'normal' },
-      ],
-      onFailure: (failure) => console.warn(failure.request.family, failure.reason),
-    }),
-    packagedFonts()
-  );
-  return <DocxEditor document={bytes} fonts={fonts} />;
-}
-```
-
-Creating the resolver fetches nothing. `onFailure` defaults to `console.warn`, and cancellation does not call it. Loaded fonts appear in the font picker.
-
-### Load font bytes eagerly
-
-Call `loadFonts()` when you need validated bytes before you open a document.
-
-```ts
-import { createDocxEditor, loadFonts, type FontUrlSource } from '@docx-editor.dev/core/editor';
-
-const sources: FontUrlSource[] = [
-  { url: '/fonts/AcmeSans-Regular.ttf', family: 'Acme Sans', weight: 400, style: 'normal' },
-];
-
-const editor = createDocxEditor({ document: bytes, fonts: await loadFonts({ sources }) });
-editor.attach(container);
-```
-
-| `loadFonts` case     | Result                                                                  |
-| -------------------- | ----------------------------------------------------------------------- |
-| One source fails     | Returns the valid sources and a typed `failures` list                   |
-| Hash matches         | Accepts the source                                                      |
-| Hash differs         | Rejects the source with `hashMismatch`                                  |
-| Hash omitted         | Computes a hash for the returned source                                 |
-| Same request repeats | Uses the Cache API when available. Without it, each call fetches again. |
-
-Pin every URL that you do not control. Load once without a hash, then store each returned `source.hash`.
-
-If you already have bytes, call `createFontSource`. It returns a typed failure instead of throwing.
-
-```ts
-import { composeFontConfiguration, createFontSource } from '@docx-editor.dev/core/editor';
-
-const made = createFontSource(bytes, { family: 'Acme Sans', weight: 400, style: 'normal' });
-const fonts = 'source' in made ? composeFontConfiguration({ sources: [made.source] }) : undefined;
-```
-
-### Write your own resolver
-
-Wrap a resolver in `defineFontResolver`. `useDocxSource` uses the marker to tell a resolver from a loader such as `defaultFonts`. `useFonts` accepts an unmarked resolver only as its first argument.
-
-```ts
-import { defineFontResolver } from '@docx-editor.dev/core/editor';
-
-const brandFonts = defineFontResolver(async ({ families, defaultFamily, resolvedFaces }) => {
-  // Match names against a closed set. Skip faces in resolvedFaces. To load less, read
-  // `faces` from the request: the faces the text uses.
-  const wanted = [defaultFamily, ...families].filter((family) => BRAND.has(family));
-  return { sources: await loadBrandFaces(wanted) };
+export const brandFonts = customFonts({
+  sources: [
+    { url: '/fonts/AcmeSans-Regular.ttf', family: 'Acme Sans', weight: 400, style: 'normal' },
+    { url: '/fonts/AcmeSans-Bold.ttf', family: 'Acme Sans', weight: 700, style: 'normal' },
+  ],
 });
 ```
 
-| Request field | Contents |
-| --- | --- |
-| `families` | Families the document declares, including `w:sym`, `SYMBOL` field, and numbering marker faces |
-| `defaultFamily` | The face for runs that name no font |
-| `resolvedFaces` | Faces that earlier sources already supplied |
-| `faces` | Faces to load, by family, weight, and style: the faces the laid-out text uses and the same faces of their fallback families. A later request names the faces of the families it asks about. Absent before the first layout: load every face then. |
-
-A resolver can also return `supportedFamilies` to add catalog entries to the font picker without bytes.
-
-## Control loading and caching
-
-Resolvers run when the editor resolves fonts and again when an edit adds a family or a face that is not loaded. Font arrivals keep the selection, pending formatting, and undo history.
-
-| Rule | Behavior |
-| --- | --- |
-| Precedence | An explicit source beats an embedded face. An embedded face beats a substitution. The first fragment wins between equal sources. |
-| Fallback | A family that no source serves falls back to a face of its class. A family that your resolver substitutes for any face is served, when the substitution target loaded. |
-| Partial families | A face that a served family lacks uses the nearest face of the family that serves it, with a synthesized bold or italic style. The editor and PDF export draw it the same way, and the export report shows the family as partial. A font table alternate (`w:altName`) counts only when it has bytes of its own. A family with faces under its own name, from your resolver or embedded in the DOCX, uses its own nearest face for each face it lacks. Faces under another name of the same font count too, such as `メイリオ` for a document that names `Meiryo`, and the reverse. It never uses the class fallback or the font table alternate for those faces. The nearest face has the requested style first, then the nearest weight. A face that your resolver substitutes for such a family in the same style measures and paints in your face, and the family's missing faces can stand in through it. PDF export reports synthesized faces with an `incomplete-font` information diagnostic, and strict font policy refuses the family. A family whose faces reach several target families paints through the regular face's target. |
-| Duplicates | Composition removes duplicate faces. |
-| Retry | The editor requests each family once per load. Reload the document to retry a failed request. |
-| Updates | Later family requests read current arguments. Reload to replace loaded faces. |
-| Family list | The editor caps the family list passed to a resolver. |
-
-`composeFontConfiguration(base, ...fragments)` builds one immutable configuration with the same precedence.
-
-### Configure Google Fonts
-
-`googleFonts()` uses a catalog pinned to immutable `google/fonts` commits with checked `sha256:` hashes. Pass `substitute` to redirect families.
-
-```ts
-googleFonts({
-  allow: ['Tinos', 'Carlito'],
-  substitute: { Georgia: 'Tinos' },
-  fetcher: (input) => fetch(rewriteToYourMirror(String(input))),
-  onFailure: ({ family, url, diagnostic }) => report(family, url, diagnostic),
-});
-```
-
-| Option | Description |
-| --- | --- |
-| `allow` | Limits the families the resolver serves |
-| `substitute` | Redirects a family. Your entries win over the built-in metric map. |
-| `fetcher` | Replaces `fetch`, for a mirror or a persistent cache. `packagedFonts()` and `defaultFonts()` accept it too. |
-| `onFailure` | Receives each dropped face. Defaults to a console warning. |
-
-- The engine rejects downloaded bytes that do not match their hash.
-- `googleFonts()` caches requests in memory per fetcher. The cache does not persist to disk or cross worker boundaries.
-- Packaged loaders read the requested assets on each call. Supply `fetcher` for a persistent or shared cache.
-- Century Gothic and Segoe UI come from packaged bytes, with no third-party request.
-- An arbitrary substitute can change pagination. Prefer a metric-compatible one.
-- Without network access, a dropped face falls back and page breaks move. Use a mirror through `fetcher`, or use `packagedFonts()` alone.
-
-## Handle font failures
-
-Fonts never block a document from opening. Each failed face falls back on its own.
-
-| Host               | Notification         |
-| ------------------ | -------------------- |
-| React root         | `onFontError`        |
-| Vue root           | `@font-error`        |
-| `createDocxEditor` | `onFontError` option |
-
-| `EditorFontError` code | Cause                                  |
-| ---------------------- | -------------------------------------- |
-| `missing`              | No bytes are available for the font    |
-| `malformed`            | The bytes are not a valid font         |
-| `overLimit`            | The font exceeds the font byte budget  |
-| `hashMismatch`         | The bytes do not match the pinned hash |
-| `wasmUnavailable`      | The HarfBuzz WASM asset did not load   |
-
-These are the common codes. For the full list, see the `EditorFontErrorCode` type.
-
-Read `editor.fontMeasurement()` to inspect measurement.
-
-| Field | Meaning |
-| --- | --- |
-| `measurer` | `'shaped'` or `'fixed'` |
-| `resolving` | `true` until the text shows in its own fonts. Faces that load in the background do not count. |
-| `producer` | Optional source identifier |
-
-`{ measurer: 'fixed', resolving: false }` means no usable font source remains.
-
-### Customize the font notice
-
-If a document renders families in substitute faces, the packaged editor shows a bar that names them. The reader can dismiss the bar. It shows again when the set of families changes.
-
-Set `fontNotice` to `false` to remove the bar. Pass an object to restyle it with `className` and `style`. The bar is part of the packaged frame, so `chrome={false}` renders no bar.
-
-To show your own component in the same row, pass `renderFontNotice` in React, or fill the `#fontNotice` slot in Vue. The component renders only while there are substituted families that the reader has not dismissed. Keep `role="status"` on it, so that assistive technology announces the notice.
+Add the source to the recommended setup:
 
 <FrameworkTabs>
 <Framework value="react">
 
 ```tsx
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
+import { brandFonts } from './brand-fonts';
 
-export function Editor({ bytes }: { bytes: Uint8Array }) {
-  return (
-    <DocxEditor
-      document={bytes}
-      renderFontNotice={({ fonts, dismiss }) => (
-        <div role="status" className="my-font-banner">
-          <span>Substituted fonts: {fonts.join(', ')}</span>
-          <button type="button" onClick={dismiss}>
-            Hide
-          </button>
-        </div>
-      )}
-    />
-  );
+function Editor({ bytes }: { bytes: Uint8Array }) {
+  const fonts = useFonts(brandFonts, packagedFonts(), googleFonts());
+  return <DocxEditor document={bytes} fonts={fonts} />;
 }
 ```
 
@@ -361,101 +134,312 @@ export function Editor({ bytes }: { bytes: Uint8Array }) {
 
 ```vue
 <script setup lang="ts">
-import { DocxEditor } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
+import { brandFonts } from './brand-fonts';
 
 defineProps<{ bytes: Uint8Array }>();
+const fonts = useFonts(brandFonts, packagedFonts(), googleFonts());
 </script>
 
 <template>
-  <DocxEditor :document="bytes">
-    <template #fontNotice="{ fonts, dismiss }">
-      <div role="status" class="my-font-banner">
-        <span>Substituted fonts: {{ fonts.join(', ') }}</span>
-        <button type="button" @click="dismiss">Hide</button>
-      </div>
-    </template>
-  </DocxEditor>
+  <DocxEditor :document="bytes" :fonts="fonts" />
 </template>
 ```
 
 </Framework>
 </FrameworkTabs>
 
-| Context field | Meaning |
-| --- | --- |
-| `fonts` | The families that render in a substitute face. The names come from the document, so render them as text. |
-| `message` | The packaged message, translated, with the families in it |
-| `dismiss` | Hides the notice for this set of families |
+`customFonts()` downloads a face only when the document's text uses it. Every family in `sources` appears in the font picker before any download. When a user picks a listed family or makes text bold, the editor downloads that face and updates the layout. If a weight or style has no file, the editor downloads the face of that family that it uses instead.
 
-In a composed editor, `DocxEditor.FontNotice` takes the same function as `children` in React. In Vue, `DocxEditorFontNotice` takes it as the default slot. To report the families somewhere else, read `fontSubstitutions` from the editor snapshot with `useEditorState`.
+To download every listed face before the document opens, call `loadFonts()` from `@docx-editor.dev/core/editor` and pass its result to the editor.
 
-## Deploy font assets
+## Define your own substitutes
 
-### Serve the HarfBuzz WASM asset
+A substitute draws a document font in another face. The document keeps the family name it uses, and only the face that draws the text changes. Use a substitute when you have no file for the original font.
 
-Webpack, Turbopack, and Vite emit `harfbuzz.wasm` automatically. Some esbuild, Bun, and library builds do not. Without it, the editor reports `wasmUnavailable` and uses fixed measurement.
-
-Copy the file from the installed core package after each upgrade:
-
-```js
-import { copyFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
-
-await copyFile(
-  fileURLToPath(import.meta.resolve('@docx-editor.dev/core/harfbuzz.wasm')),
-  'public/static/harfbuzz.wasm'
-);
-```
-
-Call `setHarfBuzzWasmUrl` before you create the first editor:
+Pass `substitute` to `customFonts()` to draw a document font in one of your own families. Each value names a family in `sources`:
 
 ```ts
-import { setHarfBuzzWasmUrl } from '@docx-editor.dev/core/layout';
+// brand-fonts.ts
+import { customFonts } from '@docx-editor.dev/core/editor';
 
-setHarfBuzzWasmUrl('/static/harfbuzz.wasm');
+export const brandFonts = customFonts({
+  sources: [
+    { url: '/fonts/AcmeSans-Regular.ttf', family: 'Acme Sans', weight: 400, style: 'normal' },
+    { url: '/fonts/AcmeSans-Bold.ttf', family: 'Acme Sans', weight: 700, style: 'normal' },
+  ],
+  substitute: {
+    'Acme Sans Legacy': 'Acme Sans',
+    Corbel: { family: 'Acme Sans', match: 'similar' },
+  },
+});
 ```
 
-- The shaper reads the URL once per module instance. A later call warns and does nothing.
-- A Web Worker has its own module instance and needs its own call.
-- Use a URL that your application controls. Never build it from user input or remote configuration.
-- Cross-origin hosting needs the origin in `connect-src`. WebAssembly needs `wasm-unsafe-eval` in `script-src`.
-- The shaper rejects a stale or mismatched binary. An `overrides` entry for `harfbuzzjs` has no effect; upgrade `@docx-editor.dev/core`.
+Pass `substitute` to `googleFonts()` to draw a document font in a catalog family, or `null` to stop `googleFonts()` from loading its built-in substitute:
 
-### Relocate packaged fonts in Node or Bun
+```ts
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 
-For a single-file executable, copy the fonts package's `assets/` files into one directory. Set `DOCX_EDITOR_FONT_ASSET_ROOT` before the package is imported:
-
-```bash
-DOCX_EDITOR_FONT_ASSET_ROOT=/opt/my-app/fonts ./my-app
+export const catalogFonts = googleFonts({
+  substitute: {
+    'Acme Sans Legacy': { family: 'Open Sans', match: 'similar' },
+    Constantia: null,
+  },
+});
 ```
 
-Use an absolute path or a `file:` URL, and keep the original file names. The package ignores relative paths, filesystem roots, and other URL schemes, and it reads the setting when its module loads. The setting only moves assets; it does not enable a font source.
+`null` affects only `googleFonts()`. Another source, or the fallback faces of `packagedFonts()`, can still draw the family.
 
-### Upgrade from page-wide registration
+`match` states how closely the substitute keeps the widths of the original font:
 
-Since 2.18.0, font loaders supply bytes for private editor registration only. Your app's own text keeps its fonts.
+| Value | Meaning |
+| --- | --- |
+| `metric` | The same advance widths. Lines break at the same places. A family name alone means `metric`. |
+| `near-metric` | Text stays within 1% of the original width. |
+| `similar` | The same design class, with different widths. |
+| `coverage` | The face only supplies the glyphs. |
 
-- The `packagedFonts` option `install` is ignored, including `true`. Remove it.
-- `installDefaultFontFaces()` does nothing and resolves to `0`. Pass `packagedFonts()` or `defaultFonts()` through the `fonts` option instead.
-- If app text relied on page-wide fonts, load them with your own CSS.
+The font notice, PDF conversion, and Markdown conversion report a family drawn in a `similar` or `coverage` substitute, because its lines can break at other places. PDF conversion adds a `font-substitution` diagnostic, and `fidelityPolicy: 'strict'` refuses the family. Markdown conversion adds a `font-substitution` warning with the same text, and `fontPolicy: 'strict'` refuses the family. In `fontResolution`, such a family has `coverage: 'none'`, although its faces show the substitute that drew them. A CJK, mathematics, symbol, Arabic, or emoji fallback face is the exception: PDF reports it as `information`, Markdown gives no warning, and both strict policies accept it. Mark a substitute `metric` only when its advance widths equal the original's. Otherwise, the notice hides a change in pagination.
 
-```diff
-- fonts: packagedFonts({ install: true, onFailure })
-+ fonts: packagedFonts({ onFailure })
+A key matches one family name, without regard to case. To redirect a family that documents write under several names, such as Arial and Helvetica, add a key for each name. A substitute must name a family with font files: a substitute of a substitute is not followed.
+
+The first font source that supplies a face wins. In `useFonts(brandFonts, packagedFonts(), googleFonts())`, your `customFonts()` substitutes replace the built-in substitutes of the other sources. The built-in substitutes are in the [substitution table](/docs/2.x/guides/font-resolution#choose-a-font-source).
+
+Both functions check `substitute` when you create the source. They throw a `TypeError` for a value that is not a family name, `{ family, match }`, or, for `googleFonts()`, `null`. An `undefined` value is ignored. `customFonts()` also throws when a value names a family that `sources` does not list. `googleFonts()` logs one warning for each family that the catalog does not list.
+
+Without a list of the faces in use, as in PDF and Markdown conversion, `customFonts()` maps all four faces of a substituted family to the nearest listed face. The editor and the converters then draw each face in the same font. A face drawn from another weight or style, such as bold text with only a regular face listed, is a synthesized style: `fontResolution` shows the family as `partial`, and `fontPolicy: 'strict'` refuses it. List a file for each weight and style that your documents use.
+
+To use the same substitutes for PDF conversion, pass the same font sources on the server. See [Use the same fonts in the browser and on the server](#use-the-same-fonts-in-the-browser-and-on-the-server).
+
+## Use installed fonts
+
+The editor never shows a font permission prompt by itself. In `'read'` mode, the font notice offers an **Allow font access** button. For its effect and the browser limits, see [Ask the reader for font access](/docs/2.x/guides/font-resolution#ask-the-reader-for-font-access).
+
+| `localFonts` | How the editor uses installed fonts |
+| --- | --- |
+| `'detect'` (default) | The browser draws and measures an installed family when the editor lacks a file for it. |
+| `'off'` | The editor skips installed families and uses fallback faces. |
+| `'read'` | The editor reads installed files if your origin has permission, and the font notice offers a button to ask for it. Otherwise, it uses `'detect'` behavior. Chromium-based desktop browsers only. |
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+<DocxEditor document={bytes} fonts={fonts} localFonts="off" />
 ```
 
-## Limits
+</Framework>
+<Framework value="vue">
 
-- Never build a font URL from a document family name. Match file-supplied names against a closed `Map` or catalog.
-- A remote font host can learn which families a document uses.
-- Embedded fonts register under private aliases. A document cannot replace a page-wide font family in your app.
-- A character that no supplied face covers draws in a font that the browser picks. See [Fallback fonts](#fallback-fonts).
-- The font notice lists rendered families with no compatible face, and families that render in a fallback face with different widths. It excludes metric-compatible substitutions.
-- A custom `TextMeasurer` can implement `inkBounds(text, style)` for CJK punctuation fitting. Return `{ left, right }`: conservative horizontal ink bounds for one grapheme, in points from its origin. Include font size and horizontal scale, not trailing character spacing. Return `undefined` when bounds are unknown. To measure, use left-aligned text, negate `actualBoundingBoxLeft`, and convert pixels to points before you apply horizontal scale.
-- Font slot selection, font name parsing, and theme font defaults follow [DOCX feature support](/docs/2.x/docx-fidelity).
+```vue
+<DocxEditor :document="bytes" :fonts="fonts" local-fonts="off" />
+```
 
-## Next steps
+</Framework>
+</FrameworkTabs>
 
-- [Chinese, Japanese, and Korean text](/docs/2.x/guides/cjk)
-- [CJK fonts for PDF export](/docs/2.x/export/pdf/fonts#add-chinese-japanese-and-korean-text)
-- [React font props](/docs/2.x/react/props#fonts)
+Installed fonts can differ across computers. When document text uses an installed family that has no font file, the editor reports the `font.installed` diagnostic and lists the family in `editor.snapshot().installedFontFamilies`. For details, see [Read installed font files](/docs/2.x/guides/font-resolution#read-installed-font-files).
+
+## Configure a headless editor
+
+Pass a resolver to `createDocxEditor`. Reuse the same sources for each font request:
+
+```ts
+import { composeFontOrigins, createDocxEditor } from '@docx-editor.dev/core/editor';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+
+const sources = [packagedFonts(), googleFonts()];
+const editor = createDocxEditor({
+  document: bytes,
+  fonts: (request) => composeFontOrigins(sources, request),
+});
+```
+
+### Log missing font families
+
+The `font.missing` diagnostic tells you that document text uses a family with no font file, and that the text uses a fallback font. The `font.installed` diagnostic tells you that the reader's computer supplies such a family, so the browser measures it. The diagnostics do not name the family, so that you can send them to telemetry as is. To get the family names, read the editor snapshot when a diagnostic arrives:
+
+```ts
+const off = editor.on('diagnostic', (event) => {
+  if (event.kind !== 'font.failed') return;
+  const snapshot = editor.snapshot();
+  if (event.code === 'font.missing') {
+    logger.warn('No font file for document families', { families: snapshot.fontSubstitutions });
+  } else if (event.code === 'font.installed') {
+    logger.warn('Installed fonts measure document families', {
+      families: snapshot.installedFontFamilies,
+    });
+  }
+});
+```
+
+The list has each family that document text uses with no font file, one time each, in a stable order. Each later `font.missing` event comes with the full list again, so compare it with the families you logged before. The list works in a browser and in an environment without a canvas, such as a server DOM. Without a canvas, the editor also shows the font notice.
+
+- With a canvas, `fontSubstitutions` leaves out families installed on the reader's computer, and `installedFontFamilies` lists them. Neither list holds other installed fonts. Without a canvas, `installedFontFamilies` is empty.
+- The list leaves out a family name longer than 64 characters, or one with characters other than letters, digits, spaces, and `- . + _ , ;`. The diagnostic still reports such a family.
+- Family names come from the document, so treat them as document content.
+
+Call `off()` before you destroy the editor.
+
+## Use the same fonts in the browser and on the server
+
+Line and page breaks depend on the font files that measure the text. To get the same pages in the browser editor, a headless editor, and PDF and Markdown conversion, give each one the same files:
+
+- PDF conversion uses fonts installed on the server by default. Set `useSystemFonts: false` so that installed fonts do not measure the text.
+- In the browser, a family with no file can use a font on the reader's computer or a fallback face. On the server, it uses a fallback face. The pages can differ, also with `localFonts: 'off'`. Supply a file for each family that the document uses.
+- In the browser, a relative font URL resolves against the page. On the server, use an absolute URL.
+
+Build the source list in one module:
+
+```ts
+// font-sources.ts
+import { customFonts, type FontOrigin } from '@docx-editor.dev/core/editor';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+
+/**
+ * The font sources for every environment. `origin` is the server that hosts the files.
+ * `fetcher` reads the packaged font files, which are `file:` URLs on a server.
+ */
+export function fontSources(origin: string, fetcher?: typeof fetch): FontOrigin[] {
+  return [
+    customFonts({
+      sources: [
+        {
+          url: `${origin}/brand-fonts/AcmeSans-Regular.ttf`,
+          family: 'Acme Sans',
+          weight: 400,
+          style: 'normal',
+        },
+        {
+          url: `${origin}/brand-fonts/AcmeSans-Bold.ttf`,
+          family: 'Acme Sans',
+          weight: 700,
+          style: 'normal',
+        },
+      ],
+    }),
+    packagedFonts({ fetcher }),
+    googleFonts({ source: `${origin}/fonts` }),
+  ];
+}
+```
+
+Use the list in the browser:
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+import { useMemo } from 'react';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
+import { fontSources } from './font-sources';
+
+function Editor({ bytes }: { bytes: Uint8Array }) {
+  const sources = useMemo(() => fontSources(window.location.origin), []);
+  const fonts = useFonts(...sources);
+  return <DocxEditor document={bytes} fonts={fonts} />;
+}
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<script setup lang="ts">
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
+import { fontSources } from './font-sources';
+
+defineProps<{ bytes: Uint8Array }>();
+const fonts = useFonts(...fontSources(window.location.origin));
+</script>
+
+<template>
+  <DocxEditor :document="bytes" :fonts="fonts" />
+</template>
+```
+
+</Framework>
+</FrameworkTabs>
+
+Use the same list on the server. Node.js `fetch` does not read `file:` URLs, so pass a file fetcher for the packaged fonts:
+
+```ts
+import { composeFontOrigins, createDocxEditor } from '@docx-editor.dev/core/editor';
+import { createPackagedFileFetch } from '@docx-editor.dev/core/export';
+import { exportMarkdown } from '@docx-editor.dev/docx-to-markdown';
+import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
+import { FONT_ASSET_ROOT } from '@docx-editor.dev/fonts';
+import { fontSources } from './font-sources';
+
+const fetcher = createPackagedFileFetch({
+  trustedRoot: new URL('./', FONT_ASSET_ROOT),
+  maxBytes: 16 * 1024 * 1024,
+});
+const sources = fontSources('https://app.example.com', fetcher);
+
+const editor = createDocxEditor({
+  document: bytes,
+  fonts: (request) => composeFontOrigins(sources, request),
+});
+const pdf = await exportPdf(bytes, {
+  useSystemFonts: false,
+  fonts: sources,
+  fidelityPolicy: 'best-effort',
+});
+const markdown = await exportMarkdown(bytes, { fonts: sources });
+```
+
+### Read your own font files on the server
+
+On a server, `customFonts()` can read font files from a local directory. Use `file:` URLs, and pass a fetcher that reads only that directory. `@docx-editor.dev/docx-to-pdf` and `@docx-editor.dev/docx-to-markdown` export `customFonts` and `createPackagedFileFetch`, so a converter needs one import:
+
+```ts
+import { createPackagedFileFetch, customFonts } from '@docx-editor.dev/docx-to-pdf';
+
+const brandDirectory = new URL('./brand-fonts/', import.meta.url);
+
+export const serverBrandFonts = customFonts({
+  sources: [
+    {
+      url: new URL('AcmeSans-Regular.ttf', brandDirectory).href,
+      family: 'Acme Sans',
+      weight: 400,
+      style: 'normal',
+    },
+  ],
+  substitute: { 'Acme Sans Legacy': 'Acme Sans' },
+  fetcher: createPackagedFileFetch({ trustedRoot: brandDirectory, maxBytes: 16 * 1024 * 1024 }),
+});
+```
+
+`createPackagedFileFetch` reads any directory that you list in `trustedRoot`, not only the packaged fonts. Without a fetcher, Node.js `fetch` cannot read a `file:` URL or a relative URL. The face then fails with `networkError`, the console names this fix, and the text draws in a fallback face.
+
+With `fidelityPolicy: 'strict'`, PDF conversion refuses a document whose family draws in a face of other widths. The CJK, mathematics, symbol, Arabic, and emoji fallback faces are accepted. See [Match the browser editor](/docs/2.x/export/pdf/fonts#match-the-browser-editor).
+
+### Find families without a file
+
+PDF conversion reports each family that renders in a generic fallback face with a `font-substitution` diagnostic:
+
+```ts
+const approximate = pdf.diagnostics.some((diagnostic) => diagnostic.code === 'font-substitution');
+```
+
+`pdf.fontResolution.families` shows the face that measured each family. A face whose `sourceFamily` differs from the family is a substitute. Metric-compatible substitutes, such as Carlito for Calibri, keep the advance widths.
+
+In an editor, `editor.snapshot().fontSubstitutions` names the families that render in a face with different widths, in the browser and in a headless editor. It excludes metric-compatible substitutes and installed families. The list stays empty while fonts load. See [Log missing font families](#log-missing-font-families).
+
+### Rule for agents
+
+When a `font-substitution` diagnostic names a family, a `font.missing` or `font.installed` diagnostic arrives, or `fontSubstitutions` or `installedFontFamilies` lists a family, treat page numbers, page counts, and line counts as approximate. Do not report them as exact, and do not edit text only to move a page or line break.
+
+## Load fonts before or after the document opens
+
+Use the recommended setup to load faces on demand. To load all faces of the five default families before opening a document, use `defaultFonts()`. See [Font loading options](/docs/2.x/guides/font-resolution#load-fonts-before-or-after-the-document-opens).
+
+## Customize the font notice
+
+Use `renderFontNotice` in React or the `fontNotice` slot in Vue to display substituted families. See [React and Vue notice examples](/docs/2.x/guides/font-resolution#customize-the-font-notice).

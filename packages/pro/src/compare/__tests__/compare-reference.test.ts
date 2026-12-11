@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Every synthetic compare case runs through the engine and is scored against a reference
+// Every synthetic compare case runs through the engine and is scored against an expected
 // redline of the same two documents. The agreement must stay above the floors below; a case
 // that disagrees must be listed, with its reason, in compare-reference-known.json. The list
 // only shrinks: a listed case that agrees again fails until it is removed.
@@ -36,7 +36,7 @@ const cases = (
 ).cases;
 const knownCases = known as Record<string, string>;
 
-test('compare agrees with the reference redlines', () => {
+test('compare agrees with the expected redlines', () => {
   const families = new Map<string, { n: number; f1: number }>();
   const unlisted: string[] = [];
   const recovered: string[] = [];

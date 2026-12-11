@@ -11,7 +11,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // and each one used to seed from "one past the highest in the target" and then count up. Two
 // replicas compute that identically from one snapshot, so both pastes claim the same numbers.
 //
-// Only the merged document shows it: each replica alone looks correct. Word treats a `docPr`
+// Only the merged document shows it: each replica alone looks correct. Consumers treat a `docPr`
 // id as document-global and renumbers on open; a shared bookmark id makes one hyperlink
 // resolve to the other peer's marker; a shared revision id makes Accept on your insertion
 // accept theirs.

@@ -4,8 +4,8 @@
 
 import { escapeXmlAttribute } from '../store/package/sinks.ts';
 import {
-  wordListLevelFormat,
-  wordListRuleDeclarations,
+  desktopListLevelFormat,
+  desktopListRuleDeclarations,
   type ListLevelRuleFormat,
 } from './clipboard-html-list-level-rule.ts';
 import {
@@ -25,7 +25,7 @@ export type HtmlListAlign = 'left' | 'center' | 'right';
 export type HtmlListLevel = {
   readonly kind: HtmlListKind;
   readonly start: number;
-  /** Word's `mso-level-number-position`; absent, the format decides. */
+  /** `mso-level-number-position`; absent, the format decides. */
   readonly align?: HtmlListAlign;
   /** Level text, marker format, and geometry from the `@list` level rule; absent, defaults. */
   readonly format?: ListLevelRuleFormat;
@@ -37,7 +37,7 @@ export type HtmlListAllocation = {
   readonly levels: Map<number, HtmlListLevel>;
 };
 
-// Symbol-font codepoints Word writes (private-use range), as escapes so they are not
+// Symbol-font codepoints the clipboard carries (private-use range), as escapes so they are not
 // invisible literals in the source; see store/package/numbering-part.ts.
 const BULLET_LEVELS = [
   { text: '\uF0B7', font: 'Symbol' },
@@ -81,7 +81,7 @@ function levelXml({ kind, start, align, format }: HtmlListLevel, ilvl: number): 
       `<w:lvlJc w:val="${align ?? 'left'}"/>${levelParagraphXml(format, ilvl, 360)}${runXml}</w:lvl>`
     );
   }
-  // Without Word's stated position, roman markers right-align in a narrower 180-twip
+  // Without a stated position, roman markers right-align in a narrower 180-twip
   // hanging slot — the geometry the store's numbering writer synthesizes, so pasted and
   // toolbar-made lists match.
   const jc = align ?? (kind === 'lowerRoman' || kind === 'upperRoman' ? 'right' : 'left');
@@ -104,7 +104,7 @@ const ROMAN_DIGIT_VALUES: ReadonlyMap<string, number> = new Map([
   ['m', 1000],
 ]);
 
-const WORD_LEVEL_FORMATS: ReadonlyMap<string, HtmlListKind> = new Map([
+const DESKTOP_LEVEL_FORMATS: ReadonlyMap<string, HtmlListKind> = new Map([
   ['alpha-lower', 'lowerLetter'],
   ['alpha-upper', 'upperLetter'],
   ['roman-lower', 'lowerRoman'],
@@ -115,64 +115,64 @@ const WORD_LEVEL_FORMATS: ReadonlyMap<string, HtmlListKind> = new Map([
   ['arabic', 'decimal'],
 ]);
 
-export interface WordListLevelDefinition {
+export interface DesktopListLevelDefinition {
   readonly kind: HtmlListKind;
   readonly start: number | null;
   readonly align?: HtmlListAlign;
   readonly format?: ListLevelRuleFormat;
 }
 
-const WORD_NUMBER_POSITIONS: ReadonlyMap<string, HtmlListAlign> = new Map([
+const DESKTOP_NUMBER_POSITIONS: ReadonlyMap<string, HtmlListAlign> = new Map([
   ['left', 'left'],
   ['center', 'center'],
   ['right', 'right'],
 ]);
 
 // Bounded: the block is a character class capped at 2048 (no backtracking blowup).
-// Word writes the override selector colon-joined (`@list l0:level1:lfo2`); the
+// The clipboard writes the override selector colon-joined (`@list l0:level1:lfo2`); the
 // space-separated form is tolerated too.
-const WORD_LIST_LEVEL_RULE =
+const DESKTOP_LIST_LEVEL_RULE =
   /@list\s+l(\d{1,4}):level([1-9])(?:[\s:]+lfo(\d{1,4}))?\s*\{([^{}]{0,2048})\}/g;
 
 /**
- * Bounded scan of Word's head `@list lN:levelM` rules: the STRUCTURED number format
+ * Bounded scan of the head `@list lN:levelM` rules: the STRUCTURED number format
  * and start-at, so marker-glyph sniffing is only a fallback. A rule with no
- * `mso-level-number-format` is decimal (Word omits the default); an unknown format
+ * `mso-level-number-format` is decimal (the default is omitted); an unknown format
  * yields no entry and leaves the level to the sniffer.
  */
-export function wordListDefinitionsFromStyleText(
+export function desktopListDefinitionsFromStyleText(
   css: string
-): ReadonlyMap<string, WordListLevelDefinition> {
-  const out = new Map<string, WordListLevelDefinition>();
+): ReadonlyMap<string, DesktopListLevelDefinition> {
+  const out = new Map<string, DesktopListLevelDefinition>();
   if (css.length === 0 || css.length > 262_200) return out;
-  WORD_LIST_LEVEL_RULE.lastIndex = 0;
+  DESKTOP_LIST_LEVEL_RULE.lastIndex = 0;
   let match: RegExpExecArray | null;
   let rules = 0;
-  while ((match = WORD_LIST_LEVEL_RULE.exec(css)) !== null && rules < 512) {
+  while ((match = DESKTOP_LIST_LEVEL_RULE.exec(css)) !== null && rules < 512) {
     rules += 1;
     let kind: HtmlListKind | null = 'decimal';
     let start: number | null = null;
     let align: HtmlListAlign | undefined;
-    const declarations = wordListRuleDeclarations(match[4]!);
+    const declarations = desktopListRuleDeclarations(match[4]!);
     for (const [name, raw] of declarations) {
       const value = raw.toLowerCase();
       if (name === 'mso-level-number-format') {
-        kind = WORD_LEVEL_FORMATS.get(value) ?? null;
+        kind = DESKTOP_LEVEL_FORMATS.get(value) ?? null;
       } else if (name === 'mso-level-start-at' && /^\d{1,5}$/.test(value)) {
         start = Math.min(32_767, Number.parseInt(value, 10));
       } else if (name === 'mso-level-number-position') {
-        align = WORD_NUMBER_POSITIONS.get(value);
+        align = DESKTOP_NUMBER_POSITIONS.get(value);
       }
     }
     if (kind === null) continue;
-    // Word's lvlOverride CSS carries an `lfo<N>` suffix; the override rule and the
+    // The lvlOverride CSS carries an `lfo<N>` suffix; the override rule and the
     // base rule are DIFFERENT definitions, keyed apart so the reader can prefer
     // the list-format-override its paragraphs actually name.
     const key =
       match[3] === undefined
         ? `l${match[1]}:level${match[2]}`
         : `l${match[1]}:level${match[2]}:lfo${match[3]}`;
-    const format = wordListLevelFormat(declarations);
+    const format = desktopListLevelFormat(declarations);
     if (!out.has(key)) {
       out.set(key, { kind, start, ...(align ? { align } : {}), ...(format ? { format } : {}) });
     }
@@ -225,7 +225,7 @@ export function htmlListKindAndStart(marker: string): {
   readonly kind: HtmlListKind;
   readonly start: number;
 } {
-  // Word wraps some formats in parentheses — '(1)', '(a)' — so the matchers see the
+  // Some formats arrive wrapped in parentheses — '(1)', '(a)' — so the matchers see the
   // ordinal itself. The closing bracket then satisfies the `[.)]` terminator. A
   // multilevel marker like '2.1.' names THIS level with its LAST ordinal.
   const trimmed = marker.trim().replace(/^\(/, '');

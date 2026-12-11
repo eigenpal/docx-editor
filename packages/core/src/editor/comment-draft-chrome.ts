@@ -19,6 +19,7 @@ import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import { createRequestChrome, type BookmarkChromeHost } from './bookmark-chrome.ts';
 import { textboxHostParagraphOf } from './review-story-entry.ts';
 import { partOfNodeId } from './surface-scope.ts';
+import { tocCommandRefusal } from './toc-command-refusal.ts';
 
 /** What the toolbar asks of the registered comment draft chrome. */
 export interface CommentDraftRequests {
@@ -114,7 +115,19 @@ export function addCommentState(editor: Editor): ToolbarCommandState {
     return refuse('the document is open for viewing');
   }
   if (!commentDraftRequestsOf(editor)?.canOpen()) return refuse(NO_COMMENT_DRAFT_VIEW);
-  if (editor.getSelectionPlacement() === null && !commentWordAtCaret(editor)) {
+  const word = commentWordAtCaret(editor);
+  // A comment anchored in generated TOC text is refused when it is posted, so the control
+  // says so before the draft opens, ahead of the range rule: a caret between two words of a
+  // row would otherwise be told to select a range it still could not comment on. The target
+  // is the press's own: the word at a caret.
+  const surface = (editor as Editor & { readonly surface?: PaginatedSurface | null }).surface;
+  if (surface) {
+    const selection = surface.state().selection;
+    const at = word ? { anchor: word.from, head: word.to } : selection;
+    const toc = tocCommandRefusal({ type: 'addComment', text: '', author: '' }, surface, at);
+    if (toc) return refuse(toc.reason);
+  }
+  if (editor.getSelectionPlacement() === null && !word) {
     return refuse('a comment needs a selected range');
   }
   return { id, enabled: true, disabledReason: null, active: false };

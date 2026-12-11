@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// SmartArt layout from the diagram parts, for a diagram saved without its drawing part.
+// DrawingML diagram layout from the diagram parts, for a diagram saved without its drawing part.
 //
 // The data model's presentation points name the layout nodes that make them, so the layout
 // tree is matched rather than expanded. Constraints, algorithms and the rule loop size and
@@ -52,7 +52,7 @@ const UNMODELLED_LAYOUTS = new Set([
 ]);
 
 /**
- * The drawing Office would save for these parts at this extent, or null when the layout is
+ * The drawing that represents these parts at this extent, or null when the layout is
  * outside the supported subset.
  */
 export function synthesizeDiagramDrawing(

@@ -192,6 +192,7 @@ function crossesNotes(op: TreeDocOp): boolean {
     case 'insertPageBreak':
     case 'insertFragment':
     case 'insertDrawing':
+    case 'insertEmbeddedObject':
     case 'insertTable':
     case 'insertEquation':
     case 'insertComplexField':
@@ -201,6 +202,7 @@ function crossesNotes(op: TreeDocOp): boolean {
     case 'splitParagraphMany':
     case 'deleteText':
     case 'joinParagraphs':
+    case 'joinIntoTable':
     case 'deleteBlock':
     case 'deleteDrawing':
     case 'removeMathEquation':

@@ -21,7 +21,11 @@ import type { CSSProperties } from 'react';
 import { useTranslation } from '../i18n';
 import { useContentControl, type ContentControlInspectorState } from './useContentControl';
 import { Slot } from './toolbar/Slot';
-import { hostDocumentOf, listenForOutsidePress } from '@docx-editor.dev/core/editor';
+import {
+  isComposingKeyEvent,
+  hostDocumentOf,
+  listenForOutsidePress,
+} from '@docx-editor.dev/core/editor';
 
 /** Keeps the caret: a mousedown that bubbles to the editor moves it. Inputs are exempt. */
 function guardMousedown(event: React.MouseEvent): void {
@@ -188,7 +192,7 @@ function ContentControlRoot({
   useEffect(() => {
     if (!inspectorOpen) return undefined;
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
       event.preventDefault();
       closeInspector();
     };

@@ -14,6 +14,7 @@
     "components/ui/FontPicker",
     "components/ui/FontSizePicker",
     "components/ui/IconGridDropdown",
+    "components/ui/IconsArrows",
     "components/ui/IconsChart",
     "components/ui/IconsReview",
     "components/ui/ImageTransformDropdown",
@@ -221,6 +222,12 @@
       "emitsAddedInReact": [],
       "emitsAddedInVue": []
     },
+    "editor/DocxEditorDeleteCellsDialog": {
+      "propsAddedInReact": [],
+      "propsAddedInVue": ["name", "props"],
+      "emitsAddedInReact": [],
+      "emitsAddedInVue": []
+    },
     "editor/DocxEditorExportDialog": {
       "propsAddedInReact": [],
       "propsAddedInVue": ["inheritAttrs", "name", "onClose", "props"],
@@ -250,6 +257,12 @@
     "editor/DocxEditorInvalidTextFormFieldDialog": {
       "propsAddedInReact": [],
       "propsAddedInVue": ["name"],
+      "emitsAddedInReact": [],
+      "emitsAddedInVue": []
+    },
+    "editor/DocxEditorNumberingValue": {
+      "propsAddedInReact": ["mode", "value"],
+      "propsAddedInVue": ["children", "className", "name", "preset", "props", "style"],
       "emitsAddedInReact": [],
       "emitsAddedInVue": []
     },
@@ -287,6 +300,22 @@
     "editor/DocxEditorParagraphDialog": {
       "propsAddedInReact": [],
       "propsAddedInVue": ["children", "className", "name", "preset", "props", "style"],
+      "emitsAddedInReact": [],
+      "emitsAddedInVue": []
+    },
+    "editor/DocxEditorRefusalNotice": {
+      "propsAddedInReact": [],
+      "propsAddedInVue": [
+        "children",
+        "children",
+        "default",
+        "default",
+        "inheritAttrs",
+        "name",
+        "props",
+        "slots",
+        "type"
+      ],
       "emitsAddedInReact": [],
       "emitsAddedInVue": []
     },
@@ -328,8 +357,12 @@
         "fontShaping",
         "fonts",
         "imageDecodePort",
+        "languages",
+        "limits",
+        "localFonts",
         "locale",
         "lockedControlNavigation",
+        "measurementUnit",
         "mode",
         "modules",
         "onChange",
@@ -393,6 +426,22 @@
     "editor/DocxEditorWindow": {
       "propsAddedInReact": [],
       "propsAddedInVue": ["close", "default", "emits", "props", "type"],
+      "emitsAddedInReact": [],
+      "emitsAddedInVue": []
+    },
+    "editor/DocxEditorWriteLockNotice": {
+      "propsAddedInReact": [],
+      "propsAddedInVue": [
+        "children",
+        "children",
+        "default",
+        "default",
+        "inheritAttrs",
+        "name",
+        "props",
+        "slots",
+        "type"
+      ],
       "emitsAddedInReact": [],
       "emitsAddedInVue": []
     },
@@ -627,8 +676,12 @@
         "fontShaping",
         "fonts",
         "imageDecodePort",
+        "languages",
+        "limits",
+        "localFonts",
         "locale",
         "lockedControlNavigation",
+        "measurementUnit",
         "mode",
         "modules",
         "onChange",
@@ -668,21 +721,27 @@
         "document",
         "fieldDate",
         "fieldResults",
+        "fieldUpdateNotice",
         "fontNotice",
         "hyperlinkPopup",
         "i18n",
+        "languages",
+        "limits",
         "locale",
         "lockedControlNavigation",
+        "measurementUnit",
         "menu",
         "mode",
         "modules",
         "navigation",
         "openFailure",
+        "refusalNotice",
         "reviewDisplayMode",
         "revisionMarkup",
         "rulers",
         "t",
         "title",
+        "writeLockNotice",
         "zoom",
         "zoomMode"
       ],

@@ -198,6 +198,7 @@ describe('the operation vocabulary declares which operations write', () => {
       'compareFromBase64',
       'replaceDocumentFromBase64',
       'setDocumentProperties',
+      'setHyphenationSettings',
       'insertTableRows',
       'insertTable',
       'updateTable',
@@ -257,6 +258,8 @@ describe('the operation vocabulary declares which operations write', () => {
       'insertContentControlText',
       'insertContentControl',
       'insertCustomNode',
+      'deleteTableOfContents',
+      'updateTableOfContentsPageNumbers',
     ]);
     // And the ones that commit as a PACKAGE transaction, which is why they travel alone.
     expect([...AUTOMATION_SOLITARY_OPERATIONS]).toEqual([

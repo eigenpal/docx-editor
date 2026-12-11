@@ -1,8 +1,14 @@
 import { numberingFontInputs } from './numbering-font-inputs.ts';
-import type { OoxmlElement } from '../store/package/ooxml-tree.ts';
+import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
+import {
+  blockStoryContainerChildren,
+  MAX_STORY_SDT_NESTING,
+} from '../store/package/story-blocks.ts';
 import type { ThemeFonts } from '../layout/run-style.ts';
 import { createEastAsianLanguageFontScanner } from '../layout/east-asian-font-families.ts';
 import type { TreeDocxSessionView } from '../binding/tree-session-contract.ts';
+import { collectDocumentFonts } from '../binding/document-catalog.ts';
+import { PROGRESSIVE_OPEN_FIRST_BLOCKS } from './surface-progressive-open.ts';
 import {
   symbolFieldFontFamilies,
   usedNumberingFontFamilies,
@@ -72,8 +78,223 @@ export function warmResolverGlyphFontTableRows(
   return Math.max(rows, table.children.length);
 }
 
-/** Rendered faces absent from declarations use the resolver's reserved share. */
-export function resolverGlyphFontFamilies(session: TreeDocxSessionView): readonly string[] {
+/** Body blocks scanned per warm-up call, between deadline checks. */
+const WARM_BATCH = 16;
+/** Rows of one table scanned per warm-up call, between deadline checks. */
+const WARM_ROWS = 32;
+
+/**
+ * The warm-up calls for body blocks `[from, to)` of `blocks`, each short enough for a deadline
+ * to fall between two of them: plain blocks in batches, a table a few rows at a time and then
+ * as a whole (its rows are cached by then).
+ */
+export function glyphFontWarmCalls(
+  session: TreeDocxSessionView,
+  blocks: readonly OoxmlElement[],
+  from: number,
+  to: number
+): (() => void)[] {
+  const calls: (() => void)[] = [];
+  for (let start = from; start < to;) {
+    const block = blocks[start]!;
+    if (block.kind === 'table') {
+      for (let row = 0; row < block.children.length; row += WARM_ROWS) {
+        const first = row;
+        calls.push(() => {
+          warmResolverGlyphFontTableRows(session, block, first, first + WARM_ROWS);
+        });
+      }
+      calls.push(() => warmResolverGlyphFontFamilies(session, [block]));
+      start += 1;
+      continue;
+    }
+    let end = start;
+    while (end < to && end - start < WARM_BATCH && blocks[end]!.kind !== 'table') end += 1;
+    const batch = blocks.slice(start, end);
+    calls.push(() => warmResolverGlyphFontFamilies(session, batch));
+    start = end;
+  }
+  return calls;
+}
+
+/** Body-level range markers: they hold no text, and the layout's block list leaves them out. */
+const RANGE_MARKERS = new Set([
+  'bookmarkStart',
+  'bookmarkEnd',
+  'permStart',
+  'permEnd',
+  'commentRangeStart',
+  'commentRangeEnd',
+  'moveFromRangeStart',
+  'moveFromRangeEnd',
+  'moveToRangeStart',
+  'moveToRangeEnd',
+  'proofErr',
+  'sectPr',
+]);
+
+/** A body's blocks as the scan reads them, and their positions by id, built on first use. */
+interface FlatBody {
+  readonly blocks: readonly OoxmlElement[];
+  ids?: Map<string, number>;
+}
+const flatBodies = new WeakMap<object, FlatBody>();
+
+function flatBodyOf(session: Pick<TreeDocxSessionView, 'part'>): FlatBody {
+  const body = session.part().root.children.find((child) => child.kind === 'body');
+  if (body?.kind !== 'body') return { blocks: [] };
+  let flat = flatBodies.get(body);
+  if (flat) return flat;
+  const blocks: OoxmlElement[] = [];
+  const collect = (nodes: readonly OoxmlNode[], depth: number): void => {
+    for (const node of nodes) {
+      if (node.kind === 'textValue') continue;
+      const nested = node.kind === 'paragraph' ? null : blockStoryContainerChildren(node);
+      if (nested !== null && depth < MAX_STORY_SDT_NESTING) collect(nested, depth + 1);
+      else if (
+        node.kind === 'paragraph' ||
+        node.kind === 'table' ||
+        !RANGE_MARKERS.has(node.localName)
+      )
+        blocks.push(node);
+    }
+  };
+  collect(body.children, 0);
+  flatBodies.set(body, (flat = { blocks }));
+  return flat;
+}
+
+/**
+ * The blocks of `session`'s main document body, in document order, as the layout counts them:
+ * a block-level content control (`w:sdt`, `CT_SdtBlock`, ECMA-376 Part 1 §17.5.2.29) and a
+ * block-level custom XML element (`w:customXml`, `CT_CustomXmlBlock`, §17.5.1.6) stand for the
+ * blocks they hold, and body-level range markers such as `w:bookmarkStart` (§17.13.6.2) are left
+ * out. A body that is one large content control is read in steps like any other.
+ *
+ * The layout can still merge paragraphs, so an index into its list is not an index into this
+ * one: map a layout block with {@link bodyBlockIndexOf}.
+ */
+export function bodyBlocksOf(session: Pick<TreeDocxSessionView, 'part'>): readonly OoxmlElement[] {
+  return flatBodyOf(session).blocks;
+}
+
+/**
+ * The index in {@link bodyBlocksOf} of the block with the id of `block`, a block of the layout's
+ * list, or -1. A merged paragraph carries the id of one of its members, so the index can fall
+ * on a later member; a caller that reads the blocks before it then reads a little more.
+ */
+export function bodyBlockIndexOf(
+  session: Pick<TreeDocxSessionView, 'part'>,
+  block: unknown
+): number {
+  const id =
+    typeof block === 'object' && block !== null && 'id' in block
+      ? String((block as { readonly id: unknown }).id)
+      : undefined;
+  if (id === undefined) return -1;
+  const flat = flatBodyOf(session);
+  if (!flat.ids) {
+    flat.ids = new Map();
+    for (const [index, entry] of flat.blocks.entries()) flat.ids.set(entry.id, index);
+  }
+  return flat.ids.get(id) ?? -1;
+}
+
+/**
+ * The story roots with the main document cut to body blocks `[from, to)`. With `from` 0 the
+ * other stories (headers, footers, notes) stay whole: they are short, and the first pages show
+ * them. With a later `from` they are left out, because an earlier call read them.
+ */
+function bodySliceRoots(
+  session: TreeDocxSessionView,
+  from: number,
+  to: number
+): readonly OoxmlElement[] {
+  const main = session.part().root;
+  const roots: OoxmlElement[] = [];
+  for (const { root } of session.storyParts()) {
+    if (root !== main) {
+      if (from === 0) roots.push(root);
+      continue;
+    }
+    const blocks = bodyBlocksOf(session).slice(from, to);
+    roots.push({
+      ...root,
+      children: root.children.map((child) =>
+        child.kind === 'body' ? { ...child, children: blocks } : child
+      ),
+    } as OoxmlElement);
+  }
+  return roots;
+}
+
+/**
+ * The families that `w:rFonts` (`CT_Fonts`, ECMA-376 Part 1 §17.3.2.26) declares: in the whole
+ * document, as `documentFonts()` lists them, or with a `bodyLimit` of at most the first blocks a
+ * large open mounts, in those blocks of `w:body` (`CT_Body`, §17.2.2), the styles part, and every
+ * other story. So a family that only a later page names never holds back the first page.
+ *
+ * A larger limit reads the whole document: the first opening slice then asks for every later
+ * declared family at once. Each answer composes and shapes the faces again, so one request per
+ * slice that names a new family would make the opening slower in total.
+ */
+export function declaredFontFamilies(
+  session: TreeDocxSessionView,
+  bodyLimit?: number
+): readonly string[] {
+  if (
+    bodyLimit === undefined ||
+    bodyLimit > PROGRESSIVE_OPEN_FIRST_BLOCKS ||
+    bodyLimit >= bodyBlocksOf(session).length
+  ) {
+    return session.documentFonts();
+  }
+  // A body id of its own: the catalog keeps one composition per container id, and the whole
+  // body's composition must survive for the read after the opening.
+  const roots = bodySliceRoots(session, 0, bodyLimit).map((root) =>
+    root.children.some((child) => child.kind === 'body')
+      ? ({
+          ...root,
+          children: root.children.map((child) =>
+            child.kind === 'body' ? { ...child, id: `${child.id}\u0001opening-prefix` } : child
+          ),
+        } as OoxmlElement)
+      : root
+  );
+  const styles = session.stylesRoot();
+  if (styles) roots.splice(1, 0, styles);
+  return collectDocumentFonts(roots, session.documentThemeFonts());
+}
+
+const prefixCache = new WeakMap<
+  TreeDocxSessionView,
+  {
+    revision: number;
+    limit: number;
+    families: readonly string[];
+    /** Marker faces of the blocks read so far, by case-folded name. */
+    numbering: ReadonlyMap<string, string>;
+  }
+>();
+
+/**
+ * Rendered faces absent from declarations use the resolver's reserved share: East Asian faces
+ * picked by `w:lang` (`CT_Language`, ECMA-376 Part 1 §17.3.2.20), the `\f` font of a SYMBOL field
+ * (§17.16.5.61), and list marker fonts from `w:rFonts` (`CT_Fonts`, §17.3.2.26) in a numbering
+ * level `w:lvl` (`CT_Lvl`, §17.9.6).
+ *
+ * With `bodyLimit`, only the first `bodyLimit` blocks of `w:body` (`CT_Body`, §17.2.2), as
+ * {@link bodyBlocksOf} lists them, are read, with every other story. Blocks lay out in document order, so a large open
+ * asks for the faces of its first pages this way, and reads the rest of the body while its
+ * later pages lay out (`opening-font-scan.ts`).
+ */
+export function resolverGlyphFontFamilies(
+  session: TreeDocxSessionView,
+  bodyLimit?: number
+): readonly string[] {
+  if (bodyLimit !== undefined && bodyLimit < bodyBlocksOf(session).length) {
+    return prefixGlyphFontFamilies(session, bodyLimit);
+  }
   const revision = session.packageRevision();
   const cached = cache.get(session);
   if (cached?.revision === revision) return cached.families;
@@ -109,5 +330,42 @@ export function resolverGlyphFontFamilies(session: TreeDocxSessionView): readonl
     stylesRoot,
     theme,
   });
+  return families;
+}
+
+/**
+ * {@link resolverGlyphFontFamilies} over the first `limit` body blocks; see there.
+ *
+ * As the limit grows within one revision, list markers are read only in the new blocks, and
+ * their faces join those found before. Each step reading the whole prefix again made the
+ * opening quadratic in the number of list paragraphs. A marker's face comes from its level's
+ * definition, not its counter. Only the choice of the East Asian face reads the marker text,
+ * whose number can differ when a step starts a list mid-way. The full read at the end of the
+ * opening resolves every list from the start, and asks for any face a step missed.
+ */
+function prefixGlyphFontFamilies(session: TreeDocxSessionView, limit: number): readonly string[] {
+  const revision = session.packageRevision();
+  const cached = prefixCache.get(session);
+  if (cached?.revision === revision && cached.limit === limit) return cached.families;
+  const roots = bodySliceRoots(session, 0, limit);
+  const stylesRoot = session.stylesRoot();
+  const theme = session.documentThemeFonts();
+  const grows = cached !== undefined && cached.revision === revision && cached.limit < limit;
+  const numbering = new Map(grows ? cached.numbering : []);
+  const markerRoots = grows ? bodySliceRoots(session, cached.limit, limit) : roots;
+  for (const family of usedNumberingFontFamilies(
+    markerRoots,
+    session.numberingRoot(),
+    stylesRoot,
+    theme
+  ))
+    if (!numbering.has(family.toLowerCase())) numbering.set(family.toLowerCase(), family);
+  const families = [
+    ...session.symbolFontFamilies(),
+    ...scannerOf(session)(roots, stylesRoot, theme),
+    ...symbolFieldFontFamilies(roots),
+    ...numbering.values(),
+  ];
+  prefixCache.set(session, { revision, limit, families, numbering });
   return families;
 }

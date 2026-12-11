@@ -192,7 +192,7 @@ describe('content-control surface chrome', () => {
       const page = surface.layout().pages[fragment.pageIndex]!;
       // Compared as numbers: CSS serializes to six decimals, so a coordinate that is a
       // repeating decimal never matches its own `${value}px` spelling. The pop-up lines up
-      // under the control's LEFT edge, as Word's does; right-aligning it to the widget hung
+      // under the control's LEFT edge; right-aligning it to the widget hung
       // it off the page for any control near the start of a line.
       expect(Number.parseFloat(menu!.style.left)).toBeCloseTo(
         page.box.x + (page.contentBox.x - page.box.x) + fragment.box.x,
@@ -209,7 +209,7 @@ describe('content-control surface chrome', () => {
         expect(
           menu!.querySelectorAll('.docx-content-control-calendar-weekdays > span')
         ).toHaveLength(7);
-        // No native date input: the grid IS the picker, like Word's.
+        // No native date input: the grid IS the picker.
         expect(menu!.querySelector('input[type=date]')).toBeNull();
         expect(menu!.querySelector('.docx-content-control-calendar-today')?.textContent).toBe(
           'Today'
@@ -362,7 +362,7 @@ describe('content-control surface chrome', () => {
       `<w:r><w:rPr><w:rStyle w:val="PlaceholderText"/></w:rPr><w:t>Click here to enter text.</w:t></w:r>`
     )}</w:p>`;
     const { surface, container } = mount(body);
-    // Caret before the prompt, then one step right: Word selects the prompt as a unit rather
+    // Caret before the prompt, then one step right: the caret selects the prompt as a unit rather
     // than parking the caret inside text the first keystroke will replace.
     putCaret(surface, 6);
     surface.navigate('right');
@@ -550,7 +550,7 @@ describe('content-control surface chrome', () => {
   test('setValue and remove honour lock and bound', () => {
     const locked = sdt(`<w:lock w:val="sdtContentLocked"/><w:text/>`, p('L'));
     const bound = sdt(
-      `<w:dataBinding w:prefixMappings="" w:xpath="/x" w:storeItemID="{00000000-0000-0000-0000-000000000000}"/><w:text/>`,
+      `<w:dataBinding w:prefixMappings="" w:xpath="/x" w:storeItemID="{00000000-0000-0000-0000-000000000000}"/><w:richText/>`,
       p('B')
     );
     const open = sdt(`<w:text/>`, p('O'));
@@ -787,7 +787,7 @@ describe('typing beside and clearing a prompt', () => {
     expect(surface.state().selection.head.offset).toBe(8);
   });
 
-  test('deleting everything typed brings the prompt back and keeps the control', () => {
+  test('deleting everything typed brings the prompt back, and the next press removes the control', () => {
     const { surface } = mount(body);
     putCaret(surface, 8);
     surface.type('ab');
@@ -798,10 +798,30 @@ describe('typing beside and clearing a prompt', () => {
     const control = surface.layout().contentControls?.find((entry) => entry.alias === 'Name');
     expect(control?.placeholder).toBe(true);
     expect(surface.state().lastRejection ?? null).toBeNull();
-    // A third Backspace takes the character before the control, as in Word; the control stays.
+    // The press after the prompt comes back removes the emptied control with its prompt.
     surface.deleteBackward();
-    expect(surface.layout().contentControls?.some((entry) => entry.alias === 'Name')).toBe(true);
+    expect(surface.layout().contentControls?.some((entry) => entry.alias === 'Name')).toBe(false);
+    expect(surface.session.bodyText()).toBe('Name: ');
+    // Undo brings the control back with its prompt.
+    surface.undo();
+    expect(surface.session.bodyText()).toBe(`Name: ${PROMPT}`);
+    // The press after that takes the text before the control.
+    surface.deleteBackward();
+    surface.deleteBackward();
+    expect(surface.session.bodyText()).toBe('Name:');
+  });
+
+  test('a caret put before an emptied prompt takes the text before it', () => {
+    const { surface } = mount(body);
+    putCaret(surface, 8);
+    surface.type('a');
+    surface.deleteBackward();
+    expect(surface.session.bodyText()).toBe(`Name: ${PROMPT}`);
+    putCaret(surface, 5);
+    putCaret(surface, 6);
+    surface.deleteBackward();
     expect(surface.session.bodyText()).toBe(`Name:${PROMPT}`);
+    expect(surface.layout().contentControls?.some((entry) => entry.alias === 'Name')).toBe(true);
   });
 });
 
@@ -906,7 +926,7 @@ describe('typing stays inside the control', () => {
     expect(surface.session.bodyText()).toBe('Name: abc tail');
     expect(controlContent(surface)).toBe('<w:r><w:t>abc</w:t></w:r>');
     expect(surface.contentControls.atCaret()?.alias).toBe('Name');
-    // ArrowRight is what leaves the control, as in Word; the next keystroke lands beside it.
+    // ArrowRight is what leaves the control; the next keystroke lands beside it.
     surface.navigate('right');
     surface.type('Z');
     expect(surface.session.bodyText()).toBe('Name: abc Ztail');

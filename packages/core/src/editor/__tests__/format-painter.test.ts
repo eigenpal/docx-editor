@@ -1,16 +1,12 @@
-// Word's Format Painter: copy the formatting here, paint it there, move no text.
+// Format Painter: copy the formatting here, paint it there, move no text.
 //
 // Three things are worth pinning and nothing else in the suite covers them:
 //
-//   1. The capture reads the RESOLVED cascade. Every other formatting write in the engine
-//      bases itself on what a run AUTHORS, because echoing the cascade freezes inherited
-//      formatting as direct. The painter is the one place where echoing it is the point:
-//      copying from a styled heading whose runs author nothing must still carry the face
-//      the reader can see, or the feature does nothing on exactly the documents that need
-//      it most.
-//   2. The LEVEL follows the selection, the way Word's does. A range inside a paragraph is
-//      character formatting; a range that covers a paragraph mark carries the paragraph
-//      style and its direct properties too.
+//   1. The capture reads the RESOLVED cascade, unlike every other formatting write, which
+//      reads what a run AUTHORS. A styled heading whose runs author nothing must still
+//      carry the face the reader sees.
+//   2. The LEVEL follows the selection. A caret or a range inside a paragraph copies
+//      character formatting; a range over a paragraph mark also copies paragraph formatting.
 //   3. Painting is SUBTRACTIVE as well as additive. A capture spells out the properties
 //      that are OFF, so painting plain text over bold text un-bolds it.
 
@@ -23,6 +19,7 @@ import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { toolbarCommandState, runToolbarCommand } from '../toolbar-commands.ts';
 import { createKeyDownHandler } from '../surface-input.ts';
 import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
+import { MULTI_CLICK_MS } from '../surface-multi-click.ts';
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -243,12 +240,31 @@ describe('the capture', () => {
     });
   });
 
-  test('a collapsed caret copies paragraph formatting, as Word does', () => {
+  test('a collapsed caret copies character formatting only (#2608)', () => {
     withEditor(STYLED + PLAIN, (editor) => {
       caretAt(editor, 0, 3);
       expect(editor.exec({ type: 'copyFormatting' })).toMatchObject({ ok: true });
-      expect(editor.surface!.formatPainter.state().level).toBe('paragraph');
+      expect(editor.surface!.formatPainter.state().level).toBe('run');
     });
+  });
+
+  test('a word painted in a list item keeps its numbering (#2608)', () => {
+    const item = p(
+      textRun('first item words'),
+      '<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr><w:jc w:val="center"/></w:pPr>'
+    );
+    for (const source of ['caret', 'part'] as const) {
+      withEditor(p(textRun('loud', '<w:rPr><w:b/></w:rPr>')) + item, (editor) => {
+        if (source === 'caret') caretAt(editor, 0, 2);
+        else select(editor, [0, 0], [0, 3]);
+        editor.exec({ type: 'copyFormatting' });
+        expect(editor.surface!.formatPainter.state().level).toBe('run');
+        caretAt(editor, 1, 2);
+        expect(editor.exec({ type: 'pasteFormatting' })).toMatchObject({ ok: true });
+        expect(paragraphProperties(editor, 1).join()).toMatch(/numPr.*jc=center/);
+        expect(runProperties(editor, 1, 0)).toContain('b=1');
+      });
+    }
   });
 });
 
@@ -496,7 +512,7 @@ describe('the control', () => {
     });
   });
 
-  test('a press on a LOCKED painter stands it down, as a second click does in Word', () => {
+  test('a press on a LOCKED painter stands it down, as a second click does', () => {
     withEditor(STYLED + PLAIN, (editor) => {
       select(editor, [0, 0], [0, 6]);
       runToolbarCommand(editor, 'format.painter');
@@ -837,6 +853,26 @@ describe('the drag gesture', () => {
     }
   });
 
+  test('an armed copy paints the drag the same way a press does', () => {
+    const { surface, pages } = mount(STYLED + PLAIN);
+    try {
+      const ids = surface.session.paragraphIds();
+      surface.setSelection({
+        anchor: { paragraphId: ids[0]!, offset: 0 },
+        head: { paragraphId: ids[0]!, offset: 6 },
+      });
+      // The context menu's "Copy formatting": arm for one application, without a press.
+      expect(surface.formatPainter.armOnce()).toBe(true);
+      expect(pages.dataset['formatPainter']).toBe('');
+      dragSecondLine(pages);
+      expect(surface.formatPainter.state().mode).toBe('off');
+      const painted = paragraphNodes(surface.session.part())[1]!;
+      expect(painted.kind === 'paragraph' && describeProperties(painted).length).toBeGreaterThan(0);
+    } finally {
+      surface.destroy();
+    }
+  });
+
   test('a cancelled gesture does not paint and leaves the painter armed', () => {
     const { surface, pages } = mount(STYLED + PLAIN);
     try {
@@ -883,7 +919,7 @@ describe('the drag gesture', () => {
     }
   });
 
-  test('one click paints the WORD under it, then stands the painter down', () => {
+  test('one click paints the WORD under it, then stands the painter down', async () => {
     const bold = '<w:rPr><w:b/></w:rPr>';
     const { surface, pages } = mount(p(textRun('plain')) + p(textRun('second line here', bold)));
     try {
@@ -896,10 +932,13 @@ describe('the drag gesture', () => {
       surface.formatPainter.press();
 
       // ONE click, in the middle of "line" on the second paragraph. A caret selects nothing,
-      // so painting the range would paint nothing at all — Word paints the word under the
+      // so painting the range would paint nothing at all — the painter paints the word under the
       // pointer, which is what leaves the gesture with something to spend its arming on.
       pages.dispatchEvent(pointer('pointerdown', 40, 25));
       document.dispatchEvent(pointer('pointerup', 40, 25));
+      // The paint waits one multi-click interval, as a second click can still select more.
+      expect(surface.formatPainter.state().mode).toBe('once');
+      await new Promise((resolve) => setTimeout(resolve, MULTI_CLICK_MS + 50));
 
       expect(surface.formatPainter.state().mode).toBe('off');
       // The bold run was split around the painted word, so a run in the paragraph now

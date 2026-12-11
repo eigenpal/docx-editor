@@ -6,7 +6,7 @@ Layout does not. `proposed` and `original` are specified as equal to accept-all 
 
 This is not a corner. `docx-editor.ts` puts the free engine in `proposed` BY DEFAULT — it is what every consumer without the review module sees — and that surface is fully editable. So the fix cannot be cosmetic. If two paragraphs are drawn as one, the characters of the second must still address the second paragraph in the live tree, or every click and keystroke in the merged half lands at an offset the store does not have.
 
-Until now the mark at least drew a coloured pilcrow in those modes, which hinted that the break was disputed. Suppressing that attribution was correct — Word draws it in All Markup only — and it removed the last hint, so the two modes now show a break that the document says is not there.
+Until now the mark at least drew a coloured pilcrow in those modes, which hinted that the break was disputed. Suppressing that attribution was correct — it is drawn in All Markup only — and it removed the last hint, so the two modes now show a break that the document says is not there.
 
 ## What Changes
 

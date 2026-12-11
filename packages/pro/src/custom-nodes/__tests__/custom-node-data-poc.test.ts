@@ -58,7 +58,7 @@ const CITATION: Citation = {
 function document(): ReturnType<typeof readOoxmlPackage> {
   const path = resolve(
     import.meta.dir,
-    '../../../../../e2e/fixtures/comprehensive-word-element-test.docx'
+    '../../../../../e2e/fixtures/comprehensive-element-test.docx'
   );
   return readOoxmlPackage(new Uint8Array(readFileSync(path)));
 }
@@ -234,14 +234,14 @@ describe('preserveOnExport: true', () => {
       data: '{}',
     });
     pkg = withCustomXmlNode(pkg, authored.part.partName, {
-      id: 'deletedInWord',
+      id: 'deletedExternally',
       label: 'D',
       data: '{}',
     });
 
-    // What a control deleted in Word leaves behind: the node, with nothing binding it.
+    // What a control deleted externally leaves behind: the node, with nothing binding it.
     const swept = withoutOrphanCustomXmlNodes(pkg, authored.part.partName, new Set(['kept']));
-    expect(swept.removed).toEqual(['deletedInWord']);
+    expect(swept.removed).toEqual(['deletedExternally']);
 
     const reopened = readOoxmlPackage(writeOoxmlPackage(swept.pkg));
     if (!reopened.ok) throw new Error(reopened.reason);

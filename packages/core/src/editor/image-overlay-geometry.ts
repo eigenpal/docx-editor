@@ -25,7 +25,7 @@ export function emuToOverlayPoints(emu: number): number {
  * Computed from the drag's START extent rather than the previous frame's, so a drag that reverses
  * direction lands exactly where it began instead of accumulating rounding error.
  *
- * `preserveAspect` behaves the way Word's handles do: a corner handle scales by whichever axis
+ * `preserveAspect` behaves like standard resize handles: a corner handle scales by whichever axis
  * moved further, while an edge handle drives the other axis from the original ratio. Both axes
  * are floored at one point, so a drag past the opposite edge cannot invert the image.
  */

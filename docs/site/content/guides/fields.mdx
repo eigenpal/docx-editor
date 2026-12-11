@@ -1,6 +1,6 @@
 ---
 title: 'Fields and cross-references'
-description: 'Configure field results, legacy form fields, and table of contents removal in the DOCX editor.'
+description: 'Configure field results, legacy form fields, and table of contents insertion and removal in the DOCX editor.'
 category: 'Guides'
 seoTitle: 'DOCX fields and cross-references'
 ---
@@ -24,6 +24,7 @@ A DOCX field stores an instruction and an optional saved result. The editor pres
 | `AUTONUM`, `AUTONUMLGL`, `AUTONUMOUT` | Generate separate number sequences in document order. |
 | `LISTNUM` | Numbers from the document's list definitions in the body. Without a name, uses the list of its paragraph or of the last numbered paragraph before it, else the built-in list. Without `\l`, a field in a numbered paragraph uses the next level down. In the built-in list, the level is the paragraph's outline level, else the level below the last heading. |
 | `SYMBOL` | Renders the requested character, font, and size. |
+| `ADVANCE` | Moves the text after the field on its line: `\d` down, `\u` up, `\r` right, `\l` left, and `\x` to a distance from the column or table cell edge. The move ends at the end of the line. When the field ends its line, the text that wraps after it moves down or up on the next line. The field shows no result. |
 | Selected metadata fields | Render sanitized values from document properties. |
 | `DATE`, `TIME` | Show the saved result. With [`fieldDate`](#show-the-current-date), fields with a `\@` picture show that date. |
 | `FILENAME`, `SEQ`, `EQ`, `CITATION`, `BIBLIOGRAPHY` | Show the saved result. No new value is calculated. |
@@ -146,12 +147,49 @@ await runtime.run(async (context) => {
 
 Insertion writes the instruction as text and never evaluates it. For field types, tracked insertion, and `updateResult()`, see [Fields and pagination](/docs/2.x/editor-api/fields).
 
+## Update cross-reference fields
+
+To refresh a saved `REF`, `NOTEREF`, or `PAGEREF` result before saving, choose a scope:
+
+- Right-click a field and select **Update field**, or press F9. This updates the fields that the selection touches. A right-click on a field in a footnote, an endnote, or a body text box opens that note or box first, with the caret at the field. This also works while another note, a header, a footer, or a text box is open. In a body text box, the fields in the box update. A field in a header or footer text box keeps its saved result.
+- Right-click a field and select **Update all fields**. This updates the fields in the body, its text boxes, footnotes, and endnotes, and rebuilds each table of contents in the body.
+- Run the command from code:
+
+```ts
+editor.exec({ type: 'updateFields' }); // the fields at the selection
+editor.exec({ type: 'updateFields', scope: 'document' }); // every supported field and TOC
+```
+
+Each update is one undo step. The command writes these values:
+
+| Field | Result |
+| --- | --- |
+| `REF` without a numbering switch, or `NOTEREF` | The computed reference, even if the saved value was stale when the document opened. |
+| `PAGEREF` in the body or a body text box | The bookmark's page number in the current layout. |
+| `REF` with `\n`, `\r`, or `\w` | The computed number if it matched the saved value when the document opened. Otherwise the saved value stays. |
+
+In an open header or footer, a right-click moves the caret to the pointer. **Update field** on a `PAGE`, `NUMPAGES`, or `SECTIONPAGES` field succeeds and writes nothing, because each page shows its own value. It adds no undo step, and the caret stays on the page where you clicked.
+
+When you undo a `PAGEREF` update, the field shows and saves its previous result, even if its bookmark moved. Redo shows the updated page number. Participants who join after the update also see the restored result. In a room with mixed editor versions, an older editor can still show and save the computed page number.
+
+A document update first [rebuilds each unlocked table of contents](#refresh-a-table-of-contents) in the body. It then updates supported references outside those tables. It skips locked fields, protected content, headers, footers, text boxes in headers and footers, and `REF` bookmarks that span paragraphs. In suggesting mode, call `editor.can({ type: 'updateFields' })` for the refusal reason.
+
+If the editor refuses one part of an update and another part changes the document, the command returns `ok: true` with `changed: true`. The written part is one undo step, and `snapshot().lastRejection` gives the reason for the refused part. The command returns `ok: false` only when it changed nothing.
+
+The update keeps the selection, a cell selection, and the formatting set for the next typed text. A caret in the rows of a table of contents that the update rebuilds moves to the first new row. If the rebuilt table has no rows, the caret moves next to the table. Undo restores a caret or a selection inside one paragraph.
+
+### Documents that ask for an update
+
+On open, `snapshot().fieldUpdate.requested` reports a document's `w:updateFields` setting or a field's `w:dirty` flag. For example, an imported file can contain an empty table of contents marked dirty. The editor displays its saved contents and offers **Update fields** and **Dismiss**.
+
+Set `fieldUpdateNotice={false}` to hide the notice, or compose `DocxEditor.FieldUpdateNotice` yourself. An update preserves the flags because other fields might still need attention. Reopening the file shows the notice again.
+
 ## Refresh results on save
 
-`save()` updates calibrated, writable `REF` and `NOTEREF` results in the body, footnotes, and endnotes. The refresh can add one undo step for all updated parts.
+`save()` refreshes eligible `REF` and `NOTEREF` results in the body, footnotes, and endnotes. In the body, it also saves the page number that the editor displays for each eligible `PAGEREF`. In a collaboration room, these updates reach other participants, including participants who join later. Undo after a save reverses your last edit.
 
 - Locked fields, revision markup, nested or unsafe results, and protected content controls keep their saved result.
-- View mode, read-only sessions, and collaborative sessions do not rewrite results.
+- View mode and read-only sessions keep the saved results.
 - `REF` updates only when its saved result at open matches the computed value or is empty. Otherwise the saved result stays.
 
 ## Legacy text form fields
@@ -181,6 +219,41 @@ With `pl-PL`, `01.02.2030` means February 1. ISO input (`2030-02-01`) works in e
 - A maximum length of `0` sets no length limit.
 
 `FORMCHECKBOX` and `FORMDROPDOWN` fields toggle or select in one undo step. Disabled fields and viewing mode refuse changes. Suggesting mode also refuses them, because the value has no tracked form. Entry and exit macros never run.
+
+## Insert a table of contents
+
+Run the `insertToc` command to insert a table of contents (TOC) at the caret in the document body:
+
+```ts
+editor.exec({ type: 'insertToc' });
+```
+
+The caret position selects where the TOC goes:
+
+- At the start of a paragraph, or in an empty paragraph: before the paragraph.
+- At the end of a paragraph: after the paragraph. If no paragraph follows, or the paragraph ends a section, an empty paragraph follows the TOC.
+- Inside the text: the paragraph splits, and the TOC goes between the two halves. If the paragraph is a heading, each half gets its own TOC entry.
+
+The split, the TOC, and its entries are one undo step and synchronize in collaboration sessions. In suggesting mode, the TOC is not a tracked change, so it never splits a paragraph. Where the rules above split the paragraph, the TOC goes before it. Headers, footers, notes, table cells, and content controls refuse the command.
+
+A document has one table of contents built from headings or entry fields. When the body already has one, `insertToc` is refused with the `unsupported` code, and **Insert** > **Table of contents** is disabled with that reason. Refresh the existing TOC instead. A list of figures or tables (a `TOC` field with the `\a` or `\c` switch) does not block an insert.
+
+## Refresh a table of contents
+
+Use `refreshToc` after you change headings or entry fields. Choose the update your document needs.
+
+| Goal | Command |
+| --- | --- |
+| Rebuild entries and page numbers | `editor.exec({ type: 'refreshToc', mode: 'entire' })` |
+| Keep existing entries and update their page numbers | `editor.exec({ type: 'refreshToc', mode: 'pageNumbers' })` |
+
+Both commands appear in the context menu anywhere on the TOC, including its heading and dot leaders. **Insert > Refresh table of contents** rebuilds the TOC at the caret, or the document's only TOC.
+
+The TOC label also has a **Refresh** button. For an empty TOC, hover over the placeholder to show the label. The placeholder stays out of saved files, printed pages, and exports. Viewing mode hides the button. Use `editor.can({ type: 'refreshToc', mode: 'entire' })` to check availability in custom controls. Suggesting mode refuses the command with code `unsupported`.
+
+Each refresh adds one undo step. A full refresh from the menu, label, or caret places the caret in the first entry. A page-number refresh keeps the caret in place.
+
+If you generate DOCX files, write a TOC field, such as `TOC \o "1-3" \h \z \u`. Static text and links cannot refresh. The editor accepts complex fields and simple fields (`w:fldSimple`). For a simple field, both commands rebuild all entries as a complex field.
 
 ## Remove a table of contents
 
@@ -227,8 +300,9 @@ Generated TOC rows are read-only. Delete and Backspace do not remove them. Conte
 - Backspace, Delete, and the `mergeParagraphs` command do not join across a paragraph mark inside a field instruction. `mergeParagraphs` refuses with the `unsupported` code.
 - Enter, the `splitParagraph` command, and section breaks refuse to add a paragraph mark inside a field instruction. This includes the start of the field result when the two sides do not share one line, for example when the first paragraph ends a section. A table or a table of contents inserted in the field result goes before the paragraph that holds the start of the field. A rich paste there falls back to plain text, and the editor state reports a `field-code-mark` rejection.
 - Automation writes refuse to add or remove a paragraph mark inside a field instruction. An untracked range delete that covers the whole field, from its start through the end of its result, removes the field instead.
-- `LISTNUM` and `REF` in headers, footers, and text boxes keep their saved result.
+- `LISTNUM` and `REF` in headers, footers, and text boxes keep their saved result. A field update writes the `REF` results of a body text box.
 - `NOTEREF` with `\p` or `\f` keeps its saved result.
+- `ADVANCE` moves nothing when a value is negative, quoted, missing, or above 1,584 points, or when a switch repeats. It also moves nothing with more than one of `\r`, `\l`, and `\x`. `\y` moves nothing. A horizontal move past the line end, or in a right-to-left paragraph, does not apply. A table cell that sizes to its content does not widen for a horizontal move. A field result after the field does not move when it wraps to another line, and a nested field in the code moves nothing.
 - `STYLEREF` results longer than 4,096 characters keep their saved result.
 - `STYLEREF` with `\r`, `\t`, or `\p`, with `\n` or `\w` on a character style, or with `\n` or `\w` on a bullet or `none` number format match, keeps its saved result. In a document without a numbering part, `\n` and `\w` keep their saved results.
 - Header `STYLEREF` fields keep their saved results when the body exceeds the scan limits.

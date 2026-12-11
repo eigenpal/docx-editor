@@ -1,8 +1,8 @@
 ## Why
 
-Word writes many watermarks as VML (`w:pict`) shapes in headers, not as DrawingML anchors. `typed-drawings-and-images` owns DrawingML image watermark rendering (`a:lum`, `a:grayscl`, behind-text layering) and fills `Editor.getWatermark()` when the watermark is a supported DrawingML image.
+Producers write many watermarks as VML (`w:pict`) shapes in headers, not as DrawingML anchors. `typed-drawings-and-images` owns DrawingML image watermark rendering (`a:lum`, `a:grayscl`, behind-text layering) and fills `Editor.getWatermark()` when the watermark is a supported DrawingML image.
 
-VML watermarks remain unowned. `scoped-header-footer-editing` and `typed-drawings-and-images` each deferred them; `word-fidelity-review-findings.md` §3 records watermarks as nobody's. Meanwhile `Editor.getWatermark()` already ships as an honest-empty stub and `watermark-confidential.docx` exists in the fixture corpus.
+VML watermarks remain unowned. `scoped-header-footer-editing` and `typed-drawings-and-images` each deferred them; `layout-fidelity-review-findings.md` §3 records watermarks as nobody's. Meanwhile `Editor.getWatermark()` already ships as an honest-empty stub and `watermark-confidential.docx` exists in the fixture corpus.
 
 This change is the sole owner of VML watermark vocabulary, detection, paint, editing semantics, and the remaining `Editor.getWatermark()` cases.
 
@@ -12,7 +12,7 @@ This change is the sole owner of VML watermark vocabulary, detection, paint, edi
 
 - Type `w:pict` and the VML shape/image vocabulary needed for watermark detection and round-trip preservation.
 - Detect header/footer VML watermarks (text and image) with explicit diagnostics for unsupported variants.
-- Paint VML image watermarks with behind-text layering and washed-out appearance matching Word where the VML attributes map cleanly.
+- Paint VML image watermarks with behind-text layering and the washed-out appearance where the VML attributes map cleanly.
 
 **Read surface**
 

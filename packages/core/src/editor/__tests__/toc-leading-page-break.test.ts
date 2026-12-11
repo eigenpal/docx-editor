@@ -97,7 +97,7 @@ function clickEntry(editor: Editor, title: string): void {
   const link = [...containers.get(editor)!.querySelectorAll<HTMLElement>('a.docx-hyperlink')].find(
     (anchor) => anchor.textContent?.includes(title)
   )!;
-  const click = new MouseEvent('click', { bubbles: true, cancelable: true });
+  const click = new MouseEvent('click', { ctrlKey: true, bubbles: true, cancelable: true });
   link.dispatchEvent(click);
   expect(click.defaultPrevented).toBe(true);
 }
@@ -179,25 +179,36 @@ describe('table of contents for a heading that opens with a page break', () => {
       changed: true,
     });
     expect(await tocPages(editor)).toEqual({ 'First heading': '1', 'Second heading': '2' });
-    // The bookmark was written before the break existed, so it sits in front of it. A click
-    // on the entry still lands on the heading text, not on the break at the bottom of page 1.
+    // The break goes in a paragraph of its own before the heading, and the heading keeps its
+    // text and its bookmark. A click on the entry lands on the heading text, not on the break
+    // at the bottom of page 1.
+    const headingText = editor.surface!.session.paragraphIds().at(-1)!;
+    expect(headingText).toBe(second);
     clickEntry(editor, 'Second heading');
-    expect(editor.surface!.state().selection.head).toEqual({ paragraphId: second, offset: 1 });
-    // Go To Bookmark shows the heading text too, and selects the whole bookmark, break
-    // included. The link jump puts the text a margin below the top; Go To Bookmark centers it,
-    // which scrolls further. Centering the break at the bottom of page 1 would scroll less.
+    expect(editor.surface!.state().selection.head).toEqual({
+      paragraphId: headingText,
+      offset: 0,
+    });
+    // Go To Bookmark selects the heading text on page 2, a margin from the top like the link.
     const scroller = scrollerOf(editor);
     const linkTop = scroller.scrollTop;
     expect(linkTop).toBeGreaterThan(0);
     scroller.scrollTop = 0;
     const name = /w:anchor="(_Toc\d+)"/.exec(await lastTocRowXml(editor))![1]!;
     expect(editor.exec({ type: 'goToBookmark', name }).ok).toBe(true);
-    expect(scroller.scrollTop).toBeGreaterThan(linkTop);
+    expect(scroller.scrollTop).toBeGreaterThan(0);
     expect(editor.surface!.state().selection.anchor).toEqual({ paragraphId: second, offset: 0 });
 
     // Undo takes back the page numbers, then the break; a refresh after that gives page 1.
+    // The row's page is a PAGEREF field to the heading's bookmark (ECMA-376 Part 1
+    // §17.16.5.45). The undo puts the stored page number 1 back, and the row shows it while the
+    // break stays, until the next update.
+    // Read the painted row: a save would refresh the field as an undo step of its own.
     expect(editor.exec({ type: 'undo' }).ok).toBe(true);
-    expect(await tocPages(editor)).toEqual({ 'First heading': '1', 'Second heading': '1' });
+    const row = [...containers.get(editor)!.querySelectorAll('.docx-paragraph-fragment')].find(
+      (fragment) => fragment.textContent?.includes('Second heading')
+    );
+    expect(row?.textContent?.endsWith('1')).toBe(true);
     expect(editor.exec({ type: 'undo' }).ok).toBe(true);
     expect(editor.exec({ type: 'refreshToc', mode: 'pageNumbers' }).ok).toBe(true);
     expect(await tocPages(editor)).toEqual({ 'First heading': '1', 'Second heading': '1' });

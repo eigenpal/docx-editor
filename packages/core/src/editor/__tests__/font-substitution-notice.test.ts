@@ -1,10 +1,10 @@
 // What `snapshot().fontSubstitutions` — the chrome font-compatibility notice — reports.
 //
 // The notice is a FIDELITY warning: these families render in a face with different
-// advance widths, so wrap and pagination will not match Word. What these pin down end to
+// advance widths, so line and page breaks can differ. What these pin down end to
 // end, on a platform where nothing the document names is installed:
 //
-// - a brand-new blank document reports nothing. It DECLARES Calibri (Word's blank-template
+// - a brand-new blank document reports nothing. It DECLARES Calibri (the blank-template
 //   `w:docDefaults`) over a single empty paragraph, and a declaration paints no glyph.
 // - the first typed character reports it. The gate is "no text rendered", never "this
 //   document is exempt", so a real fidelity loss is never hidden.
@@ -12,7 +12,7 @@
 //   both measurement and paint use falls through to it and the metrics are identical.
 // - a family the app's own font configuration REDIRECTS to a loaded face reports nothing.
 //   `defaultFonts()` deliberately answers Times New Roman with metric-compatible Liberation
-//   Serif, so the family is available and the document paginates as Word paginates it;
+//   Serif, so the family is available and the document paginates as it does in Times New Roman;
 //   naming it in a "these fonts aren't available" notice says the opposite of the truth.
 //   A redirect whose target never loaded is not coverage and is still reported.
 
@@ -23,7 +23,7 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { readFileSync } from 'node:fs';
 import { sha256FontBytes } from '../../layout/index.ts';
-import { blankDocumentBytes } from '../blank-document.ts';
+import { blankDocumentBytes } from '../../store/package/blank-document.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { docx } from './paginated-surface-fixtures.ts';
 
@@ -168,7 +168,7 @@ describe('font substitution notice', () => {
   });
 
   test('a family declared only by an unused style is not reported', () => {
-    // Word writes latent styles into real files — Balloon Text names Segoe UI in nearly
+    // Real files carry latent styles — Balloon Text names Segoe UI in nearly
     // every document — and no rendered character resolves to them. The notice reads the
     // RENDERED families, so the declaration stays in the picker and out of the warning.
     installed = [];
@@ -215,7 +215,7 @@ describe('font substitution notice', () => {
 
   test('an installed metric twin is not a reportable substitution', () => {
     // Carlito has Calibri's advance widths and is the next entry in the stack measurement
-    // and paint both use, so this document paginates exactly as Word paginates it.
+    // and paint both use, so this document paginates exactly as it does in Calibri.
     installed = ['Carlito'];
     const editor = createDocxEditor({
       container: document.createElement('div'),
@@ -255,6 +255,75 @@ describe('font substitution notice', () => {
     expect(substitutions).not.toContain('Brand Serif');
     // Garamond has no source and no redirect, so the notice still names it.
     expect(substitutions).toContain('Garamond');
+    editor.destroy();
+  });
+
+  test('a redirect to a face of only similar widths is still reported', async () => {
+    // The substitution table lists Carlito for Calibri Light with similar widths, and Gelasio
+    // for Georgia with the same widths. A font source serves both; only the first changes
+    // where lines break.
+    installed = [];
+    const face = (family: string) => ({
+      request: { family, weight: 400, style: 'normal' as const },
+      id: `face-${family}`,
+      bytes: regularBytes,
+      hash: sha256FontBytes(regularBytes),
+      faceIndex: 0,
+    });
+    const redirect = (from: string, to: string) => ({
+      from: { family: from, weight: 400, style: 'normal' as const },
+      to: { family: to, weight: 400, style: 'normal' as const },
+    });
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: docx(runIn('Calibri Light', 'heading') + runIn('Georgia', 'body text')),
+      fonts: {
+        sources: [face('Carlito'), face('Gelasio')],
+        substitutions: [redirect('Calibri Light', 'Carlito'), redirect('Georgia', 'Gelasio')],
+      },
+    });
+    const substitutions = await noticeAfterFonts(editor);
+    expect(substitutions).toContain('Calibri Light');
+    expect(substitutions).not.toContain('Georgia');
+    editor.destroy();
+  });
+
+  test('an application redirect marked similar or coverage is reported, and a metric one is not', async () => {
+    // The table knows nothing of these brand faces. Only the `match` of each redirect says
+    // whether the face keeps the document font's widths.
+    installed = [];
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: docx(
+        runIn('Brand Metric', 'one') + runIn('Brand Similar', 'two') + runIn('Brand Cover', 'x')
+      ),
+      fonts: {
+        sources: [
+          {
+            request: { family: 'Brand Sans', weight: 400, style: 'normal' },
+            id: 'brand-sans',
+            bytes: regularBytes,
+            hash: sha256FontBytes(regularBytes),
+            faceIndex: 0,
+          },
+        ],
+        substitutions: (
+          [
+            ['Brand Metric', undefined],
+            ['Brand Similar', 'similar'],
+            ['Brand Cover', 'coverage'],
+          ] as const
+        ).map(([from, match]) => ({
+          from: { family: from, weight: 400, style: 'normal' as const },
+          to: { family: 'Brand Sans', weight: 400, style: 'normal' as const },
+          ...(match ? { match } : {}),
+        })),
+      },
+    });
+    const substitutions = await noticeAfterFonts(editor);
+    expect(substitutions).toContain('Brand Similar');
+    expect(substitutions).toContain('Brand Cover');
+    expect(substitutions).not.toContain('Brand Metric');
     editor.destroy();
   });
 

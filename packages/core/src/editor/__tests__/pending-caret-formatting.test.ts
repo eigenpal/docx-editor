@@ -1,5 +1,5 @@
 // The stored-marks lane: formatting armed at a collapsed caret and applied to the next
-// characters typed there — Word's behavior for Bold-then-type mid-paragraph, and for
+// characters typed there — the expected behavior for Bold-then-type mid-paragraph, and for
 // setting the face of an empty paragraph before writing into it.
 //
 // The rules pinned here:
@@ -7,7 +7,7 @@
 //    the insert, so one undo removes the characters and their formatting together.
 //  - The typed range's base is the face the caret had AT ARM TIME, taken from what its run
 //    itself AUTHORS — never the cascade (see run-formatting-authors-its-own).
-//  - The armed format survives the caret-preserving edits Word keeps it across (Backspace,
+//  - The armed format survives the caret-preserving edits that keep it (Backspace,
 //    Delete, Enter, Shift+Enter, Tab) and reaches every insertion lane (typing, plain
 //    paste, IME composition).
 //  - It is discarded when the caret moves elsewhere, and when the document is undone or
@@ -30,9 +30,9 @@ const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 const STYLE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles';
 
-/** `docDefaults` as Word writes them: two properties OUTSIDE the op vocabulary, so an op
+/** `docDefaults` as files usually carry them: two properties OUTSIDE the op vocabulary, so an op
  *  that echoed the cascade would be refused — proving the base is authored-only. */
-const WORD_STYLES =
+const PRODUCER_STYLES =
   `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr>` +
   '<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/>' +
   '<w:noProof/><w:lang w:val="en-US"/>' +
@@ -51,7 +51,7 @@ function docx(body: string): Uint8Array {
     'word/_rels/document.xml.rels': strToU8(
       `<Relationships xmlns="${REL}"><Relationship Id="rId9" Type="${STYLE_REL}" Target="styles.xml"/></Relationships>`
     ),
-    'word/styles.xml': strToU8(WORD_STYLES),
+    'word/styles.xml': strToU8(PRODUCER_STYLES),
     'word/document.xml': strToU8(
       `<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`
     ),
@@ -229,7 +229,7 @@ describe('pending caret formatting', () => {
   });
 
   test('Backspace and Delete keep the armed format, re-anchored where the caret lands', () => {
-    // Word's rule: the typing format survives character deletes — arm bold, backspace a
+    // The rule: the typing format survives character deletes — arm bold, backspace a
     // character, and the next character typed still comes out bold.
     withSurface(paragraph(textRun('he llo')), (surface) => {
       caretAt(surface, 2);
@@ -306,7 +306,7 @@ describe('pending caret formatting', () => {
   }
 
   test('the base captured at arm time survives deleting the run beside the caret', () => {
-    // Word keeps the FACE you armed, not whatever run the caret drifts against: arm
+    // The armed FACE is kept, not whatever run the caret drifts against: arm
     // italic beside a bold character, backspace the bold character away, and the next
     // character is still bold italic.
     withSurface(paragraph(textRun('plain') + textRun('B', '<w:rPr><w:b/></w:rPr>')), (surface) => {

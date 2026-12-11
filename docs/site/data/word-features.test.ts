@@ -56,11 +56,12 @@ describe('word-features — images lane honesty', () => {
     expect(svg.notes?.toLowerCase()).toContain('insert');
   });
 
-  test('shapes report frame editing, read-only geometry, and placeholders', () => {
+  test('shapes report frame editing, resizing, read-only geometry, and placeholders', () => {
     const row = feature('images.shapes');
     expect(row.editing).toBe('partial');
     expect(row.rendering).toBe('partial');
     expect(row.roundTrip).toBe('preserved');
+    expect(row.notes).toMatch(/resize/);
     expect(row.notes).toMatch(/read-only/);
     expect(row.notes?.toLowerCase()).toMatch(/placeholder/);
   });
@@ -96,9 +97,8 @@ describe('word-features — images lane honesty', () => {
     expect(row.editing).toBe('partial');
     expect(row.rendering).toBe('full');
     expect(row.roundTrip).toBe('full');
-    expect(row.notes).toMatch(/insertion and deletion/);
-    expect(row.notes).toMatch(/property edits apply directly without tracked changes/);
-    expect(row.notes).toMatch(/suggesting mode refuses picture replacement/);
+    expect(row.notes).toMatch(/Property edits apply directly/);
+    expect(row.notes).toMatch(/tracks image insertion, deletion, and replacement/);
   });
 
   test('crop renders fully; React-only properties editing is partial', () => {

@@ -6,6 +6,7 @@ import type { DocxEditorChildren } from '../../docx-editor-children';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactElement } from 'react';
 import {
+  isComposingKeyEvent,
   CHART_INSERT_CHOICES,
   chartTypeIconPaths,
   chartTypeLabelKey,
@@ -47,7 +48,7 @@ export function ChartInsert({ className, hidden, asChild, children }: ChartInser
       setOpen(false);
     };
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
       event.preventDefault();
       setOpen(false);
       triggerRef.current?.focus();

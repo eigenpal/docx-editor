@@ -9,8 +9,8 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // plain-text scan would answer the wrong matches to a caller who then edits at those offsets, so
 // the unimplemented options are passed through to the host, which refuses them. They are declared
 // here — rather than left off the type — because leaving them off would make `{ matchWildcards:
-// true }` a TypeScript error in code that is source-compatible with Word, and the honest answer to
-// that code is a runtime refusal naming the option, not a compile error naming the type.
+// true }` a TypeScript error in code that is source-compatible with Office.js, and the honest
+// answer to that code is a runtime refusal naming the option, not a compile error naming the type.
 
 import type { AutomationSearchOptions } from '../runtime/model-support.ts';
 import { fail } from '../runtime/model-support.ts';
@@ -24,13 +24,13 @@ import { fail } from '../runtime/model-support.ts';
  *
  * They are declared here rather than left off the type because omitting them would make
  * `{ matchWildcards: true }` a compile error in code that is otherwise source-compatible with
- * Word. The honest answer to that code is a runtime refusal naming the option, not a type error
- * naming the interface.
+ * Office.js. The honest answer to that code is a runtime refusal naming the option, not a type
+ * error naming the interface.
  *
  * @public
  */
 export interface SearchOptions {
-  /** Match the query's case. Off by default, like Word's Find. */
+  /** Match the query's case. Off by default. */
   readonly matchCase?: boolean;
   /** Only match where the query stands alone as a word. */
   readonly matchWholeWord?: boolean;
@@ -64,9 +64,9 @@ export function searchOptions(
   if (options === undefined) return undefined;
   if (typeof options !== 'object') fail({ code: 'InvalidArgument', target });
   for (const [name, value] of Object.entries(options)) {
-    // A name this API does not have is refused rather than dropped. Word narrows a search in more
-    // ways than this subset selects (`matchPrefix`, `matchSuffix`, …), and silently ignoring one
-    // would answer matches the caller did not ask for — which they would then edit at.
+    // A name this API does not have is refused rather than dropped. Office.js narrows a search in
+    // more ways than this subset selects (`matchPrefix`, `matchSuffix`, …), and silently ignoring
+    // one would answer matches the caller did not ask for — which they would then edit at.
     if (!KNOWN.has(name)) fail({ code: 'InvalidArgument', target: `${target}.${name}` });
     if (value !== undefined && typeof value !== 'boolean') {
       fail({ code: 'InvalidArgument', target: `${target}.${name}` });

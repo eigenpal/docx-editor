@@ -7,6 +7,7 @@
 import { acceptedOffsetFromText } from '@docx-editor.dev/core/editor';
 import { AcceptedTextRange } from '@docx-editor.dev/core/contracts/editor';
 import { acceptedTextRanges } from '@docx-editor.dev/core/editor';
+import { ActiveNoteScope } from '@docx-editor.dev/core/contracts/editor';
 import { AnchorHighlightAnimation } from '@docx-editor.dev/core/contracts/editor';
 import { AnchorHighlightOptions } from '@docx-editor.dev/core/contracts/editor';
 import { BookmarkSortOrder } from '@docx-editor.dev/core/editor';
@@ -63,6 +64,9 @@ import { CSSProperties } from 'react';
 import { DEFAULT_FONT } from '@docx-editor.dev/core/editor';
 import { deferFonts } from '@docx-editor.dev/core/editor';
 import { defineFontResolver } from '@docx-editor.dev/core/editor';
+import { DeleteCellsChromeHandlers } from '@docx-editor.dev/core/editor';
+import { DeleteCellsOption } from '@docx-editor.dev/core/editor';
+import { DeleteCellsSession } from '@docx-editor.dev/core/editor';
 import { DocumentChange } from '@docx-editor.dev/core/contracts/editor';
 import { DocumentHandle } from '@docx-editor.dev/core/contracts/editor';
 import { DocumentOpenFailure } from '@docx-editor.dev/core/contracts/editor';
@@ -90,8 +94,10 @@ import { EditorFontErrorCode } from '@docx-editor.dev/core/contracts/editor';
 import { EditorModule } from '@docx-editor.dev/core/editor';
 import { EditorPaneId } from '@docx-editor.dev/core/editor';
 import { EditorQuery } from '@docx-editor.dev/core/contracts/editor';
+import { EditorRefusalEvent } from '@docx-editor.dev/core/contracts/editor';
 import { EditorScope } from '@docx-editor.dev/core/contracts/editor';
 import { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
+import { EditorWriteLock } from '@docx-editor.dev/core/contracts/editor';
 import { ExecResult } from '@docx-editor.dev/core/contracts/editor';
 import { FieldResultsMode } from '@docx-editor.dev/core/editor';
 import { FontConfiguration } from '@docx-editor.dev/core/contracts/editor';
@@ -120,25 +126,37 @@ import { HighlightResult } from '@docx-editor.dev/core/contracts/editor';
 import { HighlightSource } from '@docx-editor.dev/core/editor';
 import { HistoryGroupBindingOptions } from '@docx-editor.dev/core/editor';
 import { HTMLAttributes } from 'react';
+import { HyperlinkTargetProblem } from '@docx-editor.dev/core/editor';
 import { ImageDecodePort } from '@docx-editor.dev/core/editor';
 import { ImageWrapTarget } from '@docx-editor.dev/core/editor';
 import { IndentFormatting } from '@docx-editor.dev/core/contracts/editor';
+import { InputHTMLAttributes } from 'react';
 import { InvalidTextFormFieldSession } from '@docx-editor.dev/core/editor';
 import { isFontResolver } from '@docx-editor.dev/core/editor';
+import { LanguageChoice } from '@docx-editor.dev/core/editor';
+import { LanguageOption } from '@docx-editor.dev/core/editor';
+import { ListNumberingValue } from '@docx-editor.dev/core/contracts/editor';
 import { loadFonts } from '@docx-editor.dev/core/editor';
 import { LoadFontsRequest } from '@docx-editor.dev/core/editor';
 import { LoadFontsResult } from '@docx-editor.dev/core/editor';
 import { LOADING_SNAPSHOT } from '@docx-editor.dev/core/editor';
 import { LocaleStrings } from '@docx-editor.dev/i18n';
+import { LocalFontAccess } from '@docx-editor.dev/core/editor';
+import { LocalFontAccess as LocalFontAccess_2 } from '@docx-editor.dev/core/contracts/editor';
+import { LocalFontsMode } from '@docx-editor.dev/core/editor';
 import { LockedControlNavigation } from '@docx-editor.dev/core/editor';
 import { MarkedFontResolver } from '@docx-editor.dev/core/editor';
 import { MAX_RESOLVER_FAMILIES } from '@docx-editor.dev/core/editor';
+import { MeasurementUnit } from '@docx-editor.dev/core/editor';
 import { NavigateHighlightCommand } from '@docx-editor.dev/core/contracts/editor';
 import { NavigateToChangeOptions } from '@docx-editor.dev/core/editor';
 import { NavigationCommand } from '@docx-editor.dev/core/editor';
+import { NumberingValueMode } from '@docx-editor.dev/core/editor';
 import { ObjectSlotReadValueMap } from '@docx-editor.dev/core/editor';
 import { ObjectSlotValueMap } from '@docx-editor.dev/core/editor';
 import { ObjectToggleSlotId } from '@docx-editor.dev/core/editor';
+import { OoxmlPackageLimits } from '@docx-editor.dev/core/editor';
+import { PageNumbersDialogDraft } from '@docx-editor.dev/core/editor';
 import { PageSetup } from '@docx-editor.dev/core/contracts/editor';
 import { PaginatedSurfaceState } from '@docx-editor.dev/core/editor';
 import { PANE_SECTIONS } from '@docx-editor.dev/core/editor';
@@ -228,6 +246,8 @@ import { SurfaceFormatting } from '@docx-editor.dev/core/editor';
 import { SurfaceHyperlink } from '@docx-editor.dev/core/editor';
 import { TableChromeSlotId } from '@docx-editor.dev/core/editor';
 import { TableInteractionLabelKey } from '@docx-editor.dev/core/contracts/editor';
+import { TableMenuKind } from '@docx-editor.dev/core/editor';
+import { TableMenuSession } from '@docx-editor.dev/core/editor';
 import { TextFormFieldDialogSession } from '@docx-editor.dev/core/editor';
 import { TextMatch } from '@docx-editor.dev/core/contracts/editor';
 import { TextMeasurer } from '@docx-editor.dev/core/editor';
@@ -242,7 +262,6 @@ import { Translations } from '@docx-editor.dev/i18n';
 import { UnsupportedElement } from '@docx-editor.dev/core/editor';
 import { UnsupportedElementLayout } from '@docx-editor.dev/core/editor';
 import { UnsupportedElementRule } from '@docx-editor.dev/core/editor';
-import { ViewScope } from '@docx-editor.dev/core/contracts/editor';
 import { Watermark } from '@docx-editor.dev/core/contracts/editor';
 import { WatermarkState } from '@docx-editor.dev/core/contracts/editor';
 import { WORD_DEFAULT_FONT } from '@docx-editor.dev/core/editor';
@@ -253,6 +272,8 @@ export { acceptedOffsetFromText }
 export { AcceptedTextRange }
 
 export { acceptedTextRanges }
+
+export { ActiveNoteScope }
 
 export { AnchorHighlightAnimation }
 
@@ -542,6 +563,11 @@ export interface ContextMenuAnchor {
 }
 
 // @public
+export const ContextMenuCellsSubmenu: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: "table.cells";
+};
+
+// @public
 export function ContextMenuCellVerticalAlignment(input: ContextMenuCommandProps): react.JSX.Element | null;
 
 // @public (undocumented)
@@ -549,6 +575,11 @@ export namespace ContextMenuCellVerticalAlignment {
     var // (undocumented)
     docxRow: "table.cellVerticalAlignment";
 }
+
+// @public
+export const ContextMenuColumnsSubmenu: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: "table.columns";
+};
 
 // @public
 export interface ContextMenuCommandProps {
@@ -570,6 +601,11 @@ export interface ContextMenuContextValue {
     readonly target: HTMLElement | null;
     readonly tocId: string | null;
 }
+
+// @public
+export const ContextMenuContinueNumbering: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
 
 // @public
 export const ContextMenuCopy: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
@@ -617,6 +653,11 @@ export const ContextMenuInsertColumnRight: ((input: ContextMenuTableRowProps) =>
 };
 
 // @public
+export const ContextMenuInsertPageBreak: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
 export const ContextMenuInsertRowAbove: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
     docxRow: string;
 };
@@ -647,6 +688,31 @@ export interface ContextMenuItemProps {
 
 // @public
 export const ContextMenuMergeCells: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuMoveColumnLeft: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuMoveColumnRight: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuMoveRowDown: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuMoveRowUp: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuParagraph: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
     docxRow: string;
 };
 
@@ -684,9 +750,42 @@ export const ContextMenuRefreshTocPageNumbers: ((input: ContextMenuCommandProps)
 };
 
 // @public
+export function ContextMenuRemoveSectionBreak(input: ContextMenuCommandProps): react.JSX.Element | null;
+
+// @public (undocumented)
+export namespace ContextMenuRemoveSectionBreak {
+    var // (undocumented)
+    docxRow: "section.removeBreak";
+}
+
+// @public
 export const ContextMenuRemoveToc: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
     docxRow: string;
 };
+
+// @public
+export const ContextMenuRepeatHeaderRow: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuRestartNumbering: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuRowsSubmenu: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: "table.rows";
+};
+
+// @public
+export function ContextMenuSectionBreakType(input: ContextMenuCommandProps): react.JSX.Element | null;
+
+// @public (undocumented)
+export namespace ContextMenuSectionBreakType {
+    var // (undocumented)
+    docxRow: "section.breakType";
+}
 
 // @public
 export const ContextMenuSelectAll: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
@@ -694,7 +793,32 @@ export const ContextMenuSelectAll: ((input: ContextMenuCommandProps) => react.JS
 };
 
 // @public
+export const ContextMenuSelectCell: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuSelectColumn: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuSelectRow: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuSelectSubmenu: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: "table.select";
+};
+
+// @public
 export const ContextMenuSelectTable: ((input: ContextMenuTableRowProps) => react.JSX.Element | null) & {
+    docxRow: string;
+};
+
+// @public
+export const ContextMenuSetNumberingValue: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
     docxRow: string;
 };
 
@@ -723,6 +847,16 @@ export interface ContextMenuTableRowProps extends ContextMenuCommandProps {
     destructive?: boolean;
 }
 
+// @public
+export const ContextMenuUpdateAllFields: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: "field.updateAll";
+};
+
+// @public
+export const ContextMenuUpdateField: ((input: ContextMenuCommandProps) => react.JSX.Element | null) & {
+    docxRow: "field.update";
+};
+
 export { createDocumentRefresh }
 
 export { createFontSource }
@@ -738,6 +872,12 @@ export { defineFontResolver }
 
 // @public
 export function definePopup<Props extends object>(component: ComponentType<Props>): (props: Props) => DocxEditorChildren;
+
+export { DeleteCellsChromeHandlers }
+
+export { DeleteCellsOption }
+
+export { DeleteCellsSession }
 
 // @public
 export interface DialogCustomizationProps {
@@ -1045,8 +1185,12 @@ export function DocxEditorContextMenu(input: DocxEditorContextMenuProps): react.
 export interface DocxEditorContextMenuNamespace {
     // (undocumented)
     (props: DocxEditorContextMenuProps): ReactElement;
+    readonly CellsSubmenu: typeof ContextMenuCellsSubmenu;
     // (undocumented)
     readonly CellVerticalAlignment: typeof ContextMenuCellVerticalAlignment;
+    readonly ColumnsSubmenu: typeof ContextMenuColumnsSubmenu;
+    // (undocumented)
+    readonly ContinueNumbering: typeof ContextMenuContinueNumbering;
     // (undocumented)
     readonly Copy: typeof ContextMenuCopy;
     // (undocumented)
@@ -1065,12 +1209,23 @@ export interface DocxEditorContextMenuNamespace {
     // (undocumented)
     readonly InsertColumnRight: typeof ContextMenuInsertColumnRight;
     // (undocumented)
+    readonly InsertPageBreak: typeof ContextMenuInsertPageBreak;
+    // (undocumented)
     readonly InsertRowAbove: typeof ContextMenuInsertRowAbove;
     // (undocumented)
     readonly InsertRowBelow: typeof ContextMenuInsertRowBelow;
     readonly Item: typeof ContextMenuItem;
     // (undocumented)
     readonly MergeCells: typeof ContextMenuMergeCells;
+    // (undocumented)
+    readonly MoveColumnLeft: typeof ContextMenuMoveColumnLeft;
+    // (undocumented)
+    readonly MoveColumnRight: typeof ContextMenuMoveColumnRight;
+    // (undocumented)
+    readonly MoveRowDown: typeof ContextMenuMoveRowDown;
+    // (undocumented)
+    readonly MoveRowUp: typeof ContextMenuMoveRowUp;
+    readonly Paragraph: typeof ContextMenuParagraph;
     // (undocumented)
     readonly Paste: typeof ContextMenuPaste;
     // (undocumented)
@@ -1080,20 +1235,41 @@ export interface DocxEditorContextMenuNamespace {
     // (undocumented)
     readonly RefreshTocPageNumbers: typeof ContextMenuRefreshTocPageNumbers;
     // (undocumented)
+    readonly RemoveSectionBreak: typeof ContextMenuRemoveSectionBreak;
+    // (undocumented)
     readonly RemoveToc: typeof ContextMenuRemoveToc;
+    // (undocumented)
+    readonly RepeatHeaderRow: typeof ContextMenuRepeatHeaderRow;
+    // (undocumented)
+    readonly RestartNumbering: typeof ContextMenuRestartNumbering;
     readonly Row: typeof MenuRow;
+    readonly RowsSubmenu: typeof ContextMenuRowsSubmenu;
+    // (undocumented)
+    readonly SectionBreakType: typeof ContextMenuSectionBreakType;
     // (undocumented)
     readonly SelectAll: typeof ContextMenuSelectAll;
+    // (undocumented)
+    readonly SelectCell: typeof ContextMenuSelectCell;
+    // (undocumented)
+    readonly SelectColumn: typeof ContextMenuSelectColumn;
+    // (undocumented)
+    readonly SelectRow: typeof ContextMenuSelectRow;
+    readonly SelectSubmenu: typeof ContextMenuSelectSubmenu;
     // (undocumented)
     readonly SelectTable: typeof ContextMenuSelectTable;
     // (undocumented)
     readonly Separator: typeof MenuSeparator;
+    readonly SetNumberingValue: typeof ContextMenuSetNumberingValue;
     readonly Slot: typeof MenuItem;
     // (undocumented)
     readonly SplitCell: typeof ContextMenuSplitCell;
     readonly Start: typeof ContextMenuStart;
     // (undocumented)
     readonly Submenu: typeof MenuSubmenu;
+    // (undocumented)
+    readonly UpdateAllFields: typeof ContextMenuUpdateAllFields;
+    // (undocumented)
+    readonly UpdateField: typeof ContextMenuUpdateField;
 }
 
 // @public
@@ -1105,6 +1281,19 @@ export interface DocxEditorContextMenuProps {
     onOpenChange?: (open: boolean) => void;
     preset?: boolean;
     t?: ToolbarTranslate;
+}
+
+// @public
+export function DocxEditorDeleteCellsDialog(props: DocxEditorDeleteCellsDialogProps): react.JSX.Element;
+
+// @public
+export interface DocxEditorDeleteCellsDialogProps {
+    children?: DocxEditorChildren;
+    // (undocumented)
+    className?: string;
+    session: DeleteCellsSession;
+    // (undocumented)
+    style?: CSSProperties;
 }
 
 // @public
@@ -1136,19 +1325,33 @@ export interface DocxEditorExportDialogProps {
 }
 
 // @public
+export function DocxEditorFieldUpdateNotice(props: DocxEditorFieldUpdateNoticeProps): react.JSX.Element | null;
+
+// @public
+export interface DocxEditorFieldUpdateNoticeProps {
+    className?: string;
+    style?: CSSProperties;
+    t?: TFunction;
+}
+
+// @public
 export function DocxEditorFontNotice(input: DocxEditorFontNoticeProps): react.JSX.Element | null;
 
 // @public
 export interface DocxEditorFontNoticeContext {
     readonly dismiss: () => void;
+    readonly fontAccess: LocalFontAccess_2 | undefined;
     readonly fonts: readonly string[];
+    readonly installedFonts: readonly string[];
     readonly message: string;
+    readonly requestFontAccess: () => Promise<LocalFontAccess_2>;
 }
 
 // @public
 export interface DocxEditorFontNoticeProps {
     children?: (context: DocxEditorFontNoticeContext) => DocxEditorChildren;
     className?: string;
+    fontAccessButton?: boolean;
     style?: CSSProperties;
     t?: TFunction;
 }
@@ -1313,6 +1516,7 @@ export interface DocxEditorMenuNamespace {
     readonly Menu: typeof Menu;
     // (undocumented)
     readonly Open: typeof MenuOpen;
+    readonly PageNumbers: typeof MenuPageNumbers;
     // (undocumented)
     readonly PageSetup: typeof MenuPageSetup;
     // (undocumented)
@@ -1379,9 +1583,11 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<DocxEdito
     readonly ContentControl: typeof DocxEditorContentControl;
     readonly ContentControlWidget: typeof DocxEditorContentControlWidget;
     readonly ContextMenu: typeof ContextMenu;
+    readonly DeleteCellsDialog: typeof DocxEditorDeleteCellsDialog;
     readonly DocumentOutline: typeof DocxEditorDocumentOutline;
     readonly Equation: typeof DocxEditorEquation;
     readonly ExportDialog: typeof DocxEditorExportDialog;
+    readonly FieldUpdateNotice: typeof DocxEditorFieldUpdateNotice;
     readonly FontNotice: typeof DocxEditorFontNotice;
     readonly HeaderFooterChrome: typeof DocxEditorHeaderFooterChrome;
     readonly HorizontalRuler: typeof DocxEditorHorizontalRuler;
@@ -1403,13 +1609,16 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<DocxEdito
     readonly NotesChrome: typeof DocxEditorNotesChrome;
     // (undocumented)
     readonly NotesContextMenu: typeof DocxEditorNotesContextMenu;
+    readonly NumberingValueDialog: typeof DocxEditorNumberingValueDialog;
     readonly OpenFailure: typeof DocxEditorOpenFailure;
     readonly PageNumber: typeof DocxEditorPageNumber;
+    readonly PageNumbersDialog: typeof DocxEditorPageNumbersDialog;
     readonly PageSetupDialog: typeof DocxEditorPageSetupDialog;
     readonly PaneSections: typeof DocxEditorPaneSections;
     // (undocumented)
     readonly ParagraphDialog: typeof DocxEditorParagraphDialog;
     readonly PrintDialog: typeof DocxEditorPrintDialog;
+    readonly RefusalNotice: typeof DocxEditorRefusalNotice;
     // (undocumented)
     readonly RevisionMarkup: typeof DocxEditorRevisionMarkup;
     // (undocumented)
@@ -1424,6 +1633,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<DocxEdito
     readonly ShapePane: typeof DocxEditorShapePane;
     readonly SidePanel: typeof DocxEditorSidePanel;
     readonly SplitCellDialog: typeof DocxEditorSplitCellDialog;
+    readonly TableMenu: DocxEditorTableMenuNamespace;
     readonly TextFormFieldDialog: typeof DocxEditorTextFormFieldDialog;
     // (undocumented)
     readonly Toolbar: typeof DocxEditorToolbar;
@@ -1434,6 +1644,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<DocxEdito
     readonly Viewport: typeof DocxEditorViewport;
     readonly WatermarkDialog: typeof DocxEditorWatermarkDialog;
     readonly Window: typeof DocxEditorWindow;
+    readonly WriteLockNotice: typeof DocxEditorWriteLockNotice;
 }
 
 // @public
@@ -1478,7 +1689,7 @@ export interface DocxEditorNavigationProps extends UseNavigationPaneOptions {
 }
 
 // @public
-export function DocxEditorNotePreview(input: DocxEditorNotePreviewProps): react.JSX.Element;
+export function DocxEditorNotePreview(props: DocxEditorNotePreviewProps): react.JSX.Element;
 
 // @public
 export interface DocxEditorNotePreviewProps {
@@ -1556,6 +1767,41 @@ export interface DocxEditorNotesContextMenuProps {
 }
 
 // @public
+export const DocxEditorNumberingValueDialog: typeof NumberingValueDialogRoot & {
+    Apply: (props: DialogPartProps & {
+        name?: "mode" | "value" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Body: (props: DialogPartProps & {
+        name?: "mode" | "value" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Cancel: (props: DialogPartProps & {
+        name?: "mode" | "value" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Error: (props: DialogPartProps & {
+        name?: "mode" | "value" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Field: (props: DialogPartProps & {
+        name: "mode" | "value";
+    }) => react.ReactNode;
+    Footer: (props: DialogPartProps & {
+        name?: "mode" | "value" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Header: (props: DialogPartProps & {
+        name?: "mode" | "value" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Preview: (props: DialogPartProps) => react.ReactNode;
+    Title: (props: DialogPartProps & {
+        name?: "mode" | "value" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+};
+
+// @public
+export interface DocxEditorNumberingValueDialogProps extends DialogCustomizationProps {
+    onClose: () => void;
+    open: boolean;
+}
+
+// @public
 export const DocxEditorOpenFailure: DocxEditorOpenFailureComponent;
 
 // @public
@@ -1608,6 +1854,40 @@ export function DocxEditorPageNumber(input: DocxEditorPageNumberProps): react.JS
 export interface DocxEditorPageNumberProps {
     className?: string;
     style?: CSSProperties;
+}
+
+// @public
+export const DocxEditorPageNumbersDialog: typeof PageNumbersDialogRoot & {
+    Apply: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Body: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Cancel: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Error: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Field: (props: DialogPartProps & {
+        name: "format" | "numbering" | "scope";
+    }) => react.ReactNode;
+    Footer: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Header: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+    Title: (props: DialogPartProps & {
+        name?: "format" | "numbering" | "scope" | undefined;
+    }) => string | number | bigint | boolean | react.JSX.Element | Iterable<react.ReactNode> | Promise<string | number | bigint | boolean | Iterable<react.ReactNode> | ReactElement<unknown, string | react.JSXElementConstructor<any>> | react.ReactPortal | null | undefined> | null;
+};
+
+// @public
+export interface DocxEditorPageNumbersDialogProps extends DialogCustomizationProps {
+    onClose: () => void;
+    open: boolean;
 }
 
 // @public
@@ -1703,6 +1983,7 @@ export interface DocxEditorPopups {
     contentControlWidget?: DocxEditorPopup<DocxEditorContentControlWidgetProps>;
     // (undocumented)
     contextMenu?: DocxEditorPopup<DocxEditorContextMenuProps>;
+    deleteCells?: DocxEditorPopup<DocxEditorDeleteCellsDialogProps>;
     // (undocumented)
     equation?: DocxEditorPopup<Record<string, never>>;
     export?: DocxEditorPopup<DocxEditorExportDialogProps>;
@@ -1721,6 +2002,8 @@ export interface DocxEditorPopups {
     noteProperties?: DocxEditorPopup<DocxEditorNotePropertiesDialogProps>;
     // (undocumented)
     notesContextMenu?: DocxEditorPopup<DocxEditorNotesContextMenuProps>;
+    numberingValue?: DocxEditorPopup<DocxEditorNumberingValueDialogProps>;
+    pageNumbers?: DocxEditorPopup<DocxEditorPageNumbersDialogProps>;
     // (undocumented)
     pageSetup?: DocxEditorPopup<DocxEditorPageSetupDialogProps>;
     // (undocumented)
@@ -1729,6 +2012,7 @@ export interface DocxEditorPopups {
     // (undocumented)
     revisionMarkup?: DocxEditorPopup<DocxEditorRevisionMarkupDialogProps>;
     splitCell?: DocxEditorPopup<DocxEditorSplitCellDialogProps>;
+    tableMenu?: DocxEditorPopup<DocxEditorTableMenuProps>;
     // (undocumented)
     textFormField?: DocxEditorPopup<DocxEditorTextFormFieldDialogProps>;
     watermark?: DocxEditorPopup<DocxEditorWatermarkDialogProps>;
@@ -1767,15 +2051,20 @@ export interface DocxEditorProps {
     document?: DocumentSource;
     fieldDate?: Date;
     fieldResults?: FieldResultsMode;
+    fieldUpdateNotice?: boolean | DocxEditorFieldUpdateNoticeProps;
     fontNotice?: boolean | DocxEditorFontNoticeProps;
-    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
     fontShaping?: FontShapingOptions;
     hyperlinkPopup?: boolean;
     i18n?: Translations;
     imageDecodePort?: ImageDecodePort;
+    languages?: ReadonlyArray<string | LanguageOption>;
+    limits?: OoxmlPackageLimits;
     readonly loadingIndicator?: DocxEditorChildren;
     locale?: string;
+    localFonts?: LocalFontsMode;
     lockedControlNavigation?: LockedControlNavigation;
+    measurementUnit?: MeasurementUnit;
     menu?: boolean | DocxEditorMenuProps;
     mode?: EditorMode;
     modules?: readonly EditorModule[];
@@ -1789,6 +2078,7 @@ export interface DocxEditorProps {
     onTitleChange?: (title: string) => void;
     openFailure?: boolean | DocxEditorOpenFailureProps;
     popups?: DocxEditorPopups;
+    refusalNotice?: boolean | DocxEditorRefusalNoticeProps;
     readonly renderFontNotice?: (context: DocxEditorFontNoticeContext) => DocxEditorChildren;
     readonly renderOpenFailureActions?: (context: DocxEditorOpenFailureContext) => DocxEditorChildren;
     readonly renderTitleBarLeft?: () => DocxEditorChildren;
@@ -1799,6 +2089,7 @@ export interface DocxEditorProps {
     rulers?: boolean;
     t?: (key: string, params?: Record<string, string | number>) => string;
     title?: string;
+    writeLockNotice?: boolean | DocxEditorWriteLockNoticeProps;
     zoom?: number;
     zoomMode?: ZoomMode | 'auto';
 }
@@ -1819,6 +2110,24 @@ export interface DocxEditorRef {
 
 // @public (undocumented)
 export type DocxEditorRefCallback<T> = (node: T | null) => void;
+
+// @public
+export function DocxEditorRefusalNotice(input: DocxEditorRefusalNoticeProps): react.JSX.Element | null;
+
+// @public
+export interface DocxEditorRefusalNoticeContext {
+    readonly dismiss: () => void;
+    readonly message: string;
+    readonly refusal: EditorRefusalEvent;
+}
+
+// @public
+export interface DocxEditorRefusalNoticeProps {
+    children?: (context: DocxEditorRefusalNoticeContext) => DocxEditorChildren;
+    className?: string;
+    style?: CSSProperties;
+    t?: TFunction;
+}
 
 // @public
 export function DocxEditorRevisionMarkup(props: DocxEditorRevisionMarkupProps): null;
@@ -1891,11 +2200,15 @@ export interface DocxEditorRootProps {
     document?: DocumentSource;
     fieldDate?: Date;
     fieldResults?: FieldResultsMode;
-    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+    fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
     fontShaping?: FontShapingOptions;
     imageDecodePort?: ImageDecodePort;
+    languages?: ReadonlyArray<string | LanguageOption>;
+    limits?: OoxmlPackageLimits;
     locale?: string;
+    localFonts?: LocalFontsMode;
     lockedControlNavigation?: LockedControlNavigation;
+    measurementUnit?: MeasurementUnit;
     mode?: 'edit' | 'view' | 'suggesting';
     modules?: readonly EditorModule[];
     onChange?: (change: DocumentChange) => void;
@@ -2025,6 +2338,69 @@ export interface DocxEditorSplitCellDialogProps extends DialogCustomizationProps
 }
 
 // @public
+export function DocxEditorTableMenu(input: DocxEditorTableMenuProps): react.JSX.Element | null;
+
+// @public
+export interface DocxEditorTableMenuNamespace {
+    // (undocumented)
+    (props: DocxEditorTableMenuProps): ReactElement | null;
+    // (undocumented)
+    readonly DeleteTable: typeof ContextMenuDeleteTable;
+    // (undocumented)
+    readonly DeleteTableColumn: typeof ContextMenuDeleteTableColumn;
+    // (undocumented)
+    readonly DeleteTableRow: typeof ContextMenuDeleteTableRow;
+    // (undocumented)
+    readonly Group: typeof MenuGroup;
+    // (undocumented)
+    readonly InsertColumnLeft: typeof ContextMenuInsertColumnLeft;
+    // (undocumented)
+    readonly InsertColumnRight: typeof ContextMenuInsertColumnRight;
+    // (undocumented)
+    readonly InsertRowAbove: typeof ContextMenuInsertRowAbove;
+    // (undocumented)
+    readonly InsertRowBelow: typeof ContextMenuInsertRowBelow;
+    readonly Item: typeof ContextMenuItem;
+    // (undocumented)
+    readonly MergeCells: typeof ContextMenuMergeCells;
+    // (undocumented)
+    readonly MoveColumnLeft: typeof ContextMenuMoveColumnLeft;
+    // (undocumented)
+    readonly MoveColumnRight: typeof ContextMenuMoveColumnRight;
+    // (undocumented)
+    readonly MoveRowDown: typeof ContextMenuMoveRowDown;
+    // (undocumented)
+    readonly MoveRowUp: typeof ContextMenuMoveRowUp;
+    // (undocumented)
+    readonly RepeatHeaderRow: typeof ContextMenuRepeatHeaderRow;
+    readonly Row: typeof MenuRow;
+    // (undocumented)
+    readonly SelectColumn: typeof ContextMenuSelectColumn;
+    // (undocumented)
+    readonly SelectRow: typeof ContextMenuSelectRow;
+    // (undocumented)
+    readonly SelectTable: typeof ContextMenuSelectTable;
+    // (undocumented)
+    readonly Separator: typeof MenuSeparator;
+    readonly Slot: typeof MenuItem;
+    // (undocumented)
+    readonly SplitCell: typeof ContextMenuSplitCell;
+    // (undocumented)
+    readonly Submenu: typeof MenuSubmenu;
+}
+
+// @public
+export interface DocxEditorTableMenuProps {
+    // (undocumented)
+    children?: DocxEditorChildren;
+    className?: string;
+    kinds?: readonly TableMenuKind[];
+    onOpenChange?: (open: boolean) => void;
+    preset?: boolean;
+    t?: ToolbarTranslate;
+}
+
+// @public
 export const DocxEditorTextFormFieldDialog: typeof TextFormFieldDialogRoot & {
     Apply: (props: DialogPartProps & {
         name?: keyof TextFormFieldDialogFields | undefined;
@@ -2123,6 +2499,7 @@ export interface DocxEditorToolbarNamespace {
     readonly Group: typeof ToolbarHostGroup;
     // (undocumented)
     readonly Highlight: ToolbarColorSplitComponent;
+    readonly Hyphenation: ToolbarPartComponent;
     // (undocumented)
     readonly ImageAltText: ImageAltTextPartComponent;
     // (undocumented)
@@ -2135,6 +2512,8 @@ export interface DocxEditorToolbarNamespace {
     readonly Indent: ToolbarPartComponent;
     // (undocumented)
     readonly Italic: ToolbarPartComponent;
+    // (undocumented)
+    readonly Language: typeof ToolbarLanguage;
     // (undocumented)
     readonly LeftToRight: ToolbarPartComponent;
     // (undocumented)
@@ -2177,6 +2556,7 @@ export interface DocxEditorToolbarNamespace {
     readonly Underline: ToolbarPartComponent;
     // (undocumented)
     readonly Undo: ToolbarPartComponent;
+    readonly WriteLockStatus: typeof ToolbarWriteLockStatus;
     // (undocumented)
     readonly Zoom: ToolbarSlotPartComponent;
 }
@@ -2190,6 +2570,7 @@ export interface DocxEditorToolbarProps {
     overflow?: boolean;
     preset?: boolean;
     t?: ToolbarTranslate;
+    writeLockStatus?: boolean;
 }
 
 // @public
@@ -2276,6 +2657,23 @@ export interface DocxEditorWindowProps {
     styles?: boolean | ((from: Document, to: Document) => () => void);
     title?: string;
     url?: string;
+}
+
+// @public
+export function DocxEditorWriteLockNotice(input: DocxEditorWriteLockNoticeProps): react.JSX.Element | null;
+
+// @public
+export interface DocxEditorWriteLockNoticeContext {
+    readonly lock: EditorWriteLock;
+    readonly message: string;
+}
+
+// @public
+export interface DocxEditorWriteLockNoticeProps {
+    children?: (context: DocxEditorWriteLockNoticeContext) => DocxEditorChildren;
+    className?: string;
+    style?: CSSProperties;
+    t?: TFunction;
 }
 
 // @public
@@ -2537,6 +2935,7 @@ export interface HyperlinkPopupState {
     readonly canEdit: boolean;
     readonly copied: boolean;
     readonly error: boolean;
+    readonly errorReason?: HyperlinkTargetProblem | null;
     readonly link: SurfaceHyperlink | null;
     // (undocumented)
     readonly mode: HyperlinkPopupMode;
@@ -2617,6 +3016,10 @@ export function isFieldLink(link: SurfaceHyperlink): boolean;
 
 export { isFontResolver }
 
+export { LanguageChoice }
+
+export { LanguageOption }
+
 // @public (undocumented)
 export interface ListState {
     // (undocumented)
@@ -2652,6 +3055,10 @@ export interface LocaleProviderProps {
     i18n?: Translations;
 }
 
+export { LocalFontAccess }
+
+export { LocalFontsMode }
+
 // @public @deprecated (undocumented)
 export function Logo(input: LogoProps): react__default.JSX.Element;
 
@@ -2661,6 +3068,19 @@ export { MAX_RESOLVER_FAMILIES }
 
 // @public
 export type MaybeRefOrGetter<T> = T;
+
+// @public
+export function MeasurementInput(input: MeasurementInputProps): ReactElement;
+
+// @public
+export interface MeasurementInputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' | 'onChange'> {
+    readonly onEmpty?: () => void;
+    readonly onLengthChange: (twips: number) => void;
+    readonly twips: number | null;
+    readonly unit?: MeasurementUnit;
+}
+
+export { MeasurementUnit }
 
 // @public
 export interface MenuActionProps {
@@ -2703,6 +3123,11 @@ export interface MenuItemProps extends MenuItemBaseProps {
     slot?: ChromeSlotId;
     slotId?: ChromeSlotId;
 }
+
+// @public
+export const MenuPageNumbers: ((props: MenuActionProps) => react.JSX.Element) & {
+    docxSlot: 'insert.pageNumbers';
+};
 
 // @public
 export interface MenuPartComponent {
@@ -2820,7 +3245,7 @@ export function NavigationHeader(input: NavigationPartProps): ReactElement;
 export function NavigationHeadings(input: NavigationPartProps): ReactElement;
 
 // @public
-export function navigationPaneOverlays(viewportWidth: number, reservation: number): boolean;
+export function navigationPaneOverlays(viewportWidth: number, reservation: number, pageWidthAtFloor?: number): boolean;
 
 // @public
 export function navigationPaneReservation(paneWidth?: number): number;
@@ -2889,6 +3314,12 @@ export type NotePropertiesState = Exclude<ReturnType<Editor['getNotePropertiesSt
 
 // @internal
 export function notificationYieldsToTask(): boolean;
+
+// @public
+export interface NumberingValueDialogFields {
+    mode: NumberingValueMode;
+    value: string;
+}
 
 // @public
 export const OBJECT_SLOT_PARTS: Readonly<Record<ObjectSlotId, ComponentType<ObjectControlProps>>>;
@@ -2979,6 +3410,9 @@ export interface PageIndicatorProps {
     // (undocumented)
     visible: boolean;
 }
+
+// @public
+export type PageNumbersDialogFields = PageNumbersDialogDraft;
 
 // @public
 export const PageNumberTranslationContext: react.Context<((key: string) => string) | null>;
@@ -3180,6 +3614,9 @@ export { ParagraphTextProofing }
 export { ParagraphTextReadOptions }
 
 export { ParagraphTextSpan }
+
+// @public
+export function prepareImageBytes(bytes: Uint8Array): Promise<NormalizedImagePayload>;
 
 // @public
 export function provideDocxEditor(options: DocxEditorRootProps): ProvideDocxEditorResult;
@@ -3620,6 +4057,15 @@ export const ToolbarImageProperties: typeof ImagePropertiesTrigger & {
     docxSlot: 'image.properties';
 };
 
+// @public
+export type ToolbarLanguageProps = {
+    asChild?: boolean;
+    children?: DocxEditorChildren;
+    className?: string;
+    hidden?: boolean;
+    icon?: DocxEditorChildren;
+};
+
 // @public (undocumented)
 export interface ToolbarPartComponent {
     // (undocumented)
@@ -3699,6 +4145,8 @@ export interface ToolbarProps {
         hasMultiCellSelection?: boolean;
         isInTable: boolean;
         rowCount?: number;
+        selectedColumns?: number;
+        selectedRows?: number;
     } | null;
     theme?: Theme | null;
     zoom?: number;
@@ -3932,6 +4380,8 @@ export interface UseDocumentSearchResult {
     // (undocumented)
     readonly previous: () => boolean;
     readonly query: string;
+    readonly replace: (text: string) => ExecResult;
+    readonly replaceAll: (text: string) => ExecResult;
     // (undocumented)
     readonly setMatchCase: (value: boolean) => void;
     readonly setQuery: (query: string) => void;
@@ -4092,6 +4542,27 @@ export interface UseHyperlinkPopupResult {
 }
 
 // @public
+export function useLanguagePicker(): UseLanguagePickerReturn;
+
+// @public
+export interface UseLanguagePickerReturn {
+    readonly disabledReason: string | null;
+    readonly isEnabled: boolean;
+    readonly options: readonly LanguageChoice[];
+    readonly setValue: (tag: string, options?: EditorExecOptions) => boolean;
+    readonly value: string | null;
+}
+
+// @public
+export function useMeasurementUnit(): UseMeasurementUnitReturn;
+
+// @public
+export interface UseMeasurementUnitReturn {
+    readonly locale: string | undefined;
+    readonly unit: MeasurementUnit;
+}
+
+// @public
 export function useNavigationPane(options?: UseNavigationPaneOptions): UseNavigationPaneResult;
 
 // @public
@@ -4132,9 +4603,18 @@ export function useNavigationShift(): number;
 export function useNotePropertiesState(): NotePropertiesState | null;
 
 // @public
-export function useNoteScopeState(): Extract<ViewScope, {
-    kind: 'note';
-}> | null;
+export function useNoteScopeState(): ActiveNoteScope | null;
+
+// @public
+export function useNumberingValueDialog(): UseNumberingValueDialogReturn;
+
+// @public
+export interface UseNumberingValueDialogReturn extends UseDialogReturn<NumberingValueDialogFields> {
+    readonly fixed: boolean;
+    readonly numbering: ListNumberingValue | null;
+    readonly preview: string | null;
+    readonly unchanged: boolean;
+}
 
 // @public
 export function useObjectControl<K extends ObjectSlotId>(slotId: K): UseObjectControlReturn<K>;
@@ -4157,6 +4637,13 @@ export interface UseOpenFailureReturn {
     }): void;
     readonly failure: DocumentOpenFailure | null;
     readonly message: string | null;
+}
+
+// @public
+export function usePageNumbersDialog(): UsePageNumbersDialogReturn;
+
+// @public
+export interface UsePageNumbersDialogReturn extends UseDialogReturn<PageNumbersDialogFields> {
 }
 
 // @public
@@ -4285,6 +4772,24 @@ export interface UseSplitCellDialogReturn extends UseDialogReturn<SplitCellDialo
 
 // @public
 export function useTableBorderTargetLabel(): string;
+
+// @public
+export function useTableMenu(options?: UseTableMenuOptions): UseTableMenuResult;
+
+// @public
+export interface UseTableMenuOptions {
+    readonly enabled?: boolean;
+    readonly kinds?: readonly TableMenuKind[];
+}
+
+// @public
+export interface UseTableMenuResult {
+    readonly close: (restoreFocus?: boolean) => void;
+    readonly session: TableMenuSession | null;
+}
+
+// @public
+export function useTableMenuSession(): TableMenuSession | null;
 
 // @public
 export function useTextFormFieldDialog(): UseTextFormFieldDialogReturn;

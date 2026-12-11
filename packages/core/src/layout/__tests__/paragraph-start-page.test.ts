@@ -150,6 +150,44 @@ describe('pastLeadingBreaks', () => {
     });
   });
 
+  test('moves a position in a paragraph made only of a page break to the next text', () => {
+    // Inserting a page break at the start of a heading leaves this shape: the break ends its
+    // own paragraph, and the heading text starts the next page.
+    const layout = layoutOf(
+      paragraph(text('First')) + paragraph(PAGE_BREAK) + paragraph(text('Second'))
+    );
+    const ids = layout.pages.flatMap((page) =>
+      paragraphFragmentsOf(page).map((f) => f.paragraphId)
+    );
+    const [, breakOnly, second] = [...new Set(ids)];
+    expect(pastLeadingBreaks(layout.pages, { paragraphId: breakOnly!, offset: 0 })).toEqual({
+      paragraphId: second!,
+      offset: 0,
+    });
+    // The text start of a following paragraph that opens with its own break is after it.
+    const chained = layoutOf(
+      paragraph(text('First')) + paragraph(PAGE_BREAK) + paragraph(PAGE_BREAK + text('Second'))
+    );
+    const chainedIds = [
+      ...new Set(
+        chained.pages.flatMap((page) => paragraphFragmentsOf(page).map((f) => f.paragraphId))
+      ),
+    ];
+    expect(pastLeadingBreaks(chained.pages, { paragraphId: chainedIds[1]!, offset: 0 })).toEqual({
+      paragraphId: chainedIds[2]!,
+      offset: 1,
+    });
+  });
+
+  test('keeps a position in a final paragraph made only of a page break', () => {
+    const layout = layoutOf(paragraph(text('First')) + paragraph(PAGE_BREAK));
+    const paragraphId = lastParagraphId(layout);
+    expect(pastLeadingBreaks(layout.pages, { paragraphId, offset: 0 })).toEqual({
+      paragraphId,
+      offset: 0,
+    });
+  });
+
   test('keeps a position in a paragraph without a leading break', () => {
     const layout = layoutOf(paragraph(text('Only')));
     const paragraphId = lastParagraphId(layout);
@@ -175,6 +213,69 @@ describe('PAGEREF to a paragraph that opens with a page break', () => {
     const layout = layoutOf(pageRef('') + bookmarked(PAGE_BREAK + text('Target')));
     expect(layout.pages).toHaveLength(2);
     expect(textsOf(layout)).toContain('page 2');
+  });
+
+  // Inserting a page break at the start of a bookmarked heading leaves the bookmark start in
+  // a paragraph of its own that holds only the break, in front of the heading.
+  const breakParagraph = (start: string, end = '') => `<w:p>${start}${PAGE_BREAK}${end}</w:p>`;
+  const START = '<w:bookmarkStart w:id="1" w:name="target"/>';
+  const END = '<w:bookmarkEnd w:id="1"/>';
+
+  test('a bookmark that starts before a break-only paragraph names the page of its text', () => {
+    const layout = layoutOf(
+      pageRef('') + breakParagraph(START) + `<w:p>${text('Target')}${END}</w:p>`
+    );
+    expect(layout.pages).toHaveLength(2);
+    expect(textsOf(layout)).toContain('page 2');
+  });
+
+  test('a bookmark that starts before two break-only paragraphs names the page of its text', () => {
+    const layout = layoutOf(
+      pageRef('') +
+        breakParagraph(START) +
+        breakParagraph('') +
+        `<w:p>${text('Target')}${END}</w:p>`
+    );
+    expect(layout.pages).toHaveLength(3);
+    expect(textsOf(layout)).toContain('page 3');
+  });
+
+  test('a break in an insertion, a link, or beside a saved page mark still counts', () => {
+    const wrapped = [
+      `<w:ins w:id="9" w:author="A">${PAGE_BREAK}</w:ins>`,
+      `<w:hyperlink w:anchor="x">${PAGE_BREAK}</w:hyperlink>`,
+      '<w:r><w:lastRenderedPageBreak/><w:br w:type="page"/></w:r>',
+      `<w:proofErr w:type="spellStart"/>${PAGE_BREAK}`,
+    ];
+    for (const content of wrapped) {
+      const layout = layoutOf(
+        pageRef('') + `<w:p>${START}${content}</w:p>` + `<w:p>${text('Target')}${END}</w:p>`
+      );
+      expect(textsOf(layout)).toContain('page 2');
+    }
+  });
+
+  test('a chain of break-only paragraphs longer than the bound keeps the start paragraph', () => {
+    const chain = Array.from({ length: 70 }, () => '<w:p><w:r><w:br w:type="column"/></w:r></w:p>');
+    const layout = layoutOf(
+      pageRef('') + breakParagraph(START) + chain.join('') + `<w:p>${text('Target')}${END}</w:p>`
+    );
+    expect(textsOf(layout)).toContain('page 1');
+  });
+
+  test('a bookmark wholly in a break-only paragraph keeps the page of that paragraph', () => {
+    const layout = layoutOf(pageRef('') + breakParagraph(START, END) + paragraph(text('Next')));
+    expect(layout.pages).toHaveLength(2);
+    expect(textsOf(layout)).toContain('page 1');
+  });
+
+  test('a bookmark over text before its break keeps the page of that text', () => {
+    const layout = layoutOf(
+      pageRef('') +
+        `<w:p>${START}${text('Before')}${PAGE_BREAK}</w:p>` +
+        `<w:p>${text('Target')}${END}</w:p>`
+    );
+    expect(textsOf(layout)).toContain('page 1');
   });
 
   test('a cache that names the page of the target text stays live', () => {

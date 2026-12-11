@@ -82,7 +82,7 @@ export function tableJustification(table: Element): 'left' | 'center' | 'right' 
   return value === 'left' || value === 'center' || value === 'right' ? value : undefined;
 }
 
-/** Map Word's positioned-table CSS to bounded `w:tblpPr` attributes. */
+/** Map positioned-table CSS to bounded `w:tblpPr` attributes. */
 export function tablePositionXml(table: Element): string {
   const style = parseInlineStyle(table);
   const horizontal = style.get('mso-table-anchor-horizontal')?.trim().toLowerCase();
@@ -108,7 +108,7 @@ export function tablePositionXml(table: Element): string {
 
 /**
  * Infer a fixed table grid from the row with the most explicit cell-width coverage.
- * Word writes matching `width` CSS and attributes, including on colspan cells.
+ * Desktop clipboards write matching `width` CSS and attributes, including on colspan cells.
  */
 export function tableColumnWidths(
   rows: readonly Element[],
@@ -240,7 +240,7 @@ function borderValueOf(value: string | undefined): BorderValue | undefined {
   }
   if (val === undefined) return undefined;
   if (val === 'nil') return { val, size: 0, color: color ?? 'auto' };
-  // A visible style with no width takes Word's default hairline, like `border:solid`.
+  // A visible style with no width takes the default hairline, like `border:solid`.
   if (points === undefined) return { val, size: 4, color: color ?? '000000' };
   if (points <= 0) return undefined;
   return { val, size: borderSizeOf(points), color: color ?? '000000' };
@@ -281,7 +281,7 @@ function borderElementXml(name: string, border: BorderValue): string {
   );
 }
 
-/** Preserve Word's table border styles instead of replacing them with generic black lines. */
+/** Preserve clipboard table border styles instead of replacing them with generic black lines. */
 export function tableBordersXml(table: Element, rtl = false): string {
   const style = parseInlineStyle(table);
   // Per-PARSE fallback: an mso-border-alt token outside the parser must not
@@ -317,7 +317,7 @@ export function tableBordersXml(table: Element, rtl = false): string {
   return inner.length > 0 ? `<w:tblBorders>${inner}</w:tblBorders>` : '';
 }
 
-/** Preserve a bounded Word row height and its exact/at-least rule, and a tracked row. */
+/** Preserve a bounded clipboard row height and its exact/at-least rule, and a tracked row. */
 export function tableRowPropertiesXml(row: Element): string {
   const style = parseInlineStyle(row);
   // `w:ins` / `w:del` follow the row properties in `CT_TrPr`.

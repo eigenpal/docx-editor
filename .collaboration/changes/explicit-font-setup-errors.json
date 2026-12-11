@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A missing fonts option printed a soft notice, and font.missing covered every family without a font file.",
+  "after": "A missing fonts option is a setup error printed once per open. font.installed reports families that the local computer supplies, and font.missing covers only families that use a fallback.",
+  "reason": "Only local setup diagnostics, console messages, and snapshot fields change. No shared field, operation shape, or serialized content changes, and released replicas synchronize as before.",
+  "tests": ["packages/core/src/editor/__tests__/font-setup-warning.test.ts"],
+  "changeset": "explicit-font-setup",
+  "migration": null
+}

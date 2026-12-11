@@ -6,6 +6,7 @@
 // — section inheritance, the `CT_SectPr` child order, list levels — to own a module.
 // Pure, like the rest of op application.
 
+import { pageNumberingMatches, withPageNumbering } from './tree-op-section-page-numbering.ts';
 import {
   WML_NAMESPACE_URI,
   type OoxmlNode,
@@ -60,21 +61,6 @@ import {
   schemaInsertIndex,
 } from './tree-op-properties.ts';
 
-/**
- * A `w:pPr` without its `w:sectPr`, keeping identity when there is none. `undefined`
- * when the section mark was its only content — an empty `w:pPr` serializes markup a
- * paragraph that never had one does not.
- */
-export function withoutSectionMark(pPr: OoxmlNode): OoxmlNode | undefined {
-  if (pPr.kind === 'textValue') return undefined;
-  const children = pPr.children.filter(
-    (child) => !('localName' in child) || child.localName !== 'sectPr'
-  );
-  if (children.length === pPr.children.length) return pPr;
-  if (children.length === 0) return undefined;
-  return { ...pPr, children } as OoxmlNode;
-}
-
 type SetSectionPropertiesOp = Extract<TreeDocOp, { op: 'setSectionProperties' }>;
 type SetSectionMarkOp = Extract<TreeDocOp, { op: 'setSectionMark' }>;
 
@@ -116,7 +102,7 @@ const childrenOf = (node: OoxmlNode | null): readonly OoxmlNode[] =>
 
 /**
  * Merge the op's fields into its TARGET sections — every `w:sectPr` in the part
- * (Word's "Apply to: Whole document", the default), or only the section governing
+ * ("Apply to: Whole document", the default), or only the section governing
  * `anchorParagraphId` ("Apply to: This section"). A body-level section is minted when
  * the write must reach the implicit tail section.
  *
@@ -130,7 +116,7 @@ const childrenOf = (node: OoxmlNode | null): readonly OoxmlNode[] =>
  * `cols`, `titlePg`, header/footer references — keeps its authored bytes and its node
  * identity, so a margin drag cannot degrade fidelity anywhere it did not touch. The one
  * deliberate drop is the `pgSz` paper `code` when the dimensions change: a stale paper
- * code contradicts the new size, and Word rewrites it on its own next save.
+ * code contradicts the new size, and the attribute is optional.
  */
 export function applySetSectionProperties(
   part: OoxmlPart,
@@ -160,6 +146,11 @@ export function applySetSectionProperties(
 
   const nextId = createNodeIdAllocator(part);
   const targets = targetSectionNodes(part, op.anchorParagraphId);
+  // A page numbering write that every target already holds is a true no-op: no undo step.
+  const onlyNumbering = !touchesSize && !touchesMargins && op.breakType === undefined;
+  if (onlyNumbering && targets.every((section) => pageNumberingMatches(section, op))) {
+    return { ok: true, part, effect: { ...effect, dirty: [] } };
+  }
   const replacements = new Map<string, readonly OoxmlNode[]>();
   let mintedBodySection: OoxmlNode | null = null;
   for (const section of targets) {
@@ -193,7 +184,7 @@ export function applySetSectionProperties(
 /**
  * End a section at one paragraph: mint `w:pPr/w:sectPr` cloning the governing section's
  * effective page setup, so the new section looks exactly like the one it was cut from —
- * which is what Word's next-page section break does.
+ * which is what a next-page section break does.
  */
 /**
  * Move a numbered paragraph to another level.
@@ -408,7 +399,7 @@ export function applySetParagraphTabStops(
   // layout, paint and the dialog all report none.
   //
   // Real stops and carried-through markup are never sacrificed; only clears are dropped,
-  // lowest positions first, and only in a document with more cleared positions than Word
+  // lowest positions first, and only in a document with more cleared positions than the limit
   // allows tab stops. Losing a suppression there resurrects an inherited stop, which is
   // visible and fixable. The alternative is a paragraph nothing can edit.
   // Budgeted in priority order, because ALL THREE lists can outgrow the element.
@@ -443,7 +434,7 @@ export function applySetParagraphTabStops(
         [
           wmlAttribute('val', stop.alignment),
           wmlAttribute('pos', String(stop.positionTwips)),
-          // `w:leader` defaults to `none`, so the common stop stays as Word writes it rather
+          // `w:leader` defaults to `none`, so the common stop stays as files store it rather
           // than carrying a redundant attribute. A `clear` never carries one: it removes a
           // stop, and the leader travelled with the stop it is removing.
           ...('leader' in stop && stop.leader && stop.leader !== 'none'
@@ -471,9 +462,9 @@ export function applySetParagraphTabStops(
     // `CT_PPrBase` is a strict `xsd:sequence`, and `w:tabs` sits at slot 11 — after
     // `keepNext`, `keepLines`, `pageBreakBefore`, `framePr`, `widowControl`, `numPr`,
     // `suppressLineNumbers`, `pBdr` and `shd`, not just after `pStyle` and `numPr`. Ranking
-    // against the whole sequence is the only way to land in a slot Word will read: a
+    // against the whole sequence is the only way to land in a schema-valid slot: a
     // `w:pPr` that already carried `w:keepNext` otherwise came out with `w:tabs` in front
-    // of it, which `xmllint --schema wml.xsd` rejects and Word reports as unreadable.
+    // of it, which `xmllint --schema wml.xsd` rejects as invalid.
     const index = schemaInsertIndex(pPr.children, CT_PPR_SEQUENCE, 'tabs');
     return fromEdit(insertChildren(part, pPr.id, index, [tabs], options), effect);
   }
@@ -659,7 +650,7 @@ function defaultSectionChildren(metrics: SectionMetrics, nextId: () => string): 
  * One section's children with `w:type` set to the requested break.
  *
  * `nextPage` REMOVES the element rather than writing it: an absent `w:type` already means
- * nextPage (§17.6.22), and that is the markup Word writes for the plain break. Removing it
+ * nextPage (§17.6.22), and that is the usual markup for the plain break. Removing it
  * is also what makes a next-page break inside a continuous section really start a page —
  * the cloned type would otherwise keep the two halves on one sheet.
  */
@@ -699,7 +690,7 @@ function mergedSectionChildren(
       op.orientation !== undefined
         ? op.orientation === 'landscape'
           ? 'landscape'
-          : undefined // Word's portrait is the ABSENCE of the attribute.
+          : undefined // Portrait is the ABSENCE of the attribute.
         : sectionAttribute(existingPgSz, 'orient');
     const dropped = new Set(['w', 'h', 'orient', ...(dimensionsChanged ? ['code'] : [])]);
     const kept = attributesOf(existingPgSz).filter((entry) => !dropped.has(entry.localName));
@@ -760,6 +751,11 @@ function mergedSectionChildren(
   }
 
   let children = [...childrenOf(sectPr)];
+  // `w:type` is replaced in place of any authored one, in `CT_SectPr` order.
+  if (op.breakType !== undefined) children = withSectionBreakType(children, op.breakType, nextId);
+  children = withPageNumbering(children, op, nextId, (list) =>
+    sectionInsertIndex(list, 'pgNumType')
+  );
   if (nextPgSz) {
     if (existingPgSz) {
       children = children.map((child) => (child.id === existingPgSz.id ? nextPgSz : child));
@@ -779,8 +775,8 @@ function mergedSectionChildren(
 
 /**
  * `CT_SectPr`'s child sequence — a minted element must precede every LATER-sequence
- * sibling already present (`docGrid`, `sectPrChange`, …), or Word reports the file as
- * corrupt. `w:headerReference` / `w:footerReference` are deliberately absent: they head
+ * sibling already present (`docGrid`, `sectPrChange`, …), or the file is
+ * invalid. `w:headerReference` / `w:footerReference` are deliberately absent: they head
  * the sequence, so leaving them out keeps them ahead of everything minted here.
  */
 const SECT_PR_SEQUENCE = [
@@ -824,7 +820,7 @@ function sectionInsertIndex(children: readonly OoxmlNode[], localName: string): 
 /**
  * `CT_PPr` child order (17.3.1.26). `w:rPr` sits after every base property and before
  * `w:sectPr`, so a mark written at the end of `w:pPr` would land on the wrong side of a
- * section mark and Word's reader rejects it.
+ * section mark and make the `w:pPr` schema-invalid.
  */
 const AFTER_PARAGRAPH_MARK = new Set(['sectPr', 'pPrChange']);
 

@@ -25,7 +25,14 @@ type Op = Extract<TreeDocOp, { op: 'setTableProperties' }>;
 export function validateTableProperties(part: OoxmlPart, op: Op): TreeOpRejection | null {
   if (
     !Object.keys(op).every((key) =>
-      ['op', 'tableId', 'styleId', 'headerRowCount', 'columnWidthsTwips'].includes(key)
+      [
+        'op',
+        'tableId',
+        'styleId',
+        'headerRowCount',
+        'headerRowFlags',
+        'columnWidthsTwips',
+      ].includes(key)
     )
   )
     return 'invalidArgs';
@@ -42,6 +49,7 @@ export function validateTableProperties(part: OoxmlPart, op: Op): TreeOpRejectio
       op.headerRowCount > rows.length)
   )
     return 'invalidArgs';
+  if (op.headerRowFlags !== undefined && !validHeaderRowFlags(op, rows)) return 'invalidArgs';
   if (op.columnWidthsTwips !== undefined) {
     // Merged cells take the sum of the columns they span, so the grid must place them.
     const merged = hasMerge ? validateTableResizeGrid(result.topology) : null;
@@ -62,6 +70,27 @@ export function validateTableProperties(part: OoxmlPart, op: Op): TreeOpRejectio
     if (op.columnWidthsTwips.reduce((a, b) => a + b, 0) > 31680) return 'invalidArgs';
   }
   return null;
+}
+
+const HEADER_ROW_FLAGS: ReadonlySet<string> = new Set(['on', 'off', 'clear']);
+
+function validHeaderRowFlags(op: Op, rows: readonly { readonly row: OoxmlElement }[]): boolean {
+  const flags: unknown = op.headerRowFlags;
+  if (op.headerRowCount !== undefined || !Array.isArray(flags)) return false;
+  if (flags.length === 0 || flags.length > rows.length) return false;
+  const rowIds = new Set(rows.map(({ row }) => row.id));
+  const seen = new Set<string>();
+  for (const entry of flags as readonly unknown[]) {
+    if (typeof entry !== 'object' || entry === null) return false;
+    const keys = Object.keys(entry);
+    if (keys.length !== 2 || !Object.hasOwn(entry, 'rowId') || !Object.hasOwn(entry, 'flag'))
+      return false;
+    const { rowId, flag } = entry as { rowId: unknown; flag: unknown };
+    if (typeof rowId !== 'string' || !rowIds.has(rowId) || seen.has(rowId)) return false;
+    if (typeof flag !== 'string' || !HEADER_ROW_FLAGS.has(flag)) return false;
+    seen.add(rowId);
+  }
+  return true;
 }
 
 export function applyTableProperties(part: OoxmlPart, op: Op, options?: EditOptions): TreeOpResult {
@@ -148,8 +177,32 @@ export function applyTableProperties(part: OoxmlPart, op: Op, options?: EditOpti
       cellWidths.set(cell.id, width);
     }
   }
+  const rowFlags = new Map(op.headerRowFlags?.map((entry) => [entry.rowId, entry.flag]));
+  const clearHeader = (row: OoxmlElement): OoxmlElement => {
+    const props = wmlChildNamed(row, 'trPr');
+    if (!props) return row;
+    const removed = removeTrPrChild(props, 'tblHeader');
+    if (!removed.ok) return row;
+    const empty = removed.container.children.length === 0 && props.attributes.length === 0;
+    return {
+      ...row,
+      children: empty
+        ? row.children.filter((n) => n.id !== props.id)
+        : row.children.map((n) => (n.id === props.id ? removed.container : n)),
+    } as OoxmlElement;
+  };
   rows.forEach(({ row, cells }, rowIndex) => {
     let edited: OoxmlElement = row;
+    const flag = rowFlags.get(row.id);
+    if (flag === 'clear') edited = clearHeader(edited);
+    else if (flag)
+      edited = patch(
+        edited,
+        'trPr',
+        leaf(wmlChildNamed(edited, 'trPr') ?? fresh('trPr'), 'tblHeader', {
+          val: flag === 'on' ? '1' : '0',
+        })
+      );
     if (op.headerRowCount !== undefined) {
       if (rowIndex < op.headerRowCount)
         edited = patch(

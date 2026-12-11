@@ -32,7 +32,7 @@ All public document automation APIs keep the Office.js shape: member names, sign
 - Refuse unsupported modes and operations explicitly. Never approximate them silently.
 - Record supported subsets and differences in `packages/editor-api/compat/manifest.json` and the public documentation.
 - For each new public member, extend the pinned Office.js reference, conformance fixtures, and runtime tests.
-- Keep host creation, collaboration transport, and job orchestration separate from the Office-shaped document model.
+- Keep host creation, collaboration transport, and job orchestration separate from the Office.js-shaped document model.
 - Do not claim full Office.js compatibility from subset conformance.
 - Record per-endpoint runtime differences in `packages/editor-api/compat/runtime-notes.json`. A signature match does not prove runtime equivalence.
 
@@ -62,7 +62,7 @@ All public document automation APIs keep the Office.js shape: member names, sign
 | `pro` | Review module (comments, tracked changes) + custom nodes, as `EditorModule`s | published, Pro license |
 | `docx-to-markdown` | DOCX to Markdown conversion with pages and media | published |
 | `docx-to-pdf` | DOCX to PDF conversion on Node.js | release-enabled, EigenPal Pro License |
-| `fonts` | Metric-compatible substitutes for common DOCX default fonts | published |
+| `fonts` | Metric-compatible substitutes for common DOCX default fonts. All substitutes come from one table, `core/src/layout/font-substitution-table.ts`; run `bun run --filter '@docx-editor.dev/fonts' substitutions:sync` after you change it | published |
 | `vue` | The Vue 3 adapter twin, parity-gated against `react` | published |
 | `nuxt` | Nuxt module over the Vue adapter | WIP, private |
 

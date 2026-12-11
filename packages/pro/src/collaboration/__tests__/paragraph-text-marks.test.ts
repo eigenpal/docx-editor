@@ -193,3 +193,52 @@ describe('text marks', () => {
     expect([...(heard[0] as ReadonlySet<Y.Text>)]).toEqual([own]);
   });
 });
+
+// Identities read the marks per clock only for inserts a mark can reach. These pin that the
+// range answer never says "unmarked" for a clock that `origin` would answer for.
+describe('marks over a clock range', () => {
+  test('a range is unmarked only when no clock of it has a mark of that kind', () => {
+    const { doc } = docWithText(7);
+    const marks = textMarksOf(doc);
+    marks.markCopy('move', 7, 10, 3, '1:100');
+    marks.markCopy('restore', 7, 20, 2, '1:200');
+    // Before, after, and between the marks.
+    expect(marks.maybeMarked('move', 7, 0, 10)).toBe(false);
+    expect(marks.maybeMarked('move', 7, 13, 20)).toBe(false);
+    // Overlapping the start, the end, and inside.
+    expect(marks.maybeMarked('move', 7, 8, 11)).toBe(true);
+    expect(marks.maybeMarked('move', 7, 12, 30)).toBe(true);
+    expect(marks.maybeMarked('move', 7, 11, 12)).toBe(true);
+    // Another kind or another client.
+    expect(marks.maybeMarked('restore', 7, 10, 13)).toBe(false);
+    expect(marks.maybeMarked('restore', 7, 0, 21)).toBe(true);
+    expect(marks.maybeMarked('move', 8, 0, 100)).toBe(false);
+  });
+
+  test('a mark that starts inside an insert gives the rest of the insert its identity', () => {
+    const { doc, text } = docWithText(7);
+    text.insert(0, 'abcd');
+    const item = firstItem(text)!;
+    // Only the middle two characters are a copy.
+    textMarksOf(doc).markCopy('move', item.id.client, item.id.clock + 1, 2, '1:100');
+    const identities = textIdentities(text);
+    expect(identities.ids).toEqual(['7:0', '1:100', '1:101', '7:3']);
+    expect(identities.moved).toEqual([false, true, true, false]);
+    expect(identities.items).toEqual(['7:0', '7:1', '7:2', '7:3']);
+    expect(identities.origins).toEqual([null, '7:0', '7:1', '7:2']);
+  });
+
+  test('an unmarked insert reads its own item IDs as identities', () => {
+    const { doc, text } = docWithText(7);
+    text.insert(0, 'ab');
+    text.insert(1, 'X');
+    // A mark of another insert of the same client does not reach these characters.
+    textMarksOf(doc).markCopy('restore', 7, 50, 2, '1:100');
+    const identities = textIdentities(text);
+    expect(identities.ids).toEqual(['7:0', '7:2', '7:1']);
+    expect(identities.clients).toEqual([7, 7, 7]);
+    expect(identities.clocks).toEqual([0, 2, 1]);
+    expect(identities.origins).toEqual([null, '7:0', '7:0']);
+    expect(identities.restored).toEqual([false, false, false]);
+  });
+});

@@ -148,6 +148,7 @@ export {
   type ZipRejection,
   type ZipLimits,
   type ZipReadResult,
+  COMPOUND_FILE_DETAIL,
   DEFAULT_ZIP_LIMITS,
   readZip,
   writeZip,
@@ -178,14 +179,23 @@ export {
 export {
   DEFAULT_OMML_LIMITS,
   OFFICE_MATH_NAMESPACE_URI,
+  equationExpressionReplacementOmml,
   equationExpressionToLinearMath,
+  equationMatrixColumnJustification,
+  linearMathReplacementOmml,
   linearMathToOmml,
   parseLinearMath,
   projectOmmlEquation,
+  sameEquationExpression,
   type EquationBoxEdges,
   type EquationBoxStrikes,
   type EquationControlSource,
   type EquationExpression,
+  type EquationExpressionOmmlResult,
+  type EquationExpressionRejection,
+  type EquationRunShading,
+  type EquationMatrixColumnGroup,
+  type EquationMatrixSpacing,
   type LinearMathOmmlResult,
   type LinearMathParseResult,
   type LinearMathRejection,
@@ -203,7 +213,9 @@ export {
   type OoxmlPackageRejection,
   type OoxmlPackageResult,
   type OoxmlExternalTarget,
+  type OoxmlUnreadPart,
 } from './ooxml-package.ts';
+export { describeDocumentRejection } from './rejection-text.ts';
 export {
   type SupportedImageMime,
   type RenderableImageMime,
@@ -310,6 +322,16 @@ export {
   type TocOutlineHeading,
 } from './toc-build.ts';
 export { resolveTocRowHeadings } from './toc-rows.ts';
+export {
+  APPLICATION_PARAGRAPH_PROPERTIES,
+  APPLICATION_RUN_PROPERTIES,
+  omittedDocDefaults,
+  type OmittedDocDefaults,
+} from './application-doc-defaults.ts';
+export {
+  FORMAT_DEFAULT_EAST_ASIAN_FAMILY,
+  FORMAT_DEFAULT_LATIN_FAMILY,
+} from './default-font-faces.ts';
 export {
   deriveOoxmlIndexes,
   indexStyles,
@@ -609,6 +631,7 @@ export {
   type PictureEffectsProjection,
   type ShapeEffectsInput,
 } from './drawing-renderers.ts';
+export { clampMetafileBitmapSources } from './metafile-bitmap-source.ts';
 export type {
   MetafileCommand,
   MetafileDrawing,
@@ -680,3 +703,4 @@ export { isElement } from './drawing-projection-walk.ts';
 export { lowerDrawingTextBody } from './drawingml-text-lowering.ts';
 export { schemaAttributeValue } from './ooxml-drawing-rules.ts';
 export { shapeThemeCacheToken } from './theme-color-resolution.ts';
+export { equationLinearMathLimit } from './omml-linear-limit.ts';

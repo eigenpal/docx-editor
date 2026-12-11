@@ -4,7 +4,7 @@
 // of them, and a paragraph joins one by carrying `w:pPr/w:numPr/w:numId`. So a list is an
 // EQUIVALENCE CLASS over the story's paragraphs, and "the paragraphs of list 3" is a filter, not
 // a walk of a container. Two paragraphs at opposite ends of a document with prose and another
-// list between them are in the same list if they name the same number; Word agrees.
+// list between them are in the same list if they name the same number.
 //
 // LEVEL, NOT MARKER. This lane answers `w:ilvl` — the level a paragraph declares, which is what
 // selects its format and what Increase/Decrease Indent moves — and nothing about the string the
@@ -21,7 +21,7 @@ import { namedChild, paragraphPropertiesNodeOf } from '../store/store/tree-op-no
 import type { AutomationStoryReads } from './reads.ts';
 
 /**
- * Word's own ceiling: nine levels, `w:ilvl` 0-8 (ECMA-376 17.9.4).
+ * The ceiling: nine levels, `w:ilvl` 0-8 (ECMA-376 17.9.4).
  *
  * A level outside it is refused rather than clamped — `numbering.xml` defines no format for it,
  * so a paragraph put there numbers with nothing and paints no marker at all.
@@ -55,7 +55,7 @@ function wmlValue(node: OoxmlNode | undefined): string | null {
 /**
  * Read `w:numPr` off one paragraph.
  *
- * `w:numId="0"` is not a list. ECMA-376 gives it the meaning "no numbering", and Word writes it
+ * `w:numId="0"` is not a list. ECMA-376 gives it the meaning "no numbering", and files use it
  * when a style numbers a paragraph and the paragraph turns it off — so treating it as a list
  * would report a list whose items paint no markers, and would let a caller move levels inside it.
  */

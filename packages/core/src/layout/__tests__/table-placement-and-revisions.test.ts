@@ -2,7 +2,7 @@
 // `w:tblCellSpacing` 17.4.45), and which paragraphs a tracked revision removes from it.
 //
 // A `w:del` on the paragraph MARK (17.13.5.15) joins a paragraph to the next one. When the
-// paragraph's content is deleted too, nothing survives the join and Word shows no line —
+// paragraph's content is deleted too, nothing survives the join and no line shows —
 // but layout still measured a full line box for it, because deleted runs contribute no
 // spans and an empty paragraph is still a paragraph.
 
@@ -297,7 +297,7 @@ describe('a tracked revision can remove a paragraph from the rendered document',
     );
   });
 
-  test('deleted content under a SURVIVING mark keeps the empty line Word shows', () => {
+  test('deleted content under a SURVIVING mark keeps the empty line', () => {
     expect(revisionRemovesParagraph(paragraphOf(`<w:p>${deletedRun('gone')}</w:p>`))).toBe(false);
   });
 

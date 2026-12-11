@@ -16,7 +16,7 @@ import type {
   InsertLocation,
 } from '../index.ts';
 
-test('table editing has matching public server/browser types and Office-shaped call signatures', () => {
+test('table editing has matching public server/browser types and Office.js-shaped call signatures', () => {
   expectTypeOf<BrowserTable>().toEqualTypeOf<Table>();
   expectTypeOf<BrowserCell>().toEqualTypeOf<TableCell>();
   expectTypeOf<Range['insertTable']>().toEqualTypeOf<

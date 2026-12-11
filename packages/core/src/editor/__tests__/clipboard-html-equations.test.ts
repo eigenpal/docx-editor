@@ -1,9 +1,9 @@
-// Word clipboard Office Math pastes as editable equations.
+// Clipboard OMML pastes as editable equations.
 //
-// fixtures/word-mac-equations.html is a Word for Mac clipboard capture of one inline
+// fixtures/clipboard-mac-equations.html is a macOS desktop clipboard capture of one inline
 // and one display equation, with the preview pictures replaced by a 1x1 PNG.
 //
-// The clipboard shapes and the Mac Word equation sample come from the wordpaste
+// The clipboard shapes and the macOS equation sample come from the wordpaste
 // test suite (https://github.com/smrifat1411/wordpaste, test/omml-to-latex.test.ts
 // and test/word-paste-cleaner.test.ts at commit 8efd286).
 // Copyright (c) 2026 Rifat Hossain. Used under the MIT License; the full license
@@ -33,8 +33,8 @@ const PNG =
 
 const FALLBACK = `<![if !msEquation]><span><img width=40 height=20 src="${PNG}"></span><![endif]>`;
 
-/** The real Mac Word clipboard equation: fraction plus sub/superscripts, no `m:t`. */
-const MAC_WORD_EQUATION =
+/** The real macOS desktop clipboard equation: fraction plus sub/superscripts, no `m:t`. */
+const MAC_DESKTOP_EQUATION =
   '<m:oMath>' +
   '<m:sSub><m:e><m:r>Z</m:r></m:e><m:sub><m:r>A</m:r></m:sub></m:sSub>' +
   '<m:r>-</m:r>' +
@@ -45,7 +45,7 @@ const MAC_WORD_EQUATION =
   '</m:num><m:den><m:r>2gD</m:r></m:den></m:f>' +
   '</m:oMath>';
 
-function wordHtml(body: string): string {
+function desktopHtml(body: string): string {
   return (
     '<html xmlns:m="http://schemas.microsoft.com/office/2004/12/omml">' +
     '<head><meta name=ProgId content=Word.Document></head><body>' +
@@ -54,7 +54,7 @@ function wordHtml(body: string): string {
 }
 
 function project(body: string): { xml: string; imageCount: number; equations: OoxmlNode[] } {
-  const projected = projectExternalHtml(wordHtml(body));
+  const projected = projectExternalHtml(desktopHtml(body));
   if (!projected.ok) throw new Error(projected.reason);
   const read = readOoxmlPackage(projected.fragmentBytes);
   if (!read.ok) throw new Error(read.reason);
@@ -78,10 +78,10 @@ function linearOf(equation: OoxmlNode): string {
   return equationExpressionToLinearMath(projection.expression);
 }
 
-describe('Word clipboard equations', () => {
-  test('recovers both equations from a Word for Mac capture', () => {
+describe('clipboard equations', () => {
+  test('recovers both equations from a macOS desktop capture', () => {
     const html = readFileSync(
-      new URL('./fixtures/word-mac-equations.html', import.meta.url),
+      new URL('./fixtures/clipboard-mac-equations.html', import.meta.url),
       'utf8'
     );
     const projected = projectExternalHtml(html);
@@ -128,15 +128,15 @@ describe('Word clipboard equations', () => {
     }
   });
 
-  test('keeps the structure of the Mac Word sample', () => {
-    const { equations } = project(`<p class=MsoNormal>${MAC_WORD_EQUATION}${FALLBACK}</p>`);
+  test('keeps the structure of the macOS sample', () => {
+    const { equations } = project(`<p class=MsoNormal>${MAC_DESKTOP_EQUATION}${FALLBACK}</p>`);
     expect(equations).toHaveLength(1);
     expect(linearOf(equations[0]!)).toBe('Z_{A}-Z_{B}=f{LV^{2}}/{2gD}');
   });
 
   test('drops the paired fallback picture of a recovered equation', () => {
     const { imageCount, xml } = project(
-      `<p class=MsoNormal>before ${MAC_WORD_EQUATION}${FALLBACK} after</p>`
+      `<p class=MsoNormal>before ${MAC_DESKTOP_EQUATION}${FALLBACK} after</p>`
     );
     expect(imageCount).toBe(0);
     expect(xml).not.toContain('<w:drawing>');
@@ -146,7 +146,7 @@ describe('Word clipboard equations', () => {
 
   test('drops a fallback with nested VML conditionals', () => {
     const { imageCount, equations } = project(
-      `<p class=MsoNormal>${MAC_WORD_EQUATION}<![if !msEquation]>` +
+      `<p class=MsoNormal>${MAC_DESKTOP_EQUATION}<![if !msEquation]>` +
         `<![if !vml]><img src="${PNG}"><![endif]><![endif]></p>`
     );
     expect(equations).toHaveLength(1);
@@ -223,7 +223,7 @@ describe('Word clipboard equations', () => {
 
   test('a paragraph with only an equation still projects as a paragraph', () => {
     const { xml, equations } = project(
-      `<p class=MsoNormal>${MAC_WORD_EQUATION}</p><p class=MsoNormal>next</p>`
+      `<p class=MsoNormal>${MAC_DESKTOP_EQUATION}</p><p class=MsoNormal>next</p>`
     );
     expect(equations).toHaveLength(1);
     expect((xml.match(/<w:p[ >]/g) ?? []).length).toBe(2);
@@ -244,7 +244,7 @@ describe('Word clipboard equations', () => {
     const depth = 200;
     const nested = '<m:e><m:d>'.repeat(depth) + '<m:r>x</m:r>' + '</m:d></m:e>'.repeat(depth);
     const projected = projectExternalHtml(
-      wordHtml(`<p class=MsoNormal><m:oMath><m:d>${nested}</m:d></m:oMath>tail</p>`)
+      desktopHtml(`<p class=MsoNormal><m:oMath><m:d>${nested}</m:d></m:oMath>tail</p>`)
     );
     expect(projected.ok).toBe(true);
   });
@@ -292,6 +292,61 @@ describe('MathML clipboard equations', () => {
     expect(xml).toContain('<w:color w:val="FF0000"/>');
   });
 
+  test('a table keeps its column alignment and baseline row, and fills short rows', () => {
+    const { equations, xml } = math(
+      '<mtable align="baseline -1" columnalign="left right">' +
+        '<mtr><mtd><mn>1</mn></mtd><mtd><mn>22</mn></mtd><mtd><mn>3</mn></mtd></mtr>' +
+        '<mtr></mtr><mtr><mtd><mn>4</mn></mtd></mtr></mtable>'
+    );
+    expect(xml).toContain(
+      '<m:m><m:mPr><m:baseJc m:val="bottom"/><m:mcs>' +
+        '<m:mc><m:mcPr><m:count m:val="1"/><m:mcJc m:val="left"/></m:mcPr></m:mc>' +
+        '<m:mc><m:mcPr><m:count m:val="2"/><m:mcJc m:val="right"/></m:mcPr></m:mc>' +
+        '</m:mcs></m:mPr>'
+    );
+    // The empty row is left out, and the short row ends with empty cells.
+    expect(xml.match(/<m:mr>/g)).toHaveLength(2);
+    expect(xml).toContain('<m:e><m:r>');
+    expect(xml).toContain('<m:e/><m:e/></m:mr></m:m>');
+    expect(equations).toHaveLength(1);
+    // A negative row number counts from the last row.
+    expect(
+      math(
+        '<mtable align="baseline -2"><mtr><mtd><mn>1</mn></mtd></mtr><mtr><mtd><mn>2</mn></mtd></mtr></mtable>'
+      ).xml
+    ).toContain('<m:m><m:mPr><m:baseJc m:val="top"/></m:mPr>');
+  });
+
+  test('a table larger than a drawn matrix is not padded', () => {
+    const wide = `<mtr>${'<mtd><mn>1</mn></mtd>'.repeat(65)}</mtr>`;
+    const short = '<mtr><mtd><mn>2</mn></mtd></mtr>'.repeat(3);
+    const { xml } = math(`<mtable>${wide}${short}</mtable>`);
+    expect(xml.match(/<m:e>/g)).toHaveLength(68);
+    expect(xml).not.toContain('<m:e/>');
+  });
+
+  test('a copied matrix pastes back as the same matrix', () => {
+    const cell = (text: string) => `<m:e><m:r><m:t>${text}</m:t></m:r></m:e>`;
+    const source = mount(
+      `<w:p xmlns:m="${OFFICE_MATH_NAMESPACE_URI}"><m:oMath><m:m><m:mPr><m:baseJc m:val="top"/><m:mcs>` +
+        '<m:mc><m:mcPr><m:count m:val="1"/><m:mcJc m:val="left"/></m:mcPr></m:mc></m:mcs></m:mPr>' +
+        `<m:mr>${cell('a')}${cell('b')}</m:mr><m:mr>${cell('c')}${cell('d')}</m:mr></m:m>` +
+        '</m:oMath></w:p>'
+    );
+    putCaret(source.surface, 0);
+    source.surface.selectAll();
+    const html = source.surface.copyFlavours().html;
+    source.container.remove();
+    const mathml = /<math[\s\S]*<\/math>/.exec(html)![0];
+    const { xml } = project(`<p>${mathml}</p>`);
+    expect(xml).toContain(
+      '<m:m><m:mPr><m:baseJc m:val="top"/><m:mcs>' +
+        '<m:mc><m:mcPr><m:count m:val="1"/><m:mcJc m:val="left"/></m:mcPr></m:mc>' +
+        '<m:mc><m:mcPr><m:count m:val="1"/><m:mcJc m:val="center"/></m:mcPr></m:mc>' +
+        '</m:mcs></m:mPr><m:mr><m:e><m:r>'
+    );
+  });
+
   test('a block MathML equation pastes as a display equation', () => {
     const { xml } = project('<math display="block"><mi>x</mi></math>');
     expect(xml).toContain('<m:oMathPara><m:oMath>');
@@ -303,13 +358,13 @@ describe('MathML clipboard equations', () => {
   });
 });
 
-describe('pasting Word equations into the editor', () => {
+describe('pasting clipboard equations into the editor', () => {
   test('lands an editable equation that survives save and reopen', async () => {
     const target = mount(paragraph('ab'));
     putCaret(target.surface, 1);
     target.surface.pasteRich(
       'Z',
-      wordHtml(`<p class=MsoNormal>${MAC_WORD_EQUATION}${FALLBACK}</p>`)
+      desktopHtml(`<p class=MsoNormal>${MAC_DESKTOP_EQUATION}${FALLBACK}</p>`)
     );
     const markup = serializeOoxmlPart(target.surface.session.part());
     expect(markup).toContain('<m:oMath');
@@ -322,7 +377,7 @@ describe('pasting Word equations into the editor', () => {
   });
 });
 
-describe('copying equations to other applications', () => {
+describe('copying equations to the clipboard', () => {
   const M = 'http://schemas.openxmlformats.org/officeDocument/2006/math';
   const body =
     `<w:p xmlns:m="${M}"><w:r><w:t xml:space="preserve">Inline </w:t></w:r>` +
@@ -341,7 +396,7 @@ describe('copying equations to other applications', () => {
     return html;
   }
 
-  test('writes OMML for Word and MathML for other applications', () => {
+  test('writes OMML and MathML in the clipboard HTML', () => {
     const html = copied();
     expect(
       html.startsWith('<html xmlns:m="http://schemas.microsoft.com/office/2004/12/omml">')
@@ -379,7 +434,7 @@ describe('copying equations to other applications', () => {
       '<m:e><m:r><m:t>y</m:t></m:r></m:e>';
     const source = mount(
       `<w:p xmlns:m="${M}"><m:oMath><m:nary><m:naryPr><m:chr m:val="∑"/>` +
-        `<m:subHide m:val="1"/></m:naryPr>${limits}</m:nary></m:oMath></w:p>`
+        `<m:subHide m:val="maybe"/></m:naryPr>${limits}</m:nary></m:oMath></w:p>`
     );
     putCaret(source.surface, 0);
     source.surface.selectAll();
@@ -412,6 +467,27 @@ describe('copying equations to other applications', () => {
     const fixed = copy('<m:dPr><m:grow m:val="0"/></m:dPr>');
     expect(fixed.text).toBe('(a|b)');
     expect(fixed.html).toContain('<mo fence="true" stretchy="false">(</mo>');
+  });
+
+  test('a matrix copies as a MathML table with its column alignment and baseline row', () => {
+    const cell = (text: string) => `<m:e><m:r><m:t>${text}</m:t></m:r></m:e>`;
+    const source = mount(
+      `<w:p xmlns:m="${M}"><m:oMath><m:m><m:mPr><m:baseJc m:val="top"/><m:mcs>` +
+        '<m:mc><m:mcPr><m:count m:val="1"/><m:mcJc m:val="left"/></m:mcPr></m:mc></m:mcs></m:mPr>' +
+        `<m:mr>${cell('a')}${cell('b')}</m:mr><m:mr>${cell('c')}${cell('d')}</m:mr></m:m>` +
+        '</m:oMath></w:p>'
+    );
+    putCaret(source.surface, 0);
+    source.surface.selectAll();
+    const flavours = source.surface.copyFlavours();
+    source.container.remove();
+    expect(flavours.html).toContain(
+      '<mtable align="baseline 1" columnalign="left center">' +
+        '<mtr><mtd><mrow><mi>a</mi></mrow></mtd><mtd><mrow><mi>b</mi></mrow></mtd></mtr>' +
+        '<mtr><mtd><mrow><mi>c</mi></mrow></mtd><mtd><mrow><mi>d</mi></mrow></mtd></mtr></mtable>'
+    );
+    // The OMML half keeps the source matrix.
+    expect(flavours.html).toContain('<m:baseJc m:val="top"');
   });
 
   test('the HTML alone pastes back as the same equations without duplicates', () => {

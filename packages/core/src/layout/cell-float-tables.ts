@@ -43,11 +43,12 @@
 import { WML_NAMESPACE_URI, type OoxmlElement } from '@docx-editor.dev/core/store';
 import type { ExclusionZone } from './drawing-exclusion.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
-import { emitNestedTable } from './nested-table-layout.ts';
+import { emitNestedTable, nestedTableStructure } from './nested-table-layout.ts';
 import type { BlockFragmentRecord, TableFragmentRecord } from './semantic-records.ts';
 import type { TableFlowDeps } from './semantic-table-layout.ts';
 import type { TableFloatPosition } from './semantic-table.ts';
 import { shiftBlocks } from './table-fragment-finalize.ts';
+import { noteFloatStack, withFrameIndent } from './table-float-frame.ts';
 import { readTableFloatPosition } from './table-float-properties.ts';
 import { noOverlapShift, type NoOverlapObstacle } from './table-float-overlap.ts';
 import { sameTablePosition } from './table-float-stack.ts';
@@ -94,7 +95,8 @@ export interface CellFloats {
   reachesEarlierLines(fragment: BlockFragmentRecord): boolean;
 }
 
-function tablePropertiesOf(table: OoxmlElement): OoxmlElement | undefined {
+/** The `w:tblPr` of a table, if it has one. */
+export function tablePropertiesOf(table: OoxmlElement): OoxmlElement | undefined {
   for (const child of table.children)
     if (
       child.kind !== 'textValue' &&
@@ -161,7 +163,10 @@ export function createCellFloats(
     'cellFloatMovedDownIndents'
   );
 
-  /** The grid left of a float `width` wide: authored, then kept inside the cell box. */
+  /**
+   * The grid left of a float `width` wide: authored, the table indent its positioning frame
+   * holds included (`table-float-frame.ts`), then kept inside the cell box.
+   */
   const originX = (float: TableFloatPosition, width: number): number => {
     const x = tableFloatOriginX(float, width, frames);
     return Math.max(box.left, Math.min(x, box.right - width));
@@ -233,8 +238,8 @@ export function createCellFloats(
     continuation,
     freshBand = false
   ): NestedTableResult => {
-    const float = depth <= MAX_CELL_FLOAT_DEPTH ? cellTableFloat(table) : undefined;
-    if (!float) {
+    const authored = depth <= MAX_CELL_FLOAT_DEPTH ? cellTableFloat(table) : undefined;
+    if (!authored) {
       // A table that stays in flow starts below the floats placed before it.
       const start = Math.max(top, floatBottom);
       return emitNestedTable(
@@ -276,6 +281,19 @@ export function createCellFloats(
       );
     const probe = layAt(top, undefined, probeDeps);
     const probeFragment = probe?.fragment;
+    // Text wraps around the frame: the left distance takes the frame indent. Only a mode
+    // with the frame rule reads the structure for it. A table that stacks below the one
+    // before it takes the indent of the first table of the stack.
+    let frameIndentPt = 0;
+    if (hasCompatibilityRule(deps.compatibilityMode, 'floatingTableIndentFrame')) {
+      const above = blocks[blocks.indexOf(table) - 1];
+      const stacks = above?.kind === 'table' && cellTableFloat(above) !== undefined;
+      noteFloatStack(table, stacks && sameTablePosition(table, above) ? above : undefined);
+      frameIndentPt =
+        nestedTableStructure(table, Math.max(1, tableRight - tableLeft), depth, flowDeps)
+          ?.floatFrameIndentPt ?? 0;
+    }
+    const float = withFrameIndent(authored, frameIndentPt);
     // The band cannot hold what is left of a continued float: it splits in flow again.
     if (!probeFragment || probe.remainder)
       return layAt(

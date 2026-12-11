@@ -12,7 +12,7 @@
 // has no furniture; a later section that declares its own refs uses those; a later section
 // that declares nothing keeps the previous section's furniture.
 //
-// Fail-open per reference, exactly as Word behaves: a dangling r:id renders no header
+// Fail-open per reference: a dangling r:id renders no header
 // rather than refusing the document. Traversal safety was already enforced at load.
 
 import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
@@ -43,7 +43,7 @@ export type HeaderFooterKind = 'header' | 'footer';
  * A section's resolved header and footer parts, by variant.
  *
  * The `even` variant is only honoured when `w:evenAndOddHeaders` is set in settings.xml —
- * without it Word ignores an authored even header, and so does this.
+ * without it an authored even header has no effect.
  */
 export interface HeaderFooterParts {
   readonly headers: ReadonlyMap<HeaderFooterVariant, OoxmlPart>;
@@ -170,7 +170,7 @@ function sectionPropertySummaryOf(node: OoxmlNode): SectionPropertySubtreeSummar
 /**
  * `w:sectPr` nodes in section order, aligned with layout's `enumerateDocumentSections`.
  *
- * `null` means a section with no `w:sectPr` node (Word defaults, inherits HF from previous).
+ * `null` means a section with no `w:sectPr` node (defaults, inherits HF from previous).
  * Paragraph-level breaks first; the final entry covers remaining blocks (body-level or null).
  */
 export function collectSectionPropertyNodes(root: OoxmlNode): Array<OoxmlElement | null> {
@@ -230,7 +230,7 @@ function referencesFromSectPr(
     );
     if (!resolved) continue;
     const target = isHeader ? headers : footers;
-    // Word honours the FIRST reference of a given type; a duplicate is ignored.
+    // The FIRST reference of a given type applies; a duplicate is ignored.
     if (!target.has(variant)) target.set(variant, resolved);
   }
   return {
@@ -335,12 +335,23 @@ function resolveHeaderFooterBySection(pkg: OoxmlPackage): HeaderFooterResolution
     return cached;
   }
 
+  // One index per resolution, built on the first reference. A search of the whole list per
+  // reference costs sections x references x relationships: with thousands of sections and tens
+  // of thousands of relationships, over a billion comparisons. The `Id` of a `Relationship`
+  // element is unique within its Relationships part (ECMA-376 Part 2, 6.5.3.4), so the first
+  // record wins.
+  let byId: Map<string, (typeof relationships)[number]> | null = null;
   const partForReference = (
     relId: string | undefined,
     typeUri: string
   ): { part: OoxmlPart; rId: string } | undefined => {
     if (!relId) return undefined;
-    const record = relationships.find((rel) => rel.id === relId && rel.type === typeUri);
+    if (!byId) {
+      byId = new Map();
+      for (const rel of relationships) if (!byId.has(rel.id)) byId.set(rel.id, rel);
+    }
+    const found = byId.get(relId);
+    const record = found?.type === typeUri ? found : undefined;
     if (!record) return undefined;
     const resolved = resolveRelationship(record);
     if (resolved.mode !== 'Internal' || !resolved.target.ok) return undefined;

@@ -67,7 +67,7 @@ const paragraph = (text: string, pPr = '') =>
 const oneCellTable = (content: string, tcPr = '') =>
   `<w:tbl><w:tr><w:tc>${tcPr}${content}</w:tc></w:tr></w:tbl>`;
 
-/** A four-edge box: 1pt rules, 4pt from the text — Word's own Box defaults. */
+/** A four-edge box: 1pt rules, 4pt from the text — the standard Box defaults. */
 const BOX =
   '<w:pBdr>' +
   '<w:top w:val="single" w:sz="8" w:space="4" w:color="C00000"/>' +
@@ -122,7 +122,7 @@ describe('a boxed cell paragraph publishes the whole frame, not just the underli
     expect(top.box.y + top.box.height).toBe(line.box.y - 4);
     expect(bottom.box.y).toBe(line.box.y + line.box.height + 4);
 
-    // Word draws the side rules OUTSIDE the text column and never re-breaks the lines,
+    // Side rules draw OUTSIDE the text column and never re-break the lines,
     // so inside a cell they hang into the cell margin exactly as they hang into the
     // page margin in the body.
     expect(left.box.x + left.box.width).toBe(line.box.x - 4);
@@ -188,7 +188,7 @@ describe('a boxed cell paragraph publishes the whole frame, not just the underli
 });
 
 describe('consecutive cell paragraphs with identical borders are ONE bordered block', () => {
-  /** Word's `HorizontalLine`: a bottom rule and nothing else. */
+  /** The standard `HorizontalLine`: a bottom rule and nothing else. */
   const RULE = '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr>';
 
   test('two identically ruled paragraphs draw one rule, not two', () => {
@@ -267,11 +267,12 @@ describe('consecutive cell paragraphs with identical borders are ONE bordered bl
     const fragments = cellParagraphs(
       lay(oneCellTable(paragraph('first', withBetween) + paragraph('second', withBetween)))
     );
-    expect(sides(fragments[0]!).sort()).toEqual(['between', 'top']);
-    expect(sides(fragments[1]!)).toEqual(['bottom']);
+    // The `between` rule opens the paragraph below it (§17.3.1.5).
+    expect(sides(fragments[0]!)).toEqual(['top']);
+    expect(sides(fragments[1]!).sort()).toEqual(['between', 'bottom']);
     // `bottomBorder` names the block's bottom rule alone; a `between` is a different edge.
     expect(fragments[0]!.bottomBorder).toBeUndefined();
-    expect(stroke(fragments[0]!, 'between').edge.color).toBe('00B050');
+    expect(stroke(fragments[1]!, 'between').edge.color).toBe('00B050');
   });
 
   test('paragraphs whose borders differ each keep their own frame', () => {

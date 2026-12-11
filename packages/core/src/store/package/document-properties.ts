@@ -1,6 +1,6 @@
 // The document's own metadata — what `docProps/core.xml` and `docProps/app.xml` record.
 //
-// Word's document-property fields (TITLE, AUTHOR, SUBJECT, …) paint these strings. The values
+// The document-property fields (TITLE, AUTHOR, SUBJECT, …) paint these strings. The values
 // are ATTACKER-CONTROLLED: a `.docx` is a zip whose XML the sender fully controls, so every
 // string is capped here at the trust boundary and the downstream paint sink writes it through
 // `textContent` (never markup). This reader only extracts the known, fixed properties by their
@@ -25,7 +25,7 @@ const EXTENDED_PROPERTIES_NAMESPACE_URI =
 export const MAX_DOCUMENT_PROPERTY_CHARS = 4096;
 
 /**
- * The document metadata Word's document-property fields render.
+ * The document metadata the document-property fields render.
  *
  * Every member is optional: an absent part, an absent element, or an empty value all read as
  * `undefined`, and a field over a missing property paints nothing. Keys are engine-internal

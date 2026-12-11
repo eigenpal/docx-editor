@@ -28,6 +28,8 @@ export default defineConfig(
     // and the index bundle drops in lockstep.
     esbuildOptions(options) {
       options.charset = 'utf8';
+      // Omit formatting whitespace from the generated locale bundles.
+      options.minifyWhitespace = true;
     },
   })
 );

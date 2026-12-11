@@ -1,19 +1,19 @@
 // The blank template's style gallery, and the list gesture that depends on it.
 //
-// Word keeps its built-in styles LATENT in a new document and writes the definition the
+// The standard template keeps its built-in styles LATENT in a new document and writes the definition the
 // first time one is used. Nothing here can materialize a latent style, so the template
 // has to ship them — otherwise a New document offers one style and cannot make a heading.
 //
 // List Paragraph is the one with a visible second job: `w:contextualSpacing` is what
 // closes the 8pt gap BETWEEN consecutive list items, and `toggleList` applies the style
-// the way Word's own list gesture does.
+// the way the standard list gesture does.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { blankDocumentBytes } from '../blank-document.ts';
+import { blankDocumentBytes } from '../../store/package/blank-document.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import type { PaginatedSurface } from '../paginated-surface.ts';
 
@@ -96,18 +96,18 @@ async function savedStyles(editor: DocxEditorInstance): Promise<string> {
 }
 
 describe("the blank template's style gallery", () => {
-  test("it defines Word's built-in styles, in Word's gallery order", () => {
+  test('it defines the built-in styles, in style list order', () => {
     const { editor } = mount(blankDocumentBytes());
     const paragraphStyles = editor
       .getDocumentStyles()
       .filter((style) => style.type === 'paragraph')
       .map((style) => style.styleId);
 
-    // Order is the gallery's, not the file's: Normal, Title, Subtitle, then the headings.
+    // Order is the style list's, not the file's: the default style, the quick styles by
+    // `w:uiPriority`, then the semi-hidden Caption.
     expect(paragraphStyles).toEqual([
       'Normal',
-      'Title',
-      'Subtitle',
+      'NoSpacing',
       'Heading1',
       'Heading2',
       'Heading3',
@@ -117,10 +117,11 @@ describe("the blank template's style gallery", () => {
       'Heading7',
       'Heading8',
       'Heading9',
+      'Title',
+      'Subtitle',
       'Quote',
-      'Caption',
-      'NoSpacing',
       'ListParagraph',
+      'Caption',
     ]);
   });
 
@@ -144,7 +145,7 @@ describe("the blank template's style gallery", () => {
     expect(blockHeights(surface)[0]!).toBeGreaterThan(plain);
   });
 
-  test('it defines the built-in Caption style for pasted Word captions', async () => {
+  test('it defines the built-in Caption style for pasted captions', async () => {
     const { editor } = mount(blankDocumentBytes());
     const styles = await savedStyles(editor);
     expect(styles).toContain('w:styleId="Caption"');
@@ -152,7 +153,7 @@ describe("the blank template's style gallery", () => {
   });
 });
 
-describe('toggleList applies List Paragraph, as Word does', () => {
+describe('toggleList applies List Paragraph', () => {
   test('consecutive items close up and the list keeps its space against what follows', async () => {
     const { editor, surface } = mount(blankDocumentBytes());
     surface.type('one');
@@ -192,7 +193,7 @@ describe('toggleList applies List Paragraph, as Word does', () => {
     expect(second! - first!).toBe(8);
   });
 
-  test('a paragraph explicitly in the DEFAULT style is restyled, as Word does', async () => {
+  test('a paragraph explicitly in the DEFAULT style is restyled', async () => {
     // The shape a converter writes: every paragraph stamped `<w:pStyle w:val="Normal"/>`.
     // Reading that as "authors a style of its own" left every converted file 8pt apart.
     const { editor, surface } = mount(blankDocumentBytes());
@@ -273,7 +274,7 @@ describe('toggleList applies List Paragraph, as Word does', () => {
     surface.type('one');
     expect(surface.toggleList('bullet')).toBe(true);
     surface.splitParagraph();
-    // The second item is empty, so this is Word's "I am done with this list".
+    // The second item is empty, so this is the "I am done with this list" gesture.
     expect(surface.exitListOnEmptyItem()).toBe(true);
 
     const saved = await savedDocument(editor);
@@ -283,14 +284,39 @@ describe('toggleList applies List Paragraph, as Word does', () => {
     expect(blockLefts(surface)).toEqual([36, 0]);
   });
 
-  test('turning the list back off keeps the style, as Word does', async () => {
+  test('turning the list back off returns the paragraph to the margin (#2609)', async () => {
     const { editor, surface } = mount(blankDocumentBytes());
     surface.type('one');
     expect(surface.toggleList('bullet')).toBe(true);
     expect(surface.toggleList('bullet')).toBe(true);
 
     const saved = await savedDocument(editor);
+    // The toggle leaves List Paragraph as Enter on an empty item does, so no indent stays.
+    expect(saved).not.toContain('<w:pStyle w:val="ListParagraph"/>');
+    expect(saved).not.toContain('<w:numPr>');
+    expect(blockLefts(surface)).toEqual([0]);
+  });
+
+  test('one undo puts the list back after the off toggle', async () => {
+    const { editor, surface } = mount(blankDocumentBytes());
+    surface.type('one');
+    expect(surface.toggleList('bullet')).toBe(true);
+    expect(surface.toggleList('bullet')).toBe(true);
+    editor.exec({ type: 'undo' });
+    const saved = await savedDocument(editor);
     expect(saved).toContain('<w:pStyle w:val="ListParagraph"/>');
+    expect(saved).toContain('<w:numPr>');
+    expect(blockLefts(surface)).toEqual([36]);
+  });
+
+  test('turning the list off keeps a style that is not List Paragraph', async () => {
+    const { editor, surface } = mount(blankDocumentBytes());
+    surface.type('one');
+    expect(editor.exec({ type: 'setParagraphStyle', styleId: 'Heading1' }).ok).toBe(true);
+    expect(surface.toggleList('bullet')).toBe(true);
+    expect(surface.toggleList('bullet')).toBe(true);
+    const saved = await savedDocument(editor);
+    expect(saved).toContain('<w:pStyle w:val="Heading1"/>');
     expect(saved).not.toContain('<w:numPr>');
   });
 

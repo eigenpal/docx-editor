@@ -199,7 +199,7 @@ describe('a section mark that stays in flow', () => {
     expect(byText(lay(part), 'two').box.y).toBe(14 + 14 + 100);
   });
 
-  test('keeps its line when the mark paragraph draws a border', () => {
+  test('collapses when the mark paragraph draws a border', () => {
     const border =
       '<w:pBdr><w:bottom w:val="single" w:sz="8" w:space="0" w:color="000000"/></w:pBdr>';
     const part = load(
@@ -209,8 +209,31 @@ describe('a section mark that stays in flow', () => {
         sect(TALL, 'continuous')
     );
     const layout = lay(part);
-    expect(markOf(layout).outOfFlow).toBeUndefined();
-    expect(byText(layout, 'two').box.y).toBeGreaterThan(14 + 24 + 100);
+    expect(markOf(layout).outOfFlow).toBe(true);
+    expect(byText(layout, 'two').box.y).toBe(14);
+    // It takes no height, so its rule would cross the next line: it paints none.
+    expect(markOf(layout).borders).toBeUndefined();
+    expect(markOf(layout).bottomBorder).toBeUndefined();
+  });
+
+  test('closes the box of a bordered paragraph above it, which would join the mark', () => {
+    // Identical box borders join paragraphs into one group (§17.3.1.24). The mark paints no
+    // rules, so the paragraph above it draws its own bottom rule.
+    const box =
+      '<w:pBdr>' +
+      ['top', 'left', 'bottom', 'right']
+        .map((side) => `<w:${side} w:val="single" w:sz="8" w:space="1" w:color="000000"/>`)
+        .join('') +
+      '</w:pBdr>';
+    const part = load(
+      paragraph('one', box) +
+        `<w:p><w:pPr>${box}${sect(TALL)}</w:pPr></w:p>` +
+        paragraph('two') +
+        sect(TALL, 'continuous')
+    );
+    const one = byText(lay(part), 'one');
+    const bottom = one.bottomBorder ?? one.borders?.find((stroke) => stroke.side === 'bottom');
+    expect(bottom).toBeDefined();
   });
 
   // A bare section mark shows no list number, even when it resolves numbering (see

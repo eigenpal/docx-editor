@@ -99,7 +99,7 @@ test('requests the font of a used numbering bullet', async () => {
 });
 
 test('a private-use bullet asks for its face without naming it in the picker or the notice', async () => {
-  // Word's default bullet: `w:lvlText` U+F0B7 with `w:rFonts w:ascii="Symbol"`. The face is
+  // The standard default bullet: `w:lvlText` U+F0B7 with `w:rFonts w:ascii="Symbol"`. The face is
   // what a resolver must be asked for AND what sizes the marker's line, but the document
   // never declares Symbol for text, so neither the picker's document half nor the
   // substitution notice may gain it.

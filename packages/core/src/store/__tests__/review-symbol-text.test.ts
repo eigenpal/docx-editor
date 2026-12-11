@@ -20,5 +20,5 @@ test('a tracked symbol deletion shows the symbol on its card', () => {
   if (!loaded.ok) throw new Error(loaded.reason);
   const [item] = revisionItemsOf(loaded.part);
   expect(item?.revisionKind).toBe('delete');
-  expect(item?.text).toBe('✔');
+  expect(item?.text).toBe('✓');
 });

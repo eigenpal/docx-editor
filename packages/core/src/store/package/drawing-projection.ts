@@ -96,7 +96,7 @@ function removeSupersededDrawingDiagnostic(
  */
 export type DrawingKind = 'inline' | 'anchored';
 
-/** Nine Word wrap menu targets (inline plus eight floating modes). @public */
+/** Nine wrap menu targets (inline plus eight floating modes). @public */
 export type ImageWrapTarget =
   | 'inline'
   | 'square'
@@ -240,6 +240,14 @@ export interface DrawingProjection {
   readonly textboxStory: TextboxStoryProjection | null;
   /** Text box members of a `wpg:wgp` group, laid out read-only; absent when none has text. */
   readonly groupTextboxes?: readonly GroupTextboxProjection[];
+  /**
+   * With a member of `groupTextboxes` that fits its text (`fitsText`): the bottom, in extent
+   * EMU, of the group's members that keep their authored box. Layout fits the group to it
+   * (`fitGroupTextboxes`). A group whose members change size clears it on its fitted
+   * projection; one whose members keep their size stays the same projection, and fitting it
+   * again gives that projection back.
+   */
+  readonly groupFixedMembersBottomEmu?: number;
   /** The title and plot types of a chart: rendered, shown by its fallback, or a placeholder. */
   readonly chartSummary?: DrawingChartSummary;
   /**
@@ -260,6 +268,16 @@ export interface DrawingProjection {
   readonly diagnostics: readonly DrawingDiagnostic[];
   /** Layout-only wrap area of an MC payload that cannot paint (`wrapFootprintProjection`). */
   readonly footprintOnly?: true;
+  /**
+   * Set by layout, never by a reader: how a turned floating DrawingML shape positions and wraps
+   * text, by its turned box or by its unturned extent (`turned-float-layout.ts`).
+   */
+  readonly turnLayout?: 'turned' | 'extent';
+  /**
+   * Set by layout with `turnLayout`: the object's `a:xfrm` turn and flips, which its wrapping
+   * polygon and a picture's paint box follow.
+   */
+  readonly layoutTurn?: Readonly<{ rotationDegrees: number; flipH: boolean; flipV: boolean }>;
 }
 
 export interface DrawingAccessibility {
@@ -324,7 +342,7 @@ export const DEFAULT_SUPPORTED_MC_REQUIRES: ReadonlySet<string> = new Set([
   RELATIONSHIPS_NAMESPACE_URI,
   WML_NAMESPACE_URI,
   MC_NAMESPACE_URI,
-  // Word wraps `wps:wsp` shapes in `mc:Choice Requires="wps"`; the engine renders the
+  // Files wrap `wps:wsp` shapes in `mc:Choice Requires="wps"`; the engine renders the
   // solid-geometry subset and placeholders the rest, so the Choice branch is understood.
   'http://schemas.microsoft.com/office/word/2010/wordprocessingShape',
   'http://schemas.microsoft.com/office/word/2010/wordprocessingGroup',
@@ -1519,6 +1537,9 @@ export function projectDrawingWithState(
       ...(content.groupPictureLayers ? { groupPictureLayers: content.groupPictureLayers } : {}),
       textboxStory: content.textboxStory,
       ...(content.groupTextboxes ? { groupTextboxes: content.groupTextboxes } : {}),
+      ...(content.groupFixedMembersBottomEmu !== undefined
+        ? { groupFixedMembersBottomEmu: content.groupFixedMembersBottomEmu }
+        : {}),
       ...(content.chartSummary ? { chartSummary: content.chartSummary } : {}),
       locks,
       effects: pictureResult.effects,
@@ -1576,7 +1597,7 @@ export function projectRunLevelMcDrawing(
  * A text box inside a text box is legal OOXML, and a hostile file can chain them: each
  * level is a fresh story root the scan would otherwise descend into unconditionally. The
  * element budget already bounds total work; this bounds the shape of it, so a deep chain
- * costs a few levels rather than the whole budget. Word itself stops rendering nested
+ * costs a few levels rather than the whole budget. Real applications stop rendering nested
  * boxes well before this.
  */
 const MAX_TEXTBOX_STORY_NESTING = 4;
@@ -1608,7 +1629,7 @@ function collectDrawingsInPartBounded(
   //
   // `from` is the node whose subtree actually holds the story. For a plain `w:drawing` that
   // is the drawing itself; for an `mc:AlternateContent` it is the CHOSEN branch, never the
-  // wrapper — Word emits every anchored text box with a VML fallback carrying a duplicate
+  // wrapper — files carry every anchored text box with a VML fallback carrying a duplicate
   // `w:txbxContent`, and descending the wrapper would project that dead copy too.
   const descendIntoTextboxStory = (
     from: OoxmlNode,

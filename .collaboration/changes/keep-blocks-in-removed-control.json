@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A participant who added or moved a paragraph or table into a block content control or block custom XML element while another participant removed that wrapper and kept its content left the block listed only under the removed wrapper. No replica showed it, and saved copies lost it.",
+  "after": "Read rule: a live block (paragraph, table, block sdt, or block customXml) that only a tombstoned block sdt's sdtContent, or a tombstoned block customXml, still lists, and that no survivor adopts and no undo took out, shows beside its nearest former sibling in that wrapper that still shows, directly or through its join survivor. When no former sibling shows, the wrapper was deleted with its content and the block stays hidden, as before. The rule writes nothing.",
+  "reason": "The rule reads only tombstones, child arrays, and join survivors, which every replica holds alike, so every replica of this release, a late joiner, and a reload show one document. It writes no shared state and no effect kind, so released participants apply every update as before. A released participant in the same room still hides such a block and saves copies without it. Its edits stay valid shared updates, which this release reads with the new rule.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-unwrapped-control-content.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-unwrapped-control-content-editors.test.ts",
+    "packages/pro/src/collaboration/__tests__/remote-receive-equivalence.test.ts"
+  ],
+  "changeset": "keep-blocks-in-removed-control",
+  "migration": null
+}

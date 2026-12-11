@@ -5,7 +5,7 @@
  *
  * The block set mirrors the East Asian scripts in `layout/script-itemization.ts` (Han,
  * Kana, Hangul, Bopomofo, their extensions, and full/half-width forms), which the binding
- * lane may not import. CJK-locale Office builds stamp a `w:eastAsia` theme face on nearly
+ * lane may not import. CJK-locale files carry a `w:eastAsia` theme face on nearly
  * every run, so without this gate a Latin-only document reports a CJK family as rendered.
  */
 export function isEastAsianCodePoint(codePoint: number): boolean {

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A deletion that held a whole contentLocked control but stopped at one of its ends, or that covered a block-level contentLocked control, planned a text deletion inside the lock, which the store refused.",
+  "after": "Such a deletion plans removeContentControl with keepContent false for the control, and text deletions and joins for the rest. A control that is every block of its table cell, or of an unlocked block wrapper, is first removed with keepContent true, and its text is then deleted and joined as the container's text. Replacements keep the refusal.",
+  "reason": "The plan uses existing operations with their existing shapes. Shared nodes, operation encoding, and package serialization stay the same.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-locked-control-range-delete.test.ts",
+    "packages/core/src/editor/__tests__/locked-control-range-delete.test.ts"
+  ],
+  "changeset": "locked-control-whole-delete",
+  "migration": null
+}

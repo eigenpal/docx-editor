@@ -6,7 +6,7 @@
 // to all of the rows it covers. So the group is extended through the last row of each such
 // merge: the covered body rows are laid out, kept together, and repeated with the header rows.
 //
-// Reference renderings agree on every shape tested: the repeated copy holds the covered body
+// On every shape tested, the repeated copy holds the covered body
 // rows and their text, the extended group moves to the next page whole, and it stays with the
 // first row below it. A table that the extended group fills completely moves to the next page
 // whole when it does not fit.

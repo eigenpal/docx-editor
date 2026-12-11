@@ -23,7 +23,7 @@ function pair(options: Parameters<typeof anchorPairInParagraph>[0]) {
 const TEXT = 'word '.repeat(80);
 const SIZE = { width: 158, height: 50, text: TEXT } as const;
 
-// Word 16.113 moves a picture that may not overlap SIDEWAYS at its authored height: flush
+// Layout moves a picture that may not overlap SIDEWAYS at its authored height: flush
 // right of the picture it hits when that fits in the content box, else flush left. Only
 // when neither side fits does it move down.
 describe('allowOverlap="0" displacement', () => {

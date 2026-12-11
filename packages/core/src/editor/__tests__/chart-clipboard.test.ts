@@ -138,6 +138,39 @@ describe('chart clipboard', () => {
     expect(workbooks(undone)).toEqual(workbooks(before));
   });
 
+  test('a grouped split and chart paste are one undo step', () => {
+    const editor = mount();
+    const older = copiedChart(editor);
+    const flavours = editor.surface!.copyFlavours();
+    caretAt(editor, 1, 2);
+    const before = editor.surface!.session.currentPackage();
+    const group = editor.beginHistoryGroup();
+    expect(editor.exec({ type: 'splitParagraph' }, { historyGroup: group })).toMatchObject({
+      ok: true,
+      history: { kind: 'started' },
+    });
+    // A refused paste lands nothing and leaves the group open.
+    expect(
+      editor.exec({ type: 'paste', text: older.text, html: older.html! }, { historyGroup: group })
+    ).toMatchObject({ ok: false, code: 'unsupported', reason: CHART_CLIPBOARD_STALE_REASON });
+    expect(
+      editor.exec(
+        { type: 'paste', text: flavours.text, html: flavours.html! },
+        { historyGroup: group }
+      )
+    ).toMatchObject({ ok: true, changed: true, history: { kind: 'extended' } });
+    group.end();
+    expect(chartParts(editor.surface!.session.currentPackage())).toHaveLength(2);
+    expect(editor.surface!.session.paragraphIds()).toHaveLength(3);
+    expect(editor.exec({ type: 'undo' }).ok).toBe(true);
+    const undone = editor.surface!.session.currentPackage();
+    expect(chartParts(undone)).toEqual(chartParts(before));
+    expect(editor.surface!.session.paragraphIds()).toHaveLength(2);
+    expect(editor.exec({ type: 'redo' }).ok).toBe(true);
+    expect(chartParts(editor.surface!.session.currentPackage())).toHaveLength(2);
+    expect(editor.surface!.session.paragraphIds()).toHaveLength(3);
+  });
+
   test('a pasted chart survives save and reopen next to its source', async () => {
     const editor = mount();
     const flavours = copiedChart(editor);

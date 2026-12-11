@@ -6,7 +6,7 @@
 // `baseline` rather than the `0` the boolean toggles write, and a toggle has to compare the
 // VALUE in force, not merely whether the element is present.
 //
-// Clear Formatting is Word's eraser: direct character formatting off the selected text, and
+// Clear Formatting is the eraser: direct character formatting off the selected text, and
 // the paragraph reset to the default style with its direct paragraph properties dropped.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -139,7 +139,7 @@ describe('superscript and subscript', () => {
 
   test('a second press returns the run to the baseline instead of re-applying', () => {
     // The off value is `baseline`, not the `0` the boolean toggles write: `w:vertAlign` is
-    // a closed enumeration (ST_VerticalAlignRun), and `val="0"` is one Word rejects.
+    // a closed enumeration (ST_VerticalAlignRun), and `val="0"` is not one of its values.
     withEditor(p(textRun('x2')), (editor) => {
       select(editor, [0, 1], [0, 2]);
       editor.exec({ type: 'toggleMark', mark: 'superscript' });
@@ -189,7 +189,7 @@ describe('superscript and subscript', () => {
     });
   });
 
-  test('Word’s Ctrl+= / Ctrl+Shift+= reach the same toggle the buttons do', () => {
+  test('Ctrl+= / Ctrl+Shift+= reach the same toggle the buttons do', () => {
     // Both controls' tooltips name these shortcuts, so an unbound key would make the label
     // a lie. Shift alone decides which one: `event.key` is the PRODUCED character, so a US
     // layout reports `+` for Ctrl+Shift+=, and choosing by the character sent Ctrl+`+` to
@@ -272,7 +272,7 @@ describe('the paragraphs a range touches', () => {
         p(textRun('second'), '<w:pPr><w:jc w:val="right"/></w:pPr>'),
       (editor) => {
         // Dragging from the middle of one paragraph to the very START of the next selects no
-        // character of the next, and Word treats it that way. The eraser used to clear it.
+        // character of the next, and the eraser must treat it that way. It used to clear it.
         select(editor, [0, 2], [1, 0]);
         expect(editor.exec({ type: 'clearFormatting' })).toMatchObject({ ok: true });
         expect(authoredParagraphProperties(editor)).toEqual([[], ['jc=right']]);
@@ -319,7 +319,7 @@ describe('clear formatting', () => {
   });
 
   test('only the SELECTED text loses its run formatting; the paragraph still resets', () => {
-    // Word's split: character formatting is a range, paragraph formatting is not.
+    // The split: character formatting is a range, paragraph formatting is not.
     withEditor(
       p(
         textRun('keep', '<w:rPr><w:b/></w:rPr>') + textRun('clear', '<w:rPr><w:b/></w:rPr>'),

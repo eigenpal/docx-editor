@@ -1,5 +1,5 @@
 /**
- * TableBorderPicker - Google Docs-style border preset popover
+ * TableBorderPicker - border preset popover
  *
  * Shows a grid of border preset buttons: All, Outside, Inside,
  * Top, Bottom, Left, Right, and Clear.

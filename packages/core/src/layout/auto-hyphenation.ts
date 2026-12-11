@@ -1,24 +1,42 @@
-// `w:settings/w:autoHyphenation` hyphenates words at the end of a line,
-// `w:settings/w:doNotHyphenateCaps` keeps words in capitals whole, and
-// `w:pPr/w:suppressAutoHyphens` turns hyphenation off for one paragraph. The editor does not
-// paint hyphens. But in compatibility mode 15 an autofit column is measured with hyphenation,
-// so a long word does not widen its column. The autofit minimum reads these settings.
+// `w:settings/w:autoHyphenation` (ECMA-376 Part 1, §17.15.1.10, `CT_OnOff`) hyphenates words
+// at the end of a line, `w:doNotHyphenateCaps` (§17.15.1.37) keeps words in capitals whole,
+// `w:hyphenationZone` (§17.15.1.53, `CT_TwipsMeasure`) and `w:consecutiveHyphenLimit`
+// (§17.15.1.22, `CT_DecimalNumber`) limit where lines end with a hyphen, and
+// `w:pPr/w:suppressAutoHyphens` (§17.3.1.34) turns hyphenation off for one paragraph. Line
+// breaking reads these settings in `hyphenation/automatic-hyphen-break.ts`. Compatibility mode
+// 15 does not read the zone (`hyphenationIgnoresZone`). In that mode an autofit column is also
+// measured with hyphenation, so a long word does not widen its column. The autofit minimum
+// estimates the points below, because it has no language.
 
 import {
+  readTwipsMeasure,
   WML_NAMESPACE_URI,
   type OoxmlElement,
   type OoxmlProperty,
 } from '@docx-editor.dev/core/store';
+import type { CompatibilityProfile } from './compatibility/compatibility-profile.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
 import { isParagraphText, paragraphBreakText } from './paragraph-word-cuts.ts';
 
-/** The document hyphenation settings that the autofit minimum reads. @internal */
+/** The document hyphenation settings that line breaking and the autofit minimum read. @internal */
 export interface AutoHyphenationSettings {
   /** `w:autoHyphenation` is on. */
   readonly autoHyphenation?: true;
   /** `w:doNotHyphenateCaps` is on: a word with no lowercase letter stays whole. */
   readonly doNotHyphenateCaps?: true;
+  /**
+   * `w:hyphenationZone` in points, when the document sets one. The default is 18 pt. 0 when the
+   * compatibility mode does not read the zone.
+   */
+  readonly hyphenationZonePt?: number;
+  /** `w:consecutiveHyphenLimit`, when the document sets a limit above 0. */
+  readonly consecutiveHyphenLimit?: number;
+  /**
+   * The language of text whose `w:lang` (§17.3.2.20) names none at any level of the style
+   * hierarchy, when the host sets one. The standard lets the application choose that language.
+   */
+  readonly defaultLanguage?: string;
 }
 
 /** Letters of the scripts that are hyphenated with a dictionary. */
@@ -33,9 +51,12 @@ function isOn(value: string | undefined): boolean {
   return value !== '0' && value !== 'false' && value !== 'off';
 }
 
-/** Whether a settings root turns on the `w:` toggle `localName`. The last declaration wins. */
-function settingsToggle(root: OoxmlElement | null, localName: string): boolean {
-  let enabled = false;
+/**
+ * The `w:val` of the last `w:` child `localName` of a settings root: `''` for a child with no
+ * value, and undefined when there is no such child. @internal
+ */
+export function settingsValue(root: OoxmlElement | null, localName: string): string | undefined {
+  let value: string | undefined;
   for (const child of root?.children ?? []) {
     if (
       child.kind === 'textValue' ||
@@ -43,21 +64,46 @@ function settingsToggle(root: OoxmlElement | null, localName: string): boolean {
       child.localName !== localName
     )
       continue;
-    enabled = isOn(
+    value =
       child.attributes.find(
         (item) => item.namespaceUri === WML_NAMESPACE_URI && item.localName === 'val'
-      )?.value
-    );
+      )?.value ?? '';
   }
-  return enabled;
+  return value;
 }
 
-/** The hyphenation settings of a settings root, with only the toggles that are on. */
-export function autoHyphenationFromSettings(root: OoxmlElement | null): AutoHyphenationSettings {
+/** Whether a settings root turns on the `w:` toggle `localName`. The last declaration wins. @internal */
+export function settingsToggle(root: OoxmlElement | null, localName: string): boolean {
+  const value = settingsValue(root, localName);
+  return value !== undefined && isOn(value || undefined);
+}
+
+/** The largest hyphenation zone that is read, in twips (22 in). Larger values are clamped. */
+export const MAX_HYPHENATION_ZONE_TWIPS = 31_680;
+
+/**
+ * The hyphenation settings of a settings root, with only the values that are set. With
+ * `compatibility`, a mode that does not read the zone gives a zone of 0.
+ */
+export function autoHyphenationFromSettings(
+  root: OoxmlElement | null,
+  compatibility?: CompatibilityProfile,
+  defaultLanguage?: string | null
+): AutoHyphenationSettings {
   if (!settingsToggle(root, 'autoHyphenation')) return {};
-  return settingsToggle(root, 'doNotHyphenateCaps')
-    ? { autoHyphenation: true, doNotHyphenateCaps: true }
-    : { autoHyphenation: true };
+  const zone = compatibility?.has('hyphenationIgnoresZone')
+    ? 0
+    : readTwipsMeasure(settingsValue(root, 'hyphenationZone'));
+  const limit = Number(settingsValue(root, 'consecutiveHyphenLimit'));
+  return {
+    autoHyphenation: true,
+    ...(settingsToggle(root, 'doNotHyphenateCaps') ? { doNotHyphenateCaps: true as const } : {}),
+    ...(zone !== null && zone >= 0
+      ? { hyphenationZonePt: Math.min(zone, MAX_HYPHENATION_ZONE_TWIPS) / 20 }
+      : {}),
+    ...(Number.isSafeInteger(limit) && limit > 0 ? { consecutiveHyphenLimit: limit } : {}),
+    ...(defaultLanguage ? { defaultLanguage } : {}),
+  };
 }
 
 /** Whether cascaded paragraph properties turn off automatic hyphenation. The last one wins. */

@@ -1,7 +1,7 @@
 ## 0. Baseline before code
 
 - [x] 0.1 Record the current `bun test` baseline for `packages/core`
-- [x] 0.2 Reproduce the loss at the base commit: Select All + Delete on `comprehensive-word-element-test.docx` leaves 29 top-level paragraphs, 317 table paragraphs, all 15 tables and 7 pages of empty skeletons
+- [x] 0.2 Reproduce the loss at the base commit: Select All + Delete on `comprehensive-element-test.docx` leaves 29 top-level paragraphs, 317 table paragraphs, all 15 tables and 7 pages of empty skeletons
 
 ## 1. The op
 
@@ -33,6 +33,6 @@
 ## 4. Verification and paperwork
 
 - [x] 4.1 `bun run typecheck` and the `packages/core` test suite green
-- [x] 4.2 Browser evidence on `comprehensive-word-element-test.docx`: Select All + Delete leaves 2 tables and 3 pages (down from 15 and 7), and typing and pasting after it work
+- [x] 4.2 Browser evidence on `comprehensive-element-test.docx`: Select All + Delete leaves 2 tables and 3 pages (down from 15 and 7), and typing and pasting after it work
 - [x] 4.3 Amend the tables lane in `typed-ooxml-paragraph-editor/deferred-features.md` — structural block removal is supported; row and column operations remain deferred
 - [x] 4.4 Changeset

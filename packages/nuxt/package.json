@@ -28,26 +28,26 @@
     "typecheck": "bun check"
   },
   "dependencies": {
-    "@nuxt/kit": "^4.6.4",
+    "@nuxt/kit": "^4.7.1",
     "@docx-editor.dev/vue": "workspace:*",
     "prosemirror-commands": "^1.5.2",
     "prosemirror-dropcursor": "^1.8.2",
-    "prosemirror-history": "^1.4.0",
+    "prosemirror-history": "^1.5.2",
     "prosemirror-keymap": "^1.2.2",
     "prosemirror-model": "^1.25.13",
     "prosemirror-state": "^1.4.3",
     "prosemirror-tables": "^1.8.5",
-    "prosemirror-transform": "^1.12.5",
-    "prosemirror-view": "^1.42.9"
+    "prosemirror-transform": "^1.12.7",
+    "prosemirror-view": "^1.44.0"
   },
   "peerDependencies": {
     "vue": "^3.3.0"
   },
   "devDependencies": {
     "@nuxt/module-builder": "^1.0.4",
-    "@nuxt/schema": "^4.6.4",
-    "nuxt": "^4.6.4",
-    "vue": "^3.5.45",
+    "@nuxt/schema": "^4.7.1",
+    "nuxt": "^4.7.1",
+    "vue": "^3.5.46",
     "typescript7": "npm:typescript@^7.0.2"
   },
   "keywords": [

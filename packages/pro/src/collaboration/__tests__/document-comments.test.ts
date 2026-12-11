@@ -91,6 +91,15 @@ const EMPTY = documentBytes(
   '<w:p><w:r><w:t>Alpha</w:t></w:r></w:p><w:p><w:r><w:t>Bravo</w:t></w:r></w:p>'
 );
 
+// A comment loaded from the file, with no `commentsExtended.xml` record.
+const LOADED_COMMENT = documentBytes(
+  '<w:p><w:commentRangeStart w:id="0"/><w:r><w:t>Alpha</w:t></w:r><w:commentRangeEnd w:id="0"/>' +
+    '<w:r><w:commentReference w:id="0"/></w:r></w:p><w:p><w:r><w:t>Bravo</w:t></w:r></w:p>',
+  {
+    comments: `<w:comments xmlns:w="${W}"><w:comment w:id="0" w:author="Alice"><w:p><w:r><w:t>alice remark</w:t></w:r></w:p></w:comment></w:comments>`,
+  }
+);
+
 const WITH_COMMENTS = documentBytes(
   '<w:p><w:r><w:t>Alpha</w:t></w:r></w:p><w:p><w:r><w:t>Bravo</w:t></w:r></w:p>',
   { comments: `<w:comments xmlns:w="${W}"/>` }
@@ -358,6 +367,9 @@ describe('adding a comment replicates the comments part, not only the story mark
     expectCommentOnPeer(bob, bobId, 'from bob');
     const starts = markerIds(packageOf(alice), 'commentRangeStart');
     expect(new Set(starts).size).toBe(2);
+    // Both peers created the thread part at once; it merges to one record per comment.
+    expect(doneStates(alice)).toEqual([false, false]);
+    expect(doneStates(bob)).toEqual([false, false]);
     expectConverged(alice, bob);
   });
 
@@ -466,11 +478,10 @@ describe('exporting comments created in a room', () => {
         expect(saved.package.contentTypes.overrides.get(partNameKey(COMMENTS_PART))).toBe(
           COMMENTS_TYPE
         );
-        if (withReply) {
-          expect(
-            saved.package.contentTypes.overrides.get(partNameKey(COMMENTS_EXTENDED_PART))
-          ).toBe(COMMENTS_EXTENDED_TYPE);
-        }
+        // Every new comment writes its thread record, with or without a reply.
+        expect(saved.package.contentTypes.overrides.get(partNameKey(COMMENTS_EXTENDED_PART))).toBe(
+          COMMENTS_EXTENDED_TYPE
+        );
         const fresh = await createPeer(bytes, 'fresh');
         expect(setPackageCommentResolved(fresh.store, commentId, true).ok).toBe(true);
         fresh.port.flushPendingJournals();
@@ -730,9 +741,9 @@ describe('concurrent resolves keep their intent', () => {
 });
 
 describe('resolving a comment replicates commentsExtended.xml, not only the story', () => {
-  test('resolving a top-level comment creates commentsExtended.xml on the peer', async () => {
-    const { alice, bob } = await pair(EMPTY);
-    const commentId = addCommentOn(alice, 0, 'alice remark', 'Alice');
+  test('resolving a loaded comment without a record creates commentsExtended.xml on the peer', async () => {
+    const { alice, bob } = await pair(LOADED_COMMENT);
+    const commentId = '0';
     expect(packageOf(alice).parts.has(COMMENTS_EXTENDED_PART)).toBe(false);
     const result = setPackageCommentResolved(alice.store, commentId, true);
     expect(result.ok).toBe(true);

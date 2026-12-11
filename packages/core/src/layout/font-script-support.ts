@@ -17,6 +17,8 @@ const OPENTYPE_TAGS: ReadonlyMap<string, readonly string[]> = new Map([
   ['Orya', ['ory2', 'orya']],
   ['Taml', ['tml2', 'taml']],
   ['Telu', ['tel2', 'telu']],
+  ['Mymr', ['mym2', 'mymr']],
+  ['Laoo', ['lao ']],
   ['Nkoo', ['nko ']],
 ]);
 
@@ -80,6 +82,22 @@ export function fontDeclaresScript(font: ResolvedFont, script: string): boolean 
     declared = gsubScriptTags(font.bytes, font.faceIndex);
     declaredByFont.set(font, declared);
   }
+  return tagsDeclareScript(declared, script);
+}
+
+/**
+ * Whether the face in `bytes` declares GSUB lookups for an ISO 15924 `script`. For a face the
+ * painter registers under an alias, which is not a {@link ResolvedFont}. The caller memoizes.
+ */
+export function faceBytesDeclareScript(
+  bytes: Uint8Array,
+  faceIndex: number
+): (script: string) => boolean {
+  const declared = gsubScriptTags(bytes, faceIndex);
+  return (script) => tagsDeclareScript(declared, script);
+}
+
+function tagsDeclareScript(declared: ReadonlySet<string>, script: string): boolean {
   const candidates = OPENTYPE_TAGS.get(script) ?? [script.toLowerCase()];
   return candidates.some((candidate) => declared.has(candidate));
 }
@@ -95,4 +113,16 @@ export function orderFacesForScript(
   const declaring = fonts.filter((font) => fontDeclaresScript(font, script));
   if (declaring.length === 0 || declaring.length === fonts.length) return fonts;
   return [...declaring, ...fonts.filter((font) => !declaring.includes(font))];
+}
+
+/** Scripts whose runs fall back per cluster: a moved cluster never severs a join. */
+const PER_CLUSTER_FALLBACK_SCRIPT =
+  /^(Latn|Cyrl|Grek|Hebr|Hani|Hira|Kana|Hang|Zyyy|Zinh|Deva|Beng|Guru|Gujr|Orya|Taml|Telu|Knda|Mlym|Sinh|Thai|Laoo|Tibt|Mymr|Khmr)$/;
+
+/**
+ * Whether the glyph fallback shaper moves each missing cluster of a `script` run alone, in the
+ * held face order. Other scripts move whole runs, to the faces that declare the script first.
+ */
+export function fallsBackPerCluster(script: string): boolean {
+  return PER_CLUSTER_FALLBACK_SCRIPT.test(script);
 }

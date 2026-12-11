@@ -1,7 +1,7 @@
 // An autofit table whose column minimums do not fit its room keeps every cell's horizontal
 // margins whole and narrows only the content, by one factor for every column. One
 // unbreakable word therefore squeezes the short columns by the same factor as its own, not
-// down to hairlines. The widths below were measured on reference renderings: a 468pt text
+// down to hairlines. The widths below hold for a 468pt text
 // column, 5.4pt cell margins, and a monospaced face 6pt wide per character. The fixed
 // measurer gives the same 6pt per character to the 11pt runs here.
 import { expect, test } from 'bun:test';
@@ -70,8 +70,8 @@ function layOut(lengths: readonly number[], mode: number | undefined, options: T
 }
 
 /**
- * Each column within 1.2pt of the reference. The reference snaps every rule to a 0.24pt grid
- * and rounds each width it settles, which moved single columns by up to 1.14pt.
+ * Each column within 1.2pt of the measured width, which snaps every rule to a 0.24pt grid
+ * and rounds each width it settles: that moved single columns by up to 1.14pt.
  */
 function expectWidths(actual: readonly number[], measured: readonly number[]): void {
   expect(actual).toHaveLength(measured.length);

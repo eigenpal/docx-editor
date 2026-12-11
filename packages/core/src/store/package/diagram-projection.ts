@@ -1,6 +1,6 @@
-// Read-only projection of a SmartArt drawing from its saved drawing part.
+// Read-only projection of a DrawingML diagram drawing from its saved drawing part.
 //
-// The saved `dsp:drawing` holds the shapes Office last laid out, in the coordinate space of
+// The saved `dsp:drawing` holds the shapes as last laid out, in the coordinate space of
 // the graphic frame. Each `dsp:sp` has the same shape properties as a `wps:wsp`, plus an
 // optional DrawingML text body and its own text rectangle (`dsp:txXfrm`). Shapes paint
 // through the vector shape components; text lowers to read-only stories that lay out in
@@ -347,7 +347,7 @@ interface DiagramMemo {
 const PROJECTIONS = new WeakMap<OoxmlElement, DiagramMemo>();
 
 /**
- * The shapes and text of a SmartArt drawing, or null when the drawing is not a diagram or a
+ * The shapes and text of a DrawingML diagram drawing, or null when the drawing is not a diagram or a
  * visible shape is outside the supported subset. A diagram saved without its drawing part
  * is laid out from its data model, layout, quick style and colour parts.
  *

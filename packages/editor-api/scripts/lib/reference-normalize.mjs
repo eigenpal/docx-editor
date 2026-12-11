@@ -2,7 +2,7 @@
  * Normalizes upstream Office.js conformance facts into the DocxEditor-owned
  * reference fixture format.
  *
- * This module never stores or transports Microsoft declaration *source* —
+ * This module never stores or transports upstream declaration *source* —
  * only the minimal facts needed for comparison (symbol/member names,
  * parameter/return shapes, requirement-set metadata, and upstream UIDs). It
  * is deliberately dependency-free and side-effect-free so it can run both in

@@ -5,7 +5,7 @@ The v2 editor removed v1's ProseMirror-owned Yjs integration and currently has n
 ## What Changes
 
 - Add a provider-neutral collaboration session contract that routes local and remote authored changes through the canonical `TreeDocumentStore` transaction path with explicit local, remote, awareness, and undo origins.
-- Add an optional Yjs integration that synchronizes insertion and deletion inside existing body paragraphs, using persistent Word paragraph identities and Yjs-relative positions while keeping layout and save tree-authoritative.
+- Add an optional Yjs integration that synchronizes insertion and deletion inside existing body paragraphs, using persistent DOCX paragraph identities and Yjs-relative positions while keeping layout and save tree-authoritative.
 - Add creator/joiner bootstrap semantics that transfer one bounded immutable DOCX baseline, reject competing or mismatched initialization, and expose readiness, connection, error, and teardown state.
 - Add a peer-to-peer WebRTC convenience integration and runnable two-browser demo using `y-webrtc`, with public or consumer-supplied signaling and ICE configuration and no docx-editor-operated service.
 - Add awareness-based user presence and remote collapsed/range selections without writing awareness into document revision, history, snapshots, or DOCX output.

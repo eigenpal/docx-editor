@@ -22,6 +22,7 @@ import {
   isDeletedInstrText,
   MAX_FIELD_INSTRUCTION_CHARS,
   MAX_FIELD_NESTING,
+  openListFieldMarkerTest,
 } from '../store/package/field-nodes.ts';
 import {
   parsePageFieldInstruction,
@@ -243,7 +244,7 @@ export function consumeScanNode(budget: FieldScanBudget): boolean {
 /**
  * Shared complex-field parse machine used by furniture detection and piece projection.
  *
- * State spans runs in document order within one paragraph (Word's normal split of
+ * State spans runs in document order within one paragraph (the normal split of
  * begin / instrText / separate / result / end). Callers reset at paragraph boundaries so
  * malformed cross-paragraph fields stay inert. Nested fields beyond {@link MAX_FIELD_NESTING}
  * and instructions past {@link MAX_FIELD_INSTRUCTION_CHARS} fail closed.
@@ -746,8 +747,14 @@ export function detectStoryPageFields(root: OoxmlNode): StoryPageFieldNeeds {
   // outer end when the paragraph was not poisoned; dropped otherwise.
   let pendingNotes: AllowlistedPageField[] = [];
 
+  // The markers of a TOC (or other list field) open past the current paragraph: its result
+  // there is ordinary text, so a page field in the first entry is a level-1 field, as layout
+  // paints it. Set per paragraph.
+  let isOpenListFieldMarker: (node: OoxmlNode) => boolean = () => false;
+
   const processFieldChild = (grand: OoxmlNode, depth: number): void => {
     if (grand.kind === 'runProperties') return;
+    if (isOpenListFieldMarker(grand)) return;
 
     if (isFldChar(grand, 'begin')) {
       onFldCharBegin(field);
@@ -829,7 +836,7 @@ export function detectStoryPageFields(root: OoxmlNode): StoryPageFieldNeeds {
     if (depth > MAX_STORY_FIELD_SCAN_DEPTH) return;
     if (node.kind === 'textValue') return;
 
-    // Paragraph boundary: Word complex fields do not legally span paragraphs. Reset so a
+    // Paragraph boundary: complex fields do not legally span paragraphs. Reset so a
     // begin in one paragraph cannot pair with separate/end in another.
     if (node.kind === 'paragraph') {
       resetFieldParseState(field);
@@ -837,11 +844,16 @@ export function detectStoryPageFields(root: OoxmlNode): StoryPageFieldNeeds {
       // A span still open at a paragraph boundary is malformed and never projects; its
       // buffered notes drop with it.
       pendingNotes.length = 0;
+      const outerOpenTest = isOpenListFieldMarker;
+      isOpenListFieldMarker = openListFieldMarkerTest(node);
       for (const child of node.children) {
         walk(child, depth + 1);
-        if (complete()) return;
-        if (budget.exhausted) return;
+        if (complete() || budget.exhausted) {
+          isOpenListFieldMarker = outerOpenTest;
+          return;
+        }
       }
+      isOpenListFieldMarker = outerOpenTest;
       resetFieldParseState(field);
       paragraphPoisoned = false;
       pendingNotes.length = 0;

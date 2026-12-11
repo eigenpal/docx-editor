@@ -2,12 +2,15 @@
  * Custom nodes, end to end.
  *
  * Insert a citation at the caret, see it painted as a chip, right-click it to edit, and save.
- * Open the result in Word: the citation is an ordinary content control there, so Word shows
- * its text and hands it back untouched. Reopen it here and it is recognized from the same tag.
+ * Open the result in another DOCX application: the citation is an ordinary content control
+ * there, so it shows its text and hands it back untouched. Reopen it here and it is
+ * recognized from the same tag.
  */
 
 import { useCallback, useState } from 'react';
-import { DocxEditor, useDocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useDocxEditor, useFonts } from '@docx-editor.dev/react';
 import { customNodesModule, insertCustomNode, updateCustomNode } from '@docx-editor.dev/pro';
 import { CustomNodeChrome, CustomNodeContextMenu } from '@docx-editor.dev/pro/react';
 import { Citation } from './citation.ts';
@@ -31,6 +34,8 @@ type FormState =
 export function App() {
   const [bytes, setBytes] = useState<Uint8Array>();
   const [form, setForm] = useState<FormState>({ mode: 'closed' });
+  // Font files give the same line and page breaks for every reader.
+  const fonts = useFonts(packagedFonts(), googleFonts());
 
   const open = useCallback(async (file: File) => {
     setBytes(new Uint8Array(await file.arrayBuffer()));
@@ -56,7 +61,7 @@ export function App() {
       </header>
 
       {bytes ? (
-        <DocxEditor.Root document={bytes} modules={MODULES}>
+        <DocxEditor.Root document={bytes} fonts={fonts} modules={MODULES}>
           <Toolbar onInsert={() => setForm({ mode: 'insert' })} />
           <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
             <DocxEditor.Viewport>

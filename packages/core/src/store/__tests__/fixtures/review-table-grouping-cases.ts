@@ -1,9 +1,9 @@
-import { wordCreatedTableAlignment } from './word-created-table-alignment.ts';
+import { trackedTableAlignment } from './tracked-table-alignment.ts';
 /** Synthetic inputs for revision-grouping comparisons. */
-import { structuralWordXmlParts } from './structural-word-cases.ts';
-import { wordCreatedNestedRow, wordCreatedNestedRowDeletion } from './word-created-nested-row.ts';
-import { wordCreatedTableWidth } from './word-created-table-width.ts';
-import { wordCreatedNewRowHeight } from './word-created-row-height.ts';
+import { structuralXmlParts } from './structural-cases.ts';
+import { trackedNestedRow, trackedNestedRowDeletion } from './tracked-nested-row.ts';
+import { trackedTableWidth } from './tracked-table-width.ts';
+import { trackedNewRowHeight } from './tracked-row-height.ts';
 let id = 0;
 const date = '2026-01-02T03:04:05Z';
 const attr = (author = 'Ada', when = date) =>
@@ -199,7 +199,7 @@ add(
     )
   )
 );
-// Keep property scopes independent so Word comparisons can establish which
+// Keep property scopes independent so expected-result comparisons can establish which
 // histories a single review entry actually resolves, rather than just its count.
 const propertyChange = (scope: string, previous: string, author = 'Ada', when = date) =>
   `<w:${scope}Change ${attr(author, when)}><w:${scope}>${previous}</w:${scope}></w:${scope}Change>`;
@@ -437,11 +437,11 @@ add(
   p(moveRange('From', 'SyntheticMove', text('Moved', 'moveFrom'))) +
     p(moveRange('To', 'SyntheticMove', text('Moved', 'moveTo')))
 );
-add('word-created-nested-row-ins', wordCreatedNestedRow);
-add('word-created-nested-row-del', wordCreatedNestedRowDeletion);
-add('word-created-table-width', wordCreatedTableWidth);
-add('word-created-row-height', wordCreatedNewRowHeight);
-add('word-created-table-alignment', wordCreatedTableAlignment);
+add('tracked-nested-row-ins', trackedNestedRow);
+add('tracked-nested-row-del', trackedNestedRowDeletion);
+add('tracked-table-width', trackedTableWidth);
+add('tracked-row-height', trackedNewRowHeight);
+add('tracked-table-alignment', trackedTableAlignment);
 export const reviewTableGroupingCases = cases;
 export const reviewTableGroupingParts = (entry: { name: string; body: string }) =>
-  structuralWordXmlParts([entry]);
+  structuralXmlParts([entry]);

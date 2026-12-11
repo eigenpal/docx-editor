@@ -6,7 +6,7 @@ The editor currently has three color picker components:
 2. **TableBorderColorPicker.tsx** (152 lines) — compact 10-swatch grid for table borders
 3. **CellBackgroundPicker.tsx** (530 lines) — 36-color grid for cell backgrounds with custom HTML color input
 
-These pickers lack the theme color matrix (10 columns x 6 rows with tint/shade variations) that Word provides. The text color picker doesn't pass theme color information through to the command — it only emits hex strings, losing theme references. The OOXML round-trip for colors (theme refs, tints, shades, named highlights, border colors) works but lacks dedicated test coverage.
+These pickers lack the theme color matrix (10 columns x 6 rows with tint/shade variations) that common document editors provide. The text color picker doesn't pass theme color information through to the command — it only emits hex strings, losing theme references. The OOXML round-trip for colors (theme refs, tints, shades, named highlights, border colors) works but lacks dedicated test coverage.
 
 Key constraint: the editor is client-side only, renders within `.ep-root`, and uses inline styles (no Tailwind in painter-model output).
 
@@ -14,7 +14,7 @@ Key constraint: the editor is client-side only, renders within `.ep-root`, and u
 
 **Goals:**
 
-- Build a Word-like advanced color picker with theme color matrix, standard colors row, custom color dialog, and "No Color"/"Automatic" option
+- Build an advanced color picker with theme color matrix, standard colors row, custom color dialog, and "No Color"/"Automatic" option
 - Reuse the same picker component across text color, highlight, and border color contexts
 - Preserve theme color references (themeColor + tint/shade) through the entire pipeline: UI → ProseMirror marks → fromProseDoc → OOXML serialization
 - Add unit tests for OOXML color parsing and serialization round-trips
@@ -44,13 +44,13 @@ Key constraint: the editor is client-side only, renders within `.ep-root`, and u
 
 **Decision:** Display the document's theme colors (dk1, lt1, dk2, lt2, accent1-6) as a top row of 10 colors, with 5 rows below showing tint/shade variations computed using the existing `applyTint()`/`applyShade()` functions from `colorResolver.ts`.
 
-Tint/shade percentages match Word: 80%, 60%, 40% tints and 25%, 50% shades.
+Tint/shade percentages: 80%, 60%, 40% tints and 25%, 50% shades.
 
-**Rationale:** This matches Word's color picker exactly. The tint/shade math already exists in `colorResolver.ts`.
+**Rationale:** This matches the standard theme color matrix. The tint/shade math already exists in `colorResolver.ts`.
 
 **Alternatives considered:**
 
-- Hardcode tint colors → breaks when theme changes, doesn't match Word behavior
+- Hardcode tint colors → breaks when theme changes, doesn't match the theme color model
 - Use CSS opacity → doesn't match OOXML model, colors wouldn't round-trip correctly
 
 ### 3. Color selection emits `ColorValue` instead of hex string
@@ -88,6 +88,6 @@ Tint/shade percentages match Word: 80%, 60%, 40% tints and 25%, 50% shades.
 ## Risks / Trade-offs
 
 - **[Breaking change to `onChange` signature]** → Existing toolbar code passes hex strings. Mitigation: update `Toolbar.tsx` and `DocxEditor.tsx` simultaneously; the old `ColorPicker` exports remain available during transition but are deprecated.
-- **[Theme unavailable at picker time]** → If no theme is loaded, the theme row falls back to Office 2016 defaults (already in `colorResolver.ts`). Mitigation: `getDefaultThemeColors()` already provides fallback values.
-- **[Tint/shade visual mismatch with Word]** → The tint/shade math in `colorResolver.ts` follows OOXML spec but rounding differences could produce slightly different colors. Mitigation: test against known Word output values.
+- **[Theme unavailable at picker time]** → If no theme is loaded, the theme row falls back to the 2016 default theme (already in `colorResolver.ts`). Mitigation: `getDefaultThemeColors()` already provides fallback values.
+- **[Tint/shade visual mismatch with expected output]** → The tint/shade math in `colorResolver.ts` follows OOXML spec but rounding differences could produce slightly different colors. Mitigation: test against known expected output values.
 - **[Dropdown size increase]** → The advanced picker is taller (theme matrix + standard + custom). Mitigation: use `useFixedDropdown` positioning which already handles viewport overflow.

@@ -33,7 +33,7 @@ export interface StylePreviewProps {
 
 /**
  * A resolved paragraph-style option, with extracted visual fields, in whatever
- * order the engine's catalog answered (Word-gallery order, not `styles.xml`
+ * order the engine's catalog answered (standard gallery order, not `styles.xml`
  * order). Adapters add their own localized label on top of `name`.
  * @public
  */
@@ -47,7 +47,7 @@ export interface ResolvedStyleOption {
   color?: string;
 }
 
-/** Dropdown preview sizes (px) for well-known styles, matching Google Docs. @public */
+/** Dropdown preview sizes (px) for well-known styles. @public */
 export const STYLE_PREVIEW_SIZES: Record<string, number> = {
   Title: 26,
   Subtitle: 18,
@@ -99,14 +99,14 @@ export function getStylePreviewProps(input: {
   return props;
 }
 
-/** Word's own `w:name` for a built-in heading: lowercase, with the level after it. */
+/** The standard `w:name` for a built-in heading: lowercase, with the level after it. */
 const BUILT_IN_HEADING_NAME = /^heading ([1-9])$/;
 
 /**
  * The label a picker shows for one paragraph style.
  *
- * Word writes its built-in headings with a LOWERCASE `w:name` — `heading 4`, never
- * `Heading 4` — and title-cases them in its own UI. A picker printing `w:name` verbatim
+ * Files store built-in headings with a LOWERCASE `w:name` — `heading 4`, never
+ * `Heading 4` — and the picker title-cases them. A picker printing `w:name` verbatim
  * reads `Heading 1, Heading 2, Heading 3, heading 4, heading 5` on any document defining
  * more than three, because only the first three have a localized label of their own.
  *

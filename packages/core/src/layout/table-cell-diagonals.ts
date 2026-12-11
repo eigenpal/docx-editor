@@ -36,13 +36,14 @@ export function cellDiagonalRecords(
     const down = direction === 'tl2br';
     const nx = (down ? -height : height) / length;
     const ny = width / length;
-    let thickness = side.widthPt;
+    // A `double` or `triple` diagonal draws strokes of its authored `w:sz`, not of its band.
+    let thickness = side.line === 'double' || side.line === 'triple' ? side.sizePt! : side.widthPt;
     let offsets = [0];
-    if (side.style === 'double') {
+    if (side.line === 'double') {
       const metrics = computeDoubleBorderMetricsPt(thickness);
       thickness = metrics.strokePt;
       offsets = [-(metrics.strokePt + metrics.gapPt) / 2, (metrics.strokePt + metrics.gapPt) / 2];
-    } else if (side.style === 'triple') {
+    } else if (side.line === 'triple') {
       thickness = Math.max(COMPOUND_BORDER_MIN_STROKE_PT, thickness);
       const separation = thickness + Math.max(COMPOUND_BORDER_MIN_GAP_PT, thickness);
       offsets = [-separation, 0, separation];

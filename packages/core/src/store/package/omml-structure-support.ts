@@ -1,4 +1,4 @@
-// Structural allowlist for the bounded Office Math projection.
+// Structural allowlist for the bounded OMML projection.
 //
 // Every structure accepts only its declared children and property values. Anything else keeps
 // the bounded text fallback, so unknown source is never discarded by a projection.
@@ -167,7 +167,133 @@ export function mathOnOff(node: OoxmlGenericElementNode | null): boolean {
   return value === undefined || TRUE_VALUES.has(value);
 }
 
-/** True when every node belongs to the projected Office Math subset. */
+/** The on/off properties of `m:naryPr`. */
+const NARY_FLAGS = Object.freeze(['grow', 'subHide', 'supHide'] as const);
+
+/**
+ * Whether an on/off property of an `m:nary`'s `m:naryPr` is on: `m:grow`, `m:subHide`, or
+ * `m:supHide`. An absent property is off; a present one without `m:val` is on.
+ */
+export function naryFlag(
+  node: OoxmlGenericElementNode,
+  flag: (typeof NARY_FLAGS)[number]
+): boolean {
+  const property = namedChild(node, 'naryPr');
+  return property !== null && mathOnOff(namedChild(property, flag));
+}
+
+/** The operator of an `m:nary` that names no `m:chr`. */
+const DEFAULT_NARY_OPERATOR = '\u222b';
+
+/** The `m:val` of one `m:naryPr` property of an `m:nary`, when present. */
+export function naryProperty(node: OoxmlGenericElementNode, name: string): string | undefined {
+  const property = namedChild(node, 'naryPr');
+  return (property ? namedChild(property, name) : null)?.attributes.find(
+    (attribute) => attribute.namespaceUri === MATH && attribute.localName === 'val'
+  )?.value;
+}
+
+/** The operator an `m:nary` draws. Without `m:chr` it stands for an integral. */
+export function naryOperator(node: OoxmlGenericElementNode): string {
+  return naryProperty(node, 'chr') ?? DEFAULT_NARY_OPERATOR;
+}
+
+/**
+ * The most rows a projected matrix may have. With the default work limits of the projection,
+ * a matrix reaches its node limit first; this cap keeps the layout grid small whatever the
+ * limits are.
+ */
+export const MAX_EQUATION_MATRIX_ROWS = 64;
+/** The most columns a projected matrix may have; see {@link MAX_EQUATION_MATRIX_ROWS}. */
+export const MAX_EQUATION_MATRIX_COLUMNS = 64;
+
+const SPACING_RULES: ReadonlySet<string> = new Set(['0', '1', '2', '3', '4']);
+const MATRIX_COLUMN_JUSTIFICATIONS: ReadonlySet<string> = new Set(['left', 'center', 'right']);
+const MATRIX_BASE_JUSTIFICATIONS: ReadonlySet<string> = new Set(['top', 'center', 'bottom']);
+const UNSIGNED_INTEGER_MAX = 4294967295;
+
+/** A decimal `m:val` from 0 to `max`: `ST_UnSignedInteger`, or `ST_Integer255` from 1. */
+function isIntegerProperty(node: OoxmlGenericElementNode, min: number, max: number): boolean {
+  if (!hasOnlyMathVal(node)) return false;
+  const value = mathVal(node)!;
+  if (!/^[0-9]{1,10}$/.test(value)) return false;
+  const number = Number(value);
+  return number >= min && number <= max;
+}
+
+/**
+ * `m:m` (`CT_M`, ECMA-376 Part 1, 22.1.2.60): `m:mPr` (`CT_MPr`, Part 1, 22.1.2.68), then
+ * one or more `m:mr` rows (`CT_MR`, Part 1, 22.1.2.69) of one or more `m:e` cells. Each
+ * `m:mc` (`CT_MC`, Part 1, 22.1.2.64) of `m:mcs` (Part 1, 22.1.2.67) holds `m:mcPr`
+ * (`CT_MCPr`, Part 1, 22.1.2.66) with `m:count` (`ST_Integer255`, Part 1, 22.1.2.21) and
+ * `m:mcJc` (`ST_XAlign`, Part 1, 22.1.2.65). `m:baseJc` (Part 1, 22.1.2.9) takes `top`,
+ * `center`, or `bottom`; other `ST_YAlign` values keep the text fallback, as do the `inside`
+ * and `outside` column justifications.
+ */
+function matrixIsSupported(node: OoxmlGenericElementNode): boolean {
+  const rows = { min: 1, max: MAX_EQUATION_MATRIX_ROWS };
+  if (!hasOnlyMathChildren(node, { mPr: OPTIONAL, mr: rows })) return false;
+  // Every row holds the same number of cells. The placement of the cells of a shorter row is
+  // not specified, so such a matrix keeps the text fallback.
+  const sourceRows = namedChildren(node, 'mr');
+  const columns = namedChildren(sourceRows[0]!, 'e').length;
+  if (columns < 1 || columns > MAX_EQUATION_MATRIX_COLUMNS) return false;
+  const rowsSupported = sourceRows.every(
+    (row) =>
+      hasOnlyMathChildren(row, { e: { min: columns, max: columns } }) &&
+      containersSupported(row, ['e'])
+  );
+  if (!rowsSupported) return false;
+  return propertyIsSupported(
+    namedChild(node, 'mPr'),
+    {
+      baseJc: OPTIONAL,
+      plcHide: OPTIONAL,
+      rSpRule: OPTIONAL,
+      cGpRule: OPTIONAL,
+      rSp: OPTIONAL,
+      cSp: OPTIONAL,
+      cGp: OPTIONAL,
+      mcs: OPTIONAL,
+    },
+    (property) => {
+      const valid = (name: string, check: (child: OoxmlGenericElementNode) => boolean) => {
+        const child = namedChild(property, name);
+        return !child || check(child);
+      };
+      return (
+        valid('baseJc', (child) => hasOnlyMathVal(child, MATRIX_BASE_JUSTIFICATIONS)) &&
+        valid('plcHide', isOnOffProperty) &&
+        ['rSpRule', 'cGpRule'].every((name) =>
+          valid(name, (child) => hasOnlyMathVal(child, SPACING_RULES))
+        ) &&
+        ['rSp', 'cSp', 'cGp'].every((name) =>
+          valid(name, (child) => isIntegerProperty(child, 0, UNSIGNED_INTEGER_MAX))
+        ) &&
+        valid('mcs', matrixColumnsAreSupported)
+      );
+    }
+  );
+}
+
+function matrixColumnsAreSupported(columns: OoxmlGenericElementNode): boolean {
+  if (!hasOnlyMathChildren(columns, { mc: { min: 1, max: MAX_EQUATION_MATRIX_COLUMNS } }))
+    return false;
+  return namedChildren(columns, 'mc').every((column) => {
+    if (!hasOnlyMathChildren(column, { mcPr: OPTIONAL })) return false;
+    const property = namedChild(column, 'mcPr');
+    if (!property) return true;
+    if (!hasOnlyMathChildren(property, { count: OPTIONAL, mcJc: OPTIONAL })) return false;
+    const count = namedChild(property, 'count');
+    const justification = namedChild(property, 'mcJc');
+    return (
+      (!count || isIntegerProperty(count, 1, 255)) &&
+      (!justification || hasOnlyMathVal(justification, MATRIX_COLUMN_JUSTIFICATIONS))
+    );
+  });
+}
+
+/** True when every node belongs to the projected OMML subset. */
 export function isSupportedExpressionNode(node: OoxmlNode): boolean {
   if (node.kind === 'textValue') return true;
   if (!isMathElement(node)) return false;
@@ -224,6 +350,7 @@ export function isSupportedExpressionNode(node: OoxmlNode): boolean {
       containersSupported(node, ['e'])
     );
   }
+  if (node.localName === 'm') return matrixIsSupported(node);
   if (node.localName === 'f') {
     return (
       hasOnlyMathChildren(node, { fPr: OPTIONAL, num: REQUIRED, den: REQUIRED }) &&
@@ -258,17 +385,29 @@ export function isSupportedExpressionNode(node: OoxmlNode): boolean {
     );
   }
   if (node.localName === 'nary') {
+    // `CT_NaryPr` (22.1.2.72): `m:chr`, `m:limLoc`, and the on/off `m:grow` (22.1.2.43),
+    // `m:subHide` (22.1.2.113), and `m:supHide` (22.1.2.115).
     return (
       hasOnlyMathChildren(node, { naryPr: OPTIONAL, sub: OPTIONAL, sup: OPTIONAL, e: REQUIRED }) &&
       propertyIsSupported(
         namedChild(node, 'naryPr'),
-        { chr: OPTIONAL, limLoc: OPTIONAL },
+        {
+          chr: OPTIONAL,
+          limLoc: OPTIONAL,
+          grow: OPTIONAL,
+          subHide: OPTIONAL,
+          supHide: OPTIONAL,
+        },
         (property) => {
           const character = namedChild(property, 'chr');
           const limitLocation = namedChild(property, 'limLoc');
           return (
             (!character || hasOnlyMathVal(character)) &&
-            (!limitLocation || hasOnlyMathVal(limitLocation, NARY_LIMIT_LOCATIONS))
+            (!limitLocation || hasOnlyMathVal(limitLocation, NARY_LIMIT_LOCATIONS)) &&
+            NARY_FLAGS.every((flag) => {
+              const value = namedChild(property, flag);
+              return !value || isOnOffProperty(value);
+            })
           );
         }
       ) &&

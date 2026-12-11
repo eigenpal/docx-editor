@@ -16,12 +16,14 @@ import { paragraphIsRtl } from './rtl-paragraph.ts';
 import { clipParagraphBox } from './paragraph-frame-clip.ts';
 import { paragraphFragmentsOf, paragraphFragmentsOfBlocks } from './semantic-records.ts';
 import type {
+  StyleSpanRecord,
   BlockFragmentRecord,
   PageRecord,
   SemanticLayout,
   TextMeasurer,
 } from './semantic-records.ts';
 import { documentOrderIndex } from './document-order.ts';
+import { depthBelowGlyphs } from './run-text-effect-extent.ts';
 import { orderPositions } from './semantic-interaction.ts';
 import type { SemanticPosition, SemanticSelection, SelectionRect } from './semantic-interaction.ts';
 import { bottomToTopRectInLayout } from './table-cell-text-direction.ts';
@@ -62,6 +64,22 @@ export function selectionRects(
 }
 
 /**
+ * {@link selectionRects} limited to `onPages`, such as the pages a surface has built. The
+ * paragraph marks are still judged on every page the range holds.
+ *
+ * @internal
+ */
+export function selectionRectsOnPages(
+  layout: SemanticLayout,
+  selection: SemanticSelection,
+  order: readonly string[],
+  measurer: TextMeasurer | undefined,
+  onPages: ReadonlySet<number> | undefined
+): SelectionRect[] {
+  return rangeRects(layout, selection, order, true, measurer, onPages);
+}
+
+/**
  * Rectangles for selected paragraph marks only.
  *
  * Native DOM selection paints characters, but it cannot paint the paragraph mark after a
@@ -72,9 +90,11 @@ export function selectionMarkRects(
   layout: SemanticLayout,
   selection: SemanticSelection,
   order: readonly string[],
-  measurer?: TextMeasurer
+  measurer?: TextMeasurer,
+  /** Only rectangles on these pages, such as the pages on screen. Absent means every page. */
+  onPages?: ReadonlySet<number>
 ): SelectionRect[] {
-  return rangeRects(layout, selection, order, false, measurer);
+  return rangeRects(layout, selection, order, false, measurer, onPages);
 }
 
 interface ParagraphTerminal {
@@ -227,7 +247,7 @@ function indexesOf(order: readonly string[]): ReadonlyMap<string, number> {
   return index;
 }
 
-/** A compact Word-like block for a selected paragraph mark, in layout points. */
+/** A compact block for a selected paragraph mark, in layout points. */
 function paragraphMarkWidth(lineHeight: number): number {
   return Math.max(3, Math.min(8, lineHeight * 0.25));
 }
@@ -237,7 +257,8 @@ function rangeRects(
   selection: SemanticSelection,
   order: readonly string[],
   includeText: boolean,
-  measurer?: TextMeasurer
+  measurer?: TextMeasurer,
+  onPages?: ReadonlySet<number>
 ): SelectionRect[] {
   // A caret paints no range or paragraph mark. This is the common typing path;
   // do not build document-wide terminal/order indexes just to return no rectangles.
@@ -252,9 +273,12 @@ function rangeRects(
   const fromIndex = orderIndex.get(ordered.from.paragraphId);
   const toIndex = orderIndex.get(ordered.to.paragraphId);
   const pages = pagesHoldingRange(layout, ordered.from, ordered.to, orderIndex);
+  // A paragraph's terminal line can lie on a page outside `onPages`, so the terminals come
+  // from every page the range holds. Only the rectangles are limited to `onPages`.
   const terminals = pages === layout.pages ? layoutTerminals(layout) : paragraphTerminals(pages);
   const rects: SelectionRect[] = [];
   for (const page of pages) {
+    if (onPages && !onPages.has(page.index)) continue;
     for (const fragment of paragraphFragmentsOf(page)) {
       for (const line of fragment.lines) {
         const segments = logicalLineSegments(line);
@@ -273,14 +297,17 @@ function rangeRects(
             terminal?.lineId === line.id &&
             terminal.end === segment.end &&
             segmentIndex === segments.length - 1;
-          if ((!includeText || !overlap) && !markSelected) continue;
+          // Native selection paints no equation: its host takes no caret and no text
+          // selection, so a selected equation gets a band here, as a paragraph mark does.
+          const atoms = !includeText && overlap ? selectedEquationBands(segment, overlap) : [];
+          if ((!includeText || !overlap) && !markSelected && atoms.length === 0) continue;
           const bands =
             includeText && overlap
               ? rangeBandsWithinLine(line, overlap.start, overlap.end, measurer, segment)
-              : [];
+              : atoms;
           if (markSelected) {
             const width = paragraphMarkWidth(
-              Math.max(0, line.box.height - line.leading - (line.trailingSpacing ?? 0))
+              Math.max(0, line.box.height - line.leading - depthBelowGlyphs(line))
             );
             const baseLevel = segment.spans[0]?.style.shaping?.baseLevel;
             const rtl =
@@ -311,6 +338,20 @@ function rangeRects(
     }
   }
   return rects;
+}
+
+/** The bands of the equations (`m:oMath`) a selection covers whole on one line segment. */
+function selectedEquationBands(
+  segment: { readonly spans: readonly StyleSpanRecord[] },
+  overlap: { readonly start: number; readonly end: number }
+): { x: number; width: number }[] {
+  const bands: { x: number; width: number }[] = [];
+  for (const span of segment.spans) {
+    if (!span.equation) continue;
+    if (span.range.start < overlap.start || span.range.end > overlap.end) continue;
+    bands.push({ x: span.box.x, width: span.box.width });
+  }
+  return bands;
 }
 
 /** A model range to highlight, and the key the caller knows it by. */

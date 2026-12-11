@@ -33,7 +33,12 @@ import { runTextLanguage } from './run-proofing.ts';
 import { docPropertyValue, parseDocPropertyInstruction } from './field-doc-property.ts';
 import { parseRefLinkInstruction } from './field-ref-link.ts';
 import { parseHyperlinkInstruction } from './field-link.ts';
-import type { FieldLinkProjector } from './field-pieces.ts';
+import type { FieldLinkProjector, PieceEmitExtras } from './field-pieces.ts';
+import {
+  ADVANCE_MARKER_TEXT,
+  parseAdvanceInstruction,
+  type AdvanceFieldSpec,
+} from './advance-field.ts';
 import { parseAutonumInstruction } from './field-autonum.ts';
 import { parseListNumInstruction } from './field-listnum.ts';
 import {
@@ -373,6 +378,24 @@ export interface SimpleFieldProjection {
    * finalize substitutes the number of the page the resolved target lands on.
    */
   readonly pageRef?: PageRefFieldProjection;
+  /** Present for an ADVANCE field: {@link text} is its zero-width marker, not a result. */
+  readonly advance?: AdvanceFieldSpec;
+}
+
+/**
+ * The emit extras of a projected `w:fldSimple` piece. A field result carries the field-atom
+ * marker and its link. An ADVANCE marker carries only its spec: it is no field result.
+ */
+export function simpleFieldPieceExtras(projected: SimpleFieldProjection): PieceEmitExtras {
+  if (projected.advance) return { advance: projected.advance };
+  return {
+    fieldAtom: {
+      formField: false,
+      ...(projected.pageField ? { pageField: projected.pageField } : {}),
+      ...(projected.pageRef ? { pageRef: projected.pageRef } : {}),
+    },
+    ...(projected.link ? { linkOverride: projected.link } : {}),
+  };
 }
 
 /**
@@ -383,7 +406,7 @@ export interface SimpleFieldProjection {
  * the branch order:
  *
  * - Allowlisted PAGE / NUMPAGES / SECTIONPAGES evaluate from the page context when one is
- *   supplied — the cached result is whatever sheet the producer last saved from.
+ *   supplied — the cached result is whatever sheet the file was last saved from.
  * - A simple SYMBOL renders from its instruction like the complex shape does; there is no
  *   trustworthy cached result to prefer. An unresolvable spec falls through.
  * - A simple MACROBUTTON / GOTOBUTTON displays everything after its first argument; the
@@ -430,6 +453,13 @@ function projectSimpleFieldDisplay(
   const display = collectSimpleFieldDisplay(args);
   const instr = fldSimpleInstr(simple) ?? '';
   const props = display.resultProps ?? inheritedRunProperties;
+  // ADVANCE (17.16.5.2) has no value: its saved result never shows, and its marker moves the
+  // text after it on its line.
+  const advance = parseAdvanceInstruction(instr);
+  if (advance) {
+    const style = display.resultStyle ?? resolveRunStyle(inheritedRunProperties, themeFonts);
+    return style.hidden ? null : { text: ADVANCE_MARKER_TEXT, props, style, advance };
+  }
 
   const characterSpec = parseCharacterStyleField(instr);
   const characterValue = characterStyleFieldValue(

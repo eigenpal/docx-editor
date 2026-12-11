@@ -502,6 +502,13 @@ describe('narrow viewports', () => {
     expect(navigationPaneOverlays(reservation + NAVIGATION_PANE_MIN_PAGE_ROOM, reservation)).toBe(
       false
     );
+    // A page wider than the minimum room raises the threshold to its own width.
+    expect(navigationPaneOverlays(reservation + 407, reservation, 408)).toBe(true);
+    expect(navigationPaneOverlays(reservation + 408, reservation, 408)).toBe(false);
+    // A narrower page never lowers it, and a width that is not a positive number is ignored.
+    expect(navigationPaneOverlays(reservation + 319, reservation, 100)).toBe(true);
+    for (const width of [Number.NaN, -1, 0, Number.POSITIVE_INFINITY])
+      expect(navigationPaneOverlays(reservation + 400, reservation, width)).toBe(false);
   });
 
   test('at 390px the pane overlays the page, shifts nothing, and closes on a pick', async () => {
@@ -518,11 +525,11 @@ describe('narrow viewports', () => {
   });
 
   test('the review rail counts: room the rail takes is not room beside the pane', async () => {
-    scrollerWidth = 700;
+    scrollerWidth = 760;
     const view = mountPane({});
     await flush();
     const scroller = q(view.container, '.docx-editor__scroll-container');
-    // 700 less the 328px reservation leaves 372px, enough on its own; a 300px rail does not.
+    // 760 less the 328px reservation leaves 432px, enough on its own; a 300px rail does not.
     scroller.style.setProperty('padding-inline-end', '300px');
     q(view.container, '.docx-nav__toggle').click();
     await flush();
@@ -530,8 +537,27 @@ describe('narrow viewports', () => {
   });
 
   test('without a rail the same viewport docks the pane', async () => {
+    scrollerWidth = 760;
+    const view = mountPane({ defaultOpen: true });
+    await flush();
+    expect(q(view.container, '.docx-nav').classList.contains('docx-nav--overlay')).toBe(false);
+  });
+
+  // 700 less the reservation leaves 372px. The automatic fit cannot shrink a Letter page
+  // below 50% (408px), so a docked pane would leave the page scrolling sideways.
+  test('a page that does not fit beside the pane at the fit floor is overlaid', async () => {
     scrollerWidth = 700;
     const view = mountPane({ defaultOpen: true });
+    await flush();
+    expect(q(view.container, '.docx-nav').classList.contains('docx-nav--overlay')).toBe(true);
+    const scroller = q(view.container, '.docx-editor__scroll-container');
+    expect(scroller.style.getPropertyValue('--docx-nav-shift')).toBe('0px');
+  });
+
+  // A fixed scale is the reader's choice, and scrolling sideways to it is expected.
+  test('a fixed scale on the same viewport docks the pane', async () => {
+    scrollerWidth = 700;
+    const view = mountPane({ defaultOpen: true }, { rootProps: { zoom: 1 } });
     await flush();
     expect(q(view.container, '.docx-nav').classList.contains('docx-nav--overlay')).toBe(false);
   });

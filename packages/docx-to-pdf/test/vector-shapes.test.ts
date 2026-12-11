@@ -299,7 +299,7 @@ test('a turned group paints its members turned about its extent centre, unclippe
 });
 
 test('geometry outside Core admission still refuses strict export', async () => {
-  await expect(exportPdf(input(true, true))).rejects.toMatchObject({
+  await expect(exportPdf(input(true, true), { fidelityPolicy: 'strict' })).rejects.toMatchObject({
     diagnostics: expect.arrayContaining([expect.objectContaining({ code: 'drawing' })]),
   });
 });

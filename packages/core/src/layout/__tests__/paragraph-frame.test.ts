@@ -327,8 +327,33 @@ test('text frames follow the placed anchor across spacing and page breaks', () =
       (fragment) =>
         fragment.kind === 'paragraph' && fragment.paragraphId === placed.positionedFrame?.anchorId
     ) as ParagraphFragmentRecord;
-    expect(placed.box.y).toBeCloseTo(anchor.lines[0]!.box.y + 30, 6);
+    // The offset measures from the anchor paragraph's top, above its space before.
+    const before = anchor.spacing.before;
+    expect(placed.box.y).toBeCloseTo(anchor.lines[0]!.box.y - before + 30, 6);
     expect(page.index).toBe(pageBreak ? 1 : 0);
+  }
+});
+
+test('a full-width text frame sits at the anchor top and the anchor keeps its space before', () => {
+  // §17.3.1.11 framePr: `w:y` of a text-anchored frame measures from the top of the anchor
+  // paragraph, above its space before. The anchor's first line then takes that space again
+  // below the frame. The frame is 180pt wide (the whole column) and exactly 20pt tall.
+  for (const before of [0, 240]) {
+    const full = '<w:framePr w:x="0" w:y="0" w:w="3600" w:h="400" w:hRule="exact"/>';
+    const source = document(
+      paragraph('lead') +
+        paragraph('framed', full) +
+        paragraph('anchor', `<w:spacing w:before="${before}" w:line="200" w:lineRule="exact"/>`)
+    );
+    const layout = layoutSemanticDocument(source, 0, { measurer });
+    const placed = framesOf(layout)[0]!;
+    const anchor = layout.pages[0]!.fragments.find(
+      (fragment) =>
+        fragment.kind === 'paragraph' && fragment.paragraphId === placed.positionedFrame?.anchorId
+    ) as ParagraphFragmentRecord;
+    // The lead line is 10pt to 20pt (page-content y 0 to 10).
+    expect(placed.box.y).toBeCloseTo(10, 6);
+    expect(anchor.lines[0]!.box.y).toBeCloseTo(10 + 20 + before / 20, 6);
   }
 });
 

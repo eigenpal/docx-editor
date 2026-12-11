@@ -155,7 +155,7 @@ export function inkComponents(
   return ink.compound === 'sng' ? [dashed] : compoundBands(dashed, ink.compound);
 }
 
-function wordArt(node: OoxmlElement, box: LegacyBox): string | null {
+function textPathShape(node: OoxmlElement, box: LegacyBox): string | null {
   if (a(node, 'type') !== '#_x0000_t136') return null;
   if (a(node, 'path') || (a(node, 'adj') && a(node, 'adj') !== '10800')) return null;
   const textNodes = children(node).filter((n) => named(n, VML, 'textpath'));
@@ -606,7 +606,7 @@ export function legacyShapeFragment(
       data.some((n) => n.attributes.some((attr) => attr.localName !== 'title' || attr.value !== ''))
     )
       return null;
-    return wordArt(node, box);
+    return textPathShape(node, box);
   }
   if (list.some((n) => named(n, VML, 'textpath'))) return null;
   if (data.length) {

@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Removing a block content control with its content (removeContentControl, keepContent false) could empty a table cell, header, footer, or note and write it with no paragraph. deleteBlock could also remove the only paragraph of a control that fills a cell.",
+  "after": "The removal writes an empty paragraph in the control's place when its container would hold no block, or when a cell would end with a table. deleteBlock refuses with block-required when it would leave a cell without a paragraph through block content controls.",
+  "reason": "The writer adds an ordinary paragraph node with existing fields in the same transaction, so released readers apply the same tree. The deleteBlock change only refuses more writes on the writer and changes no shared data.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-control-removal-cell-paragraph.test.ts",
+    "packages/core/src/store/__tests__/content-control-required-paragraph.test.ts",
+    "packages/editor-api/src/model/__tests__/model-content-control-cell-delete.test.ts"
+  ],
+  "changeset": "control-removal-cell-paragraph",
+  "migration": null
+}

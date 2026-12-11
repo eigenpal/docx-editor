@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A content control with w:dataBinding refused every content edit, so its shared text and its custom XML node never changed after open. The XPath reader accepted only child steps.",
+  "after": "A bound plain text, checkbox, date, combo box, or drop-down list control takes edits. The transaction that edits it also writes the control's value to the bound custom XML node and refreshes other controls bound to that node, so peers receive the text and the node write together. When a remote package arrives, each participant writes a two-way control's merged text to its node if the node no longer matches. The XPath reader also accepts descendant steps.",
+  "reason": "Shared data, operation fields, text offsets, and the stored representation stay unchanged: the node write is an ordinary custom XML part change that rooms already carry. An older participant shows the edited text and node and still refuses edits to bound controls; it does not reconcile a concurrently merged node, so until a newer participant edits the control or saves, its copy of that node can differ.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-session-bound-value-write-back.test.ts",
+    "packages/core/src/editor/__tests__/bound-control-editing.test.ts",
+    "packages/core/src/store/__tests__/bound-content-refresh.test.ts"
+  ],
+  "changeset": "edit-bound-content-controls",
+  "migration": null
+}

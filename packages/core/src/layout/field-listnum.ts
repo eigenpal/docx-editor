@@ -106,6 +106,8 @@ export function parseListNumInstruction(raw: string): ListNumFieldSpec | null {
 export interface ListNumLevel {
   readonly start: number;
   readonly numFmt: string;
+  /** `w:numFmt/@w:format` of a `custom` level (§17.9.17). */
+  readonly format?: string;
   readonly lvlText: string;
   readonly lvlRestart?: number;
   readonly isLgl?: boolean;

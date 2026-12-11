@@ -89,7 +89,7 @@ describe('editing across a merged paragraph break', () => {
   test('Backspace at the join deletes a character, not the paragraph break', () => {
     // The break between two merged members is not one the reader can see, so it is not one
     // they can delete. Joining here also carried the first paragraph's `w:del` onto a mark
-    // nobody edited — and the last mark of a body, which Word cannot write.
+    // nobody edited — and the last mark of a body, which no valid file can carry.
     const { surface, dispose } = mountMerged();
     try {
       const [first, second] = surface.session.paragraphIds();

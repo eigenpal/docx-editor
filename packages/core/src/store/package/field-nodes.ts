@@ -198,7 +198,7 @@ export function isFieldChrome(node: OoxmlNode): boolean {
 /**
  * True when a `w:fldChar` carries `w:ffData` — a LEGACY FORM FIELD (§17.16.17).
  *
- * FORMTEXT, FORMCHECKBOX and FORMDROPDOWN are what a fillable Word form is made of, and Word
+ * FORMTEXT, FORMCHECKBOX and FORMDROPDOWN are what a fillable legacy form is made of, and the editor
  * shades them on sight so a reader can find the blanks. That is a presentation question,
  * answered by the element's presence alone — this predicate never looks inside.
  *
@@ -589,7 +589,7 @@ export function fieldResultAddressing(
   return SAVED_RESULT_FIELD_TYPES.has(fieldTypeOf(instruction)) ? 'saved-result' : 'atomic';
 }
 
-/** Whether a bounded instruction denotes Word's editable legacy text-form input. */
+/** Whether a bounded instruction denotes the editable legacy text-form input. */
 export function isEditableFormTextInstruction(
   raw: string,
   maxChars = MAX_FIELD_INSTRUCTION_CHARS
@@ -621,6 +621,70 @@ export function parsedFieldSpansOf(
     readonly fieldResults?: FieldResultsMode;
   }
 ): readonly ParsedFieldSpan[] {
+  return parsedFieldScanOf(paragraph, options).spans;
+}
+
+/**
+ * Field types whose result is a list of entries, one paragraph per entry, so the field
+ * normally starts in one paragraph and ends in a later one: TOC (ECMA-376 Part 1,
+ * §17.16.5.68, "Each table entry is a separate paragraph"), TOA (§17.16.5.67), INDEX
+ * (§17.16.5.29), and BIBLIOGRAPHY (§17.16.5.7). Each entry can hold its own fields, such as
+ * the PAGEREF (§17.16.5.45) at the end of a TOC row.
+ */
+const LIST_FIELD_TYPES: ReadonlySet<string> = new Set(['TOC', 'TOA', 'INDEX', 'BIBLIOGRAPHY']);
+
+const NO_OPEN_FIELD_MARKERS: ReadonlySet<string> = new Set();
+
+/**
+ * A test for the markers of a list field that stays open past this paragraph (see
+ * `parsedFieldScanOf`): its `w:fldChar` and `w:instrText` nodes from `begin` to `separate`.
+ * A field walk that skips them sees the fields of the first TOC entry as fields of the
+ * paragraph, as layout does. The paragraph is scanned at the first field marker only, so a
+ * paragraph without fields pays nothing.
+ * @internal
+ */
+export function openListFieldMarkerTest(paragraph: OoxmlNode): (node: OoxmlNode) => boolean {
+  let ids: ReadonlySet<string> | undefined;
+  return (node) => {
+    if (fldCharType(node) === null && !isInstrText(node)) return false;
+    ids ??=
+      paragraph.kind === 'paragraph'
+        ? parsedFieldScanOf(paragraph as OoxmlParagraphNode).openFieldMarkerIds
+        : NO_OPEN_FIELD_MARKERS;
+    return ids.has(node.id);
+  };
+}
+
+/**
+ * The field scan of one paragraph: the closed spans, and the markers of the list fields that
+ * stay open at the paragraph end.
+ *
+ * A list field (see `LIST_FIELD_TYPES`) whose `begin`, instruction, and `separate`
+ * (`CT_FldChar`, §17.16.18; `w:instrText`, §17.16.23) are in this paragraph, and whose `end`
+ * is in a later one, is transparent here: its markers take no offsets (as for any field that
+ * does not close), its result is ordinary text, and each field nested in that result is a
+ * field of this paragraph. So the first TOC row, which shares its paragraph with the TOC
+ * start, has a PAGEREF field like every other row. `openFieldMarkerIds` lists the `w:fldChar`
+ * and `w:instrText` nodes from that `begin` to its `separate`, inclusive. Layout and the field
+ * locator skip them, so they see the same fields as this scan.
+ *
+ * Any other field without an `end` still demotes the rest of the paragraph.
+ * @internal
+ */
+export function parsedFieldScanOf(
+  paragraph: OoxmlParagraphNode,
+  options?: {
+    readonly maxNesting?: number;
+    readonly maxInstructionChars?: number;
+    readonly fieldResults?: FieldResultsMode;
+  }
+): {
+  readonly spans: readonly ParsedFieldSpan[];
+  readonly openFieldMarkerIds: ReadonlySet<string>;
+} {
+  const openFieldMarkerIds = new Set<string>();
+  /** Open list fields made transparent so far; one per nesting level at most. */
+  let transparentFields = 0;
   const fieldResults = options?.fieldResults ?? currentFieldResultsMode();
   const maxNesting = options?.maxNesting ?? MAX_FIELD_NESTING;
   const maxInstructionChars = options?.maxInstructionChars ?? MAX_FIELD_INSTRUCTION_CHARS;
@@ -721,6 +785,7 @@ export function parsedFieldSpansOf(
     let resultHasText = false;
     const seenFormatRuns = new Set<string>();
     let separateRunId: string | undefined;
+    let separateIndex = -1;
     let endIndex = -1;
     /** A field nested in the RESULT keeps the outer field one unit (see `fieldResultAddressing`). */
     let nestedInResult = false;
@@ -771,6 +836,7 @@ export function parsedFieldSpansOf(
         if (nesting === 1 && phase === 'instruction') {
           phase = 'result';
           separateRunId = entry.runId;
+          separateIndex = j;
         }
         if (nesting >= 1) removeIds.push(node.id);
         continue;
@@ -822,6 +888,24 @@ export function parsedFieldSpansOf(
       }
     }
 
+    if (
+      endIndex < 0 &&
+      !nestingOverflow &&
+      separateIndex >= 0 &&
+      transparentFields < maxNesting &&
+      LIST_FIELD_TYPES.has(fieldTypeOf(sawLiveInstruction ? instruction : deletedInstruction))
+    ) {
+      // A list field that continues in a later paragraph: its result here is ordinary
+      // content, so scan that result for fields of its own. At most `maxNesting` restarts,
+      // so the scan stays linear in the paragraph.
+      transparentFields += 1;
+      for (let k = i; k <= separateIndex; k += 1) {
+        const marker = flat[k]!.node;
+        if (fldCharType(marker) !== null || isInstrText(marker)) openFieldMarkerIds.add(marker.id);
+      }
+      i = separateIndex + 1;
+      continue;
+    }
     if (endIndex < 0 || nestingOverflow) {
       // Demote: missing end or hostile nesting — do not emit an atomic span.
       // The forward scan already exhausted the paragraph. Advancing one begin at a time
@@ -862,7 +946,7 @@ export function parsedFieldSpansOf(
     i = endIndex + 1;
   }
 
-  return spans;
+  return { spans, openFieldMarkerIds };
 }
 
 /** Collect only fields whose cached result is one atomic model unit. */

@@ -4,7 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 /**
- * Where does our layout first leave the reference, and by how much?
+ * Where does our layout first leave the reference PDF, and by how much?
  *
  *   bun packages/docx-to-pdf/scripts/pdf-drift.ts <doc.docx> --ref <reference.pdf>
  *       [--page N] [--threshold-units 0.5] [--all] [--json] [--no-system-fonts]
@@ -97,7 +97,7 @@ export async function readReferenceLines(
 export interface PairedLine {
   readonly ours: LaidOutLine;
   readonly ref: ReferenceLine;
-  /** Positive: ours is lower on the page than the reference. */
+  /** Positive: ours is lower on the page than the reference PDF. */
   readonly dyPt: number;
   readonly dxPt: number;
   readonly dRightPt: number;

@@ -1,16 +1,16 @@
 ## 0. Confirm the shipped baseline
 
-- [x] 0.1 **Shipped:** per-section resolution and inheritance — `resolveHeaderFooterPartsBySection` in `hf-references.ts`; pinned by `hf-references.test.ts`. Load `comprehensive-word-element-test.docx` in the demo to confirm each of the five sections paints its own pair and the first section paints blank (browser evidence still useful for the demo path).
+- [x] 0.1 **Shipped:** per-section resolution and inheritance — `resolveHeaderFooterPartsBySection` in `hf-references.ts`; pinned by `hf-references.test.ts`. Load `comprehensive-element-test.docx` in the demo to confirm each of the five sections paints its own pair and the first section paints blank (browser evidence still useful for the demo path).
 - [x] 0.2 **Shipped:** `first`/`even` variant resolution — `section-inheritance-header-footer.docx` plus `even-odd-header-parity.test.ts` for document-relative odd/even. (`titlePg-header-footer.docx` now exists under `e2e/fixtures/`; mid-document `titlePg` on a `nextPage` section still needs `hf-variants.docx`, §8.1.)
 - [x] 0.3 **Recorded baseline (2026-08-03):** `bun test` → **2243 pass, 52 fail, 49 errors across 205 files** — not passing. Dominant: undeclared `fflate`/`yjs` imports, OpenSpec commit-evidence governance, spike-disposability gate. Later "no regression" claims compare against this honest number. Do **not** claim a clean full-suite baseline.
 - [ ] 0.4 Confirm with review that the D8 boundary expansion in `design.md` §D8 is accepted before typing any node
 
 ## 1. Conformance for what already ships
 
-- [ ] 1.1 Cover per-section resolution and inheritance against `section-inheritance-header-footer.docx` and `comprehensive-word-element-test.docx`; unit coverage exists in `hf-references.test.ts` / scoped HF tests, but dedicated fixture-level acceptance is still thin
+- [ ] 1.1 Cover per-section resolution and inheritance against `section-inheritance-header-footer.docx` and `comprehensive-element-test.docx`; unit coverage exists in `hf-references.test.ts` / scoped HF tests, but dedicated fixture-level acceptance is still thin
 - [ ] 1.2 Cover section-relative `w:titlePg` on a **mid-document** section (`hf-variants.docx`, §8.1) and document-relative odd/even (`even-odd-header-parity.test.ts` already pins the latter; `titlePg` on/off across sections pinned in `hf-references.test.ts`)
 - [ ] 1.3 Cover the first section declaring no reference — blank, not a later section's part (`hf-lifecycle.test.ts` + `hf-references.test.ts` pin the shape; comprehensive fixture acceptance still open)
-- [ ] 1.4 Pin fail-open dangling `r:id` (**done** in `hf-references.test.ts`) and first-reference-wins (implemented in `hf-references.ts`; dedicated assertion / Word evidence still open — see §3.6)
+- [ ] 1.4 Pin fail-open dangling `r:id` (**done** in `hf-references.test.ts`) and first-reference-wins (implemented in `hf-references.ts`; dedicated assertion / verification evidence still open — see §3.6)
 - [x] 1.5 **Shipped:** flow-height box sizing against a header with a page-relative anchored drawing — `paginated-surface-hf.test.ts` (#856); furniture cache identity covered in `furniture-cache-identity.test.ts`
 
 ## 2. Page-number fields
@@ -28,8 +28,8 @@
 - [x] 3.2 **Shipped:** read `w:pgNumType` (`start`, `fmt`, `chapStyle`, `chapSep`); empty element reports no authored values and re-emits empty — `section-properties.test.ts`; PAGE display honours `start`/`fmt` — `section-page-fields.test.ts`
 - [ ] 3.3 Read `w:cols/@w:sep` and draw the column separator — **deferred** (multi-column flow still deferred)
 - [x] 3.4 **Shipped:** tall furniture push-down — `semantic-layout.ts` (`effectiveTop`/`effectiveBottom`); add `hf-tall-header.docx` conformance (§8.3), do not re-implement
-- [ ] 3.5 **Settle the literal-U+0009 rule against Word** before writing a test; pin across `header1`, `header4`, `footer1`, `footer2`, `footer3` — **open**
-- [ ] 3.6 Settle "first duplicate reference wins" against Word; currently asserted in `hf-references.ts` without Word evidence / dedicated test — **open**
+- [ ] 3.5 **Settle the literal-U+0009 rule by verified comparison** before writing a test; pin across `header1`, `header4`, `footer1`, `footer2`, `footer3` — **open**
+- [ ] 3.6 Settle "first duplicate reference wins" by verified comparison; currently asserted in `hf-references.ts` without verification evidence / dedicated test — **open**
 
 ## 4. Typed fields
 
@@ -93,7 +93,7 @@
 
 ## 11. Review findings to close first
 
-See `openspec/changes/word-fidelity-review-findings.md`.
+See `openspec/changes/layout-fidelity-review-findings.md`.
 
 - [ ] 11.1 **Declare the D8 boundary expansion** — done in `design.md` §D8; task 0.4 confirms review acceptance
 - [x] 11.2 **Shipped:** page-number evaluation in layout, before measurement — `field-projection.ts`, `paginated-surface-hf.test.ts`, `field-projection.test.ts`, `section-page-fields.test.ts`. Do not move to paint.

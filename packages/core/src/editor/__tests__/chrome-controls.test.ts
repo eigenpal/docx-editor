@@ -61,6 +61,7 @@ const EXPECTED_GROUPS = [
   'paragraph',
   'file',
   'insert',
+  'layout',
 ];
 
 /** THE public slot taxonomy. A change here is a breaking API change — rename knowingly. */
@@ -109,6 +110,7 @@ const EXPECTED_SLOTS: readonly ChromeSlotId[] = [
   'review.comments',
   'review.addComment',
   'review.authors',
+  'review.language',
   'review.editingMode',
   'contentControl.showAll',
   'contentControl.formFill',
@@ -143,6 +145,11 @@ const EXPECTED_SLOTS: readonly ChromeSlotId[] = [
   'table.cellFill',
   'table.mergeCells',
   'table.splitCell',
+  'table.headerRow',
+  'table.moveRowUp',
+  'table.moveRowDown',
+  'table.moveColumnLeft',
+  'table.moveColumnRight',
   'paragraph.dialog',
   'file.open',
   'file.save',
@@ -162,9 +169,14 @@ const EXPECTED_SLOTS: readonly ChromeSlotId[] = [
   'insert.sectionBreakNextPage',
   'insert.sectionBreakContinuous',
   'insert.toc',
+  'insert.refreshToc',
   'insert.bookmark',
   'insert.goToBookmark',
+  'insert.header',
+  'insert.footer',
+  'insert.pageNumbers',
   'insert.watermark',
+  'layout.hyphenation',
 ];
 
 const allSlots = (): ChromeSlotId[] =>
@@ -216,6 +228,7 @@ describe('legacy chrome descriptor', () => {
       'image.altText',
       'image.wrap',
       'insert.chart',
+      'review.language',
       'shape.fill',
       'shape.fillTransparency',
       'shape.outlineColor',
@@ -385,7 +398,7 @@ describe('legacy chrome descriptor', () => {
   });
 
   test('the count is stable, so a dropped control fails rather than passing quietly', () => {
-    expect(chromeControlCount()).toBe(100);
+    expect(chromeControlCount()).toBe(111);
   });
 
   test('the table group is contextual and carries border, fill, merge, and split slots', () => {
@@ -401,6 +414,11 @@ describe('legacy chrome descriptor', () => {
       'table.cellFill',
       'table.mergeCells',
       'table.splitCell',
+      'table.headerRow',
+      'table.moveRowUp',
+      'table.moveRowDown',
+      'table.moveColumnLeft',
+      'table.moveColumnRight',
     ]);
     for (const slot of slots.slice(1, 6)) {
       expect(commandForSlot(slot as ChromeSlotId)).toBeNull();
@@ -408,6 +426,17 @@ describe('legacy chrome descriptor', () => {
     expect(commandForSlot('table.mergeCells')).toEqual({ type: 'mergeCells' });
     // Split takes its counts from a dialog, so only a probe stands behind it.
     expect(commandForSlot('table.splitCell')).toBeNull();
+    expect(commandForSlot('table.headerRow')).toEqual({ type: 'toggleHeaderRow' });
+    expect(commandForSlot('table.moveRowUp')).toEqual({ type: 'moveRow', direction: 'up' });
+    expect(commandForSlot('table.moveRowDown')).toEqual({ type: 'moveRow', direction: 'down' });
+    expect(commandForSlot('table.moveColumnLeft')).toEqual({
+      type: 'moveColumn',
+      direction: 'left',
+    });
+    expect(commandForSlot('table.moveColumnRight')).toEqual({
+      type: 'moveColumn',
+      direction: 'right',
+    });
   });
 
   test('the image group carries insert, properties, editChart, formatShape, wrap, and altText', () => {
@@ -514,7 +543,7 @@ describe('legacy chrome descriptor', () => {
   });
 
   test('the Insert menu reaches all three break kinds the engine wires', () => {
-    // Word's three break choices are three live commands. The two section kinds are
+    // The three break choices are three live commands. The two section kinds are
     // separate `insertBreak` kinds, not one command with a flag, so a host reading the
     // registry dispatches each without knowing what a `w:type` is.
     expect(commandForSlot('insert.pageBreak')).toEqual({ type: 'insertBreak', kind: 'page' });

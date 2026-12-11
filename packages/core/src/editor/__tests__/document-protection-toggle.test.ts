@@ -2,7 +2,7 @@
 //
 // The toggle is a DOCUMENT edit: it writes `w:documentProtection` into `settings.xml`, joins
 // the undo history, and reports through the snapshot so the menu row's pressed state and the
-// store's refusals read one setting. Word greys Track Changes out under filling-in-forms
+// store's refusals read one setting. Track Changes is unavailable under filling-in-forms
 // protection, so suggesting is refused there and a suggesting session ends when protection
 // goes on. Read-only and comments-only protection refuse content edits outright.
 

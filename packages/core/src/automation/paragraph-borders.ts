@@ -1,8 +1,8 @@
-// Paragraph borders, in the vocabulary an Office-shaped object model reads and writes.
+// Paragraph borders, in the vocabulary an Office.js-shaped object model reads and writes.
 //
 // INTERNAL to the automation lane. The object model's `Paragraph.borders` is a collection of five
 // edges in a fixed order: top, left, bottom, right, then the border between paragraphs. That is
-// the `CT_PBdr` sequence without `w:bar`, which no Office-shaped member addresses and which every
+// the `CT_PBdr` sequence without `w:bar`, which no Office.js-shaped member addresses and which every
 // write carries through unchanged.
 //
 // BORDERS CASCADE EDGE BY EDGE. Each level of the cascade (document defaults, a cell's table

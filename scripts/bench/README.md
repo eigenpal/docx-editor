@@ -98,6 +98,31 @@ Timings in that comment are informational: shared runners are noisy, so the job 
 
 On `main`, the same workflow runs once each night instead of on every merge. It compares `main` with `main` 24 hours earlier, adds twelve engine rounds, and keeps the reports in the `edit-bench-report` artifact. A night without merges skips the run.
 
+### Whole-document formatting benchmark
+
+Select All, Bold, Undo, and Redo through trusted keyboard input in the real React adapter, on a long document:
+
+```bash
+bun run bench:format:browser
+
+# Another fixture from e2e/fixtures, more rounds, machine-readable output
+WHOLE_DOCUMENT_FORMAT_BENCH_FIXTURE=synthetic-tracked-numbered.docx bun run bench:format:browser
+WHOLE_DOCUMENT_FORMAT_BENCH_RUNS=5 WHOLE_DOCUMENT_FORMAT_BENCH_OUTPUT=/tmp/format.json bun run bench:format:browser
+
+# Fail when a step's median longest task exceeds a value, on a machine you trust
+WHOLE_DOCUMENT_FORMAT_BENCH_MAX_TASK_MS=1500 bun run bench:format:browser
+```
+
+Each step reports its longest main-thread task (how long the page did not respond) and the time until the pages after the screen finish laying out. The default fixture tracks changes, so Bold there is a tracked format change over every run. The structural gates hold on any machine: Bold reaches every text run outside a table of contents, on a document of 50 pages or more Bold leaves the pages after the screen to the background instead of laying out every page inside the keystroke, and Undo restores the document exactly. The timing gate is opt-in.
+
+Run it on `synthetic-long-proposal-controls.docx` for a document like a template-generated proposal: the same 243 pages with 781 content controls, one around each section, one around the table of contents, and plain text controls in the body and table notes. Documents with content controls have costs that the other fixtures cannot show. A toolbar check once read every control again for each selected paragraph, and one keypress on this fixture took more than five minutes.
+
+```bash
+WHOLE_DOCUMENT_FORMAT_BENCH_FIXTURE=synthetic-long-proposal-controls.docx bun run bench:format:browser
+```
+
+`whole-document-format-gates.test.ts` runs inside `bun run test`. It builds the same document with six sections and counts content control property reads for Select All, toolbar state, Bold, and Undo. Toolbar state may read each control a few times, and Bold a few times for each paragraph. The count does not depend on the machine. Both fixtures come from `scripts/create-synthetic-long-proposal-fixture.mjs`; `--check` verifies both.
+
 ### Browser editing benchmark
 
 `bench:edit` deliberately stops after the store and layout pipeline. The browser benchmark drives trusted Chromium input through the real React adapter, review module, toolbar, paginated DOM, selection synchronization, and review rail:
@@ -146,6 +171,23 @@ The Playwright benchmark checks for regressions:
 - **Burst handler tails** — navigation scenarios keep the existing `< 25 ms` handler median gate (the pre-index path was seconds). All burst scenarios require handler `p95 ≤ max(4× median, median + 40 ms)` and `maxFrameGapMs < 500 ms` so multi-second stalls fail even when medians look fine. With `EDIT_BROWSER_BENCH_TIMING_TAILS=warn`, these two tail gates print a warning instead of failing; the median gate stays hard. Arrow-up, word-left, line-start, and document-start run at 2 s instead of 5 s in the default suite to keep total runtime reasonable while still asserting selection movement and latency. Backspace scenarios use the same 2 s window from the paragraph midpoint so deletion counts stay assertable without end-of-paragraph coalescing swallowing the whole paragraph. The ordered-typing echo scenario stays opt-in via `EDIT_BROWSER_BENCH_BURST_SCENARIO=editing-ordered-type` because it uses a 100 ms / 100 Hz window rather than the default burst cadence.
 - **Document state** — burst typing, suggesting typing, Backspace, and forward Delete assert exact paragraph text and caret offsets where the canonical tree changes; suggesting Backspace asserts unchanged canonical paragraph length with caret movement and undo availability because tracked deletions do not remove bytes until accepted. Editing Backspace runs from the paragraph midpoint and asserts the deleted character count matches processed events (rapid end-of-paragraph Backspace coalesces into larger deletes and remains a manual soak scenario).
 - **Injected-delay self-test** — unchanged: measured handler/input deltas must include at least `0.8×` the configured artificial delay in both latency and burst modes.
+
+### Document lifecycle benchmark
+
+The lifecycle benchmark measures the steps around editing on a long document: the first load, a reload of the same document, a save, and a refresh update applied as one undoable edit (`createDocumentRefresh(editor).applyUpdate({ mode: 'edit' })`) with 1 and with 9 changed paragraphs. It uses `synthetic-long-proposal.docx`: 242 pages with 120 tables, a table of contents field, a header and a footer with pictures, a full-page picture behind the header, and inline pictures.
+
+```bash
+bun run bench:lifecycle:browser
+
+# More runs, saved output, or another fixture
+DOCUMENT_LIFECYCLE_BENCH_RUNS=5 DOCUMENT_LIFECYCLE_BENCH_OUTPUT=/tmp/lifecycle.json \
+  bun run bench:lifecycle:browser
+DOCUMENT_LIFECYCLE_BENCH_FIXTURE=synthetic-long-edit.docx bun run bench:lifecycle:browser
+```
+
+Each step reports its longest main-thread task and the time until every page is laid out and every picture on a painted page is decoded. It also reports the most picture placeholders that one frame painted. The structural gates do not depend on the machine: the pages lay out, each update is accepted and adds one undo step, and Undo restores the document exactly.
+
+The regression gate compares each median with `e2e/document-lifecycle-baseline.json` and fails above `DOCUMENT_LIFECYCLE_BENCH_MAX_RATIO` times the recorded value (default `3`). Timings under 100 ms are not gated. Set the ratio to `0` on a much slower machine, and update the baseline in the same pull request as a change that moves it.
 
 ## Running it
 
@@ -223,7 +265,7 @@ The fresh-root path is what an accept, reject, comment write or undo pays before
 4. **Replacement pairing scanned every insertion per deletion.** Pairing is exact end-to-start position equality, so insertions are indexed by their start position and the scan is one lookup.
 5. **The content-control gate re-walked the whole document per keystroke** (`contentControlsIn` was cached per root, and every transaction makes a new root). Outside any control, a block's entries are a pure function of the block subtree, so the walk now composes memoized per-paragraph/per-table answers instead of descending.
 6. **The layout lane carried its own `paragraphOrderOfPart` copy**, unmemoized; it now re-exports the store's.
-7. **The revision CARDS were rebuilt per read even when every index hit.** A real heavily-tracked document (Word mints an id per editing burst) produces tens of thousands of cards from a few thousand wrappers, and assembling them cost ~40 ms per unchanged-tree read — more than everything the index memos saved. `revisionItemsOf` is memoized per part root now, bounded like the indexes; on such a document the unchanged-tree re-derive drops from ~48 ms to ~6 ms. The paragraph-scoped view the local patch derives is deliberately uncached (each keystroke would churn the ring).
+7. **The revision CARDS were rebuilt per read even when every index hit.** A real heavily-tracked document (producers mint an id per editing burst) produces tens of thousands of cards from a few thousand wrappers, and assembling them cost ~40 ms per unchanged-tree read — more than everything the index memos saved. `revisionItemsOf` is memoized per part root now, bounded like the indexes; on such a document the unchanged-tree re-derive drops from ~48 ms to ~6 ms. The paragraph-scoped view the local patch derives is deliberately uncached (each keystroke would churn the ring).
 
 Not changed, deliberately: the local-patch keystroke path (already sub-10 ms), every validation and security bound, and the derivation SEMANTICS — the queue, its order, its threading and pairing rules are byte-for-byte the same, only recomputation of already-proven facts was removed. The shared memoized `Map` instances (`locateSites`, `paragraphOrderOfPart`) keep their public signatures; callers must treat them as read-only, which every in-repo caller already did (declaring them `ReadonlyMap` is a follow-up, being a public signature change).
 

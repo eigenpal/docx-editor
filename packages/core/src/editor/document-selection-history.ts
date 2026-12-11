@@ -1,3 +1,4 @@
+import type { CellSelection } from '../layout/semantic-cell-selection.ts';
 import type { SemanticSelection } from '../layout/semantic-interaction.ts';
 import { findNode, paraIdOf } from '../store/index.ts';
 import type { OoxmlPart } from '../store/package/ooxml-tree.ts';
@@ -14,7 +15,17 @@ interface SavedSelection {
   readonly head: SavedPosition;
   /** The selected picture or chart, so a step back selects it again rather than a caret. */
   readonly drawing: string | null;
+  /**
+   * The selected cell rectangle, so a step back selects the same cells rather than the text
+   * range that stands in for them. Undo of a cell clear selects the cleared cells again.
+   */
+  readonly cells: CellSelection | null;
   readonly outsidePromptId: string | undefined;
+  /**
+   * The selection stands for the edited content, not for the author's caret: a table edit
+   * made with the caret elsewhere. A shared undo then restores it, not the room's caret.
+   */
+  readonly standsForEdit: boolean;
 }
 interface Entry {
   readonly before: SavedSelection;
@@ -33,7 +44,9 @@ export class DocumentSelectionHistory {
     private readonly part: () => OoxmlPart,
     private readonly revision: () => number,
     private readonly drawing: () => string | null = () => null,
-    private readonly outsidePrompt: () => string | undefined = () => undefined
+    private readonly outsidePrompt: () => string | undefined = () => undefined,
+    private readonly cells: () => CellSelection | null = () => null,
+    private readonly standsForEdit: () => boolean = () => false
   ) {
     this.position = owner ? undoHistoryPosition(owner) : undefined;
   }
@@ -54,7 +67,9 @@ export class DocumentSelectionHistory {
       anchor: position(selection.anchor),
       head: position(selection.head),
       drawing: this.drawing(),
+      cells: this.cells(),
       outsidePromptId: this.outsidePrompt(),
+      standsForEdit: this.standsForEdit(),
     };
   }
 
@@ -63,11 +78,19 @@ export class DocumentSelectionHistory {
     if (!this.position) return () => {};
     const revision = this.revision();
     const before = this.save();
+    const previous = this.position.current();
     return () => {
-      const key = this.position!.current();
+      const position = this.position!;
+      const key = position.current();
       if (!key || revision === this.revision()) return;
+      // A frame that extended a history group replaced the top entry: the group keeps the
+      // selection its first frame started from.
+      const replaced = previous !== null && previous !== key && position.merged?.(previous);
       this.entries.set(key, {
-        before: this.entries.get(key)?.before ?? before,
+        before:
+          this.entries.get(key)?.before ??
+          (replaced ? this.entries.get(previous)?.before : undefined) ??
+          before,
         after: this.save(),
       });
       this.lastClosed = { key, revision: this.revision() };
@@ -99,7 +122,9 @@ export class DocumentSelectionHistory {
       changed,
       selection: saved ? this.resolve(saved) : null,
       drawing: saved?.drawing ?? null,
+      cells: saved?.cells ?? null,
       outsidePromptId: saved?.outsidePromptId,
+      standsForEdit: saved?.standsForEdit ?? false,
     };
   }
 

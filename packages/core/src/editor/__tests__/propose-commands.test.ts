@@ -81,7 +81,7 @@ describe('explicit tracked-change commands', () => {
       const deletionId = /<w:del\b[^>]*w:id="([^"]+)"/.exec(xml)?.[1];
       const insertionId = /<w:ins\b[^>]*w:id="([^"]+)"/.exec(xml)?.[1];
       expect(deletionId).toBeDefined();
-      // One decision, two elements: as Word writes it, the deletion first and each half under
+      // One decision, two elements: as saved files carry it, the deletion first and each half under
       // its own id (#691). The review lane pairs them on adjacency into one card — see
       // `store/__tests__/tracked-replacement.test.ts`.
       expect(insertionId).toBeDefined();

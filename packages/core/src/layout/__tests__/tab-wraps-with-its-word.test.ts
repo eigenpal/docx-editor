@@ -141,16 +141,30 @@ test('a right stop after the right indent keeps its tab when the word fits befor
   expect(page.box.x + page.box.width).toBeCloseTo(380, 5);
 });
 
-test('a right stop after the right indent moves its tab with a word that fits there on a fresh line', () => {
-  // 342pt of text leaves 8pt before the 350pt indent edge. The 42pt word ends at the 380pt stop
-  // on a fresh line, past the indent, so the tab moves down with it instead of staying alone.
+test('a right stop after the right indent keeps a word that fits before the margin', () => {
+  // 342pt of text leaves 8pt before the 350pt indent edge. Text after a stop between the indent
+  // and the margin may run to the 400pt margin, so the 42pt word stays after a tab of no width
+  // and runs past the 380pt stop.
   const lines = layout(
     run('A'.repeat(57)) + tab + run('1234567'),
     '<w:tabs><w:tab w:val="right" w:pos="7600"/></w:tabs><w:ind w:right="1000"/>'
   );
 
-  expect(texts(lines)).toEqual(['A'.repeat(57), '\t1234567']);
-  const word = lines[1]!.spans.find((span) => span.text === '1234567')!;
+  expect(texts(lines)).toEqual([`${'A'.repeat(57)}\t1234567`]);
+  const word = lines[0]!.spans.find((span) => span.text === '1234567')!;
+  expect(word.box.x).toBeCloseTo(342, 5);
+});
+
+test('a right stop after the right indent moves its tab with a word that does not fit before the margin', () => {
+  // The 60pt word would pass the 400pt margin after 342pt of text. It ends at the 380pt stop on
+  // a fresh line, past the indent, so the tab moves down with it instead of staying alone.
+  const lines = layout(
+    run('A'.repeat(57)) + tab + run('1234567890'),
+    '<w:tabs><w:tab w:val="right" w:pos="7600"/></w:tabs><w:ind w:right="1000"/>'
+  );
+
+  expect(texts(lines)).toEqual(['A'.repeat(57), '\t1234567890']);
+  const word = lines[1]!.spans.find((span) => span.text === '1234567890')!;
   expect(word.box.x + word.box.width).toBeCloseTo(380, 5);
 });
 

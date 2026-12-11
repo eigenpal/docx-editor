@@ -1,5 +1,6 @@
 import { isRunKerningEnabled } from './run-kerning.ts';
 import { runLigatureFeatureKey, runLigatureFeatures } from './run-ligatures.ts';
+import { complexScriptOfText } from '../store/package/font-slot-classes.ts';
 // Shared HarfBuzz call used by shaped measurement and non-DOM exporters.
 
 import type { ResolvedFont } from './font-resource.ts';
@@ -45,7 +46,7 @@ const SMALL_CAPS_PROBE_ALPHABET = 'abcdefghijklmnopqrstuvwxyz';
 export function layoutRunHalfPointsOf(style: ResolvedRunStyle): number {
   const halfPoints = Math.round(style.fontSizePt * 2);
   // A zero-sized run would shape to nothing and make a line of no height; the smallest size
-  // Word records is half a point.
+  // a DOCX file records is half a point.
   return Math.max(1, halfPoints);
 }
 
@@ -62,13 +63,33 @@ export function shapeLayoutStyleRun(
   text: string
 ): ShapedRun {
   const context = style.shaping?.context;
+  // A run without a script item (text that paragraph itemization leaves whole, such as a
+  // paragraph with a field result) takes the script of its own complex-script text, so
+  // Tamil or Khmer never shapes with the default Latin script. The text decides it, so every
+  // cache keyed by text and style stays consistent.
+  const textScript = style.shaping ? undefined : complexScriptOfText(text);
+  const shapingStyle: ResolvedRunStyle = textScript
+    ? { ...style, shaping: { script: textScript, direction: 'ltr', level: 0, baseLevel: 0 } }
+    : style;
   return shaper.shape({
     text,
     fontSizeHalfPoints: layoutRunHalfPointsOf(style),
     bidiLevel: style.shaping?.direction === 'rtl' ? 1 : 0,
-    environment: runShapingEnvironment(environment, font, style),
+    environment: runShapingEnvironment(environment, font, shapingStyle),
     ...(context ? { context } : {}),
   });
+}
+
+/**
+ * The script the shaper takes for a run: its script item, or else the script of its own
+ * complex-script text (see `shapeLayoutStyleRun`). The paint and measure font stacks use it.
+ * The text scripts all fall back per cluster, so they keep the stack order; the helper keeps
+ * the stacks on the shaper's script if that rule changes.
+ *
+ * @internal
+ */
+export function layoutShapingScriptOf(style: ResolvedRunStyle, text: string): string | undefined {
+  return style.shaping?.script ?? complexScriptOfText(text);
 }
 
 /**

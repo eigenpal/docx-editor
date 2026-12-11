@@ -1,4 +1,5 @@
 import { characterStyleFieldValue } from './field-character-style.ts';
+import { ADVANCE_MARKER_TEXT, type AdvanceFieldSpec } from './advance-field.ts';
 // The synthesis dispatch for one committed atomic complex field: given the pending state and the
 // document-global context, decide the single glyph run the field's reserved model unit paints.
 //
@@ -7,7 +8,7 @@ import { characterStyleFieldValue } from './field-character-style.ts';
 // machinery. The caller keeps offset ownership, visibility guards, link/attribution carry and
 // the actual `push`.
 //
-// Branch order (mutually exclusive keywords, cached result winning where Word trusts it):
+// Branch order (mutually exclusive keywords, cached result winning where it is trusted):
 //   1. SYMBOL — synthesized glyph wins over any stale cached text.
 //   2. legacy form field — checkbox from ffData state, dropdown from the selected entry.
 //   3. allowlisted PAGE-family — live value from the page context, or in the body a placeholder
@@ -70,6 +71,8 @@ export interface AtomicFieldSynthesis {
    * the page the resolved target lands on. The caller carries this onto the span marker.
    */
   readonly pageRefField?: PageRefFieldProjection;
+  /** Present for an ADVANCE field: {@link text} is its zero-width marker, not a result. */
+  readonly advance?: AdvanceFieldSpec;
 }
 
 /** Document-global inputs the synthesis reads, none of them per-run. */
@@ -101,6 +104,12 @@ export function synthesizeAtomicField(
   pending: PendingFieldProjection,
   ctx: AtomicSynthesisContext
 ): AtomicFieldSynthesis | null {
+  // ADVANCE has no value (17.16.5.2): a saved result never shows, and the marker moves the text
+  // after it. A nested field in its code is not modeled and leaves the field as before.
+  if (pending.advanceSpec && !pending.hasNestedField) {
+    const { props, style } = pending;
+    return { text: ADVANCE_MARKER_TEXT, props, style, advance: pending.advanceSpec };
+  }
   const characterValue = characterStyleFieldValue(
     pending.hasNestedField ? null : pending.characterStyleSpec,
     ctx.pageContext
@@ -108,7 +117,7 @@ export function synthesizeAtomicField(
   if (characterValue !== undefined) {
     return { text: characterValue, props: pending.props, style: pending.style };
   }
-  // SYMBOL renders from its instruction — Word never trusts a cached result for it.
+  // SYMBOL renders from its instruction — a cached result for it is never trusted.
   if (pending.symbolSpec) {
     const glyph = symbolFieldGlyph(pending.symbolSpec, pending.props, ctx.themeFonts);
     if (glyph) return { text: glyph.text, props: glyph.props, style: glyph.style };
@@ -199,9 +208,9 @@ export function synthesizeAtomicField(
       }
     }
   }
-  // An AUTONUM-family field has no separator and no cached result — Word computes the number
+  // An AUTONUM-family field has no separator and no cached result — the number is computed
   // at display time and never stores it — so the synthesized sequential value is its only
-  // display, and it wins over whatever stray cache a producer wrote. An anchor the scan never
+  // display, and it wins over whatever stray cache the file holds. An anchor the scan never
   // saw paints nothing, the field's historical rendering.
   if (pending.autonumSpec && ctx.refFields?.autonumValueOf) {
     const value = ctx.refFields.autonumValueOf(pending.beginId);
@@ -227,7 +236,7 @@ export function synthesizeAtomicField(
         )
       : null;
   if (dateText !== null) return { text: dateText, props: pending.props, style: pending.style };
-  // A non-empty cached result is what the producer last painted; it wins over synthesis. In
+  // A non-empty cached result is the last saved display; it wins over synthesis. In
   // the body, page fields nested in it get a marker, so document finalize fills each page's
   // value in place.
   if (pending.cachedText.length > 0) {

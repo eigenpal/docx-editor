@@ -89,7 +89,7 @@ export function readRowHeight(rowProperties: OoxmlElement | undefined): TableRow
   const valuePt = Math.min(twips / 20, MAX_TABLE_ROW_HEIGHT_PT);
   if (!(valuePt > 0)) return AUTO_ROW_HEIGHT;
 
-  // Omitted hRule + present val → atLeast (Word), not ECMA's auto-with-ignored-val.
+  // Omitted hRule + present val → atLeast (common file shape), not ECMA's auto-with-ignored-val.
   const effective: 'atLeast' | 'exact' = rule === 'exact' ? 'exact' : 'atLeast';
   return { rule: effective, valuePt };
 }

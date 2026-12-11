@@ -205,7 +205,7 @@ describe('the line-spacing menu', () => {
     await act(async () => {
       trigger.click();
     });
-    // Word never offers to add space that is already there.
+    // The menu never offers to add space that is already there.
     expect(spacingRows()[0]!.textContent).toBe(
       label('lineSpacing.removeSpaceBefore' as TranslationKey)
     );
@@ -213,7 +213,7 @@ describe('the line-spacing menu', () => {
       spacingRows()[0]!.click();
     });
     // ZERO, not absent. Removing the attribute would let the paragraph inherit its style's
-    // space again — on a Word default document that gives the space straight back, and the
+    // space again — on a standard default document that gives the space straight back, and the
     // row goes on offering to remove what removing did not remove.
     expect(editor().snapshot().formatting?.spaceBeforePt).toBe(0);
 

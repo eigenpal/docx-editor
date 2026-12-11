@@ -6,6 +6,8 @@ export interface KeepRange {
   readonly maxWhole: number;
   readonly maxSplit: number;
   readonly last: number;
+  /** The last member that may split under its own keeps, or -1. */
+  readonly lastSplit: number;
 }
 
 /** A lazy tree visits each measured member once, then skips complete ranges in logarithmic time. */
@@ -27,6 +29,7 @@ export function createKeepRangeIndex(
       maxWhole: Math.max(a.maxWhole, offset + b.maxWhole),
       maxSplit: Math.max(a.maxSplit, offset + b.maxSplit),
       last: b.last,
+      lastSplit: b.lastSplit >= 0 ? b.lastSplit : a.lastSplit,
     };
   }
   return {

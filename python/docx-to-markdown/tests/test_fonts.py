@@ -49,7 +49,8 @@ def test_unserved_family_is_reported(narrow_pages):
     result = convert(_with_family(narrow_pages, "Roboto"))
     assert result.missing_fonts == ["Roboto"]
     assert not result.fonts_complete
-    assert [w.code for w in result.warnings] == ["incomplete-font"]
+    # Roboto draws in a fallback face of other widths, as PDF conversion reports it.
+    assert [w.code for w in result.warnings] == ["font-substitution"]
 
 
 def test_google_fallback_serves_catalog_family(narrow_pages, network):

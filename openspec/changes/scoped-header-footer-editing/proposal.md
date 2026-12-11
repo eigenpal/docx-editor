@@ -59,7 +59,7 @@ Header and footer distances already ship on `SectionProperties.margins`. Still m
 
 ## Fixture evidence
 
-Measured from `e2e/fixtures/comprehensive-word-element-test.docx`.
+Measured from `e2e/fixtures/comprehensive-element-test.docx`.
 
 Exercised:
 
@@ -95,9 +95,9 @@ Not exercised in the comprehensive fixture:
 - Non-empty `w:pgNumType` — needs `hf-page-numbering.docx`.
 - A header taller than its margin — needs `hf-tall-header.docx` for push-down conformance (behaviour ships; fixture coverage does not).
 
-Fixture oddity: five of eight header/footer parts separate left/right text with a **literal U+0009 inside `<w:t>`** while declaring a right tab stop. Whether Word advances on literal U+0009 is unsettled; task 3.5 schedules a Word comparison.
+Fixture oddity: five of eight header/footer parts separate left/right text with a **literal U+0009 inside `<w:t>`** while declaring a right tab stop. Whether layout advances on literal U+0009 is unsettled; task 3.5 schedules a verified comparison.
 
-Also non-Word: all seven `w:fldSimple` carry `w:instr="[object Object]"`; every complex field emits `separate` immediately followed by `end` — no cached field result to test preservation against in this file.
+Also nonstandard: all seven `w:fldSimple` carry `w:instr="[object Object]"`; every complex field emits `separate` immediately followed by `end` — no cached field result to test preservation against in this file.
 
 ## Impact
 

@@ -19,7 +19,7 @@ import {
 import { firstEditableNoteOffset } from './surface-note-ops.ts';
 import { placeholderSelectionRange } from './surface-atomic-controls.ts';
 
-/** Word's Increase/Decrease Indent step: one default tab stop. */
+/** The Increase/Decrease Indent step: one default tab stop. */
 export const INDENT_STEP_TWIPS = 720;
 
 /**

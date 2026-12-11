@@ -1,6 +1,8 @@
 import { DocumentRefreshError } from './document-refresh-types.ts';
 export { DocumentRefreshError } from './document-refresh-types.ts';
 import { readOoxmlPackage } from '../store/package/ooxml-package.ts';
+import { refusedOpenFailure } from './document-open-failure.ts';
+import { surfacePackageLimits } from './surface-package-limits.ts';
 import type { DocxEditorInstance } from './docx-editor-types.ts';
 import type { DocumentHandle } from '../contracts/editor.ts';
 import { createParagraphHighlights } from './paragraph-highlights.ts';
@@ -38,7 +40,7 @@ const REFRESH_FAILURE_MESSAGES: Readonly<Record<RefreshFailureCode, string>> = {
   'local-edits': 'The document changed after capture.',
   'out-of-order': 'A duplicate or older sequence arrived.',
   'invalid-result': 'The update object is malformed.',
-  'invalid-document': 'The returned bytes are not a valid DOCX file.',
+  'invalid-document': 'The returned bytes are not a valid DOCX file, or cross a package limit.',
   'input-failed': 'Pending input or serialization failed.',
   'load-failed': 'A valid file failed to mount.',
   'recovery-failed': 'Mounting and restoration both failed.',
@@ -160,7 +162,7 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
       case 'invalidRequest':
         return { ...base, code: 'invalid-result' };
       case 'invalidDocument':
-        return { ...base, code: 'invalid-document' };
+        return { ...base, code: 'invalid-document', openFailure: refusal.openFailure };
       case 'busy':
         return { ...base, code: 'busy' };
     }
@@ -229,7 +231,7 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
     // No await between final input, serialization, and the revision read.
     const bytes = surface.save();
     if (host.surface() !== surface) throw new Error('document-changed');
-    return { bytes, revision: host.revision, handle: editor.getDocumentHandle() };
+    return { bytes, revision: host.currentRevision(), handle: editor.getDocumentHandle() };
   };
   /** Record an accepted result: advance the sequence, resolve its changes, and report. */
   const accept = (
@@ -242,12 +244,12 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
     if (mode === 'edit') {
       // The update's own change event carries a source, so the revision baseline stays put.
       recovery = null;
-      request.revision = host.revision;
+      request.revision = host.currentRevision();
     }
     request.handle = editor.getDocumentHandle();
     request.sequence = owned.sequence;
     const resolved = resolveRefreshChanges(host, resultId, owned.changes, request.seen);
-    located = host.revision === request.revision ? resolved.located : [];
+    located = host.currentRevision() === request.revision ? resolved.located : [];
     for (const entry of located) request.seen.set(entry.change.id, entry.fingerprint);
     acceptedRevision = request.revision;
     const changes = Object.freeze(located.map((entry) => Object.freeze(entry.change)));
@@ -257,7 +259,9 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
       mode,
       changes,
       changeInformation:
-        host.revision === request.revision && resolved.available ? 'available' : 'unavailable',
+        host.currentRevision() === request.revision && resolved.available
+          ? 'available'
+          : 'unavailable',
       failures: Object.freeze(owned.failures ?? []),
     });
     notify({ changes, result, phase: 'complete', recoveryAvailable: false });
@@ -396,8 +400,18 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
             if (!outcome.ok) return publish(editFailure(resultId, outcome), 'failed');
             return publish(accept(request, resultId, owned, 'edit'));
           }
-          if (!readOoxmlPackage(bytes).ok)
-            return publish(failure(resultId, 'invalid-document'), 'failed');
+          const read = readOoxmlPackage(bytes, surfacePackageLimits(host.surface()));
+          if (!read.ok)
+            return publish(
+              {
+                ok: false,
+                resultId,
+                code: 'invalid-document',
+                message: REFRESH_FAILURE_MESSAGES['invalid-document'],
+                openFailure: refusedOpenFailure(read),
+              },
+              'failed'
+            );
           highlights.clear();
           located = [];
           acceptedRevision = null;
@@ -406,7 +420,7 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
           if (!valid()) return publish(failure(resultId, 'cancelled'));
           const finalBytes = host.surface()!.save();
           if (!valid()) return publish(failure(resultId, 'cancelled'));
-          if (host.revision !== request.revision)
+          if (host.currentRevision() !== request.revision)
             return publish(failure(resultId, 'local-edits'), 'failed');
           recovery = { bytes: finalBytes.slice(), epoch: host.epoch };
           const loaded = await host.replace(bytes, 'refresh');
@@ -482,7 +496,7 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
     },
     highlightChanges(options) {
       highlights.validate(options);
-      if (acceptedRevision !== host.revision) return 0;
+      if (acceptedRevision !== host.currentRevision()) return 0;
       const ids = options?.changeIds === undefined ? null : new Set(options.changeIds);
       const selected = located.filter(
         (entry) =>
@@ -501,7 +515,7 @@ export function createDocumentRefresh(editor: DocxEditorInstance): DocumentRefre
       if (options.focus !== undefined && typeof options.focus !== 'boolean')
         throw new TypeError('focus must be a boolean.');
       const reveal = revealScrollOptions(options, 'center', host.container());
-      if (acceptedRevision !== host.revision) return false;
+      if (acceptedRevision !== host.currentRevision()) return false;
       const target = located.find((entry) => entry.change.id === id);
       if (!target?.paragraphId || target.offset === undefined) return false;
       const surface = host.surface();

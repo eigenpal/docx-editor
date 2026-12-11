@@ -378,27 +378,27 @@ describe('splitting at the end of an atomic field', () => {
     expect(first).not.toContain(' cd');
   });
 
-  for (const [label, open, close, name] of [
-    ['a hyperlink', '<w:hyperlink w:anchor="target">', '</w:hyperlink>', 'w:hyperlink'],
-    [
-      'a content control',
-      '<w:sdt><w:sdtPr><w:id w:val="7"/></w:sdtPr><w:sdtContent>',
-      '</w:sdtContent></w:sdt>',
-      'w:sdt',
-    ],
-  ] as const) {
-    test(`cuts ${label} around the field once, after its end`, () => {
-      // `ab ` + wrapper(field + ` x`) + ` cd`: the split after the field leaves one wrapper in each half.
-      const { part, id } = paragraphWith(
-        `${open}${complex(' DATE ', run('2020'))}${run(' x')}${close}`
-      );
-      const split = applyTreeOp(part, { op: 'splitParagraph', paragraphId: id, offset: 4 });
-      expect(split.ok).toBe(true);
-      if (!split.ok) return;
-      const xml = serializeOoxmlPart(split.part);
-      const first = xml.slice(xml.indexOf('<w:p'), xml.indexOf('</w:p>'));
-      expect(first.split(`<${name}>`).length + first.split(`<${name} `).length - 2).toBe(1);
-      expect(first).toContain('w:fldCharType="end"');
-    });
-  }
+  test('cuts a hyperlink around the field once, after its end', () => {
+    // `ab ` + link(field + ` x`) + ` cd`: the split after the field leaves one link in each half.
+    const { part, id } = paragraphWith(
+      `<w:hyperlink w:anchor="target">${complex(' DATE ', run('2020'))}${run(' x')}</w:hyperlink>`
+    );
+    const split = applyTreeOp(part, { op: 'splitParagraph', paragraphId: id, offset: 4 });
+    expect(split.ok).toBe(true);
+    if (!split.ok) return;
+    const xml = serializeOoxmlPart(split.part);
+    const first = xml.slice(xml.indexOf('<w:p'), xml.indexOf('</w:p>'));
+    expect(first.split('<w:hyperlink>').length + first.split('<w:hyperlink ').length - 2).toBe(1);
+    expect(first).toContain('w:fldCharType="end"');
+  });
+
+  test('refuses to cut a content control around the field', () => {
+    // Two halves would keep one `w:id` (CT_SdtPr, ECMA-376 Part 1, 17.5.2.18).
+    const { part, id } = paragraphWith(
+      '<w:sdt><w:sdtPr><w:id w:val="7"/></w:sdtPr><w:sdtContent>' +
+        `${complex(' DATE ', run('2020'))}${run(' x')}</w:sdtContent></w:sdt>`
+    );
+    const split = applyTreeOp(part, { op: 'splitParagraph', paragraphId: id, offset: 4 });
+    expect(split).toMatchObject({ ok: false, reason: 'indivisible-content' });
+  });
 });

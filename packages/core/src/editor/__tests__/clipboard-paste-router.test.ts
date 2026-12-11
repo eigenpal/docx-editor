@@ -10,17 +10,23 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
 import { routePaste, type PasteRouteTarget } from '../clipboard-paste-router.ts';
-import { wrapInteropHtml, fragmentFromHtml } from '../clipboard-fragment-codec.ts';
+import {
+  wrapInteropHtml,
+  fragmentFromHtml,
+  type FragmentRows,
+} from '../clipboard-fragment-codec.ts';
 
-function target(overrides: Partial<PasteRouteTarget> & { fragmentAnswers?: boolean[] } = {}) {
-  const pasted: Array<{ bytes: Uint8Array; lastMarkCovered: boolean }> = [];
+function target(
+  overrides: Partial<PasteRouteTarget> & { fragmentAnswers?: (boolean | 'refused')[] } = {}
+) {
+  const pasted: Array<{ bytes: Uint8Array; lastMarkCovered: boolean; rows?: FragmentRows }> = [];
   const plain: string[] = [];
   const answers = overrides.fragmentAnswers ?? [true];
   let call = 0;
   const routeTarget: PasteRouteTarget = {
     richLaneOpen: overrides.richLaneOpen ?? true,
-    pasteFragment: (bytes, lastMarkCovered) => {
-      pasted.push({ bytes, lastMarkCovered });
+    pasteFragment: (bytes, lastMarkCovered, rows) => {
+      pasted.push({ bytes, lastMarkCovered, rows });
       const answer = answers[Math.min(call, answers.length - 1)]!;
       call += 1;
       return answer;
@@ -52,6 +58,39 @@ describe('paste routing', () => {
     const decoded = fragmentFromHtml(html);
     expect(decoded).not.toBeNull();
     expect(decoded!.lastMarkCovered).toBe(false);
+  });
+
+  test('the rows marker travels beside the payload, and only the fragment carries whole rows', () => {
+    const marked = (rows?: FragmentRows) =>
+      wrapInteropHtml('<table><tr><td>x</td></tr></table>', {
+        bytes: FRAGMENT_BYTES,
+        lastMarkCovered: true,
+        ...(rows ? { rows } : {}),
+      });
+    // `rows` keeps the attribute value that earlier versions write and read.
+    expect(marked('rows')).toContain('data-docx-fragment-rows="whole"');
+    expect(fragmentFromHtml(marked('rows'))!.rows).toBe('rows');
+    expect(fragmentFromHtml(marked('row-cells'))!.rows).toBe('row-cells');
+    expect(fragmentFromHtml(marked('cells'))!.rows).toBe('cells');
+    expect(fragmentFromHtml(marked())!.rows).toBeNull();
+    const landings = (rows?: FragmentRows) => {
+      const { routeTarget, pasted } = target({ fragmentAnswers: [false, false] });
+      routePaste(routeTarget, { html: marked(rows), text: 'x', forcePlain: false });
+      return pasted.map((entry) => entry.rows);
+    };
+    expect(landings('rows')).toEqual(['rows', undefined]);
+    // A copy without row ends pastes as cells in both landings.
+    expect(landings('row-cells')).toEqual(['row-cells', 'cells']);
+    expect(landings('cells')).toEqual(['cells', 'cells']);
+    expect(landings()).toEqual([undefined, undefined]);
+  });
+
+  test('a fragment the target refused stops the paste: no projection, no plain text', () => {
+    const html = wrapInteropHtml('<p>beta</p>', { bytes: FRAGMENT_BYTES, lastMarkCovered: true });
+    const { routeTarget, pasted, plain } = target({ fragmentAnswers: ['refused'] });
+    expect(routePaste(routeTarget, { html, text: 'beta', forcePlain: false })).toBe('none');
+    expect(pasted.length).toBe(1);
+    expect(plain).toEqual([]);
   });
 
   test('a fragment refused at apply degrades to the HTML projection, then plain', () => {

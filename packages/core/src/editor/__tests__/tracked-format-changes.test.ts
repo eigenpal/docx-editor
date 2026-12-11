@@ -302,10 +302,10 @@ describe('tracked format changes in suggesting mode', () => {
     });
   });
 
-  test('rejecting a Word-written mark record does not double the mark revision', () => {
-    // `CT_ParaRPrOriginal` admits `w:ins`, so a record another producer wrote legitimately
-    // carries one. Keeping the live mark AND the recorded copy emits two `w:ins` in a
-    // container whose schema allows one — a `w:pPr` Word reports as unreadable.
+  test('rejecting a producer-written mark record does not double the mark revision', () => {
+    // `CT_ParaRPrOriginal` admits `w:ins`, so a record in a file can legitimately
+    // carry one. Keeping the live mark AND the recorded copy emits two `w:ins` in a
+    // container whose schema allows one — an invalid `w:pPr`.
     const doubled =
       '<w:p><w:pPr><w:rPr>' +
       '<w:ins w:id="4" w:author="Ada" w:date="2026-01-01T00:00:00Z"/>' +
@@ -407,7 +407,7 @@ describe('tracked format changes in suggesting mode', () => {
 
   test('Accept All survives a record another producer wrote revisions into', () => {
     // A change record's contents are a COPY, not a decision. `CT_ParaRPrOriginal` admits
-    // `EG_ParaRPrTrackChanges`, so a Word-written record holds a `w:ins` — and classifying
+    // `EG_ParaRPrTrackChanges`, so a record in a file can hold a `w:ins` — and classifying
     // that copy as a site of its own read it as a misplaced mark, which refuses the WHOLE
     // decision: Accept All and Reject All failed for every revision in the document.
     const foreign =
@@ -456,7 +456,7 @@ describe('tracked format changes in suggesting mode', () => {
     // Cards group on the element name plus the address, so a fresh id per record turned a
     // Bold over three runs into four decisions the reviewer had to answer one at a time. A
     // revision spanning many elements that share an id is the shape this engine is built
-    // around, and it is what Word writes.
+    // around, and it is what saved files carry.
     const runs = [
       textRun('one ', '<w:rPr><w:color w:val="FF0000"/></w:rPr>'),
       textRun('two ', '<w:rPr><w:color w:val="00FF00"/></w:rPr>'),
@@ -657,7 +657,7 @@ describe('tracked format changes in suggesting mode', () => {
   });
 
   test('w:doNotTrackFormatting applies the formatting bare and still tracks the text', () => {
-    // §17.15.1.50 is a producer instruction: a document may ask for its formatting changes to
+    // §17.15.1.50 governs new edits: a document may ask for its formatting changes to
     // land without a `w:rPrChange` while its text edits stay tracked.
     const container = document.createElement('div');
     document.body.append(container);

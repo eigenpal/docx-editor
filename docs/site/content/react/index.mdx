@@ -10,22 +10,25 @@ seoTitle: 'DOCX editor for React'
 
 ## Install and mount
 
-Install the adapter and its engine peer:
+Install the adapter, its engine peer, and the font package:
 
 ```bash
-npm install @docx-editor.dev/react @docx-editor.dev/core
+npm install @docx-editor.dev/react @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
-Import the stylesheet once and render `<DocxEditor>` in a container with a height:
+Import the stylesheet once and render `<DocxEditor>` in a container with a height. The `fonts` option supplies font files for accurate line and page breaks:
 
 ```tsx
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import '@docx-editor.dev/core/styles/editor.css';
 
 export default function App() {
+  const fonts = useFonts(packagedFonts(), googleFonts());
   return (
     <div style={{ height: '100vh' }}>
-      <DocxEditor document="blank" />
+      <DocxEditor document="blank" fonts={fonts} />
     </div>
   );
 }
@@ -50,6 +53,7 @@ export default function App() {
 
 - The adapter requires one shared copy of `@docx-editor.dev/core`.
 - Import the stylesheet once, and give the editor's parent a measured height.
+- Accurate line and page breaks need font files. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
 - In the Next.js App Router, load the editor with `dynamic()` and `ssr: false` from a client component. The `"use client"` directive alone does not disable server rendering. See [Next.js](/docs/2.x/frameworks/nextjs).
 - Import components, hooks, and engine helpers from the package root. The package has no `/ui`, `/hooks`, or `/dialogs` subpaths.
 - Review comes from `@docx-editor.dev/pro` under the EigenPal Pro License. PDF conversion runs on your Node.js server and also requires the EigenPal Pro License.

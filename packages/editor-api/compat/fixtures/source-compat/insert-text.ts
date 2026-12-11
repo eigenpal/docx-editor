@@ -1,5 +1,5 @@
 /**
- * Adapted from a representative Word JavaScript API sample ("insert text at
+ * Adapted from a representative Office.js API sample ("insert text at
  * the end of the document" / "insert a paragraph"), namespace-rewritten
  * `Word` -> `DocxEditor` per the task-1 brief. This is a straight
  * namespace-only rewrite — including the trailing `await context.sync()`

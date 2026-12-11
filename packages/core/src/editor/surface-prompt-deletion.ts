@@ -5,9 +5,12 @@
 // press never takes some prompt characters and leaves the rest. Deleting them one at a time left
 // "ck here to enter text." on the page, still flagged as the prompt.
 //
-// - A press from a caret that reaches only prompt characters selects the whole prompt. The next
-//   press, with the prompt selected, removes the control: an inline control goes with its prompt,
-//   and a block control leaves its paragraph behind, empty.
+// - When a press empties a typed value and its prompt comes back, the next Backspace or Delete
+//   removes the control, data-bound or not. A caret put at the prompt's start from before the
+//   control is outside it, so there Backspace takes the text before and Delete selects.
+// - A press from a caret that reaches only prompt characters from elsewhere selects the whole
+//   prompt. The next press, with the prompt selected, removes the control: an inline control
+//   goes with its prompt, and a block control leaves its paragraph behind, empty.
 // - In suggesting mode the first press proposes the inline control's deletion, as one revision.
 //   A block control has no such revision, so there the press only selects its prompt.
 // - A range that takes part of a prompt takes only the text around it, and the prompt stays.
@@ -57,7 +60,12 @@ export interface Prompt {
 export type PromptPress =
   | { readonly kind: 'plan'; readonly plan: PlannedDeletion }
   /** The press reached only prompt characters; `prompt` is the one it reached. */
-  | { readonly kind: 'reached'; readonly prompt: Prompt }
+  | {
+      readonly kind: 'reached';
+      readonly prompt: Prompt;
+      /** The caret sat at the prompt's start: the press removes the control. */
+      readonly fromStart?: boolean;
+    }
   /** The press would take part of a locked prompt, so it does nothing. */
   | { readonly kind: 'refused' };
 
@@ -67,6 +75,56 @@ function struckAt(part: OoxmlPart, nodeId: string): boolean {
     if (node.kind === 'paragraph') return false;
   }
   return false;
+}
+
+/**
+ * Whether the ordered range `[from, to)` reaches an editable prompt (`w:showingPlcHdr`, ECMA-376
+ * Part 1, 17.5.2.39) in its first or last paragraph. `except` names the prompt the range ends in
+ * from outside, which is exempt only in the last paragraph. A struck prompt is already proposed
+ * for deletion, and a prompt with locked content (`w:lock`, 17.5.2.23) keeps the lock's refusal.
+ */
+export function rangeReachesPrompt(
+  partOf: (paragraphId: string) => OoxmlPart | null,
+  from: { readonly paragraphId: string; readonly offset: number },
+  to: { readonly paragraphId: string; readonly offset: number },
+  except?: string
+): boolean {
+  const reaches = (paragraphId: string, low: number, high: number, exempt?: string) => {
+    const part = partOf(paragraphId);
+    return (
+      part !== null &&
+      promptsIn(part, paragraphId).some((prompt) => {
+        const lock = contentControlPropertiesOf(prompt.control).lock;
+        return (
+          !prompt.struck &&
+          lock !== 'contentLocked' &&
+          lock !== 'sdtContentLocked' &&
+          prompt.control.id !== exempt &&
+          prompt.end > low &&
+          prompt.start < high
+        );
+      })
+    );
+  };
+  if (from.paragraphId === to.paragraphId)
+    return reaches(from.paragraphId, from.offset, to.offset, except);
+  return (
+    reaches(from.paragraphId, from.offset, Number.POSITIVE_INFINITY) ||
+    reaches(to.paragraphId, Number.NEGATIVE_INFINITY, to.offset, except)
+  );
+}
+
+/** Whether an editable prompt starts at `position`, so content placed there goes before it. */
+export function promptStartsAt(
+  part: OoxmlPart | null,
+  position: { readonly paragraphId: string; readonly offset: number }
+): boolean {
+  return (
+    part !== null &&
+    promptsIn(part, position.paragraphId).some(
+      (prompt) => !prompt.struck && !prompt.block && prompt.start === position.offset
+    )
+  );
 }
 
 /** Every prompt a paragraph shows, in document order. A block prompt holds the whole paragraph. */
@@ -180,14 +238,90 @@ function covers(op: Piece, prompt: Prompt): boolean {
 }
 
 /**
+ * Where the last press emptied a typed value. The immutable part it left behind scopes the note:
+ * any later edit makes a new part, and a caret move forgets the note (`forgetEmptiedPrompt`).
+ */
+let emptiedPrompt: {
+  readonly part: OoxmlPart;
+  readonly controlId: string;
+  readonly offset: number;
+} | null = null;
+
+/** Notes that the press which produced `part` emptied `controlId`, and its prompt came back. */
+export function noteEmptiedPrompt(part: OoxmlPart, controlId: string, offset: number): void {
+  emptiedPrompt = { part, controlId, offset };
+}
+
+/** Forgets the emptied control: the caret moved, so it may now sit before the control. */
+export function forgetEmptiedPrompt(): void {
+  emptiedPrompt = null;
+}
+
+/**
+ * The inline prompt a one-character press leaves from its start, when the press before it
+ * emptied that control. A caret put at the same offset from before the control is not in it.
+ */
+function promptPressedFromStart(
+  part: OoxmlPart,
+  plan: PlannedDeletion,
+  key: 'backward' | 'forward'
+): Prompt | undefined {
+  const emptied = emptiedPrompt?.part === part ? emptiedPrompt : null;
+  const [op] = plan.ops;
+  if (!emptied || plan.ops.length !== 1 || op?.op !== 'deleteText') return undefined;
+  const offset = key === 'backward' ? op.end : op.start;
+  if (offset !== emptied.offset) return undefined;
+  return promptsIn(part, op.paragraphId).find(
+    (prompt) => !prompt.block && prompt.start === offset && prompt.control.id === emptied.controlId
+  );
+}
+
+/**
+ * What a press from a caret that reached only `prompt` does: from its start it removes the
+ * control (`removal`), and otherwise it selects the prompt. In suggesting mode it proposes the
+ * control's deletion, and steps over a prompt that is already proposed.
+ */
+export function reachedPromptPress(
+  prompt: Prompt,
+  direction: 'backward' | 'forward',
+  tracked: boolean,
+  fromStart: boolean,
+  removal: (
+    prompt: Prompt,
+    tracked: boolean,
+    direction: 'backward' | 'forward'
+  ) => PlannedDeletion | null
+):
+  | { readonly kind: 'select'; readonly selection: SemanticSelection }
+  | ({ readonly kind: 'remove' } & PlannedDeletion) {
+  const start = { paragraphId: prompt.paragraphId, offset: prompt.start };
+  const end = { paragraphId: prompt.paragraphId, offset: prompt.end };
+  const backward = direction === 'backward';
+  if (tracked && prompt.struck) {
+    const past = backward ? start : end;
+    return { kind: 'select', selection: { anchor: past, head: past } };
+  }
+  const removed = tracked || fromStart ? removal(prompt, tracked, direction) : null;
+  if (removed) return { kind: 'remove', ...removed };
+  return {
+    kind: 'select',
+    selection: backward ? { anchor: end, head: start } : { anchor: start, head: end },
+  };
+}
+
+/**
  * The deletion with the prompt rule applied (see the header), or null when no prompt is
  * involved and the plan stands as it is.
  */
 export function keepPromptsWhole(
   part: OoxmlPart,
   plan: PlannedDeletion,
-  tracked: boolean
+  tracked: boolean,
+  /** The key of a one-character press from a caret, to apply the prompt-start rule. */
+  key?: 'backward' | 'forward'
 ): PromptPress | null {
+  const edge = key ? promptPressedFromStart(part, plan, key) : undefined;
+  if (edge) return { kind: 'reached', prompt: edge, fromStart: true };
   const removed = new Set(
     plan.ops.flatMap((op) => (op.op === 'removeContentControl' ? [op.controlId] : []))
   );

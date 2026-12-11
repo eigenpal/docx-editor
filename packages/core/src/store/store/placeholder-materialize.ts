@@ -1,9 +1,9 @@
-// Empty content controls show their prompt, as Word shows it.
+// Empty content controls show their prompt.
 //
-// Word saves a control the user never filled as `<w:sdtContent/>` and, on open, displays the
+// A control the user never filled can be saved as `<w:sdtContent/>`; it then displays the
 // placeholder its `w:placeholder/w:docPart` names in the glossary part ("Click here to enter a
 // date."). The engine's own form for a control showing its prompt is the prompt's runs under
-// `w:showingPlcHdr`, which is what Word itself writes once the control has been rendered and
+// `w:showingPlcHdr`, which is how files store a control that has been rendered and
 // what `insertContentControl` authors: the caret can sit in it, a press selects it whole, and
 // the first keystroke replaces it. An empty control had none of that — a zero-width gap the
 // caret could not enter, with typed text landing beside it — so the open normalizes it into
@@ -29,7 +29,7 @@ import {
   isContentControlNode,
 } from './tree-op-nodes.ts';
 
-/** The kinds whose empty content Word fills with a prompt. A checkbox or a picture has none. */
+/** The kinds whose empty content shows a prompt. A checkbox or a picture has none. */
 const PROMPT_KINDS: ReadonlySet<ContentControlKind> = new Set<ContentControlKind>([
   'plainText',
   'richText',

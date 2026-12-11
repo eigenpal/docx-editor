@@ -44,6 +44,14 @@ const CHECKBOX = docx(
     `<w:sdtContent><w:p><w:r><w:t>\u2610</w:t></w:r></w:p></w:sdtContent></w:sdt>`
 );
 
+const INLINE_CHECKBOX = docx(
+  `<w:p><w:r><w:t xml:space="preserve">I agree </w:t></w:r>` +
+    `<w:sdt><w:sdtPr><w:tag w:val="agree"/><w14:checkbox xmlns:w14="${W14}">` +
+    `<w14:checked w14:val="0"/><w14:checkedState w14:val="2612" w14:font="MS Gothic"/>` +
+    `<w14:uncheckedState w14:val="2610" w14:font="MS Gothic"/></w14:checkbox></w:sdtPr>` +
+    `<w:sdtContent><w:r><w:t>\u2610</w:t></w:r></w:sdtContent></w:sdt></w:p>`
+);
+
 const NESTED = docx(
   `<w:sdt><w:sdtPr><w:tag w:val="outer"/></w:sdtPr><w:sdtContent>` +
     `<w:sdt><w:sdtPr><w:tag w:val="inner"/></w:sdtPr><w:sdtContent>` +
@@ -392,6 +400,31 @@ describe('a control is written through the document’s own write path', () => {
       runtime.run(async (context) => {
         const control = context.document.contentControls.getFirst();
         control.getRange('Content').insertText('yes', 'Replace');
+        await context.sync();
+      })
+    );
+    expect(code).toBe('NotSupported');
+    expect(await mainXmlOf(runtime)).toBe(before);
+  });
+
+  test('deleting exactly an inline checkbox glyph removes the control', async () => {
+    const runtime = await serverRuntime(INLINE_CHECKBOX);
+    await runtime.run(async (context) => {
+      context.document.contentControls.getFirst().getRange('Content').delete();
+      await context.sync();
+    });
+    const xml = await mainXmlOf(runtime);
+    expect(xml).not.toContain('<w:sdt>');
+    expect(xml).not.toContain('\u2610');
+    expect(xml).toContain('I agree');
+  });
+
+  test('deleting exactly a block checkbox glyph is refused', async () => {
+    const runtime = await serverRuntime(CHECKBOX);
+    const before = await mainXmlOf(runtime);
+    const code = await codeOf(() =>
+      runtime.run(async (context) => {
+        context.document.contentControls.getFirst().getRange('Content').delete();
         await context.sync();
       })
     );

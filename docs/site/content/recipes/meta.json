@@ -2,6 +2,7 @@
   "title": "Task recipes",
   "pages": [
     "index",
+    "configure-fonts",
     "comment-on-found-text",
     "tracked-replacement",
     "propose-rewrite",

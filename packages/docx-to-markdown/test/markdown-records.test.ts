@@ -140,7 +140,7 @@ describe('Markdown semantic-record policies', () => {
     expect(result.markdown).toBe('A');
   });
 
-  test('emits Office Math fallback text rather than the atomic object marker', async () => {
+  test('emits OMML fallback text rather than the atomic object marker', async () => {
     const equation = paragraph('equation', '\uFFFC');
     const equationSpan = equation.lines[0]!.spans[0]! as {
       equation?: { fallbackText: string };

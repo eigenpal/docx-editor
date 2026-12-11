@@ -1,4 +1,6 @@
+import { lastTransactionWroteBoundStore } from './bound-value-write-back.ts';
 import { registerUndoHistoryPosition } from './undo-history-position.ts';
+import { storyRefOfPart } from './package-story-ref.ts';
 import { capturePackageSelections, selectionForHistory } from './package-history-selection.ts';
 // Package-aware mutation coordinator for editable story parts (body + headers/footers +
 // notes parts).
@@ -20,7 +22,7 @@ import type { OoxmlPart } from '../package/ooxml-tree.ts';
 import type { ContentLockPolicy } from '../package/ooxml-edit.ts';
 import { contentLockPolicyOf } from './content-lock-policy.ts';
 import { normalizeParagraphIdentity } from '../package/para-id.ts';
-import { runWithTransactionActor } from '../package/actor-scoped-ids.ts';
+import { runWithTransactionActor, transactionActorId } from '../package/actor-scoped-ids.ts';
 import { openStoryPartsOf, openStoryTokenOf } from './open-story-parts.ts';
 import { packageEditTouchesShell } from './package-shell-delta.ts';
 import { closeHistoryGroupsExcept, type HistoryGroup } from './history-group.ts';
@@ -40,7 +42,7 @@ import {
   type HeaderFooterLifecycleOp,
 } from '../package/hf-lifecycle.ts';
 import {
-  applyNoteLifecycleOp,
+  applyNoteLifecycleOpWith,
   cascadeDeletedNoteReferences,
   isNoteLifecycleOp,
   type NoteLifecycleOp,
@@ -60,11 +62,14 @@ import {
   deleteBlockMayStrandNote,
   deleteMayEmptyCommentRange,
   deleteMayStrandNote,
+  opMayRemoveSectionMark,
   FOOTER_REL_TYPE,
   HEADER_REL_TYPE,
   locateHeaderFooterPart,
+  objectRelationshipsResolve,
 } from './tree-package-gates.ts';
 import { cascadeEmptiedComments } from '../package/comment-lifecycle.ts';
+import { cascadeUnreferencedHeaderFooters } from '../package/hf-orphan-cascade.ts';
 import { hasAnyComment } from './comment-reads.ts';
 import {
   TreeDocumentStore,
@@ -250,6 +255,7 @@ export class TreePackageStore {
     this.body.setStoryRef({ kind: 'body', partName: main.name });
     registerUndoHistoryPosition(this, {
       current: () => this.undoOrder.at(-1) ?? null,
+      merged: (entry) => this.historyGroups.merged(entry),
       split: () => {
         this.closeHistoryGroups();
         this.redoOrder.length = 0;
@@ -402,17 +408,19 @@ export class TreePackageStore {
     const beforePushes = store.historyPushCount;
     const compositionWasOpen = store.compositionActive;
     const checkpoint = store.checkpoint();
-    // `deleteText` / `deleteBlock` can remove noteReference atoms; skip package-wide
-    // cascade for every other op. Gates stay local to the op target (paragraph range or
-    // block subtree) so ordinary structural deletion never scans the whole package.
+    // `deleteText` / `deleteBlock` can remove noteReference atoms; skip the package-wide cascade
+    // for every other op. Gates stay local to the op target, so deletion never scans the package.
     let mayDeleteNoteAtoms = false;
     const deleteTargets = new Set<string>();
     // Same shape, different question: whether the transaction can leave a comment covering no
-    // characters. Word deletes a comment whose words are deleted, and the reap that does it is
+    // characters. A comment whose words are deleted is deleted, and the reap that does it is
     // a before/after diff, so it needs the same "was it even possible" gate.
     let mayEmptyComments = false;
     let anyComment: boolean | undefined;
     const commentTargets = new Set<string>();
+    // Whether the transaction can remove a mid-body section mark, and with it the last reference
+    // to a header or footer part. Body only; the cascade is a diff of the references.
+    let mayRemoveSectionMark = false;
     let turnsListOn = false;
     let listStyleId: string | undefined;
     // A `ctx.applyPackage` edit can write beyond the story part — a relationship, a content
@@ -480,6 +488,7 @@ export class TreePackageStore {
                 mayDeleteNoteAtoms = true;
               }
             }
+            mayRemoveSectionMark ||= story.kind === 'body' && opMayRemoveSectionMark(store, op);
             if (!mayEmptyComments) {
               if (op.op === 'deleteText' || op.op === 'deleteBlock') {
                 // One package walk answers every op; the target is read from the working story.
@@ -497,7 +506,7 @@ export class TreePackageStore {
                 mayEmptyComments = true;
               }
             }
-            return ctx.apply(op);
+            return objectRelationshipsResolve(ctx, story.partName, op) && ctx.apply(op);
           },
           ...packageSelections.context,
         });
@@ -519,6 +528,9 @@ export class TreePackageStore {
       };
     }
 
+    // A bound store node write (§17.5.2.6) promotes; alone, its change stays local.
+    const boundStoreOnly = !packageShellTouched && lastTransactionWroteBoundStore(store);
+    packageShellTouched ||= boundStoreOnly;
     this.syncPackageFromStore(store);
     // The shell write the sync above cannot carry: adopt the transaction's working package,
     // exactly as the image and paste lanes promote theirs. Without this the write reached
@@ -541,55 +553,43 @@ export class TreePackageStore {
       if (repaired) this.replacePackageShell(repaired);
     }
 
-    // Cascade note-body deletion when a reference atom was removed by text or block delete.
-    // Body mutation + cascade share one package history unit; local story history is
-    // discarded on promotion so a later undo cannot replay the orphan story entry.
+    // Package cascades, in order, each against the previous one's output. All promote through
+    // one package pointer, so one undo puts the words, the note, the remark, and the header back
+    // together; local story history is discarded on promotion so a later undo cannot replay it.
+    // 1. Note bodies whose reference atom a text or block delete removed.
+    // 2. Comments the same edit emptied, measured after the notes: a comment inside a note body
+    //    that has just been deleted is judged against the package the user will actually get.
+    // 3. Header and footer parts whose last reference a removed section break took away
+    //    (`headerReference` §17.10.5, `footerReference` §17.10.2; hf-orphan-cascade.ts).
+    const cascades: Array<readonly [NoteCascadeFn, string]> = [];
+    if (mayDeleteNoteAtoms) cascades.push([this.cascadeNoteReferences, 'note-cascade-failed']);
+    if (mayEmptyComments) {
+      const owner = { storyPartName: story.partName };
+      cascades.push([(b, a) => cascadeEmptiedComments(b, a, owner), 'comment-cascade-failed']);
+    }
+    if (mayRemoveSectionMark) {
+      cascades.push([cascadeUnreferencedHeaderFooters, 'header-footer-cascade-failed']);
+    }
     let cascaded = false;
-    if (result.change && mayDeleteNoteAtoms) {
-      const afterStory = this.currentPackage();
-      const cascadedPkg = this.cascadeNoteReferences(beforePackage, afterStory);
-      if (cascadedPkg === null) {
+    for (const [cascade, detail] of result.change ? cascades : []) {
+      const current = this.currentPackage();
+      const next = cascade(beforePackage, current);
+      if (next === null) {
         // Roll back story mutation AND history stacks (including redo cleared by transact).
         store.restoreCheckpoint(checkpoint);
         this.installPackageSnapshotInternal(beforePackage);
-        return { ok: false, reason: 'invalidArgs', detail: 'note-cascade-failed' };
+        return { ok: false, reason: 'invalidArgs', detail };
       }
-      if (cascadedPkg !== afterStory) {
-        this.installPackageSnapshotInternal(cascadedPkg);
-        if (!compositionWasOpen) {
-          store.restoreHistoryStacks(checkpoint);
-        } else if (this.compositionSession) {
-          // Defer package history until endComposition — mark so the whole IME
-          // composition promotes to one package pointer (citation + note body).
-          this.compositionSession.packageWideEffects = true;
-        }
-        cascaded = true;
+      if (next === current) continue;
+      this.installPackageSnapshotInternal(next);
+      if (!compositionWasOpen) {
+        store.restoreHistoryStacks(checkpoint);
+      } else if (this.compositionSession) {
+        // Defer package history until endComposition, so the whole IME composition promotes
+        // to one package pointer.
+        this.compositionSession.packageWideEffects = true;
       }
-    }
-
-    // Then reap the comments the same edit emptied. AFTER the note cascade and against its
-    // output, so a comment anchored inside a note body that has just been deleted is measured
-    // against the package the user will actually get. Both promote through the same pointer:
-    // one undo puts the words, the note and the remark back together.
-    if (result.change && mayEmptyComments) {
-      const afterNotes = this.currentPackage();
-      const reaped = cascadeEmptiedComments(beforePackage, afterNotes, {
-        storyPartName: story.partName,
-      });
-      if (reaped === null) {
-        store.restoreCheckpoint(checkpoint);
-        this.installPackageSnapshotInternal(beforePackage);
-        return { ok: false, reason: 'invalidArgs', detail: 'comment-cascade-failed' };
-      }
-      if (reaped !== afterNotes) {
-        this.installPackageSnapshotInternal(reaped);
-        if (!compositionWasOpen) {
-          store.restoreHistoryStacks(checkpoint);
-        } else if (this.compositionSession) {
-          this.compositionSession.packageWideEffects = true;
-        }
-        cascaded = true;
-      }
+      cascaded = true;
     }
 
     if (result.change) {
@@ -618,8 +618,9 @@ export class TreePackageStore {
           this.pushUndoPointer({ kind: 'story', partName: story.partName, story }, grouped);
         }
       }
+      const local = boundStoreOnly && !cascaded ? result.change : undefined;
       const change = promoted
-        ? this.publishSynthetic(result.change.origin, 'global', story, result.change.created)
+        ? this.publishSynthetic(result.change.origin, 'global', story, result.change.created, local)
         : result.change;
       if (!promoted) this.publish(change);
       return { ok: true, change };
@@ -733,15 +734,24 @@ export class TreePackageStore {
       readonly historyGroup?: HistoryGroup;
     } = {}
   ): PackageTransactResult {
-    const commit = () => this.commitLifecycleOp(op, options.historyGroup);
-    return runWithTransactionActor(options.actorId, () =>
-      runObservedStoreTransaction(this, commit, packageTransactionPublished, options.historyGroup)
-    );
+    return runWithTransactionActor(options.actorId, () => {
+      // A collaboration actor (passed or bound) never creates the note styles part: two
+      // participants who each created it would leave two styles relationships (§11.3.12).
+      const createStylesPart = transactionActorId() === undefined;
+      const commit = () => this.commitLifecycleOp(op, options.historyGroup, createStylesPart);
+      return runObservedStoreTransaction(
+        this,
+        commit,
+        packageTransactionPublished,
+        options.historyGroup
+      );
+    });
   }
 
   private commitLifecycleOp(
     op: HeaderFooterLifecycleOp | NoteLifecycleOp | TreeDocOp,
-    historyGroup?: HistoryGroup
+    historyGroup?: HistoryGroup,
+    createStylesPart = false
   ): PackageTransactResult {
     const before = this.currentPackage();
 
@@ -749,7 +759,7 @@ export class TreePackageStore {
     if (locked) return { ok: false, reason: locked };
 
     if (isNoteLifecycleOp(op)) {
-      const result = applyNoteLifecycleOp(before, op);
+      const result = applyNoteLifecycleOpWith(before, op, { createStylesPart });
       if (!result.ok) {
         return {
           ok: false,
@@ -975,15 +985,22 @@ export class TreePackageStore {
     /** Unused: the restore is unconditional now. Kept so the public signature stands. */
     _beforeDepth?: number
   ): TreeModelChange {
+    return this.promoteGroupedStoryTransaction(beforePackage, store, checkpoint, undefined);
+  }
+  /** {@link promoteStoryTransactionToPackageUnit} as a frame of a history group. @internal */
+  promoteGroupedStoryTransaction(
+    beforePackage: OoxmlPackage,
+    store: TreeDocumentStore,
+    checkpoint: TreeDocumentCheckpoint,
+    historyGroup: HistoryGroup | undefined
+  ): TreeModelChange {
     this.installPackageSnapshotInternal(store.package, false);
     // Unconditional: a frame that MERGED into an open group left the depth unchanged and
     // the top entry rewritten; the package unit owns it now either way.
     store.restoreHistoryStacks(checkpoint);
-    this.pushUndoPointer({
-      kind: 'package',
-      before: beforePackage,
-      after: this.currentPackage(),
-    });
+    const after = this.currentPackage();
+    const pointer = { kind: 'package', before: beforePackage, after } as const;
+    this.pushUndoPointer(pointer, pointerGroup(historyGroup, beforePackage));
     this.packageRev += 1;
     const story =
       store.part.name === this.body.part.name
@@ -1218,18 +1235,8 @@ export class TreePackageStore {
   }
 
   private storyRefForPart(partName: string): TreeStoryRef | null {
-    if (partName === this.body.part.name) return { kind: 'body', partName };
-    for (const [rId, name] of this.rIdToPartName) {
-      if (name === partName) return { kind: 'headerFooter', partName, rId };
-    }
-    const part = this.currentPackage().parts.get(partName);
-    if (part?.root.localName === 'footnotes') {
-      return { kind: 'notesPart', partName, noteKind: 'footnote' };
-    }
-    if (part?.root.localName === 'endnotes') {
-      return { kind: 'notesPart', partName, noteKind: 'endnote' };
-    }
-    return null;
+    const { body, rIdToPartName } = this;
+    return storyRefOfPart(partName, body.part.name, rIdToPartName, this.currentPackage());
   }
 
   private syncPackageFromStore(store: TreeDocumentStore): void {
@@ -1286,16 +1293,18 @@ export class TreePackageStore {
     origin: string,
     impact: ImpactClass,
     story: TreeStoryRef,
-    created: readonly string[]
+    created: readonly string[],
+    local?: TreeModelChange
   ): TreeModelChange {
     this.commitCounter += 1;
     const change = syntheticPackageChange(
       this.commitCounter,
       this.packageRev,
       origin,
-      impact,
+      local?.impact ?? impact,
       story,
-      created
+      created,
+      local
     );
     this.publish(change);
     return change;

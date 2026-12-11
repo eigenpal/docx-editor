@@ -85,7 +85,7 @@ export interface TableBorderTargetOption {
   readonly labelKey: string;
 }
 
-/** The border-target picker's entries, in Word's own order, ending with clear. */
+/** The border-target picker's entries, in the standard order, ending with clear. */
 export const TABLE_BORDER_TARGET_OPTIONS: readonly TableBorderTargetOption[] = [
   { value: 'all', icon: 'border_all', labelKey: 'table.borders.all' },
   { value: 'outside', icon: 'border_outer', labelKey: 'table.borders.outside' },
@@ -144,7 +144,7 @@ export interface TableBorderWidthOption {
   readonly previewThickness: number;
 }
 
-/** Widths in eighths of a point — Word-like presets. */
+/** Widths in eighths of a point — the standard presets. */
 export const TABLE_BORDER_WIDTH_OPTIONS: readonly TableBorderWidthOption[] = [
   { size: 4, labelKey: 'table.borderWidths.halfPt', previewThickness: 0.5 },
   { size: 8, labelKey: 'table.borderWidths.onePt', previewThickness: 1 },

@@ -3,7 +3,7 @@
 // ONE TRANSACTION, three writes: the customXml data part (created if the document has none for
 // the namespace), the node inside it, and the `w:sdt` in the body whose `w:dataBinding` names
 // that node. Partial application is the failure this must not have — a control bound to a store
-// that was never written is a document Word offers to repair, and repairing it means throwing
+// that was never written is a damaged document, and repairing it means throwing
 // the control away.
 //
 // The order is deliberate. The store goes in first, so the id the binding quotes is one the
@@ -11,9 +11,9 @@
 // anywhere (a locked paragraph, an offset out of range, a protected document) abandons the store
 // write with it rather than leaving a payload nothing points at.
 //
-// WHY THE STORE IS THE SOURCE OF TRUTH. A bound control with no type child is read-only in Word:
+// WHY THE STORE IS THE SOURCE OF TRUTH. A bound control with no type child is read-only:
 // the text is painted from the xpath and a user cannot type into it (verified,
-// `sdt-custom-node-databinding-word-roundtrip.docx`). This engine refuses content edits inside a
+// `sdt-custom-node-databinding-roundtrip.docx`). This engine refuses content edits inside a
 // bound control for its own reasons — see `contentControlBindingRefusal` — so the two agree. The
 // page and the payload cannot drift, and nothing here has to reconcile them.
 
@@ -54,7 +54,7 @@ export interface CustomNodePayloadWrite {
   readonly rootLocalName: string;
   /** The node's own id, which the binding's xpath quotes. */
   readonly nodeId: string;
-  /** The text the control shows. Word paints this from the store, so an empty one is an empty chip. */
+  /** The text the control shows. Consumers paint this from the store, so an empty one is an empty chip. */
   readonly label: string;
   /** The payload, serialized. JSON by convention; never parsed here. */
   readonly data: string;
@@ -84,7 +84,7 @@ export interface InsertCustomNodeWrite {
   readonly tag: string;
   readonly text: string;
   readonly alias?: string;
-  /** Defaults to none. Callers that want Word's own "cannot type into it" pass `contentLocked`. */
+  /** Defaults to none. Callers that want the standard "cannot type into it" pass `contentLocked`. */
   readonly lock?: 'sdtLocked' | 'sdtContentLocked' | 'contentLocked';
   /** Omitted authors an ordinary tagged control with no store — the pre-payload behaviour. */
   readonly payload?: CustomNodePayloadWrite;
@@ -131,7 +131,7 @@ export type CustomNodeWriteResult =
  */
 export const MAX_CUSTOM_NODE_PAYLOAD_LENGTH = 256 * 1024;
 
-/** The longest label a binding may paint. Word renders it as the control's whole content. */
+/** The longest label a binding may paint. It renders as the control's whole content. */
 export const MAX_CUSTOM_NODE_LABEL_LENGTH = 4_096;
 
 /** Whether any wrapper between the node and its paragraph is a pending revision. */
@@ -160,8 +160,8 @@ export function insertCustomNodeWrite(
   /**
    * The part the customXml store hangs off, defaulting to the story being written.
    *
-   * A chip in a header is written against the HEADER store, but Word enumerates the data
-   * store from the main document part — a store authored off a header is one Word never
+   * A chip in a header is written against the HEADER store, but consumers enumerate the data
+   * store from the main document part — a store authored off a header is one a consumer never
    * sees. So the caller passes the main part while the control itself lands in the story.
    */
   dataOwnerPartName?: string
@@ -383,7 +383,7 @@ function boundNodesOf(
 /**
  * Remove a control and, in the same transaction, the payload it bound.
  *
- * The sweep would collect the node eventually — that is what makes deletion in Word survivable —
+ * The sweep would collect the node eventually — that is what makes a stale payload survivable —
  * but "eventually" is the next open, and a document saved in between carries a payload for a
  * chip that is gone. Doing it here means the ordinary case is exact and the sweep is a backstop.
  */
@@ -431,10 +431,10 @@ export type CustomNodeSweepResult =
  *
  * ON OPEN, NOT ON SAVE. A chip cut to the clipboard is unbound for as long as it sits there, so a
  * save mid-cut would destroy the payload the user is about to paste. On open the only unbound
- * nodes are ones a control genuinely lost — deleted here, or deleted in Word, which is the case
+ * nodes are ones a control genuinely lost — deleted here, or deleted elsewhere, which is the case
  * nothing else can collect.
  *
- * `namespaces` is the claim, and it is what keeps this off other people's stores: Word's own Cover
+ * `namespaces` is the claim, and it is what keeps this off other people's stores: the standard Cover
  * Page Properties store rides in most templates, and a sweep that walked every customXml part
  * would be deleting from it on the strength of a name collision.
  */
@@ -474,7 +474,7 @@ export function sweepCustomNodePayloads(
 export interface CustomNodePayloadRead {
   /** The store node's own id. */
   readonly nodeId: string;
-  /** The text Word paints the control from. */
+  /** The text consumers paint the control from. */
   readonly label: string;
   /** The payload as authored. JSON by convention, unparsed here. */
   readonly data: string;
@@ -530,7 +530,7 @@ export function customNodePayloadsByControl(
    * The part that RELATES the customXml store, when it is not the story's own.
    *
    * Two different questions wear one name here: which part holds the CONTROLS, and which part
-   * relates the STORE they bind into. Word only reads a store hung off the main document part,
+   * relates the STORE they bind into. Consumers only read a store hung off the main document part,
    * so {@link writeCustomNode} already takes them separately — this read did not, and answered
    * with the body's controls whatever story it was asked about. A chip in a header therefore
    * read as having no payload at all, and an update that meant to keep the existing data
@@ -548,7 +548,7 @@ export function customNodePayloadsByControl(
       const nodeId = boundCustomXmlNodeIdOf(entry.node, store.itemId);
       if (nodeId === null) continue;
       const node = store.nodes.get(nodeId);
-      // A binding naming a node the store does not hold is a control Word paints from nothing.
+      // A binding naming a node the store does not hold is a control that paints from nothing.
       // Left out rather than reported as an empty payload, so a reader can tell "no payload"
       // from "a payload that says nothing".
       if (!node) continue;

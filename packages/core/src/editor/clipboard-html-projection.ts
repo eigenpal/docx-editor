@@ -1,6 +1,6 @@
 // Shared state types for the external-HTML projection walk.
 import type {
-  WordListLevelDefinition,
+  DesktopListLevelDefinition,
   HtmlListAllocation as ListAllocation,
 } from './clipboard-html-numbering.ts';
 import type { HtmlFragmentRel as RelEntry } from './clipboard-html-package.ts';
@@ -36,7 +36,7 @@ export interface Projection {
   truncated: boolean;
   readonly maxDepth: number;
   readonly maxImageBytes: number;
-  readonly wordHtml: boolean;
+  readonly desktopHtml: boolean;
   lastMarkCovered: boolean;
   /** Mark revisions an `<o:p>` recorded for the paragraph being walked. */
   markRevision: string | null;
@@ -58,8 +58,8 @@ export interface Projection {
   docPrId: number;
   nextBookmarkId: number;
   readonly classAlignments: ReadonlyMap<string, HtmlParagraphAlign>;
-  /** Word's structured `@list lN:levelM` head rules, keyed `l<N>:level<M>`. */
-  readonly listDefinitions: ReadonlyMap<string, WordListLevelDefinition>;
+  /** Structured `@list lN:levelM` head rules, keyed `l<N>:level<M>`. */
+  readonly listDefinitions: ReadonlyMap<string, DesktopListLevelDefinition>;
   readonly notes: Record<ClipboardNoteKind, Map<number, readonly string[]>>;
   readonly noteRels: Record<ClipboardNoteKind, RelEntry[]>;
   /** Ids with a PROJECTED definition — the only ids a live note reference may carry. */
@@ -76,6 +76,6 @@ export interface Projection {
   /** The exact definition elements the notes pass consumed; only these skip the body
    *  walk, so a duplicate-id or unreferenced definition stays lossless in the body. */
   readonly definedNoteElements: ReadonlySet<Element>;
-  /** Recovered Word equations: each source element's canonical `m:oMath` XML. */
+  /** Recovered clipboard equations: each source element's canonical `m:oMath` XML. */
   readonly equations: ReadonlyMap<Element, readonly string[]>;
 }

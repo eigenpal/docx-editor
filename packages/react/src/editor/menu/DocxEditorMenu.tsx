@@ -59,7 +59,8 @@ import type { TranslationKey } from '../../i18n';
 import { DocxEditorPageSetupDialog } from '../DocxEditorPageSetup';
 import { DocxEditorParagraphDialog } from '../DocxEditorParagraphDialog';
 import { DocxEditorWatermarkDialog } from '../DocxEditorWatermark';
-import { MenuWatermark } from './menu-watermark';
+import { DocxEditorPageNumbersDialog } from '../DocxEditorPageNumbers';
+import { MenuPageNumbers, MenuWatermark } from './menu-watermark';
 import { MenuBookmark } from './menu-bookmark';
 import type { ToolbarTranslate } from '../toolbar/toolbar-context';
 import { chromeIcon, guardToolbarMousedown } from '../toolbar/ToolbarButton';
@@ -294,6 +295,7 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
   const [pageSetupOpen, setPageSetupOpen] = useState(false);
   const [paragraphDialogOpen, setParagraphDialogOpen] = useState(false);
   const [watermarkDialogOpen, setWatermarkDialogOpen] = useState(false);
+  const [pageNumbersDialogOpen, setPageNumbersDialogOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -482,6 +484,17 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
                   )
                 )
               : setWatermarkDialogOpen(true)
+        : undefined,
+      onPageNumbersDialog: editor
+        ? () =>
+            dialogs
+              ? dialogs.open(
+                  'pageNumbers',
+                  rootRef.current?.querySelector<HTMLElement>(
+                    '[data-menu="insert"] > [role="menuitem"]'
+                  )
+                )
+              : setPageNumbersDialogOpen(true)
         : undefined,
       onReportIssue,
       reportIssue,
@@ -745,6 +758,10 @@ function DocxEditorMenuRoot(props: DocxEditorMenuProps) {
         open={watermarkDialogOpen}
         onClose={() => setWatermarkDialogOpen(false)}
       />
+      <DocxEditorPageNumbersDialog
+        open={pageNumbersDialogOpen}
+        onClose={() => setPageNumbersDialogOpen(false)}
+      />
     </MenuContext.Provider>
   );
 }
@@ -767,7 +784,7 @@ export interface DocxEditorMenuNamespace {
   readonly Group: typeof MenuGroup;
   readonly Separator: typeof MenuSeparator;
   readonly Submenu: typeof MenuSubmenu;
-  /** Word's 6×6 insert-table size picker. */
+  /** The 6×6 insert-table size picker. */
   readonly TableGrid: typeof MenuTableGrid;
   /** One registry entry as its row, for a host arranging registry data itself. */
   readonly Entry: typeof MenuEntry;
@@ -781,6 +798,8 @@ export interface DocxEditorMenuNamespace {
   readonly ImageInsert: typeof MenuImageInsert;
   /** Insert › Watermark, so a host can hide it or place it elsewhere by name. */
   readonly Watermark: typeof MenuWatermark;
+  /** Insert › Page numbers, so a host can hide it or place it elsewhere by name. */
+  readonly PageNumbers: typeof MenuPageNumbers;
   readonly Bookmark: typeof MenuBookmark;
   /** Review > Markup Options > Reviewers. */
   readonly Reviewers: typeof MenuReviewers;
@@ -820,6 +839,7 @@ export const DocxEditorMenu: DocxEditorMenuNamespace = Object.assign(DocxEditorM
   PageSetup: MenuPageSetup,
   ImageInsert: MenuImageInsert,
   Watermark: MenuWatermark,
+  PageNumbers: MenuPageNumbers,
   Bookmark: MenuBookmark,
   Reviewers: MenuReviewers,
   ReportIssue: MenuReportIssue,

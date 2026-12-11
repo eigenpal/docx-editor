@@ -47,6 +47,13 @@ afterAll(() => {
   }
 });
 
+/** Dispatches a cancelable press on `target` and reports whether the rail cancelled it. */
+function pressCancelled(target: Element): boolean {
+  const event = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 0 });
+  target.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 const HostThread = defineComponent({
   name: 'HostThread',
   setup() {
@@ -90,6 +97,31 @@ describe('the compact card (Vue)', () => {
     const { card, unmount } = await openCompactCard(() => h(DocxEditorReview));
     try {
       expect(card.querySelector('[data-testid="review-reply-input"]')).not.toBeNull();
+    } finally {
+      unmount();
+    }
+  });
+
+  test('card text keeps its press default, so the reader can select and copy it', async () => {
+    const { card, unmount } = await openCompactCard(() => h(DocxEditorReview));
+    try {
+      const text = card.querySelector('.docx-review__text') as HTMLElement;
+      const author = card.querySelector('.docx-review__author') as HTMLElement;
+      expect(text.textContent).toBe('Check this.');
+      expect(pressCancelled(text)).toBe(false);
+      expect(pressCancelled(author)).toBe(false);
+      const action = card.querySelector('button') as HTMLButtonElement;
+      expect(pressCancelled(action)).toBe(true);
+      const rail = card.closest('[data-testid="review-rail"]') as HTMLElement;
+      const marker = rail.querySelector('[data-testid="review-marker"]') as HTMLElement;
+      expect(pressCancelled(marker)).toBe(true);
+      // The reply box keeps the guard around its input, so focus stays in the field, and so
+      // does the bare card: a press on its padding keeps the document caret.
+      const replyBox = card.querySelector('.docx-review__reply-box') as HTMLElement;
+      expect(replyBox).not.toBeNull();
+      expect(pressCancelled(replyBox)).toBe(true);
+      const cardRoot = card.querySelector('[data-testid="review-card"]') as HTMLElement;
+      expect(pressCancelled(cardRoot)).toBe(true);
     } finally {
       unmount();
     }

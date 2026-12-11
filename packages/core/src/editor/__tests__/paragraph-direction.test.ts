@@ -1,4 +1,4 @@
-// Word's Left-to-Right / Right-to-Left Text Direction (issue #864), the alignment it pairs
+// Left-to-Right / Right-to-Left Text Direction (issue #864), the alignment it pairs
 // with, and the complex-script formatting a right-to-left run takes.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -191,7 +191,7 @@ describe('paragraph direction', () => {
     caretIn(editor, 0);
     const result = editor.exec({ type: 'setParagraphFormat', direction: 'rtl', alignment: 'left' });
     expect(result.ok).toBe(true);
-    // Left in a right-to-left paragraph is its TRAILING edge, which Word spells `right`.
+    // Left in a right-to-left paragraph is its TRAILING edge, which `w:jc` spells `right`.
     expect(xmlOf(editor)).toContain('<w:jc w:val="right"/>');
     expect(editor.snapshot().formatting).toMatchObject({ direction: 'rtl', alignment: 'left' });
   });
@@ -231,7 +231,7 @@ describe('formatting a right-to-left run writes the complex-script half', () => 
   });
 });
 
-describe('Word direction chords', () => {
+describe('paragraph direction chords', () => {
   const key = (type: string, init: KeyboardEventInit) => new KeyboardEvent(type, init);
   const rtlStory = parsed('<w:p><w:pPr><w:bidi/></w:pPr></w:p>');
   const ltrStory = parsed('<w:p><w:r><w:t>plain</w:t></w:r></w:p>');
@@ -259,7 +259,7 @@ describe('Word direction chords', () => {
     chord.keydown(key('keydown', { key: 'Shift', ctrlKey: true, shiftKey: true, location: 2 }));
     chord.keydown(key('keydown', { key: 'Z', ctrlKey: true, shiftKey: true }));
     chord.keyup(key('keyup', { key: 'Shift', ctrlKey: true, location: 2 }));
-    // Cmd is not Word's chord on any platform.
+    // Cmd is not the direction chord on any platform.
     chord.keydown(key('keydown', { key: 'Shift', metaKey: true, ctrlKey: true, location: 2 }));
     chord.keyup(key('keyup', { key: 'Shift', location: 2 }));
     expect(writes).toEqual([]);

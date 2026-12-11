@@ -1,8 +1,8 @@
 // Which paragraphs a tracked revision removes from the laid-out document.
 //
 // A `w:del` on the paragraph MARK (17.13.5.15, `w:pPr/w:rPr/w:del`) says the mark itself was
-// deleted, which in Word joins the paragraph to the one after it. When everything the
-// paragraph would have rendered is deleted too, that join leaves nothing at all — Word shows
+// deleted, which joins the paragraph to the one after it. When everything the
+// paragraph would have rendered is deleted too, that join leaves nothing at all — layout shows
 // no line where the paragraph was.
 //
 // Layout does not render deleted run content (a `w:del` is not a run container it walks, and
@@ -11,9 +11,9 @@
 // content down the page and off it. This module identifies exactly that case.
 //
 // The narrow condition matters. A paragraph whose CONTENT is deleted but whose mark survives
-// is a paragraph Word still shows as empty, and suppressing it would delete a blank line the
+// is a paragraph that still shows as empty, and suppressing it would delete a blank line the
 // document really has. A paragraph whose mark is deleted but which still renders something
-// has to keep its box, because that content is visible and Word merely merges it forward —
+// has to keep its box, because that content is visible and the join merely merges it forward —
 // dropping it would lose text. Only the intersection is removed.
 
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
@@ -99,7 +99,7 @@ export function paragraphMarkDeleted(paragraph: OoxmlNode): boolean {
  * block list that changed shape with the display mode would move section boundaries under it.
  *
  * Descending into insertions is load-bearing: a paragraph whose mark is struck and whose
- * content is an insertion is Word's shape for "this line was added, then merged upward", and
+ * content is an insertion is the standard shape for "this line was added, then merged upward", and
  * treating its content as unrendered dropped the added words from every mode.
  *
  * `skipHiddenRuns` also treats a run whose DIRECT `w:rPr` sets `w:vanish` as rendering nothing.

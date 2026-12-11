@@ -12,7 +12,7 @@ for (const child of paragraph.children) {
   if (child.kind !== 'run') continue;
 ```
 
-`w:ins` and `w:del` are `generic`, so the runs nested inside them are never reached. **Tracked content is not laid out at all — it is silently dropped.** An insertion vanishes and a deletion vanishes, so a reviewer opening a tracked document sees neither the original nor the proposal but a third text that exists nowhere, with no warning. Saving it back preserves the markup, so the loss is invisible until someone compares in Word.
+`w:ins` and `w:del` are `generic`, so the runs nested inside them are never reached. **Tracked content is not laid out at all — it is silently dropped.** An insertion vanishes and a deletion vanishes, so a reviewer opening a tracked document sees neither the original nor the proposal but a third text that exists nowhere, with no warning. Saving it back preserves the markup, so the loss is invisible until someone compares in another DOCX application.
 
 Comments fail the same way for a different reason: `w:commentRangeStart` / `w:commentRangeEnd` / `w:commentReference` are generic and invisible, and `word/comments.xml` is never a story, so a document's entire review thread does not exist in the editor.
 
@@ -26,7 +26,7 @@ Two chrome slots already name the intent: `review.comments` and `review.editingM
 - **Three different base types, and they do not agree.** `w:ins` / `w:del` / `w:moveFrom` / `w:moveTo` and the property-change wrappers extend `CT_TrackChange` → `CT_Markup`: `@w:id` required, `@w:author` required, `@w:date` optional. The move **range starts** (`w:moveFromRangeStart`, `w:moveToRangeStart`) are `CT_MoveBookmark` → `CT_Bookmark`: `@w:name` **required**, `@w:author` required, and `@w:date` **required**, plus `@w:colFirst` / `@w:colLast`. The move **range ends** are `CT_MarkupRange` → `CT_Markup`: **no author and no date at all**. Requiring an author on a range end refuses valid files; writing one emits invalid XML.
 - Confirmed against `list-pagination-break.docx`: every `w:moveFromRangeStart` / `w:moveToRangeStart` carries `@w:name`, `@w:author`, and `@w:date`; every `w:moveFromRangeEnd` / `w:moveToRangeEnd` carries `@w:id` and nothing else.
 - **Two different join keys, and conflating them is wrong.** `@w:name` pairs a `moveFrom` **range** with its `moveTo` **range**. `@w:id` pairs a range **start** with its own range **end**. In `list-pagination-break.docx` the four named pairs (`move234347936`–`move234347939`) each carry different ids on the two halves, so pairing halves by id finds nothing; and each range end repeats its start's id, so pairing a start to an end by name finds nothing. Both keys are required, for different joins.
-- **Paragraph-mark revisions.** `w:pPr/w:rPr` is `CT_ParaRPr`, which opens with the `EG_ParaRPrTrackChanges` group: `w:ins`, `w:del`, `w:moveFrom`, `w:moveTo`. These mark *the paragraph mark itself*, and they are how Word records a paragraph split or merge. Accepting a deleted paragraph mark merges the paragraph with the following one.
+- **Paragraph-mark revisions.** `w:pPr/w:rPr` is `CT_ParaRPr`, which opens with the `EG_ParaRPrTrackChanges` group: `w:ins`, `w:del`, `w:moveFrom`, `w:moveTo`. These mark *the paragraph mark itself*, and they record a paragraph split or merge. Accepting a deleted paragraph mark merges the paragraph with the following one.
 - **Row and cell revisions carry their own semantics.** `CT_TrPr` holds `w:ins` / `w:del` / `w:trPrChange`; `CT_TcPr` holds `w:cellIns` / `w:cellDel` / `w:cellMerge`. Accepting a tracked row deletion removes the row, not merely the `w:del` element inside its `w:trPr`.
 - **Revision identity is the `(id, author, date)` triple, within a named part.** `@w:id` is `ST_DecimalNumber` with no uniqueness constraint and no author scoping: two authors' revisions may share an id in one part, and one logical revision deliberately spans many elements sharing an id — a tracked row insertion is `w:trPr/w:ins` on the row plus `w:cellIns` on every cell. Addressing by `(part, id)` merges the first case and cannot express the second.
 
@@ -52,7 +52,7 @@ Two chrome slots already name the intent: `review.comments` and `review.editingM
 
 - Anchors are ranges over stable node identities plus offsets, surviving edits inside and around them, with declared affinity at each boundary.
 - Orphan policy is explicit: what happens when the anchored range is entirely deleted, partially deleted, split, or joined. A comment SHALL NOT silently reattach to unrelated text.
-- Overlapping and nested comment ranges are supported, since Word produces them.
+- Overlapping and nested comment ranges are supported, since producers write them.
 - Comments anchored in a header, footer, or note body are addressable in that story, not only in the body.
 
 **Suggesting mode**
@@ -78,7 +78,7 @@ None.
 
 ## Fixture evidence
 
-Measured from `e2e/fixtures/comprehensive-word-element-test.docx`.
+Measured from `e2e/fixtures/comprehensive-element-test.docx`.
 
 Comments — exercised:
 

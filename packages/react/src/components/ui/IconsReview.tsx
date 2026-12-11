@@ -108,7 +108,7 @@ export function IconVisibility(props: IconProps) {
   );
 }
 
-/** Material Symbols lock: Word's Protect Document. */
+/** Material Symbols lock: Protect Document. */
 export function IconLock(props: IconProps) {
   return (
     <SvgIcon {...props}>

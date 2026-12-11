@@ -90,6 +90,13 @@ function sourceOptions(instruction: TocInstruction): SourceOptions | null {
   }
   return { tc, outline: outline || !tc, identifier, minLevel, maxLevel };
 }
+/**
+ * Whether a `TOC` field (ECMA-376 §17.16.5.68) lists captions: the `\\a` or `\\c` switch makes
+ * it a list of figures or tables, not a table of contents built from the document outline.
+ */
+export function tocListsCaptions(instruction: TocInstruction): boolean {
+  return (tokens(instruction.raw) ?? []).some((part) => /^\\[ac]$/i.test(part));
+}
 interface TcEntry extends TocSourceHeading {
   readonly identifier?: string;
 }
@@ -268,7 +275,7 @@ export function resolveTocSources(
           entry.level + 1 <= options.maxLevel
       )
     : [];
-  // Word uses the explicit TC entry for a source paragraph instead of also emitting
+  // The explicit TC entry is used for a source paragraph instead of also emitting
   // that paragraph's outline title when both source switches are present.
   const tcParagraphs = new Set(selectedTc.map((entry) => entry.blockId));
   const entries: TocSourceHeading[] = options.outline

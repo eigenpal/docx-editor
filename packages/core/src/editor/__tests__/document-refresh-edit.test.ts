@@ -185,6 +185,34 @@ describe('applyUpdate with mode: edit', () => {
     expect(surface.state().selection.head.paragraphId).toBe(fifth);
   });
 
+  test('keeps the scroll position while it restores the caret', async () => {
+    const { editor, refresh, scroll } = open();
+    Object.defineProperties(scroll, {
+      scrollHeight: { value: 3000 },
+      clientHeight: { value: 500 },
+    });
+    const surface = editor.surface!;
+    const paragraphs = surface.session.part().root.children[0]!;
+    const first = (paragraphs as { children: readonly { id: string }[] }).children[0]!.id;
+    const caret = { paragraphId: first, offset: 8 };
+    surface.setSelection({ anchor: caret, head: caret });
+    // The caret follow scrolls only a focused surface.
+    editor.focus();
+    // The reader scrolls away from the caret, then the update lands.
+    scroll.scrollTop = 900;
+    const submission = await refresh.capture();
+    const result = await refresh.applyUpdate({
+      submission,
+      sequence: 1,
+      bytes: updateFixture(EDITED),
+      mode: 'edit',
+    });
+    expect(result).toMatchObject({ ok: true, mode: 'edit' });
+    expect(surface.state().selection.head).toEqual({ paragraphId: first, offset: 5 });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(scroll.scrollTop).toBe(900);
+  });
+
   test('moves the caret to the nearest earlier paragraph when the update removes its own', async () => {
     const { editor, refresh } = open();
     const surface = editor.surface!;
@@ -358,5 +386,41 @@ describe('applyUpdate with mode: edit', () => {
     });
     expect(result).toMatchObject({ ok: true, mode: 'edit' });
     expect(await savedXml(editor)).toEqual(await reloadedXml(updateFixture(EDITED)));
+  });
+
+  test('reads the finished layout only when a change has a location to check', async () => {
+    const { editor, refresh } = open();
+    const surface = editor.surface!;
+    const layout = surface.layout.bind(surface);
+    // Revisions at which the layout was read; a read at the updated revision lays out every page.
+    const readAt: number[] = [];
+    surface.layout = () => {
+      readAt.push(surface.session.packageRevision());
+      return layout();
+    };
+    const first = await refresh.applyUpdate({
+      submission: await refresh.capture(),
+      sequence: 1,
+      bytes: updateFixture(EDITED),
+      mode: 'edit',
+    });
+    expect(first).toMatchObject({ ok: true, changes: [] });
+    expect(readAt).not.toContain(surface.session.packageRevision());
+
+    const paragraph = surface.session.bodyText().split('\n')[0]!;
+    const second = await refresh.applyUpdate({
+      submission: await refresh.capture(),
+      sequence: 2,
+      bytes: updateFixture(EDITED),
+      mode: 'edit',
+      changes: [
+        {
+          id: 'first',
+          location: { paragraphIndex: 0, start: 0, end: 1, text: paragraph.slice(0, 1) },
+        },
+      ],
+    });
+    expect(second).toMatchObject({ ok: true, changes: [{ id: 'first', status: 'available' }] });
+    expect(readAt).toContain(surface.session.packageRevision());
   });
 });

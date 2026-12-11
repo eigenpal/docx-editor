@@ -2,13 +2,7 @@ import { firstRowContentDeps, repeatBoundaryBandPt } from './table-fragment-cont
 // A repeated header and its first complete body row share one measured boundary.
 // These insets belong to one page occurrence. The authored borders never change.
 
-import { resolveTableCellBorderGrid, type ResolvedTableBorderEdge } from './table-borders.ts';
-import {
-  borderContentInset,
-  cellContentInsets,
-  simpleBandWidthPt,
-  type CellContentInsets,
-} from './table-cell-geometry.ts';
+import { cellContentInsets, type CellContentInsets } from './table-cell-geometry.ts';
 import { canProbeBorderRows, hasTableMerge, physicalCells } from './table-border-probe.ts';
 import { stripAnchorSinksForProbe } from './table-probe-deps.ts';
 import { repeatYieldsToClosingRule } from './table-terminal-border-plan.ts';
@@ -72,37 +66,12 @@ export function prepareRepeatedHeaderBorderPlan(
   const lastHeader = headers[headers.length - 1]!;
   const headerCells = physicalCells(lastHeader);
   const bodyCells = physicalCells(body);
-  // The existing resolver owns fallback, explicit nil and style/color tie rules.
-  // This two-row view is safe only because merges and sparse ownership were excluded.
-  const resolved = resolveTableCellBorderGrid(
-    [headerCells, bodyCells],
-    structure.tableBorders,
-    structure.columnWidthsPt.length
-  )[0]!;
   const insets = new Map<string, CellContentInsets>();
-  const intervals: { start: number; end: number; edge: ResolvedTableBorderEdge }[] = [];
   // One shared boundary, charged entirely to the body row: the header reserves nothing.
-  // Compound strokes keep their own extent geometry on both sides.
-  for (let index = 0; index < headerCells.length; index += 1) {
-    for (const segment of resolved[index]!.edgeSegments ?? []) {
-      if (segment.side !== 'bottom') continue;
-      intervals.push({ start: segment.gridStart, end: segment.gridEnd, edge: segment.edge });
-    }
-  }
-  for (const [index, cell] of headerCells.entries()) {
-    let inset = cell.margins.bottom;
-    for (const segment of resolved[index]!.edgeSegments ?? []) {
-      if (segment.side !== 'bottom' || simpleBandWidthPt(segment.edge) > 0) continue;
-      inset = Math.max(
-        inset,
-        borderContentInset(cell.margins.bottom, { state: 'edge', ...segment.edge }, true)
-      );
-    }
-    insets.set(cell.id, { ...cellContentInsets(cell, true), bottom: inset });
-  }
-  // `canProbeBorderRows` already refused sparse ownership, so one header cell covers each
-  // body column.
-  let intervalIndex = 0;
+  // A compound line style (`double`, `triple`, the thin-thick styles; ST_Border, ECMA-376
+  // §17.18.2) is a rule as wide as its band, so it takes the same charge.
+  for (const cell of headerCells)
+    insets.set(cell.id, { ...cellContentInsets(cell, true), bottom: cell.margins.bottom });
   // One boundary carries one content band: the widest reserve in the body row sets it. Before
   // mode 15 the row meets the repeated header's bottom rule; from mode 15 it keeps the band
   // of the row it was authored under. The ordinary repeat path applies the same rule.
@@ -111,30 +80,8 @@ export function prepareRepeatedHeaderBorderPlan(
   if (headerBand === undefined)
     for (const cell of bodyCells)
       widestPt = Math.max(widestPt, cellContentInsets(cell, true).top - cell.margins.top);
-  for (const cell of bodyCells) {
-    let inset = cell.margins.top + widestPt;
-    const end = cell.gridColumn + cell.gridSpan;
-    while (intervalIndex < intervals.length && intervals[intervalIndex]!.end <= cell.gridColumn)
-      intervalIndex++;
-    for (
-      let index = intervalIndex;
-      index < intervals.length && intervals[index]!.start < end;
-      index++
-    ) {
-      if (simpleBandWidthPt(intervals[index]!.edge) > 0) continue;
-      inset = Math.max(
-        inset,
-        borderContentInset(
-          cell.margins.top,
-          { state: 'edge', ...intervals[index]!.edge },
-          true,
-          false,
-          true
-        )
-      );
-    }
-    insets.set(cell.id, { ...cellContentInsets(cell, true), top: inset });
-  }
+  for (const cell of bodyCells)
+    insets.set(cell.id, { ...cellContentInsets(cell, true), top: cell.margins.top + widestPt });
   if (
     [lastHeader, body].every((row) =>
       row.cells.every((cell) => {

@@ -21,11 +21,20 @@ import type { DocxEditorParagraphDialogProps } from './DocxEditorParagraphDialog
 import type { DocxEditorWatermarkDialogProps } from './DocxEditorWatermark';
 import type { DocxEditorBookmarkDialogProps } from './DocxEditorBookmark';
 import type { DocxEditorSplitCellDialogProps } from './DocxEditorSplitCell';
+import type { DocxEditorNumberingValueDialogProps } from './DocxEditorNumberingValue';
+import type { DocxEditorPageNumbersDialogProps } from './DocxEditorPageNumbers';
+import type { DocxEditorDeleteCellsDialogProps } from './DocxEditorDeleteCellsDialog';
 import type { DocxEditorTextFormFieldDialogProps } from './DocxEditorTextFormFieldDialog';
 import { DocxEditorHyperLink, type HyperLinkProps } from './DocxEditorHyperLink';
 import { DocxEditorContentControl, type ContentControlProps } from './DocxEditorContentControl';
 import { DocxEditorEquation } from './DocxEditorEquation';
-import { DocxEditorContextMenu, type DocxEditorContextMenuProps } from './contextmenu';
+import {
+  DocxEditorContextMenu,
+  DocxEditorTableMenu,
+  TableMenuFallbackContext,
+  type DocxEditorContextMenuProps,
+  type DocxEditorTableMenuProps,
+} from './contextmenu';
 
 /** Render overrides for automatically mounted editor popups. `false` disables automatic rendering. @public */
 export interface DocxEditorPopups {
@@ -62,6 +71,15 @@ export interface DocxEditorPopups {
   bookmark?: DocxEditorPopup<DocxEditorBookmarkDialogProps>;
   /** The Split cells dialog the table context menu and toolbar open. */
   splitCell?: DocxEditorPopup<DocxEditorSplitCellDialogProps>;
+  /** The Set numbering value dialog the context menu of a numbered list item opens. */
+  numberingValue?: DocxEditorPopup<DocxEditorNumberingValueDialogProps>;
+  /** The Page numbers dialog the Insert menu and the header and footer options open. */
+  pageNumbers?: DocxEditorPopup<DocxEditorPageNumbersDialogProps>;
+  /**
+   * The Delete cells dialog that Backspace opens over a block of selected cells. False
+   * registers nothing, so Backspace clears the cells.
+   */
+  deleteCells?: DocxEditorPopup<DocxEditorDeleteCellsDialogProps>;
   revisionMarkup?: DocxEditorPopup<DocxEditorRevisionMarkupDialogProps>;
   /** The Compare documents dialog the Review menu opens. Requires the review module. */
   compareDocuments?: DocxEditorPopup<DocxEditorCompareDocumentsDialogProps>;
@@ -70,6 +88,11 @@ export interface DocxEditorPopups {
   contentControl?: DocxEditorPopup<ContentControlProps>;
   equation?: DocxEditorPopup<Record<string, never>>;
   contextMenu?: DocxEditorPopup<DocxEditorContextMenuProps>;
+  /**
+   * The menu that a table row, column, or table grip opens. False leaves the engine's own
+   * menu for rows and columns, and a table grip press only selects the table.
+   */
+  tableMenu?: DocxEditorPopup<DocxEditorTableMenuProps>;
 }
 
 export const PopupConfigProvider = PopupConfigContext.Provider;
@@ -86,6 +109,12 @@ export function ConfiguredPopups() {
       {popups?.equation && renderPopup(popups.equation, {})}
       {popups?.contextMenu &&
         renderPopup(popups.contextMenu, { t: (key) => t(key as TranslationKey) })}
+      {popups?.tableMenu && (
+        // Below a table menu the host composes itself, whatever the mount order.
+        <TableMenuFallbackContext.Provider value={true}>
+          {renderPopup(popups.tableMenu, { t: (key) => t(key as TranslationKey) })}
+        </TableMenuFallbackContext.Provider>
+      )}
     </>
   );
 }
@@ -104,6 +133,8 @@ export function createPackagedPopups(
       (hyperlinkPopup === false ? false : (props) => <DocxEditorHyperLink {...props} />),
     contentControl: popups?.contentControl ?? ((props) => <DocxEditorContentControl {...props} />),
     equation: popups?.equation ?? (() => <DocxEditorEquation />),
+    tableMenu:
+      popups?.tableMenu ?? ((props) => <DocxEditorTableMenu {...props} t={t ?? props.t} />),
     contextMenu:
       popups?.contextMenu !== undefined
         ? popups.contextMenu === false

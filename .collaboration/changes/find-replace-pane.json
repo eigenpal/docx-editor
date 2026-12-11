@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The Find pane could only search. Replacements needed the replaceMatch and replaceAllMatches commands.",
+  "after": "The Find pane and the search session replace matches through the same replaceMatch and replaceAllMatches commands.",
+  "reason": "The UI and the search session call existing editor commands; no shared state, operation, or saved format changes.",
+  "tests": [
+    "packages/core/src/editor/__tests__/document-search-replace.test.ts",
+    "packages/react/test/navigation-find-replace.test.tsx",
+    "packages/vue/test/navigation-find-replace.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-search-replace.test.ts"
+  ],
+  "changeset": "find-pane-replace",
+  "migration": null
+}

@@ -458,6 +458,46 @@ test('copy and paste latency is measurable and text stays exact', async ({ page,
       `${scenario.name} paste median task ${summarize(taskSamples).medianMs} ms, frame ${summarize(frameSamples).medianMs} ms`
     );
   }
+  // A text drag that moves or copies whole paragraphs in the middle of the long document. The
+  // drop is one write, so it lays out once; the task and frame read the cost of that write.
+  for (const scenario of [
+    { name: 'drop-move-paragraph', start: 0.5, end: 0.5, drop: 0.52, copy: false },
+    { name: 'drop-move-multi-paragraph', start: 0.49, end: 0.51, drop: 0.55, copy: false },
+    { name: 'drop-copy-paragraph', start: 0.5, end: 0.5, drop: 0.52, copy: true },
+  ]) {
+    const taskSamples: number[] = [];
+    const frameSamples: number[] = [];
+    for (let index = 0; index < WARMUP + RUNS; index += 1) {
+      const prepared = await page.evaluate(
+        ({ start, end }) => window.__DOCX_EDITOR_E2E__!.prepareClipboardBenchmark(start, end),
+        scenario
+      );
+      expect(prepared?.pageCount).toBeGreaterThan(150);
+      const sample = await page.evaluate(async ({ drop, copy }) => {
+        const began = performance.now();
+        const result = window.__DOCX_EDITOR_E2E__!.dropBenchmarkSelection(drop, copy);
+        const taskMs = performance.now() - began;
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        );
+        return { result, taskMs, frameMs: performance.now() - began };
+      }, scenario);
+      expect(sample.result).toEqual({
+        ok: true,
+        outcome: scenario.copy ? 'copied' : 'moved',
+        writes: 1,
+      });
+      if (index >= WARMUP) {
+        taskSamples.push(sample.taskMs);
+        frameSamples.push(sample.frameMs);
+      }
+      expect(await page.evaluate(() => window.__DOCX_EDITOR_E2E__!.undoBenchmarkEdit())).toBe(true);
+      await twoFrames(page);
+    }
+    console.log(
+      `${scenario.name} median task ${summarize(taskSamples).medianMs} ms, frame ${summarize(frameSamples).medianMs} ms`
+    );
+  }
   assertNoUnexpectedRuntimeErrors(runtimeErrors);
 });
 

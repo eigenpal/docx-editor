@@ -7,23 +7,26 @@ import {
   WML_NAMESPACE_URI,
   readOoxmlPart,
 } from '@docx-editor.dev/core/store';
-import { createFixedMeasurer, layoutSemanticDocument, linesOf } from '@docx-editor.dev/core/layout';
+import {
+  createFixedMeasurer,
+  layoutSemanticDocument,
+  linesOf,
+  type TextMeasurer,
+} from '@docx-editor.dev/core/layout';
 import {
   observeUnsupportedElements,
   type UnsupportedElementHost,
 } from '../unsupported-elements.ts';
 import { paintSemanticLayout } from '../semantic-paint.ts';
 
-function layoutAndPaint(body: string) {
+function layoutAndPaint(body: string, measurer: TextMeasurer = createFixedMeasurer(6, 14)) {
   const read = readOoxmlPart(
     `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:m="${OFFICE_MATH_NAMESPACE_URI}">` +
       `<w:body>${body}</w:body></w:document>`,
     { name: '/word/document.xml', contentType: 'app/xml' }
   );
   if (!read.ok) throw new Error(read.reason);
-  const layout = layoutSemanticDocument(read.part, 3, {
-    measurer: createFixedMeasurer(6, 14),
-  });
+  const layout = layoutSemanticDocument(read.part, 3, { measurer });
   const container = document.createElement('div');
   paintSemanticLayout(container, layout, { scale: 1 });
   return { container, layout };
@@ -55,7 +58,11 @@ describe('semantic equation paint', () => {
     expect(equation!.dataset.start).toBe(String(record.range.start));
     expect(equation!.dataset.end).toBe(String(record.range.end));
     expect(equation!.getAttribute('contenteditable')).toBe('false');
-    expect(equation!.style.pointerEvents).toBe('auto');
+    // Presses land on the hit area, the line extent inside the painted host.
+    expect(equation!.style.pointerEvents).toBe('none');
+    expect(
+      equation!.querySelector<HTMLElement>(':scope > .docx-equation-hit')!.style.pointerEvents
+    ).toBe('auto');
     expect(Number.parseFloat(equation!.style.width)).toBeCloseTo(
       record.equation!.geometry.box.width,
       5
@@ -207,4 +214,126 @@ test('draws a delimiter grown around a fraction by scaling its characters vertic
   for (const part of equation.querySelectorAll<HTMLElement>('.docx-equation-fraction')) {
     expect(part.style.transform).toBe('');
   }
+});
+
+describe('equation control color and run shading paint', () => {
+  test('rules paint in the m:ctrlPr color and a shaded run paints its fill', () => {
+    const { container } = layoutAndPaint(
+      '<w:p><m:oMath><m:f><m:fPr><m:ctrlPr><w:rPr><w:color w:val="FF0000"/></w:rPr></m:ctrlPr>' +
+        '</m:fPr><m:num><m:r><w:rPr><w:shd w:val="clear" w:color="auto" w:fill="FFC000"/>' +
+        '</w:rPr><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>' +
+        '<m:bar><m:e><m:r><m:t>x</m:t></m:r></m:e></m:bar></m:oMath></w:p>'
+    );
+    const bars = [...container.querySelectorAll<HTMLElement>('.docx-equation-fraction-bar')];
+    expect(bars.map((bar) => bar.style.backgroundColor)).toEqual(['#FF0000']);
+    // A rule without a control color takes the text color.
+    expect(
+      container.querySelector<HTMLElement>('.docx-equation-bar')!.style.backgroundColor
+    ).not.toContain('FF0000');
+    const shaded = [...container.querySelectorAll<HTMLElement>('.docx-equation-text')].find(
+      (node) => node.textContent === '𝑎'
+    );
+    expect(shaded?.style.backgroundColor).toBe('#FFC000');
+  });
+});
+
+test('draws each cell of a matrix at its place, with no text fallback', () => {
+  const cell = (text: string) => `<m:e><m:r><m:t>${text}</m:t></m:r></m:e>`;
+  const { container, layout } = layoutAndPaint(
+    `<w:p><m:oMath><m:m><m:mr>${cell('a')}${cell('b')}</m:mr>` +
+      `<m:mr>${cell('c')}${cell('d')}</m:mr></m:m></m:oMath></w:p>`
+  );
+  const geometry = linesOf(layout)[0]!.spans.find((span) => span.equation)!.equation!.geometry;
+  const matrix = geometry.kind === 'row' ? geometry.items[0] : geometry;
+  if (matrix?.kind !== 'matrix') throw new Error('expected a matrix');
+  const equation = container.querySelector<HTMLElement>('[data-docx-equation]')!;
+  expect(equation.querySelector('.docx-equation-fallback')).toBeNull();
+  const cells = Array.from(
+    equation.querySelectorAll<HTMLElement>('.docx-equation-matrix.docx-equation-text')
+  );
+  expect(cells.map((span) => span.textContent)).toEqual(['𝑎', '𝑏', '𝑐', '𝑑']);
+  const position = (span: HTMLElement) => [
+    Number.parseFloat(span.style.left),
+    Number.parseFloat(span.style.top),
+  ];
+  const [a, b, c, d] = cells.map(position);
+  // Columns share their left edges, rows their tops.
+  expect(a![1]).toBeCloseTo(b![1]!, 6);
+  expect(c![1]).toBeCloseTo(d![1]!, 6);
+  expect(c![1]! - a![1]!).toBeGreaterThan(0);
+  expect(b![0]! - a![0]!).toBeGreaterThan(0);
+  expect(Math.abs(c![0]! - a![0]!)).toBeLessThan(1);
+});
+
+for (const [kind, wash] of [
+  ['ins', '--doc-revision-insertion-wash'],
+  ['del', '--doc-revision-deletion-wash'],
+] as const) {
+  test(`a tracked ${kind === 'ins' ? 'insertion' : 'deletion'} washes the hit area of an equation, not its host`, () => {
+    // `w:ins` / `w:del` (17.13.5.18, 17.13.5.14) around an `m:oMath`: the host spans the painted
+    // box, which can be taller than the line, so the wash goes on the line-extent hit area.
+    const { container } = layoutAndPaint(
+      `<w:p><w:r><w:t>A</w:t></w:r><w:${kind} w:id="1" w:author="Ada" w:date="2026-01-01T00:00:00Z">` +
+        `${supported}</w:${kind}></w:p>`
+    );
+    const host = container.querySelector<HTMLElement>('[data-docx-equation]')!;
+    expect(host.dataset.revisionKind).toBe(kind === 'ins' ? 'insert' : 'delete');
+    expect(host.style.backgroundColor).toBe('');
+    const hit = host.querySelector<HTMLElement>(':scope > .docx-equation-hit')!;
+    expect(hit.style.backgroundColor).toBe(`var(${wash})`);
+  });
+}
+
+test('on a shaped line an equation keeps its painted box and its advance in flow', () => {
+  // A right-to-left run (`w:rtl`, 17.3.2.30) makes the line place each span; the equation
+  // host still spans its painted box, and its margins give back the line-extent advance.
+  const { container, layout } = layoutAndPaint(
+    `<w:p><w:r><w:rPr><w:rtl/></w:rPr><w:t>שלום</w:t></w:r>${supported}</w:p>`
+  );
+  const line = linesOf(layout)[0]!;
+  const span = line.spans.find((candidate) => candidate.equation)!;
+  const host = container.querySelector<HTMLElement>('[data-docx-equation]')!;
+  expect(container.querySelector<HTMLElement>('[data-docx-bidi]')).not.toBeNull();
+  expect(host.style.position).toBe('relative');
+  expect(host.style.left).not.toBe('');
+  const px = (value: string) => parseFloat(value) || 0;
+  const flowWidth = px(host.style.width) + px(host.style.marginLeft) + px(host.style.marginRight);
+  expect(flowWidth).toBeCloseTo(span.box.width, 6);
+  // The hit area keeps the line extent inside the larger host.
+  const hit = host.querySelector<HTMLElement>(':scope > .docx-equation-hit')!;
+  expect(px(hit.style.width)).toBeCloseTo(span.equation!.geometry.box.width, 6);
+});
+
+test('a drop-down button sits beside the frame drawn around a tall equation', () => {
+  // A `w:dropDownList` control (17.5.2.15) around a fraction: the frame takes the painted box,
+  // which is taller than the line band, and the button is centred on that frame.
+  // Glyph ink 2 em above the baseline and 4pt past the advance: taller and wider than the band.
+  const fixed = createFixedMeasurer(6, 14);
+  const inked: TextMeasurer = {
+    ...fixed,
+    textOutline: (text, style) => ({
+      path: null,
+      ink: {
+        left: 0,
+        top: -style.fontSizePt * 2,
+        right: fixed.measure(text, style) + 4,
+        bottom: style.fontSizePt * 0.2,
+      },
+    }),
+  };
+  const { container } = layoutAndPaint(
+    '<w:p><w:sdt><w:sdtPr><w:dropDownList><w:listItem w:value="a"/></w:dropDownList></w:sdtPr>' +
+      `<w:sdtContent>${supported}</w:sdtContent></w:sdt></w:p>`,
+    inked
+  );
+  const frame = container.querySelector<HTMLElement>('.docx-content-control-boundary')!;
+  const widget = container.querySelector<HTMLElement>('.docx-content-control-widget')!;
+  const px = (value: string) => parseFloat(value) || 0;
+  const frameTop = px(frame.style.top);
+  const frameHeight = px(frame.style.height);
+  const size = px(widget.style.height);
+  expect(px(widget.style.left)).toBeGreaterThanOrEqual(
+    px(frame.style.left) + px(frame.style.width)
+  );
+  expect(px(widget.style.top)).toBeCloseTo(frameTop + Math.max(0, (frameHeight - size) / 2), 6);
 });

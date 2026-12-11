@@ -1,14 +1,18 @@
-import { defineComponent, onMounted, ref, watch, type PropType } from 'vue';
+import { defineComponent, onMounted, ref, watch, type PropType, type ShallowRef } from 'vue';
+import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import {
+  isComposingKeyEvent,
   focusMenuItemForKey,
   hostWindowOf,
   isHTMLElementNode,
+  noteOpenHintShown,
   placeContextMenu,
 } from '@docx-editor.dev/core/editor';
 import { Z_INDEX } from '../styles/zIndex';
 import { formatPx } from '../lib/units';
 import { useTranslation } from '../i18n';
 import { guardToolbarMousedown } from './toolbar/ToolbarButton';
+import { useEditorState } from './useEditorState';
 /** Note hover preview content and viewport coordinates. @public */
 export interface DocxEditorNotePreviewProps {
   scopeId: string;
@@ -17,6 +21,12 @@ export interface DocxEditorNotePreviewProps {
   y: number;
   className?: string;
 }
+/** The hint under a note preview: how to open the note. */
+const NOTE_PREVIEW_HINT_STYLE = {
+  marginTop: '4px',
+  color: 'var(--doc-text-muted)',
+  fontSize: '11px',
+} as const;
 /** Packaged note hover preview. @public */
 export const DocxEditorNotePreview = defineComponent({
   name: 'DocxEditorNotePreview',
@@ -28,6 +38,9 @@ export const DocxEditorNotePreview = defineComponent({
     className: String,
   },
   setup(props) {
+    const { t } = useTranslation();
+    // No hint where a double click does not open the note: viewing mode, or the open note.
+    const showHint = useNoteOpenHint(() => props.scopeId);
     return () => (
       <div
         role="tooltip"
@@ -52,10 +65,28 @@ export const DocxEditorNotePreview = defineComponent({
         }}
       >
         {props.text}
+        {showHint.value ? (
+          <div data-testid="docx-notes-preview-hint" style={NOTE_PREVIEW_HINT_STYLE}>
+            {t('notes.openHint')}
+          </div>
+        ) : null}
       </div>
     );
   },
 });
+/** Whether the preview of `scopeId` tells the reader to double-click the reference. */
+function useNoteOpenHint(scopeId: () => string): Readonly<ShallowRef<boolean>> {
+  return useEditorState(
+    (snapshot: EditorSnapshot) =>
+      noteOpenHintShown(
+        snapshot.editingMode === 'viewing',
+        snapshot.scope?.kind === 'note' ? snapshot.scope.id : null,
+        scopeId()
+      ),
+    Object.is,
+    { extraDeps: scopeId }
+  );
+}
 /** Note context menu state and actions. @public */
 export interface DocxEditorNotesContextMenuProps {
   scopeId: string;
@@ -148,6 +179,7 @@ export const DocxEditorNotesContextMenu = defineComponent({
         }}
         onMousedown={guardToolbarMousedown}
         onKeydown={(event) => {
+          if (isComposingKeyEvent(event)) return;
           if (event.key === 'Escape') props.onClose();
           else if (focusMenuItemForKey(panelRef.value, event.key)) event.preventDefault();
         }}

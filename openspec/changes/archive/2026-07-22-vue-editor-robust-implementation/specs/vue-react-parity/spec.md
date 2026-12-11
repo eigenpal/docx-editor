@@ -14,7 +14,7 @@ For every feature in the React adapter's v1 scope (editing, formatting, lists, t
 
 - **WHEN** identical edit sequences (typed characters, formatting commands, paragraph operations) are applied to both adapters via their respective imperative APIs
 - **THEN** the bytes returned from `save()` are byte-equal
-- **AND** the resulting DOCX opens cleanly in Microsoft Word
+- **AND** the resulting DOCX opens cleanly in other DOCX applications
 
 #### Scenario: Keyboard shortcut parity
 

@@ -2,7 +2,7 @@
 
 ### Requirement: EditorToolbar compound component renders a 2-level toolbar
 
-The system SHALL provide an `EditorToolbar` compound component that renders a Google Docs-style 2-level toolbar with a title bar (top row) and a formatting bar (bottom row). `EditorToolbar` SHALL accept the same props as the current `Toolbar` component (formatting state, handlers, visibility flags) and provide them to sub-components via React Context.
+The system SHALL provide an `EditorToolbar` compound component that renders a 2-level toolbar with a title bar (top row) and a formatting bar (bottom row). `EditorToolbar` SHALL accept the same props as the current `Toolbar` component (formatting state, handlers, visibility flags) and provide them to sub-components via React Context.
 
 #### Scenario: Basic 2-level toolbar renders correctly
 
@@ -110,21 +110,21 @@ The system SHALL add a `toolbarLayout` prop to `DocxEditor` with values `'classi
 - **WHEN** `DocxEditor` is rendered without `toolbarLayout` or with `toolbarLayout="classic"`
 - **THEN** the toolbar SHALL render as a single row with menus + formatting icons (current behavior)
 
-#### Scenario: Google Docs layout renders 2-level toolbar
+#### Scenario: 2-level layout renders 2-level toolbar
 
 - **WHEN** `DocxEditor` is rendered with `toolbarLayout="google-docs"`
 - **THEN** the toolbar area SHALL render the `EditorToolbar` with `TitleBar` (containing menus) on top and `FormattingBar` below
 
-### Requirement: DocxEditor props-based shortcut for Google Docs layout
+### Requirement: DocxEditor props-based shortcut for 2-level layout
 
 The system SHALL add `renderLogo`, `documentName`, `onDocumentNameChange`, and `renderTitleBarRight` props to `DocxEditor`. These SHALL be used when `toolbarLayout="google-docs"` to populate the title bar slots.
 
-#### Scenario: Props-based Google Docs toolbar
+#### Scenario: Props-based 2-level toolbar
 
 - **WHEN** `DocxEditor` is rendered with `toolbarLayout="google-docs"`, `renderLogo={() => <MyIcon />}`, `documentName="Report.docx"`, `onDocumentNameChange={setName}`, and `renderTitleBarRight={() => <button>Save</button>}`
 - **THEN** the title bar SHALL show the custom logo, an editable document name "Report.docx", the menu bar, and a "Save" button on the right
 
-#### Scenario: Google Docs layout without optional props
+#### Scenario: 2-level layout without optional props
 
 - **WHEN** `DocxEditor` is rendered with `toolbarLayout="google-docs"` but no `renderLogo`, `documentName`, or `renderTitleBarRight`
 - **THEN** the title bar SHALL render only the menu bar row (no logo, no name, no right actions)

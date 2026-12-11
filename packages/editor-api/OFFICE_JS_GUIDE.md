@@ -1,6 +1,6 @@
 # Office.js patterns for server agents
 
-The public document model follows a documented subset of Word's Office.js API. Host creation, authentication, collaboration transport, and job lifetime belong outside that model.
+The public document model follows a documented subset of the Office.js API. Host creation, authentication, collaboration transport, and job lifetime belong outside that model.
 
 Use this API for headless, server, and agent pipelines. To build a review UI in a React or Vue host, use `useReview()` and `DocxEditorReview` from `@docx-editor.dev/pro/react` or `@docx-editor.dev/pro/vue` instead. For the task-by-task choice, see `docs/index.md` in this package.
 
@@ -58,7 +58,7 @@ const snapshot = await runtime.run(async (context) => {
 });
 ```
 
-This follows Microsoft's [split-loop and correlated-objects guidance](https://learn.microsoft.com/en-us/office/dev/add-ins/concepts/correlated-objects-pattern). Bound model input and member-property loads. The collection's `items` load still enumerates its members; slicing the array does not paginate the collection on the server.
+This follows the Office.js [split-loop and correlated-objects guidance](https://learn.microsoft.com/en-us/office/dev/add-ins/concepts/correlated-objects-pattern). Bound model input and member-property loads. The collection's `items` load still enumerates its members; slicing the array does not paginate the collection on the server.
 
 To load members and one of their properties in one sync, use an `items/` path and bound the collection with `top`:
 
@@ -139,7 +139,7 @@ A shape that the file gives no text story reads as empty text. A write to it ref
 
 ## Preserve Office.js enum property types
 
-Like Office.js, `Document.changeTrackingMode` and `PageSetup.orientation` use unions of the enum and its string literals for both reads and writes. Enum constants and the corresponding string literals are accepted by the type system. This matches Microsoft's [change-tracking declaration](https://learn.microsoft.com/en-us/javascript/api/word/word.document#word-word-document-changetrackingmode-member) and [page-orientation declaration](https://learn.microsoft.com/en-us/javascript/api/word/word.pagesetup#word-word-pagesetup-orientation-member).
+Like Office.js, `Document.changeTrackingMode` and `PageSetup.orientation` use unions of the enum and its string literals for both reads and writes. Enum constants and the corresponding string literals are accepted by the type system. This matches the Office.js [change-tracking declaration](https://learn.microsoft.com/en-us/javascript/api/word/word.document#word-word-document-changetrackingmode-member) and [page-orientation declaration](https://learn.microsoft.com/en-us/javascript/api/word/word.pagesetup#word-word-pagesetup-orientation-member).
 
 Let TypeScript infer a property's type, or use an indexed-access type when saving its value. An enum-only annotation is narrower than the Office.js property type:
 
@@ -165,7 +165,7 @@ A member with the `@docxEditorExtension` tag in its TSDoc comment is a DocxEdito
 
 A sync either supplies data for the next decision or commits a complete edit. Batch independent reads and writes. For progressive agent review, one completed suggestion per sync is intentional: peers see each suggestion as it is ready. For independent edits in different paragraphs, multiple edits can share one sync and one transaction. Edits that claim the same paragraph can conflict; reconsider their anchors between commits. A range read before an earlier sync changed text before its end fails with `StaleDocument`, so search again in that paragraph before the next suggestion.
 
-Always await sync. Do not replace sequential syncs with `Promise.all()` or `forEach(async ...)`. Use an explicit final sync when writes remain queued. Do not add an empty sync after a completed read-only batch. These conventions follow Microsoft's [application-specific API model](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/application-specific-api-model).
+Always await sync. Do not replace sequential syncs with `Promise.all()` or `forEach(async ...)`. Use an explicit final sync when writes remain queued. Do not add an empty sync after a completed read-only batch. These conventions follow the Office.js [application-specific API model](https://learn.microsoft.com/en-us/office/dev/add-ins/develop/application-specific-api-model).
 
 ### Make a browser decision one undo step
 
@@ -243,7 +243,7 @@ Use `isDocxEditorError(error)` and branch on `error.code`. `error.target` identi
 | `PropertyNotLoaded` | Load the named property and await sync before reading it. |
 | `InvalidObjectPath` | Sync before editing a newly returned proxy, or acquire a fresh proxy in a new run. `debugInfo.innerError.code` `edit.stale-target` means the document no longer holds the object; read again. |
 | `StaleDocument` | Search again, reconsider the model proposal, then write. |
-| `ConflictingChanges` | Separate edits that claim the same paragraph and reconsider anchors between commits. |
+| `ConflictingChanges` | Separate edits that claim the same paragraph and reconsider anchors between commits. `debugInfo.innerError.code` is `edit.tracked-paragraph-conflict` for a tracked text edit and `edit.paragraph-conflict` for other paragraph claims. |
 | `NotSupported` | The call is outside the supported subset for this host, mode, or content. Don't retry it. Read `debugInfo.innerError.code`, then check the host, tracking mode, author, and operation against the [tracking subset](#tracking-subset). |
 | `NotImplemented` | The API does not implement the call for this target, such as a tracked edit beside your own pending change. Don't retry it. Read `debugInfo.innerError.code`, reconsider the target, and do not disable tracking. |
 | `InvalidArgument` | Validate the argument and consult the member's JSDoc. |
@@ -333,7 +333,7 @@ await runtime.run(async (context) => {
 | Tracked edit | Supported behavior |
 | --- | --- |
 | Range text | Insert, replace, or delete text; deletions can span adjacent sibling paragraphs, and replacements across paragraphs work outside collaboration |
-| Paragraph deletion | `paragraph.delete()` records the text and the paragraph mark as deletions; accept removes the paragraph |
+| Paragraph deletion | `paragraph.delete()` records the text and the paragraph mark as deletions, and an inline content control as one deletion; accept removes the paragraph. A control that can't be removed whole refuses with `NotSupported` |
 | Font and paragraphs | Track font, paragraph-format, and paragraph-style edits as property revisions |
 | Paragraph insertion | Track inserted text and paragraph marks |
 | Paragraph split | `insertText()` with `\n` and `Paragraph.split()` track each new paragraph mark; reject joins the paragraphs again |
@@ -346,14 +346,64 @@ await runtime.run(async (context) => {
 
 Tracked range edits refuse table and wrapper boundaries. In collaboration, a tracked replacement must remain within one paragraph. One refusal refuses the whole sync.
 
-A tracked paragraph deletion fails with `NotSupported` for these paragraphs:
+### Make several tracked edits
 
-- The last paragraph of a story, table cell, or content control.
-- A paragraph directly before a table or a block content control.
-- A paragraph whose mark ends a section.
-- A paragraph with an inline content control.
-- A paragraph that holds a complex field boundary whose matching boundary is in another paragraph.
-- A paragraph that nests inline content more than 64 levels deep.
+Each tracked text edit claims its whole paragraph for its sync, because a tracked deletion keeps the struck text in the paragraph.
+
+| Edits in one sync | Result |
+| --- | --- |
+| Tracked edits in different paragraphs | Share a sync and commit together or not at all |
+| Two tracked edits in one paragraph, including `insertText(text, 'Replace')` and `delete()` | Refuse with `ConflictingChanges` and `edit.tracked-paragraph-conflict`; nothing commits |
+| A tracked edit that spans paragraphs | Claims every paragraph that it covers |
+| A tracked text edit and a formatting edit in one paragraph | Refuse with `ConflictingChanges` and `edit.tracked-paragraph-conflict` |
+| Untracked edits that do not overlap, in a paragraph of plain text runs | Share a sync; result ranges are rebased |
+| Untracked edits in a paragraph that also holds tabs, breaks, fields, links, or bookmarks | Refuse with `ConflictingChanges` and `edit.paragraph-conflict`; use one edit per sync |
+| An untracked text edit and a formatting, link, or structural edit in one paragraph | Refuse with `ConflictingChanges` and `edit.paragraph-conflict` |
+
+Sync after each tracked edit, and search again before the next one. A range that you read before an earlier edit in its paragraph fails with `StaleDocument`. Each sync commits one separately reviewable suggestion, and a later refusal keeps the earlier suggestions:
+
+```ts
+const edits = [
+  ['within 7 days', 'within 30 days'],
+  ['Friday', 'Tuesday'],
+  ['Supplier', 'Vendor'],
+];
+
+await runtime.run(async (context) => {
+  context.document.changeTrackingMode = 'TrackMineOnly';
+  const body = context.document.body;
+
+  for (const [find, replacement] of edits) {
+    // Search after each sync. Earlier ranges in an edited paragraph are stale.
+    const matches = body.search(find, { matchCase: true });
+    matches.load('items');
+    await context.sync();
+    if (matches.items.length !== 1) throw new Error(`Expected one "${find}"`);
+
+    matches.items[0]!.insertText(replacement, 'Replace');
+    // Commit this suggestion before the next edit, which can be in the same paragraph.
+    await context.sync();
+  }
+
+  const paragraphs = body.paragraphs;
+  paragraphs.load('items');
+  await context.sync();
+  const proposed = paragraphs.items.map((paragraph) => paragraph.getReviewedText('Current'));
+  await context.sync();
+  console.log(proposed.map((result) => result.value));
+});
+```
+
+In the default `allMarkup` view, `text` and search show both your deleted text and your inserted text: a tracked replacement of `Friday` with `Tuesday` reads `FridayTuesday`. `getReviewedText('Current')` reads `Tuesday`. Search for text that your earlier edits did not delete. To replace every match of one phrase, read the matches once and edit them from the last match to the first, one sync each. An edit after a range keeps that range valid. Matches that touch, such as `$50k$50k`, refuse with `NotImplemented` (inner code `edit.tracked-own-pending-change`), because the earlier match borders your own pending deletion; replace them as one range.
+
+A tracked paragraph deletion fails with `NotSupported` for these paragraphs. `debugInfo.innerError.code` names the rule:
+
+- The last paragraph of a story, table cell, or content control (`edit.tracked-structure-unsupported`).
+- A paragraph directly before a table or a block content control (`edit.tracked-structure-unsupported`).
+- A paragraph whose mark ends a section (`edit.section-mark`).
+- A paragraph with an inline content control that the deletion can't remove whole (`edit.tracked-structure-unsupported`).
+- A paragraph that holds a complex field boundary whose matching boundary is in another paragraph (`edit.field-structure`).
+- A paragraph that nests inline content more than 64 levels deep (`edit.resource-limit`).
 
 A tracked paragraph deletion fails with `NotImplemented` in these cases:
 
@@ -362,7 +412,7 @@ A tracked paragraph deletion fails with `NotImplemented` in these cases:
 - A later sync deletes beside your own pending deletion. Delete adjacent paragraphs in one sync instead.
 - A tracked deletion or replacement starts a paragraph whose previous paragraph mark you already proposed deleting.
 
-Text that another participant types into struck text joins the proposed deletion. Reject restores it, and accept removes it with no separate revision.
+Text that another participant types into struck text joins the proposed deletion. Reject restores it, and accept removes it with no separate revision. When the deletion removes a whole content control, text typed inside that control at the same time also joins the deletion. The control stays one control.
 
 Tracked edits can go inside or beside another author's pending text insertion or deletion. A deletion of their inserted text is recorded inside their insertion. New text lands after any deleted text, and new text inside their insertion splits it into two halves. The returned range names the new text where it lands, and each author's change stays a separate decision. For more information, see [Edit another author's pending text](#edit-another-authors-pending-text). Continuation can extend the runtime author's text and paragraph proposals.
 
@@ -398,7 +448,7 @@ await runtime.run(async (context) => {
 
 The proposal strikes the one space and adds one paragraph mark. Accept gives two paragraphs with no trailing space. Reject joins the paragraphs again. Don't replace a sentence with the same words and a break: that proposes deleting and inserting those words.
 
-The returned range runs from the first inserted character to the end of the last inserted segment. Text that lands inside an inline content control refuses with `NotSupported` and `edit.indivisible-content`. A write with a break can't share a sync with another edit in the same paragraph. For the batching rules and a refusal table, see [Propose several structural edits in one run](https://www.docx-editor.dev/docs/2.x/editor-api/revisions#propose-several-structural-edits-in-one-run).
+The returned range runs from the first inserted character to the end of the last inserted segment. Text that lands inside an inline content control refuses with `NotSupported` and `edit.indivisible-content`. With `TrackMineOnly`, or in a browser editor in suggesting mode, a `Replace` that strikes a whole control, such as one over all of a prompt, writes after the control, so its breaks are allowed. A write with a break can't share a sync with another edit in the same paragraph. For the batching rules and a refusal table, see [Propose several structural edits in one run](https://www.docx-editor.dev/docs/2.x/editor-api/revisions#propose-several-structural-edits-in-one-run).
 
 ### Edit another author's pending text
 
@@ -434,9 +484,14 @@ These tracked edits fail with `NotImplemented`. Read `error.debugInfo.innerError
 | --- | --- |
 | `edit.tracked-deleted-text-only` | A deletion or replacement that covers only deleted text and no paragraph mark |
 | `edit.tracked-foreign-revision-unsupported` | An edit that touches another author's paragraph mark, formatting, move, or structural change, or new text inside a link or content control within their insertion |
-| `edit.tracked-own-pending-change` | An edit that covers or borders your own pending change |
+| `edit.tracked-own-pending-change` | An edit that borders your own pending change, covers one that is not your inserted text, or covers your inserted text across paragraphs |
+| `edit.revision-unsupported` | A deletion or replacement that removes a whole content control that holds a tracked change, your own included |
 
-The range that a tracked `insertText()` returns names your own pending insertion. With tracking on, replacing or deleting that range fails with `edit.tracked-own-pending-change`, because the edit would cover your own pending text. Write the final text in one call, or reject your revision and write again.
+A tracked edit of text nested 31 or more inline containers deep, such as links or content controls, fails with `GeneralException` and `edit.resource-limit`. The tracked change would exceed the nesting limit. Leave that text for a person to edit, and do not turn tracking off to make the edit succeed.
+
+The range that a tracked `insertText()` returns names your own pending insertion. With tracking on, replacing or deleting that range, or any of your inserted text in one paragraph, revises your proposal as typing does: those words leave rather than being struck, and the new text joins your insertion. New text stays in a link or content control that holds your insertion, unless your text there is one character, or only an equation or field.
+
+A content control that a tracked deletion removes whole is deleted content. `ContentControl.insertText()` and `setValue()` on it fail with `NotImplemented` and `innerError.code` `edit.revision-unsupported`, with tracking on or off. Insert your text beside the control instead.
 
 ### Rewrite a paragraph word by word
 
@@ -489,7 +544,9 @@ A field, an equation, a picture, or a note reference reads as one unit that neve
 
 A tracked deletion or replacement that covers an equation strikes the whole equation. Accept removes it, and reject restores it.
 
-The words of an inline content control join the ranges around it. `paragraph.contentControls` and `range.contentControls` list the controls that the paragraph or range overlaps, including a control that holds the whole range. Before you plan edits, load them with `cannotEdit`, `tag`, and `text`, for each word range in one sync, and keep each locked control as one unit. A replacement or deletion of part of a content-locked control fails, and `error.debugInfo.innerError.code` is `edit.protected-content`. The outer code is `GeneralException` with `TrackMineOnly` and `InvalidArgument` without it, so branch on the inner code. With tracking on, a deletion or replacement that covers the whole control proposes removing the control as one deletion.
+Within one paragraph, a tracked deletion past both ends of an inline content control proposes removing the control. An unlocked control that holds one end of a bookmark, comment, permission, or move range directly, not inside a link, and holds no other control, is struck from inside instead, so accept keeps the control and both ends of the range. Any other control that holds one end of such a range refuses with `GeneralException` and `edit.unsupported-content`. A control that holds an `sdtLocked` or `sdtContentLocked` control refuses with `GeneralException` and `edit.protected-content`; an untracked deletion refuses it with `InvalidArgument`.
+
+The words of an inline content control join the ranges around it. `paragraph.contentControls` and `range.contentControls` list the controls that the paragraph or range overlaps, including a control that holds the whole range. Before you plan edits, load them with `cannotEdit`, `tag`, and `text`, for each word range in one sync, and keep each locked control as one unit. A replacement or deletion of part of a content-locked control fails, and `error.debugInfo.innerError.code` is `edit.protected-content`. The outer code is `GeneralException` with `TrackMineOnly` and `InvalidArgument` without it, so branch on the inner code. With tracking on, a deletion or replacement that covers the whole control proposes removing the control as one deletion. If the control holds a tracked change, the edit fails with `NotImplemented` and `edit.revision-unsupported`; leave the control for a person to review. Without tracking, a replacement of text inside a tracked deletion, such as a content control that another author deleted, fails with `NotImplemented` and `edit.revision-unsupported`. An insertion inside a placeholder prompt, or a replacement of part of it, fails with `NotSupported` and `edit.indivisible-content`; insert at the start of the prompt, or replace the whole prompt.
 
 Map each difference between the old and the new words to one call. The last range of a paragraph has no space after it:
 
@@ -501,9 +558,11 @@ Map each difference between the old and the new words to one call. The last rang
 | Insert after a word | `word.insertText(text, 'After')` |
 | Insert after the last word | `last.insertText(' ' + text, 'After')`, because the last word has no space after it |
 
+Without change tracking, a deletion across paragraphs keeps the first and last paragraphs, each with its own formatting, when it starts inside a paragraph. A deletion from the start of a paragraph removes every paragraph before the last one, and a deletion from the end of a paragraph into the next one joins them. A replacement across paragraphs joins the first and last paragraphs. See [Clear or delete content](https://www.docx-editor.dev/docs/2.x/editor-api/text-and-ranges#clear-or-delete-content).
+
 Ranges follow the runtime's `revisionTextView`. Text that the view hides, such as a pending insertion in the `original` view, holds no ending mark, and a range starts and ends at characters that the view shows. Hidden text between two shown characters of one range stays inside the range, so an edit through that range also changes the hidden text.
 
-Do not split the paragraph again after tracked edits to plan more edits. A range over pending revisions can join deleted and inserted text, such as `two2` after you replace `two` with `2`. An edit that touches your own pending change fails with `NotImplemented`, and `error.debugInfo.innerError.code` is `edit.tracked-own-pending-change`. Read the proposed text with `getReviewedText('Current')`, then edit a range outside your pending change. To change your proposal itself, reject it and propose again.
+Do not split the paragraph again after tracked edits to plan more edits. A range over pending revisions can join deleted and inserted text, such as `two2` after you replace `two` with `2`. An edit that borders your own pending change, or covers one that is not your inserted text, fails with `NotImplemented`, and `error.debugInfo.innerError.code` is `edit.tracked-own-pending-change`. Read the proposed text with `getReviewedText('Current')`, then edit a range outside that change. Your own inserted text can be replaced or deleted in place, one paragraph at a time.
 
 Catch a refused word-range edit and read its rule from `debugInfo`:
 
@@ -733,11 +792,13 @@ Insert a manual line break with `range.insertBreak('Line', 'After')` or `\v` in 
 
 Insert PNG or JPEG images with `range.insertInlinePictureFromBase64(data, 'After')`. Sync before setting properties on the returned picture. Width and height use points. New pictures lock the aspect ratio. Set `lockAspectRatio = false` before setting independent dimensions. Set `altTextDescription` to describe the image. Deletion preserves shared media relationships.
 
-Insert an inert field with `range.insertField(location, type, text)`. The runtime inserts `Page`, `NumPages`, `Ref`, `PageRef`, `NoteRef`, `Seq`, `StyleRef`, `Date`, `Time`, and `TOC`. `text` holds the arguments, such as a bookmark name and switches: `range.insertField('After', 'Ref', '_Ref123456 \\h')`. With `Empty`, `text` holds the whole instruction. The runtime never evaluates an instruction, and a new field has an empty cached result.
+Insert an inert field with `range.insertField(location, type, text)`. The runtime inserts `Page`, `NumPages`, `Ref`, `PageRef`, `NoteRef`, `Seq`, `StyleRef`, `Date`, `Time`, `MergeField`, and `TOC`. `text` holds the arguments, such as a bookmark name and switches: `range.insertField('After', 'Ref', '_Ref123456 \\h')`. With `Empty`, `text` holds the whole instruction. Insertion stores the instruction with an empty cached result.
 
-Untracked `Page`, `NumPages`, and `TOC` fields are simple fields. Other fields, and every tracked field, are complex fields. Their runs take the formatting of the text before the insertion point. New `Ref`, `PageRef`, `NoteRef`, `Seq`, `StyleRef`, `Date`, and `Time` fields carry `w:dirty="true"`, so an application that evaluates fields recomputes them on open.
+Untracked `Page`, `NumPages`, and `TOC` fields are simple fields. Other fields, and every tracked field, are complex fields. Their runs take the formatting of the text before the insertion point. New `Ref`, `PageRef`, `NoteRef`, `Seq`, `StyleRef`, `Date`, `Time`, and `MergeField` fields carry `w:dirty="true"`, so a reader can identify results that need a refresh.
 
 Write the cached result with `field.result.insertText(text, 'Replace')` after a sync, and read it with `field.load('result')`. The result range supports only `text` and that `insertText()` call. Its other members refuse with `NotImplemented` and `edit.field-result-unsupported`. With `TrackMineOnly`, the write works only on your own pending field and joins its insertion. If the write fails, `field.delete()` takes your own pending field back outright.
+
+Read fields with `body.fields` or `range.fields`: load `items/code` once and sync once. The collections list fields that start and end in one paragraph and hold no other field, in document order. In a table of contents, the `TOC` field spans its rows and is not listed, but each row's `PAGEREF` field is listed, including the first row. A `w:hyperlink` element is a link, not a `HYPERLINK` field.
 
 Field types that fetch, embed, link, run, or prompt, such as `DDE`, `IncludeText`, `IncludePicture`, `Link`, and `MacroButton`, fail with `InvalidArgument` and `edit.field-unsupported`. With `TrackMineOnly`, the field is one complex field inside one tracked insertion. Accept keeps it, and reject removes all of it. Tracked TOC creation refuses. For the refusal tables, see [Fields and pagination](https://www.docx-editor.dev/docs/2.x/editor-api/fields).
 
@@ -745,13 +806,44 @@ Insert one equation with `range.insertOoxml(ooxml, location)`. `ooxml` is a Flat
 
 Use `range.insertField('Before', 'TOC', '\\o "1-3" \\h')` to insert an inert TOC instruction. This call saves no calculated entries. TOC evaluation and code writes refuse.
 
+Read the tables of contents of the main body with `context.document.tablesOfContents`. Load `items` with the switch properties you need, such as `items/upperHeadingLevel`. `table.updatePageNumbers()` rewrites the page number of each row from measured pagination and keeps the rows. A server runtime needs `pagination`. Sync other edits first, because the update cannot share a sync with them. `table.delete()` removes the field and its rows, and the headings stay. Property writes, `set()`, `add()`, and `markTocEntry()` fail with `NotSupported`, because the runtime does not build rows. A `TOC` field with `\a` or `\c` is a table of figures and is not listed.
+
 Insert a page field with `range.insertField('After', 'Page')` or `'NumPages'`. Sync before using the returned field. `field.code = 'NUMPAGES'` changes its instruction; `field.updateResult()` computes and stores its result. These calls use separate syncs. Field updates can share a sync with other field updates. They cannot share a sync with layout-changing writes.
 
 Headless field calculation requires an explicit `pagination.measurer` when creating the server runtime. Use measurements from the document's fonts. Browser runtimes use the editor's measured layout. Without pagination, `updateResult()` fails with `NotSupported`. Other field instructions remain inert. The authoring subset refuses unsupported field codes and page-field switches. A field inside a pending tracked insertion refuses `updateResult()` and code writes until a reviewer accepts it.
 
-Character formatting also supports underline, strikethrough, exact Word-palette highlighting, subscript, and superscript. `font.underline = 'None'` removes an underline. Setting one script mode to `true` clears the other mode. The highlight setter keeps Office's pinned `string` type, although Microsoft documents runtime `null` for clearing. The runtime accepts this clearing value. The runtime rejects unsupported highlight colors.
+Character formatting also supports underline, strikethrough, exact highlight-palette highlighting, subscript, and superscript. `font.underline = 'None'` removes an underline. Setting one script mode to `true` clears the other mode. The highlight setter keeps the pinned Office.js `string` type, although the Office.js documentation gives runtime `null` for clearing. The runtime accepts this clearing value. The runtime rejects unsupported highlight colors.
 
 The repository's tests run these workflows on both hosts and through save and reopen, including primary footer creation and a saved `NUMPAGES` result.
+
+## Hyphenate text in its language
+
+Automatic hyphenation breaks a word at a line end in the language of its text. A document from another country often states a different language than the text an agent adds. Set the language of new text, or the new text does not hyphenate with the correct patterns.
+
+Load `document.autoHyphenation` to see whether the document hyphenates. Assign it to turn hyphenation on or off. `hyphenateCaps`, `hyphenationZone` (points), and `consecutiveHyphensLimit` (0 is no limit) set the other document hyphenation settings. Assignments in one sync are one settings write.
+
+`range.languageId` takes a `Word.LanguageId` name, such as `'German'`, `'Danish'`, or `'NorwegianBokmol'`. A read resolves the language through the styles. It answers `null` where the text mixes languages, states none, or states a tag that no name has. A language write joins the font assignments of the same sync.
+
+```ts
+await runtime.run(async (context) => {
+  const doc = context.document;
+  doc.load('autoHyphenation');
+  await context.sync();
+
+  if (!doc.autoHyphenation) doc.autoHyphenation = true;
+  const clause = doc.body.insertParagraph(
+    'Die Vertragsparteien verpflichten sich zur Geheimhaltung.',
+    'End'
+  );
+  // A write on a paragraph that an edit creates needs the sync that creates it.
+  await context.sync();
+
+  clause.getRange().languageId = 'German';
+  await context.sync();
+});
+```
+
+The first sync is a read. The second sync creates the paragraph, so the last sync can address it. Settings writes have no tracked form: with `TrackMineOnly`, they refuse with `NotSupported`. Do not switch tracking off to make them pass. A `languageId` write is a tracked formatting change. `LanguageNone` and `NoProofing` refuse with `NotSupported`. In collaboration, a settings write needs an existing settings part.
 
 ## Set document metadata
 

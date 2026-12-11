@@ -22,9 +22,9 @@ import { styleChain, toggleOn } from './clipboard-html-write-cascade.ts';
 import {
   conditionalCellFormat,
   tableConditionalFormats,
-  wordTableCellCss,
+  desktopTableCellCss,
 } from './clipboard-html-write-table-styles.ts';
-import { wordBorderCss, wordTableRowCss } from './clipboard-html-word-elements.ts';
+import { desktopBorderCss, desktopTableRowCss } from './clipboard-html-desktop-elements.ts';
 import type { FieldState, RenderContext } from './clipboard-html-write.ts';
 
 export interface TableRenderDeps {
@@ -279,7 +279,7 @@ export function renderHtmlTable(
     ['insideH', 'insideh'],
     ['insideV', 'insidev'],
   ] as const) {
-    const border = wordBorderCss(wmlChild(tblBorders, xmlName));
+    const border = desktopBorderCss(wmlChild(tblBorders, xmlName));
     if (border) tableRules.push(`mso-border-${cssName}-alt:${border}`);
   }
   // Outer-vs-inside edges classify by GRID COLUMN, not placement index: a ragged
@@ -295,7 +295,7 @@ export function renderHtmlTable(
     const rowIndex = item.row;
     const height = wmlChild(wmlChild(rows[rowIndex] ?? null, 'trPr'), 'trHeight');
     const heightValue = parseTwipsValue(attrOf(height, 'val', WML_NAMESPACE_URI));
-    const rowCss = wordTableRowCss(heightValue, attrOf(height, 'hRule', WML_NAMESPACE_URI));
+    const rowCss = desktopTableRowCss(heightValue, attrOf(height, 'hRule', WML_NAMESPACE_URI));
     const rowStyle = rowCss === '' ? '' : ` style="${rowCss}"`;
     out += `<tr${rowStyle}>`;
     for (const rowItem of itemsByRow[rowIndex] ?? []) {
@@ -331,7 +331,7 @@ export function renderHtmlTable(
         lastGridColumn,
         placement.startColumn
       );
-      const css = wordTableCellCss(
+      const css = desktopTableCellCss(
         tcPr,
         tblBorders,
         rowIndex,
@@ -340,7 +340,7 @@ export function renderHtmlTable(
         placement.startColumn === 0,
         lastGridColumn,
         // A condition's stated `auto` fill hides the style's own; a `wholeTable` condition's
-        // fill paints nothing in reference renderings, so it never reaches the cell.
+        // fill paints nothing, so it never reaches the cell.
         conditional?.fill !== undefined ? conditional.fill : conditionalFormats.styleFill,
         rtl,
         tableMargins

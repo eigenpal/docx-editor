@@ -1,0 +1,16 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Choosing First line or Hanging in the Paragraph dialog kept the length at 0, so OK wrote a zero indent. Dialogs and rulers showed lengths only in inches.",
+  "after": "Choosing First line or Hanging starts at 720 twips, and switching between them keeps the length. Dialogs and rulers show lengths in inches or centimeters, chosen by the measurementUnit prop or the locale. The At line-spacing value is clamped to its range before OK writes it.",
+  "reason": "Only the local dialog draft and the display unit of chrome fields change. Field values stay in twips, and the dialogs apply the same paragraph, page setup, and header and footer commands, so shared nodes, operations, and package serialization remain unchanged.",
+  "tests": [
+    "packages/react/test/paragraph-dialog.test.tsx",
+    "packages/vue/test/paragraph-dialog.test.ts",
+    "packages/react/test/measurement-unit.test.tsx",
+    "packages/vue/test/measurement-unit.test.ts",
+    "packages/vue/test/dialog-focus-return.test.ts"
+  ],
+  "changeset": "paragraph-dialog-special-default",
+  "migration": null
+}

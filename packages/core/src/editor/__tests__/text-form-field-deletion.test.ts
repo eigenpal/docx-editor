@@ -105,7 +105,7 @@ for (const backward of [true, false]) {
 }
 
 for (const backward of [true, false]) {
-  test(`interior ${backward ? 'Backspace' : 'Delete'} remains a character edit like Word`, () => {
+  test(`interior ${backward ? 'Backspace' : 'Delete'} remains a character edit`, () => {
     const host = setup();
     try {
       host.caret(7);

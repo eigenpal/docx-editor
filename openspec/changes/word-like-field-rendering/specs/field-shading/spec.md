@@ -18,14 +18,14 @@ The mark SHALL be published on every span the result breaks into, since line bre
 - **WHEN** a paragraph holds no fields
 - **THEN** no span carries the mark
 
-### Requirement: Field shading follows Word, and never prints
+### Requirement: Field shading is a view affordance, and never prints
 
-Field shading SHALL be presented as Word presents it: a neutral block behind a field's result, saying where the text came from. It is a view affordance and not document formatting, so it SHALL NOT be written to the file and SHALL NOT appear in print output.
+Field shading SHALL be presented as a neutral block behind a field's result, saying where the text came from. It is a view affordance and not document formatting, so it SHALL NOT be written to the file and SHALL NOT appear in print output.
 
-Two independent rules SHALL govern it, because Word governs them separately:
+Two independent rules SHALL govern it, because they are separate settings:
 
 - **Legacy form fields** (`w:fldChar/w:ffData`) follow the DOCUMENT. They SHALL be shaded unless `settings.xml` carries `w:doNotShadeFormData` (§17.15.1.49), whose absence therefore means shaded. They SHALL NOT be governed by the host preference below: a form's blanks are the document's own statement about itself.
-- **Ordinary fields** follow the HOST, through an option of `never`, `when-selected` or `always`, defaulting to Word's own `when-selected`.
+- **Ordinary fields** follow the HOST, through an option of `never`, `when-selected` or `always`, defaulting to `when-selected`.
 
 A revision's presentation SHALL outrank field shading where both apply. A field struck by a tracked deletion has to read as deleted first and as computed second.
 

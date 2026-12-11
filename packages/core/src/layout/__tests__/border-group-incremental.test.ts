@@ -46,7 +46,7 @@ const rule = (side: string, color: string) =>
 /**
  * A paragraph carrying a `w:pBdr` box with NO `w:between`.
  *
- * Word's own default when you box a selection: the group's interior boundaries draw nothing.
+ * The default when you box a selection: the group's interior boundaries draw nothing.
  * That makes the grouping question cost real HEIGHT — a member that gains a follower stops
  * spending its closing rule and the `w:space` padding under it — which is what lets a stale
  * verdict compound down the flow until a page boundary moves.

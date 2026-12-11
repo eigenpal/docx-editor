@@ -21,7 +21,7 @@ const O = 'urn:schemas-microsoft-com:office:office';
 
 const measurer = createFixedMeasurer(6, 14);
 
-/** A `w:numPicBullet` whose VML shape is exactly what Word writes for an image bullet. */
+/** A `w:numPicBullet` whose VML shape is the usual file shape for an image bullet. */
 function picBullet(id: string, style: string, imagedata = `<v:imagedata r:id="rId1"/>`): string {
   return (
     `<w:numPicBullet w:numPicBulletId="${id}"><w:pict>` +
@@ -132,7 +132,7 @@ describe('numbering picture bullet projection', () => {
  * The six captured controls behind `resolvePictureBullet`, each varying exactly one input.
  *
  * Pinned so a future change cannot silently re-guess the factor. The drawn column is the
- * exact rule; the reference's own painted value differs only by its 0.24pt paint grid, which
+ * exact rule; the captured painted value differs only by a 0.24pt paint grid, which
  * layout deliberately does not carry (15 -> 15.12, 33 -> 33.12, 7.5 -> 7.44).
  */
 const CAPTURED_SIZES: readonly (readonly [number, number, number])[] = [

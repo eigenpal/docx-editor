@@ -1,6 +1,5 @@
 import { paragraphTextOf, type ReviewRevisionItem } from '../store/index.ts';
 import { allParagraphs } from '../binding/tree-binding.ts';
-import { paragraphFragmentsOf } from '../layout/semantic-record-queries.ts';
 import { isValidParaId } from '../store/package/para-id.ts';
 import type {
   RefreshChange,
@@ -48,9 +47,9 @@ export function resolveRefreshChanges(
       byAnchor.set(key, byAnchor.has(key) ? null : paragraph);
     }
   });
-  const placedIds = new Set(
-    surface.layout().pages.flatMap((page) => paragraphFragmentsOf(page).map((p) => p.paragraphId))
-  );
+  // Reading the whole layout would finish every page in this task. `paragraphPlaced` answers
+  // from the block lists layout paginates and leaves the later pages to the background layout.
+  const isPlaced = (paragraphId: string): boolean => surface.paragraphPlaced(paragraphId);
   const resolve = (
     input: RefreshChangeInput,
     fingerprint = JSON.stringify([
@@ -112,7 +111,7 @@ export function resolveRefreshChanges(
     )
       return invalid('invalid-offsets');
     if (text.slice(location.start, location.end) !== location.text) return invalid('text-mismatch');
-    const placed = placedIds.has(paragraph.id);
+    const placed = isPlaced(paragraph.id);
     return {
       fingerprint,
       change: {

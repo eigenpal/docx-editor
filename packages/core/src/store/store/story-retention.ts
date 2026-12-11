@@ -143,7 +143,9 @@ export function syntheticPackageChange(
   origin: string,
   impact: ImpactClass,
   story: TreeStoryRef,
-  created: readonly string[]
+  created: readonly string[],
+  /** A story change whose scope the package change keeps: its dirty set, deletions and caret. */
+  local?: TreeModelChange
 ): TreeModelChange {
   return {
     change: 'model-change',
@@ -151,12 +153,13 @@ export function syntheticPackageChange(
     toRevision: packageRevision,
     commitId: `pkg-commit-${commitCounter}`,
     origin,
-    dirty: [],
+    dirty: local ? local.dirty : [],
     created: [...created],
-    deleted: [],
-    splitJoin: [],
-    dependencyKeys: [],
+    deleted: local ? local.deleted : [],
+    splitJoin: local ? local.splitJoin : [],
+    dependencyKeys: local ? local.dependencyKeys : [],
     impact,
     story,
+    ...(local?.caret ? { caret: local.caret } : {}),
   };
 }

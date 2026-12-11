@@ -159,3 +159,41 @@ describe('insertInlinePicture under a collaboration actor', () => {
     expect(port.revision()).toBe(revision);
   });
 });
+
+// #2230. A note insert in a document without a styles part creates the part only for a solo
+// edit. Under a collaboration actor two hosts would each create it, and the main document would
+// name two styles parts (ECMA-376 §11.3.12 allows one).
+describe('a note insert creates the styles part only without a collaboration actor', () => {
+  function insertNote(apply: (op: never) => { ok: boolean }, store: TreePackageStore) {
+    const main = store.currentPackage().parts.get(store.currentPackage().mainDocumentPart)!;
+    let paragraphId = '';
+    const visit = (node: { kind: string; id: string; children?: readonly unknown[] }) => {
+      if (!paragraphId && node.kind === 'paragraph') paragraphId = node.id;
+      for (const child of node.children ?? []) visit(child as never);
+    };
+    visit(main.root as never);
+    const op = { op: 'insertNote', noteKind: 'footnote', paragraphId, offset: 2 };
+    expect(apply(op as never).ok).toBe(true);
+  }
+  const hasStylesPart = (store: TreePackageStore) =>
+    store.currentPackage().parts.has('/word/styles.xml');
+
+  test('a host with a collaboration actor leaves the document without a styles part', () => {
+    const { port, store } = portFor('alice');
+    insertNote((op) => port.applyLifecycle(op), store);
+    expect(hasStylesPart(store)).toBe(false);
+  });
+
+  test('a solo store creates it with the note styles', () => {
+    const { store } = portFor('alice');
+    insertNote((op) => store.applyLifecycleOp(op), store);
+    expect(hasStylesPart(store)).toBe(true);
+    const styles = store.currentPackage().parts.get('/word/styles.xml')!.root;
+    const ids = styles.children.map((style) =>
+      style.kind === 'textValue'
+        ? null
+        : style.attributes.find((a) => a.localName === 'styleId')?.value
+    );
+    expect(ids).toEqual(['FootnoteReference', 'FootnoteText']);
+  });
+});

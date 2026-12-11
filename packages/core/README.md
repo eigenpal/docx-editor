@@ -32,7 +32,7 @@ Node.js requires `^20.16.0 || >=22.3.0`.
 - [Read and save DOCX files](https://www.docx-editor.dev/docs/2.x/guides/loading-and-saving).
 - [Lay out and render document pages](https://www.docx-editor.dev/docs/2.x/docx-fidelity). Charts, DrawingML diagrams saved without their drawing, shape effects, and VML text paths need [`@docx-editor.dev/pro/drawing`](https://www.docx-editor.dev/docs/2.x/pro/drawing).
 - [Build an editor with shared commands and controls](https://www.docx-editor.dev/docs/2.x/guides/chrome-slots).
-- [Configure fonts for text measurement](https://www.docx-editor.dev/docs/2.x/guides/fonts).
+- [Configure fonts for text measurement](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
 
 ## Entry points
 
@@ -83,16 +83,27 @@ Install `@docx-editor.dev/fonts` to use packaged substitutes in this example:
 
 ```ts
 import { readFile } from 'node:fs/promises';
-import { openFontBackedDocumentForExport } from '@docx-editor.dev/core/export';
-import { packagedFonts } from '@docx-editor.dev/fonts';
+import {
+  createPackagedFileFetch,
+  openFontBackedDocumentForExport,
+} from '@docx-editor.dev/core/export';
+import { FONT_ASSET_ROOT, packagedFonts } from '@docx-editor.dev/fonts';
 
 const bytes = new Uint8Array(await readFile('contract.docx'));
 const opened = await openFontBackedDocumentForExport(bytes, {
-  fonts: packagedFonts(),
+  // Node.js `fetch` cannot read the packaged `file:` URLs, so read them from disk.
+  fonts: packagedFonts({
+    fetcher: createPackagedFileFetch({
+      trustedRoot: new URL('./', FONT_ASSET_ROOT),
+      maxBytes: 16 * 1024 * 1024,
+    }),
+  }),
   fontPolicy: 'strict',
   onFontResolution: (report) => console.info(report),
 });
 
+// A strict refusal throws `ExportResourceError` from the call above; `ok: false` means the
+// DOCX itself was rejected.
 if (!opened.ok) throw new Error(`DOCX rejected: ${opened.reason}`);
 try {
   const layout = await opened.session.layout();
@@ -129,6 +140,7 @@ Use the React or Vue adapter hooks, the review hooks, and `DocxEditorReview` fro
 | [Highlight ranges](https://www.docx-editor.dev/docs/2.x/recipes/highlight-ranges) | `useHighlights(name, source, options)` | Not applicable |
 | [Custom review rail cards](https://www.docx-editor.dev/docs/2.x/recipes/custom-review-cards) | `DocxEditorReview` with `preset` set to `false`, `useReviewCardHeights`, `useStackedReviewPositions`, and `useReviewRailMetrics` | Not applicable |
 | Comment-on-selection button | `DocxEditorReview.AddComment` as a direct child of `DocxEditorReview`, or `useEditorCommand('review.addComment')` | Not applicable |
+| [Supply fonts and font substitutes](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts) | `useFonts(customFonts({ sources, substitute }), packagedFonts(), googleFonts())` | `exportPdf` and `exportMarkdown` with the same `fonts` |
 | [Page setup and paragraph dialogs](https://www.docx-editor.dev/docs/2.x/customization/dialogs) | `DocxEditor.PageSetupDialog` or `DocxEditor.ParagraphDialog` | `Section.pageSetup`, and `Paragraph` properties such as `alignment` |
 
 This package ships the task recipes in [`docs/index.md`](./docs/index.md). They are also on the site: [Task recipes](https://www.docx-editor.dev/docs/2.x/recipes).

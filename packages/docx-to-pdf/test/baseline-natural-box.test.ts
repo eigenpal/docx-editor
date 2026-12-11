@@ -49,7 +49,7 @@ async function firstBaselineFromTop(body: string): Promise<number> {
   }
 }
 
-// The reference grids the natural font box and the font's own descent, then lets the baseline
+// Painting grids the natural font box and the font's own descent, then lets the baseline
 // fall between them, so a painted baseline is always a whole number of device units below the
 // page top when the block starts on the grid.
 test('a single-spaced first baseline lands on a whole device unit', async () => {

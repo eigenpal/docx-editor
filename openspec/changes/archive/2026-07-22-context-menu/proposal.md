@@ -1,6 +1,6 @@
 ## Why
 
-The editor has no right-click context menu — right-clicking shows the browser's default menu, which breaks the professional editing experience. Google Docs, Word Online, and every serious document editor provides context-aware right-click menus that surface relevant actions based on where the user clicks (text, table, image, link). This is a core UX expectation for a WYSIWYG editor. The building blocks already exist (TextContextMenu component, 100+ commands, TableOptionsDropdown) but aren't wired together.
+The editor has no right-click context menu — right-clicking shows the browser's default menu, which breaks the professional editing experience. Every serious document editor provides context-aware right-click menus that surface relevant actions based on where the user clicks (text, table, image, link). This is a core UX expectation for a WYSIWYG editor. The building blocks already exist (TextContextMenu component, 100+ commands, TableOptionsDropdown) but aren't wired together.
 
 ## What Changes
 

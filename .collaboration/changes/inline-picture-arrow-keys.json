@@ -1,0 +1,16 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "With an inline picture selected, the picture selection frame swallowed arrow keys and typed characters, and input method and dead-key text was lost.",
+  "after": "Caret keys on a selected inline picture put the local caret beside it. A typed character, Enter, or a composition on a selected picture changes nothing and keeps the local drawing selection. Pasted text and an inserted or pasted picture replace a selected inline picture as they replace a selected text range, and text typed on a selected text box goes after the box text, through the ordinary typing, composition, and paste lanes.",
+  "reason": "The keys change only the local selection and the local drawing selection intent, which never enter shared state; a composition dropped on a selected picture commits nothing. Text typed into a text box is the ordinary insertion of the typing lane, which the canonical primitive journal already replicates. A picture replacement commits the existing drawing deletion (or tracked deletion) and drawing insertion in one transaction; a tracked replacement uses the existing tracked deletion and insertion operations. Operation encoding, stored fields, identities, and repair rules do not change.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-inline-picture-caret-keys.test.ts",
+    "packages/core/src/editor/__tests__/drawing-typing.test.ts",
+    "packages/react/test/image-overlay-caret-keys.test.tsx",
+    "packages/vue/test/image-overlay-caret-keys.test.ts",
+    "packages/core/src/editor/__tests__/drawing-picture-replace.test.ts"
+  ],
+  "changeset": "inline-picture-arrow-keys",
+  "migration": null
+}

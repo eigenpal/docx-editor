@@ -77,6 +77,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     syntheticBold: 'layout-only',
     glyphOffsetPt: 'layout-only',
     borderBaselinePt: 'layout-only',
+    lineEndBlankPt: 'layout-only',
     tabAlignment: 'layout-only',
   } satisfies Record<keyof StyleSpanRecord, MarkdownFieldPolicy>,
   sourceRange: {
@@ -112,6 +113,11 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     border: 'explicitly-omitted',
     hidden: 'layout-only',
     textOutline: 'layout-only',
+    textEffectExtent: 'layout-only',
+    noProof: 'explicitly-omitted',
+    languageLatin: 'explicitly-omitted',
+    languageEastAsia: 'explicitly-omitted',
+    languageComplex: 'explicitly-omitted',
   } satisfies Record<keyof ResolvedRunStyle, MarkdownFieldPolicy>,
   link: {
     id: 'layout-only',
@@ -123,6 +129,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
   equation: {
     sourceNodeId: 'layout-only',
     geometry: 'explicitly-omitted',
+    paintBox: 'layout-only',
     fallbackText: 'represented',
     truncated: 'explicitly-omitted',
   } satisfies Record<keyof EquationSpanRecord, MarkdownFieldPolicy>,
@@ -137,6 +144,8 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     baseline: 'layout-only',
     leading: 'layout-only',
     trailingSpacing: 'layout-only',
+    effectDepth: 'layout-only',
+    effectRise: 'layout-only',
     hangingMarkBlank: 'layout-only',
     characterFillBand: 'layout-only',
     deletedRanges: 'layout-only',
@@ -196,6 +205,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     rows: 'represented',
     box: 'layout-only',
     floatingWrap: 'layout-only',
+    floatFrameIndentPt: 'layout-only',
   } satisfies Record<keyof TableFragmentRecord, MarkdownFieldPolicy>,
   tableRow: {
     id: 'represented',
@@ -410,6 +420,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     box: 'layout-only',
     separator: 'explicitly-omitted',
     continuationNotice: 'explicitly-omitted',
+    laterSeparators: 'explicitly-omitted',
     notes: 'represented',
     fallbackReason: 'explicitly-omitted',
   } satisfies Record<keyof NoteAreaRecord, MarkdownFieldPolicy>,

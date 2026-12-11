@@ -14,7 +14,7 @@ import { docx } from './fixture.ts';
 // Ties are not rare: any exact line spacing that is an odd multiple of 0.12pt hits one on
 // every other line. Here `w:top="2880"` puts the story origin at 144pt — 600 units exactly —
 // and 15pt lines advance 62.5 units, so every other baseline lands on an exact .5.
-// A captured control of this shape shows the reference taking the LOWER unit for all six of
+// A captured control of this shape takes the LOWER unit for all six of
 // them; `Math.round` took the upper one every time, 0.24pt low on the page.
 // See `.cache/pdf/claude-linerule/`.
 const GRID = 0.24;

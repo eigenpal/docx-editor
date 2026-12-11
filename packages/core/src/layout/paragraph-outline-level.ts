@@ -10,7 +10,7 @@ import { styleChain } from './style-chain.ts';
  *
  * A stated `w:outlineLvl` wins, and 9 or an invalid value states body text. Without one,
  * the nearest style in the `w:basedOn` chain that states a level decides. Built-in Heading
- * styles remain semantic even when a producer omits styles.xml (or names one without
+ * styles remain semantic even when a file omits styles.xml (or names one without
  * defining it), so every exporter agrees.
  */
 export function resolveParagraphOutlineLevel(

@@ -63,7 +63,21 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "打印批注",
     "printCommentsNote": "在{mode}以外的视图中，批注作为注释打印在被批注的文字上。",
-    "printMarkup": "标记"
+    "printMarkup": "标记",
+    "writeLock": {
+      "contentLocked": "已锁定的内容",
+      "dataBound": "绑定到数据的内容",
+      "preview": "预览已打开",
+      "protected": "受保护",
+      "readOnly": "只读",
+      "refresh": "正在更新",
+      "tableOfContents": "光标在目录中",
+      "viewing": "查看时不可编辑"
+    },
+    "refreshToc": "更新目录",
+    "insertFooter": "页脚",
+    "insertHeader": "页眉",
+    "pageNumbers": "页码…"
   },
   "formattingBar": {
     "groups": {
@@ -80,7 +94,8 @@
       "format": "格式",
       "direction": "文字方向",
       "chart": "图表",
-      "shape": "形状"
+      "shape": "形状",
+      "layout": "布局"
     },
     "undo": "撤销",
     "undoShortcut": "撤销(Ctrl+Z)",
@@ -279,6 +294,16 @@
         "b5": "B5 (6.93\" × 9.84\")",
         "executive": "Executive (7.25\" × 10.5\")"
       },
+      "pageSizeNames": {
+        "letter": "信纸",
+        "a4": "A4",
+        "legal": "法律专用纸",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "应用于",
       "applyToDocument": "整篇文档",
       "applyToSection": "本节"
@@ -388,14 +413,17 @@
       "tabRemove": "清除",
       "tabStops": "制表位",
       "tabPositionLabel": "{position} 英寸",
+      "tabPositionLabelCm": "{position} 厘米",
       "tabRemoveAt": "清除位于 {position} 英寸处的制表位",
+      "tabRemoveAtCm": "清除位于 {position} 厘米处的制表位",
       "refused": "无法在此处应用这些值。",
       "tabMixed": "所选段落的制表位不同。",
       "mixed": "混合",
       "notShown": "未在此处显示",
       "direction": "方向",
       "directionLtr": "从左到右",
-      "directionRtl": "从右到左"
+      "directionRtl": "从右到左",
+      "menuRow": "段落…"
     },
     "bookmark": {
       "title": "书签",
@@ -424,7 +452,47 @@
       "range": "请输入 1 到 {max} 之间的整数",
       "oneCell": "请至少拆分为两个单元格",
       "submit": "拆分"
+    },
+    "deleteCells": {
+      "shiftLeft": "右侧单元格左移",
+      "shiftUp": "下方单元格上移",
+      "deleteColumns": "删除整列",
+      "deleteRows": "删除整行",
+      "ok": "确定",
+      "title": "删除单元格"
+    },
+    "pageNumbers": {
+      "continue": "续前节",
+      "format": "编号格式",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "页码编号",
+      "range": "请输入 0 到 {max} 之间的整数",
+      "scope": "应用于",
+      "scopeDocument": "整篇文档",
+      "scopeSection": "本节",
+      "startAt": "起始页码",
+      "title": "页码",
+      "formatOther": "其他(保留当前格式)"
+    },
+    "numberingValue": {
+      "title": "设置编号值",
+      "startNewList": "开始新列表",
+      "continueList": "继续上一列表",
+      "value": "值设置为",
+      "preview": "预览：{value}",
+      "range": "请输入 {min} 到 {max} 之间的整数",
+      "failed": "无法设置编号",
+      "submit": "确定",
+      "mode": "项目的编号方式"
     }
+  },
+  "units": {
+    "inch": "英寸",
+    "cm": "厘米"
   },
   "comments": {
     "unknown": "未知",
@@ -464,9 +532,19 @@
     "pasteWithoutFormatting": "粘贴而不带格式",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "copyFormatting": "复制格式",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "粘贴格式",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "insertPageBreak": "插入分页符",
+    "insertPageBreakShortcut": "Ctrl+Enter",
+    "removeSectionBreak": "删除分节符",
+    "sectionBreakToContinuous": "更改为连续分节符",
+    "sectionBreakToNextPage": "更改为下一页分节符",
+    "updateAllFields": "更新所有域",
+    "updateField": "更新域",
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "继续编号",
+    "restartNumbering": "从 1 重新开始",
+    "setNumberingValue": "设置编号值…"
   },
   "documentOutline": {
     "ariaLabel": "文档大纲",
@@ -497,6 +575,18 @@
     "insertColumnRight": "在右侧插入列",
     "deleteRow": "删除行",
     "deleteColumn": "删除列",
+    "moveRowUp": "上移行",
+    "moveRowDown": "下移行",
+    "moveColumnLeft": "左移列",
+    "moveColumnRight": "右移列",
+    "dragRow": "拖动以移动行",
+    "dragColumn": "拖动以移动列",
+    "dragTable": "拖动以移动表格",
+    "rowOptions": "行选项",
+    "columnOptions": "列选项",
+    "rowGrip": "拖动以移动行。单击以查看行选项。",
+    "columnGrip": "拖动以移动列。单击以查看列选项。",
+    "tableOptions": "表格选项",
     "deleteTable": "删除表格",
     "mergeCells": "合并单元格",
     "splitCell": "拆分单元格",
@@ -519,6 +609,13 @@
     },
     "moreOptions": "更多表格选项",
     "selectTable": "选择整个表格",
+    "select": "选择",
+    "rows": "行",
+    "columns": "列",
+    "cells": "单元格",
+    "selectCell": "选择单元格",
+    "selectColumn": "选择列",
+    "selectRow": "选择行",
     "borderStyles": {
       "dashed": "虚线",
       "dotted": "点线",
@@ -534,7 +631,10 @@
       "threePt": "3 磅",
       "twoPt": "2 磅"
     },
-    "clearCellFill": "清除单元格填充"
+    "clearCellFill": "清除单元格填充",
+    "deleteColumns": "删除列",
+    "deleteRows": "删除行",
+    "repeatHeaderRow": "重复标题行"
   },
   "tableAdvanced": {
     "verticalAlignment": "垂直对齐",
@@ -595,7 +695,9 @@
     "previewContent": "建议更改的预览",
     "documentViewport": "文档页面",
     "grammarIssueCount": "{count, plural, =0 {没有语法问题。} other {# 个语法问题。}}",
-    "spellingIssueCount": "{count, plural, =0 {没有拼写问题。} other {# 个拼写问题。}}"
+    "spellingIssueCount": "{count, plural, =0 {没有拼写问题。} other {# 个拼写问题。}}",
+    "fontAccessAllow": "允许访问字体",
+    "fontAccessNotice": "允许访问此设备上的字体，以保持此文档的换行和分页。"
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "显示文本",
@@ -611,7 +713,10 @@
     "insertTitle": "插入链接",
     "openLink": "打开链接",
     "refused": "无法应用该链接。请检查地址后重试。",
-    "urlLabel": "URL"
+    "urlLabel": "URL",
+    "refusedAddress": "无法使用该地址。请使用网页、电子邮件、电话或 FTP 地址。",
+    "refusedBookmarkName": "无法使用该书签名称。请在 # 号后输入书签名称。",
+    "refusedMissing": "请输入地址或书签名称。"
   },
   "headerFooter": {
     "header": "页眉",
@@ -635,6 +740,10 @@
     "differentOddEvenHint": "应用于整个文档。",
     "linkToPrevious": "链接到上一节",
     "unlinkFromPrevious": "取消与上一节的链接",
+    "linkConfirmHeader": "删除此页眉并使用上一节的页眉?",
+    "linkConfirmFooter": "删除此页脚并使用上一节的页脚?",
+    "linkConfirmYes": "是",
+    "linkConfirmNo": "否",
     "headerDistance": "页眉距边缘的距离",
     "footerDistance": "页脚距边缘的距离",
     "removeHeader": "删除页眉",
@@ -669,7 +778,8 @@
     "rightIndent": "右缩进",
     "topMargin": "上边距",
     "bottomMargin": "下边距",
-    "hangingIndent": "悬挂缩进"
+    "hangingIndent": "悬挂缩进",
+    "tabStop": "制表位：{alignment}，{position}"
   },
   "loading": {
     "label": "正在加载"
@@ -681,7 +791,9 @@
       "notDocx": "此文件不是 .docx 文档。请选择一个 .docx 文件，或在桌面文字处理软件中将此文件另存为 .docx，然后再试一次。",
       "tooLarge": "此文件太大或太复杂，无法在此打开。请尝试较小的副本，例如页数或图片更少的版本。",
       "blocked": "出于安全原因，编辑器不会打开此文件中的某些内容。请在桌面文字处理软件中将其重新另存为 .docx，然后再试一次。",
-      "unknown": "打开此文件时出现问题。请再试一次。如果问题仍然存在，请尝试该文件的其他副本。"
+      "unknown": "打开此文件时出现问题。请再试一次。如果问题仍然存在，请尝试该文件的其他副本。",
+      "legacyFormat": "此文件使用旧版 .doc 格式，编辑器不支持该格式。请先将文件转换为 .docx，然后再打开。",
+      "passwordProtected": "此文档受密码保护。请先删除密码并重新保存，然后再打开。"
     },
     "code": "错误代码：{code}"
   },
@@ -761,7 +873,10 @@
   "toc": {
     "refresh": "更新整个目录",
     "refreshPageNumbers": "仅更新页码",
-    "remove": "删除目录"
+    "remove": "删除目录",
+    "tabLabel": "目录",
+    "tabRefresh": "更新",
+    "emptyHint": "目录为空。"
   },
   "reviewers": {
     "label": "审阅者",
@@ -796,7 +911,19 @@
       "searching": "正在搜索…",
       "wholeWord": "全字匹配",
       "total": "{total, plural, other {# 个结果}}",
-      "totalTruncated": "{total, plural, other {#+ 个结果}}"
+      "totalTruncated": "{total, plural, other {#+ 个结果}}",
+      "replace": {
+        "inputAriaLabel": "替换为",
+        "placeholder": "替换为",
+        "refused": "无法替换此匹配项。",
+        "refusedAll": "无法替换匹配项。",
+        "replace": "替换",
+        "replaceAll": "全部替换",
+        "replaced": "{count, plural, =0 {未替换任何匹配项。} other {已替换 # 个匹配项。}}",
+        "skipped": "{count, plural, other {# 个匹配项无法更改。}}",
+        "toggle": "替换",
+        "toggleTitle": "替换 ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "未找到标题。在文档中添加标题即可在此处查看。"
@@ -896,6 +1023,7 @@
     "scopeDocument": "整个文档",
     "scopeSection": "本节",
     "previewFallback": "脚注",
+    "openHint": "双击打开",
     "chromeAriaLabel": "脚注/尾注编辑",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "脚注",
@@ -951,7 +1079,8 @@
     "trackedChange": "修订",
     "changeAnnouncement": "{author}的{change}：{text}",
     "replyTargetResolved": "该修订已解决，因此未发布答复。",
-    "compareDocuments": "比较文档"
+    "compareDocuments": "比较文档",
+    "emptyInBalloons": "此窗格中没有可显示的项目。可见的修订会在气泡中打开。"
   },
   "imageAltText": {
     "description": "说明",
@@ -962,15 +1091,18 @@
     "errors": {
       "readOnly": "此文档为只读。",
       "noTarget": "请拖放到可编辑的文本上。",
-      "unsupported": "请拖放 PNG、JPEG、GIF 图片或文本。"
+      "unsupported": "请拖放 PNG、JPEG、GIF、TIFF 图片或文本。",
+      "locked": "无法将文本拖放到锁定的内容中。",
+      "otherStory": "请将文本拖放到文档正文中。"
     }
   },
   "imageInsert": {
     "errors": {
       "title": "无法插入图片",
       "emptyFile": "所选文件为空。",
-      "invalidSignature": "该文件不是受支持的 PNG、JPEG 或 GIF 图像。",
+      "invalidSignature": "该文件不是受支持的 PNG、JPEG、GIF 或 TIFF 图像。",
       "oversize": "图像超过允许的最大大小。",
+      "busy": "另一张图片仍在插入中。请在其出现后重试。",
       "refused": "无法插入图像。",
       "unsupportedFormat": "不支持插入此图像格式。",
       "staleTarget": "插入图片前文档已更改。请重新插入图片。"
@@ -1032,6 +1164,17 @@
     "cellStructureSuggesting": "请关闭建议模式以合并或拆分单元格。这些更改无法作为建议。",
     "tableDeleteSuggesting": "请关闭建议模式以删除整个表格，或逐行删除表格的行。删除整个表格无法作为建议。",
     "tableMoveSuggesting": "请关闭建议模式以移动表格。移动表格无法作为建议。",
+    "rowsAtTop": "表格上方没有可供这些行越过的内容",
+    "rowsAtBottom": "表格下方没有可供这些行越过的内容",
+    "columnsAtLeft": "这些列已位于表格左边缘",
+    "columnsAtRight": "这些列已位于表格右边缘",
+    "rowsWrapped": "此表格包含位于内容控件中的行，因此无法移动其行",
+    "columnsIrregular": "此表格包含未填满列网格的行，因此无法移动其列",
+    "columnMoveSuggesting": "请关闭建议模式以移动列。无法以建议方式移动列。",
+    "rowMoveSuggesting": "请关闭建议模式以移动这些行。包含书签、批注、注释、域、图片、内容控件、嵌套表格或修订的行无法以建议方式移动。",
+    "rowDropInMerge": "无法将行放到合并单元格内",
+    "columnDropInMerge": "无法将列放到合并单元格内",
+    "rowsSplitMerge": "这些行与所选内容之外的行共用合并单元格。请选择所有合并的行后再移动",
     "selectTableRowUnsupported": "无法选择整个表格行",
     "selectTableColumnUnsupported": "无法选择整个表格列",
     "legacyMerge": "此表格使用了无法在此处更改的旧式合并单元格",
@@ -1055,6 +1198,7 @@
     "unavailable": "此命令不可用",
     "viewing": "此文档已在查看模式下打开",
     "compareCollaboration": "共享编辑会话中无法比较文档。",
+    "collaborationWaiting": "正在等待协作者的最新更改。请稍后重试。",
     "bodyOnlyNote": "脚注和尾注需从文档正文中添加。",
     "bodyOnlySectionBreak": "分节符需插入文档正文。",
     "bodyOnlyToc": "目录需插入文档正文。",
@@ -1081,6 +1225,9 @@
     "cannotIndentFurther": "无法再增加所选内容的缩进",
     "noGoToView": "此处无法使用定位",
     "noBookmarkDialog": "无法在此处添加书签",
+    "cellsCannotShift": "这些单元格无法移动,因为有合并单元格或不规则的行。",
+    "suggestingCellShift": "建议模式无法移动单元格。请退出建议模式后再移动,或删除整行或整列。",
+    "sharedUndoRefused": "另一位参与者编辑了此内容,因此无法撤消。",
     "groupMemberMove": "组中的形状不能单独移动、调整大小或删除。按 Esc 选择该组。",
     "groupMemberProperties": "组中的形状使用组的环绕方式、替代文字和属性。按 Esc 选择该组。",
     "drawingClipboardParts": "此绘图链接到无法复制的数据，例如图示或嵌入对象。",
@@ -1093,13 +1240,110 @@
     "linkedTextBoxPaste": "无法将文本粘贴到链接的文本框中。请将光标放在文本中以粘贴。",
     "textBoxPicturePaste": "文本框只能包含文本。请使用无格式粘贴以仅粘贴文本。",
     "shapePasteText": "此形状没有可粘贴到的文本。请将光标放在文本中以粘贴。",
-    "textBoxPaste": "无法编辑此文本框中的文本。请将光标放在文本中以粘贴。"
+    "textBoxPaste": "无法编辑此文本框中的文本。请将光标放在文本中以粘贴。",
+    "equationMatrix": "无法以线性格式编辑此矩阵，因为它的对齐、间距或占位符设置没有线性形式。",
+    "equationMatrixCell": "无法以线性格式编辑此矩阵，因为某个单元格包含 & 或 @ 等文本，或包含不成对的括号。",
+    "equationMatrixDelimiter": "只有当分隔符是矩阵两侧的一对括号且没有其他分隔符设置时，才能以线性格式编辑。",
+    "equationMatrixFence": "无法以线性格式编辑这些分隔符字符。在矩阵两侧，请使用 ()、[]、|| 或 ‖‖。",
+    "equationMatrixNotationText": "无法以线性格式编辑此公式，因为其文本包含会开始矩阵的 ■( 或 \\matrix(。",
+    "equationMatrixRagged": "请让矩阵的每一行包含相同数量的单元格。",
+    "equationTooLarge": "此公式太大。请减少嵌套或重复的部分。",
+    "equationTextTooLong": "此公式太长。请最多使用 512 个字符。",
+    "equationMatrixTooLarge": "矩阵最多可以有 64 行和 64 列。",
+    "equationTooLargeToEdit": "此公式太大，无法以线性格式编辑。",
+    "imageTrackedReplace": "无法以建议的形式替换此图片",
+    "pictureInsertFieldResult": "无法在字段结果中插入图片。请将光标放在字段外。",
+    "pictureInsertForeign": "此处无法将图片放入其他作者的建议中。请将光标移出链接或内容控件。",
+    "pictureInsertRefused": "无法在此处插入图片。请移动光标。",
+    "pictureInvalid": "该图片不是有效的 PNG、JPEG、GIF、BMP 或 WebP 图像。",
+    "previewInvalid": "预览不是有效的 PNG、JPEG、GIF、BMP 或 WebP 图像。",
+    "trackedAuthor": "建议模式需要作者姓名。请设置作者以提议更改。",
+    "tocReadOnly": "目录是自动生成的，无法编辑。",
+    "tocBlock": "这会落在目录中。请先在此行后添加一个段落。",
+    "pictureInsertPosition": "图片无法放在此处。请将光标移离字段或注释引用。",
+    "pictureInsertTableCell": "无法在表格单元格的文本中间插入图片。请将光标移到单元格文本的开头或末尾。",
+    "editingModeChanged": "编辑模式已更改。请再次运行该命令。",
+    "replaceFieldResult": "建议模式无法在字段结果中提出替换。",
+    "replacePosition": "建议模式无法在此位置提出替换。",
+    "replaceCrowded": "建议模式无法在如此大的段落中提议替换：该段落包含超过 128 个图片和对象，或内容过多。请在编辑模式下替换。",
+    "replaceNoPosition": "此对象在文本中没有自己的位置，因此建议模式无法提议替换它。",
+    "replacePictureControl": "图片内容控件只包含一张图片，因此建议模式无法提议替换。",
+    "objectOwner": "此部件中的对象无法接收新的数据部件。",
+    "objectTooLarge": "此对象的标记过大或嵌套过深，无法重写。",
+    "replaceUnresolved": "此对象引用了外部或缺失的部件，因此建议模式无法提议其副本。",
+    "objectNoPartName": "包中没有可用于新数据部件的空闲名称。",
+    "objectRelationships": "无法写入包含此对象的部件的关系。",
+    "objectNoParts": "此对象没有可替换的预览和数据。",
+    "objectTrackedDeletion": "此对象是修订跟踪的删除，无法替换。",
+    "textComposing": "正在输入文本。请在输入结束后重试。",
+    "objectMoveSource": "此对象是修订跟踪移动的源，无法替换。",
+    "replaceMoveDestination": "建议模式无法在修订跟踪移动内提议替换。请在编辑模式下替换。",
+    "objectLinked": "链接对象保留其外部目标，无法替换。",
+    "turnedShapeResize": "无法调整已旋转形状的大小",
+    "dataBound": "此内容已绑定到数据。",
+    "bodyOnlySectionBreakEdit": "只能在文档正文中更改分节符",
+    "lockedSectionBreakDelete": "此分节符位于锁定或链接的内容中，因此无法删除",
+    "noSectionBreak": "所选内容不在分节符处",
+    "sectionBreakBeforeTable": "此分节符后面没有段落，因此无法删除",
+    "suggestingSectionBreakType": "关闭建议模式以更改此分节符。无法建议其类型。",
+    "tableAtBottom": "表格已在最下方。表格后必须保留一个段落。",
+    "tableAtTop": "表格已在最上方",
+    "bodyOnlyPageBreak": "分页符只能插入文档正文中。",
+    "suggestingTablePageBreak": "请关闭建议模式以插入此分页符。它会拆分表格，而这无法作为建议。",
+    "tableLockedControl": "表格的这一部分包含已锁定的内容控件，因此无法在此处更改。",
+    "suggestingTableJoin": "请关闭建议模式以将此段落合并到表格中。无法建议合并。",
+    "staleCaret": "光标已不在文档中。请在要输入的位置单击。",
+    "selectedCellsChanged": "协作者更改了所选单元格。请重新选择。",
+    "columnsMergedToEdge": "一个合并单元格横跨这些列及其旁边的列直到表格边缘，因此无法向此方向移动",
+    "fieldLocked": "该域已锁定，无法更新。",
+    "fieldNotComputable": "编辑器无法计算此域的结果。",
+    "fieldProtected": "该域位于受保护的内容中。",
+    "fieldUpdateSuggesting": "建议模式下无法更新域。请关闭建议模式后再更新。",
+    "noFieldAtSelection": "所选内容中没有可更新的域。",
+    "noFieldInDocument": "文档中没有可更新的域。",
+    "noRefreshableToc": "请将光标放在要更新的目录中。",
+    "tocExists": "此文档已有目录。请改为更新目录。",
+    "noTocInDocument": "此文档没有目录。",
+    "tocNotRefreshable": "编辑器无法更新此目录。",
+    "pageNumberFormat": "不支持此页码格式",
+    "pageNumberStart": "起始页码必须是 0 到 9999 之间的整数",
+    "sectionUnaddressable": "此节中没有编辑器可用于更改它的段落",
+    "headerRowSuggesting": "建议时无法更改标题行。停止建议后再更改。",
+    "headerRowsAtTop": "标题行从第一行开始。请先将上方的行设为标题行。",
+    "headerRowsMerged": "标题行中的合并单元格使这些行保留在标题行中",
+    "listContinueFirstItem": "只有列表的第一项可以继续之前的列表",
+    "listContinueNone": "没有可继续的前一个编号列表",
+    "listNotNumbered": "光标不在编号列表项中",
+    "listRestartHeading": "标题编号无法在单个标题处重新开始",
+    "listRestartNoOp": "列表在此处已从此编号开始",
+    "listRestartValue": "起始值必须是 0 到 9999 之间的整数",
+    "listOneItem": "选择一个列表项以更改其编号",
+    "listItemLocked": "列表中后面的某一项已锁定",
+    "listContinueValue": "编号不能小于上一列表的下一个编号",
+    "listContinueUnknown": "此处无法确定上一列表的下一个编号",
+    "listContinueNextOnly": "超过 9999 后，列表只能从上一列表的下一个编号继续",
+    "textDragOtherStory": "请将文本放到它原来所在的文档部分。",
+    "textDragStale": "拖动的文本在放下前已更改。请重新拖动。",
+    "textDragBodyOnly": "只能在文档正文中拖动文本。",
+    "textDragTooLarge": "所选内容太大，无法拖动。请改用剪切和粘贴。",
+    "textDragUnsupported": "无法拖动此选择内容。请改用剪切和粘贴。",
+    "bodyRowsAboveHeader": "正文行不能移到标题行上方",
+    "headerRowsStayOnTop": "标题行保留在表格顶部。请关闭“重复标题行”后再移动",
+    "rowsIntoHeaderMerge": "合并单元格跨越了下一个表格的标题行，因此行无法放到标题行下方",
+    "suggestingBelowHeader": "建议模式无法将这些行移到下一个表格的标题行下方。请停止建议后再移动",
+    "pictureInsertPlaceholder": "图片无法替换占位符文本。请选择内容控件之外的文本，或先在控件中输入内容。",
+    "noHyphenationProvider": "此编辑器不支持断字",
+    "trackedControlOpenRange": "此内容控件包含书签或其他范围的一端，因此建议的删除无法移除它。请勿将控件包含在所选内容中。",
+    "indivisibleContent": "无法在内容控件、链接或域内部执行此操作。请将光标移到其外部。",
+    "editLimit": "此编辑过大或嵌套过深。请进行较小的编辑，或编辑嵌套链接和内容控件之外的文本。",
+    "revisionUnsupported": "此编辑涉及无法在此处更改的修订。请改为编辑该修订之外的内容。",
+    "deletedContentControl": "此内容控件已作为建议的更改被删除。请改为在控件旁边输入。"
   },
   "equationPopup": {
     "apply": "应用",
     "delete": "删除",
     "inputLabel": "线性公式",
-    "placeholder": "输入公式",
+    "placeholder": "输入公式，例如 \\matrix(a&b@c&d)",
     "refused": "无法应用该公式。请检查语法后重试。",
     "title": "编辑公式"
   },
@@ -1231,7 +1475,10 @@
     "sectionBreakEvenPage": "分节符(偶数页)",
     "sectionBreakNextColumn": "分节符(新栏)",
     "sectionBreakNextPage": "分节符(下一页)",
-    "sectionBreakOddPage": "分节符(奇数页)"
+    "sectionBreakOddPage": "分节符(奇数页)",
+    "keepLinesTogether": "段中不分页",
+    "keepWithNext": "与下段同页",
+    "pageBreakBefore": "段前分页"
   },
   "compareDocuments": {
     "author": "更改作者",
@@ -1457,5 +1704,28 @@
         "sysDot": "圆点"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": "此内容已锁定。",
+    "dataBound": "此内容已绑定到数据，无法在此处编辑。",
+    "preview": "预览打开期间暂停编辑。请接受或放弃预览以继续。",
+    "protected": "此文档受保护。仅允许部分更改。",
+    "readOnly": "此文档为只读。",
+    "refresh": "文档刷新期间暂停编辑。",
+    "tableOfContents": "目录由系统自动生成。请刷新目录，或将光标移到目录外以编辑文本。",
+    "viewing": "你正在查看此文档。切换到“编辑”或“建议”以进行更改。"
+  },
+  "fieldUpdate": {
+    "ariaLabel": "域更新通知",
+    "dismiss": "关闭",
+    "message": "此文档请求更新其域。保存的结果可能已过时。",
+    "update": "更新域"
+  },
+  "language": {
+    "hyphenates": "支持断字",
+    "label": "语言"
+  },
+  "layout": {
+    "hyphenation": "自动断字"
   }
 }

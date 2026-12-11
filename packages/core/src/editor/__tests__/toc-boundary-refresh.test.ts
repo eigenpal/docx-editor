@@ -196,8 +196,8 @@ test('page-only refresh refuses locked inline cached page numbers', async () => 
   }
 });
 
-test('refresh places the first entry beside the opening field marker, as Word does', async () => {
-  // Desktop Word retains one result paragraph and one closing-marker paragraph.
+test('refresh places the first entry beside the opening field marker', async () => {
+  // A refreshed TOC retains one result paragraph and one closing-marker paragraph.
   const { result, xml } = await refresh(
     p(begin('TOC \\o &quot;1-1&quot;') + text('Stale') + end) + heading('Fresh')
   );

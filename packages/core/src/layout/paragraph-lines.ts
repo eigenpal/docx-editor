@@ -376,7 +376,7 @@ export function insideDeletedContent(
 /**
  * Where an INSERT aimed at this position actually lands: past any deletion it sits inside.
  *
- * The caret may rest anywhere in struck text — Word's rule, and the tracked lane's
+ * The caret may rest anywhere in struck text — the tracked lane's rule
  * (`tree-op-tracked.ts`): all-markup shows the words, so the reader can put the caret
  * between two of them. What may NOT happen is new content landing inside the `w:del`,
  * where it would serialize as `w:t` under a wrapper that requires `w:delText` and be taken
@@ -396,4 +396,13 @@ export function positionPastDeletion(
     }
   }
   return position;
+}
+
+/** {@link positionPastDeletion} for one offset of one paragraph. */
+export function offsetPastDeletion(
+  layout: SemanticLayout,
+  paragraphId: string,
+  offset: number
+): number {
+  return positionPastDeletion(layout, { paragraphId, offset }).offset;
 }

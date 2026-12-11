@@ -84,7 +84,7 @@ jobs:
 
       - name: Mint release-pal App token (Dependabot alerts read)
         id: app-token
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           app-id: ${{ secrets.RELEASE_PAL_APP_ID }}
           private-key: ${{ secrets.RELEASE_PAL_PRIVATE_KEY }}
@@ -108,8 +108,17 @@ jobs:
           set -euo pipefail
 
           # --paginate emits one JSON array per page; -s 'add' flattens them.
+          #
+          # Drop alerts on the collaboration release fixtures. Each
+          # .collaboration/releases/<version>/package-lock.json records what a
+          # published release installed, so CI can test compatibility with it.
+          # scripts/collaboration hashes these files and refuses any edit, so a
+          # fixture alert has no fix and must not reach the channel. Alerts on
+          # bun.lock and examples/ still report as usual.
           gh api "/repos/$REPO/dependabot/alerts?state=open&per_page=100" \
-            --paginate | jq -s 'add // []' > alerts.json
+            --paginate | jq -s 'add // []
+              | map(select((.dependency?.manifest_path? // "" | tostring)
+                           | startswith(".collaboration/releases/") | not))' > alerts.json
 
           # Nothing below prints an alert. This repository is public, so its
           # Actions logs are readable by anyone, while the alert list itself is

@@ -43,7 +43,7 @@ import { GOOGLE_FONT_CATALOG } from '../src/google-catalog.generated.ts';
 import { GOOGLE_METRIC_SUBSTITUTES } from '../src/google-fonts.ts';
 import { FAMILY_PLANS, planFaceFile, planLineBox } from '../src/family-plans.ts';
 
-/** The Word families this gate covers that resolve through a PACKAGED plan. */
+/** The DOCX families this gate covers that resolve through a PACKAGED plan. */
 type PackagedFamily = 'Century Gothic' | 'Segoe UI';
 
 interface WidthCase {
@@ -53,9 +53,9 @@ interface WidthCase {
   readonly text: string;
   /** Run size; 10 pt unless a case is pinning display-size behaviour. */
   readonly sizePt?: number;
-  readonly wordWidthPt: number;
-  readonly wordLineHeightPt: number;
-  readonly wordBaselinePt: number;
+  readonly expectedWidthPt: number;
+  readonly expectedLineHeightPt: number;
+  readonly expectedBaselinePt: number;
 }
 
 /** Fraction of the expected advance a substitute may differ by. */
@@ -72,18 +72,18 @@ const WIDTH_CASES: readonly WidthCase[] = [
     weight: 400,
     style: 'normal',
     text: 'Document layout',
-    wordWidthPt: 84.89,
-    wordLineHeightPt: 11.9140625,
-    wordBaselinePt: 9.7119140625,
+    expectedWidthPt: 84.89,
+    expectedLineHeightPt: 11.9140625,
+    expectedBaselinePt: 9.7119140625,
   },
   {
     family: 'Century Gothic',
     weight: 400,
     style: 'normal',
     text: 'Reliable page breaks',
-    wordWidthPt: 103.2,
-    wordLineHeightPt: 11.9140625,
-    wordBaselinePt: 9.7119140625,
+    expectedWidthPt: 103.2,
+    expectedLineHeightPt: 11.9140625,
+    expectedBaselinePt: 9.7119140625,
   },
   // Bold carries its own line box: Century Gothic's bold ascent is 2032 against the
   // regular 1989, so one shared value put every bold line 0.84 pt short at 40 pt. Both a
@@ -94,9 +94,9 @@ const WIDTH_CASES: readonly WidthCase[] = [
     weight: 700,
     style: 'normal',
     text: 'Rate of work',
-    wordWidthPt: 60,
-    wordLineHeightPt: 12.1240234375,
-    wordBaselinePt: 9.921875,
+    expectedWidthPt: 60,
+    expectedLineHeightPt: 12.1240234375,
+    expectedBaselinePt: 9.921875,
   },
   {
     family: 'Century Gothic',
@@ -104,33 +104,33 @@ const WIDTH_CASES: readonly WidthCase[] = [
     style: 'normal',
     text: 'of work',
     sizePt: 40,
-    wordWidthPt: 141.6,
-    wordLineHeightPt: 48.49609375,
-    wordBaselinePt: 39.6875,
+    expectedWidthPt: 141.6,
+    expectedLineHeightPt: 48.49609375,
+    expectedBaselinePt: 39.6875,
   },
-  // Segoe UI Regular, from the subsets Word embeds: widths from `/Widths`, the line box from
-  // `hhea` 2210/-514/0 over 2048 upem. Word's references carry no bold or italic Segoe UI.
+  // Segoe UI Regular, from the subsets that saved PDFs embed: widths from `/Widths`, the line box
+  // from `hhea` 2210/-514/0 over 2048 upem. Those PDFs carry no bold or italic Segoe UI.
   {
     family: 'Segoe UI',
     weight: 400,
     style: 'normal',
     text: 'Shape of the layout',
-    wordWidthPt: 85.92,
-    wordLineHeightPt: 13.30078125,
-    wordBaselinePt: 10.791015625,
+    expectedWidthPt: 85.92,
+    expectedLineHeightPt: 13.30078125,
+    expectedBaselinePt: 10.791015625,
   },
   {
     family: 'Segoe UI',
     weight: 400,
     style: 'normal',
     text: 'Wide margins, clean text.',
-    wordWidthPt: 110.45,
-    wordLineHeightPt: 13.30078125,
-    wordBaselinePt: 10.791015625,
+    expectedWidthPt: 110.45,
+    expectedLineHeightPt: 13.30078125,
+    expectedBaselinePt: 10.791015625,
   },
   // Montserrat Regular's subset carries no lowercase, so this case is upper-case only.
   //
-  // The next two share `wordWidthPt` and it is not a copy-paste: two different strings on
+  // The next two share `expectedWidthPt` and it is not a copy-paste: two different strings on
   // two different subsets both sum to exactly 7279 units per em. Their measured values do
   // differ (72.70 against 72.65), which is what makes the coincidence visible rather than
   // suspicious.
@@ -139,27 +139,27 @@ const WIDTH_CASES: readonly WidthCase[] = [
     weight: 400,
     style: 'normal',
     text: 'SCALE, RULER',
-    wordWidthPt: 72.79,
-    wordLineHeightPt: 12.19,
-    wordBaselinePt: 9.68,
+    expectedWidthPt: 72.79,
+    expectedLineHeightPt: 12.19,
+    expectedBaselinePt: 9.68,
   },
   {
     family: 'Montserrat Light',
     weight: 400,
     style: 'normal',
     text: 'Design project',
-    wordWidthPt: 72.79,
-    wordLineHeightPt: 12.19,
-    wordBaselinePt: 9.68,
+    expectedWidthPt: 72.79,
+    expectedLineHeightPt: 12.19,
+    expectedBaselinePt: 9.68,
   },
   {
     family: 'Montserrat',
     weight: 700,
     style: 'normal',
     text: 'Contact details',
-    wordWidthPt: 79.48,
-    wordLineHeightPt: 12.19,
-    wordBaselinePt: 9.68,
+    expectedWidthPt: 79.48,
+    expectedLineHeightPt: 12.19,
+    expectedBaselinePt: 9.68,
   },
 ];
 
@@ -266,8 +266,8 @@ try {
         },
       ],
       // The redirect, and its line box, come from the SHIPPED plan. The expected values
-      // below come from Word. Feeding the gate's own literal in here and reading it back
-      // out asserted nothing about what the package actually ships.
+      // below come from captured renders. Feeding the gate's own literal in here and reading it
+      // back out asserted nothing about what the package actually ships.
       ...(plan
         ? {
             substitutions: [
@@ -301,27 +301,27 @@ try {
       italic: testCase.style === 'italic',
     };
     const actual = measurer.measure(testCase.text, runStyle);
-    const difference = Math.abs(actual - testCase.wordWidthPt);
-    const limit = widthToleranceFor(testCase.wordWidthPt);
+    const difference = Math.abs(actual - testCase.expectedWidthPt);
+    const limit = widthToleranceFor(testCase.expectedWidthPt);
     if (difference > limit + Number.EPSILON) {
       throw new Error(
         `${testCase.family} ${testCase.weight}/${testCase.style} ${JSON.stringify(testCase.text)} ` +
-          `width ${actual.toFixed(2)}pt differs from Word ${testCase.wordWidthPt.toFixed(2)}pt by ` +
-          `${difference.toFixed(2)}pt (${((difference / testCase.wordWidthPt) * 100).toFixed(2)}%); ` +
+          `width ${actual.toFixed(2)}pt differs from the expected ${testCase.expectedWidthPt.toFixed(2)}pt by ` +
+          `${difference.toFixed(2)}pt (${((difference / testCase.expectedWidthPt) * 100).toFixed(2)}%); ` +
           `limit ${limit.toFixed(2)}pt`
       );
     }
     const line = measurer.lineMetrics(runStyle);
-    const heightDifference = Math.abs(line.height - testCase.wordLineHeightPt);
-    const baselineDifference = Math.abs(line.baseline - testCase.wordBaselinePt);
+    const heightDifference = Math.abs(line.height - testCase.expectedLineHeightPt);
+    const baselineDifference = Math.abs(line.baseline - testCase.expectedBaselinePt);
     if (
       heightDifference > VERTICAL_TOLERANCE_PT + Number.EPSILON ||
       baselineDifference > VERTICAL_TOLERANCE_PT + Number.EPSILON
     ) {
       throw new Error(
         `${testCase.family} ${testCase.weight}/${testCase.style} @${runStyle.fontSizePt}pt line metrics ` +
-          `${line.height.toFixed(2)}pt/${line.baseline.toFixed(2)}pt differ from Word ` +
-          `${testCase.wordLineHeightPt.toFixed(2)}pt/${testCase.wordBaselinePt.toFixed(2)}pt; ` +
+          `${line.height.toFixed(2)}pt/${line.baseline.toFixed(2)}pt differ from the expected ` +
+          `${testCase.expectedLineHeightPt.toFixed(2)}pt/${testCase.expectedBaselinePt.toFixed(2)}pt; ` +
           `limit ${VERTICAL_TOLERANCE_PT.toFixed(2)}pt`
       );
     }

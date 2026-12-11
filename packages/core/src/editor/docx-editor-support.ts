@@ -1,22 +1,21 @@
-// Pure helpers behind the `createDocxEditor` facade (docx-editor.ts).
-//
-// Everything here is a function of its arguments — no surface, no session, no DOM.
-// The facade closure stays in docx-editor.ts; this module owns command classification,
-// source normalization, and the value-equality rules the cached snapshot uses to keep
-// sub-object references stable across re-derivations.
+// Pure helpers for command classification, source normalization, and snapshot equality.
+// The editor facade owns the session and preserves references to equal snapshot values.
 
 import { watermarkRefusal } from './docx-editor-watermark.ts';
+import { pageNumberingSupport } from './page-numbering-command.ts';
 import type { EditorCommand, EditorError } from '@docx-editor.dev/core/contracts/editor';
 import type { SemanticSelection as SurfaceSelection } from '@docx-editor.dev/core/layout';
-// Direct, not through the layout barrel: this is an internal bound the write shares with
-// the reader, not something the layout package publishes.
+// Direct, not through the layout barrel: an internal bound the write shares with the reader.
 import { MAX_PARAGRAPH_INDENT_TWIPS } from '../layout/paragraph-flow.ts';
+import { listCommandSupport } from './surface-list-restart.ts';
 import {
   MAX_INSERT_TABLE_CELLS,
   MAX_INSERT_TABLE_COLUMNS,
   MAX_INSERT_TABLE_ROWS,
 } from '../store/store/table-constraints.ts';
-import { fontFamilyName } from '../store/package/font-family-name.ts';
+import { isChartType } from '../store/package/chart-edit/type.ts';
+import { hyperlinkTargetProblem } from './hyperlink-target-problem.ts';
+import { isValidXmlText } from '../store/package/sinks.ts';
 import { isDocAnchor, isDocAnchorRange } from './anchor-resolution.ts';
 import { tableCommandCanSupport } from './table-command-plan.ts';
 import { replaceMatchArgumentRefusal } from './docx-editor-replace-match.ts';
@@ -24,10 +23,12 @@ import { replaceAcceptedTextArgumentRefusal } from './docx-editor-replace-accept
 import { navigateHighlightArgumentRefusal } from './highlight-navigation.ts';
 import { replaceAllMatchesArgumentRefusal } from './docx-editor-replace-all.ts';
 import { classifySelectionEdit } from './docx-editor-selection-edits.ts';
-
+import { insertTextArgumentRefusal } from './insert-text-command.ts';
 import { NOT_A_TEXT_SELECTION, textSelectionOf } from './docx-editor-text-selection.ts';
 export { textSelectionOf, type TextSelectionInput } from './docx-editor-text-selection.ts';
 export { normalizeSource, unloadableSourceReason } from './docx-editor-document-source.ts';
+
+const TABLE_REGIONS: ReadonlySet<string> = new Set(['table', 'row', 'column', 'cell']);
 
 /** A mutating command, or an `invalidArgs` refusal when its arguments give a reason. */
 function mutatingUnlessRefused(refusal: string | null | undefined): CommandSupport {
@@ -85,113 +86,8 @@ export type CommandSupport =
       readonly code?: 'unsupported' | 'invalidArgs';
     };
 
-/**
- * `ST_HighlightColor` names accepted by `setMarkAttr` for the `highlight` mark — the
- * same closed enumeration the paint lane maps to swatches (semantic-paint.ts's
- * `HIGHLIGHT` map). A Set, not an object literal, because the value is caller input:
- * membership must not answer `constructor` or `__proto__` from the prototype chain.
- */
-export const HIGHLIGHT_NAMES: ReadonlySet<string> = new Set([
-  // `none` is part of the enumeration: Word's "No Color". The read lane reports it as
-  // "no highlight" (run-style maps it to null), so writing it clears the swatch.
-  'none',
-  'black',
-  'blue',
-  'cyan',
-  'darkBlue',
-  'darkCyan',
-  'darkGray',
-  'darkGreen',
-  'darkMagenta',
-  'darkRed',
-  'darkYellow',
-  'green',
-  'lightGray',
-  'magenta',
-  'red',
-  'yellow',
-  'white',
-]);
-
-const HEX_COLOR_VALUE = /^[0-9A-Fa-f]{6}$/;
-
-export type ResolvedMarkAttr =
-  | {
-      readonly ok: true;
-      readonly localName: string;
-      readonly attributes: Record<string, string>;
-    }
-  | {
-      readonly ok: false;
-      readonly code: 'unsupported' | 'invalidArgs';
-      readonly reason: string;
-    };
-
-/**
- * Resolve a `setMarkAttr` command to the run property it writes, refusing invalid
- * values with a typed reason. One resolver serves `classifyCommand` and `exec`, so the
- * dry run can never disagree with the real one about what is accepted.
- *
- * Spellings are the ones the ENGINE READS back (`resolveRunStyle`): `w:rFonts` is read
- * as `ascii ?? hAnsi`, so a family write sets both; `w:sz` is half-points; `w:color`
- * and `w:highlight` are `val`-carrying elements.
- */
-export function resolveMarkAttr(command: { mark: string; value: unknown }): ResolvedMarkAttr {
-  const { mark, value } = command;
-  switch (mark) {
-    case 'fontFamily': {
-      // The same shape the font list and the CSS sink accept (semantic-paint.ts's
-      // `FONT_NAME`), so every listed name is selectable and an invalid name never
-      // reaches the tree. No quote, backslash, or control character; at most 64.
-      if (typeof value !== 'string' || fontFamilyName(value) === null) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: 'fontFamily requires a family name of 1-64 letters, digits, or [ -.+_,;]',
-        };
-      }
-      return { ok: true, localName: 'rFonts', attributes: { ascii: value, hAnsi: value } };
-    }
-    case 'fontSize': {
-      if (typeof value !== 'number' || !Number.isInteger(value) || value < 2 || value > 3276) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: 'fontSize requires an integer half-point value between 2 and 3276',
-        };
-      }
-      return { ok: true, localName: 'sz', attributes: { val: String(value) } };
-    }
-    case 'color': {
-      // `auto` is ST_HexColor's other member — Word's "Automatic". The read lane
-      // already treats it as "no colour" (run-style's hexColor), so it round-trips.
-      if (typeof value !== 'string' || (value !== 'auto' && !HEX_COLOR_VALUE.test(value))) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: "color requires a six-digit hex value like FF0000, or 'auto'",
-        };
-      }
-      return { ok: true, localName: 'color', attributes: { val: value } };
-    }
-    case 'highlight': {
-      if (typeof value !== 'string' || !HIGHLIGHT_NAMES.has(value)) {
-        return {
-          ok: false,
-          code: 'invalidArgs',
-          reason: 'highlight requires an ST_HighlightColor name (yellow, cyan, ...)',
-        };
-      }
-      return { ok: true, localName: 'highlight', attributes: { val: value } };
-    }
-    default:
-      return {
-        ok: false,
-        code: 'unsupported',
-        reason: `mark '${mark}' is not supported by setMarkAttr`,
-      };
-  }
-}
+export { HIGHLIGHT_NAMES, resolveMarkAttr, type ResolvedMarkAttr } from './mark-attr.ts';
+import { resolveMarkAttr } from './mark-attr.ts';
 
 export function editorError(code: string, message: string): EditorError {
   const error = new Error(message) as Error & { code?: string };
@@ -209,6 +105,15 @@ export function selectionsMatch(a: SurfaceSelection | null, b: SurfaceSelection 
     a.head.offset === b.head.offset
   );
 }
+
+/** `insertHyperlink` refusals that `can` and `exec` share. */
+export const LINK_TARGET_REFUSAL =
+  'the link target is not a bookmark name or an absolute address with an allowed scheme';
+export const LINK_TEXT_REFUSAL = 'the link needs text to show';
+export const LINK_TEXT_CHARACTER_REFUSAL = 'the link text has a character a document cannot hold';
+
+/** The paragraph alignments the commands accept; `justify` is written as `both`. */
+const ALIGNMENTS: readonly unknown[] = ['left', 'center', 'right', 'justify'];
 
 /**
  * Whether a command is in the wired subset, and whether it writes.
@@ -232,7 +137,17 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
     case 'decreaseFontSize':
       return { supported: true, mutating: true };
     case 'setAlignment':
-      return { supported: true, mutating: true };
+      // `w:jc` requires `w:val` (`CT_Jc`, ECMA-376 §17.3.1.13), and the four values the
+      // contract names are the ones the writer maps onto `ST_Jc` (§17.18.44). A missing
+      // value wrote an empty `<w:jc/>`, and an unknown one wrote a value outside `ST_Jc`;
+      // both are refused here, so `can` and `exec` answer alike.
+      return ALIGNMENTS.includes(command.align)
+        ? { supported: true, mutating: true }
+        : {
+            supported: false,
+            code: 'invalidArgs',
+            reason: "setAlignment requires an align of 'left', 'center', 'right' or 'justify'",
+          };
     case 'setParagraphDirection':
       return command.direction === 'ltr' || command.direction === 'rtl'
         ? { supported: true, mutating: true }
@@ -247,13 +162,19 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
     // formatting reads and writes nothing, so a document open for viewing still allows it —
     // the same reason `selectAll` and `copy` stay live there. Applying is an edit.
     case 'copyFormatting':
+      if (command.arm !== undefined && typeof command.arm !== 'boolean') {
+        return {
+          supported: false,
+          code: 'invalidArgs',
+          reason: 'copyFormatting arm must be a boolean',
+        };
+      }
       return { supported: true, mutating: false };
     case 'pasteFormatting':
       return { supported: true, mutating: true };
     case 'setLineSpacing': {
-      // Bounds are `w:spacing/@w:line`'s own (ST_SignedTwipsMeasure in practice, but Word
-      // rejects a non-positive line height outright). Checked here so a malformed pick is
-      // refused with a typed reason rather than writing a `w:spacing` Word will not open.
+      // Bounds are `w:spacing/@w:line`'s own. A non-positive line height is refused here with a
+      // typed reason, not written as an invalid `w:spacing`.
       const rules = ['multiple', 'exact', 'atLeast'];
       if (!rules.includes(command.rule)) {
         return {
@@ -318,15 +239,26 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
         };
       }
       // The `href` vocabulary is the WEB's, because that is what the contract declares and
-      // what a host already has: `#name` is a bookmark in this document, anything else is
-      // an external target. The allowlist is applied where the relationship is written, so
-      // `can` reports only what it can check without touching the package.
+      // what a host already has: `#name` is a bookmark in this document (`w:anchor`), anything
+      // else is an external target (`r:id`) (`hyperlink`, ECMA-376 §17.16.22, `CT_Hyperlink`).
+      // Both target checks are the ones the write applies, and neither needs the document, so
+      // `can` refuses what `exec` would.
       if (typeof command.href !== 'string' || command.href.length === 0) {
         return {
           supported: false,
           code: 'invalidArgs',
           reason: 'insertHyperlink requires an href',
         };
+      }
+      if (hyperlinkTargetProblem(command.href) !== null) {
+        return { supported: false, code: 'invalidArgs', reason: LINK_TARGET_REFUSAL };
+      }
+      if (command.text !== undefined && command.text.length === 0) {
+        return { supported: false, code: 'invalidArgs', reason: LINK_TEXT_REFUSAL };
+      }
+      // A control character cannot appear in a `w:t` (XML 1.0 `Char`): the store refuses it.
+      if (command.text !== undefined && !isValidXmlText(command.text)) {
+        return { supported: false, code: 'invalidArgs', reason: LINK_TEXT_CHARACTER_REFUSAL };
       }
       return { supported: true, mutating: true };
     }
@@ -384,10 +316,7 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
           };
         }
       }
-      if (
-        command.alignment !== undefined &&
-        !['left', 'center', 'right', 'justify'].includes(command.alignment)
-      ) {
+      if (command.alignment !== undefined && !ALIGNMENTS.includes(command.alignment)) {
         return { supported: false, code: 'invalidArgs', reason: 'unknown alignment' };
       }
       if (command.direction !== undefined && !['ltr', 'rtl'].includes(command.direction)) {
@@ -442,7 +371,7 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
           ) {
             return { supported: false, code: 'invalidArgs', reason: 'unknown tab leader' };
           }
-          // Two stops at one position is markup Word never writes, and the reader keeps
+          // Two stops at one position is markup files never hold, and the reader keeps
           // only the last — so the file would say one thing and the editor another.
           if (positions.has(stop.positionTwips)) {
             return {
@@ -480,9 +409,9 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
       return { supported: true, mutating: true };
     }
     case 'toggleList':
-      return command.kind === 'bullet' || command.kind === 'ordered'
-        ? { supported: true, mutating: true }
-        : { supported: false, reason: `list kind '${command.kind}' is not supported` };
+    case 'restartListNumbering':
+    case 'continueListNumbering':
+      return listCommandSupport(command);
     case 'adjustIndent':
       return command.direction === 'increase' || command.direction === 'decrease'
         ? { supported: true, mutating: true }
@@ -503,12 +432,13 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
     case 'removeTabMark':
       return classifySelectionEdit(command);
     case 'insertText':
-      return command.target === undefined
-        ? { supported: true, mutating: true }
-        : {
-            supported: false,
-            reason: 'DocTarget addressing is not supported; text inserts at the selection',
-          };
+      if (command.target !== undefined) {
+        return {
+          supported: false,
+          reason: 'DocTarget addressing is not supported; text inserts at the selection',
+        };
+      }
+      return insertTextArgumentRefusal(command.text) ?? { supported: true, mutating: true };
     case 'deleteText':
       return command.target === undefined
         ? { supported: true, mutating: true }
@@ -565,6 +495,8 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
             reason: 'proposeDeletion requires a non-empty author',
           }
         : { supported: true, mutating: true };
+    case 'setPageNumbering':
+      return pageNumberingSupport(command);
     case 'setPageSetup': {
       const dims = [command.pageWidth, command.pageHeight];
       const margins = [
@@ -644,6 +576,7 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
             reason: `insertTable needs whole rows and cols of at least 1, at most ${MAX_INSERT_TABLE_ROWS}×${MAX_INSERT_TABLE_COLUMNS}, and at most ${MAX_INSERT_TABLE_CELLS} cells`,
           };
     case 'insertToc':
+    case 'updateFields': // The surface gate refuses an invalid scope with `invalidArgs`.
       return { supported: true, mutating: true };
     case 'editTextFormField':
       return { supported: true, mutating: false };
@@ -679,6 +612,17 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
           supported: false,
           code: 'invalidArgs',
           reason: 'removeToc tocId must be a non-empty string',
+        };
+      }
+      return { supported: true, mutating: true };
+    case 'removeSectionBreak':
+      return { supported: true, mutating: true };
+    case 'setSectionBreakType':
+      if (command.breakType !== 'nextPage' && command.breakType !== 'continuous') {
+        return {
+          supported: false,
+          code: 'invalidArgs',
+          reason: "setSectionBreakType breakType must be 'nextPage' or 'continuous'",
         };
       }
       return { supported: true, mutating: true };
@@ -798,7 +742,10 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
     case 'deleteRow':
     case 'insertColumn':
     case 'deleteColumn':
+    case 'moveRow':
+    case 'moveColumn':
     case 'deleteTable':
+    case 'deleteCells':
     case 'setCellFill':
     case 'setTableCellVerticalAlignment':
     case 'setTableBorders':
@@ -814,9 +761,14 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
         : { supported: false, reason: tableSupport.reason ?? 'unsupported table command' };
     }
     case 'selectTableRegion':
-      return command.region === 'table'
+      // Every region selects without an edit; an unknown region refuses.
+      return TABLE_REGIONS.has(command.region)
         ? { supported: true, mutating: false }
-        : { supported: false, reason: `selecting a table ${command.region} is not supported yet` };
+        : {
+            supported: false,
+            code: 'invalidArgs',
+            reason: `unknown table region ${String(command.region)}`,
+          };
     case 'setSelection': {
       // Shape gate only: whether an anchor's paraId exists (and its `search` phrase is
       // unique) is a property of the DOCUMENT, checked at exec — the same split as
@@ -838,8 +790,13 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
     case 'insertTextBox':
       return { supported: true, mutating: true };
     case 'insertChart':
-    case 'setChartData':
     case 'setChartType':
+      // The type is checked without the document, so `can` refuses what `exec` would. The
+      // reason is the chart lane's own key, which chart chrome translates.
+      return isChartType(command.chartType)
+        ? { supported: true, mutating: true }
+        : { supported: false, code: 'invalidArgs', reason: 'chart.errors.unsupportedType' };
+    case 'setChartData':
     case 'setChartFormat':
     case 'setChartColor':
       return { supported: true, mutating: true };
@@ -858,6 +815,8 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
             code: 'invalidArgs',
             reason: 'insertImage requires png/jpeg/gif bytes and finite dimensions',
           };
+    case 'replaceEmbeddedObject':
+      return { supported: true, mutating: true };
     case 'replaceImage':
       return command.data instanceof Uint8Array
         ? { supported: true, mutating: true }
@@ -902,6 +861,10 @@ export function classifyCommand(command: EditorCommand): CommandSupport {
         : { supported: false, code: 'invalidArgs', reason: `${command.type} needs a name` };
     case 'setWatermark':
       return mutatingUnlessRefused(watermarkRefusal(command.watermark));
+    case 'setAutoHyphenation':
+      return mutatingUnlessRefused(
+        typeof command.enabled === 'boolean' ? null : 'setAutoHyphenation requires enabled: boolean'
+      );
     default:
       return { supported: false, reason: unknownCommandReason(command.type) };
   }
@@ -929,4 +892,5 @@ export {
   pageSetupEqual,
   snapshotsEqual,
   tableContextEqual,
+  withUnmovedFields,
 } from './docx-editor-equality.ts';

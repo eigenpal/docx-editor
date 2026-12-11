@@ -4,7 +4,7 @@
 // of the cascade — `w:docDefaults`, each style in the `basedOn` chain, then the paragraph's
 // own `w:pPr` — in that order, lowest precedence first. Every read here took the FIRST
 // matching entry, which is the document's defaults and never what the paragraph is actually
-// written in. On Word's own blank template that meant:
+// written in. On the standard blank template that meant:
 //
 //   * "Add space before paragraph" wrote 24pt and the menu went on saying "Add", because the
 //     read still answered the `w:docDefaults` 8pt beside it (issue #360);
@@ -13,7 +13,7 @@
 //   * Increase Indent re-read the style's indent and rewrote the same single step forever.
 //
 // Separately, `w:beforeAutospacing` REPLACES the measurement beside it, so on a document
-// whose defaults carry the flag — what Word writes for HTML-shaped content — a space-before
+// whose defaults carry the flag — common for HTML-shaped content — a space-before
 // write landed in the XML and moved nothing on the page at all.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
@@ -45,7 +45,7 @@ const STYLES =
   '</w:pPr></w:style>' +
   '</w:styles>';
 
-/** Word's HTML-shaped defaults: a measurement with the autospacing flag on top of it. */
+/** HTML-shaped defaults: a measurement with the autospacing flag on top of it. */
 const AUTOSPACING_STYLES =
   `<w:styles xmlns:w="${W}">` +
   '<w:docDefaults><w:pPrDefault><w:pPr>' +
@@ -95,7 +95,7 @@ describe('paragraph reads answer the cascade, not its floor', () => {
   test('space before/after report what the paragraph was just given (issue #360)', () => {
     const container = document.createElement('div');
     document.body.append(container);
-    // Word's blank template, whose `w:docDefaults` state 8pt after and nothing before.
+    // The standard blank template, whose `w:docDefaults` state 8pt after and nothing before.
     const editor = createDocxEditor({ container, document: 'blank' });
     editor.exec({ type: 'insertText', text: 'Hello world' });
     expect(editor.snapshot().formatting?.spaceAfterPt).toBe(8);
@@ -142,7 +142,7 @@ describe('paragraph reads answer the cascade, not its floor', () => {
     expect(editor.snapshot().formatting?.alignment).toBe('left');
 
     expect(editor.exec({ type: 'setParagraphSpacing', afterPt: 0 }).ok).toBe(true);
-    // Explicit zero, the way Word's "Remove space after paragraph" writes it: it blocks the
+    // Explicit zero, the way "Remove space after paragraph" writes it: it blocks the
     // style's 12pt rather than letting it back in.
     expect(editor.snapshot().formatting?.spaceAfterPt).toBe(0);
     expect(paintedSpacing(editor).after).toBe(0);
@@ -264,7 +264,7 @@ describe('a paragraph can switch its style page break off', () => {
     );
     expect(breaking.surface!.layout().pages.length).toBe(2);
 
-    // Word writes this when the author unchecks "Page break before" on one instance. Read
+    // Saved files carry this when the author unchecks "Page break before" on one instance. Read
     // any-wins, the style's own entry still matched and the document grew a blank page.
     const cancelled = mount(
       '<w:p><w:r><w:t>alpha</w:t></w:r></w:p>' +

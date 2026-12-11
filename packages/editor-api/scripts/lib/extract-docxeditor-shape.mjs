@@ -6,9 +6,9 @@
  *
  * This is deliberately the mirror image of `extract-word-reference.mjs`,
  * but simpler: DocxEditor's declarations live in exactly one
- * `declare namespace DocxEditor { ... }` block (no Word/OfficeExtension
+ * `declare namespace DocxEditor { ... }` block (no `Word`/`OfficeExtension`
  * split to reconstruct), and a manifest entry's `namespace` field — which
- * only records *where the symbol lived in Microsoft's source* — is
+ * only records *where the symbol lived in the upstream source* — is
  * irrelevant here and ignored.
  */
 
@@ -156,7 +156,7 @@ function isDocxEditorNamespace(stmt) {
  * @param {Record<string, { members?: string[]; isFunction?: boolean }>} manifestSymbols
  *   The same per-symbol selection map used against the upstream reference.
  *   Any `namespace` field on an entry (recording where the symbol lived in
- *   *Microsoft's* source) is ignored here.
+ *   the *upstream* source) is ignored here.
  * @returns Raw authored symbol facts, in exactly the shape
  *   `buildReferenceFixture`/`compareFixtures` expect.
  */

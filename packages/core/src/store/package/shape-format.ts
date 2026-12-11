@@ -5,7 +5,7 @@
 // as formatting a selected group does. A standalone legacy `w:pict` draws VML shapes. A text box
 // is a `wps:wsp` or a VML shape like any other: its fill and outline are the box's.
 //
-// A drawing that Word wrote inside `mc:AlternateContent` keeps a VML copy in `mc:Fallback`. When
+// A drawing written inside `mc:AlternateContent` keeps a VML copy in `mc:Fallback`. When
 // the copy draws the same shapes in the same order, an edit writes it too (`tree-op-shape-format`),
 // so a reader of only the fallback shows the same colours.
 

@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A toolbar in a host layout without the write-lock notice was disabled with no visible reason while the selection was locked.",
+  "after": "DocxEditor.Toolbar shows a short write-lock status with the full reason while snapshot().writeLock is set.",
+  "reason": "The change is adapter chrome that reads the existing local writeLock snapshot value. It adds no operation, shared field, or package change.",
+  "tests": [
+    "packages/react/test/toolbar-write-lock-status.test.tsx",
+    "packages/vue/test/toolbar-write-lock-status.test.ts"
+  ],
+  "changeset": "toolbar-write-lock-status",
+  "migration": null
+}

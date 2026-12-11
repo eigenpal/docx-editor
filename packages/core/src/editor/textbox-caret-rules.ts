@@ -2,7 +2,8 @@
 // selection frame read, so the frame never says a box is editable that entry refuses.
 //
 // Turned text has no upright caret geometry; upright text in a turned box keeps it. A story
-// holding a table is not edited in place either.
+// may hold tables: `w:txbxContent` (CT_TxbxContent, ECMA-376 Part 1, 20.4.2.38) takes any
+// block-level content, and its cells take a caret as body cells do.
 
 import type { InlineDrawingRecord, AnchoredDrawingRecord } from '../layout/drawing-layout.ts';
 import { parentNodeOf } from '../store/package/ooxml-edit.ts';
@@ -55,7 +56,6 @@ export function textboxTakesCaret(
     !shapeTurnsText(part, storyRootId) &&
     drawing.transform.rotationDegrees === 0 &&
     story.contentRotation === undefined &&
-    story.fragments.length > 0 &&
-    story.fragments.every((fragment) => fragment.kind === 'paragraph')
+    story.fragments.length > 0
   );
 }

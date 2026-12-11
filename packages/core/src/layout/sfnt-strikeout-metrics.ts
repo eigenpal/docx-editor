@@ -1,6 +1,6 @@
 // OS/2 strikeout stroke, read from an admitted face's own bytes.
 //
-// Word paints `w:separator` as a strikeout stroke: the footnote rule's thickness and its
+// Layout paints `w:separator` as a strikeout stroke: the footnote rule's thickness and its
 // offset above the baseline are the face's `yStrikeoutSize` and `yStrikeoutPosition` scaled
 // to the run's size, not a fixed hairline at one quarter of the font size. Calibri 11pt
 // gives 0.720pt at 2.75pt; Arial at the same 11pt gives 0.548pt at 2.847pt.

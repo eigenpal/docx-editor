@@ -10,6 +10,8 @@ import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-proje
 import type { BlockFragmentRecord, TableFragmentRecord } from './semantic-records.ts';
 import { readTableStructure, type TableFloatPosition } from './semantic-table.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
+import { noteFloatStack } from './table-float-frame.ts';
+import { sameTablePosition } from './table-float-stack.ts';
 import type { ExclusionZone } from './drawing-exclusion.ts';
 
 type PositionedTableFragment = TableFragmentRecord & { readonly outOfFlow: true };
@@ -41,6 +43,24 @@ const anchorsByParagraphMemo = new WeakMap<
   ReadonlyMap<string, readonly PositionedTableAnchor[]>
 >();
 
+const sharedAnchorTablesMemo = new WeakMap<readonly PositionedTableAnchor[], ReadonlySet<string>>();
+
+/** True when another positioned table waits for the same anchor as `tableId`. */
+export function sharesAnchor(
+  positionedTables: readonly PositionedTableAnchor[],
+  tableId: string
+): boolean {
+  let shared = sharedAnchorTablesMemo.get(positionedTables);
+  if (!shared) {
+    const ids = new Set<string>();
+    for (const group of positionedTablesByAnchor(positionedTables).values())
+      if (group.length > 1) for (const anchor of group) ids.add(anchor.table.id);
+    shared = ids;
+    sharedAnchorTablesMemo.set(positionedTables, shared);
+  }
+  return shared.has(tableId);
+}
+
 export function positionedTablesByAnchor(
   positionedTables: readonly PositionedTableAnchor[]
 ): ReadonlyMap<string, readonly PositionedTableAnchor[]> {
@@ -66,6 +86,16 @@ export function positionedTableAnchors(
   compatibilityMode?: number
 ): PositionedTableAnchor[] {
   const result: PositionedTableAnchor[] = [];
+  const floatOf = (table: OoxmlElement) =>
+    readTableStructure(
+      table,
+      contentWidth,
+      0,
+      styleCascade,
+      displayMode,
+      authorFilter,
+      compatibilityMode
+    )?.float;
   let nextParagraphId: string | undefined;
   // A text-positioned float follows the next block in flow, an in-flow table included; a
   // page- or margin-positioned one keeps the next paragraph, which prices its earlier text.
@@ -81,15 +111,7 @@ export function positionedTableAnchors(
       continue;
     }
     if (block.kind !== 'table') continue;
-    const float = readTableStructure(
-      block.table,
-      contentWidth,
-      0,
-      styleCascade,
-      displayMode,
-      authorFilter,
-      compatibilityMode
-    )?.float;
+    const float = floatOf(block.table);
     if (!float || float.ySpec === 'inline') {
       nextFlowId = block.table.id;
       continue;
@@ -103,7 +125,21 @@ export function positionedTableAnchors(
       float,
     });
   }
-  return result.reverse();
+  result.reverse();
+  // A later table of a stack takes the frame indent of the first table
+  // (`table-float-frame.ts`). The walk above read each float before it knew the stacks, so
+  // each float is read again after its table's record is set. Top first, so a record always
+  // names the first table of its stack.
+  return result.map((table, index) => {
+    const above = result[index - 1];
+    const stacks =
+      above !== undefined &&
+      above.sourceIndex === table.sourceIndex - 1 &&
+      above.anchorId === table.anchorId &&
+      sameTablePosition(table.table, above.table);
+    noteFloatStack(table.table, stacks ? above.table : undefined);
+    return { ...table, float: floatOf(table.table) ?? table.float };
+  });
 }
 
 function sameAnchorSignals(

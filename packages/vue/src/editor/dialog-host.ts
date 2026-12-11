@@ -17,6 +17,7 @@ import {
 import type { DocxEditorPopups } from './popup-config';
 import type {
   CompareDocumentsDialogSession,
+  DeleteCellsSession,
   TextFormFieldDialogSession,
   RevisionMarkupDialogSession,
 } from '@docx-editor.dev/core/editor';
@@ -26,10 +27,20 @@ import { DocxEditorParagraphDialog } from './DocxEditorParagraphDialog';
 import { DocxEditorWatermarkDialog } from './DocxEditorWatermark';
 import { DocxEditorBookmarkDialog } from './DocxEditorBookmark';
 import { DocxEditorSplitCellDialog } from './DocxEditorSplitCell';
+import { DocxEditorNumberingValueDialog } from './DocxEditorNumberingValue';
+import { DocxEditorPageNumbersDialog } from './DocxEditorPageNumbers';
 import { DocxEditorTextFormFieldDialog } from './DocxEditorTextFormFieldDialog';
 import { DocxEditorRevisionMarkupDialog } from './DocxEditorRevisionMarkupDialog';
 import { DocxEditorCompareDocumentsDialog } from './DocxEditorCompareDocumentsDialog';
-type DialogKind = 'pageSetup' | 'paragraph' | 'watermark' | 'bookmark' | 'splitCell';
+import { DocxEditorDeleteCellsDialog } from './DocxEditorDeleteCellsDialog';
+type DialogKind =
+  | 'pageSetup'
+  | 'paragraph'
+  | 'watermark'
+  | 'bookmark'
+  | 'splitCell'
+  | 'numberingValue'
+  | 'pageNumbers';
 const key: InjectionKey<ReturnType<typeof createHost>> = Symbol('docx.dialogs');
 function createHost(config: () => DocxEditorPopups | undefined) {
   const target = shallowRef<HTMLElement | null>(null);
@@ -37,6 +48,7 @@ function createHost(config: () => DocxEditorPopups | undefined) {
   const session = shallowRef<TextFormFieldDialogSession | null>(null);
   const revisionSession = shallowRef<RevisionMarkupDialogSession | null>(null);
   const compareSession = shallowRef<CompareDocumentsDialogSession | null>(null);
+  const deleteCells = shallowRef<DeleteCellsSession | null>(null);
   let opener: HTMLElement | null = null;
   const close = () => {
     active.value = null;
@@ -46,11 +58,22 @@ function createHost(config: () => DocxEditorPopups | undefined) {
     revisionSession.value = null;
     compareSession.value?.cancel();
     compareSession.value = null;
+    deleteCells.value?.cancel();
+    deleteCells.value = null;
     const returnFocusTo = opener;
     opener = null;
     void nextTick(() => {
-      const open = active.value || session.value || revisionSession.value || compareSession.value;
-      if (!open && returnFocusTo?.isConnected) returnFocusTo.focus({ preventScroll: true });
+      const open =
+        active.value ||
+        session.value ||
+        revisionSession.value ||
+        compareSession.value ||
+        deleteCells.value;
+      if (open || !returnFocusTo?.isConnected) return;
+      // Only when focus is lost. A dialog that closed after OK has put it in the document.
+      const focused = returnFocusTo.ownerDocument.activeElement;
+      if (focused && focused !== returnFocusTo.ownerDocument.body) return;
+      returnFocusTo.focus({ preventScroll: true });
     });
   };
   const open = (kind: DialogKind, focus?: HTMLElement | null) => {
@@ -68,6 +91,7 @@ function createHost(config: () => DocxEditorPopups | undefined) {
     session,
     revisionSession,
     compareSession,
+    deleteCells,
     open,
     close,
     get ownsPageSetup() {
@@ -89,7 +113,8 @@ export const DialogHost = defineComponent({
           (host.active.value && config?.[host.active.value] === false) ||
           (host.session.value && config?.textFormField === false) ||
           (host.revisionSession.value && config?.revisionMarkup === false) ||
-          (host.compareSession.value && config?.compareDocuments === false)
+          (host.compareSession.value && config?.compareDocuments === false) ||
+          (host.deleteCells.value && config?.deleteCells === false)
         )
           host.close();
       },
@@ -221,6 +246,36 @@ export const DialogHost = defineComponent({
       },
       { immediate: true }
     );
+    // Backspace over selected cells. A `false` popup registers nothing, so Backspace clears
+    // the cells; the dialog renders in the mount when one exists.
+    watch(
+      [editor, host.target, () => p.popups?.deleteCells === false],
+      ([value, target, disabled], _old, onCleanup) => {
+        if (!value || !target || disabled) return;
+        const disposeDeleteCells = value.setDeleteCellsChrome(
+          {
+            onRequest: (session) => {
+              host.close();
+              host.deleteCells.value = session;
+              session.signal.addEventListener(
+                'abort',
+                () => {
+                  if (host.deleteCells.value === session) host.deleteCells.value = null;
+                },
+                { once: true }
+              );
+            },
+          },
+          { fallback: true }
+        );
+        onCleanup(() => {
+          disposeDeleteCells();
+          host.deleteCells.value?.cancel();
+          host.deleteCells.value = null;
+        });
+      },
+      { immediate: true }
+    );
     return () => [
       slots.default?.(),
       host.target.value
@@ -250,6 +305,16 @@ export const DialogHost = defineComponent({
                 ? renderPopup(p.popups.splitCell, { open: true, onClose: host.close })
                 : h(DocxEditorSplitCellDialog, { open: true, onClose: host.close })
               : null,
+            host.active.value === 'numberingValue' && p.popups?.numberingValue !== false
+              ? p.popups?.numberingValue
+                ? renderPopup(p.popups.numberingValue, { open: true, onClose: host.close })
+                : h(DocxEditorNumberingValueDialog, { open: true, onClose: host.close })
+              : null,
+            host.active.value === 'pageNumbers' && p.popups?.pageNumbers !== false
+              ? p.popups?.pageNumbers
+                ? renderPopup(p.popups.pageNumbers, { open: true, onClose: host.close })
+                : h(DocxEditorPageNumbersDialog, { open: true, onClose: host.close })
+              : null,
             host.revisionSession.value && p.popups?.revisionMarkup !== false
               ? p.popups?.revisionMarkup
                 ? renderPopup(
@@ -272,6 +337,18 @@ export const DialogHost = defineComponent({
                 : h(DocxEditorCompareDocumentsDialog, {
                     session: host.compareSession.value,
                     key: sessionKey(host.compareSession.value),
+                  })
+              : null,
+            host.deleteCells.value && p.popups?.deleteCells !== false
+              ? p.popups?.deleteCells
+                ? renderPopup(
+                    p.popups.deleteCells,
+                    { session: host.deleteCells.value },
+                    host.deleteCells.value
+                  )
+                : h(DocxEditorDeleteCellsDialog, {
+                    session: host.deleteCells.value,
+                    key: sessionKey(host.deleteCells.value),
                   })
               : null,
             host.session.value && p.popups?.textFormField !== false

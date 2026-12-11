@@ -3,7 +3,9 @@
 // The anchor of each field is the node id the field projection keys synthesis on: the begin
 // `w:fldChar` of a complex field, or the `w:fldSimple` element. Only outermost fields count:
 // a LISTNUM nested in another field's instruction or result is part of that field. A field
-// inside a deletion does not count, because accepting the deletion removes it.
+// inside a deletion does not count, because accepting the deletion removes it. A TOC, TOA,
+// INDEX, or BIBLIOGRAPHY field open at the paragraph end is transparent, as in layout, so a
+// LISTNUM in the first entry counts like one in a later entry.
 
 import {
   fldSimpleInstr,
@@ -12,6 +14,7 @@ import {
   type OoxmlNode,
 } from '@docx-editor.dev/core/store';
 import { walkStoryParagraphs } from './story-paragraph-walk.ts';
+import { openListFieldMarkerTest } from '../store/package/field-nodes.ts';
 import {
   MAX_INLINE_CONTAINER_DEPTH,
   nextInlineContainerDepth,
@@ -62,6 +65,8 @@ export function listNumFieldsOf(paragraph: OoxmlElement): readonly ScannedListNu
   let beginId: string | null = null;
   let captured = false;
   let deletedDepth = 0;
+  // An open TOC's markers are skipped: the fields of its first entry are outermost here.
+  const isOpenListFieldMarker = openListFieldMarkerTest(paragraph);
 
   const capture = (): void => {
     if (captured || field.nesting !== 1 || field.phase !== 'instruction') return;
@@ -82,6 +87,7 @@ export function listNumFieldsOf(paragraph: OoxmlElement): readonly ScannedListNu
     if (node.kind === 'run') {
       for (const grand of node.children) {
         if (!consumeScanNode(budget)) return;
+        if (isOpenListFieldMarker(grand)) continue;
         if (isFldChar(grand, 'begin')) {
           onFldCharBegin(field);
           if (field.nesting === 1) {
@@ -140,14 +146,34 @@ export function listNumSignatureOf(paragraph: OoxmlElement): string {
 
 const blockHasListNum = new WeakMap<OoxmlElement, boolean>();
 
+/**
+ * Whether the block holds an instruction text or a simple field anywhere. A LISTNUM field
+ * needs `w:instrText` (CT_Text, 17.16.23), `w:delInstrText` (CT_Text, 17.16.13), or
+ * `w:fldSimple` (CT_SimpleField, 17.16.19), the nodes the paragraph scan reads, so a block
+ * without any of them needs no paragraph scan. Most blocks of a long document have no field, and
+ * this walk only tests each node's kind and name, with no field state.
+ */
+function mayHoldField(block: OoxmlElement): boolean {
+  const stack: OoxmlNode[] = [block];
+  while (stack.length > 0) {
+    const node = stack.pop()!;
+    if (node.kind === 'textValue') continue;
+    if (isInstrText(node) || isFldSimple(node)) return true;
+    for (const child of node.children) stack.push(child);
+  }
+  return false;
+}
+
 /** Whether any paragraph of the story's blocks holds a LISTNUM field; memoized per block. */
 export function storyHasListNumFields(blocks: readonly OoxmlElement[]): boolean {
   for (const block of blocks) {
     let has = blockHasListNum.get(block);
     if (has === undefined) {
-      has = walkStoryParagraphs([block], 8, true).some(
-        (paragraph) => listNumFieldsOf(paragraph).length > 0
-      );
+      has =
+        mayHoldField(block) &&
+        walkStoryParagraphs([block], 8, true).some(
+          (paragraph) => listNumFieldsOf(paragraph).length > 0
+        );
       blockHasListNum.set(block, has);
     }
     if (has) return true;

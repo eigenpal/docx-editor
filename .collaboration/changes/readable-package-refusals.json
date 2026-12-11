@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A refused package read reported only its code, and a compound file was refused as invalid ZIP data.",
+  "after": "A refused package read also states its cause in plain words, and a compound file (CFB) gets the detail compound-file. The codes stay the same.",
+  "reason": "Only refusal text and the detail of a refused read change. Shared nodes, operations, and package serialization stay the same.",
+  "tests": ["packages/core/src/store/__tests__/rejection-text.test.ts"],
+  "changeset": "readable-refusal-messages",
+  "migration": null
+}

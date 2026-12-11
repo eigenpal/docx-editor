@@ -1,6 +1,6 @@
 // Document-property fields (TITLE, AUTHOR, SUBJECT, KEYWORDS, LASTSAVEDBY, COMMENTS, and the
 // generic DOCPROPERTY "Name") paint their value from the parsed document properties when the
-// field carries no cached result of its own — exactly like Word.
+// field carries no cached result of its own.
 
 import { describe, expect, test } from 'bun:test';
 import {

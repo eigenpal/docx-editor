@@ -1,0 +1,487 @@
+---
+title: 'Automatic hyphenation'
+description: 'Hyphenate text at line ends in documents that turn on automatic hyphenation, with the hyphenation module and the patterns that you supply.'
+category: 'Pro'
+order: 69
+---
+
+The hyphenation module hyphenates words at line ends, in the editor and in PDF export. It requires the EigenPal Pro License. Import it from `@docx-editor.dev/pro/hyphenation`.
+
+Without the module, the editor keeps every word whole at line ends. The document still keeps its hyphenation settings when you save it.
+
+## Languages and patterns
+
+The module hyphenates a language when you give it hyphenation patterns for that language. The module holds no pattern data and installs no pattern package. You choose each pattern file, check its license, and pass it with the `patterns` option. See [Add languages](#add-languages).
+
+| Language                     | Key in `patterns`                                     |
+| ---------------------------- | ----------------------------------------------------- |
+| Any language                 | Its primary subtag, such as `de` or `sv`              |
+| Norwegian Bokmål and Nynorsk | `nb`, `nn`, and `no`, because documents use all three |
+
+## What controls hyphenation
+
+The document controls hyphenation. The editor reads the settings that the DOCX file stores, and users can change two of them in the editor:
+
+| Setting | Element | Effect |
+| --- | --- | --- |
+| Automatic hyphenation | `w:autoHyphenation` in the settings part | Turns hyphenation on for the whole document |
+| Hyphenation zone | `w:hyphenationZone` | A word hyphenates only when the room left on the line is at least this wide. The default is 0.25 in. Documents in compatibility mode 15 or later do not use the zone |
+| Consecutive hyphen limit | `w:consecutiveHyphenLimit` | The most lines in a row that can end with a hyphen |
+| Capitals | `w:doNotHyphenateCaps` | Keeps words in capitals whole |
+| One paragraph | `w:suppressAutoHyphens` in the paragraph properties | Keeps the words of that paragraph whole |
+| Language | `w:lang` on the run, its style, or the document defaults | Selects the patterns |
+
+The language comes from the text, not from the browser or the UI locale. A run marked `de-DE` or `de-AT` uses the patterns of the `de` key. Text that you type takes the language of the text at the caret.
+
+Text in a language without patterns keeps its words whole. Text with no language uses the default language that you set, or keeps its words whole. See [Text with no language](#text-with-no-language).
+
+## What users see
+
+- A word that does not fit at the end of a line breaks at a hyphenation point, and the line ends with a hyphen.
+- The hyphen is not document text. Copy, search, and saved files do not contain it.
+- When you edit a hyphenated word, the line breaks again at the new hyphenation points.
+- A word that continues into another run is not hyphenated. A word with an optional hyphen breaks only at its optional hyphens.
+- A word that does not fit on a full line hyphenates before the editor cuts it at a character.
+- The part of a word that moves to the next line has at least three letters.
+- A justified line can shrink its spaces a little to keep a longer first part.
+- In a collaboration session, each participant hyphenates the same text the same way.
+
+The patterns of a language load the first time a document needs them. Until they arrive, the first layout keeps words whole. Then the editor lays out the document again. To hyphenate in the first layout, preload the languages that you expect.
+
+## Register the hyphenation module
+
+Pass `hyphenationModule()` with your patterns to the editor through `modules`. In these examples, `./hyphenation/de.json` is pattern data that you converted at build time. See [Load prebuilt data](#load-prebuilt-data).
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+import { DocxEditor } from '@docx-editor.dev/react';
+import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
+
+// Next.js; with Vite, read import.meta.env.VITE_DOCX_LICENSE.
+const licenseKey = process.env.NEXT_PUBLIC_DOCX_LICENSE;
+const patterns = { de: () => import('./hyphenation/de.json') };
+const modules = [hyphenationModule({ licenseKey, patterns, preload: ['de-DE'] })];
+
+export function Editor({ bytes }: { bytes: Uint8Array }) {
+  return (
+    <DocxEditor.Root document={bytes} modules={modules}>
+      <DocxEditor.Toolbar />
+      <DocxEditor.Viewport>
+        <DocxEditor.Content />
+      </DocxEditor.Viewport>
+    </DocxEditor.Root>
+  );
+}
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<script setup lang="ts">
+import {
+  DocxEditorContent,
+  DocxEditorRoot,
+  DocxEditorToolbar,
+  DocxEditorViewport,
+} from '@docx-editor.dev/vue';
+import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
+
+defineProps<{ bytes: Uint8Array }>();
+
+const licenseKey = import.meta.env.VITE_DOCX_LICENSE;
+const patterns = { de: () => import('./hyphenation/de.json') };
+const modules = [hyphenationModule({ licenseKey, patterns, preload: ['de-DE'] })];
+</script>
+
+<template>
+  <DocxEditorRoot :document="bytes" :modules="modules">
+    <DocxEditorToolbar />
+    <DocxEditorViewport>
+      <DocxEditorContent />
+    </DocxEditorViewport>
+  </DocxEditorRoot>
+</template>
+```
+
+</Framework>
+</FrameworkTabs>
+
+- `patterns` is required. Options without a language are refused with a `TypeError`.
+- Define `patterns` once, outside your components. A new object lays out open documents again.
+- `preload` is optional. Tags without patterns are ignored.
+- Installation applies to the whole page or process and persists after editor disposal.
+- An editor that is already open lays out its document again when the module is installed.
+
+## Turn hyphenation on or off
+
+Users turn automatic hyphenation on or off with **Format > Automatic hyphenation**. The item is the `layout.hyphenation` chrome slot. It sets `w:autoHyphenation` in the settings part for the whole document.
+
+- The change is one undo step. It is never a tracked change, also in suggesting mode.
+- The editor lays out the document again at once. The setting is saved with the document.
+- In a collaboration session, the change reaches every participant.
+- Without the hyphenation module, the item is disabled and shows the reason.
+
+To change the setting from code, run the `setAutoHyphenation` command:
+
+```ts
+editor.exec({ type: 'setAutoHyphenation', enabled: true });
+```
+
+In the automation API, assign `document.autoHyphenation`. See [Hyphenation and language](/docs/2.x/editor-api/formatting#hyphenation-and-language).
+
+## Set the language of text
+
+The language of the text selects the patterns. Users set it with **Review > Language**. The item is the `review.language` chrome slot. It sets `w:lang` on the selected runs, or on the text that you type next at the caret. In suggesting mode, the change is a tracked formatting change.
+
+The picker marks the languages that hyphenate. It names each language in the UI locale. Use the `languages` prop to choose the languages that it offers:
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+<DocxEditor
+  document={bytes}
+  modules={modules}
+  languages={['de-DE', 'de-CH', { tag: 'nb-NO', label: 'Norsk (bokmål)' }, 'en-US']}
+/>
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<DocxEditor
+  :document="bytes"
+  :modules="modules"
+  :languages="['de-DE', 'de-CH', { tag: 'nb-NO', label: 'Norsk (bokmål)' }, 'en-US']"
+/>
+```
+
+</Framework>
+</FrameworkTabs>
+
+The editor drops invalid and duplicate tags with a warning. The picker always shows the language of the selection, also when the list does not contain it.
+
+In the automation API, assign `range.languageId`, for example `'German'`. See [Hyphenation and language](/docs/2.x/editor-api/formatting#hyphenation-and-language).
+
+### Replace the controls
+
+Both controls are toolbar parts: `Toolbar.Language` and `Toolbar.Hyphenation`. The default toolbar does not show them. Add them, style them with `className`, or swap the trigger with `asChild`, like the other parts.
+
+To build your own picker, call `useLanguagePicker()` in a component inside the editor root. This example adds a select to the toolbar and removes both menu rows:
+
+<FrameworkTabs>
+<Framework value="react">
+
+```tsx
+import { DocxEditor, useLanguagePicker } from '@docx-editor.dev/react';
+
+function LanguageSelect() {
+  const { value, options, setValue, isEnabled } = useLanguagePicker();
+  return (
+    <select
+      aria-label="Language"
+      value={value ?? ''}
+      disabled={!isEnabled}
+      onChange={(event) => setValue(event.target.value)}
+    >
+      <option value="" disabled>
+        Mixed
+      </option>
+      {options.map((option) => (
+        <option key={option.tag} value={option.tag}>
+          {option.hyphenates ? `${option.label} (hyphenates)` : option.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+export function Editor({ bytes }: { bytes: Uint8Array }) {
+  return (
+    <DocxEditor.Root document={bytes} modules={modules} languages={['de-DE', 'en-US']}>
+      <DocxEditor.Menu>
+        <DocxEditor.Menu.Format>
+          <DocxEditor.Menu.Item slotId="layout.hyphenation" hidden />
+        </DocxEditor.Menu.Format>
+        <DocxEditor.Menu.Review>
+          <DocxEditor.Menu.Item slotId="review.language" hidden />
+        </DocxEditor.Menu.Review>
+      </DocxEditor.Menu>
+      <DocxEditor.Toolbar>
+        <DocxEditor.Toolbar.Hyphenation className="my-toggle" />
+        <LanguageSelect />
+      </DocxEditor.Toolbar>
+      <DocxEditor.Viewport>
+        <DocxEditor.Content />
+      </DocxEditor.Viewport>
+    </DocxEditor.Root>
+  );
+}
+```
+
+</Framework>
+<Framework value="vue">
+
+```vue
+<!-- LanguageSelect.vue -->
+<script setup lang="ts">
+import { useLanguagePicker } from '@docx-editor.dev/vue';
+
+const { value, options, setValue, isEnabled } = useLanguagePicker();
+</script>
+
+<template>
+  <select
+    aria-label="Language"
+    :value="value ?? ''"
+    :disabled="!isEnabled"
+    @change="setValue(($event.target as HTMLSelectElement).value)"
+  >
+    <option value="" disabled>Mixed</option>
+    <option v-for="option in options" :key="option.tag" :value="option.tag">
+      {{ option.hyphenates ? `${option.label} (hyphenates)` : option.label }}
+    </option>
+  </select>
+</template>
+```
+
+```vue
+<template>
+  <DocxEditorRoot :document="bytes" :modules="modules" :languages="['de-DE', 'en-US']">
+    <DocxEditorMenu>
+      <DocxEditorMenu.Format>
+        <DocxEditorMenu.Item slot-id="layout.hyphenation" hidden />
+      </DocxEditorMenu.Format>
+      <DocxEditorMenu.Review>
+        <DocxEditorMenu.Item slot-id="review.language" hidden />
+      </DocxEditorMenu.Review>
+    </DocxEditorMenu>
+    <DocxEditorToolbar>
+      <DocxEditorToolbar.Hyphenation class="my-toggle" />
+      <LanguageSelect />
+    </DocxEditorToolbar>
+    <DocxEditorViewport>
+      <DocxEditorContent />
+    </DocxEditorViewport>
+  </DocxEditorRoot>
+</template>
+```
+
+</Framework>
+</FrameworkTabs>
+
+`hidden` on a toolbar part removes it, and `preset={false}` renders only the parts that you list.
+
+## Text with no language
+
+Most DOCX applications write the language of the text into the file, so uploaded documents usually name it. Documents that tools generate often name no language. The standard lets the application choose the language of that text. Other applications use the editing language of the user.
+
+Set `defaultLanguage` to the language of your users, for example the language of their workspace:
+
+```ts
+const modules = [hyphenationModule({ licenseKey, patterns, defaultLanguage: workspace.language })];
+```
+
+- It applies only to text whose run, style, and document defaults name no language. A language in the document always wins.
+- It applies to this editor only, so editors for users in different countries can use different values. Give every participant of a collaboration session the same value, or their line breaks can differ.
+- It is not written to the document. Other applications use their own default language for that text.
+- A language without patterns keeps its words whole, as for text that names it.
+- A value that is not a language tag is refused with a `TypeError`.
+
+To give a new document a language, create it with `blankDocumentBytes({ language })` from `@docx-editor.dev/core/editor`. The language is written to the document defaults, so other applications read it too:
+
+```ts
+editor.load(blankDocumentBytes({ language: 'de-DE' }));
+```
+
+## Add languages
+
+Register patterns for each language with the `patterns` option, keyed by the primary language subtag. The engine applies standard Liang patterns: TeX pattern files (`hyph-sv.tex`) and hyphen dictionaries (`hyph_sv_SE.dic`).
+
+Before you ship a pattern file:
+
+- Check its license. Licenses differ by language and by file. The EigenPal Pro License grants no rights to patterns that you supply.
+- A loader that runs in the browser sends the file to each user. If your license allows only server use, register the patterns only on the server. See [Server only](#server-only).
+
+### Load a pattern file
+
+```ts
+import {
+  hyphenationModule,
+  parseHyphenDic,
+  parseTexPatterns,
+} from '@docx-editor.dev/pro/hyphenation';
+
+const text = async (url: string) => (await fetch(url)).text();
+
+// Define once, outside your components. A new object lays out open documents again.
+const patterns = {
+  sv: async () => parseHyphenDic(await text('/hyphenation/hyph_sv_SE.dic')),
+  fi: async () => parseTexPatterns(await text('/hyphenation/hyph-fi.tex')),
+};
+
+const modules = [hyphenationModule({ licenseKey, patterns, preload: ['sv-SE'] })];
+```
+
+One document can mix all the languages that you register. Each loader runs the first time a document needs its language.
+
+| Format | Parser | Default letters before and after a hyphen |
+| --- | --- | --- |
+| TeX patterns, UTF-8 | `parseTexPatterns(text, options?)` | `hyphenmins` header, else 2 and 3 |
+| Hyphen dictionary | `parseHyphenDic(text, options?)` | `LEFTHYPHENMIN` and `RIGHTHYPHENMIN`, else 2 and 2 |
+
+Override the letter counts of a file:
+
+```ts
+parseTexPatterns(source, { leftMin: 2, rightMin: 2 });
+```
+
+A parser throws a `TypeError` that names a rule the engine cannot apply, such as `NEXTLEVEL` or a replacement pattern:
+
+```ts
+try {
+  parseHyphenDic(source);
+} catch (error) {
+  console.error(error); // TypeError: Hyphen dictionary: NEXTLEVEL is not supported
+}
+```
+
+### Serve every tag of a language
+
+One key serves every tag with that primary subtag. This loader serves `de-DE`, `de-AT`, and `de-CH`:
+
+```ts
+const patterns = {
+  de: async () => parseTexPatterns(await text('/hyphenation/hyph-de-1996.tex')),
+};
+```
+
+### Load prebuilt data
+
+Convert the file at build time, and import the result:
+
+```ts
+// scripts/build-patterns.ts
+import { readFile, writeFile } from 'node:fs/promises';
+import { parseTexPatterns } from '@docx-editor.dev/pro/hyphenation';
+
+const data = parseTexPatterns(await readFile('vendor/hyph-sv.tex', 'utf8'));
+await writeFile('src/hyphenation/sv.json', JSON.stringify(data));
+```
+
+```ts
+// Your editor setup
+const patterns = {
+  sv: () => import('./hyphenation/sv.json'),
+};
+```
+
+A loader returns `HyphenationPatternData` (`leftMin`, `rightMin`, `patterns`, `exceptions`), or a module whose default export is that data.
+
+### Server only
+
+`installHyphenation()` takes the same options. Patterns that you register only on the server never reach a browser:
+
+```ts
+import { readFile } from 'node:fs/promises';
+import { installHyphenation, parseTexPatterns } from '@docx-editor.dev/pro/hyphenation';
+
+installHyphenation({
+  licenseKey: process.env.DOCX_LICENSE,
+  patterns: {
+    sv: async () => parseTexPatterns(await readFile('patterns/hyph-sv.tex', 'utf8')),
+  },
+});
+```
+
+`@docx-editor.dev/docx-to-pdf` uses the setup that you install before the first export.
+
+### Show the language in the picker
+
+Add the language to the picker's `languages` prop if the default list does not have it. The picker marks a language with patterns as one that hyphenates.
+
+### Check the setup
+
+To check which languages of a document have patterns, read the headless report. See [Read the headless report](#read-the-headless-report).
+
+## Check hyphenation support
+
+Without the module, or for a language that the module has no patterns for, words stay whole and the layout can differ from the original. The editor and a headless check both tell you when this happens.
+
+### Read the headless report
+
+Call `inspectHyphenationSupport()` from `@docx-editor.dev/core/layout` with a parsed package. It reads the package only: it does not lay out the document, load patterns, or fetch anything.
+
+```ts
+import { readOoxmlPackage } from '@docx-editor.dev/core/store';
+import { inspectHyphenationSupport } from '@docx-editor.dev/core/layout';
+
+const loaded = readOoxmlPackage(bytes);
+if (loaded.ok) {
+  const report = inspectHyphenationSupport(loaded.package);
+  if (report.autoHyphenation && !report.moduleInstalled) {
+    console.warn('Install hyphenation before you convert this document.');
+  }
+  const unsupported = report.languages.filter((language) => !language.supported);
+  console.log(unsupported.map((language) => language.tag));
+}
+```
+
+| Field | Value |
+| --- | --- |
+| `autoHyphenation` | `true` when the settings part turns on automatic hyphenation |
+| `moduleInstalled` | `true` when a hyphenation module is installed in this page or process |
+| `languages` | Each distinct `w:lang` tag in the document defaults, styles, body, headers, footers, footnotes, and endnotes, with `supported` |
+| `defaultLanguage` | The language of the run defaults, or else of the default paragraph style. `null` when the document names neither, so text with no language uses your `defaultLanguage` option |
+| `complete` | `false` when a scan budget stopped the scan, so `languages` can be incomplete |
+
+The report lists the Latin (`w:val`) and complex-script (`w:bidi`) tags. It leaves out values that are not language tags, and lists a tag once in any letter case.
+
+### Handle editor diagnostics
+
+When a document opens, the editor reports a `hyphenation` diagnostic if its automatic hyphenation cannot work:
+
+| Code | When |
+| --- | --- |
+| `hyphenation.module-required` | The document turns on automatic hyphenation, and no hyphenation module is installed. |
+| `hyphenation.unsupported-language` | The module is installed, and it has no patterns for a language that the document uses. |
+
+- The editor reports each code once for each opened document. A document that does not turn on automatic hyphenation reports nothing.
+- When you install the module after the open, the editor checks the document again.
+- The diagnostic never names a language. Use the headless report for the tags.
+- If no host listens for diagnostics, the editor prints a console warning once per page for each code.
+
+See [Diagnostics](/docs/2.x/guides/diagnostics#hyphenation) for the codes.
+
+## Bundle size
+
+The module holds no pattern data. A loader that returns a dynamic `import()` puts each language in a chunk of its own, and the browser downloads only the languages that your documents use. Pattern files are large: a German file is several hundred kilobytes.
+
+## Use the module without an editor
+
+For headless conversion, call `installHyphenation()` once at startup:
+
+```ts
+import { installHyphenation } from '@docx-editor.dev/pro/hyphenation';
+
+installHyphenation({
+  licenseKey: process.env.DOCX_LICENSE,
+  patterns: { de: () => import('./hyphenation/de.json') },
+});
+```
+
+To set the language of text with no language, pass `defaultLanguage` to the export, for example `exportPdf(bytes, { defaultLanguage: 'de-DE' })`. It works as the module option does, for one export.
+
+An export of a document that turns on hyphenation waits for the patterns of the languages that it hyphenates, so you do not have to await the call. The wait takes at most half of the export resource time limit (`resourceTimeoutMs`). When patterns fail to load or do not arrive in time, the export keeps those words whole and reports the content warning `hyphenation-patterns-unavailable`. In `@docx-editor.dev/docx-to-pdf`, this is an `approximation` diagnostic. To try a language again, call `installHyphenation` again with the same options and a `preload` list that names the language.
+
+A loader that uses a dynamic `import()` needs ES module support. A test runner that runs CommonJS without it, such as Jest without `--experimental-vm-modules`, cannot load the data. Words then stay whole, and an export reports `hyphenation-patterns-unavailable` without a wait.
+
+| Package | Hyphenation setup |
+| --- | --- |
+| `@docx-editor.dev/docx-to-pdf` | Call `installHyphenation()` with your patterns before the first export. Without it, words stay whole and the export reports no diagnostic. Check `moduleInstalled` in `inspectHyphenationSupport()` to find documents that need it. |
+| `@docx-editor.dev/editor-api` | Add `@docx-editor.dev/pro` as a dependency and call `installHyphenation()` first. |
+| `@docx-editor.dev/docx-to-markdown` | Not needed. Markdown has no line ends to hyphenate. |

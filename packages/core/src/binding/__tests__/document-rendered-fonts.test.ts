@@ -1,7 +1,7 @@
 // What `renderedFontFamilies()` — the substitution notice's input — reports.
 //
 // The contract under test: a family joins the answer only when RENDERED text resolves to
-// it through the style cascade. A declaration in a style no paragraph references (Word's
+// it through the style cascade. A declaration in a style no paragraph references (the
 // latent Balloon Text naming Segoe UI, a table style carrying a face name) contributes to
 // `documentFonts()` for the picker, and never here. The cascade half: used `w:pStyle` /
 // `w:rStyle` / `w:tblStyle` chains resolve through `basedOn` with the nearest family
@@ -82,7 +82,7 @@ const styleWithFont = (type: string, id: string, font: string) =>
 
 describe('collectRenderedFontFamilies', () => {
   test('a declaration in an unused style is not rendered', () => {
-    // The false-positive shape from real Word files: latent Balloon Text names Segoe UI,
+    // The false-positive shape from real DOCX files: latent Balloon Text names Segoe UI,
     // an unused table style carries a face name as a family; no paragraph uses either.
     const session = open(
       docx({
@@ -99,7 +99,7 @@ describe('collectRenderedFontFamilies', () => {
   });
 
   test('the eastAsia face renders only when the run carries East Asian text', () => {
-    // CJK-locale Office builds stamp w:eastAsia on nearly every run. A Latin-only run
+    // Files from CJK locales stamp w:eastAsia on nearly every run. A Latin-only run
     // resolves no glyph through it, so reporting it rendered raises a false missing-font
     // notice and burns a resolver slot.
     const latinOnly = open(
@@ -194,7 +194,7 @@ describe('collectRenderedFontFamilies', () => {
   });
 
   test('a w:sym face is not a rendered text face', () => {
-    // Word writes `w:sym w:font="MS Gothic"` for a checkbox and `Wingdings` for a bullet.
+    // Files use `w:sym w:font="MS Gothic"` for a checkbox and `Wingdings` for a bullet.
     // A symbol face paints one glyph, moves no text metrics, and is not a family the picker
     // offers or the editor asks a resolver for — so the substitution notice, which reports
     // faces an app could have supplied, must not name it. The run's own face still counts:
@@ -208,11 +208,11 @@ describe('collectRenderedFontFamilies', () => {
     );
     expect(session.renderedFontFamilies()).toEqual(['Garamond']);
 
-    // Word's own checkbox shape, which `applySetContentControlValue` also mints when the
+    // The standard checkbox shape, which `applySetContentControlValue` also mints when the
     // user ticks a box: the symbol face is repeated on the RUN. Nothing paints in it —
     // `symbolRunStyle` overrides `rFonts` with `w:sym/@w:font` — so it must not come back
     // into the answer through the run.
-    const wordCheckbox = open(
+    const symbolCheckbox = open(
       docx({
         body:
           '<w:p><w:r><w:rPr><w:rFonts w:ascii="MS Gothic" w:eastAsia="MS Gothic" ' +
@@ -220,7 +220,7 @@ describe('collectRenderedFontFamilies', () => {
           '<w:r><w:rPr><w:rFonts w:ascii="Garamond"/></w:rPr><w:t>Task done</w:t></w:r></w:p>',
       })
     );
-    expect(wordCheckbox.renderedFontFamilies()).toEqual(['Garamond']);
+    expect(symbolCheckbox.renderedFontFamilies()).toEqual(['Garamond']);
 
     // A `w:sym` naming no face of its own DOES paint in the run's face, so that one counts.
     const runFaced = open(
@@ -233,7 +233,7 @@ describe('collectRenderedFontFamilies', () => {
     expect(runFaced.renderedFontFamilies()).toEqual(['Garamond']);
 
     // Layout applies any `@w:font` within its length bound, including a name no CSS sink
-    // would take — Word's vertical-writing `@` prefix is the everyday one. The override is
+    // would take — the vertical-writing `@` prefix is the everyday one. The override is
     // real, so the run's own face still paints nothing.
     const verticalWriting = open(
       docx({

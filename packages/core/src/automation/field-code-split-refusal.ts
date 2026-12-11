@@ -78,6 +78,6 @@ function refusal(message: string): PlannedOperation {
   // host does not write that change to it.
   return {
     ok: false,
-    error: { code: 'unsupported-capability', message, detail: 'field-code-mark' },
+    error: { code: 'unsupported-capability', message, detail: 'field-structure' },
   };
 }

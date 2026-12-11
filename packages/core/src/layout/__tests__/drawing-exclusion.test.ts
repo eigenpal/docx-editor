@@ -14,8 +14,6 @@ import {
 import type { ImageResourceState } from '../../store/package/image-resources.ts';
 import {
   buildAnchoredDrawingRecord,
-  emuToPoints,
-  measureInlineDrawing,
   resolveAnchoredDrawingPosition,
   type DrawingAnchorFrameContext,
   type InlineDrawingLayoutInput,

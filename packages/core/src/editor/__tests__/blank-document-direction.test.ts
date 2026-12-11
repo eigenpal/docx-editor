@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
-import { blankDocumentBytes } from '../blank-document.ts';
+import { blankDocumentBytes } from '../../store/package/blank-document.ts';
 
 const parts = (bytes: Uint8Array) => {
   const files = unzipSync(bytes);
@@ -28,6 +28,18 @@ test('a right-to-left blank document reads right to left in its paragraphs and s
 
 test('a value that is not a language tag is not written', () => {
   const { styles } = parts(blankDocumentBytes({ bidiLanguage: 'x"/><w:evil/>' }));
+  expect(styles).not.toContain('w:lang');
+  expect(styles).not.toContain('evil');
+});
+
+test('a blank document names the language of its text in the run defaults', () => {
+  expect(parts(blankDocumentBytes({ language: 'de-DE' })).styles).toContain(
+    '<w:lang w:val="de-DE"/>'
+  );
+  expect(
+    parts(blankDocumentBytes({ language: 'de-DE', direction: 'rtl', bidiLanguage: 'ar-SA' })).styles
+  ).toContain('<w:lang w:val="de-DE" w:bidi="ar-SA"/>');
+  const { styles } = parts(blankDocumentBytes({ language: 'x"/><w:evil/>' }));
   expect(styles).not.toContain('w:lang');
   expect(styles).not.toContain('evil');
 });

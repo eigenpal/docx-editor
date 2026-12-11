@@ -134,7 +134,9 @@ test('a washed-out WMF picture draws its colours washed out', async () => {
 
 test('a grayscale WMF picture is refused, not silently drawn in colour', async () => {
   const document = input(TRIANGLE, '<a:grayscl/>');
-  await expect(exportPdf(document, { useSystemFonts: false })).rejects.toMatchObject({
+  await expect(
+    exportPdf(document, { useSystemFonts: false, fidelityPolicy: 'strict' })
+  ).rejects.toMatchObject({
     code: 'fidelityUnsupported',
   });
   const result = await exportPdf(document, {

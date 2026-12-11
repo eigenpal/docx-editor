@@ -42,15 +42,25 @@ import { DocxEditorPageSetupDialog } from '../editor/DocxEditorPageSetup';
 import { DocxEditorWatermarkDialog } from '../editor/DocxEditorWatermark';
 import { DocxEditorBookmarkDialog } from '../editor/DocxEditorBookmark';
 import { DocxEditorSplitCellDialog } from '../editor/DocxEditorSplitCell';
+import { DocxEditorNumberingValueDialog } from '../editor/DocxEditorNumberingValue';
+import { DocxEditorPageNumbersDialog } from '../editor/DocxEditorPageNumbers';
+import { DocxEditorDeleteCellsDialog } from '../editor/DocxEditorDeleteCellsDialog';
 import { DocxEditorParagraphDialog } from '../editor/DocxEditorParagraphDialog';
 import { DocxEditorPageNumber, PageNumberTranslationContext } from '../editor/DocxEditorPageNumber';
 import { DocxEditorFontNotice, warnFontNoticeRender } from '../editor/DocxEditorFontNotice';
+import { DocxEditorFieldUpdateNotice } from '../editor/DocxEditorFieldUpdateNotice';
+import { DocxEditorWriteLockNotice } from '../editor/DocxEditorWriteLockNotice';
+import { DocxEditorRefusalNotice } from '../editor/DocxEditorRefusalNotice';
 import { DocxEditorOpenFailure, warnOpenFailureActions } from '../editor/DocxEditorOpenFailure';
 import { DocxEditorHeaderFooterChrome } from '../editor/DocxEditorHeaderFooter';
 import { DocxEditorHyperLink } from '../editor/DocxEditorHyperLink';
 import { DocxEditorEquation } from '../editor/DocxEditorEquation';
 import { DocxEditorNotesChrome } from '../editor/DocxEditorNotes';
-import { ContextMenu as DocxEditorContextMenuCompound } from '../editor/contextmenu';
+import {
+  ContextMenu as DocxEditorContextMenuCompound,
+  TableMenu as DocxEditorTableMenuCompound,
+  type DocxEditorTableMenuNamespace,
+} from '../editor/contextmenu';
 import { DocxEditorContentControl } from '../editor/DocxEditorContentControl';
 import { LocaleProvider, useChromeDir, useTranslation } from '../i18n';
 import type { TranslationKey } from '../i18n';
@@ -202,7 +212,7 @@ const TITLE_BAR_STYLE: CSSProperties = {
 };
 
 /**
- * Title over menus, the way Word and Docs stack them: the document's name identifies what
+ * Title over menus: the document's name identifies what
  * you are looking at, the menu bar acts on it. They share a column so the left slot (a
  * logo) and the right slot (host actions) span both rows.
  */
@@ -255,6 +265,7 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
       document: doc,
       fonts,
       fontShaping,
+      localFonts,
       imageDecodePort,
       className,
       t,
@@ -269,6 +280,8 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
       colorMode = 'light',
       author,
       locale,
+      measurementUnit,
+      languages,
       // The packaged editor opens ready to type, even when the file's `w:trackRevisions`
       // asks for suggesting — the sugar's opinionated default. `DocxEditor.Root` stays
       // neutral and follows the document's request when given no mode.
@@ -282,6 +295,7 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
       fieldResults,
       fieldDate,
       contentLockPolicy,
+      limits,
       lockedControlNavigation,
       onReady,
       onChange,
@@ -294,6 +308,9 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
       navigation = true,
       openFailure = true,
       fontNotice = true,
+      fieldUpdateNotice = true,
+      writeLockNotice = true,
+      refusalNotice = true,
       rulers = true,
     } = props;
     if (!chrome && loadingIndicator !== undefined) warnLoadingIndicatorWithoutChrome();
@@ -402,7 +419,11 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
             so `defaultChromeGroups()` filters it out and only explicit composition mounts it.
             File -> Save in the menu bar carries it. */}
           <div style={TOOLBAR_ROW_STYLE}>
-            <DocxEditorToolbar t={translate} />
+            <DocxEditorToolbar
+              t={translate}
+              // One place for the reason: the notice below, or the bar when it is removed.
+              writeLockStatus={writeLockNotice === false}
+            />
           </div>
         </div>
         {/* The ruler belongs to the packaged frame: every editor this component is
@@ -426,6 +447,13 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
             {...(renderFontNotice ? { children: renderFontNotice } : {})}
           />
         )}
+        {/* The field update bar: shown when the document asks for a field update on open. */}
+        {fieldUpdateNotice === false ? null : (
+          <DocxEditorFieldUpdateNotice
+            t={translate}
+            {...(typeof fieldUpdateNotice === 'object' ? fieldUpdateNotice : {})}
+          />
+        )}
         {/* The navigation pane is a SIBLING of the viewport inside a positioned row, not a
           column beside it: it floats over the gutter to the left of the centred page and
           leaves the page alone until the window is too narrow to hold both. Without a
@@ -441,6 +469,23 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
           <PageNumberTranslationContext.Provider value={translate}>
             <DocxEditorPageNumber />
           </PageNumberTranslationContext.Provider>
+          {/* Why edits are refused at the selection, pinned over the bottom of the
+            workspace so it never moves the page when the caret enters a locked region.
+            `writeLockNotice={false}` removes it. */}
+          {writeLockNotice === false ? null : (
+            <DocxEditorWriteLockNotice
+              t={translate}
+              {...(typeof writeLockNotice === 'object' ? writeLockNotice : {})}
+            />
+          )}
+          {/* Why the editor refused the reader's last key, paste, or command, in the same
+            place. `refusalNotice={false}` removes it. */}
+          {refusalNotice === false ? null : (
+            <DocxEditorRefusalNotice
+              t={translate}
+              {...(typeof refusalNotice === 'object' ? refusalNotice : {})}
+            />
+          )}
           {/* The packaged loading screen, pinned over the workspace (this row is the
             positioned ancestor). It shows before a document arrives AND while a large
             one opens — the engine mounts big files behind one painted frame so this
@@ -466,9 +511,12 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
         {...(doc !== undefined ? { document: doc } : {})}
         {...(fonts ? { fonts } : {})}
         {...(fontShaping ? { fontShaping } : {})}
+        {...(localFonts !== undefined ? { localFonts } : {})}
         {...(imageDecodePort ? { imageDecodePort } : {})}
         {...(author !== undefined ? { author } : {})}
         {...(locale !== undefined ? { locale } : {})}
+        {...(measurementUnit !== undefined ? { measurementUnit } : {})}
+        {...(languages !== undefined ? { languages } : {})}
         translate={translate}
         // Resolved once, here: Root takes the answer, so the OS setting has one subscriber.
         // Only with chrome: `chrome={false}` has never themed its bare viewport.
@@ -482,6 +530,7 @@ const DocxEditorFrame = forwardRef<DocxEditorRef, DocxEditorProps>(
         {...(fieldResults !== undefined ? { fieldResults } : {})}
         {...(fieldDate !== undefined ? { fieldDate } : {})}
         {...(contentLockPolicy !== undefined ? { contentLockPolicy } : {})}
+        {...(limits !== undefined ? { limits } : {})}
         {...(lockedControlNavigation !== undefined ? { lockedControlNavigation } : {})}
         {...(zoomMode !== undefined ? { zoomMode } : {})}
         tableInteractionLabel={tableInteractionLabel}
@@ -625,13 +674,25 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
   readonly BookmarkDialog: typeof DocxEditorBookmarkDialog;
   /** Split cells dialog — split the cell at the selection into columns and rows. */
   readonly SplitCellDialog: typeof DocxEditorSplitCellDialog;
+  /** Set numbering value dialog — restart or continue the list at the caret at a number. */
+  readonly NumberingValueDialog: typeof DocxEditorNumberingValueDialog;
+  /** Page Numbers dialog — the format and first page number of a section, as one undo step. */
+  readonly PageNumbersDialog: typeof DocxEditorPageNumbersDialog;
+  /** Delete cells dialog — Backspace over selected cells deletes their rows or columns. */
+  readonly DeleteCellsDialog: typeof DocxEditorDeleteCellsDialog;
   /** The Paragraph dialog: alignment, indentation, spacing and the paragraph flags. */
   readonly TextFormFieldDialog: typeof DocxEditorTextFormFieldDialog;
   readonly ParagraphDialog: typeof DocxEditorParagraphDialog;
   /** Floating localized page readout for the active viewport. */
   readonly PageNumber: typeof DocxEditorPageNumber;
-  /** Word-style notice when document fonts render in substitute faces. */
+  /** A notice when document fonts render in substitute faces. */
   readonly FontNotice: typeof DocxEditorFontNotice;
+  /** Offers a field update when the document asks for one, from `snapshot().fieldUpdate`. */
+  readonly FieldUpdateNotice: typeof DocxEditorFieldUpdateNotice;
+  /** Why the editor refuses edits at the selection, from `snapshot().writeLock`. */
+  readonly WriteLockNotice: typeof DocxEditorWriteLockNotice;
+  /** Why the editor refused the reader's last action, from the `refusal` event. */
+  readonly RefusalNotice: typeof DocxEditorRefusalNotice;
   /**
    * The dialog that explains a file the editor refused to open. Mounted by default;
    * `openFailure={false}` removes it.
@@ -640,7 +701,7 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
   /** Header/footer scope chrome while editing page furniture. */
   readonly HeaderFooterChrome: typeof DocxEditorHeaderFooterChrome;
   readonly NotesChrome: typeof DocxEditorNotesChrome;
-  /** The default linear-math popover for a clicked Office Math equation. */
+  /** The default linear-math popover for a clicked OMML equation. */
   readonly Equation: typeof DocxEditorEquation;
   /**
    * The link popover — target readout, copy, edit, unlink — and its parts. Mounted by
@@ -654,6 +715,12 @@ export interface DocxEditorNamespace extends ForwardRefExoticComponent<
    * browser's own menu through.
    */
   readonly ContextMenu: typeof DocxEditorContextMenuCompound;
+  /**
+   * The menu that a table row, column, or table grip opens, with its rows as statics
+   * (`.InsertRowAbove`, `.DeleteTableColumn`, `.Item`, …). Mounted by default through
+   * `popups.tableMenu`.
+   */
+  readonly TableMenu: DocxEditorTableMenuNamespace;
   /**
    * The content-control inspector — alias, tag, type, lock, placeholder, bound — and
    * remove-keeping-content. Mounted by default inside the viewport; opens from the
@@ -714,16 +781,23 @@ export const DocxEditor: DocxEditorNamespace = Object.assign(DocxEditorImpl, {
   WatermarkDialog: DocxEditorWatermarkDialog,
   BookmarkDialog: DocxEditorBookmarkDialog,
   SplitCellDialog: DocxEditorSplitCellDialog,
+  NumberingValueDialog: DocxEditorNumberingValueDialog,
+  PageNumbersDialog: DocxEditorPageNumbersDialog,
+  DeleteCellsDialog: DocxEditorDeleteCellsDialog,
   ParagraphDialog: DocxEditorParagraphDialog,
   TextFormFieldDialog: DocxEditorTextFormFieldDialog,
   PageNumber: DocxEditorPageNumber,
   FontNotice: DocxEditorFontNotice,
+  FieldUpdateNotice: DocxEditorFieldUpdateNotice,
+  WriteLockNotice: DocxEditorWriteLockNotice,
+  RefusalNotice: DocxEditorRefusalNotice,
   OpenFailure: DocxEditorOpenFailure,
   HeaderFooterChrome: DocxEditorHeaderFooterChrome,
   NotesChrome: DocxEditorNotesChrome,
   Equation: DocxEditorEquation,
   HyperLink: DocxEditorHyperLink,
   ContextMenu: DocxEditorContextMenuCompound,
+  TableMenu: DocxEditorTableMenuCompound,
   ContentControlWidget: DocxEditorContentControlWidget,
   InvalidTextFormFieldDialog: DocxEditorInvalidTextFormFieldDialog,
   ImageAltTextPopup: DocxEditorImageAltTextPopup,

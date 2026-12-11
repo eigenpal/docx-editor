@@ -15,6 +15,7 @@ import { flattenChildren } from '../../lib/flattenChildren';
 import { useStableDocxId } from '../../lib/stable-id';
 import { docxSlotOf, mergeArrangement, unwrapFragment } from '../merge-arrangement';
 import {
+  isComposingKeyEvent,
   chromeSlotIsToggle,
   CHROME_MENUS,
   chromeProbeForSlot,
@@ -39,7 +40,7 @@ import { useMenuPanelPlacement } from './menu-panel-placement';
 import { usePlatformShortcut } from '../usePlatformShortcut';
 import { focusBy, focusEdge, panelItems } from './menu-keyboard';
 import { useImageInsertOptional } from '../images/ImageInsert';
-import { MenuWatermark } from './menu-watermark';
+import { MenuPageNumbers, MenuWatermark } from './menu-watermark';
 import { MenuBookmark, MenuGoToBookmarkRow } from './menu-bookmark';
 import { MenuLinkRow } from './menu-link-row';
 //
@@ -102,7 +103,7 @@ export interface MenuRowProps {
  * One menu row: icon column, label, shortcut column.
  *
  * The icon column is reserved even when a row has no icon, so labels line up down the
- * panel the way Word's and Docs' menus do.
+ * panel the way word-processor menus do.
  *
  * @public
  */
@@ -124,6 +125,8 @@ export const MenuRow = defineComponent({
   },
   setup(props, { slots }) {
     const reasonId = useStableDocxId('menu-reason');
+    const labelId = useStableDocxId('menu-label');
+    const shortcutId = useStableDocxId('menu-shortcut');
     const tabIndex = inject(MenuRowTabIndexContext, -1);
     const shortcutText = usePlatformShortcut();
     // `aria-disabled`, NOT the native attribute. A natively-disabled button leaves the tab
@@ -132,12 +135,15 @@ export const MenuRow = defineComponent({
     // disabled, with the reason" design delivering nothing to the users who most need it.
     // The APG says a disabled menu item stays focusable for exactly this reason. The reason
     // itself rides `aria-describedby`, so it is ANNOUNCED rather than hover-only.
+    // Name the row by its label and shortcut only. A name from content also takes the
+    // disabled reason, which is already the description (`aria-describedby`).
     return () => {
       const { icon, shortcut, disabled, title, active, selected, className } = props;
       const onSelect = props.selectHandler ?? props.onSelect;
       const dataSlot =
         props.rowSlot ?? props.slot ?? (props as MenuRowProps)['data-slot'] ?? undefined;
       const describe = disabled && title ? reasonId : undefined;
+      const labelledBy = shortcut ? `${labelId} ${shortcutId}` : labelId;
       const role =
         active === undefined
           ? 'menuitem'
@@ -155,6 +161,7 @@ export const MenuRow = defineComponent({
           {...(active ? { 'data-active': '' } : {})}
           {...(disabled ? { 'data-disabled': '', 'aria-disabled': true } : {})}
           {...(active !== undefined ? { 'aria-checked': active } : {})}
+          aria-labelledby={labelledBy}
           {...(describe ? { 'aria-describedby': describe } : {})}
           {...(title ? { title } : {})}
           onMousedown={guardToolbarMousedown}
@@ -163,13 +170,17 @@ export const MenuRow = defineComponent({
           <span class="docx-menubar__item-icon" aria-hidden="true">
             {icon}
           </span>
-          <span class="docx-menubar__item-label">{slots.default?.()}</span>
+          <span id={labelId} class="docx-menubar__item-label">
+            {slots.default?.()}
+          </span>
           {/* The chord is one accelerator in the engine (`event.metaKey || event.ctrlKey`),
               so a Mac reader presses ⌘ where a Windows reader presses Ctrl. The catalogue
               can only state one spelling; `platformShortcut` makes the printed one match
               the keyboard. */}
           {shortcut ? (
-            <span class="docx-menubar__item-shortcut">{shortcutText(shortcut)}</span>
+            <span id={shortcutId} class="docx-menubar__item-shortcut">
+              {shortcutText(shortcut)}
+            </span>
           ) : null}
           {describe ? (
             <span id={reasonId} class="docx-editor-sr-only">
@@ -530,7 +541,7 @@ const MenuParagraphDialogImpl = defineComponent({
       const engineOk = command.isEnabled.value;
       const engineReason = command.disabledReason.value;
       const control = chromeControlForSlot('paragraph.dialog');
-      const text = label(control?.labelKey ?? 'lineSpacing.options');
+      const text = label('dialogs.paragraph.menuRow');
       const enabled = engineOk && !!context.onParagraphDialog;
       return (
         <MenuRow
@@ -605,7 +616,7 @@ export const MenuImageInsert = Object.assign(MenuImageInsertImpl, {
 });
 
 import { MenuSubmenu, MenuTablePicker } from './menu-flyouts';
-import { MenuChartPicker } from './menu-chart';
+import { MenuValuePicker } from './menu-chart';
 export { MenuSubmenu, MenuTableGrid } from './menu-flyouts';
 export type { MenuSubmenuBaseProps, MenuSubmenuProps, MenuTableGridProps } from './menu-flyouts';
 
@@ -669,11 +680,12 @@ export const MenuEntry = defineComponent({
       if (entry.slot === 'file.pageSetup') return <MenuPageSetup />;
       if (entry.slot === 'paragraph.dialog') return <MenuParagraphDialog />;
       if (entry.slot === 'insert.watermark') return <MenuWatermark />;
+      if (entry.slot === 'insert.pageNumbers') return <MenuPageNumbers />;
       if (entry.slot === 'insert.bookmark') return <MenuBookmark />;
       if (entry.slot === 'insert.goToBookmark') return <MenuGoToBookmarkRow />;
       if (entry.slot === 'image.insert') return <MenuImageInsert />;
       if (entry.picker === 'tableGrid') return <MenuTablePicker entry={entry} />;
-      if (entry.picker === 'chartType') return <MenuChartPicker entry={entry} />;
+      if (entry.picker) return <MenuValuePicker entry={entry} />; // Chart types or languages.
       return (
         <MenuItem
           slotId={entry.slot}
@@ -752,8 +764,8 @@ export interface MenuProps {
   /**
    * Icon shown before the trigger's label.
    *
-   * OPT-IN and unset by default, because neither Word nor Docs puts icons on a menu bar and
-   * the packaged bar should look like the thing it is imitating. It exists because every
+   * OPT-IN and unset by default, because a classic menu bar shows text labels only, and
+   * the packaged bar keeps that look. It exists because every
    * other control in this library takes one — toolbar parts, menu rows — and a product with
    * its own visual language should not have to rebuild the trigger to add a glyph to it.
    *
@@ -935,7 +947,7 @@ export const Menu = defineComponent({
                 } else if (event.key === 'End') {
                   event.preventDefault();
                   focusEdge(items, 'last');
-                } else if (event.key === 'Escape') {
+                } else if (event.key === 'Escape' && !isComposingKeyEvent(event)) {
                   event.preventDefault();
                   event.stopPropagation();
                   closeToTrigger();

@@ -1,0 +1,16 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "One press on a note reference number entered its note, and one press on the number at the start of a note returned to the body.",
+  "after": "One press on either number places the caret beside it in its own story. A double click enters the note or returns to the body.",
+  "reason": "Only the local pointer gesture that chooses the editing scope changes. Shared nodes, operations, review items, and package serialization remain unchanged.",
+  "tests": [
+    "packages/core/src/editor/__tests__/scoped-note-editing.test.ts",
+    "packages/core/src/editor/__tests__/overlapping-furniture-dom-target.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-note-renumbering.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-note-reference-double-click.test.ts",
+    "packages/core/src/editor/__tests__/surface-note-reference-clicks.test.ts"
+  ],
+  "changeset": "note-reference-double-click",
+  "migration": null
+}

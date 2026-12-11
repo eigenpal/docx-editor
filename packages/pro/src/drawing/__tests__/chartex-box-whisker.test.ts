@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Box and whisker charts, with the rules measured against reference renderings: quartiles by
+// Box and whisker charts, with their layout rules: quartiles by
 // the exclusive and inclusive positions, whiskers to the furthest value within one and a half
 // box heights, outliers and inner points as diamonds, the mean as an x mark and a mean line,
 // series side by side in the share of the slot the gap leaves, and the series outline at

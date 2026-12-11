@@ -214,3 +214,54 @@ describe('closing the popover returns focus to the document', () => {
     expect(document.activeElement).toBe(url);
   });
 });
+
+describe('a refused target says why', () => {
+  function applyTarget(target: string) {
+    const mounted = mount();
+    selectAndRightClick(mounted);
+    act(() => {
+      fireEvent.click(linkRow(mounted.view)!);
+    });
+    const url = mounted.view.getByTestId('hyperlink-popup-url-input') as HTMLInputElement;
+    act(() => {
+      fireEvent.change(url, { target: { value: target } });
+    });
+    act(() => {
+      fireEvent.keyDown(url, { key: 'Enter' });
+    });
+    return mounted;
+  }
+  const error = (mounted: ReturnType<typeof mount>) =>
+    mounted.view.getByTestId('hyperlink-popup-error').textContent;
+
+  test('a "#" with no bookmark name', () => {
+    const mounted = applyTarget('#');
+    expect(error(mounted)).toBe(
+      'That bookmark name cannot be used. Type a bookmark name after the # sign.'
+    );
+    expect(mounted.editor().surface!.hyperlinks.linkAtCaret()).toBeNull();
+  });
+
+  test('an address with a scheme the editor does not write', () => {
+    const mounted = applyTarget('javascript:alert(1)');
+    expect(error(mounted)).toBe(
+      'That address cannot be used. Use a web, email, phone, or FTP address.'
+    );
+  });
+
+  test('a relative address', () => {
+    const mounted = applyTarget('/relative/page');
+    expect(error(mounted)).toBe(
+      'That address cannot be used. Use a web, email, phone, or FTP address.'
+    );
+  });
+
+  test('editing the field clears the reason', () => {
+    const mounted = applyTarget('#');
+    const url = mounted.view.getByTestId('hyperlink-popup-url-input') as HTMLInputElement;
+    act(() => {
+      fireEvent.change(url, { target: { value: '#target' } });
+    });
+    expect(mounted.view.queryByTestId('hyperlink-popup-error')).toBeNull();
+  });
+});

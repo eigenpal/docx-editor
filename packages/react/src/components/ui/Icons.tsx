@@ -23,6 +23,7 @@ import {
   IconVisibility,
 } from './IconsReview';
 import * as ChartIcons from './IconsChart';
+import * as ArrowIcons from './IconsArrows';
 
 export {
   IconAddComment,
@@ -140,7 +141,7 @@ export function IconLink(props: IconProps) {
   );
 }
 
-/** Material Symbols format_paragraph: Word's familiar Show/Hide symbol. */
+/** Material Symbols format_paragraph: the familiar Show/Hide symbol. */
 export function IconFormatParagraph(props: IconProps) {
   return (
     <SvgIcon {...props}>
@@ -924,6 +925,9 @@ const iconMap: Record<string, React.ComponentType<IconProps>> = {
   branding_watermark: IconWatermark,
   // Navigation
   arrow_back: IconArrowBack,
+  arrow_forward: ArrowIcons.IconArrowForward,
+  arrow_upward: ArrowIcons.IconArrowUpward,
+  arrow_downward: ArrowIcons.IconArrowDownward,
   // Navigation pane
   search: IconSearch,
   toc: IconToc,

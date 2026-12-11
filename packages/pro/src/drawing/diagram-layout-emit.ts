@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// A solved diagram layout written as the drawing part Office saves (`dsp:drawing`), so the
+// A solved diagram layout written as the saved drawing part (`dsp:drawing`), so the
 // saved-drawing renderer draws it unchanged.
 //
 // One `dsp:sp` per presentation point with geometry, in tree order. A text-only node

@@ -4,7 +4,7 @@
 // its paragraph style, the style's `basedOn` chain, `w:docDefaults`, or the theme's font
 // scheme reports `fontFamily: null` and the fallback size. This module resolves that chain
 // from the canonical styles and theme trees, so a formatting read can always answer the
-// effective value the way Word's font boxes do.
+// effective value the way a font box does.
 //
 // Reads the CANONICAL trees, never the DOM or the layout. Every name that leaves this
 // module is validated here (the same `FONT_NAME` bound as document-catalog): style ids,
@@ -12,6 +12,7 @@
 // only receive values this module has bounded. Chain walks are cycle-safe and capped —
 // a `basedOn` loop is file content too.
 
+import { readHalfPointMeasure } from '../units.ts';
 import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
 import { themeFontFamilyOf, type DocumentThemeFonts } from './theme-font-scheme.ts';
 import { fontFamilyName, paintedFontFamilyName } from './font-family-name.ts';
@@ -31,7 +32,7 @@ export interface RunPropertyLike {
 const FONT_NAME = /^[\p{L}\p{N}\p{M} \-.+_]{1,64}$/u;
 const STYLE_ID_MAX = 128;
 const CONTROL_CHARS = /[\u0000-\u001F\u007F-\u009F]/;
-/** `basedOn` walk cap: Word's own UI maxes out far below this. */
+/** `basedOn` walk cap: real style chains sit far below this. */
 const CHAIN_CAP = 16;
 /** `w:sz` bounds, matching the engine's `setMarkAttr` gate. */
 const SZ_MIN = 2;
@@ -64,7 +65,7 @@ export function validStyleId(raw: string | undefined): string | null {
  * The family an `w:rFonts` element names: the theme attributes through the font scheme,
  * then `ascii ?? hAnsi` (the spelling the engine reads back).
  *
- * Theme first, matching §17.3.2.26 and `resolveRunStyle` in the layout lane: Word writes
+ * Theme first, matching §17.3.2.26 and `resolveRunStyle` in the layout lane: files carry
  * both, the concrete name only so readers that cannot resolve a theme have something to
  * use. Reading it in preference would make this answer a different font from the one the
  * document is painted in, which is what the font box would then display.
@@ -74,7 +75,7 @@ export function familyFromRFonts(
   themeFonts: DocumentThemeFonts
 ): string | null {
   // The shared token table (`theme-font-scheme.ts`) resolves the East Asian tokens too:
-  // `w:asciiTheme="minorEastAsia"` is Word's "use East Asian fonts on Latin text", and
+  // `w:asciiTheme="minorEastAsia"` is the "use East Asian fonts on Latin text" setting, and
   // this reader must answer the same face the layout lane paints.
   // Each theme attribute overrides only its own slot, so an explicit `w:ascii` outranks a
   // `w:hAnsiTheme` beside it.
@@ -115,7 +116,7 @@ export function hAnsiFamilyFromRFonts(
   return fontFamilyName(paintedFontFamilyName(direct) ?? undefined);
 }
 
-/** A validated literal family name from another Word font-bearing attribute such as `w:sym`. */
+/** A validated literal family name from another font-bearing attribute such as `w:sym`. */
 export function validFontFamily(raw: string | undefined): string | null {
   return raw !== undefined && FONT_NAME.test(raw) ? raw : null;
 }
@@ -124,7 +125,7 @@ export function validFontFamily(raw: string | undefined): string | null {
  * The family a symbol-bearing attribute (`w:sym/@w:font`, a SYMBOL field's `\f`) names, for
  * anyone that has to ASK a font resolver for the face.
  *
- * The same bound as {@link validFontFamily}, deliberately, including for Word's
+ * The same bound as {@link validFontFamily}, deliberately, including for the
  * vertical-writing prefix (`@MS Gothic`). Layout will apply that name to the run, but the
  * measurer and the paint sink both re-validate against this shape and fall back when it
  * fails — so bytes supplied under the stripped family would never reach the glyph, and
@@ -156,7 +157,8 @@ function rPrDefaults(
   const rFonts = childElement(rPr, 'rFonts');
   const sz = childElement(rPr, 'sz');
   const rawSize = sz ? attributeValue(sz, 'val') : undefined;
-  const size = rawSize !== undefined && /^\d{1,4}$/.test(rawSize) ? Number(rawSize) : null;
+  // `ST_HpsMeasure` (ECMA-376 Part 1, 17.18.42): an integer or a universal measure (`11pt`).
+  const size = readHalfPointMeasure(rawSize);
   return {
     fontFamily: rFonts ? familyFromRFonts(rFonts, themeFonts) : null,
     hasLatinFontReference: hasLatinReference(rFonts),
@@ -172,7 +174,7 @@ interface StyleEntry {
 /**
  * A resolver for the inherited run defaults of a style: the style's own `w:rPr`, its
  * `basedOn` chain, then `w:docDefaults/w:rPrDefault` — first authored value wins, the
- * same precedence Word applies. `styleId: null` answers the document defaults alone.
+ * standard precedence. `styleId: null` answers the document defaults alone.
  *
  * Parsing happens once; per-style resolution is memoized. Both trees are immutable
  * in-session, so the resolver's lifetime is the session's.

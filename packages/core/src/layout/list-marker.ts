@@ -11,9 +11,12 @@ import {
   firstLineShift,
   listMarkerBox,
   listMarkerAscent,
+  listMarkerEffectRoom,
   listMarkerWidth,
 } from './list-marker-geometry.ts';
 import { rtlListMarkerPieces } from './list-marker-bidi.ts';
+import { markerComplexStyle } from './list-marker-complex-face.ts';
+import { ltrListMarkerPieces } from './list-marker-script.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 import { holdsOnlyPageBreak, type PendingLine } from './pending-line.ts';
 
@@ -63,7 +66,7 @@ export function directionalListFirstLineShift(
 /**
  * What a list marker contributes to its paragraph's FIRST line, as flow options.
  *
- * The marker is furniture the paragraph flow never sees, yet Word sets it on the first
+ * The marker is furniture the paragraph flow never sees, yet it sits on the first
  * line's baseline like any other run, so it sizes that line:
  *
  * - A picture bullet sits ON the baseline, so it imposes a baseline floor — the same floor
@@ -73,7 +76,7 @@ export function directionalListFirstLineShift(
  *   `w:rFonts`/`w:sz` with a taller face pushes the whole line down. It does NOT deepen the
  *   line below the baseline: a captured control sets a 12pt list in a 12pt face whose
  *   descent is 2.27pt and markers in two faces that descend further (2.53pt and 3.60pt),
- *   and both of those lines keep the plain line's height to within the reference's paint
+ *   and both of those lines keep the plain line's height to within the paint
  *   grid, while the one marker face with a taller ascent grows its line by the excess.
  *
  * The face is the RESOLVED one. When an unavailable symbol font was translated to its
@@ -88,12 +91,17 @@ export function listMarkerFirstLineMetrics(
 ): {
   readonly firstLineMinimumBaseline?: number;
   readonly firstLineMarkerAscent?: number;
+  readonly firstLineMarkerEffectRoom?: number;
 } {
   if (!item) return {};
   // A picture bullet REPLACES `w:lvlText`, so the glyph metrics never apply beside it.
   if (item.picBullet) return { firstLineMinimumBaseline: item.picBullet.height };
   const baseline = listMarkerAscent(item, measurer);
-  return baseline > 0 ? { firstLineMarkerAscent: baseline } : {};
+  if (!(baseline > 0)) return {};
+  const room = listMarkerEffectRoom(item);
+  return room > 0
+    ? { firstLineMarkerAscent: baseline, firstLineMarkerEffectRoom: room }
+    : { firstLineMarkerAscent: baseline };
 }
 
 /** What the first-line metrics read off one prepared paragraph. */
@@ -126,6 +134,7 @@ export function createListFirstLineMetrics(
   readonly firstLineOffset: number;
   readonly firstLineMinimumBaseline?: number;
   readonly firstLineMarkerAscent?: number;
+  readonly firstLineMarkerEffectRoom?: number;
   readonly firstLineAfterLeadingBreaks?: true;
 } {
   return (entry) => {
@@ -205,7 +214,7 @@ export function publishListMarker(
   );
   if (!box) return undefined;
   const x = originX + (rtlExtent === undefined ? box.x : rtlExtent - box.x - box.width);
-  // The image sits with its BOTTOM on the first line's baseline, which is where Word puts it
+  // The image sits with its BOTTOM on the first line's baseline, which is where it belongs
   // and why `firstLineMinimumBaseline` made the line tall enough for it.
   const picBullet = item.picBullet;
   const resolved =
@@ -228,9 +237,17 @@ export function publishListMarker(
       : {};
   const markerBox = { x, y: box.y, width: box.width, height: box.height };
   const pieces =
-    rtlExtent !== undefined && !('picture' in picture)
-      ? rtlListMarkerPieces(item.markerText, item.markerStyle, markerBox, measurer)
-      : undefined;
+    'picture' in picture
+      ? undefined
+      : rtlExtent !== undefined
+        ? rtlListMarkerPieces(
+            item.markerText,
+            item.markerStyle,
+            markerBox,
+            measurer,
+            markerComplexStyle(item)
+          )
+        : ltrListMarkerPieces(item.markerText, item.markerStyle, markerBox, measurer);
   return {
     text: item.markerText,
     style: item.markerStyle,

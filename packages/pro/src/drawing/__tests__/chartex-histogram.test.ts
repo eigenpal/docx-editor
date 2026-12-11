@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// Histogram and Pareto charts, with the rules measured against reference renderings: the
+// Histogram and Pareto charts, with their layout rules: the
 // automatic bin width, bin edges and closed sides, cutoff bins, label text, aggregation and
 // Pareto order, the cumulative line on its own percent axis, and the bounds on file counts.
 

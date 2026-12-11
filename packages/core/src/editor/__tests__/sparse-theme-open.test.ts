@@ -7,18 +7,18 @@ const A = 'http://schemas.openxmlformats.org/drawingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
-const WORD_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
+const WML_CONTENT_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
 
 // Synthetic reduction of #937. No attachment content or embedded fonts are needed:
 // themeFontLang without eastAsia exposes undefined supplemental maps to the cache key.
 function sparseThemeDocument(withStyles: boolean): Uint8Array {
   const parts = [
-    ['document.xml', `${WORD_TYPE}.document.main+xml`],
-    ['settings.xml', `${WORD_TYPE}.settings+xml`],
+    ['document.xml', `${WML_CONTENT_TYPE}.document.main+xml`],
+    ['settings.xml', `${WML_CONTENT_TYPE}.settings+xml`],
     ['theme/theme1.xml', 'application/vnd.openxmlformats-officedocument.theme+xml'],
-    ['header1.xml', `${WORD_TYPE}.header+xml`],
-    ['footer1.xml', `${WORD_TYPE}.footer+xml`],
-    ...(withStyles ? [['styles.xml', `${WORD_TYPE}.styles+xml`]] : []),
+    ['header1.xml', `${WML_CONTENT_TYPE}.header+xml`],
+    ['footer1.xml', `${WML_CONTENT_TYPE}.footer+xml`],
+    ...(withStyles ? [['styles.xml', `${WML_CONTENT_TYPE}.styles+xml`]] : []),
   ];
   const relationships = [
     ['settings', 'settings.xml'],

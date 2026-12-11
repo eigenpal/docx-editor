@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// The SmartArt layout engine against drawings Office saved for the same parts: each case
+// The DrawingML diagram layout engine against drawings saved for the same parts: each case
 // lays out with its saved drawing hidden, and its shapes are scored by box, preset,
 // rotation and font size. The floors below are the current scores per layout family; a
 // change that lowers one is a regression, a change that raises one updates the table.
@@ -18,14 +18,14 @@ import {
   loadLayoutFixtures,
   scoreCase,
   type CaseScore,
-} from './smartart-layout-harness.ts';
-import { smartArtPackage } from '../../../../core/src/store/__tests__/smartart-fixture.ts';
+} from './diagram-layout-harness.ts';
+import { diagramPackage } from '../../../../core/src/store/__tests__/diagram-fixture.ts';
 import { installDrawing } from '../index.ts';
 
 installDrawing();
 
 const fixtures = loadLayoutFixtures(
-  new URL('./fixtures/smartart-layout-cases.json.gz', import.meta.url).pathname
+  new URL('./fixtures/diagram-layout-cases.json.gz', import.meta.url).pathname
 );
 
 interface Floor {
@@ -72,7 +72,7 @@ function totals(scores: readonly CaseScore[]) {
   };
 }
 
-describe('SmartArt layout engine against saved drawings', () => {
+describe('diagram layout engine against saved drawings', () => {
   const byLayout = new Map<string, CaseScore[]>();
   for (const item of fixtures.cases) {
     const list = byLayout.get(item.layout) ?? [];
@@ -97,12 +97,12 @@ describe('SmartArt layout engine against saved drawings', () => {
   }
 });
 
-describe('SmartArt without a saved drawing', () => {
+describe('diagram without a saved drawing', () => {
   const item = fixtures.cases.find((entry) => entry.id === 'process-short-1-process1')!;
   const part = (key: 'data' | 'layout' | 'style' | 'colors') => fixtures.parts[item.parts[key]]!;
 
   test('lays the diagram out from its data, layout, style and colour parts', () => {
-    const pkg = smartArtPackage({
+    const pkg = diagramPackage({
       drawingRelationship: 'none',
       extent: [item.frame[0], item.frame[1]],
       dataPartXml: part('data'),
@@ -122,13 +122,13 @@ describe('SmartArt without a saved drawing', () => {
   });
 
   test('keeps the placeholder when the layout definition is missing', () => {
-    const pkg = smartArtPackage({ drawingRelationship: 'none', dataPartXml: part('data') });
+    const pkg = diagramPackage({ drawingRelationship: 'none', dataPartXml: part('data') });
     const [projection] = projectDrawingsInPackage(pkg);
     expect(projection!.vectorShape ?? null).toBeNull();
   });
 });
 
-describe('SmartArt organization chart gates', () => {
+describe('diagram organization chart gates', () => {
   const lay = (id: string, edit: (data: string) => string = (data) => data) => {
     const item = fixtures.cases.find((entry) => entry.id === id)!;
     const parse = (xml: string) => {
@@ -165,7 +165,7 @@ describe('SmartArt organization chart gates', () => {
   });
 });
 
-describe('SmartArt content formatting', () => {
+describe('diagram content formatting', () => {
   const item = fixtures.cases.find((entry) => entry.id === 'process-short-1-process1')!;
   const parse = (xml: string, name: string) => {
     const read = readOoxmlPart(xml, { name, contentType: 'application/xml' });

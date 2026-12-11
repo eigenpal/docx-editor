@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A peer's change above the view could scroll the reader to their own caret.",
+  "after": "A peer's change keeps the reader's view. Only the reader's own edits and caret moves scroll to the caret.",
+  "reason": "The change affects only local scrolling. It does not change shared state, operations, or the document format.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/remote-edit-keeps-view.test.ts",
+    "packages/core/src/editor/__tests__/surface-reading-anchor.test.ts"
+  ],
+  "changeset": "remote-edit-keeps-view",
+  "migration": null
+}

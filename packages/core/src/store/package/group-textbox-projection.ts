@@ -29,6 +29,7 @@ import {
   childTransform,
   findDirectChild,
   projectWspTextboxStory,
+  textBodyAutofit,
   type ShapeSchemeColorResolver,
   type ShapeStyleMatrixResolver,
   type TextboxStoryProjection,
@@ -61,6 +62,28 @@ export interface GroupTextboxProjection {
    * then a quarter turn for vertical text (`bodyPr/@vert`). No flip mirrors the text.
    */
   readonly rotationDegrees: number;
+  /**
+   * The member's box fits its text (`a:spAutoFit`, CT_TextShapeAutofit, ECMA-376 Part 1,
+   * 21.1.2.1.4): layout gives it the height of its story and grows or shrinks the group with it.
+   * Set only for upright horizontal text in a group that nothing turns or flips.
+   */
+  readonly fitsText?: true;
+  /**
+   * With {@link fitsText}: the member's position among the group's members in document order,
+   * as its painted components record it (`groupMemberIndex`).
+   */
+  readonly memberIndex?: number;
+}
+
+/**
+ * The text box members of a group with what layout needs to fit them to their text: the
+ * bottom, in extent EMU, of the members that keep their authored box. Absent when no member
+ * fits its text.
+ * @internal
+ */
+export interface GroupTextboxMembers {
+  readonly members: readonly GroupTextboxProjection[];
+  readonly fixedMembersBottomEmu?: number;
 }
 
 /** EMU-free angle units of `ST_Angle`: 60000 per degree. */
@@ -321,15 +344,17 @@ export function projectGroupTextboxes(
   extent: Readonly<{ cx: number; cy: number }>,
   resolveSchemeColor?: ShapeSchemeColorResolver,
   resolveStyleMatrixReference?: ShapeStyleMatrixResolver
-): readonly GroupTextboxProjection[] | null {
+): GroupTextboxMembers | null {
   if (extent.cx <= 0 || extent.cy <= 0) return null;
   const frame = readDrawingGroupFrame(anchor, { turned: true });
   if (!frame) return null;
   // The text of a turned group, or of a turned nested group, follows the turns of its space.
   const flattened = flattenGroupMembers(frame, rootGroupSpace(frame, extent, { withTurn: true }));
   if (!flattened) return null;
+  const fit = groupFitBounds(flattened);
   const members: GroupTextboxProjection[] = [];
-  for (const { member: child, space } of flattened) {
+  // `memberIndex` counts as `projectGroupVectorMembers` does (`groupMemberIndex`).
+  for (const [memberIndex, { member: child, space }] of flattened.entries()) {
     if (child.namespaceUri !== WPS_NAMESPACE_URI || child.localName !== 'wsp') continue;
     const rotationDegrees = memberTextRotation(child);
     if (rotationDegrees === null) continue;
@@ -371,11 +396,95 @@ export function projectGroupTextboxes(
         }),
         story,
         rotationDegrees: placed.rotationDegrees,
+        ...(fit?.fitting.has(child) ? { fitsText: true as const, memberIndex } : {}),
       })
     );
   }
   if (members.length === 0) return null;
-  return Object.freeze(members);
+  if (!fit || !members.some((member) => member.fitsText)) {
+    return Object.freeze({ members: Object.freeze(members) });
+  }
+  // A fitting member that lays out no story keeps its authored box.
+  let fixedBottom = fit.fixedBottom;
+  const projected = new Set(members.map((member) => member.memberNodeId));
+  for (const [member, bottom] of fit.fitting) {
+    if (!projected.has(member.id)) fixedBottom = Math.max(fixedBottom, bottom);
+  }
+  return Object.freeze({
+    members: Object.freeze(members),
+    fixedMembersBottomEmu: Math.round(fixedBottom),
+  });
+}
+
+/**
+ * Whether a member is an upright rectangular `wps:wsp` whose body fits the shape to its text.
+ * The fitted box keeps the member's outline and fill on its own edges, so only a rectangle
+ * (`a:prstGeom prst="rect"`) fits: any other geometry keeps its authored box.
+ */
+function fitsShapeToText(member: OoxmlElement): boolean {
+  if (member.namespaceUri !== WPS_NAMESPACE_URI || member.localName !== 'wsp') return false;
+  if (!storyRootOf(member) || memberTextRotation(member) !== 0) return false;
+  if (verticalFlowTurn(member) !== 0) return false;
+  const spPr = findDirectChild(member.children, {
+    namespaceUri: WPS_NAMESPACE_URI,
+    localName: 'spPr',
+  });
+  const geometry = spPr
+    ? findDirectChild(spPr.children, {
+        namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI,
+        localName: 'prstGeom',
+      })
+    : null;
+  if (!spPr || !geometry || schemaAttributeValue(geometry.attributes, 'prst') !== 'rect')
+    return false;
+  // A picture fill paints through the group picture, at the member's authored box.
+  if (
+    findDirectChild(spPr.children, {
+      namespaceUri: DRAWINGML_MAIN_NAMESPACE_URI,
+      localName: 'blipFill',
+    })
+  )
+    return false;
+  const bodyPr = findDirectChild(member.children, {
+    namespaceUri: WPS_NAMESPACE_URI,
+    localName: 'bodyPr',
+  });
+  return textBodyAutofit(bodyPr) === 'shape';
+}
+
+/** The members that fit their text with their authored bottoms, and every other member's bottom. */
+interface GroupFitBounds {
+  readonly fitting: ReadonlyMap<OoxmlElement, number>;
+  readonly fixedBottom: number;
+}
+
+/**
+ * The members whose box fits its text, and the bottom of every other member's box, in extent
+ * EMU. A member box that fits its text (`a:spAutoFit`, CT_TextShapeAutofit, ECMA-376 Part 1,
+ * 21.1.2.1.4) keeps its top and takes the height of its text; the group's displayed size
+ * (`wp:extent`, CT_PositiveSize2D, 20.4.2.7) then follows the boxes of its members. A flip
+ * keeps a member's box where it is, so a flipped member still counts by its box.
+ *
+ * Null when the group cannot follow its members: a turned or flipped group, a turned member,
+ * or a member whose box does not read. Then every member keeps its authored box.
+ */
+function groupFitBounds(
+  flattened: readonly { readonly member: OoxmlElement; readonly space: GroupSpace }[]
+): GroupFitBounds | null {
+  const fitting = new Map<OoxmlElement, number>();
+  let fixedBottom = 0;
+  for (const { member, space } of flattened) {
+    if (space.turns?.length) return null;
+    const xfrm = shapeTransformElement(member);
+    if (xfrm && shapeRotationDegrees(xfrm) !== 0) return null;
+    const transform = childTransform(member);
+    if (!transform) return null;
+    const place = groupSpacePlacement(transform, space, 0);
+    const bottom = place.offset.y + place.extent.cy * place.scaleY;
+    if (fitsShapeToText(member)) fitting.set(member, bottom);
+    else fixedBottom = Math.max(fixedBottom, bottom);
+  }
+  return fitting.size > 0 ? { fitting, fixedBottom } : null;
 }
 
 /** The `groupTextboxes` field of a drawing projection: present only when a member has text. */
@@ -387,15 +496,21 @@ export function groupTextboxesField(
     resolveSchemeColor?: ShapeSchemeColorResolver;
     resolveStyleMatrixReference?: ShapeStyleMatrixResolver;
   }>
-): { readonly groupTextboxes?: readonly GroupTextboxProjection[] } {
+): Pick<DrawingProjection, 'groupTextboxes' | 'groupFixedMembersBottomEmu'> {
   if (painted.picture) return {};
-  const groupTextboxes = projectGroupTextboxes(
+  const projected = projectGroupTextboxes(
     anchor,
     extent,
     ctx.resolveSchemeColor,
     ctx.resolveStyleMatrixReference
   );
-  return groupTextboxes ? { groupTextboxes } : {};
+  if (!projected) return {};
+  return projected.fixedMembersBottomEmu === undefined
+    ? { groupTextboxes: projected.members }
+    : {
+        groupTextboxes: projected.members,
+        groupFixedMembersBottomEmu: projected.fixedMembersBottomEmu,
+      };
 }
 
 /** Whether a projection hosts a text-box story of its own or in a group member. */

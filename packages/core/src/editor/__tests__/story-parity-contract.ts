@@ -132,6 +132,8 @@ export const SLOT_PARITY: Readonly<Record<ChromeSlotId, ParityRule>> = Object.fr
   'review.compareDocuments': { parity: 'same' },
   'review.addComment': { parity: 'same' },
   'review.authors': { parity: 'same' },
+  // A run property (`w:lang`, §17.3.2.20): the same in every story, like the font family.
+  'review.language': { parity: 'same' },
   'review.editingMode': { parity: 'same' },
   'contentControl.showAll': { parity: 'same' },
   'contentControl.formFill': { parity: 'same' },
@@ -167,6 +169,11 @@ export const SLOT_PARITY: Readonly<Record<ChromeSlotId, ParityRule>> = Object.fr
   'table.cellFill': { parity: 'same' },
   'table.mergeCells': { parity: 'same' },
   'table.splitCell': { parity: 'same' },
+  'table.headerRow': { parity: 'same' },
+  'table.moveRowUp': { parity: 'same' },
+  'table.moveRowDown': { parity: 'same' },
+  'table.moveColumnLeft': { parity: 'same' },
+  'table.moveColumnRight': { parity: 'same' },
   'file.open': { parity: 'same' },
   'file.save': { parity: 'same' },
   'file.exportMarkdown': { parity: 'same' },
@@ -174,11 +181,16 @@ export const SLOT_PARITY: Readonly<Record<ChromeSlotId, ParityRule>> = Object.fr
   'file.print': { parity: 'same' },
   'file.pageSetup': { parity: 'same' },
   'insert.watermark': { parity: 'same' },
+  // A document setting (`w:autoHyphenation`, §17.15.1.10): the same from every story.
+  'layout.hyphenation': { parity: 'same' },
+  'insert.header': { parity: 'same' },
+  'insert.footer': { parity: 'same' },
+  'insert.pageNumbers': { parity: 'same' },
   'insert.bookmark': { parity: 'same' },
   'insert.goToBookmark': { parity: 'same' },
 
   // A note reference is a body-story concept: `w:footnoteReference` lives in the main document
-  // part, and Word refuses a note inside a note for the same reason.
+  // part, and a note inside a note is refused for the same reason.
   'insert.textBox': {
     parity: 'bodyOnly',
     reason: 'Textboxes can only be inserted in body editing mode',
@@ -190,12 +202,15 @@ export const SLOT_PARITY: Readonly<Record<ChromeSlotId, ParityRule>> = Object.fr
   'insert.toc': {
     parity: 'bodyOnly',
     reason: 'a table of contents can only be inserted in the editable document body',
-    // Word refuses a TOC inside a content control, in the body as much as anywhere else. The
+    // A TOC inside a content control is refused, in the body as much as anywhere else. The
     // engine publishes one string for every `canInsertToc` falsehood, so the reason it gives
     // there talks about the body while the caret IS in the body — misleading, and the reason
     // this is an exemption rather than a passing assertion.
     bodyRefusedAt: ['a block content control'],
   },
+  // Refresh addresses the body table of contents from any story: the right-clicked one, the one
+  // at the caret, or the only one. With none in the document, every story refuses alike.
+  'insert.refreshToc': { parity: 'same' },
 
   // Only the body paginates. A header is laid out once per variant at flow height and attached
   // to every page; a note flows inside the note area. A `w:br w:type="page"` in either is markup

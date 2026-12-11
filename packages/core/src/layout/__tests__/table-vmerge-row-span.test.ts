@@ -2,7 +2,7 @@
 // tall as the row that starts it.
 //
 // The engine used to give the whole merged content height to the merge head's own row. Every
-// later row of the span then started that far down the page, so rows that Word fits on one
+// later row of the span then started that far down the page, so rows that fit on one
 // page fell onto the next and the column beside the merge painted as one band of the first
 // row's fill instead of one band per row.
 

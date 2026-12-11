@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Inserted and refreshed TOC rows ended with a plain-text page number run.",
+  "after": "Each row ends with a PAGEREF field (begin, instruction, separate, result run, end) to its heading bookmark.",
+  "reason": "The rows are built locally and journaled with the existing putNode, setAttribute, spliceText, and spliceChildren effects. Released participants receive ordinary field runs, which they already store and show.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-toc.test.ts",
+    "packages/core/src/editor/__tests__/toc-pageref-rows.test.ts"
+  ],
+  "changeset": "toc-pageref-rows",
+  "migration": null
+}

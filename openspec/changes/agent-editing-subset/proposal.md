@@ -11,7 +11,7 @@ A declaration count cannot measure successful document editing.
 - Implement and verify the 81 members in `tasks.md`, including writable properties.
 - Add the read, targeting, collection, and pending-object dependencies needed to use those members.
 - Use canonical store transactions for both browser and headless hosts.
-- Add workflow tests, save/reopen checks, runtime notes, and local Word evidence where behavior is uncertain.
+- Add workflow tests, save/reopen checks, runtime notes, and local manual verification where behavior is uncertain.
 - Keep signature coverage, member availability, and tested workflow results separate. Coverage reporting remains informational.
 - Deliver implementation, compatibility documentation, evidence, and this checklist in one PR from an isolated worktree.
 

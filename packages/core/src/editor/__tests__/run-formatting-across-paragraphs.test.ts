@@ -1,6 +1,6 @@
 // Run formatting over a selection that spans several paragraphs.
 //
-// Word applies Bold, a font, a size or a colour to every paragraph a selection touches. This
+// Bold, a font, a size or a colour applies to every paragraph a selection touches. This
 // engine wrote run properties inside ONE paragraph only, so a cross-paragraph drag left the
 // whole run-formatting half of the toolbar disabled — bold, italic, underline, strike, the
 // font pickers and the colour pickers all greyed out the moment the selection crossed a

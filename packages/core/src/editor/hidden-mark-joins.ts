@@ -332,6 +332,10 @@ export function opsAddFieldCodeMark(
         );
       case 'insertTable':
       case 'insertToc': {
+        // A table or a TOC can split its anchor first (`splitAt`), which adds a mark there.
+        if (op.splitAt !== undefined) {
+          if (inside(op.beforeParagraphId, op.splitAt)) return true;
+        }
         const part = partOf(op.beforeParagraphId);
         return part !== null && blockBeforeInsideFieldCodes(part, op.beforeParagraphId);
       }

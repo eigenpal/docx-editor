@@ -1,3 +1,4 @@
+import { isComposingKeyEvent } from './input-method-keys.ts';
 import { textFormLabels, textFormTranslate } from './text-form-field-translations.ts';
 
 /** Shared invalid-fill acknowledgement. The caller owns removal and selection restoration. */
@@ -37,7 +38,7 @@ export function textFormFieldInvalidDialog(
   };
   ok.addEventListener('click', accept);
   panel.addEventListener('keydown', (event) => {
-    if (event.key !== 'Enter' || event.isComposing) return;
+    if (event.key !== 'Enter' || isComposingKeyEvent(event)) return;
     event.preventDefault();
     event.stopPropagation();
     accept();

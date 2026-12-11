@@ -229,7 +229,8 @@ test('partial prompt replacement converges when the other peer removes the contr
 for (const [action, unit] of [
   ['insertTab', '\t'],
   ['insertLineBreak', '\n'],
-  ['insertPageBreak', '\f'],
+  // A page break goes in a paragraph of its own, so the text after it starts a new one (#2403).
+  ['insertPageBreak', '\n\f\n'],
 ] as const) {
   test(`${action} preserves a prompt with remote typing, history, and reopen`, async () => {
     const { alice, bob, converge, concurrently } = await pairOfEditors();

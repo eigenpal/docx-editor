@@ -22,10 +22,8 @@ import { wmlAttributeValue, wmlChildNamed } from '../store/store/tree-op-table-s
 import {
   asSuggested,
   cellStructureOp,
-  cellStructureRejection,
   outerColumnOfSelection,
   outerRowOfSelection,
-  splitCellShapeRefusal,
 } from './table-cell-structure-plan.ts';
 import {
   MAX_TABLE_COLUMNS,
@@ -33,8 +31,13 @@ import {
   MIN_TABLE_BORDER_SIZE_EIGHTHS,
   MIN_TABLE_COLUMN_WIDTH_TWIPS,
 } from '../store/store/table-constraints.ts';
-import { tableInteractionIndex } from '../layout/semantic-table-interaction.ts';
-import { tableAnchorAt } from '../layout/semantic-cell-selection.ts';
+import {
+  rowCellAtGridColumn,
+  tableAnchorAt,
+  tableHeaderRowIds,
+} from '../layout/semantic-cell-selection.ts';
+import { findNode } from '../store/index.ts';
+import { paragraphIdsWithin } from '../store/store/tree-op-blocks.ts';
 import type { CellSelection } from '../layout/semantic-cell-selection.ts';
 import type { SemanticLayout } from '../layout/semantic-records.ts';
 import type { SemanticSelection } from '../layout/semantic-interaction.ts';
@@ -48,22 +51,21 @@ import type {
   TableBorderSpecInput,
   TreeDocColorValue,
   TreeDocOp,
-  TreeOpRejection,
 } from '../store/store/tree-op-types.ts';
 import { TABLE_BORDER_STYLES } from '../store/table-border-style.ts';
 import { planSelectTableRegion } from './table-select-plan.ts';
+import { moveCellsOfRange, planMoveColumn, planMoveRow } from './table-move-plan.ts';
+import {
+  tableCommandShapeRefusal,
+  validateColumnOccurrenceTarget,
+  validateRowOccurrenceTarget,
+} from './table-command-shape.ts';
+import { mapStoreRejection, refusal } from './table-command-refusal.ts';
+import { isVisualRtlTable, visualBorderTarget } from './table-visual-rtl.ts';
+import { planDeleteCells } from './table-delete-cells-plan.ts';
+import { planToggleHeaderRow } from './table-header-rows.ts';
 
-function isVisualRtlTable(layout: SemanticLayout, tableId: string): boolean {
-  return tableInteractionIndex(layout).occurrences.some(
-    (occ) =>
-      occ.table.tableId === tableId &&
-      occ.row.cells.some((cell) => cell.logicalGridColumn !== undefined)
-  );
-}
-
-function visualBorderTarget(target: TableBorderEdgeTarget, rtl: boolean): TableBorderEdgeTarget {
-  return rtl ? (target === 'left' ? 'right' : target === 'right' ? 'left' : target) : target;
-}
+export { TABLE_LOCKED_REASON } from './table-command-refusal.ts';
 
 let plannerCallCount = 0;
 
@@ -102,7 +104,11 @@ export interface TableCommandPlannerInput {
 
 export type TableCommandSelectionPolicy =
   | { readonly kind: 'preserveSelection' }
-  | { readonly kind: 'adoptCommittedCaret' }
+  | {
+      readonly kind: 'adoptCommittedCaret';
+      /** A paragraph that survives the edit, preferred to the caret the ops publish. */
+      readonly caretParagraphId?: string;
+    }
   | { readonly kind: 'selectCells'; readonly cells: CellSelection };
 
 export type TableCommandPlan =
@@ -133,7 +139,10 @@ const TABLE_COMMANDS = new Set([
   'deleteRow',
   'insertColumn',
   'deleteColumn',
+  'moveRow',
+  'moveColumn',
   'deleteTable',
+  'deleteCells',
   'setCellFill',
   'setTableCellVerticalAlignment',
   'setTableBorders',
@@ -150,264 +159,9 @@ export function isTableEditorCommand(command: EditorCommand): boolean {
   return TABLE_COMMANDS.has(command.type);
 }
 
-function refusal(code: 'unsupported' | 'invalidArgs' | 'locked', reason: string): TableCommandPlan {
-  return { ok: false, code, reason };
-}
-
-function mapStoreRejection(reason: TreeOpRejection, detail?: string): TableCommandPlan {
-  const cellStructure = cellStructureRejection(reason);
-  if (cellStructure) return refusal(cellStructure.code, cellStructure.reason);
-  switch (reason) {
-    case 'unknown-table':
-    case 'unknown-row':
-    case 'unknown-grid-column':
-      return refusal('invalidArgs', 'the table target is no longer valid');
-    case 'table-has-merge':
-      return refusal(
-        'unsupported',
-        'this table uses a legacy horizontal merge the editor cannot change'
-      );
-    case 'row-hides-cell':
-    case 'tree-invariant':
-      return refusal('unsupported', 'this table has a cell the editor cannot place in the grid');
-    case 'block-required':
-      return refusal('unsupported', 'the table must keep at least one row or column');
-    case 'resource-limit':
-      return refusal('unsupported', 'the table has reached the supported size limit');
-    case 'invalidArgs':
-    case 'invalid-property-value':
-    case 'unsupported-property':
-      return refusal('invalidArgs', detail ?? 'the table command arguments are invalid');
-    default:
-      return refusal('unsupported', detail ?? `the table operation was refused (${reason})`);
-  }
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function ownKeysExactly(value: unknown, allowed: readonly string[]): boolean {
-  if (!isPlainObject(value)) return false;
-  const keys = Object.keys(value);
-  if (keys.length !== allowed.length) return false;
-  return allowed.every((key) => Object.prototype.hasOwnProperty.call(value, key));
-}
-
-function validateColorValue(value: unknown): value is ColorValue {
-  if (!isPlainObject(value)) return false;
-  const kind = value.kind;
-  if (kind === 'hex') {
-    return ownKeysExactly(value, ['kind', 'value']) && typeof value.value === 'string';
-  }
-  if (kind === 'auto') return ownKeysExactly(value, ['kind']);
-  if (kind === 'theme') {
-    if (typeof value.slot !== 'string') return false;
-    const keys = ['kind', 'slot'];
-    if (value.tint !== undefined) {
-      if (typeof value.tint !== 'number' || !Number.isFinite(value.tint)) return false;
-      keys.push('tint');
-    }
-    if (value.shade !== undefined) {
-      if (typeof value.shade !== 'number' || !Number.isFinite(value.shade)) return false;
-      keys.push('shade');
-    }
-    return ownKeysExactly(value, keys);
-  }
-  return false;
-}
-
-function validateRowOccurrenceTarget(value: unknown): value is TableRowOccurrenceTarget {
-  return (
-    isPlainObject(value) &&
-    ownKeysExactly(value, ['sourceRevision', 'tableId', 'rowId', 'isHeaderRepeat']) &&
-    typeof value.sourceRevision === 'number' &&
-    Number.isInteger(value.sourceRevision) &&
-    typeof value.tableId === 'string' &&
-    value.tableId.length > 0 &&
-    typeof value.rowId === 'string' &&
-    value.rowId.length > 0 &&
-    typeof value.isHeaderRepeat === 'boolean'
-  );
-}
-
-function validateColumnOccurrenceTarget(value: unknown): value is TableColumnOccurrenceTarget {
-  return (
-    isPlainObject(value) &&
-    ownKeysExactly(value, ['sourceRevision', 'tableId', 'gridColumnId', 'isHeaderRepeat']) &&
-    typeof value.sourceRevision === 'number' &&
-    Number.isInteger(value.sourceRevision) &&
-    typeof value.tableId === 'string' &&
-    value.tableId.length > 0 &&
-    typeof value.gridColumnId === 'string' &&
-    value.gridColumnId.length > 0 &&
-    typeof value.isHeaderRepeat === 'boolean'
-  );
-}
-
-function validateDividerResizeTarget(value: unknown): value is TableColumnDividerResizeTarget {
-  return (
-    isPlainObject(value) &&
-    ownKeysExactly(value, [
-      'sourceRevision',
-      'tableId',
-      'leftGridColumnId',
-      'rightGridColumnId',
-      'isHeaderRepeat',
-    ]) &&
-    typeof value.sourceRevision === 'number' &&
-    Number.isInteger(value.sourceRevision) &&
-    typeof value.tableId === 'string' &&
-    typeof value.leftGridColumnId === 'string' &&
-    typeof value.rightGridColumnId === 'string' &&
-    typeof value.isHeaderRepeat === 'boolean'
-  );
-}
-
-function validateRightEdgeResizeTarget(value: unknown): value is TableRightEdgeResizeTarget {
-  return (
-    isPlainObject(value) &&
-    ownKeysExactly(value, ['sourceRevision', 'tableId', 'gridColumnId', 'isHeaderRepeat']) &&
-    typeof value.sourceRevision === 'number' &&
-    Number.isInteger(value.sourceRevision) &&
-    typeof value.tableId === 'string' &&
-    typeof value.gridColumnId === 'string' &&
-    typeof value.isHeaderRepeat === 'boolean'
-  );
-}
-
-function validateBorderSpec(
-  value: unknown
-): value is { style: string; size: number; color: ColorValue } {
-  if (!isPlainObject(value) || !ownKeysExactly(value, ['style', 'size', 'color'])) return false;
-  return (
-    typeof value.style === 'string' &&
-    typeof value.size === 'number' &&
-    Number.isInteger(value.size) &&
-    validateColorValue(value.color)
-  );
-}
-
-function validateOptionalRowTarget(command: Record<string, unknown>): boolean {
-  return (
-    !('target' in command) ||
-    command.target === undefined ||
-    validateRowOccurrenceTarget(command.target)
-  );
-}
-
-function validateOptionalColumnTarget(command: Record<string, unknown>): boolean {
-  return (
-    !('target' in command) ||
-    command.target === undefined ||
-    validateColumnOccurrenceTarget(command.target)
-  );
-}
-
 function validateTableCommandShape(command: EditorCommand): TableCommandPlan | null {
-  switch (command.type) {
-    case 'splitCell': {
-      const invalid = splitCellShapeRefusal(command);
-      return invalid ? refusal('invalidArgs', invalid) : null;
-    }
-    case 'insertRow':
-      if (!isPlainObject(command) || command.type !== 'insertRow') {
-        return refusal('invalidArgs', 'insertRow command shape is invalid');
-      }
-      if (command.where !== 'above' && command.where !== 'below') {
-        return refusal('invalidArgs', 'insertRow where must be above or below');
-      }
-      if (!validateOptionalRowTarget(command)) {
-        return refusal('invalidArgs', 'insertRow target shape is invalid');
-      }
-      return null;
-    case 'deleteRow':
-      if (!isPlainObject(command) || command.type !== 'deleteRow') {
-        return refusal('invalidArgs', 'deleteRow command shape is invalid');
-      }
-      if (!validateOptionalRowTarget(command)) {
-        return refusal('invalidArgs', 'deleteRow target shape is invalid');
-      }
-      return null;
-    case 'insertColumn':
-      if (!isPlainObject(command) || command.type !== 'insertColumn') {
-        return refusal('invalidArgs', 'insertColumn command shape is invalid');
-      }
-      if (command.where !== 'left' && command.where !== 'right') {
-        return refusal('invalidArgs', 'insertColumn where must be left or right');
-      }
-      if (!validateOptionalColumnTarget(command)) {
-        return refusal('invalidArgs', 'insertColumn target shape is invalid');
-      }
-      return null;
-    case 'deleteColumn':
-      if (!isPlainObject(command) || command.type !== 'deleteColumn') {
-        return refusal('invalidArgs', 'deleteColumn command shape is invalid');
-      }
-      if (!validateOptionalColumnTarget(command)) {
-        return refusal('invalidArgs', 'deleteColumn target shape is invalid');
-      }
-      return null;
-    case 'deleteTable':
-      return !isPlainObject(command) || !ownKeysExactly(command, ['type'])
-        ? refusal('invalidArgs', 'deleteTable command shape is invalid')
-        : null;
-    case 'setCellFill':
-      if (!isPlainObject(command) || !ownKeysExactly(command, ['type', 'color'])) {
-        return refusal('invalidArgs', 'setCellFill command shape is invalid');
-      }
-      if (command.color !== null && !validateColorValue(command.color)) {
-        return refusal('invalidArgs', 'setCellFill color shape is invalid');
-      }
-      return null;
-    case 'setTableCellVerticalAlignment':
-      if (
-        !isPlainObject(command) ||
-        !ownKeysExactly(command, ['type', 'alignment']) ||
-        !['top', 'center', 'bottom'].includes(command.alignment)
-      ) {
-        return refusal('invalidArgs', 'cell vertical alignment command shape is invalid');
-      }
-      return null;
-    case 'setTableBorders':
-      if (!isPlainObject(command) || command.type !== 'setTableBorders') {
-        return refusal('invalidArgs', 'setTableBorders command shape is invalid');
-      }
-      if (command.scope === 'none') {
-        if (typeof command.target !== 'string') {
-          return refusal('invalidArgs', 'border none scope requires a target edge');
-        }
-        return null;
-      }
-      if (!('spec' in command) || !validateBorderSpec(command.spec)) {
-        return refusal('invalidArgs', 'concrete border scopes require a complete spec');
-      }
-      return null;
-    case 'commitTableColumnDividerResize':
-      if (
-        !isPlainObject(command) ||
-        !ownKeysExactly(command, ['type', 'target', 'leftWidthTwips', 'rightWidthTwips']) ||
-        !validateDividerResizeTarget(command.target) ||
-        typeof command.leftWidthTwips !== 'number' ||
-        typeof command.rightWidthTwips !== 'number'
-      ) {
-        return refusal('invalidArgs', 'column divider resize command shape is invalid');
-      }
-      return null;
-    case 'commitTableRightEdgeResize':
-      if (
-        !isPlainObject(command) ||
-        !ownKeysExactly(command, ['type', 'target', 'columnWidthTwips', 'tableWidthTwips']) ||
-        !validateRightEdgeResizeTarget(command.target) ||
-        typeof command.columnWidthTwips !== 'number' ||
-        typeof command.tableWidthTwips !== 'number'
-      ) {
-        return refusal('invalidArgs', 'right-edge resize command shape is invalid');
-      }
-      return null;
-    default:
-      return null;
-  }
+  const reason = tableCommandShapeRefusal(command);
+  return reason === null ? null : refusal('invalidArgs', reason);
 }
 
 function rowOccurrenceTargetOf(command: EditorCommand): TableRowOccurrenceTarget | null {
@@ -418,6 +172,32 @@ function rowOccurrenceTargetOf(command: EditorCommand): TableRowOccurrenceTarget
 function columnOccurrenceTargetOf(command: EditorCommand): TableColumnOccurrenceTarget | null {
   if (!('target' in command) || command.target === undefined) return null;
   return validateColumnOccurrenceTarget(command.target) ? command.target : null;
+}
+
+/**
+ * Where the caret goes after Delete rows (`w:tr`, 17.4.78): the row that takes the deleted
+ * rows' place, in the grid column of the anchor cell, so the reader can keep deleting or
+ * typing there. Undefined when the deleted rows end the table; the row above then takes it.
+ */
+function caretAfterDeletedRows(
+  part: OoxmlPart,
+  layout: SemanticLayout,
+  anchor: ResolvedAnchor,
+  rowIds: readonly string[]
+): string | undefined {
+  const topo = readEditableTableTopology(part.root, anchor.tableId);
+  if (!topo.ok) return undefined;
+  const { rows } = topo.topology;
+  const deleted = new Set(rowIds);
+  let last = -1;
+  rows.forEach((entry, index) => {
+    if (deleted.has(entry.row.id)) last = index;
+  });
+  const next = rows[last + 1];
+  if (last === -1 || !next) return undefined;
+  const cell = rowCellAtGridColumn(layout, anchor.tableId, next.row.id, anchor.gridColumnIndex);
+  const node = cell ? findNode(part, cell.id) : undefined;
+  return node && node.kind !== 'textValue' ? paragraphIdsWithin(node)[0] : undefined;
 }
 
 /**
@@ -440,7 +220,7 @@ function rowIdsOfSelection(
   if (rowIds.length === 0) return { rowIds: [anchor.rowId], wholeTable: false };
   // A table has to keep one row (`CT_Tbl`), and `deleteTableRow` says so by refusing the
   // last one — a refusal that takes the whole transaction, so selecting every row and
-  // pressing Delete Rows would delete NOTHING. Word deletes the table.
+  // pressing Delete Rows would delete NOTHING. Deleting every row must delete the table.
   return { rowIds, wholeTable: rowIds.length === topo.topology.rows.length };
 }
 
@@ -469,7 +249,7 @@ function gridColumnIdsOfSelection(
     }
   }
   // The last column is refused for the reason the last row is, and would veto the whole
-  // transaction with it. Word deletes the table.
+  // transaction with it. Deleting every column must delete the table.
   return {
     gridColumnIds: [...columns],
     wholeTable: columns.size > 0 && columns.size === topo.topology.gridColumns.length,
@@ -636,7 +416,8 @@ function planResizeDivider(
   input: TableCommandPlannerInput,
   target: TableColumnDividerResizeTarget,
   leftWidthTwips: number,
-  rightWidthTwips: number
+  rightWidthTwips: number,
+  layoutWidthsTwips: readonly number[] | undefined
 ): TableCommandPlan {
   const stale = revalidateExplicitStoreTarget(input, target.tableId, target.sourceRevision);
   if (stale) return stale;
@@ -673,6 +454,7 @@ function planResizeDivider(
     rightGridColumnId: leftIndex < rightIndex ? target.rightGridColumnId : target.leftGridColumnId,
     leftWidthTwips: leftIndex < rightIndex ? leftWidthTwips : rightWidthTwips,
     rightWidthTwips: leftIndex < rightIndex ? rightWidthTwips : leftWidthTwips,
+    ...(layoutWidthsTwips ? { layoutWidthsTwips } : {}),
   };
   return planValidated(input.part, [op], { kind: 'preserveSelection' });
 }
@@ -681,7 +463,8 @@ function planResizeRightEdge(
   input: TableCommandPlannerInput,
   target: TableRightEdgeResizeTarget,
   columnWidthTwips: number,
-  tableWidthTwips: number
+  tableWidthTwips: number,
+  layoutWidthsTwips: readonly number[] | undefined
 ): TableCommandPlan {
   const stale = revalidateExplicitStoreTarget(input, target.tableId, target.sourceRevision);
   if (stale) return stale;
@@ -709,6 +492,7 @@ function planResizeRightEdge(
     gridColumnId: target.gridColumnId,
     columnWidthTwips,
     tableWidthTwips,
+    ...(layoutWidthsTwips ? { layoutWidthsTwips } : {}),
   };
   return planValidated(input.part, [op], { kind: 'preserveSelection' });
 }
@@ -747,9 +531,10 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
   if (viewing || !editable) {
     return refusal('locked', 'the document is open for viewing');
   }
+  if (command.type === 'deleteCells')
+    return planDeleteCells(input, resolveAnchor(input), planValidated);
 
   switch (command.type) {
-    case 'toggleHeaderRow':
     case 'setTableProperties':
       return refusal(
         'unsupported',
@@ -812,6 +597,16 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
       const invalid = validateOps(part, [tracked]);
       return invalid ?? { ok: true, ops: [planned.op], selection: { kind: 'adoptCommittedCaret' } };
     }
+    case 'toggleHeaderRow': {
+      if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
+      const planned = planToggleHeaderRow(part, input.layout, anchor);
+      if (!planned.ok) {
+        return 'rejection' in planned
+          ? mapStoreRejection(planned.rejection)
+          : refusal('unsupported', planned.reason);
+      }
+      return planValidated(part, [planned.op], { kind: 'preserveSelection' });
+    }
     case 'insertRow': {
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
       // Beside the selection's outer row: below a cell merged down several rows is below its
@@ -839,7 +634,13 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
             rowId,
             ...(rowId === anchor.rowId ? { referenceCellId: anchor.cellId } : {}),
           }));
-      return planValidated(part, ops, { kind: 'adoptCommittedCaret' });
+      const caretParagraphId = selectedRows.wholeTable
+        ? undefined
+        : caretAfterDeletedRows(part, input.layout, anchor, selectedRows.rowIds);
+      return planValidated(part, ops, {
+        kind: 'adoptCommittedCaret',
+        ...(caretParagraphId ? { caretParagraphId } : {}),
+      });
     }
     case 'insertColumn': {
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
@@ -900,6 +701,36 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
         gridColumnId: id,
       }));
       return planValidated(part, ops, { kind: 'adoptCommittedCaret' });
+    }
+    case 'moveRow':
+    case 'moveColumn': {
+      if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
+      const moveInput = {
+        part,
+        visualRtl: isVisualRtlTable(input.layout, anchor.tableId),
+        headerRowIds: (tableId: string) => tableHeaderRowIds(input.layout, tableId),
+        ...(input.suggestingAuthor ? { suggestingAuthor: input.suggestingAuthor } : {}),
+      };
+      // A text range across cells moves every row or column it covers, as a cell selection.
+      const moveAnchor = input.cellSelection
+        ? anchor
+        : {
+            tableId: anchor.tableId,
+            cellIds: moveCellsOfRange(
+              input.layout,
+              input.selection,
+              anchor.tableId,
+              anchor.cellIds
+            ),
+          };
+      const planned =
+        command.type === 'moveRow'
+          ? planMoveRow(moveInput, moveAnchor, command.direction, rowTarget?.rowId)
+          : planMoveColumn(moveInput, moveAnchor, command.direction, columnTarget?.gridColumnId);
+      // The rows keep their ids, so the caret and a cell selection stay on the moved cells.
+      return planned.ok
+        ? { ok: true, ops: planned.ops, selection: { kind: 'preserveSelection' } }
+        : refusal(planned.code, planned.reason);
     }
     case 'deleteTable': {
       if (!anchor) return refusal('unsupported', 'the selection is not inside a table');
@@ -965,14 +796,16 @@ export function planTableCommand(input: TableCommandPlannerInput): TableCommandP
         input,
         command.target,
         command.leftWidthTwips,
-        command.rightWidthTwips
+        command.rightWidthTwips,
+        command.layoutWidthsTwips
       );
     case 'commitTableRightEdgeResize':
       return planResizeRightEdge(
         input,
         command.target,
         command.columnWidthTwips,
-        command.tableWidthTwips
+        command.tableWidthTwips,
+        command.layoutWidthsTwips
       );
     default:
       return refusal('unsupported', `command '${command.type}' is not a table command`);
@@ -987,7 +820,6 @@ export function tableCommandCanSupport(command: EditorCommand): {
     return { supported: false, reason: `command '${command.type}' is not a table command` };
   }
   switch (command.type) {
-    case 'toggleHeaderRow':
     case 'setTableProperties':
       return {
         supported: false,

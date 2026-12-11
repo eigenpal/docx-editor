@@ -19,10 +19,16 @@ import {
 } from './note-reference-opening.ts';
 import type { FootnoteAreaOptions, NoteSeparatorCache } from './note-footnote-area-options.ts';
 import {
-  footnoteContinuationNotice,
+  adoptNoticeBuildReasons,
+  buildWithContinuationNotice,
   hasContinuingNote,
+  keepSeparatorReason,
+  keptNoticeRoomPt,
+  noteAreaKeepsNoticeRoom,
   placeContinuationNotice,
 } from './note-continuation-notice.ts';
+import { carriedPieceMark, noteCarryKey, noteCarryRest, type NoteCarryMap } from './note-carry.ts';
+import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { OoxmlNode, OoxmlPart } from '@docx-editor.dev/core/store';
 import { fragmentOwnsPosition, fragmentParagraphs } from './line-segments.ts';
 import type { DocumentSection } from './section-properties.ts';
@@ -184,6 +190,14 @@ export type NotePaginationFallbackReason =
 export interface NotesLayoutInput {
   readonly footnotesPart: OoxmlPart | null;
   readonly endnotesPart: OoxmlPart | null;
+  /**
+   * The ids in the special footnote list of settings.xml (`w:footnotePr/w:footnote`,
+   * CT_FtnEdnSepRef; ECMA-376 Part 1, 17.11.9). A continuation notice footnote applies only
+   * when the list names its id. `createDocumentNotesInput` always sets it; an input without
+   * it applies the continuation notice of the footnotes part.
+   * @internal
+   */
+  readonly listedSpecialFootnoteIds?: readonly number[];
   /** Per-section resolved footnote properties (index-aligned with document sections). */
   readonly footnotePropsBySection: readonly ResolvedFootnoteProperties[];
   /** Per-section resolved endnote properties. */
@@ -429,20 +443,6 @@ export interface NotesAttachResult {
   readonly noteMarks: NoteMarkContext;
 }
 
-type NoteCarryMap = Map<
-  string,
-  { fragments: readonly BlockFragmentRecord[]; height: number; mark: string | null }
->;
-
-/** The notes a carry continues and how much of each is left, as a comparable string. */
-function noteCarryKey(carry: NoteCarryMap): string {
-  let key = '';
-  for (const [scope, { fragments, height, mark }] of carry) {
-    key += `${scope}:${height}:${fragments.length}:${mark ?? ''};`;
-  }
-  return key;
-}
-
 /**
  * Whether a paragraph fragment owns a note atom at `atomOffset`.
  *
@@ -657,7 +657,7 @@ function selectEachPageReservedMarkText(
     if (fn.numRestart === 'eachPage') {
       usesEachPage = true;
       for (let i = 0; i < MAX_EACH_PAGE_MARK_CANDIDATES; i += 1) {
-        const text = formatNumFmt(fn.numFmt, fn.numStart + i);
+        const text = formatNumFmt(fn.numFmt, fn.numStart + i, fn.format);
         if (text.length > 0) candidates.add(text);
       }
     }
@@ -665,7 +665,7 @@ function selectEachPageReservedMarkText(
     if (en.numRestart === 'eachPage') {
       usesEachPage = true;
       for (let i = 0; i < MAX_EACH_PAGE_MARK_CANDIDATES; i += 1) {
-        const text = formatNumFmt(en.numFmt, en.numStart + i);
+        const text = formatNumFmt(en.numFmt, en.numStart + i, en.format);
         if (text.length > 0) candidates.add(text);
       }
     }
@@ -905,12 +905,52 @@ function buildFootnoteArea(
   const pageRefs = refs.filter((ref) => ref.noteKind === 'footnote');
   const contentWidth = page.contentBox.width;
   const opts = noteStoryOptions(input, noteMarks, pageRefs[0]?.sectionIndex ?? 0);
+  // The legacy modes keep the notice height in every area; later modes only where a note
+  // continues (`note-continuation-notice.ts`). Either way the area builds once more with it.
+  const keepsNoticeRoom = noteAreaKeepsNoticeRoom(input.compatibilityMode);
+  // The build with the notice collects its own reasons: a build that is not used reports none.
+  const noticeBuildReasons: NotePaginationFallbackReason[] = [];
+  const reasonsAtEntry = reasons.length;
+  const withNotice = (noticeReasons: NotePaginationFallbackReason[]) =>
+    buildWithContinuationNotice(
+      input,
+      contentWidth,
+      page.contentBox.height,
+      opts,
+      options?.noteLayoutCache,
+      noticeReasons,
+      (continuationNotice) =>
+        buildFootnoteArea(
+          page,
+          refs,
+          input,
+          noteMarks,
+          placement,
+          continuationCarry,
+          noticeBuildReasons,
+          { ...options, continuationNotice }
+        )
+    );
+  const adoptNoticeBuild = <Built>(built: Built): Built =>
+    adoptNoticeBuildReasons(built, reasons, reasonsAtEntry, noticeBuildReasons);
+  // A refusal here is reported below, and only for an area with a continuing note.
+  const kept = keepsNoticeRoom && !options?.continuationNotice ? withNotice([]) : undefined;
+  if (kept?.progressed) return adoptNoticeBuild(kept.built!);
+  // The separator cache reports a refused separator once, to the build that laid it out.
+  if (kept) keepSeparatorReason(reasons, noticeBuildReasons);
 
   const notes: NoteStoryRecord[] = [];
   let stackHeight = 0;
   let fragmentBudget = MAX_NOTE_AREA_FRAGMENTS;
+  // A page that continues footnotes from an earlier page draws the continuation separator
+  // (continuationSeparator, CT_Empty; ECMA-376 Part 1, 17.11.1) in the legacy modes, also when
+  // the carried footnote moved there whole. From mode 15 on it draws the separator (separator,
+  // CT_Empty; 17.11.23), as every other footnote area.
   const separatorKind =
-    continuationCarry.size > 0 ? ('continuationSeparator' as const) : ('separator' as const);
+    continuationCarry.size > 0 &&
+    !hasCompatibilityRule(input.compatibilityMode, 'noteContinuationKeepsSeparator')
+      ? ('continuationSeparator' as const)
+      : ('separator' as const);
   const maxSepHeight = Math.max(0, page.contentBox.height);
   const fetchSeparator = (kind: 'separator' | 'continuationSeparator'): NoteSeparatorLayout =>
     separatorLayoutOf(
@@ -940,11 +980,15 @@ function buildFootnoteArea(
   // re-derives the same test without knowing this page's carry state, and the two must be
   // exact complements or a note is neither evicted nor held out and the loop orbits. Only
   // reserve mode evicts, so only reserve mode pays the plain-separator fetch.
+  // A kept notice room is part of every area, so the whole-note test gives it up too, also
+  // in a build that drops the room on this page: the note's next page keeps it.
   const keepWholeBudget = !options?.reserveBandOf
     ? 0
-    : separatorKind === 'separator'
-      ? columnBudget
-      : noteColumnBudgetPt(page.contentBox.height, fetchSeparator('separator').flowHeight);
+    : noteColumnBudgetPt(
+        page.contentBox.height,
+        (separatorKind === 'separator' ? separator : fetchSeparator('separator')).flowHeight +
+          (keepsNoticeRoom ? (kept?.noticeHeight ?? noticeHeight) : 0)
+      );
   const firstContentTop = options?.reserveBandOf ? firstBodyContentTopPt(page) : 0;
 
   // Continuations from the previous page place first.
@@ -958,9 +1002,7 @@ function buildFootnoteArea(
         noteKind: 'footnote',
         noteId,
         scopeId,
-        // A note carried whole keeps its mark: this page opens it.
-        mark: carry.mark,
-        ...(carry.mark === null ? { continuation: true } : {}),
+        ...carriedPieceMark(carry),
         box: {
           x: page.contentBox.x,
           y: 0,
@@ -989,8 +1031,7 @@ function buildFootnoteArea(
           noteKind: 'footnote',
           noteId,
           scopeId,
-          mark: carry.mark,
-          ...(carry.mark === null ? { continuation: true } : {}),
+          ...carriedPieceMark(carry),
           box: {
             x: page.contentBox.x,
             y: 0,
@@ -1002,12 +1043,7 @@ function buildFootnoteArea(
         stackHeight += split.headHeight;
       }
       if (split.tail.length > 0) {
-        // A note that places nothing here still opens later, with its mark.
-        nextCarry.set(scopeId, {
-          fragments: split.tail,
-          height: split.tailHeight,
-          mark: split.head.length > 0 ? null : carry.mark,
-        });
+        nextCarry.set(scopeId, noteCarryRest(split, carry.mark, carry.opened));
       } else {
         nextCarry.delete(scopeId);
       }
@@ -1159,47 +1195,21 @@ function buildFootnoteArea(
         if (end !== undefined) splitEndPt = Math.min(splitEndPt ?? end, end);
       }
       if (split.tail.length > 0) {
-        // A note that places nothing here opens on a later page, with its mark.
-        nextCarry.set(laid.scopeId, {
-          fragments: split.tail,
-          height: split.tailHeight,
-          mark: split.head.length > 0 || ref.customMarkFollows ? null : mark,
-        });
+        nextCarry.set(laid.scopeId, noteCarryRest(split, ref.customMarkFollows ? null : mark));
       }
     }
   }
 
   const continues = hasContinuingNote(notes, nextCarry);
   let noticeRefused = false;
-  if (continues && !options?.continuationNotice) {
-    const reasonCount = reasons.length;
-    const notice = footnoteContinuationNotice(
-      input.footnotesPart,
-      contentWidth,
-      page.contentBox.height,
-      opts,
-      options?.noteLayoutCache,
-      reasons
-    );
-    noticeRefused =
-      reasons.length > reasonCount && reasons.at(-1) === 'note-continuation-notice-height-cap';
-    if (notice) {
-      const withNotice = buildFootnoteArea(
-        page,
-        refs,
-        input,
-        noteMarks,
-        placement,
-        continuationCarry,
-        reasons,
-        { ...options, continuationNotice: notice }
-      );
-      if ((withNotice.area?.notes.length ?? 0) > 0 || withNotice.nextCarry.size === 0)
-        return withNotice;
-      // A notice must not turn a progressing continuation into an empty drain page.
-      reasons.push('note-continuation-notice-height-cap');
-      noticeRefused = true;
-    }
+  if (kept) {
+    // The room gave way on this page. Report it where a note continues, as later modes do.
+    noticeRefused = kept.refused && continues;
+    if (noticeRefused) reasons.push('note-continuation-notice-height-cap');
+  } else if (continues && !options?.continuationNotice) {
+    const noticed = withNotice(reasons);
+    if (noticed.progressed) return adoptNoticeBuild(noticed.built!);
+    noticeRefused = noticed.refused;
   }
 
   // Over a whole tall row, a waiting continuation paints no separator without notes.
@@ -1209,10 +1219,11 @@ function buildFootnoteArea(
 
   const sepHeight = separator.flowHeight;
   const activeNotice = continues ? options?.continuationNotice : undefined;
-  const totalHeight = sepHeight + stackHeight + (activeNotice?.flowHeight ?? 0);
+  const totalHeight =
+    sepHeight + stackHeight + (keepsNoticeRoom ? noticeHeight : (activeNotice?.flowHeight ?? 0));
   // Budgets measure without trailing after-spacing ({@link bodyFitBottomPt}); PLACEMENT
   // keeps the painted flow bottom and rises into the after-spacing band only when the
-  // stack needs the room, which is also where Word draws the separator in that case.
+  // stack needs the room, which is also where the separator draws in that case.
   const flowBottom = fragmentFlowBottom(page.fragments);
   let areaTop: number;
   if (placement === 'beneathText') {
@@ -1334,7 +1345,11 @@ function cloneEmptyOverflowPage(
 ): PageRecord {
   const contentBox = shell
     ? {
-        x: template.contentBox.x,
+        // The side of the sheet's own number (`OverflowPageShell.contentLeft`).
+        x:
+          shell.contentLeft !== undefined
+            ? template.box.x + shell.contentLeft
+            : template.contentBox.x,
         y: template.box.y + shell.insets.top,
         width: template.contentBox.width,
         height: shell.insets.height,
@@ -1486,7 +1501,7 @@ function buildEndnoteArea(
   const notesPartFor = (kind: NoteKind) =>
     kind === 'footnote' ? input.footnotesPart : input.endnotesPart;
   // Separator drawn from endnotes part when placing endnote area; footnotes at sect/doc end
-  // still use the endnotes-area chrome (Word draws the endnote separator for doc-end notes).
+  // still use the endnotes-area chrome (the endnote separator draws for doc-end notes).
   const sepPart = input.endnotesPart ?? input.footnotesPart;
   const maxSepHeight = Math.max(0, page.contentBox.height);
   const separator = separatorLayoutOf(
@@ -1529,8 +1544,7 @@ function buildEndnoteArea(
         noteKind,
         noteId,
         scopeId,
-        mark: null,
-        continuation: true,
+        ...carriedPieceMark(carry),
         box: { x: page.contentBox.x, y: 0, width: contentWidth, height: carry.height },
         fragments: carry.fragments,
       });
@@ -1554,19 +1568,14 @@ function buildEndnoteArea(
           noteKind,
           noteId,
           scopeId,
-          mark: null,
-          continuation: true,
+          ...carriedPieceMark(carry),
           box: { x: page.contentBox.x, y: 0, width: contentWidth, height: split.headHeight },
           fragments: split.head,
         });
         stackHeight += split.headHeight;
       }
       if (split.tail.length > 0) {
-        nextCarry.set(scopeId, {
-          fragments: split.tail,
-          height: split.tailHeight,
-          mark: null,
-        });
+        nextCarry.set(scopeId, noteCarryRest(split, carry.mark, carry.opened));
       } else {
         nextCarry.delete(scopeId);
       }
@@ -1628,11 +1637,9 @@ function buildEndnoteArea(
         stackHeight += split.headHeight;
       }
       if (split.tail.length > 0) {
-        nextCarry.set(laid.scopeId, {
-          fragments: split.tail,
-          height: split.tailHeight,
-          mark: null,
-        });
+        // A note that places nothing here opens on a later page, with its mark: the mark
+        // (endnoteRef, ECMA-376 Part 1, 17.11.6; footnoteRef, 17.11.13) starts the note.
+        nextCarry.set(laid.scopeId, noteCarryRest(split, ref.customMarkFollows ? null : mark));
       }
       remainingRefs.push(...refs.slice(i + 1));
       break;
@@ -1784,6 +1791,27 @@ function patchSectionFieldSources(
   return next;
 }
 
+/**
+ * A second end-note run on a page that holds one already: two sections whose `sectEnd` notes
+ * end on one page. The first run keeps its separator at the top of the area, and the later
+ * run's separator stays above its own notes.
+ */
+function appendEndnoteRun(first: NoteAreaRecord, later: NoteAreaRecord): NoteAreaRecord {
+  return {
+    ...first,
+    notes: [...first.notes, ...later.notes],
+    box: { ...first.box, height: first.box.height + later.box.height },
+    ...(later.separator || first.laterSeparators
+      ? {
+          laterSeparators: [
+            ...(first.laterSeparators ?? []),
+            ...(later.separator ? [later.separator] : []),
+          ],
+        }
+      : {}),
+  };
+}
+
 /** Place collected endnotes starting at `startIndex`, creating overflow pages as needed. */
 function placeEndnotesFromPage(
   pages: PageRecord[],
@@ -1819,7 +1847,16 @@ function placeEndnotesFromPage(
   let carry: NoteCarryMap = new Map();
   let index = startIndex;
   let created = 0;
-  let separatorKind: 'separator' | 'continuationSeparator' = 'separator';
+  // The first page of the run that holds endnote content draws the separator (separator,
+  // CT_Empty; ECMA-376 Part 1, 17.11.23), also when it is not the page of the references.
+  // Every later page of the run draws the continuation separator (continuationSeparator,
+  // CT_Empty; 17.11.1), also when its first note opens there whole.
+  let placedEndnotes = false;
+  // A run of footnotes placed at a section or document end (pos, CT_FtnPos, ST_FtnPos;
+  // 17.11.21) keeps its own rule in every mode: the continuation separator on a page after one
+  // that placed notes of the run, and the separator again after a page with no room.
+  const footnoteRun = refs.every((ref) => ref.noteKind === 'footnote');
+  let footnoteRunKind: 'separator' | 'continuationSeparator' = 'separator';
   // Tracks the first later-section page as overflow sheets are inserted before it.
   let stopBefore = options?.stopBeforeIndex ?? Number.POSITIVE_INFINITY;
   const sectionStart = options?.sectionStartIndex ?? startIndex;
@@ -1859,7 +1896,11 @@ function placeEndnotesFromPage(
       continue;
     }
     const built = buildEndnoteArea(page, pending, input, noteMarks, placement, carry, reasons, {
-      separatorKind,
+      separatorKind: footnoteRun
+        ? footnoteRunKind
+        : placedEndnotes
+          ? 'continuationSeparator'
+          : 'separator',
       ...(separatorCache ? { separatorCache } : {}),
       ...(options.noteLayoutCache ? { noteLayoutCache: options.noteLayoutCache } : {}),
     });
@@ -1867,41 +1908,34 @@ function placeEndnotesFromPage(
     pending = built.remainingRefs;
     const notesPlaced = built.area?.notes.length ?? 0;
     if (built.area) {
+      placedEndnotes = true;
       const prev = nextPages[index]!;
       nextPages[index] = {
         ...prev,
-        endnotes: prev.endnotes
-          ? {
-              ...built.area,
-              notes: [...prev.endnotes.notes, ...built.area.notes],
-              box: {
-                ...built.area.box,
-                y: prev.endnotes.box.y,
-                height: prev.endnotes.box.height + built.area.box.height,
-              },
-            }
-          : built.area,
+        endnotes: prev.endnotes ? appendEndnoteRun(prev.endnotes, built.area) : built.area,
       };
     } else if (carry.size === 0 && pending.length === 0) {
       break;
     } else if (!built.area && carry.size === 0 && pending.length > 0) {
       // No room on this page — advance / create the next (still before later sections).
       index += 1;
-      separatorKind = 'separator';
+      footnoteRunKind = 'separator';
       continue;
     }
     // Empty overflow sheet that placed nothing while work remains: stall (tall separator).
+    // A sheet that an earlier run filled is not empty: the run goes on to the next sheet.
     if (
       notesPlaced === 0 &&
       (carry.size > 0 || pending.length > 0) &&
       page.fragments.length === 0 &&
+      !page.endnotes &&
       page.noteStream === 'endnote-overflow'
     ) {
       reasons.push('note-overflow-stalled');
       break;
     }
     if (carry.size > 0 || pending.length > 0) {
-      separatorKind = 'continuationSeparator';
+      footnoteRunKind = 'continuationSeparator';
       index += 1;
       continue;
     }
@@ -2038,31 +2072,36 @@ function computeFootnoteReservesWithPolicy(
       existingAreaHeight: number,
       ownReservePt: number,
       existingNoticeHeight = 0
-    ): number =>
-      anyPageBottomFootnoteRefs
-        ? holdOutReserveNeed({
-            bodyPage,
-            nextPage,
-            allowOrphanDeferral,
-            existingAreaHeight,
-            existingNoticeHeight,
-            ownReservePt,
-            usedReservePt,
-            pageBottomRefsOf,
-            footnotesPart: input.footnotesPart,
-            opts: holdOutOpts,
-            plainSeparatorHeight: separatorCache.get(
-              input.footnotesPart,
-              'separator',
-              bodyPage.contentBox.width,
-              'footnote',
-              Math.max(0, bodyPage.contentBox.height),
-              holdOutOpts,
-              reasons
-            ).flowHeight,
-            noteLayoutCache,
-          })
-        : 0;
+    ): number => {
+      if (!anyPageBottomFootnoteRefs) return 0;
+      const { width, height } = bodyPage.contentBox;
+      // An area the next page's notes would open here keeps the notice room as well.
+      const keptRoom = keptNoticeRoomPt(input, width, height, holdOutOpts, noteLayoutCache);
+      return holdOutReserveNeed({
+        bodyPage,
+        nextPage,
+        allowOrphanDeferral,
+        existingAreaHeight,
+        existingNoticeHeight: Math.max(existingNoticeHeight, keptRoom),
+        ownReservePt,
+        usedReservePt,
+        pageBottomRefsOf,
+        footnotesPart: input.footnotesPart,
+        listedSpecialFootnoteIds: input.listedSpecialFootnoteIds,
+        opts: holdOutOpts,
+        plainSeparatorHeight:
+          separatorCache.get(
+            input.footnotesPart,
+            'separator',
+            width,
+            'footnote',
+            Math.max(0, height),
+            holdOutOpts,
+            reasons
+          ).flowHeight + keptRoom,
+        noteLayoutCache,
+      });
+    };
     if (pageBottomRefs.length === 0 && carry.size === 0) {
       // No per-page reservation for THIS page's refs — collected later. The hold-out
       // still runs: a ref-free page in a mixed-position document (or one whose only
@@ -2094,7 +2133,7 @@ function computeFootnoteReservesWithPolicy(
     }
 
     // Column budget for the note stack (separator is added inside buildFootnoteArea).
-    // Each reference keeps the body band down to ITS OWN line (Word starts a footnote on
+    // Each reference keeps the body band down to ITS OWN line (a footnote starts on
     // the page that references it): a reserve that ignores the reference evicts its own
     // line to the next page, and the reflow loop then oscillates between the two
     // placements — reference pages with zero note height, later pages holding a
@@ -2549,6 +2588,7 @@ export function* layoutSemanticDocumentWithNotesSteps<Opts extends NotesBodyOpti
       ],
     },
     limit: (optionsWithLists as { bodyBlockLimit?: number }).bodyBlockLimit ?? -1,
+    fixedLimitStep: notesInput.cache?.retainAcrossPasses === false,
     sectionEnds: sections.map((section) => section.blockEndExclusive),
     parityStarts: sections.some(
       ({ properties }) => properties.breakType === 'oddPage' || properties.breakType === 'evenPage'
@@ -2565,10 +2605,12 @@ export function* layoutSemanticDocumentWithNotesSteps<Opts extends NotesBodyOpti
         ...(follow
           ? { pageBottomReservesFromPreviousPass: true, pageBottomReservesFollowFlow: true }
           : {}),
-        // A round cut short knows only the blocks it lays out: a cache sweep from it would
-        // drop the entries of every block after the cut, which the next rounds lay out again.
-        ...(blockLimit !== undefined
-          ? { noteRoundBlockLimit: blockLimit, retainKeys: false, noteRoundContext }
+        // A partial round cannot sweep breaks for the blocks after its cut.
+        ...(blockLimit !== undefined ? { noteRoundBlockLimit: blockLimit, retainKeys: false } : {}),
+        // Complete export sections can replay when entry state and w:footnoteReference
+        // (CT_FtnEdnRef, ECMA-376 Part 1, 17.11.14) reserves match within this walk.
+        ...(blockLimit !== undefined || notesInput.cache?.retainAcrossPasses === false
+          ? { noteRoundContext }
           : {}),
       }),
     followedReserves: (given) => {

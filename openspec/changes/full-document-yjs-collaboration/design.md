@@ -30,7 +30,7 @@ The product remains a library. Consumers may use peer-to-peer transport, a hoste
 - An EigenPal-operated signaling, TURN, persistence, or collaboration service.
 - End-to-end encrypted rooms in the first production version. The server may inspect content for validation and export.
 - Automatic three-way merge of a DOCX edited outside an active room.
-- Interoperability with Microsoft Word's proprietary live coauthoring protocol.
+- Interoperability with proprietary live coauthoring protocols.
 - A full implementation before the representation spike passes.
 
 ## Decisions

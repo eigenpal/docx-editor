@@ -49,7 +49,7 @@ interface ParagraphOccurrence {
   readonly textboxPath: readonly string[];
   readonly noteScopeId: string | null;
   readonly noteAreaKind: 'footnotes' | 'endnotes' | null;
-  /** Authored Word story lane, including note scope and exact nested textbox path. */
+  /** Authored document story lane, including note scope and exact nested textbox path. */
   readonly laneKey: string;
   readonly intervals: Array<{ readonly start: number; readonly end: number }>;
   intervalKeys?: Set<string>;
@@ -659,7 +659,15 @@ function exportReviewQueue(pkg: OoxmlPackage): ExportReviewQueue | null {
   return { parts, derivation, items, unlistedSites };
 }
 
-/** Only the site ids are kept per package, so no derivation outlives the call that needed it. */
+/**
+ * The derivation that `unlistedReviewSites` made for a package, kept until the projection of the
+ * same package takes it. Layout asks for the unlisted sites first and for the artifacts after
+ * the pages settle, and deriving the review items of a heavily revised document twice costs as
+ * much as its layout. The entry leaves with the projection, or with the package.
+ */
+const queueForProjection = new WeakMap<OoxmlPackage, ExportReviewQueue>();
+
+/** Only the site ids are kept per package once the projection has run. */
 const NO_REFERENCE_ORDER: ReadonlyMap<string, number> = new Map();
 const unlistedSitesByPackage = new WeakMap<OoxmlPackage, UnlistedRevisionSites>();
 const NO_SITES: UnlistedRevisionSites = { sites: new Set(), paragraphs: new Map(), key: '' };
@@ -675,7 +683,9 @@ export function unlistedReviewSites(pkg: OoxmlPackage): UnlistedRevisionSites {
       [main, ...storyParts(pkg, main)].some((part) =>
         collectRevisionSites(part).some((site) => site.propertyChange)
       );
-    sites = (holdsPropertyChanges && exportReviewQueue(pkg)?.unlistedSites) || NO_SITES;
+    const queue = holdsPropertyChanges ? exportReviewQueue(pkg) : null;
+    if (queue) queueForProjection.set(pkg, queue);
+    sites = queue?.unlistedSites ?? NO_SITES;
     unlistedSitesByPackage.set(pkg, sites);
   }
   return sites;
@@ -686,7 +696,8 @@ export function projectReviewArtifacts(
   layout: SemanticLayout,
   pkg: OoxmlPackage
 ): readonly SemanticReviewArtifactRecord[] {
-  const queue = exportReviewQueue(pkg);
+  const queue = queueForProjection.get(pkg) ?? exportReviewQueue(pkg);
+  queueForProjection.delete(pkg);
   if (!queue) return [];
   const { parts, derivation, items } = queue;
   // The overwhelmingly common export has no review artifacts. Do not build a paragraph/page

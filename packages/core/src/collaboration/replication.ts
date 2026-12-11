@@ -104,6 +104,8 @@ export interface CollaborationDocumentPort {
    * Publish one remotely materialized canonical package as one revision.
    *
    * The package is frozen canonical state. This port exposes no mutable store or CRDT.
+   * An invalid package, such as one with a malformed part, a node id held twice, or a broken
+   * package invariant, is refused with `ok: false` and a reason, and the revision stays.
    */
   applyRemotePackage(pkg: OoxmlPackage, mutation: CollaborationMutation): CollaborationApplyResult;
   revision(): number;
@@ -139,9 +141,20 @@ export {
   type CreateCollaborationDocumentPortOptions,
 } from './document-port.ts';
 export {
+  cutLinksOfJournal,
+  clipboardMoveOfJournal,
   historyGroupOfJournal,
   isJournalOutsideUndo,
   isNewCommentJournal,
+  splitCutsOfJournal,
+  type CanonicalClipboardMove,
+  type CanonicalCutLinks,
+  type CanonicalCutPaste,
+  type CanonicalCutSource,
+  type CanonicalLandedParagraph,
+  type CanonicalJoinedCut,
+  type CanonicalOldText,
+  type CanonicalSplitCut,
 } from './primitive-journal.ts';
 export { mapOffsetAcrossText } from './offset-mapping.ts';
 export type { HistoryGroup } from '../store/store/history-group.ts';
@@ -161,3 +174,4 @@ export { reportHistoryGroup } from '../store/store/history-group.ts';
 export { registerUndoHistoryPosition } from '../store/store/undo-history-position.ts';
 
 export { orderMergedParagraphProperties } from '../store/package/ooxml-property-order.ts';
+export { noteRestoredText } from '../store/package/restored-text.ts';

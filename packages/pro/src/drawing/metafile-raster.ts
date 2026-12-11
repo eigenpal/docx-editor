@@ -7,7 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // first use: `metafile-renderer.ts` imports it only when a document has a metafile picture.
 // The image pipeline validates the PNG again before the picture paints.
 
-import { metafileRasterOptions } from '@docx-editor.dev/core/store';
+import { clampMetafileBitmapSources, metafileRasterOptions } from '@docx-editor.dev/core/store';
 import type { MetafileImageMime, MetafileRasterImage } from '@docx-editor.dev/core/store';
 
 /** EMF/WMF to PNG no larger than `maxEdge` pixels on a side, or null when it does not draw. */
@@ -19,7 +19,7 @@ export async function rasterizeMetafile(
   // Keep the full converter so embedded image formats retain their decoders.
   const { convertMetafileToDataUrl } = await import('emf-converter');
   const dataUrl = await convertMetafileToDataUrl(
-    bytes.slice(),
+    clampMetafileBitmapSources(bytes).slice(),
     metafileRasterOptions(options.maxEdge)
   );
   const prefix = 'data:image/png;base64,';

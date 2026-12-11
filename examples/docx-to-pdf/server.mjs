@@ -73,7 +73,8 @@ export async function createPdfDemo({
         return json(503, { message: 'A conversion is already running. Retry when it finishes.' });
       const displayMode = url.searchParams.get('displayMode') ?? 'proposed';
       const comments = url.searchParams.get('comments') ?? 'true';
-      const fidelityPolicy = url.searchParams.get('fidelityPolicy') ?? 'strict';
+      // The converter's default, as in the hosted function (`api/convert.ts`).
+      const fidelityPolicy = url.searchParams.get('fidelityPolicy') ?? 'best-effort';
       if (
         !['proposed', 'original', 'all-markup', 'simple-markup'].includes(displayMode) ||
         !['true', 'false'].includes(comments) ||

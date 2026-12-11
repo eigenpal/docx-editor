@@ -3,7 +3,7 @@
 // The engine's own clipboard listeners run on the pages layer regardless of what a host
 // handler does afterwards, so a host file lane can only ever ADD an insertion — the
 // question these predicates answer is whether that addition duplicates content the engine
-// already lands. Word on macOS is the payload that forced the policy: it puts a rendered
+// already lands. A macOS desktop payload forced the policy: it puts a rendered
 // PNG of copied TEXT on the pasteboard beside the HTML, and a host that inserts the file
 // whenever one is present pastes that rendering on top of the text.
 //
@@ -70,7 +70,7 @@ export function clipboardPasteLandsContent(transfer: DataTransfer | null | undef
  * Only visible HTML text counts. The drop lane is plain text end to end, so fragments and
  * `data:` images never land from a drop — and `text/plain` says nothing about intent here,
  * because image-file drags routinely mirror the file's path or URL into it. A text drag
- * that carries an image file beside it (Word's rendering PNG again) always carries the
+ * that carries an image file beside it (the rendering PNG again) always carries the
  * text in HTML too.
  *
  * @internal

@@ -86,7 +86,7 @@ function enter(editor: DocxEditorInstance, index: number, offset: number): void 
   surface.splitParagraph();
 }
 
-describe('automatic list spacing matches Word', () => {
+describe('automatic list spacing', () => {
   test('keeps outer margins and closes only the interior sides', () => {
     const editor = mount(
       docx(paragraph('Before') + item('One') + item('Two') + paragraph('After'))

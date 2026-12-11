@@ -76,3 +76,23 @@ test('regional-only catalogues provide compatible language fallback', () => {
     createDocxEditorHostConfigState({ locale: 'en' }).tocLabels()
   );
 });
+
+test('the TOC title follows the locale catalogue without bundling every catalogue', async () => {
+  const { createT, deepMerge, en, locales } = await import('@docx-editor.dev/i18n');
+  const { TOC_TITLE_LABELS } = await import('../toc-title-labels.ts');
+  expect(Object.keys(TOC_TITLE_LABELS).sort()).toEqual(Object.keys(locales).sort());
+  for (const [code, catalogue] of Object.entries(locales)) {
+    const t = createT(deepMerge(en, catalogue) as typeof en, code);
+    expect(createDocxEditorHostConfigState({ locale: code }).tocLabels().title).toBe(
+      t('toolbar.tableOfContents')
+    );
+  }
+  expect(createDocxEditorHostConfigState({ locale: 'ja-JP' }).tocLabels().title).toBe('目次');
+  expect(createDocxEditorHostConfigState({ locale: 'pt' }).tocLabels().title).toBe('Sumário');
+  expect(createDocxEditorHostConfigState({ locale: 'zh-TW' }).tocLabels().title).toBe(
+    'Table of contents'
+  );
+  const state = createDocxEditorHostConfigState({});
+  expect(state.tocLabels().title).toBe('Table of contents');
+  expect(state.setLocale('fr-CA')?.title).toBe('Table des matières');
+});

@@ -109,7 +109,7 @@ describe('symbolFieldGlyph', () => {
   test('maps a Wingdings PUA code to its Unicode glyph and keeps the family', () => {
     const spec = parseSymbolInstruction('SYMBOL 0xF0FC \\f "Wingdings"')!;
     const glyph = symbolFieldGlyph(spec, [])!;
-    expect(glyph.text).toBe('✔');
+    expect(glyph.text).toBe('✓');
     expect(glyph.style.fontFamily).toBe('Wingdings');
   });
 

@@ -1,7 +1,7 @@
 /**
  * What a fit mode fits the page to.
  *
- * One member today. It is a union rather than a boolean because Word's other two — the whole
+ * One member today. It is a union rather than a boolean because the other two — the whole
  * sheet including its height, and the text column inside the margins — are the same
  * computation with a different numerator, and a later change adds one without breaking the
  * shape a host already stores.

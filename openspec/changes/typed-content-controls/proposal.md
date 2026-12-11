@@ -4,7 +4,7 @@
 
 The code says the same thing in its own words. `packages/core/src/layout/story-roots.ts`:
 
-> SDT content flattens TRANSPARENTLY: the paragraphs and tables inside `w:sdtContent` join the flow in reading order (Word renders them in place), while the `w:sdt` wrapper itself stays a generic node the serializer round-trips. SDT chrome — placeholder text, locks, dropdown behaviour — is not modelled.
+> SDT content flattens TRANSPARENTLY: the paragraphs and tables inside `w:sdtContent` join the flow in reading order, while the `w:sdt` wrapper itself stays a generic node the serializer round-trips. SDT chrome — placeholder text, locks, dropdown behaviour — is not modelled.
 
 Flattening is the right default and it is not enough. Three consequences:
 
@@ -19,7 +19,7 @@ A template-driven document — which is most of what content controls are for �
 **Typed SDT nodes**
 
 - Add `contentControl` and `contentControlContent` to the node-kind union in `packages/core/src/store/package/ooxml-tree.ts`, at block, inline, row, and cell level. The wrapper stops being generic.
-- Type `CT_SdtPr` in the order the schema declares it: `rPr`, `alias`, `tag`, `id`, `lock`, `placeholder`, `temporary`, `showingPlcHdr`, `dataBinding`, `label`, `tabIndex`, then exactly one type element from `equation | comboBox | date | docPartObj | docPartList | dropDownList | picture | richText | text | citation | group | bibliography`. `w14:checkbox` is the Microsoft extension, not an ECMA-376 type, and is typed as such.
+- Type `CT_SdtPr` in the order the schema declares it: `rPr`, `alias`, `tag`, `id`, `lock`, `placeholder`, `temporary`, `showingPlcHdr`, `dataBinding`, `label`, `tabIndex`, then exactly one type element from `equation | comboBox | date | docPartObj | docPartList | dropDownList | picture | richText | text | citation | group | bibliography`. `w14:checkbox` is the vendor extension, not an ECMA-376 type, and is typed as such.
 - Type `w:sdtEndPr` at every SDT level (`CT_SdtBlock`, `CT_SdtRun`, `CT_SdtCell`, `CT_SdtRow`) in schema position; unmodelled children stay generic.
 - Type the type-specific payloads that carry data: `CT_SdtDropDownList` (`w:listItem`, `@w:lastValue`), `CT_SdtComboBox`, `CT_SdtDate` (`w:dateFormat`, `w:lid`, `w:storeMappedDataAs`, `w:calendar`, `@w:fullDate`), `CT_SdtText` (`@w:multiLine`).
 - `CT_DataBinding` (`@w:xpath`, `@w:storeItemID`, `@w:prefixMappings`) is typed and **preserved but not resolved** — see below.
@@ -27,7 +27,7 @@ A template-driven document — which is most of what content controls are for �
 
 **Layout keeps flattening, and gains boundaries**
 
-- `storyBlocks` continues to flatten block-level content into the flow, because that is what Word renders. It gains inline-SDT handling so an inline control's runs contribute to the paragraph's text and offsets.
+- `storyBlocks` continues to flatten block-level content into the flow, because that content renders in place. It gains inline-SDT handling so an inline control's runs contribute to the paragraph's text and offsets.
 - Layout emits a boundary record per control — identity, tag, alias, type, lock state, placeholder state — so the surface can draw chrome and enforce locks without the wrapper becoming a layout container.
 - Nesting stays bounded. The existing `MAX_SDT_NESTING = 32` guard is kept and extended to the inline path; a deeper nest preserves content and stops flattening rather than recursing.
 
@@ -74,7 +74,7 @@ None. The content-controls entry in `deferred-features.md` is rewritten to its p
 
 ## Fixture evidence
 
-Measured from `e2e/fixtures/comprehensive-word-element-test.docx`. Seventeen `w:sdt` elements.
+Measured from `e2e/fixtures/comprehensive-element-test.docx`. Seventeen `w:sdt` elements.
 
 | Control type | Count | Notes |
 | --- | --- | --- |

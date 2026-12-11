@@ -86,7 +86,7 @@ function roundTrip(name: string, plan: (part: OoxmlPart) => readonly TreeDocOp[]
 
 // Small enough to stay quick, broad enough to cover tables, content controls and numbering.
 const FIXTURES = [
-  'comprehensive-word-element-test.docx',
+  'comprehensive-element-test.docx',
   'block-sdt-comprehensive.docx',
   'editable-sample.docx',
 ] as const;
@@ -186,7 +186,7 @@ describe('an edit survives a save and reopen without losing a class of content',
   }
 
   test('the guard has teeth: a dropped element is reported', () => {
-    const { pkg, part } = open('comprehensive-word-element-test.docx');
+    const { pkg, part } = open('comprehensive-element-test.docx');
     const census = elementCensus(pkg);
     // Same document minus its first paragraph — the census must notice.
     const stripped: OoxmlPart = {
@@ -223,7 +223,7 @@ describe('w14 paragraph identity is lossless', () => {
     return values.sort();
   };
 
-  // All three carry authored Word paraIds (21 / 143 / 335).
+  // All three carry authored paraIds (21 / 143 / 335).
   for (const name of [
     'example-with-image.docx',
     'issue-319-sections.docx',

@@ -1,7 +1,7 @@
 /**
- * `@docx-editor.dev/fonts` — metric-compatible substitutes for common Word faces.
+ * `@docx-editor.dev/fonts` — metric-compatible substitutes for common DOCX faces.
  *
- * Word's own defaults (Calibri, Cambria, Times New Roman, Arial, Courier New) are proprietary
+ * The common DOCX defaults (Calibri, Cambria, Times New Roman, Arial, Courier New) are proprietary
  * and cannot ship in an open package. What CAN ship are the faces built to MATCH THEIR METRICS:
  * matching advance widths for the glyphs they cover, though outlines differ slightly.
  * Scripts outside that coverage still need a suitable native or app-supplied font.
@@ -16,7 +16,7 @@
  * const editor = createDocxEditor({ document: bytes, fonts: packagedFonts() });
  * ```
  *
- * @example Load Word's five document defaults up front instead
+ * @example Load the five common document defaults up front instead
  * ```ts
  * import { defaultFonts } from '@docx-editor.dev/fonts';
  *
@@ -27,21 +27,21 @@
  * @packageDocumentation
  * @public
  */
-// @docx-editor.dev/fonts — metric-compatible substitutes for common Word faces.
+// @docx-editor.dev/fonts — metric-compatible substitutes for common DOCX faces.
 //
-// Word's own defaults (Calibri, Cambria, Times New Roman, Arial, Courier New) are
+// The common DOCX defaults (Calibri, Cambria, Times New Roman, Arial, Courier New) are
 // proprietary and cannot ship in an open package. What CAN ship are the faces built to
 // MATCH THEIR METRICS for the glyphs they cover. Scripts outside that coverage still
 // need a suitable native or app-supplied font:
 //
 //   Calibri         → Carlito            (SIL OFL)
-//   Cambria         → Caladea            (SIL OFL)
+//   Cambria         → Caladea 1.002      (Apache-2.0)
 //   Times New Roman → Liberation Serif   (SIL OFL)
 //   Arial           → Liberation Sans    (SIL OFL)
 //   Courier New     → Liberation Mono    (SIL OFL)
 //   Century Gothic  → TeX Gyre Adventor  (GUST Font License)
 //
-// The first five are Word's DOCUMENT defaults, so they are what `loadDefaultFonts()` loads
+// The first five are the common DOCUMENT defaults, so they are what `loadDefaultFonts()` loads
 // when `families` is omitted. Century Gothic is not a document default and most files never
 // name it, so its four ~175 KB assets are opt-in: use `packagedFonts()`, which loads the
 // packaged bytes for any of the six only when a document asks — no network either way — or
@@ -49,7 +49,7 @@
 // bundled bytes too, for an app already opted into the catalog.
 //
 // `loadDefaultFonts()` fetches the packaged font files (lazily, only the families asked for)
-// and returns a configuration FRAGMENT — sources plus the Word-name→substitute map —
+// and returns a configuration FRAGMENT — sources plus the document-name→substitute map —
 // ready for `composeFontConfiguration`. Nothing loads until the app calls it: importing
 // this module fetches no bytes, and the editor engine itself never calls in here.
 //
@@ -61,9 +61,11 @@
 // `FontSourceSubstitution` — assignable by shape — so this package has no runtime or
 // type dependency on the engine and the engine has none on it.
 
+import { hintServerFetcher } from './server-hint.ts';
 import {
   FACES,
   FAMILY_PLANS,
+  PACKAGED_ALIASES,
   facesNeeded,
   packagedFaces,
   planFaceFile,
@@ -73,9 +75,14 @@ import {
 } from './family-plans.ts';
 import type { DefaultFontFamily, FamilyPlan } from './family-plans.ts';
 import { packagedAssetRootOverride, resolvePackagedAssetRoot } from './asset-root.ts';
-import { FONT_ASSET_MANIFEST, FONT_ASSET_URLS } from './manifest.generated.ts';
-import { canIdle, fetchFontFile, idle } from './byte-cache.ts';
+import {
+  FONT_ASSET_MANIFEST,
+  FONT_ASSET_URLS,
+  type FontAssetManifestEntry,
+} from './manifest.generated.ts';
+import { canIdle, fetchFontFile, fontFileFailure, idle, type FontFile } from './byte-cache.ts';
 import { OWN_NAME_FAMILIES, ownNameFacesFor } from './own-name-faces.ts';
+import { markResolver, type FontResolverMark } from './resolver-mark.ts';
 
 export { GLYPH_FALLBACK_FACE_FAMILIES } from './own-name-faces.ts';
 
@@ -117,13 +124,19 @@ export interface DefaultFontSource {
 }
 
 /**
- * One Word-name → substitute redirect, structurally identical to the editor contract's
+ * One document-name → substitute redirect, structurally identical to the editor contract's
  * `FontSourceSubstitution`. `from` is the proprietary face a document asks for, `to` is
  * the metric-compatible face this package actually ships.
  */
 export interface DefaultFontSubstitution {
   readonly from: DefaultFontFaceRequest;
   readonly to: DefaultFontFaceRequest;
+  /**
+   * How closely `to` keeps the widths of `from`. Omitted means `metric`, the same widths. The
+   * editor's font notice and PDF export report a family drawn in a `similar` or `coverage`
+   * face, because its lines can break at other places.
+   */
+  readonly match?: 'metric' | 'near-metric' | 'similar' | 'coverage';
   readonly lineMetrics?: {
     readonly heightEm: number;
     readonly baselineEm: number;
@@ -131,7 +144,7 @@ export interface DefaultFontSubstitution {
 }
 
 /**
- * One face that did not load. `family` is the Word name that was asked for, `file` the
+ * One face that did not load. `family` is the document name that was asked for, `file` the
  * packaged asset that failed, and `diagnostic` a human-readable cause — a missing
  * manifest entry, an HTTP status, a byte-length mismatch against the baked manifest, or
  * a thrown fetch error.
@@ -143,6 +156,19 @@ export interface DefaultFontLoadFailure {
   readonly family: string;
   readonly file: string;
   readonly diagnostic: string;
+  /**
+   * `loadFailed` when no bytes arrived, `hashMismatch` when the bytes are not the file (a
+   * wrong size or SHA-256 digest). Absent for a face missing from the packaged manifest.
+   */
+  readonly code?: 'loadFailed' | 'hashMismatch';
+  /** The HTTP status of a response that was not successful. */
+  readonly status?: number;
+  /**
+   * The face that did not load, under the family name of the packaged file (`Carlito`, not
+   * `Calibri`). The editor reads it: no other weight or style of the family stands in for a
+   * face that failed to load. Absent when the package has no file for the face.
+   */
+  readonly request?: DefaultFontSource['request'];
 }
 
 /** What `loadDefaultFonts` resolves to — composes as a `FontConfigurationFragment`. */
@@ -162,7 +188,7 @@ export interface LoadDefaultFontsOptions {
   /**
    * Narrow or widen the families to load. The default is
    * {@link DEFAULT_FONT_FAMILIES}; pass {@link ALL_DEFAULT_FONT_FAMILIES} to
-   * add the families this package substitutes for that Word does not apply by default.
+   * add the families this package substitutes for that are not document defaults.
    */
   readonly families?: readonly DefaultFontFamily[];
   /**
@@ -171,7 +197,11 @@ export interface LoadDefaultFontsOptions {
    * regular, bold, italic, and bold italic. The fragment maps only the faces it loads.
    */
   readonly faces?: readonly DefaultFontStyle[];
-  /** Injectable for tests; defaults to global `fetch`. */
+  /**
+   * Reads the font files. Defaults to global `fetch`. On Node.js, pass
+   * `createPackagedFileFetch({ trustedRoot: new URL('./', FONT_ASSET_ROOT), maxBytes })` from the
+   * core package's `export` entry, because Node.js `fetch` cannot read `file:` URLs.
+   */
   readonly fetcher?: typeof fetch;
   /**
    * Cancels outstanding reads in `loadDefaultFonts` and `defaultFonts`. Cancellation rejects with
@@ -193,6 +223,14 @@ const manifestByFile = new Map(FONT_ASSET_MANIFEST.map((entry) => [entry.file, e
  * to cope with both; see {@link FONT_ASSET_ROOT}.
  */
 const relocatedAssetRoot = packagedAssetRootOverride();
+/** The fetch record of one packaged asset: its URL, size, and digest. */
+const packagedFile = (file: string, manifest: FontAssetManifestEntry): FontFile => ({
+  url: assetUrl(file),
+  byteLength: manifest.byteLength,
+  hash: manifest.hash,
+  source: 'packaged',
+});
+
 const assetUrl = (file: string): URL | string =>
   relocatedAssetRoot === undefined ? FONT_ASSET_URLS[file]! : new URL(file, relocatedAssetRoot);
 
@@ -221,7 +259,7 @@ export const FONT_ASSET_ROOT: URL =
   relocatedAssetRoot ?? resolvePackagedAssetRoot(assetUrl(FONT_ASSET_MANIFEST[0]!.file));
 
 /**
- * The families Word applies to a document by DEFAULT, and what
+ * The families common DOCX templates apply by DEFAULT, and what
  * {@link LoadDefaultFontsOptions.families} falls back to. Frozen — treat it as a constant
  * rather than a mutable list to filter in place.
  *
@@ -237,8 +275,8 @@ export const DEFAULT_FONT_FAMILIES: readonly DefaultFontFamily[] = Object.freeze
 ]);
 
 /**
- * Every Word family this package substitutes for, including the ones Word does not apply
- * by default. NOT the default for {@link LoadDefaultFontsOptions.families} — pass it
+ * Every DOCX family this package substitutes for, including the ones that are not
+ * document defaults. NOT the default for {@link LoadDefaultFontsOptions.families} — pass it
  * explicitly to load them all:
  *
  * ```ts
@@ -252,8 +290,7 @@ export const DEFAULT_FONT_FAMILIES: readonly DefaultFontFamily[] = Object.freeze
  */
 export const ALL_DEFAULT_FONT_FAMILIES: readonly DefaultFontFamily[] = Object.freeze([
   ...DEFAULT_FONT_FAMILIES,
-  'Century Gothic',
-  'Segoe UI',
+  ...[...FAMILY_PLANS.keys()].filter((family) => !DEFAULT_FONT_FAMILIES.includes(family)),
 ]);
 
 /** @deprecated Use {@link DEFAULT_FONT_FAMILIES}. */
@@ -266,9 +303,9 @@ export const ALL_WORD_DEFAULT_FAMILIES: readonly DefaultFontFamily[] = ALL_DEFAU
 const sourceIdForFile = (file: string): string => `default-fonts:${file}`;
 
 /**
- * Load the packaged substitute faces for the given Word families
+ * Load the packaged substitute faces for the given DOCX families
  * ({@link DEFAULT_FONT_FAMILIES} by default) and return a configuration
- * fragment: byte-backed sources for the SUBSTITUTE families plus the Word-name →
+ * fragment: byte-backed sources for the SUBSTITUTE families plus the document-name →
  * substitute substitution map, so a document naming "Calibri" resolves without the host
  * mapping anything.
  *
@@ -330,25 +367,20 @@ async function loadPackagedFaces(
 
   const jobs = packagedFiles(entries).map(async ({ family, file, face }) => {
     const manifest = manifestByFile.get(file);
+    const request = {
+      family: FAMILY_PLANS.get(family)!.substitute,
+      weight: face.weight,
+      style: face.style,
+    };
     if (!manifest) {
       failures.push({ family, file, diagnostic: 'face missing from packaged manifest' });
       failedFiles.add(file);
       return;
     }
     try {
-      const bytes = await fetchFontFile(
-        { url: assetUrl(file), byteLength: manifest.byteLength, source: 'packaged' },
-        fetcher,
-        signal,
-        false,
-        low
-      );
+      const bytes = await fetchFontFile(packagedFile(file, manifest), fetcher, signal, false, low);
       sources.push({
-        request: {
-          family: FAMILY_PLANS.get(family)!.substitute,
-          weight: face.weight,
-          style: face.style,
-        },
+        request,
         id: sourceIdForFile(file),
         bytes,
         // Baked at packaging time and CI-verified; the engine's admission path
@@ -366,6 +398,8 @@ async function loadPackagedFaces(
         family,
         file,
         diagnostic: error instanceof Error ? error.message : String(error),
+        ...fontFileFailure(error),
+        request,
       });
     }
   });
@@ -377,12 +411,7 @@ async function loadPackagedFaces(
     for (const face of faces) {
       const source = planSourceFace(plan, face);
       if (!manifestByFile.has(planFaceFile(plan, source.suffix))) continue;
-      const lineMetrics = planLineBox(plan, face.weight);
-      substitutions.push({
-        from: { family, weight: face.weight, style: face.style },
-        to: { family: plan.substitute, weight: source.weight, style: source.style },
-        ...(lineMetrics ? { lineMetrics } : {}),
-      });
+      substitutions.push(aliasSubstitution(family, plan, face));
     }
   }
   // Deterministic order regardless of fetch completion, so composed configurations
@@ -430,48 +459,13 @@ export async function defaultFonts(
     if (onFailure) onFailure(failure);
     else console.warn(`[fonts] ${failure.family} (${failure.file}): ${failure.diagnostic}`);
   }
+  if (!onFailure && !loadOptions.fetcher && fragment.failures.length > 0) hintServerFetcher();
   // Core owns private face registration. A public Arial→Liberation Sans registration
   // hides native Arial's Arabic glyphs, which Liberation Sans does not contain.
   return fragment;
 }
 
-/**
- * The mark that tells `useDocxSource` a function is an on-demand resolver rather than a
- * zero-argument loader. `Symbol.for` of the same key `@docx-editor.dev/core`'s
- * `defineFontResolver` uses.
- *
- * Written out here rather than imported, for the same reason the face types above are
- * structural copies: this package has no runtime or type dependency on the engine, so a
- * host can install font bytes without installing an editor. A registered symbol is
- * identical across module copies, so both spellings produce the same mark.
- */
-const FONT_RESOLVER_BRAND: unique symbol = Symbol.for('docx-editor.dev/font-resolver') as never;
-
-/** The string half of the same mark; see {@link FontResolverMark}. */
-const FONT_RESOLVER_MARK_KEY = 'docx-editor.dev/font-resolver';
-
-/**
- * The TYPE-level half of the resolver mark, structurally identical to the editor
- * contract's `FontResolverMark`.
- *
- * A string key rather than a symbol precisely so the two unify without this package
- * importing anything from the engine: two `unique symbol` declarations in two packages are
- * two different types. Because they unify, `useFonts(packagedFonts())` typechecks against
- * a `FontOrigin` list that REQUIRES the mark, and a hand-written resolver that forgot
- * `defineFontResolver` does not.
- */
-export interface FontResolverMark {
-  /** Always `true`. Set non-enumerably on the resolvers this package builds. */
-  readonly 'docx-editor.dev/font-resolver': true;
-}
-
-/** Set both halves of the mark on a resolver, non-enumerably. */
-function markResolver<T extends object>(resolve: T): T & FontResolverMark {
-  const descriptor = { value: true, enumerable: false, configurable: true } as const;
-  Object.defineProperty(resolve, FONT_RESOLVER_BRAND, descriptor);
-  Object.defineProperty(resolve, FONT_RESOLVER_MARK_KEY, descriptor);
-  return resolve as T & FontResolverMark;
-}
+export type { FontResolverMark } from './resolver-mark.ts';
 
 /**
  * One face of a family, structurally identical to the editor contract's `FontFaceRequest`.
@@ -479,7 +473,7 @@ function markResolver<T extends object>(resolve: T): T & FontResolverMark {
  * paint, and {@link FontOriginRequest.faces} for faces the document's text uses.
  */
 export interface ResolvedFontFace {
-  /** The family name, matched case-insensitively as Word matches font names. */
+  /** The family name, matched case-insensitively. */
   readonly family: string;
   /** CSS numeric weight; the packaged faces are 400 and 700. */
   readonly weight: number;
@@ -532,6 +526,7 @@ function aliasSubstitution(
     from: { family: from, weight: face.weight, style: face.style },
     to: { family: to ?? plan.substitute, weight: source.weight, style: source.style },
     ...(lineMetrics ? { lineMetrics } : {}),
+    ...(plan.match && !to ? { match: plan.match } : {}),
   };
 }
 
@@ -560,7 +555,11 @@ export interface PackagedFontsOptions {
    * from PDF export.
    */
   readonly fallbackFaces?: boolean;
-  /** Injectable for tests; defaults to global `fetch`. */
+  /**
+   * Reads the font files. Defaults to global `fetch`. On Node.js, pass
+   * `createPackagedFileFetch({ trustedRoot: new URL('./', FONT_ASSET_ROOT), maxBytes })` from the
+   * core package's `export` entry, because Node.js `fetch` cannot read `file:` URLs.
+   */
   readonly fetcher?: typeof fetch;
   /**
    * Non-cancellation per-face failures. Defaults to a console warning; pass a handler to route
@@ -607,7 +606,7 @@ export interface PackagedFontsFragment extends DefaultFontsFragment {
    * aliases served from a packaged family's bytes, such as Helvetica.
    */
   readonly supportedFamilies?: readonly string[];
-  /** The Word families this call actually loaded, in {@link ALL_DEFAULT_FONT_FAMILIES} order. */
+  /** The DOCX families this call actually loaded, in {@link ALL_DEFAULT_FONT_FAMILIES} order. */
   readonly families: readonly DefaultFontFamily[];
   /**
    * The other faces of the families in use, settled after they load in the background
@@ -617,7 +616,7 @@ export interface PackagedFontsFragment extends DefaultFontsFragment {
 }
 
 /**
- * Case-folded Word family name -> the canonical spelling, built once.
+ * Case-folded DOCX family name -> the canonical spelling, built once.
  *
  * ALL six, deliberately, not the five in {@link DEFAULT_FONT_FAMILIES}. Those two
  * lists exist because the eager loader pays for a family on EVERY load, so the set it
@@ -627,7 +626,7 @@ export interface PackagedFontsFragment extends DefaultFontsFragment {
  * bargain {@link ALL_DEFAULT_FONT_FAMILIES} points at — from bundled bytes, with no third
  * party involved.
  */
-const wordFamiliesByFoldedName: ReadonlyMap<string, DefaultFontFamily> = new Map(
+const defaultFamiliesByFoldedName: ReadonlyMap<string, DefaultFontFamily> = new Map(
   ALL_DEFAULT_FONT_FAMILIES.map((family) => [family.toLowerCase(), family] as const)
 );
 
@@ -638,9 +637,9 @@ const wordFamiliesByFoldedName: ReadonlyMap<string, DefaultFontFamily> = new Map
  *
  * @public
  */
-export const PACKAGED_FAMILY_ALIASES: Readonly<Record<string, DefaultFontFamily>> = Object.freeze({
-  Helvetica: 'Arial',
-});
+export const PACKAGED_FAMILY_ALIASES: Readonly<Record<string, DefaultFontFamily>> = Object.freeze(
+  Object.fromEntries(PACKAGED_ALIASES)
+);
 
 /** {@link PACKAGED_FAMILY_ALIASES} by case-folded name; a `Map`, as the key is file-derived. */
 const aliasesByFoldedName: ReadonlyMap<string, DefaultFontFamily> = new Map(
@@ -745,7 +744,7 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
         }
         try {
           const bytes = await fetchFontFile(
-            { url: assetUrl(file), byteLength: manifest.byteLength, source: 'packaged' },
+            packagedFile(file, manifest),
             options.fetcher ?? fetch,
             request.signal
           );
@@ -762,6 +761,8 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
             family: face.family,
             file,
             diagnostic: error instanceof Error ? error.message : String(error),
+            ...fontFileFailure(error),
+            request: face,
           });
         }
       })
@@ -770,24 +771,26 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
   }
 
   async function resolvePackagedFonts(request: FontOriginRequest): Promise<PackagedFontsFragment> {
-    const [word, own] = await Promise.all([
-      resolveWordFamilies(request),
+    const [defaults, own] = await Promise.all([
+      resolveDefaultFamilies(request),
       loadOwnNameFaces(request),
     ]);
-    if (own.sources.length === 0 && own.failures.length === 0) return word;
+    if (own.sources.length === 0 && own.failures.length === 0) return defaults;
     report(own.failures);
     const sources = new Map(
-      [...word.sources, ...own.sources].map((source) => [source.id, source] as const)
+      [...defaults.sources, ...own.sources].map((source) => [source.id, source] as const)
     );
     return {
-      ...word,
+      ...defaults,
       // One order whatever fetch finished first, so the configuration fingerprints stably.
       sources: [...sources.values()].sort((a, b) => a.id.localeCompare(b.id)),
-      failures: [...word.failures, ...own.failures],
+      failures: [...defaults.failures, ...own.failures],
     };
   }
 
-  async function resolveWordFamilies(request: FontOriginRequest): Promise<PackagedFontsFragment> {
+  async function resolveDefaultFamilies(
+    request: FontOriginRequest
+  ): Promise<PackagedFontsFragment> {
     // Faces an earlier origin in the composition can already PAINT. Loading them again
     // would spend the bytes on a fragment first-wins composition is bound to drop.
     const already = new Set(
@@ -797,7 +800,7 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
     // does not say.
     // `'eager'` loads every face, as if the request named none.
     const neededFaces = facesNeeded(options.loading === 'eager' ? undefined : request.faces);
-    /** Faces to load, by Word family. */
+    /** Faces to load, by DOCX family. */
     const toLoad = new Map<DefaultFontFamily, Set<(typeof FACES)[number]>>();
     const load = (family: DefaultFontFamily, face: (typeof FACES)[number]): void => {
       const faces = toLoad.get(family) ?? new Set();
@@ -807,8 +810,8 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
     /** Families whose text uses a face this resolver serves, for the background load. */
     const used = new Set<DefaultFontFamily>();
     // Substitutions for faces an earlier origin covers under the SUBSTITUTE's own name. The
-    // bytes are there, but nothing maps the Word name to them: a caller who registers Carlito
-    // by name has not said it stands in for Calibri, and without this record the Word name
+    // bytes are there, but nothing maps the document name to them: a caller who registers Carlito
+    // by name has not said it stands in for Calibri, and without this record the document name
     // resolves to nothing at all. No bytes load for these.
     const aliasOnly: DefaultFontSubstitution[] = [];
     const redirect = (
@@ -852,12 +855,12 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
         }
         continue;
       }
-      const family = wordFamiliesByFoldedName.get(fold);
+      const family = defaultFamiliesByFoldedName.get(fold);
       if (!family) continue;
       if (allowed && !allowed.has(family.toLowerCase())) continue;
       const plan = FAMILY_PLANS.get(family)!;
       for (const face of neededFaces(declared)) {
-        // Under the Word name the document wrote, or under the face this would load: an
+        // Under the name the document wrote, or under the face this would load: an
         // earlier origin may have reported either. Every face ends with bytes, a redirect to
         // bytes, or a load: none is left with neither.
         if (already.has(faceKey(family, face.weight, face.style))) continue;
@@ -910,6 +913,7 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
       if (options.onFailure) options.onFailure(failure);
       else console.warn(`[fonts] ${failure.family} (${failure.file}): ${failure.diagnostic}`);
     }
+    if (!options.onFailure && failures.length > 0 && !options.fetcher) hintServerFetcher();
   }
 
   /**
@@ -978,3 +982,5 @@ export function packagedFonts(options: PackagedFontsOptions = {}): PackagedFonts
 }
 
 export { FONT_ASSET_MANIFEST, type FontAssetManifestEntry } from './manifest.generated.ts';
+
+export type { FontSubstituteMatch, FontSubstituteTarget } from './substitute-target.ts';

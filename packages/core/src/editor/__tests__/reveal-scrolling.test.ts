@@ -331,3 +331,27 @@ describe('a reveal frames its target rather than merely moving the viewport', ()
     editor.destroy();
   });
 });
+
+describe('setSelection', () => {
+  test('follows the caret by default; preventScroll keeps the view, also on a repaint', async () => {
+    const { editor, scroller } = mount();
+    const surface = editor.surface!;
+    const ids = surface.session.paragraphIds();
+    const last = { paragraphId: ids[ids.length - 1]!, offset: 0 };
+    const first = { paragraphId: ids[0]!, offset: 0 };
+    editor.focus();
+
+    surface.setSelection({ anchor: last, head: last }, { preventScroll: true });
+    expect(surface.state().selection.head).toEqual(last);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(scroller.scrollTop).toBe(0);
+
+    // The same selection again, without the option, follows the caret to the last page.
+    surface.setSelection({ anchor: last, head: last });
+    expect(scroller.scrollTop).toBeGreaterThan(0);
+    const away = scroller.scrollTop;
+    surface.setSelection({ anchor: first, head: first }, { preventScroll: true });
+    expect(scroller.scrollTop).toBe(away);
+    editor.destroy();
+  });
+});

@@ -18,9 +18,17 @@ import {
   withoutLineEndWhitespace,
   withoutTrailingSpaces,
   withoutTrailingZeroWidthSpaces,
+  endsWithJustificationSlot,
 } from './trailing-spaces.ts';
 import { closingRunBorderPad } from './run-border-advance.ts';
+import { hangTrailingFixedWidthSpaces, isFixedWidthSpaceRun } from './fixed-width-spaces.ts';
 import { alignBidiTrailingSpaces, bidiTrailingSpaces } from './bidi-trailing-spaces.ts';
+import {
+  alignCharacterBreakLine,
+  justifyBeforeEndSpaces,
+  lineSpacesAreContent,
+  spreadLineWithEndSpaces,
+} from './character-break-alignment.ts';
 import {
   alignBidiPassageSpans,
   alignPassageSpans,
@@ -36,9 +44,9 @@ export type Alignment = 'left' | 'center' | 'right' | 'both';
 /**
  * The PHYSICAL alignment of a paragraph.
  *
- * In a bidi paragraph Word reads `left` and `right` as the leading and trailing edges, the
+ * In a bidi paragraph layout reads `left` and `right` as the leading and trailing edges, the
  * same as `start` and `end`: `<w:bidi/><w:jc w:val="left"/>` sits at the right margin
- * (verified against Word 16 PDF output). The kashida and Thai variants justify.
+ * (verified against expected PDF output). The kashida and Thai variants justify.
  */
 export function paragraphAlignment(props: readonly OoxmlProperty[]): Alignment {
   const rtl = paragraphIsRtl(props);
@@ -82,19 +90,6 @@ export function jcValueForAlignment(
   if (alignment === 'justify' || alignment === 'both') return 'both';
   if (!rtl) return alignment;
   return alignment === 'left' ? 'right' : 'left';
-}
-
-/**
- * True when this span's trailing U+0020 is an inter-word slot Word can stretch.
- *
- * Paint reapplies justification as CSS `word-spacing` on those same spaces. Inserting layout
- * slack at every style-span boundary (tabs, run splits mid-phrase) put gaps where paint has
- * none and shifted every later span — caret mid-word drifted by a multiple of the step while
- * the highlight (DOM) stayed on the glyphs.
- */
-function endsWithExpandableSpace(text: string): boolean {
-  // A zero-width space after the space takes no room; the space is still the slot.
-  return withoutTrailingZeroWidthSpaces(text).endsWith(' ');
 }
 
 /**
@@ -142,11 +137,46 @@ function alignLogicalSpans(
   eastAsianSpacing: boolean,
   hangingPunctuationAdvance: number,
   floor?: SpaceShrinkFloor,
-  keepsBalancedSpaces = false
+  keepsBalancedSpaces = false,
+  closedByBreak = endsInBreak(spans),
+  spacesAreContent = false,
+  noBreakSpacesStretch = false
 ): readonly StyleSpanRecord[] {
   if (spans.length === 0) return spans;
   // An unbounded line (a measuring pass) has no far edge to align or justify against.
   if (alignment === 'left' || !Number.isFinite(available)) return spans;
+  // Lines that break at characters count the spaces that end them (`spacesAreContent`).
+  if (spacesAreContent && alignment !== 'both')
+    return alignCharacterBreakLine(spans, alignment, indentLeft, available, lineUsedWidth);
+  if (spacesAreContent && alignment === 'both') {
+    const spread =
+      isLastLine && hangingPunctuationAdvance === 0
+        ? null
+        : spreadLineWithEndSpaces(spans, measurer, indentLeft, available, distributed);
+    if (spread) return spread;
+    return justifyBeforeEndSpaces(spans, available, (content, measure) =>
+      alignLogicalSpans(
+        content,
+        measurer,
+        indentLeft,
+        measure,
+        alignment,
+        isLastLine,
+        lineUsedWidth,
+        paragraphRtl,
+        pageBreaksIgnored,
+        lastLineShrinks,
+        distributed,
+        eastAsianSpacing,
+        hangingPunctuationAdvance,
+        floor,
+        keepsBalancedSpaces,
+        closedByBreak,
+        false,
+        noBreakSpacesStretch
+      )
+    );
+  }
   if (pageBreaksIgnored) {
     const aligned = alignBeforeIgnoredBreaks(spans, (content) =>
       alignLogicalSpans(
@@ -164,7 +194,10 @@ function alignLogicalSpans(
         eastAsianSpacing,
         hangingPunctuationAdvance,
         floor,
-        keepsBalancedSpaces
+        keepsBalancedSpaces,
+        endsInBreak(content),
+        false,
+        noBreakSpacesStretch
       )
     );
     if (aligned) return aligned;
@@ -218,7 +251,7 @@ function alignLogicalSpans(
   }
 
   // Trailing whitespace hangs into the margin rather than pushing the text off-centre, which
-  // is what Word does and what stops a line ending in a space from looking misaligned.
+  // is the expected behavior and what stops a line ending in a space from looking misaligned.
   const last = spans[spans.length - 1]!;
   // `box.width` was reserved from the DRAWN text, so the visible part has to be measured the
   // same way: the difference is what the trailing whitespace measures, and mixing a drawn
@@ -278,7 +311,7 @@ function alignLogicalSpans(
   // A justified line keeps the closing side of the border it ends in inside the measure.
   if (lineUsedWidth === undefined && !paragraphRtl) used += closingRunBorderPad(contentEnd);
   let rtlTrailingAdvance = 0;
-  // A space retained at a natural wrap still owns its model/caret advance, but Word
+  // A space retained at a natural wrap still owns its model/caret advance, but layout
   // centers/right-aligns the visible text. Do not subtract from drawing-owned width,
   // tabs or nonbreaking spaces: only a text span reaching the measured line end qualifies.
   // A space before a zero-width space is content while it fits, and hangs when it overflows.
@@ -353,29 +386,45 @@ function alignLogicalSpans(
       slotEnd -= 1;
     const centered = (): readonly StyleSpanRecord[] =>
       spans.map((span) => ({ ...span, box: { ...span.box, x: span.box.x + slack / 2 } }));
+    // The start edge is the right one in a right-to-left paragraph.
+    const atStartEdge = (): readonly StyleSpanRecord[] => {
+      if (!paragraphRtl) return spans;
+      const start = slack - rtlTrailingAdvance;
+      return spans.map((span) => ({ ...span, box: { ...span.box, x: span.box.x + start } }));
+    };
     // Float advances hold their reserved positions, so a line with one never moves.
     const floatReserved = spans.some((span) => (span.wrapAdvanceBefore ?? 0) > 0.001);
-    // A left-to-right distributed line with a tab stretches only the text after its last
-    // tab, from that tab's stop to the line end, when the stop is a left one. Otherwise, or
-    // when that text has nothing to stretch, the whole line centers with its tab positions.
+    // A line with a tab stretches only the text after its last tab (`w:tab`, CT_Empty,
+    // ECMA-376 §17.3.3.32): the tab holds its stop, so the text before it keeps its natural
+    // spacing. Text that a center, right or decimal stop (ST_TabJc, §17.18.84) places does
+    // not stretch either: the stop decides where it sits. Float advances hold their reserved
+    // positions, and a right-to-left distributed line keeps its own rules.
     const tabIndex =
-      distributed !== undefined && !paragraphRtl && !floatReserved
+      !floatReserved && (distributed === undefined || !paragraphRtl)
         ? lastTabBefore(spans, slotEnd)
         : -1;
     if (tabIndex >= 0) {
       const from = tabIndex + 1;
       const stretched =
-        spans[tabIndex]!.tabAlignment === undefined && from < slotEnd
+        from < slotEnd && !tabPlacesText(spans[tabIndex]!, distributed !== undefined, closedByBreak)
           ? stretchJustifiedLine(
               spans.slice(from),
               measurer,
               slack,
               slotEnd - from,
               distributed,
-              true
+              distributed !== undefined,
+              spans[tabIndex]!.box.x + spans[tabIndex]!.box.width,
+              paragraphRtl,
+              eastAsianSpacing,
+              noBreakSpacesStretch
             )
           : null;
-      return stretched ? [...spans.slice(0, from), ...stretched] : centered();
+      if (stretched) return [...spans.slice(0, from), ...stretched];
+      // Nothing stretches: a distributed line centers with its tab positions, and a justified
+      // line (`w:jc`, CT_Jc, §17.3.1.13) stays at its start edge.
+      if (distributed !== undefined) return centered();
+      return atStartEdge();
     }
     // A distributed line with nothing to stretch, such as a single word or character, centers.
     const centers =
@@ -389,20 +438,53 @@ function alignLogicalSpans(
       slotEnd,
       distributed,
       centers,
+      indentLeft,
       paragraphRtl,
-      eastAsianSpacing
+      eastAsianSpacing,
+      noBreakSpacesStretch
     );
     if (stretched) return stretched;
     // Nothing to stretch, such as one word before a manual line break: a distributed line
     // centers; any other line stays at its start edge, the right one in a right-to-left paragraph.
-    if (centers) return centered();
-    if (!paragraphRtl) return spans;
-    const start = slack - rtlTrailingAdvance;
-    return spans.map((span) => ({ ...span, box: { ...span.box, x: span.box.x + start } }));
+    return centers ? centered() : atStartEdge();
   }
 
   const offset = (alignment === 'center' ? slack / 2 : slack) - rtlTrailingAdvance;
   return spans.map((span) => ({ ...span, box: { ...span.box, x: span.box.x + offset } }));
+}
+
+/**
+ * Whether the stop a tab span reached places the text after it, so that this text cannot
+ * stretch. A left stop never does. A center, right or decimal stop does on a line that a
+ * break closes (`closedByBreak`), while the tab keeps some width. On a line that wraps, the
+ * text runs on past such a stop to the line end, and stretches as plain text. On a
+ * `distributed` line every such stop places its text.
+ */
+function tabPlacesText(
+  tab: StyleSpanRecord,
+  distributed: boolean,
+  closedByBreak: boolean
+): boolean {
+  if (tab.tabAlignment === undefined) return false;
+  if (distributed) return true;
+  return closedByBreak && tab.box.width > OVERFLOW_TOLERANCE_PT;
+}
+
+/**
+ * Whether a zero-width line or page break span closes the line. A table cell ignores its
+ * page breaks (`pageBreaksIgnored`), so there only a line break does.
+ */
+function endsInBreak(spans: readonly StyleSpanRecord[], pageBreaksIgnored = false): boolean {
+  let end = spans.length;
+  if (pageBreaksIgnored)
+    while (end > 0 && spans[end - 1]!.text === PAGE_BREAK_CHAR && spans[end - 1]!.box.width === 0)
+      end -= 1;
+  const last = spans[end - 1];
+  return (
+    last !== undefined &&
+    last.box.width === 0 &&
+    (last.text === '\n' || last.text === PAGE_BREAK_CHAR)
+  );
 }
 
 /** The index of the last tab span before `end`, or -1. */
@@ -414,10 +496,11 @@ function lastTabBefore(spans: readonly StyleSpanRecord[], end: number): number {
 }
 
 /**
- * Stretch a justified line, or the part of a distributed line after its last tab, by `slack`
+ * Stretch a justified or distributed line, or the part of one after its last tab, by `slack`
  * over `spans[0, slotEnd)`. `distributed` is the spacing of a distributed line, undefined for
  * an ordinary justified line. `spreads` says whether the line may spread its characters or
- * center: a distributed line with no reserved position. Returns null when nothing can
+ * center: a distributed line with no reserved position. `origin` is the x where the text to
+ * stretch starts: the line start, or the end of the last tab. Returns null when nothing can
  * stretch, so the caller decides where the line sits.
  */
 function stretchJustifiedLine(
@@ -427,9 +510,41 @@ function stretchJustifiedLine(
   slotEnd: number,
   distributed: DistributedSpacing | undefined,
   spreads: boolean,
+  origin: number,
   paragraphRtl = false,
-  eastAsianSpacing = true
+  eastAsianSpacing = true,
+  noBreakSpacesStretch = false
 ): readonly StyleSpanRecord[] | null {
+  // Spaces before the first character of a justified line's stretched text keep their
+  // advance, whichever rule below stretches the rest. A space after an inline object is not
+  // such a space: its span starts past `origin`, or past the space before it. A distributed
+  // line keeps them in the space rule only.
+  let lead = 0;
+  let leadEnd = origin;
+  while (
+    distributed === undefined &&
+    lead < slotEnd - 1 &&
+    withoutTrailingSpaces(spans[lead]!.text) === '' &&
+    Math.abs(spans[lead]!.box.x - leadEnd) <= OVERFLOW_TOLERANCE_PT
+  ) {
+    leadEnd = spans[lead]!.box.x + spans[lead]!.box.width;
+    lead += 1;
+  }
+  if (lead > 0) {
+    const rest = stretchJustifiedLine(
+      spans.slice(lead),
+      measurer,
+      slack,
+      slotEnd - lead,
+      distributed,
+      spreads,
+      origin,
+      paragraphRtl,
+      eastAsianSpacing,
+      noBreakSpacesStretch
+    );
+    return rest ? [...spans.slice(0, lead), ...rest] : null;
+  }
   // Character distribution, unless the spaces can take all the slack: the line then sets
   // as a justified line, and only its spaces stretch.
   let spacesOnly = false;
@@ -463,7 +578,8 @@ function stretchJustifiedLine(
   for (let index = slotStart; index < slotEnd; index += 1) {
     // A space inside a fitted group is not a slot: the group keeps its stated width.
     if (insideFitTextGroup(spans[index - 1]!, spans[index]!)) continue;
-    if (endsWithExpandableSpace(spans[index - 1]!.text)) gapBefore.push(index);
+    if (endsWithJustificationSlot(spans[index - 1]!.text, noBreakSpacesStretch))
+      gapBefore.push(index);
   }
   if (gapBefore.length === 0) return null;
   const step = slack / gapBefore.length;
@@ -558,21 +674,25 @@ export function boxLineSetsLikeLastLine(
  * line shrinks its spaces.
  */
 export function alignSpans(
-  spans: readonly StyleSpanRecord[],
+  lineSpans: readonly StyleSpanRecord[],
   measurer: TextMeasurer,
   indentLeft: number,
   available: number,
   alignment: Alignment,
   isLastLine: boolean,
   lineUsedWidth?: number,
-  paragraphRtl = spans.some((span) => span.style.shaping?.baseLevel === 1),
+  paragraphRtl = lineSpans.some((span) => span.style.shaping?.baseLevel === 1),
   pageBreaksIgnored = false,
   lastLineShrinks = false,
   passages?: readonly LinePassage[],
   distributed?: DistributedSpacing,
   eastAsianSpacing = true,
   pendingLine?: PendingLine,
-  keepsBalancedSpaces = false
+  keepsBalancedSpaces = false,
+  // The bidi-passage call passes the value of its whole line.
+  spacesAreContent = lineSpacesAreContent(pendingLine, alignment, isLastLine, distributed),
+  // The `noBreakSpacesStretch` compatibility rule: a span-final U+00A0 is a justification slot.
+  noBreakSpacesStretch = false
 ): readonly StyleSpanRecord[] {
   const hangingPunctuationAdvance = pendingLine ? lineHangingPunctuationAdvance(pendingLine) : 0;
   // A right-to-left last line aligns to the right, unless the flow kept its last word by
@@ -586,6 +706,11 @@ export function alignSpans(
       : alignment === 'both' && isLastLine && paragraphRtl && !lastLineShrinks
         ? 'right'
         : alignment;
+  // Fixed-width spaces that end the line hang as U+0020 does, also where they fit.
+  const spans =
+    (effective === 'left' && !paragraphRtl) || spacesAreContent
+      ? lineSpans
+      : hangTrailingFixedWidthSpaces(lineSpans);
   const split = splitBidiTrailingWhitespace(spans, measurer);
   const bidiLine = paragraphRtl || split.some(isRightToLeft);
   if (passages && passages.length > 1 && !bidiLine) {
@@ -605,7 +730,10 @@ export function alignSpans(
         eastAsianSpacing,
         isLastPart ? hangingPunctuationAdvance : 0,
         pendingLine?.compressesSpaces,
-        keepsBalancedSpaces
+        keepsBalancedSpaces,
+        undefined,
+        spacesAreContent,
+        noBreakSpacesStretch
       )
     );
     if (aligned) return reorderBidiSpans(aligned, false, pageBreaksIgnored);
@@ -622,7 +750,16 @@ export function alignSpans(
         alignment === 'center' || alignment === 'right' ? partUsedWidth(part, passage) : undefined,
         paragraphRtl,
         pageBreaksIgnored,
-        lastLineShrinks
+        lastLineShrinks,
+        // The part keeps only `spacesAreContent` of its whole line. Passages, distributed and
+        // East Asian spacing, the pending line, and balanced spaces take their defaults.
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        spacesAreContent,
+        noBreakSpacesStretch
       )
     );
     if (aligned) return aligned;
@@ -647,9 +784,15 @@ export function alignSpans(
       eastAsianSpacing,
       hangingPunctuationAdvance,
       pendingLine?.compressesSpaces,
-      keepsBalancedSpaces
+      keepsBalancedSpaces,
+      // Bidi alignment passes the content without the break that closes the line.
+      endsInBreak(split, pageBreaksIgnored),
+      spacesAreContent,
+      noBreakSpacesStretch
     );
-  const trailing = bidiTrailingSpaces(split, paragraphRtl, isLastLine, pageBreaksIgnored);
+  const trailing = spacesAreContent
+    ? undefined
+    : bidiTrailingSpaces(split, paragraphRtl, isLastLine, pageBreaksIgnored);
   if (trailing) {
     return alignBidiTrailingSpaces(
       split,
@@ -684,6 +827,7 @@ export function alignBodyLineSpans(
   compatibility:
     | (NonNullable<Parameters<typeof setsLikeLastLine>[3]> & {
         readonly distributedSpacing?: DistributedSpacing;
+        readonly noBreakSpacesStretch?: true;
         readonly typography?: {
           readonly eastAsianSpacing?: false;
           readonly balancedSpaceShrink?: true;
@@ -707,7 +851,9 @@ export function alignBodyLineSpans(
     paragraphDistributedSpacing(props, compatibility),
     compatibility?.typography?.eastAsianSpacing !== false,
     line as PendingLine,
-    compatibility?.typography?.balancedSpaceShrink === true
+    compatibility?.typography?.balancedSpaceShrink === true,
+    undefined,
+    compatibility?.noBreakSpacesStretch === true
   );
 }
 
@@ -807,8 +953,10 @@ export function lineAlignmentMeasure(
 
 /**
  * Where a line's visible text ends, relative to `indentLeft`: the last span holding more than
- * U+0020 spaces, without its own trailing spaces. Undefined when the line holds no such span,
- * or when something past the text spans (an inline picture) reaches further than they do.
+ * U+0020 spaces, without its own trailing spaces. On a line where fixed-width spaces hang
+ * (`fixed-width-spaces.ts`), no hanging span is visible text. Undefined when the line holds no
+ * such span, or when something past the text spans (an inline picture) reaches further than
+ * they do.
  */
 function visibleTextEnd(
   spans: readonly StyleSpanRecord[],
@@ -824,8 +972,13 @@ function visibleTextEnd(
   }
   if (lineUsedWidth !== undefined && lineUsedWidth > spansEnd - indentLeft + OVERFLOW_TOLERANCE_PT)
     return undefined;
+  // Where fixed-width spaces hang, all the white space that hangs with them is not visible text.
+  const hangsFixedWidth = spans.some(
+    (span) => span.lineEndWhitespace && isFixedWidthSpaceRun(span.text)
+  );
   for (let index = trailingEnd - 1; index >= 0; index -= 1) {
     const span = spans[index]!;
+    if (hangsFixedWidth && span.lineEndWhitespace) continue;
     const visible = withoutTrailingSpaces(span.text);
     if (visible === '') continue;
     if (visible === span.text) return span.box.x - indentLeft + span.box.width;

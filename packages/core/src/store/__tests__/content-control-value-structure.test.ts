@@ -187,7 +187,7 @@ for (const input of ['string', 'typed'] as const) {
   });
 
   test(`text ${input} writes replace a picture in the cell's paragraph but keep the cell`, () => {
-    // The value replaces the paragraph's content, pictures included, as Word does. Only the
+    // The value replaces the paragraph's content, pictures included. Only the
     // structure around the paragraph must survive.
     const drawing =
       '<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"/></w:drawing></w:r>';

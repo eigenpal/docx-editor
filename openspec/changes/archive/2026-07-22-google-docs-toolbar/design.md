@@ -2,7 +2,7 @@
 
 The editor's toolbar (`Toolbar.tsx`, ~1089 lines) renders everything in a single row: menus (File, Format, Insert) + formatting icons + context-specific tools (table, image) + custom children. Meanwhile, demo apps (Vite, NextJS) build their own separate header outside `DocxEditor` with doc name, viewing/editing toggle, Open/New/Save buttons. This creates a disconnected, widget-like appearance instead of a cohesive document editor experience.
 
-Google Docs uses a 2-level toolbar pattern:
+A common document-editor pattern is a 2-level toolbar:
 
 - **Row 1 (Title Bar)**: Logo + editable document name + menu bar (File, Edit, View, Insert, Format, Tools, Extensions, Help) + right-side actions (Share, etc.)
 - **Row 2 (Formatting Bar)**: Icon-based formatting tools (undo/redo, zoom, styles, fonts, bold/italic, colors, alignment, lists, etc.)
@@ -13,7 +13,7 @@ Current `DocxEditor` props for toolbar customization: `showToolbar`, `toolbarExt
 
 **Goals:**
 
-- Create a 2-level Google Docs-style toolbar with a title bar and formatting bar
+- Create a 2-level toolbar with a title bar and formatting bar
 - Make all sections composable: logo, document name, menus, right-side actions, formatting tools
 - Provide both compound component API (full control) and simple props API (quick setup)
 - Maintain 100% backward compatibility — existing `toolbarLayout="classic"` (default) preserves current behavior
@@ -67,7 +67,7 @@ Current `DocxEditor` props for toolbar customization: `showToolbar`, `toolbarExt
 
 ### 3. Props-Based Shortcut on DocxEditor
 
-**Decision**: Add new props to `DocxEditor` for the common Google Docs layout:
+**Decision**: Add new props to `DocxEditor` for the common 2-level layout:
 
 ```tsx
 toolbarLayout?: 'classic' | 'google-docs'  // default: 'classic'
@@ -77,7 +77,7 @@ onDocumentNameChange?: (name: string) => void
 renderTitleBarRight?: () => ReactNode
 ```
 
-**Rationale**: Most users want the Google Docs layout without learning the compound component API. These props provide a zero-configuration upgrade path.
+**Rationale**: Most users want the 2-level layout without learning the compound component API. These props provide a zero-configuration upgrade path.
 
 **Alternative considered**: Forcing everyone to use compound components — too high a migration bar for existing users.
 

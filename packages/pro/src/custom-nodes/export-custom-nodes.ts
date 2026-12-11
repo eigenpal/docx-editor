@@ -106,8 +106,8 @@ export interface DocumentExportOptions {
  * ```
  *
  * Applied to EVERY story, so a chip in a header is treated like a chip in the body. The payload
- * stores hang off the main document part, which is where Word enumerates its data store from, so
- * that is the only part they are cleaned up against.
+ * stores hang off the main document part, which is where applications enumerate the data store
+ * from, so that is the only part they are cleaned up against.
  */
 export function prepareForExport(
   bytes: Uint8Array,
@@ -168,8 +168,8 @@ export function prepareForExport(
     unwrapped += applied.unwrapped;
     removed += applied.removed;
   }
-  // The stores hang off the main document part, which is where Word enumerates its data store
-  // from, so that is the part they are cleaned up against.
+  // The stores hang off the main document part, which is where applications enumerate the data
+  // store from, so that is the part they are cleaned up against.
   const cleaned = withExportedCustomNodes(pkg, {
     storyPartName: pkg.mainDocumentPart,
     namespaces,
@@ -184,7 +184,7 @@ export function prepareForExport(
  * Every part holding a story, main part first.
  *
  * By SHAPE rather than by name: a header part is whatever the relationships called it, and a
- * document from another producer is entitled to name it something this list would not have
+ * document is entitled to name it something this list would not have
  * guessed.
  */
 function storyPartNames(pkg: OoxmlPackage): readonly string[] {

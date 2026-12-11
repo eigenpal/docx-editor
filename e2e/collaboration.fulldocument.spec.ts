@@ -391,7 +391,7 @@ test('editing a header streams to the other browser', async ({ browser, page: cr
   const joiner = await connectedPeers(browser, creator);
   const header = paintedHeader(creator);
   await expect(header).toBeVisible();
-  // Furniture stays contenteditable=false until the Word gesture. A single click would
+  // Furniture stays contenteditable=false until the double-click gesture. A single click would
   // place a body caret and type into the title instead of the header story.
   await header.dblclick();
   await expect(creator.locator('[data-docx-hf-active][data-docx-hf="header"]')).toBeVisible({

@@ -31,7 +31,7 @@ import { Body } from './body.ts';
 import { HandleCollection, type PromisedItem } from './item-collection.ts';
 import { ModelObject } from './model-object.ts';
 
-/** Which kind of note: Word's own two. */
+/** Which kind of note: the two Office.js kinds. */
 export type NoteItemType = 'Footnote' | 'Endnote';
 
 /** The engine says `footnote`; this API says `Footnote`. One place says which is which. */
@@ -176,8 +176,8 @@ export class NoteItem extends ModelObject implements PromisedItem {
         label,
         () => ({ op: 'getNoteKind', note: this.#handle() }),
         (value) => {
-          // Word's spelling on this side, OOXML's on the engine's — the mapping lives here and in
-          // `getNext`, and nowhere else.
+          // The Office.js spelling on this side, OOXML's on the engine's — the mapping lives here
+          // and in `getNext`, and nowhere else.
           this.setLoadedProperty('type', kindOf(hydratedText(value, label)));
         }
       );

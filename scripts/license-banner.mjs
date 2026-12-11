@@ -19,6 +19,14 @@ export function licenseComment(configUrl) {
   return `/*!\n${text}\n*/\n`;
 }
 
+/**
+ * The line that a third-party data module states in its legal comment, such as a module of
+ * `@docx-editor.dev/hyphenation-patterns`. A file with this line keeps its own notice and never
+ * gets the Pro header, because the EigenPal Pro License does not apply to it.
+ */
+export const THIRD_PARTY_MARKER =
+  'Third-party data: this file is not covered by the EigenPal Pro License.';
+
 function scripts(dir) {
   const out = [];
   for (const name of readdirSync(dir)) {
@@ -38,6 +46,7 @@ export function addLicenseHeaders(configUrl) {
     for (const file of scripts(dist)) {
       const source = readFileSync(file, 'utf8');
       if (source.startsWith(comment)) continue;
+      if (source.includes(THIRD_PARTY_MARKER)) continue;
       // A shebang must stay on the first line.
       const shebang = source.startsWith('#!') ? source.slice(0, source.indexOf('\n') + 1) : '';
       const body = shebang ? source.slice(shebang.length) : source;

@@ -10,7 +10,7 @@
 // FONTS ARE PASSED IN, not imported. `@docx-editor.dev/fonts` ships font BYTES; making this
 // package depend on it would put megabytes in the bundle of every consumer who brings their
 // own faces or wants none. So the hook takes the origins — `{ fonts: packagedFonts() }` for
-// Word's defaults — and owns only the wiring around them.
+// the standard defaults — and owns only the wiring around them.
 //
 // TWO FONT PATHS, and which one a caller is on decides whether the document waits:
 //
@@ -77,7 +77,7 @@ export type DocxFontOrigin = FontOrigin | (() => DocxFontsInput | Promise<DocxFo
  * What the document itself can be: a URL to fetch, or bytes already in hand.
  *
  * A string here is ALWAYS a URL — this hook exists to fetch one. That is the opposite of
- * the `document` prop, whose `DocumentSource` reads the string `'blank'` as Word's blank
+ * the `document` prop, whose `DocumentSource` reads the string `'blank'` as the standard blank
  * template; `useDocxSource('blank')` would request `./blank` and report the 404. There is
  * nothing to fetch for an empty document, so pass `'blank'` straight to `document`.
  *
@@ -152,6 +152,12 @@ async function resolveEagerOrigin(origin: DocxFontOrigin): Promise<DocxFontsInpu
 }
 
 /**
+ * The fonts of an eager load that delivered no face: a configuration with no sources. The
+ * editor then reports the families without a file, not a missing `fonts` option.
+ */
+const NO_LOADED_FONTS: FontConfiguration = composeFontConfiguration({ sources: [] });
+
+/**
  * Load a document (and optionally fonts) for `DocxEditor`.
  *
  * ```tsx
@@ -161,7 +167,7 @@ async function resolveEagerOrigin(origin: DocxFontOrigin): Promise<DocxFontsInpu
  * ```
  *
  * FONTS NEVER FAIL THE DOCUMENT. A face that will not load degrades that family to
- * fixed-width measurement — the document still opens, it just paginates less like Word — so
+ * fixed-width measurement — the document still opens, it just paginates less accurately — so
  * a font failure leaves `error` null and is the loader's to report. A document failure is
  * different: there is nothing to show, so it lands on `error`.
  *
@@ -291,6 +297,11 @@ export function useDocxSource(
               ...(resolved.slice(1) as readonly FontConfigurationFragment[])
             )
           );
+        } else if (live) {
+          // The host asked for fonts, and none arrived. An empty configuration keeps that
+          // fact, so the editor names the families without a file instead of reporting a
+          // missing `fonts` option.
+          setFonts(NO_LOADED_FONTS);
         }
       } catch (cause) {
         // Never fatal — the engine measures on its fixed fallback, which is a
@@ -299,6 +310,7 @@ export function useDocxSource(
         // and the one that used to reach this catch unannounced was an unmarked resolver
         // being called as a loader, which loses every font with no diagnostic at all.
         console.warn('[fonts] font loading failed; the fixed measurer stays in effect', cause);
+        if (live) setFonts(NO_LOADED_FONTS);
       } finally {
         // `finally`, so a font failure releases the document instead of holding it forever.
         if (live) setFontsSettled(true);

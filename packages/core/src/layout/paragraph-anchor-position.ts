@@ -25,6 +25,8 @@ export function resolveParagraphAnchorPosition(
     readonly lineY: number;
     readonly ownerPartName: string;
     readonly cellBox?: LayoutBox | null;
+    /** The cell box is a real table cell, whose wrapping objects stay inside it. */
+    readonly inTableCell?: boolean;
   }
 ): ReturnType<typeof resolveAnchoredDrawingPosition> {
   const contentWidth = Math.max(1, options.contentRight - options.contentLeft);
@@ -55,6 +57,7 @@ export function resolveParagraphAnchorPosition(
     layoutInCell,
     ownerPartName: options.ownerPartName,
     storyKind: 'body',
+    ...(options.inTableCell ? { wrappingFloatsStayInCell: true } : {}),
     ...options.frameBase,
   });
 }

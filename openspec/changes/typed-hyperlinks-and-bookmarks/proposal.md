@@ -2,7 +2,7 @@
 
 `deferred-features.md` records hyperlinks as: parse `generic preserved after safe-target classification`; model `untyped relationship-backed content`; layout `deferred`; edit/activation `deferred with no zero-click fetch`. Its named future gate is "typed hyperlink nodes, sanitized URL commands, explicit user activation, layout, and paired acceptance".
 
-Layout being deferred does not degrade gracefully here — it deletes visible words. `comprehensive-word-element-test.docx` section 9 holds five `w:hyperlink` elements: two external (`r:id` → `https://example.com`, `https://www.anthropic.com`) and three internal (`w:anchor` → the `section1`/`section6`/`section12` bookmarks). Because a `w:hyperlink` child is not a `run`, its runs never enter the token stream: paragraph 9.1 paints as "Visit  or ." instead of "Visit Example.com or Anthropic's website.", and 9.2 paints as "Jump to:  |  |". A reader sees sentences with holes where the links were, with no indication anything is missing.
+Layout being deferred does not degrade gracefully here — it deletes visible words. `comprehensive-element-test.docx` section 9 holds five `w:hyperlink` elements: two external (`r:id` → `https://example.com`, `https://www.anthropic.com`) and three internal (`w:anchor` → the `section1`/`section6`/`section12` bookmarks). Because a `w:hyperlink` child is not a `run`, its runs never enter the token stream: paragraph 9.1 paints as "Visit  or ." instead of "Visit Example.com or Anthropic's website.", and 9.2 paints as "Jump to:  |  |". A reader sees sentences with holes where the links were, with no indication anything is missing.
 
 The chrome already names the intent: `text.link` is in `ChromeSlotId` and the formatting group of `CHROME_GROUPS` with `state: { kind: 'command' }`, and is not in `SLOT_COMMANDS`, so it renders disabled. The store already places hyperlink and bookmark anchors correctly across paragraph splits (`tree-op-split-anchors.test.ts`), and `sanitizeHref`/`escapeXml` exist in `store/package/sinks.ts` — the trust-boundary plumbing this lane needs is in place; nothing consumes it yet.
 
@@ -59,7 +59,7 @@ None. `semantic-paragraph-layout` and `paragraph-adapter-acceptance` in `typed-o
 
 ## Fixture evidence
 
-- Section 9 of `e2e/fixtures/comprehensive-word-element-test.docx`: paragraph 9.1 carries the two external links (rels `https://example.com`, `https://www.anthropic.com`, both `TargetMode="External"`, display texts with a U+2019 apostrophe); paragraph 9.2 carries the three internal links (`w:anchor="section1|section6|section12"`, display texts with U+2013 en dashes).
+- Section 9 of `e2e/fixtures/comprehensive-element-test.docx`: paragraph 9.1 carries the two external links (rels `https://example.com`, `https://www.anthropic.com`, both `TargetMode="External"`, display texts with a U+2019 apostrophe); paragraph 9.2 carries the three internal links (`w:anchor="section1|section6|section12"`, display texts with U+2013 en dashes).
 - The document defines 22 bookmarks (`section1`–`section22`, ids 10–31), each a `w:bookmarkStart` on a `Heading1` paragraph. `section6` sits ~7 pages before section 9; `section12` sits several pages after — the jump targets exercise both scroll directions and virtualization.
 - Current paint (verified in the demo at this change's authoring): 9.1 → "Visit  or .", 9.2 → "Jump to:  |  |"; zero `<a>` elements in painted pages.
 - Acceptance: `e2e/hyperlinks.interaction.spec.ts` (added with this change) drives rendering, popover behavior, and both jump directions against this fixture.

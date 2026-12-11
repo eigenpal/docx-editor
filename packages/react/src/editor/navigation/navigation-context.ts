@@ -23,6 +23,9 @@ export interface NavigationContextValue {
   readonly findShortcut: boolean;
   /** Whether the Go To chord opens this pane on Go to, so the tab names it only then. */
   readonly goToShortcut: boolean;
+  /** Whether the Find panel shows its Replace field. The replace shortcut opens it. */
+  readonly replaceOpen: boolean;
+  readonly setReplaceOpen: (open: boolean) => void;
 }
 
 /** What the packaged parts ask of the pane, beyond its plain state. */

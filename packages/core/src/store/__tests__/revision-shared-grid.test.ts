@@ -12,7 +12,7 @@ import {
   reviewTableGroupingParts,
 } from './fixtures/review-table-grouping-cases.ts';
 
-// Word single-entry accept/reject results, captured on 2026-09-18: either row
+// Expected single-entry accept/reject results, recorded 2026-09-18: either row
 // decision leaves one entry and the shared grid history. Check both orders and
 // mixed decisions so rejecting one group cannot consume the other's snapshot.
 for (const name of ['format-grid-with-gap', 'format-grid-row-authors']) {

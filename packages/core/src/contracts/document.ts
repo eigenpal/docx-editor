@@ -54,6 +54,9 @@ export type {
   CompareDocumentsOutcome,
   ReplaceDocumentOutcome,
   ReplaceDocumentRefusal,
+  DocumentOpenFailure,
+  DocumentOpenFailureReason,
+  DocumentOpenDiagnosticCode,
   CompareDocumentsEngineErrorCode,
   CompareDocumentsErrorCode,
   CompareDocumentsRefusalReason,
@@ -110,6 +113,18 @@ export type {
  * runtime dispatch is already registry-backed.
  */
 export interface DocEdits {
+  /**
+   * Type `text` at the selection, as the keyboard does. `\n`, `\r`, `\r\n`, and a form feed
+   * start a new paragraph, as in `replaceText`. `\v` inserts a manual line break, and U+001E
+   * and U+001F insert hyphens, up to 4096 of these in one call. Text with one of them and a
+   * paragraph break returns `invalidArgs` and changes nothing, as does text with a character
+   * that XML 1.0 does not allow, such as another control character or a lone surrogate. At the
+   * trailing edge of an inline content control, text with a paragraph break lands after the
+   * control, as a paste does. When the caret names a paragraph the document no longer holds,
+   * the editor returns `notFound` and changes nothing; place the caret again. Typing that
+   * the document refuses returns its reason, with `locked` for protected content, and changes
+   * nothing.
+   */
   insertText: { target: DocTarget; text: string };
   /**
    * Replace the selection with `text`, as a paste does: newlines start paragraphs, and an
@@ -132,16 +147,18 @@ export interface DocEdits {
   insertHyperlink: { target: DocTarget; href: string; text?: string };
   removeHyperlink: { target: DocTarget };
   /**
-   * `'section'` is Word's Next Page break; `'sectionContinuous'` keeps the new section on
+   * `'section'` is the Next Page break; `'sectionContinuous'` keeps the new section on
    * the sheet the previous one ended, which is how a mid-page column or margin change is
-   * authored. `'column'` belongs to the multi-column lane and is refused for now.
+   * authored. `'column'` belongs to the multi-column lane and is refused for now. A break
+   * that the document refuses at the selection returns `unsupported`, or `locked` in protected
+   * content, with the reason.
    */
   insertBreak: {
     target: DocTarget;
     kind: 'page' | 'column' | 'line' | 'section' | 'sectionContinuous';
   };
   /**
-   * Word's Increase/Decrease Indent.
+   * Increase/Decrease Indent.
    *
    * A numbered or bulleted paragraph changes LEVEL, so its marker re-resolves from the
    * numbering definition — a bullet becomes a hollow circle, a `1.` becomes an `a.`.
@@ -149,7 +166,7 @@ export interface DocEdits {
    */
   adjustIndent: { target: DocTarget; direction: 'increase' | 'decrease' };
   /**
-   * Word's Bullets and Numbering.
+   * Bullets and Numbering.
    *
    * Turns the selection into a list, or takes it out of one when it already is. The
    * definition is created on first use, `numbering.xml` included.
@@ -254,11 +271,11 @@ export interface DocEdits {
    * Author a NEW control over the addressed span.
    *
    * A RANGE becomes a wrapper around the characters that are already there. A COLLAPSED
-   * position inserts an empty control showing its type's prompt, which is Word's own gesture
+   * position inserts an empty control showing its type's prompt, which is the standard gesture
    * and the one a template host reaches for: the first character typed replaces the prompt
    * whole, so nothing has to detect and undo text the caller never asked for.
    *
-   * `title` is Word's `w:alias` — the label a user sees — and `tag` is `w:tag`, the
+   * `title` is `w:alias` — the label a user sees — and `tag` is `w:tag`, the
    * machine-readable identity a host looks the control back up by. Named as the automation
    * protocol names them, so a caller who reaches for both surfaces writes one vocabulary.
    *

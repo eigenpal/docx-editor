@@ -1,5 +1,5 @@
 // The resolvers a part's drawings project with: styles, relationships, theme colours and
-// style matrices, and the diagram parts behind SmartArt drawings.
+// style matrices, and the diagram parts behind DrawingML diagram drawings.
 
 import { createDiagramPartResolver } from './diagram-parts.ts';
 import { createDrawingRelationshipResolver } from './drawing-projection.ts';

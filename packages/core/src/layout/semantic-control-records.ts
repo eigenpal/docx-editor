@@ -41,7 +41,13 @@ export type ContentControlLevel = 'block' | 'inline' | 'row' | 'cell';
  */
 export interface ContentControlGeometryFragment {
   readonly pageIndex: number;
+  /** The box that hit tests and caret probes read: the text band of the content. */
   readonly box: LayoutBox;
+  /**
+   * The box to draw the boundary from, when the content paints past {@link box}: an equation's
+   * parts and italic overhang reach past its line extent. Absent when it equals `box`.
+   */
+  readonly paintBox?: LayoutBox;
 }
 
 /**
@@ -65,7 +71,10 @@ export interface ContentControlBoundaryRecord {
   readonly effectiveLock: ContentControlLock;
   /** `w:showingPlcHdr` is present on the control's properties. */
   readonly placeholder: boolean;
-  /** `w:dataBinding` is present — content edits are refused as bound. */
+  /**
+   * `w:dataBinding` makes the content read-only, so content edits are refused as bound. A
+   * binding on a plain text, date, list or check box control is two-way and leaves this false.
+   */
   readonly bound: boolean;
   /** 0 for a top-level control; increments through nested wrappers under the shared nesting bound. */
   readonly nestingDepth: number;

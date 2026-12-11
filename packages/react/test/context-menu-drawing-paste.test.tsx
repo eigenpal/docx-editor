@@ -62,8 +62,7 @@ beforeEach(() => {
       writeText: async () => {},
       write: async () => {},
       readText: async () => (readAllowed ? clipboard.text : refused()),
-      read: async () =>
-        readAllowed ? clipboardItems() : refused(),
+      read: async () => (readAllowed ? clipboardItems() : refused()),
     },
     configurable: true,
   });

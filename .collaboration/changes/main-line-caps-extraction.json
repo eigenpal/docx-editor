@@ -1,0 +1,16 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Undo and redo selection, list restart write checks, table of contents targeting, and replacement ordering lived inline in the surface module, which ran over its line cap.",
+  "after": "The same code runs from separate editor modules with the same steps in the same order.",
+  "reason": "A refactor with no behavior change. Operations, shared state, and saved packages stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/document-selection-history.test.ts",
+    "packages/core/src/editor/__tests__/history-reveal-scroll.test.ts",
+    "packages/core/src/editor/__tests__/list-restart-continue.test.ts",
+    "packages/core/src/editor/__tests__/toc-context-anywhere.test.ts",
+    "packages/core/src/editor/__tests__/replacement-text-input.test.ts"
+  ],
+  "changeset": "main-line-caps-extraction",
+  "migration": null
+}

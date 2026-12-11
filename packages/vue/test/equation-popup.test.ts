@@ -82,6 +82,7 @@ describe('default Vue equation popover', () => {
       '[data-testid="equation-popup-input"]'
     ) as HTMLInputElement;
     expect(field.value).toBe('x^{2}');
+    expect(field.getAttribute('dir')).toBe('ltr');
     expect(view.editor().surface!.retainedSelection()).not.toBeNull();
     const equationId = view.editor().surface!.equations.equationAtCaret()!.id;
 
@@ -125,6 +126,25 @@ describe('default Vue equation popover', () => {
     await flush();
     expect(view.container.querySelector('[data-testid="equation-popup"]')).toBeNull();
     expect(document.activeElement).toBe(view.container.querySelector('.docx-pages'));
+    view.unmount();
+  });
+
+  test('names ragged matrix rows when it refuses the typed text', async () => {
+    const view = mount();
+    await flush();
+    await open(view);
+
+    input(view, '■(a&b@c)');
+    await nextTick();
+    click(view, 'equation-popup-apply');
+    await nextTick();
+    const alert = view.container.querySelector<HTMLElement>('[role="alert"]')!;
+    expect(alert.textContent).toBe('Give every row of the matrix the same number of cells.');
+    // Typing clears the reason; the equation is unchanged.
+    input(view, '■(a&b@c&d)');
+    await nextTick();
+    expect(view.container.querySelector('[role="alert"]')).toBeNull();
+    expect(view.editor().surface!.equations.equationAtCaret()?.linear).toBe('x^{2}');
     view.unmount();
   });
 

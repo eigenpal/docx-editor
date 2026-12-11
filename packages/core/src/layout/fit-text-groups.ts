@@ -26,6 +26,7 @@ import type { OoxmlProperty } from '@docx-editor.dev/core/store';
 import { lineOpenDecisionAt, type LineOpenDecision } from './cjk-line-break.ts';
 import type { CjkParagraphBreaks } from './cjk-paragraph-breaks.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
+import { isFormFieldPlaceholder, placeholderSeam } from './fixed-width-spaces.ts';
 import { isLayoutOwnedPiece } from './layout-owned-piece.ts';
 import { displayText, type ResolvedRunStyle } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
@@ -86,6 +87,7 @@ function fittablePiece(piece: FieldAwarePiece): boolean {
     piece.noteSeparator ||
     piece.unsupported ||
     piece.anchoredAtom ||
+    piece.advance ||
     /[\n\r\f]/.test(piece.text)
   )
     return false;
@@ -285,6 +287,16 @@ export function fitTextGroups(
   return out ?? (pieces as FieldAwarePiece[]);
 }
 
+/**
+ * Whether the spaces of `piece` keep their room at a line end: the spaces of a fitted group,
+ * and the placeholder of an empty text form field. They are never clipped or hung. The two
+ * reasons live in one predicate here because this module already reads `fixed-width-spaces.ts`
+ * for the seam rule; the other direction would make the two modules import each other.
+ */
+export function keepsLineEndSpaces(piece: FieldAwarePiece): boolean {
+  return fitTextGroupOf(piece) !== undefined || isFormFieldPlaceholder(piece);
+}
+
 /** The group start of a fitted piece or span, or undefined outside a group. */
 export function fitTextGroupOf(value: object): number | undefined {
   return (value as Grouped)[fitTextGroupStart];
@@ -294,6 +306,14 @@ export function fitTextGroupOf(value: object): number | undefined {
 export function continuesFitTextGroup(piece: FieldAwarePiece): boolean {
   const start = fitTextGroupOf(piece);
   return start !== undefined && piece.start > start;
+}
+
+/**
+ * Whether no line can end before `piece` although its text opens with a space: it continues a
+ * fitted group, or it is the placeholder of an empty text form field.
+ */
+export function opensWithoutBreak(piece: FieldAwarePiece): boolean {
+  return continuesFitTextGroup(piece) || isFormFieldPlaceholder(piece);
 }
 
 /** The marker a span cut from `piece` carries, so line adjustments can find the group. */
@@ -337,10 +357,14 @@ export function fittedLineOpenDecision(
   candidate: string,
   cjkBreaks: CjkParagraphBreaks | null | undefined
 ): LineOpenDecision {
+  // No line ends beside the placeholder of an empty text form field (`fixed-width-spaces.ts`).
+  const seam = placeholderSeam(piece, consumed, lastEmitted, candidate);
   return fitTextOpenDecision(
     piece,
     consumed,
-    cjkBreaks?.decision(piece, consumed, lastEmitted, candidate) ??
-      lineOpenDecisionAt(lastEmitted, candidate, consumed > 0)
+    seam
+      ? lineOpenDecisionAt(seam.lastEmitted, seam.candidate, false)
+      : (cjkBreaks?.decision(piece, consumed, lastEmitted, candidate) ??
+          lineOpenDecisionAt(lastEmitted, candidate, consumed > 0))
   );
 }

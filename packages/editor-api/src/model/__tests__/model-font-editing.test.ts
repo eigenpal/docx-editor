@@ -50,7 +50,7 @@ test('extended font writes coalesce, preserve unrelated properties, and survive 
     font.subscript = false;
     font.underline = 'None';
     font.strikeThrough = false;
-    // @ts-expect-error Office's pinned declaration omits its documented runtime null clearing.
+    // @ts-expect-error The pinned Office.js declaration omits its documented runtime null clearing.
     font.highlightColor = null;
     await context.sync();
     font.load();
@@ -112,7 +112,7 @@ for (const [field, value] of [
   });
 }
 
-test('highlight palette maps Office color names to exact OOXML colors', async () => {
+test('highlight palette maps Office.js color names to exact OOXML colors', async () => {
   const runtime = await serverRuntime(docx(p('text')));
   await runtime.run(async (context) => {
     const font = context.document.body.font;
@@ -149,7 +149,7 @@ test('sequential script toggles coalesce without restoring the original opposite
   runtime.dispose();
 });
 
-test('every supported underline style saves and reads its exact Office value', async () => {
+test('every supported underline style saves and reads its exact Office.js value', async () => {
   const runtime = await serverRuntime(docx(p('text')));
   const styles = [
     'None',

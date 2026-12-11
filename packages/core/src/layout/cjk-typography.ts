@@ -56,6 +56,13 @@ export interface CjkTypographySettings {
    */
   readonly balancedSpaceShrink?: true;
   /**
+   * The compatibility rule `noBreakSpaceJoinsSpaces` (compatibility mode 14 and later): a
+   * space beside a no-break space (U+00A0) offers no line-break opportunity
+   * (`no-break-space-joins.ts`).
+   * @internal
+   */
+  readonly noBreakSpaceJoinsSpaces?: true;
+  /**
    * The compatibility setting `w:useWord97LineBreakRules`. With `balancedWidths`, lines in a
    * legacy mode keep natural inter-word spaces in proportional faces.
    * @internal
@@ -208,6 +215,36 @@ export function eastAsiaIsKorean(props: readonly OoxmlProperty[]): boolean {
     if (eastAsia) korean = /^ko(?:-|$)/i.test(eastAsia);
   }
   return korean;
+}
+
+/**
+ * Whether the paragraph breaks lines at the character level: `w:wordWrap` is off (`CT_OnOff`,
+ * ECMA-376 §17.3.1.45) and the paragraph mark is not Korean (`koreanWordWrap`, which keeps
+ * Latin words whole). Every character, a space too, is then placed as text: a line-end space
+ * that does not fit opens the next line and keeps its advance there, alignment counts the
+ * spaces that end a line, and a field result divides where it reaches the margin.
+ */
+export function breaksAtCharacters(
+  typography: Pick<CjkParagraphTypography, 'characterWrap' | 'koreanWordWrap'>
+): boolean {
+  return typography.characterWrap && !typography.koreanWordWrap;
+}
+
+/**
+ * Whether a justified line that breaks at characters (`breaksAtCharacters`) and ends in spaces
+ * opens a gap between every two characters, its end spaces included. The document defaults
+ * must select an East Asian face (`sourceEastAsianFont`) and keep East Asian spacing on;
+ * otherwise the spaces that end the line hang, as under word wrapping. A distributed line
+ * spreads its characters either way.
+ */
+export function spreadsCharacterGaps(
+  typography: Pick<CjkParagraphTypography, 'characterWrap' | 'koreanWordWrap' | 'settings'>
+): boolean {
+  return (
+    breaksAtCharacters(typography) &&
+    typography.settings?.sourceEastAsianFont === true &&
+    typography.settings.eastAsianSpacing !== false
+  );
 }
 
 /**

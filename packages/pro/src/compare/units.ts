@@ -27,6 +27,7 @@ import {
   innerOf,
   isElement,
   withInheritedBindings,
+  inScopeBindings,
   shellOf,
   R_NS,
   unescapeXml,
@@ -110,6 +111,23 @@ export interface BlockUnit {
 
 export type Unit = ParagraphUnit | BlockUnit;
 
+const HAS_WORD = /[\p{L}\p{N}]/u;
+
+/** A paragraph without words or objects: an empty line or a lone punctuation mark. */
+export const wordlessParagraph = (unit: Unit): unit is ParagraphUnit =>
+  unit.kind === 'paragraph' && !HAS_WORD.test(unit.key.slice(2)) && !unit.key.includes('\u0001');
+
+/**
+ * A paragraph whose position carries content of its own: a range marker such as a bookmark
+ * (`w:bookmarkStart`, CT_Bookmark, ECMA-376 Part 1, 17.13.6.2) or a comment range
+ * (`w:commentRangeStart`, CT_MarkupRange, Part 1, 17.13.4.4), or a section break (`w:sectPr`
+ * in `w:pPr`, CT_SectPr, Part 1, 17.6.18).
+ */
+export const holdsAnchors = (unit: ParagraphUnit) =>
+  unit.sectPr !== null ||
+  unit.trailingMarkers.length > 0 ||
+  unit.atoms.some((atom) => atom.markers.length > 0);
+
 export const OBJECT_TEXT = '￼';
 
 /**
@@ -138,7 +156,7 @@ export const fromPlaceholder = (value: string) => decodeURIComponent(value);
 const REL_ATTRIBUTE =
   /(\b([A-Za-z_][\w.-]*):(id|embed|link|pict|href|dm|lo|qs|cs|relid)=")([^"]+)"/g;
 
-/** VML image data names its relationship with `o:relid`, in the Office VML namespace. */
+/** VML image data names its relationship with `o:relid`, in the `o:` VML namespace. */
 const O_NS = 'urn:schemas-microsoft-com:office:office';
 /**
  * Revised-side relationship ids are written as `<MARK>REL:<revised owner part>|<id>§` and resolved
@@ -202,6 +220,18 @@ export function controlIdentity(key: string): string {
   return id === undefined ? key : `sdt#${id}`;
 }
 
+/** A fragment of one input that cannot be written back as XML, such as an undeclared prefix. */
+export class CompareInputError extends Error {
+  constructor(
+    readonly side: 'original' | 'revised',
+    readonly reason: string,
+    readonly detail: string
+  ) {
+    super(reason);
+    this.name = 'CompareInputError';
+  }
+}
+
 /** Per-side context: relationship resolution and serialization. */
 export class SideContext {
   readonly #rels: ReadonlyMap<string, { type: string; target: string; external: boolean }>;
@@ -258,9 +288,20 @@ export class SideContext {
   /** Serialized node, with relationship ids as written. */
   raw(node: OoxmlNode): string {
     const root = this.pkg.parts.get(this.partName)?.root;
-    const xml = this.scope.serialize(
-      withInheritedBindings(node, root && isElement(root) ? root.namespaceBindings : [])
-    );
+    let xml: string;
+    try {
+      xml = this.scope.serialize(withInheritedBindings(node, () => inScopeBindings(root, node)));
+    } catch (error) {
+      // The reader's refusal codes describe the input: name the document they came from.
+      const reason = (error as { reason?: unknown } | null)?.reason;
+      if (error instanceof Error && typeof reason === 'string')
+        throw new CompareInputError(
+          this.name === 'base' ? 'original' : 'revised',
+          reason,
+          this.partName
+        );
+      throw error;
+    }
     // Revised lists take their output ids, so equal lists compare equal.
     const lists = this.name === 'revised' ? numberingMapOf(this.pkg) : undefined;
     return lists ? withMappedNumbering(xml, lists) : xml;
@@ -442,7 +483,11 @@ export function unitsOf(container: OoxmlNode, side: SideContext): Unit[] {
           kind: 'opaque',
           side: side.name,
           node: child,
-          key: `O:${side.keyOf(side.raw(child))}`,
+          // A comment range marker between blocks names a comment of its own document, so it
+          // never equals the other document's marker with the same id.
+          key: isCommentRangeMarker(child)
+            ? `O:${side.name}:${side.keyOf(side.raw(child))}`
+            : `O:${side.keyOf(side.raw(child))}`,
         });
     }
   }
@@ -775,8 +820,16 @@ function pushObject(
   });
 }
 
+/**
+ * A comment range marker: `w:commentRangeStart` or `w:commentRangeEnd` (ECMA-376 Part 1
+ * 17.13.4.4 and 17.13.4.3, CT_MarkupRange), which a block container also allows between blocks.
+ */
+export const isCommentRangeMarker = (node: ElementNode) =>
+  node.namespaceUri === W_MAIN &&
+  (node.localName === 'commentRangeStart' || node.localName === 'commentRangeEnd');
+
 /** A revised-document comment marker, with its comment id as an assembly placeholder. */
-function revisedCommentMarker(xml: string): string {
+export function revisedCommentMarker(xml: string): string {
   return xml.replace(
     /\bw:id="([^"]*)"/,
     (_, id: string) => `w:id="${commentPlaceholder(unescapeXml(id))}"`

@@ -31,7 +31,7 @@ import {
 
 const FIXTURE = resolve(
   import.meta.dir,
-  '../../../../../e2e/fixtures/comprehensive-word-element-test.docx'
+  '../../../../../e2e/fixtures/comprehensive-element-test.docx'
 );
 
 function fixture(): OoxmlPackage {
@@ -265,7 +265,7 @@ describe('a card id names the part it lives in', () => {
   }
 
   // The SAME triple in two parts. `@w:id` is unique within a part and nowhere else, and
-  // Word numbers each part from 1, so this is what an ordinary document looks like — not a
+  // files number each part from 1, so this is what an ordinary document looks like — not a
   // contrived collision.
   const TRACKED =
     `<w:p><w:ins w:id="1" w:author="QA" w:date="2024-01-01T00:00:00Z">` +

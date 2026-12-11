@@ -35,6 +35,8 @@ import {
 } from '@docx-editor.dev/core/layout';
 import {
   color,
+  compressPage,
+  pageCompressionConcurrency,
   flateStream,
   number as n,
   pageHeight,
@@ -53,6 +55,7 @@ import { markerMarkBox, markerRevisions } from './marker-markup.ts';
 import * as pane from './markup-pane.ts';
 import { ImageWriter } from './images.ts';
 import { paintEquation } from './equations.ts';
+import { HIGHLIGHTS } from './highlight-colors.ts';
 import { groupMemberStoryOf, openMemberClip } from './group-text.ts';
 
 /**
@@ -104,7 +107,7 @@ function decorations(
     if (block.kind === 'paragraph') {
       if (block.shading && block.shadingBox)
         out.push(
-          `${color(block.shading)} rg ${rect(block.shadingBox, x, y, pageHeight(page), true)} f`
+          `${color(block.shading)} rg ${rect(block.shadingBox, x, y, pageHeight(page), 'fill')} f`
         );
       for (const border of block.borders ??
         (block.bottomBorder ? [{ ...block.bottomBorder, side: 'bottom' }] : [])) {
@@ -117,25 +120,36 @@ function decorations(
             `Unsupported paragraph border: ${style}`,
             pageIndex
           );
-        out.push(rule(border.box, border.edge.color, style, x, y, pageHeight(page)));
+        // A bottom rule ends on the bottom of the paragraph's border box and a right rule on
+        // its right; every other rule starts on its edge (§17.3.1.24 pBdr, CT_PBdr). A bar
+        // rule is a mark beside the text, not an edge of the shading, so it keeps the grid.
+        const anchor =
+          border.side === 'bar'
+            ? undefined
+            : border.side === 'bottom' || border.side === 'right'
+              ? 'end'
+              : 'start';
+        out.push(rule(border.box, border.edge.color, style, x, y, pageHeight(page), anchor));
       }
     } else {
       // The table's own fill shows in the cell-spacing gaps: each band less its cells. On the
       // paint grid like the cell fills below, so a shaded cell meets the gap with no seam.
       for (const { fill, box, holes } of tableSpacingShadingRegions(block)) {
-        const paths = [box, ...holes].map((r) => rect(r, x, y, pageHeight(page), true));
+        const paths = [box, ...holes].map((r) => rect(r, x, y, pageHeight(page), 'fill'));
         out.push(`${color(fill)} rg ${paths.join(' ')} f*`);
       }
       // A spaced table's frame: its outer borders around the fragment, over the gap fill.
       for (const stroke of spacedTableFrameBorders(block)?.strokes ?? [])
-        out.push(strokeRule(stroke, x + block.box.x, y + block.box.y, pageHeight(page)));
+        out.push(strokeRule(stroke, x + block.box.x, y + block.box.y, pageHeight(page), block.box));
       // Complete the backgrounds before drawing shared borders. Later cells and
       // nested paragraph shading must not erase an earlier cell's owned edge.
       for (const row of block.rows)
         for (const cell of row.cells) {
           if (cell.paintInert || cell.vMergeContinue) continue;
           if (cell.shading)
-            out.push(`${color(cell.shading)} rg ${rect(cell.box, x, y, pageHeight(page), true)} f`);
+            out.push(
+              `${color(cell.shading)} rg ${rect(cell.box, x, y, pageHeight(page), 'fill')} f`
+            );
           if (markup && cell.revisionShading) {
             const shade = markup.cells[cell.revisionShading];
             // The default colors of inserted and deleted rows and cells are not printed: the
@@ -145,7 +159,7 @@ function decorations(
               shade !== DEFAULT_REVISION_MARKUP.cells[cell.revisionShading];
             if (shade !== 'none' && printed)
               out.push(
-                `${color(markupColor(shade, authorSlots?.get(cell.revisionShadingAuthor ?? '') ?? 0))} rg ${rect(cell.box, x, y, pageHeight(page), true)} f`
+                `${color(markupColor(shade, authorSlots?.get(cell.revisionShadingAuthor ?? '') ?? 0))} rg ${rect(cell.box, x, y, pageHeight(page), 'fill')} f`
               );
           }
           const inner = decorations(cell.blocks, x, y, page, work, pageIndex, markup, authorSlots);
@@ -158,7 +172,9 @@ function decorations(
           if (cell.paintInert || cell.vMergeContinue) continue;
           out.push(...cellDiagonalCommands(cell, x, y, pageHeight(page)));
           for (const stroke of cell.borders?.strokes ?? [])
-            out.push(strokeRule(stroke, x + cell.box.x, y + cell.box.y, pageHeight(page)));
+            out.push(
+              strokeRule(stroke, x + cell.box.x, y + cell.box.y, pageHeight(page), cell.box)
+            );
           const publishedSides = new Set(
             (cell.borders?.strokes ?? []).map((stroke) => stroke.side)
           );
@@ -173,31 +189,16 @@ function decorations(
               width: side === 'left' || side === 'right' ? width : b.width,
               height: side === 'top' || side === 'bottom' ? width : b.height,
             };
-            out.push(rule(box, edge.color, edge.style, x, y, pageHeight(page)));
+            // These bands lie inside the cell (§17.4.66 tcBorders, CT_TcBorders): a bottom or
+            // right band ends on its edge, where the cell shading ends (§17.4.32 shd, CT_Shd).
+            const anchor = side === 'bottom' || side === 'right' ? 'end' : 'start';
+            out.push(rule(box, edge.color, edge.style, x, y, pageHeight(page), anchor));
           }
         }
     }
   }
   return out;
 }
-const HIGHLIGHTS: Record<string, string> = {
-  yellow: 'FFFF00',
-  green: '00FF00',
-  cyan: '00FFFF',
-  magenta: 'FF00FF',
-  blue: '0000FF',
-  red: 'FF0000',
-  darkBlue: '000080',
-  darkCyan: '008080',
-  darkGreen: '008000',
-  darkMagenta: '800080',
-  darkRed: '800000',
-  darkYellow: '808000',
-  darkGray: '808080',
-  lightGray: 'C0C0C0',
-  black: '000000',
-  white: 'FFFFFF',
-};
 
 export async function paint(
   doc: PDFDocument,
@@ -206,9 +207,9 @@ export async function paint(
   work: Work,
   includeComments: boolean
 ): Promise<void> {
-  // The reference puts the page box on the same 0.24pt device grid it paints on. A4 is
-  // authored as 11906 x 16838 twips, which is 595.30 x 841.90pt, and the reference writes
-  // 595.20 x 841.92 — 2480 and 3508 units. Twenty-three reference documents agree, Letter
+  // The page box goes on the same 0.24pt device grid that painting uses. A4 is
+  // authored as 11906 x 16838 twips, which is 595.30 x 841.90pt, and the page box is
+  // 595.20 x 841.92 — 2480 and 3508 units. Twenty-three expected PDFs agree, Letter
   // included, where the authored size is already on the grid and nothing moves. Leaving the
   // exact size in shifts every top-down position by the height's own remainder.
   // Without viewer preferences, revision marks follow the defaults: one color per author.
@@ -255,11 +256,20 @@ export async function paint(
   if (layout.displayMode === 'all-markup')
     forEachStoryBlocks((blocks) => indexRowRevisions(blocks, rowRevisions, () => work.tick()));
   // Match the visible document order before adding authors from resolved-away revisions.
-  forEachSemanticSpan(layout, (visit) => {
-    for (const revision of visit.span.revisions ?? []) addAuthor(revision.author);
-    const markup = spanMarkup(visit, revisionMarkup, rowRevisions.get(visit.paragraph));
-    if (markup) addAuthor(markup.author);
-  });
+  const spans: SemanticSpanVisit[] = [];
+  forEachSemanticSpan(
+    layout,
+    (visit) => {
+      work.tick();
+      spans.push(visit);
+      // A synthetic span carries only the marker from an empty paragraph.
+      if (!visit.line.spans.length) return;
+      for (const revision of visit.span.revisions ?? []) addAuthor(revision.author);
+      const markup = spanMarkup(visit, revisionMarkup, rowRevisions.get(visit.paragraph));
+      if (markup) addAuthor(markup.author);
+    },
+    { spanlessMarkers: true }
+  );
   const addCellAuthors = (blocks: readonly BlockFragmentRecord[]): void => {
     for (const block of blocks) {
       if (block.kind !== 'table') continue;
@@ -365,27 +375,26 @@ export async function paint(
           'Continuation notice exceeds the available page height',
           record.index
         );
-      const sep = area?.separator;
-      if (!sep || !(sep.ruleStyle || sep.synthetic)) continue;
-      for (const offset of sep.ruleStyle === 'double' ? [0, 2] : [0])
-        out.push(
-          `${color(sep.ruleColor)} rg ${rect({ ...sep.box, y: sep.box.y + offset, height: sep.ruleStyle === 'double' ? 0.75 : sep.box.height }, -record.box.x, -record.box.y, height, true)} f`
-        );
+      // The separator, then the separator of each later end-note run on the page.
+      for (const sep of area ? [area.separator, ...(area.laterSeparators ?? [])] : []) {
+        if (!sep || !(sep.ruleStyle || sep.synthetic)) continue;
+        for (const offset of sep.ruleStyle === 'double' ? [0, 2] : [0])
+          out.push(
+            `${color(sep.ruleColor)} rg ${rect({ ...sep.box, y: sep.box.y + offset, height: sep.ruleStyle === 'double' ? 0.75 : sep.box.height }, -record.box.x, -record.box.y, height, true)} f`
+          );
+      }
     }
   }
-  const spans: SemanticSpanVisit[] = [];
   const drawings: SemanticDrawingVisit[] = [];
   for (const warning of layout.contentWarnings ?? [])
-    work.report(`core-${warning.code}`, warning.code);
-  // An empty numbered paragraph still shows its number: its marker rides an empty span.
-  forEachSemanticSpan(
-    layout,
-    (visit) => {
-      work.tick();
-      spans.push(visit);
-    },
-    { spanlessMarkers: true }
-  );
+    if (warning.code === 'hyphenation-patterns-unavailable')
+      work.report(
+        `core-${warning.code}`,
+        'Hyphenation patterns failed to load or did not load in time; those words stay whole',
+        undefined,
+        'approximation'
+      );
+    else work.report(`core-${warning.code}`, warning.code);
   forEachSemanticDrawing(layout, (visit) => {
     work.tick();
     drawings.push(visit);
@@ -595,7 +604,7 @@ export async function paint(
       markers.add(visit.paragraph);
       // A picture bullet replaces the marker glyph. Anything undrawable — missing, external,
       // still decoding, refused, or a format this writer cannot embed — answers '' and the
-      // level's `w:lvlText` is painted instead, which is the same fall back Word shows.
+      // level's `w:lvlText` is painted instead, which is the standard fall back.
       const picture = marker.picture
         ? await images.paintListMarkerPicture(
             marker.picture,
@@ -610,7 +619,8 @@ export async function paint(
         : '';
       if (picture) out.push(picture);
       else
-        // A right-to-left paragraph's marker comes as visual pieces, one per direction run.
+        // A right-to-left marker comes as visual pieces, one per direction run. A marker that
+        // mixes scripts comes as one piece per script, each shaped with its own script.
         for (const [index, piece] of (marker.pieces ?? [marker]).entries())
           out.push(
             // The trailing space keeps the marker apart from the text in extraction.
@@ -648,14 +658,21 @@ export async function paint(
     if (fill) {
       // The band runs on across the gap the span owns, as screen paint draws it.
       const band = markupFill ? text.bandBox(visit) : text.characterFillBox(visit);
-      const gap = ownedFillGapAfter(visit);
-      const owned =
-        gap > 0
-          ? widenToGridEdge(band, -visit.page.box.x, band.x + band.width + gap)
-          : { ...band, width: band.width + gap };
-      out.push(
-        `${color(fill)} rg ${rect(owned, -visit.page.box.x, -visit.page.box.y, pageHeight(page), true)} f`
-      );
+      // A highlight or shading stops at the line's last visible character: the spaces that
+      // end the line carry none (`lineEndBlankWidth`).
+      const blank = text.lineEndBlank(visit);
+      const ownedGap = ownedFillGapAfter(visit);
+      const gap = blank > 0 ? -Math.max(blank, -Math.min(0, ownedGap)) : ownedGap;
+      const right = band.x + band.width + gap;
+      // Both ends on the grid, so the fills of two abutting spans share one edge. Rounding the
+      // left edge and flooring the width apart left a hairline between them. A fill narrower
+      // than one grid step keeps the one step it always drew.
+      const widened = widenToGridEdge(band, -visit.page.box.x, right);
+      const owned = widened !== band ? widened : { ...band, width: right - band.x };
+      if (owned.width > 0.001)
+        out.push(
+          `${color(fill)} rg ${rect(owned, -visit.page.box.x, -visit.page.box.y, pageHeight(page), true)} f`
+        );
     }
     const clipping = visit.paragraph.clipToBox;
     if (clipping)
@@ -844,31 +861,50 @@ export async function paint(
   // included, so it goes into the stream after them, not before.
   for (let i = 0; i < streams.length; i++) streams[i]!.push(...frontBorders[i]!);
   const fonts = places && (await pane.embedBalloonFonts(doc));
-  for (let i = 0; i < pages.length; i++) {
-    work.check();
-    const place = places?.[i];
-    const sheet = place && pane.paintMarkupPane(layout, i, place, fonts!, work, authorSlots);
-    const ranges = place
-      ? pane.commentRangeCommands(layout, i, pageHeight(pages[i]!), authorSlots)
-      : [];
-    if (ranges.length) {
-      streams[i]!.push(...ranges);
-      pane.addRangeBlend(pages[i]!);
+  // Reserve PDF references in page order, regardless of compression completion order.
+  const width = pageCompressionConcurrency(pages.length);
+  const maxInputPerWorker = (4 * 1024 * 1024) / width;
+  let nextPage = 0;
+  let stopped = false;
+  const compressNext = async (): Promise<void> => {
+    try {
+      while (!stopped && nextPage < pages.length) {
+        const i = nextPage++;
+        const page = pages[i]!;
+        work.check();
+        const place = places?.[i];
+        const sheet = place && pane.paintMarkupPane(layout, i, place, fonts!, work, authorSlots);
+        const ranges = place
+          ? pane.commentRangeCommands(layout, i, pageHeight(pages[i]!), authorSlots)
+          : [];
+        if (ranges.length) {
+          streams[i]!.push(...ranges);
+          pane.addRangeBlend(pages[i]!);
+        }
+        const layers = [backBorders, furnitureBehind, furniture, behindStreams, streams];
+        const body = layers.map((layer) => layer[i]!.join('\n')).join('\n');
+        for (const layer of layers) layer[i]!.length = 0;
+        const contents = place
+          ? `q ${pane.markupPaneMatrix(place, pageHeight(page))}\n${sheet!.under}\n${body}\n${sheet!.shapes.join('\n')}\nQ`
+          : body;
+        const ref = doc.context.nextRef();
+        page.node.addContentStream(ref);
+        sheet?.paintText(page);
+        const stream =
+          // Keep the worker pool input under 4 MiB per conversion.
+          pages.length < 4 || contents.length > maxInputPerWorker
+            ? flateStream(doc.context, contents)
+            : await compressPage(doc.context, contents);
+        doc.context.assign(ref, stream);
+      }
+    } catch (error) {
+      stopped = true;
+      throw error;
     }
-    const layers = [backBorders, furnitureBehind, furniture, behindStreams, streams];
-    const body = layers.map((layer) => layer[i]!.join('\n')).join('\n');
-    pages[i]!.node.addContentStream(
-      doc.context.register(
-        flateStream(
-          doc.context,
-          place
-            ? `q ${pane.markupPaneMatrix(place, pageHeight(pages[i]!))}\n${sheet!.under}\n${body}\n${sheet!.shapes.join('\n')}\nQ`
-            : body
-        )
-      )
-    );
-    sheet?.paintText(pages[i]!);
-  }
+  };
+  // All started zlib calls must finish before the owning session can be disposed.
+  const compressed = await Promise.allSettled(Array.from({ length: width }, compressNext));
+  for (const result of compressed) if (result.status === 'rejected') throw result.reason;
   const subsetTags = new Set<string>();
   for (const face of text.faces.values()) await face.finish(work, subsetTags);
   if (includeComments) comments(doc, pages, layout, work);

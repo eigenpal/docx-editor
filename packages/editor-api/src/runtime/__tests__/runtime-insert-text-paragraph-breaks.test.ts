@@ -6,7 +6,10 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // `insertText` treats `\n`, `\r`, and `\r\n` as paragraph breaks, tracked or not.
 import { describe, expect, test } from 'bun:test';
 import { strFromU8, unzipSync } from 'fflate';
+import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { DocxEditor, type DocxEditorServerRuntime, type RequestContext } from '../../index.ts';
+import { DocxEditor as DocxEditorBrowser } from '../../browser.ts';
+import { reviewModule } from '../../../../pro/src/review/review-module.ts';
 import { isDocxEditorError } from '../errors.ts';
 import { docx, p } from './support/docx.ts';
 import { WITH_FURNITURE } from '../../model/__tests__/support/documents.ts';
@@ -82,6 +85,12 @@ async function refusal(
   }
   throw new Error('the write did not refuse');
 }
+
+/** A plain text control that shows its prompt (`w:showingPlcHdr`, `w:text`). */
+const PROMPT_PROPERTIES = '<w:sdtPr><w:id w:val="5"/><w:showingPlcHdr/><w:text/></w:sdtPr>';
+const PROMPT =
+  '<w:p><w:r><w:t xml:space="preserve">System: </w:t></w:r>' +
+  `<w:sdt>${PROMPT_PROPERTIES}<w:sdtContent><w:r><w:t>Enter a system</w:t></w:r></w:sdtContent></w:sdt></w:p>`;
 
 /** Paragraph marks proposed as insertions: `w:ins` inside the mark's `w:rPr`. */
 const markIns = (xml: string) =>
@@ -225,6 +234,59 @@ describe('tracked paragraph breaks', () => {
     expect(await texts(r)).toEqual(['Hello world']);
   });
 
+  test('Replace of a whole prompt strikes the control and proposes the paragraphs after it', async () => {
+    const r = await open(PROMPT);
+    expect(
+      await write(r, true, async (c) =>
+        (await first(c, 'Enter a system')).insertText('Salesforce\nSAP', 'Replace')
+      )
+    ).toBe('Salesforce\rSAP');
+    const xml = await markup(r);
+    expect(xml).toMatch(/<w:del [^>]*><w:sdt>/);
+    expect(markIns(xml)).toBe(1);
+    // One deletion and one insertion, as for the same Replace over plain text.
+    const types = await r.run(async (c) => {
+      const revisions = c.document.body.revisions;
+      revisions.load('items/type');
+      await c.sync();
+      return revisions.items.map((revision) => revision.type).sort();
+    });
+    expect(types).toEqual(['Delete', 'Insert']);
+
+    const accepted = await reopen(r);
+    await decideAll(accepted, 'accept');
+    expect(await texts(accepted)).toEqual(['System: Salesforce', 'SAP']);
+    expect(await markup(accepted)).not.toContain('<w:sdt>');
+    await decideAll(r, 'reject');
+    expect(await texts(r)).toEqual(['System: Enter a system']);
+    expect(await markup(r)).toContain(PROMPT_PROPERTIES);
+  });
+
+  test('Replace of a whole prompt also works in browser suggesting mode with TrackMineOnly', async () => {
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: docx(PROMPT),
+      modules: [reviewModule()],
+      author: 'UI reviewer',
+    });
+    expect(editor.setEditingMode('suggesting').ok).toBe(true);
+    const runtime = DocxEditorBrowser.createBrowser(editor, { author: 'Agent' });
+    try {
+      await runtime.run(async (c) => {
+        c.document.changeTrackingMode = 'TrackMineOnly';
+        (await first(c, 'Enter a system')).insertText('Salesforce\nSAP', 'Replace');
+        await c.sync();
+      });
+      const xml = strFromU8(unzipSync(new Uint8Array(await editor.save()))['word/document.xml']!);
+      expect(xml).toMatch(/<w:del [^>]*><w:sdt>/);
+      expect(xml.match(/<w:sdt>/g)).toHaveLength(1);
+      expect(markIns(xml)).toBe(1);
+    } finally {
+      runtime.dispose();
+      editor.destroy();
+    }
+  });
+
   test('list, table cell, and paragraph end', async () => {
     const r = await open(
       '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>' +
@@ -282,6 +344,24 @@ describe('refused paragraph breaks', () => {
       expect(await texts(r)).toEqual(['pre inside control']);
     });
 
+    for (const [name, find] of [
+      ['all of', 'inside control'],
+      ['part of', 'control'],
+    ] as const)
+      test(`a Replace of ${name} the content of a control that keeps it (tracked: ${String(tracked)})`, async () => {
+        const r = await open(
+          '<w:p><w:r><w:t xml:space="preserve">pre </w:t></w:r><w:sdt><w:sdtPr><w:id w:val="5"/></w:sdtPr>' +
+            '<w:sdtContent><w:r><w:t>inside control</w:t></w:r></w:sdtContent></w:sdt></w:p>'
+        );
+        expect(
+          await refusal(r, tracked, async (c) =>
+            (await first(c, find)).insertText('A\nB', 'Replace')
+          )
+        ).toEqual({ code: 'NotSupported', inner: 'edit.indivisible-content' });
+        expect(await texts(r)).toEqual(['pre inside control']);
+        expect((await markup(r)).match(/<w:sdt>/g)).toHaveLength(1);
+      });
+
     test(`a break beside another text edit in the same paragraph (tracked: ${String(tracked)})`, async () => {
       const r = await open(p('Hello world'));
       const refused = await refusal(r, tracked, async (c) => {
@@ -294,6 +374,41 @@ describe('refused paragraph breaks', () => {
       expect(await texts(r)).toEqual(['Hello world']);
     });
   }
+
+  // The browser surface tracks a write that the runtime plans untracked. The check reads the ops
+  // as the surface writes them, so the text lands in the control after the struck words.
+  test('a break inside a control refuses in browser suggesting mode with tracking Off', async () => {
+    const editor = createDocxEditor({
+      container: document.createElement('div'),
+      document: docx(
+        '<w:p><w:sdt><w:sdtPr><w:id w:val="5"/></w:sdtPr><w:sdtContent><w:r><w:t>abcdefgh</w:t></w:r>' +
+          '</w:sdtContent></w:sdt><w:r><w:t xml:space="preserve"> trailing words</w:t></w:r></w:p>'
+      ),
+      modules: [reviewModule()],
+      author: 'UI reviewer',
+    });
+    expect(editor.setEditingMode('suggesting').ok).toBe(true);
+    const runtime = DocxEditorBrowser.createBrowser(editor, { author: 'Agent' });
+    const before = new Uint8Array(await editor.save());
+    try {
+      let refused: { code: string; inner: string | undefined } | null = null;
+      try {
+        await runtime.run(async (c) => {
+          (await first(c, 'abcdefg')).insertText('A\nB', 'Replace');
+          await c.sync();
+        });
+      } catch (error) {
+        if (!isDocxEditorError(error)) throw error;
+        const inner = error.debugInfo.innerError as { code?: string } | undefined;
+        refused = { code: error.code, inner: inner?.code };
+      }
+      expect(refused).toEqual({ code: 'NotSupported', inner: 'edit.indivisible-content' });
+      expect(new Uint8Array(await editor.save())).toEqual(before);
+    } finally {
+      runtime.dispose();
+      editor.destroy();
+    }
+  });
 
   test('form feeds and Unicode separators refuse at the call', async () => {
     const r = await open(p('Hello world'));

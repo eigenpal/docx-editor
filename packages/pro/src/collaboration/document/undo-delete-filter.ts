@@ -17,6 +17,8 @@ export interface NodeDescriptorMaps {
 const undoingCreations = new WeakMap<Y.Map<string>, ReadonlySet<string>>();
 /** Items the running undo keeps although its step wrote them, by the same map. */
 const undoingKeeps = new WeakMap<Y.Map<string>, (item: Y.Item) => boolean>();
+/** The binding maps whose step an undo is reverting now. */
+const undoingSteps = new WeakSet<Y.Map<string>>();
 /** The attribute and binding values the running step's writes replaced, by the same map. */
 const steppingReplaced = new WeakMap<Y.Map<string>, Map<Y.Map<string>, Map<string, string>>>();
 
@@ -36,14 +38,19 @@ export function whileUndoingCreations<Result>(
   /** Items of the step that the undo keeps (`undo-unlisted-text.ts`). */
   keeps: ((item: Y.Item) => boolean) | null = null
 ): Result {
-  if (created.size === 0 && !keeps) return run();
-  undoingCreations.set(maps.attributes, created);
-  if (keeps) undoingKeeps.set(maps.attributes, keeps);
+  undoingSteps.add(maps.bindings);
   try {
-    return run();
+    if (created.size === 0 && !keeps) return run();
+    undoingCreations.set(maps.attributes, created);
+    if (keeps) undoingKeeps.set(maps.attributes, keeps);
+    try {
+      return run();
+    } finally {
+      undoingCreations.delete(maps.attributes);
+      undoingKeeps.delete(maps.attributes);
+    }
   } finally {
-    undoingCreations.delete(maps.attributes);
-    undoingKeeps.delete(maps.attributes);
+    undoingSteps.delete(maps.bindings);
   }
 }
 
@@ -111,6 +118,22 @@ function restoreReplaced(item: Y.Item, maps: NodeDescriptorMaps): void {
   parent.set(item.parentSub, value);
 }
 
+/**
+ * Whether `item` is a namespace binding that the step being undone added, not one it changed.
+ *
+ * An undo keeps such a binding. Another write can depend on it without writing it: a peer
+ * that adds `r:id` to a main part root that already declares `xmlns:r` writes no binding of
+ * its own. Removing the binding with the step that added it leaves that `r:id` with an
+ * unbound prefix, and every replica refuses the part. Each element and attribute keeps its
+ * own namespace URI, so a binding that nothing uses changes no name. A binding the step
+ * changed undoes normally, with the value it replaced ({@link whileSteppingReplaced}).
+ */
+function keepsAddedBinding(item: Y.Item, maps: NodeDescriptorMaps | undefined): boolean {
+  if (!maps || item.parentSub === null || (item.parent as unknown) !== maps.bindings) return false;
+  if (!undoingSteps.has(maps.bindings)) return false;
+  return steppingReplaced.get(maps.attributes)?.get(maps.bindings)?.has(item.parentSub) !== true;
+}
+
 /** Whether `item` is an attribute or binding of a node the running undo un-creates. */
 function describesUndoneCreation(item: Y.Item, maps: NodeDescriptorMaps | undefined): boolean {
   if (!maps || item.parentSub === null) return false;
@@ -174,6 +197,7 @@ export function nodeRecordDeleteFilter(
     const parent = item.parent;
     if (parent === null) return true;
     if (describesUndoneCreation(item, maps)) return false;
+    if (keepsAddedBinding(item, maps)) return false;
     if (maps && undoingKeeps.get(maps.attributes)?.(item)) return false;
     if (
       maps &&

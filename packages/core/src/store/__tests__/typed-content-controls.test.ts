@@ -376,7 +376,7 @@ describe('the comprehensive fixture survives the D9 fingerprint oracle', () => {
   }
 
   function documentPart(): OoxmlPart {
-    return partOf('comprehensive-word-element-test.docx');
+    return partOf('comprehensive-element-test.docx');
   }
 
   test('all seventeen controls type, and an unedited round trip matches by fingerprint', () => {

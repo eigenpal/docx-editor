@@ -73,7 +73,7 @@ function moveTo(surface: PaginatedSurface, contentX: number, contentY: number): 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 describe('table select handle', () => {
-  test('shows while the caret is in the table, labelled and placed at its top-left corner', () => {
+  test('shows while the caret is in the table, labelled and placed outside its top-right corner', () => {
     const { surface, handle, caretAtText } = mount(`${p('before')}${TABLE}`);
     caretAtText('before');
     expect(handle()).toBeNull();
@@ -86,7 +86,11 @@ describe('table select handle', () => {
     expect(shown.getAttribute('aria-label')).toBe('Select entire table');
     expect(shown.querySelector('svg path')).not.toBeNull();
     expect(shown.textContent).toBe('');
-    expect(parseFloat(shown.style.left)).toBeCloseTo(page.contentBox.x + table.box.x - 18);
+    expect(shown.title).toBe('Drag to move the table. Select entire table');
+    expect(shown.dataset.corner).toBe('right');
+    expect(parseFloat(shown.style.left)).toBeCloseTo(
+      page.contentBox.x + table.box.x + table.box.width + 2
+    );
     expect(parseFloat(shown.style.top)).toBeCloseTo(page.contentBox.y + table.box.y - 18);
   });
 
@@ -96,7 +100,7 @@ describe('table select handle', () => {
     const table = outerTable(surface);
     const page = surface.layout().pages[0]!;
     expect(parseFloat(handle()!.style.left)).toBeCloseTo(
-      (page.contentBox.x + table.box.x) * 2 - 18
+      (page.contentBox.x + table.box.x + table.box.width) * 2 + 2
     );
     expect(parseFloat(handle()!.style.top)).toBeCloseTo((page.contentBox.y + table.box.y) * 2 - 18);
   });

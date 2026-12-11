@@ -40,6 +40,7 @@ export interface DefaultFontSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: 'metric' | 'near-metric' | 'similar' | 'coverage';
     // (undocumented)
     readonly to: DefaultFontFaceRequest;
 }
@@ -60,6 +61,15 @@ export interface FontOriginRequest {
 export interface FontResolverMark {
     readonly 'docx-editor.dev/font-resolver': true;
 }
+
+// @public
+export type FontSubstituteMatch = 'metric' | 'near-metric' | 'similar' | 'coverage';
+
+// @public
+export type FontSubstituteTarget = string | {
+    readonly family: string;
+    readonly match?: FontSubstituteMatch;
+};
 
 // @public
 export const GOOGLE_FONT_CATALOG: readonly GoogleFontFace[];
@@ -90,10 +100,32 @@ export interface GoogleFontFace {
 }
 
 // @public
+export interface GoogleFontFile {
+    readonly byteLength: number;
+    readonly family: string;
+    readonly hash: string;
+    readonly key: string;
+    readonly style: 'normal' | 'italic';
+    readonly weight: 400 | 700;
+}
+
+// @public
+export function googleFontFiles(options?: GoogleFontFilesOptions): readonly GoogleFontFile[];
+
+// @public
+export interface GoogleFontFilesOptions {
+    readonly cjk?: boolean;
+    readonly families?: readonly string[];
+}
+
+// @public
 export interface GoogleFontLoadFailure {
+    readonly code: 'loadFailed' | 'hashMismatch';
     // (undocumented)
     readonly diagnostic: string;
     readonly family: string;
+    readonly request?: DefaultFontSource['request'];
+    readonly status?: number;
     readonly url: string;
 }
 
@@ -119,11 +151,20 @@ export interface GoogleFontsOptions {
     readonly fetcher?: typeof fetch;
     readonly loading?: FontLoading;
     readonly onFailure?: (failure: GoogleFontLoadFailure) => void;
-    readonly substitute?: Readonly<Record<string, string>>;
+    readonly source?: string | URL | GoogleFontsSource;
+    readonly substitute?: Readonly<Record<string, FontSubstituteTarget | null>>;
 }
 
 // @public
 export type GoogleFontsResolver = ((request: FontOriginRequest) => Promise<GoogleFontsFragment>) & FontResolverMark;
+
+// @public
+export interface GoogleFontsSource {
+    readonly baseUrl?: string | URL;
+    readonly credentials?: RequestCredentials;
+    readonly headers?: HeadersInit | (() => HeadersInit | Promise<HeadersInit>);
+    readonly url?: (file: GoogleFontFile) => string | URL;
+}
 
 // @public
 export interface ResolvedFontFace {

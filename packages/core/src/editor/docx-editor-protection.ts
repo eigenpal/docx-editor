@@ -1,4 +1,4 @@
-// Word's Protect Document, as an editor command.
+// Protect Document, as an editor command.
 //
 // Review → Protect Document is one toggle over one setting: enforce filling-in-forms
 // protection, or lift whatever protection the document enforces. It is a DOCUMENT edit —
@@ -35,7 +35,7 @@ function refusalFor(reason: string): ExecResult {
       ok: false,
       code: 'locked',
       reason:
-        'this document declares a different editing restriction; open it in Word to change that',
+        'this document declares a different editing restriction; open it in another DOCX application to change that',
     };
   }
   if (reason === 'no-change') {
@@ -44,9 +44,9 @@ function refusalFor(reason: string): ExecResult {
   return { ok: false, code: 'unsupported', reason: 'document protection could not be written' };
 }
 
-/** Word asks for the password before it stops the protection; this editor verifies none. */
+/** Stopping the protection needs the password; this editor verifies none. */
 const PASSWORD_PROTECTION_REASON =
-  'this document is protected with a password; open it in Word to change that';
+  'this document is protected with a password; open it in another DOCX application to change that';
 
 export interface DocumentProtectionCommands {
   /**
@@ -136,8 +136,8 @@ export function createDocumentProtectionCommands(deps: {
     }
     // Viewing MODE is deliberately not a refusal. A read-only document opens viewing BECAUSE
     // it is protected, so refusing here would leave the reader looking at a lock with no way
-    // to open it — and Word keeps Restrict Editing reachable whatever the view.
-    // Word asks for the password before it stops the protection. This editor never verifies
+    // to open it — and Restrict Editing stays reachable whatever the view.
+    // Stopping the protection needs the password. This editor never verifies
     // one, so it never lifts a protection that was set with one.
     if (current.enforced && current.password) {
       return { ok: false, code: 'locked', reason: PASSWORD_PROTECTION_REASON };
@@ -150,7 +150,7 @@ export function createDocumentProtectionCommands(deps: {
         ok: false,
         code: 'locked',
         reason:
-          'this document declares a different editing restriction; open it in Word to change that',
+          'this document declares a different editing restriction; open it in another DOCX application to change that',
       };
     }
     return null;
@@ -194,7 +194,7 @@ export function createDocumentProtectionCommands(deps: {
         return { ok: false, code: 'unsupported', reason: 'document protection is not available' };
       }
       if (!applied.ok) return refusalFor(applied.reason);
-      // Word greys Track Changes out under forms protection; a session that was suggesting
+      // Track Changes is unavailable under forms protection; a session that was suggesting
       // cannot go on suggesting into a document that now refuses to track. Editing mode is the
       // one mode still permitted, and the pill says why it moved.
       // The mode and its reason both come from `sync`, off the setting this just wrote.

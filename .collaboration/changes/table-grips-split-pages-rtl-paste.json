@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Pasting rows between tables with different visual directions could split the destination into three tables.",
+  "after": "Pasted rows join the destination in its visual direction when the tables can share a grid. Dragging a row or column on a continued page selects the intended move.",
+  "reason": "The paste publishes the resulting nodes and child lists through existing journal effects. Released peers apply those effects without repeating the paste decision. The grips issue the existing row and column move commands.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-paste-table-rows.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-table-row-grip.test.ts"
+  ],
+  "changeset": "table-grips-split-pages-rtl-paste",
+  "migration": null
+}

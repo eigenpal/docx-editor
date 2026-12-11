@@ -39,8 +39,8 @@ const metadata = {
   contentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml',
 };
 
-// The fixture drawing is WordArt, which projects through an installed text art renderer; the
-// engine's watermark reader stands in for it.
+// The fixture drawing is a VML text path (`v:textpath`), which projects through an installed
+// text art renderer; the engine's watermark reader stands in for it.
 const installed = drawingRenderers().legacyTextArt;
 beforeAll(() => installDrawingRenderers({ legacyTextArt }));
 afterAll(() => installDrawingRenderers({ legacyTextArt: installed }));
@@ -103,7 +103,7 @@ function setup(source = xml()) {
     session: reader,
     decodePort: {
       async decode() {
-        throw new Error('WordArt has no raster media to decode');
+        throw new Error('VML text path has no raster media to decode');
       },
     },
     onResourcesChanged: () => {},
@@ -128,7 +128,7 @@ function setup(source = xml()) {
   };
 }
 
-test('lays out straight WordArt as one inline drawing between adjacent text offsets', () => {
+test('lays out a straight VML text path as one inline drawing between adjacent offsets', () => {
   const { reader, bundle } = setup();
   try {
     expect(drawingAtomIdentities(reader.part())?.size).toBe(1);
@@ -307,7 +307,7 @@ test('direct vanish suppresses VML anchors and preserves existing DrawingML beha
   }
 });
 
-test('model-only WordArt text and geometry edits invalidate the drawing cache and projection', () => {
+test('model-only VML text path edits invalidate the drawing cache and projection', () => {
   const { reader, bundle, replace } = setup();
   try {
     const token = () => bundle.drawingTokenForParagraph(paragraphOf(reader.part()), metadata.name);
@@ -317,7 +317,7 @@ test('model-only WordArt text and geometry edits invalidate the drawing cache an
       if (!value) throw new Error('Expected drawing projection');
       return value;
     };
-    // WordArt on the line projects its text for layout to fit, as floating WordArt does.
+    // A VML text path on the line projects its text for layout to fit, as a floating one does.
     expect(projection().textArt?.text).toBe('Old');
     const before = token();
     replace(xml('New'));

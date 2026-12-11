@@ -147,7 +147,7 @@ test.each([
 
 test('projects a bracketed fraction that carries complex-script properties', () => {
   // Complex-script bold on each control, and a complex-script size that differs from the size
-  // on each run, as DOCX applications write them. The text has no complex-script character.
+  // on each run. The text has no complex-script character.
   const fonts =
     '<w:rFonts w:ascii="Cambria Math" w:eastAsia="Public East" w:hAnsi="Cambria Math" w:cs="Public Complex"/>';
   const control = `<m:ctrlPr><w:rPr>${fonts}<w:bCs/><w:i/><w:sz w:val="22"/></w:rPr></m:ctrlPr>`;
@@ -232,7 +232,7 @@ test.each([
 
 test.each([
   ['unknown control child', '<m:ctrlPr><m:unknown/></m:ctrlPr>'],
-  ['unknown run property', '<m:ctrlPr><w:rPr><w:color w:val="FF0000"/></w:rPr></m:ctrlPr>'],
+  ['unknown run property', '<m:ctrlPr><w:rPr><w:u w:val="single"/></w:rPr></m:ctrlPr>'],
   ['inherited run property name', '<m:ctrlPr><w:rPr><w:constructor/></w:rPr></m:ctrlPr>'],
   ['math run properties', '<m:ctrlPr><m:rPr><m:sty m:val="p"/></m:rPr></m:ctrlPr>'],
   ['two run property sets', '<m:ctrlPr><w:rPr/><w:rPr/></m:ctrlPr>'],
@@ -249,7 +249,7 @@ test.each([
   ],
   [
     'unsupported tracked run property',
-    '<m:ctrlPr><w:ins w:id="1" w:author="Public Author"><w:rPr><w:color w:val="FF0000"/></w:rPr></w:ins></m:ctrlPr>',
+    '<m:ctrlPr><w:ins w:id="1" w:author="Public Author"><w:rPr><w:u w:val="single"/></w:rPr></w:ins></m:ctrlPr>',
   ],
 ])('keeps the bounded fallback for %s', (_name, properties) => {
   const projection = project(

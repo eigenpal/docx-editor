@@ -63,7 +63,21 @@
     "goToBookmarkShortcutApple": "Ctrl+Alt+G",
     "printComments": "Cetak komentar",
     "printCommentsNote": "Di luar {mode}, komentar dicetak sebagai catatan pada teks yang dikomentari.",
-    "printMarkup": "Markup"
+    "printMarkup": "Markup",
+    "writeLock": {
+      "contentLocked": "Konten terkunci",
+      "dataBound": "Konten terikat data",
+      "preview": "Pratinjau terbuka",
+      "protected": "Dilindungi",
+      "readOnly": "Hanya baca",
+      "refresh": "Menyegarkan",
+      "tableOfContents": "Kursor di daftar isi",
+      "viewing": "Tidak ada edit saat melihat"
+    },
+    "refreshToc": "Segarkan daftar isi",
+    "insertFooter": "Footer",
+    "insertHeader": "Header",
+    "pageNumbers": "Nomor halaman…"
   },
   "formattingBar": {
     "groups": {
@@ -80,7 +94,8 @@
       "format": "Format",
       "direction": "Arah teks",
       "chart": "Bagan",
-      "shape": "Bentuk"
+      "shape": "Bentuk",
+      "layout": "Tata letak"
     },
     "undo": "Urungkan",
     "undoShortcut": "Urungkan (Ctrl+Z)",
@@ -279,6 +294,16 @@
         "b5": "B5 (17,6 × 25 cm)",
         "executive": "Executive (18,42 × 26,67 cm)"
       },
+      "pageSizeNames": {
+        "letter": "Letter",
+        "a4": "A4",
+        "legal": "Legal",
+        "a3": "A3",
+        "a5": "A5",
+        "b5": "B5",
+        "executive": "Executive"
+      },
+      "pageSizeOption": "{name} ({width} × {height} {unit})",
       "applyTo": "Terapkan ke",
       "applyToDocument": "Seluruh dokumen",
       "applyToSection": "Bagian ini"
@@ -388,14 +413,17 @@
       "tabRemove": "Hapus",
       "tabStops": "Perhentian tab",
       "tabPositionLabel": "{position} inci",
+      "tabPositionLabelCm": "{position} cm",
       "tabRemoveAt": "Hapus perhentian tab pada {position} inci",
+      "tabRemoveAtCm": "Hapus perhentian tab pada {position} cm",
       "refused": "Nilai tersebut tidak dapat diterapkan di sini.",
       "tabMixed": "Paragraf yang dipilih memiliki perhentian tab yang berbeda.",
       "mixed": "Campuran",
       "notShown": "Tidak ditampilkan di sini",
       "direction": "Arah",
       "directionLtr": "Kiri ke kanan",
-      "directionRtl": "Kanan ke kiri"
+      "directionRtl": "Kanan ke kiri",
+      "menuRow": "Paragraf…"
     },
     "bookmark": {
       "title": "Penanda",
@@ -424,7 +452,47 @@
       "range": "Masukkan bilangan bulat dari 1 sampai {max}",
       "oneCell": "Bagi menjadi sedikitnya dua sel",
       "submit": "Bagi"
+    },
+    "deleteCells": {
+      "shiftLeft": "Geser sel ke kiri",
+      "shiftUp": "Geser sel ke atas",
+      "deleteColumns": "Hapus seluruh kolom",
+      "deleteRows": "Hapus seluruh baris",
+      "ok": "OK",
+      "title": "Hapus Sel"
+    },
+    "pageNumbers": {
+      "continue": "Lanjutkan dari bagian sebelumnya",
+      "format": "Format nomor",
+      "formatDecimal": "1, 2, 3",
+      "formatLowerLetter": "a, b, c",
+      "formatLowerRoman": "i, ii, iii",
+      "formatUpperLetter": "A, B, C",
+      "formatUpperRoman": "I, II, III",
+      "numbering": "Penomoran halaman",
+      "range": "Masukkan bilangan bulat dari 0 hingga {max}",
+      "scope": "Terapkan ke",
+      "scopeDocument": "Seluruh dokumen",
+      "scopeSection": "Bagian ini",
+      "startAt": "Mulai dari",
+      "title": "Nomor halaman",
+      "formatOther": "Lainnya (pertahankan format saat ini)"
+    },
+    "numberingValue": {
+      "title": "Atur nilai penomoran",
+      "startNewList": "Mulai daftar baru",
+      "continueList": "Lanjutkan dari daftar sebelumnya",
+      "value": "Atur nilai ke",
+      "preview": "Pratinjau: {value}",
+      "range": "Masukkan bilangan bulat dari {min} hingga {max}",
+      "failed": "Nomor tidak dapat ditetapkan",
+      "submit": "OK",
+      "mode": "Cara menomori item"
     }
+  },
+  "units": {
+    "inch": "inci",
+    "cm": "cm"
   },
   "comments": {
     "unknown": "Tidak Diketahui",
@@ -518,9 +586,19 @@
     "pasteWithoutFormatting": "Tempel tanpa pemformatan",
     "pasteWithoutFormattingShortcut": "Ctrl+Shift+V",
     "copyFormatting": "Salin pemformatan",
-    "copyFormattingShortcut": "Ctrl+Alt+C",
     "pasteFormatting": "Tempel pemformatan",
-    "pasteFormattingShortcut": "Ctrl+Alt+V"
+    "pasteFormattingShortcut": "Ctrl+Alt+V",
+    "insertPageBreak": "Sisipkan Pemisah Halaman",
+    "insertPageBreakShortcut": "Ctrl+Enter",
+    "removeSectionBreak": "Hapus pemisah bagian",
+    "sectionBreakToContinuous": "Ubah ke pemisah bagian berkelanjutan",
+    "sectionBreakToNextPage": "Ubah ke pemisah bagian halaman berikutnya",
+    "updateAllFields": "Perbarui semua bidang",
+    "updateField": "Perbarui bidang",
+    "updateFieldShortcut": "F9",
+    "continueNumbering": "Lanjutkan penomoran",
+    "restartNumbering": "Mulai ulang dari 1",
+    "setNumberingValue": "Atur nilai penomoran…"
   },
   "documentOutline": {
     "ariaLabel": "Struktur dokumen",
@@ -554,6 +632,18 @@
     "insertColumnRight": "Sisipkan Kolom di Kanan",
     "deleteRow": "Hapus Baris",
     "deleteColumn": "Hapus Kolom",
+    "moveRowUp": "Pindahkan baris ke atas",
+    "moveRowDown": "Pindahkan baris ke bawah",
+    "moveColumnLeft": "Pindahkan kolom ke kiri",
+    "moveColumnRight": "Pindahkan kolom ke kanan",
+    "dragRow": "Seret untuk memindahkan baris",
+    "dragColumn": "Seret untuk memindahkan kolom",
+    "dragTable": "Seret untuk memindahkan tabel",
+    "rowOptions": "Opsi baris",
+    "columnOptions": "Opsi kolom",
+    "rowGrip": "Seret untuk memindahkan baris. Klik untuk opsi baris.",
+    "columnGrip": "Seret untuk memindahkan kolom. Klik untuk opsi kolom.",
+    "tableOptions": "Opsi tabel",
     "deleteTable": "Hapus Tabel",
     "mergeCells": "Gabungkan Sel",
     "splitCell": "Pisahkan Sel",
@@ -576,6 +666,13 @@
     },
     "moreOptions": "Opsi Tabel Lainnya",
     "selectTable": "Pilih seluruh tabel",
+    "select": "Pilih",
+    "rows": "Baris",
+    "columns": "Kolom",
+    "cells": "Sel",
+    "selectCell": "Pilih sel",
+    "selectColumn": "Pilih kolom",
+    "selectRow": "Pilih baris",
     "borderStyles": {
       "dashed": "Putus-putus",
       "dotted": "Bertitik",
@@ -591,7 +688,10 @@
       "threePt": "3 pt",
       "twoPt": "2 pt"
     },
-    "clearCellFill": "Hapus isian sel"
+    "clearCellFill": "Hapus isian sel",
+    "deleteColumns": "Hapus Kolom",
+    "deleteRows": "Hapus Baris",
+    "repeatHeaderRow": "Ulangi sebagai baris header"
   },
   "tableAdvanced": {
     "verticalAlignment": "Perataan Vertikal",
@@ -652,7 +752,9 @@
     "previewContent": "Pratinjau perubahan yang diusulkan",
     "documentViewport": "Halaman dokumen",
     "grammarIssueCount": "{count, plural, =0 {Tidak ada kesalahan tata bahasa.} other {# kesalahan tata bahasa.}}",
-    "spellingIssueCount": "{count, plural, =0 {Tidak ada kesalahan ejaan.} other {# kesalahan ejaan.}}"
+    "spellingIssueCount": "{count, plural, =0 {Tidak ada kesalahan ejaan.} other {# kesalahan ejaan.}}",
+    "fontAccessAllow": "Izinkan akses font",
+    "fontAccessNotice": "Izinkan akses ke font di perangkat ini agar jeda baris dan halaman dokumen ini tetap sama."
   },
   "hyperlinkPopup": {
     "displayTextPlaceholder": "Teks yang ditampilkan",
@@ -668,7 +770,10 @@
     "insertTitle": "Sisipkan tautan",
     "openLink": "Buka tautan",
     "refused": "Tautan tersebut tidak dapat diterapkan. Periksa alamatnya dan coba lagi.",
-    "urlLabel": "URL"
+    "urlLabel": "URL",
+    "refusedAddress": "Alamat itu tidak dapat digunakan. Gunakan alamat web, email, telepon, atau FTP.",
+    "refusedBookmarkName": "Nama penanda itu tidak dapat digunakan. Ketik nama penanda setelah tanda #.",
+    "refusedMissing": "Ketik alamat atau nama penanda."
   },
   "headerFooter": {
     "header": "Header",
@@ -692,6 +797,10 @@
     "differentOddEvenHint": "Berlaku untuk seluruh dokumen.",
     "linkToPrevious": "Tautkan ke sebelumnya",
     "unlinkFromPrevious": "Putus tautan dari sebelumnya",
+    "linkConfirmHeader": "Hapus header ini dan gunakan header bagian sebelumnya?",
+    "linkConfirmFooter": "Hapus footer ini dan gunakan footer bagian sebelumnya?",
+    "linkConfirmYes": "Ya",
+    "linkConfirmNo": "Tidak",
     "headerDistance": "Jarak header dari tepi",
     "footerDistance": "Jarak footer dari tepi",
     "removeHeader": "Hapus header",
@@ -742,7 +851,8 @@
     "rightIndent": "Inden Kanan",
     "topMargin": "Margin Atas",
     "bottomMargin": "Margin Bawah",
-    "hangingIndent": "Indentasi gantung"
+    "hangingIndent": "Indentasi gantung",
+    "tabStop": "Perhentian tab: {alignment}, {position}"
   },
   "loading": {
     "label": "Memuat"
@@ -754,14 +864,19 @@
       "notDocx": "File ini bukan dokumen .docx. Pilih file .docx, atau simpan file ini sebagai .docx di pengolah kata desktop, lalu coba lagi.",
       "tooLarge": "File ini terlalu besar atau terlalu rumit untuk dibuka di sini. Coba salinan yang lebih kecil, misalnya dengan lebih sedikit halaman atau gambar.",
       "blocked": "File ini berisi konten yang tidak dibuka editor demi keamanan. Simpan lagi sebagai .docx di pengolah kata desktop, lalu coba lagi.",
-      "unknown": "Terjadi kesalahan saat membuka file ini. Coba lagi. Jika masalah berlanjut, coba salinan lain dari file ini."
+      "unknown": "Terjadi kesalahan saat membuka file ini. Coba lagi. Jika masalah berlanjut, coba salinan lain dari file ini.",
+      "legacyFormat": "File ini menggunakan format .doc lama, yang tidak didukung editor. Konversikan file ke .docx sebelum Anda membukanya.",
+      "passwordProtected": "Dokumen ini dilindungi kata sandi. Hapus kata sandi dan simpan lagi sebelum Anda membukanya."
     },
     "code": "Kode kesalahan: {code}"
   },
   "toc": {
     "refresh": "Perbarui seluruh tabel",
     "refreshPageNumbers": "Perbarui nomor halaman saja",
-    "remove": "Hapus daftar isi"
+    "remove": "Hapus daftar isi",
+    "tabLabel": "Daftar isi",
+    "tabRefresh": "Perbarui",
+    "emptyHint": "Daftar isi kosong."
   },
   "reviewers": {
     "label": "Peninjau",
@@ -796,7 +911,19 @@
       "searching": "Mencari…",
       "wholeWord": "Hanya kata utuh",
       "total": "{total, plural, other {# hasil}}",
-      "totalTruncated": "{total, plural, other {#+ hasil}}"
+      "totalTruncated": "{total, plural, other {#+ hasil}}",
+      "replace": {
+        "inputAriaLabel": "Ganti dengan",
+        "placeholder": "Ganti dengan",
+        "refused": "Kecocokan ini tidak dapat diganti.",
+        "refusedAll": "Kecocokan tidak dapat diganti.",
+        "replace": "Ganti",
+        "replaceAll": "Ganti semua",
+        "replaced": "{count, plural, =0 {Tidak ada kecocokan yang diganti.} other {# kecocokan diganti.}}",
+        "skipped": "{count, plural, other {# kecocokan tidak dapat diubah.}}",
+        "toggle": "Ganti",
+        "toggleTitle": "Ganti ({shortcut})"
+      }
     },
     "headings": {
       "noHeadings": "Tidak ada judul yang ditemukan. Tambahkan judul ke dokumen untuk melihatnya di sini."
@@ -896,6 +1023,7 @@
     "scopeDocument": "Seluruh dokumen",
     "scopeSection": "Bagian ini",
     "previewFallback": "Catatan kaki",
+    "openHint": "Klik dua kali untuk membuka",
     "chromeAriaLabel": "Pengeditan catatan",
     "editingRegion": "{kind} {number}",
     "footnoteKind": "Catatan kaki",
@@ -951,7 +1079,8 @@
     "trackedChange": "Perubahan terlacak",
     "changeAnnouncement": "{change} oleh {author}: {text}",
     "replyTargetResolved": "Perubahan sudah diselesaikan, jadi balasan tidak dikirim.",
-    "compareDocuments": "Bandingkan dokumen"
+    "compareDocuments": "Bandingkan dokumen",
+    "emptyInBalloons": "Tidak ada item yang ditampilkan di panel ini. Perubahan terlacak yang terlihat terbuka dalam balon."
   },
   "imageAltText": {
     "description": "Deskripsi",
@@ -962,15 +1091,18 @@
     "errors": {
       "readOnly": "Dokumen ini hanya bisa dibaca.",
       "noTarget": "Lepaskan pada teks yang dapat diedit.",
-      "unsupported": "Lepaskan gambar PNG, JPEG, GIF, atau teks."
+      "unsupported": "Lepaskan gambar PNG, JPEG, GIF, TIFF, atau teks.",
+      "locked": "Teks tidak dapat dilepaskan di konten yang terkunci.",
+      "otherStory": "Lepaskan teks di teks utama dokumen."
     }
   },
   "imageInsert": {
     "errors": {
       "title": "Gambar tidak dapat disisipkan",
       "emptyFile": "File yang dipilih kosong.",
-      "invalidSignature": "File tersebut bukan gambar PNG, JPEG, atau GIF yang didukung.",
+      "invalidSignature": "File tersebut bukan gambar PNG, JPEG, GIF, atau TIFF yang didukung.",
       "oversize": "Gambar melebihi ukuran maksimum yang diizinkan.",
+      "busy": "Gambar lain masih sedang disisipkan. Coba lagi setelah gambar itu muncul.",
       "refused": "Gambar tidak dapat disisipkan.",
       "unsupportedFormat": "Format gambar ini tidak didukung untuk penyisipan.",
       "staleTarget": "Dokumen berubah sebelum gambar disisipkan. Sisipkan gambar lagi."
@@ -1032,6 +1164,17 @@
     "cellStructureSuggesting": "Matikan mode saran untuk menggabungkan atau membagi sel. Perubahan ini tidak dapat disarankan.",
     "tableDeleteSuggesting": "Matikan mode saran untuk menghapus seluruh tabel, atau hapus barisnya satu per satu. Penghapusan seluruh tabel tidak dapat disarankan.",
     "tableMoveSuggesting": "Matikan mode saran untuk memindahkan tabel. Pemindahan tabel tidak dapat disarankan.",
+    "rowsAtTop": "Tidak ada apa pun di atas tabel untuk dilewati baris",
+    "rowsAtBottom": "Tidak ada apa pun di bawah tabel untuk dilewati baris",
+    "columnsAtLeft": "Kolom sudah berada di tepi kiri tabel",
+    "columnsAtRight": "Kolom sudah berada di tepi kanan tabel",
+    "rowsWrapped": "Tabel ini memiliki baris di dalam kontrol konten, sehingga barisnya tidak dapat dipindahkan",
+    "columnsIrregular": "Tabel ini memiliki baris yang tidak mengisi kisi kolomnya, sehingga kolomnya tidak dapat dipindahkan",
+    "columnMoveSuggesting": "Matikan mode saran untuk memindahkan kolom. Memindahkan kolom tidak dapat disarankan.",
+    "rowMoveSuggesting": "Matikan mode saran untuk memindahkan baris ini. Baris dengan penanda, komentar, catatan, bidang, gambar, kontrol konten, tabel bersarang, atau perubahan terlacak tidak dapat dipindahkan sebagai saran.",
+    "rowDropInMerge": "Baris tidak dapat dilepas di dalam sel yang digabungkan",
+    "columnDropInMerge": "Kolom tidak dapat dilepas di dalam sel yang digabungkan",
+    "rowsSplitMerge": "Baris ini berbagi sel yang digabungkan dengan baris di luar pilihan. Pilih semua baris yang digabungkan untuk memindahkannya",
     "selectTableRowUnsupported": "Memilih seluruh baris tabel tidak tersedia",
     "selectTableColumnUnsupported": "Memilih seluruh kolom tabel tidak tersedia",
     "legacyMerge": "Tabel ini memakai jenis sel gabungan lama yang tidak dapat diubah di sini",
@@ -1055,6 +1198,7 @@
     "unavailable": "Perintah ini tidak tersedia",
     "viewing": "Dokumen ini terbuka untuk dilihat",
     "compareCollaboration": "Bandingkan dokumen tidak tersedia dalam sesi pengeditan bersama.",
+    "collaborationWaiting": "Menunggu perubahan terbaru dari kolaborator. Coba lagi sebentar lagi.",
     "bodyOnlyNote": "Catatan kaki dan catatan akhir ditambahkan dari isi dokumen.",
     "bodyOnlySectionBreak": "Pemisah bagian ditempatkan di isi dokumen.",
     "bodyOnlyToc": "Daftar isi ditempatkan di isi dokumen.",
@@ -1081,6 +1225,9 @@
     "cannotIndentFurther": "Indentasi pilihan tidak dapat ditambah lagi",
     "noGoToView": "Buka tidak tersedia di sini",
     "noBookmarkDialog": "Penanda tidak dapat ditambahkan di sini",
+    "cellsCannotShift": "Sel ini tidak dapat digeser karena ada sel gabungan atau baris yang tidak rata.",
+    "suggestingCellShift": "Mode saran tidak dapat menggeser sel. Hentikan mode saran untuk menggesernya, atau hapus seluruh baris atau kolom.",
+    "sharedUndoRefused": "Peserta lain mengedit konten ini, sehingga tidak dapat dibatalkan.",
     "groupMemberMove": "Bentuk di dalam grup tidak dapat dipindahkan, diubah ukurannya, atau dihapus sendiri. Tekan Escape untuk memilih grup.",
     "groupMemberProperties": "Bentuk di dalam grup mengambil pembungkusan, teks alternatif, dan propertinya dari grup. Tekan Escape untuk memilih grup.",
     "drawingClipboardParts": "Gambar ini tertaut ke data yang tidak dapat disalin, seperti diagram atau objek tersemat.",
@@ -1093,13 +1240,110 @@
     "linkedTextBoxPaste": "Teks tidak dapat ditempelkan ke kotak teks yang ditautkan. Letakkan kursor di teks untuk menempel.",
     "textBoxPicturePaste": "Kotak teks hanya menerima teks. Tempel tanpa format untuk menempelkan teksnya saja.",
     "shapePasteText": "Bentuk ini tidak memiliki teks untuk ditempeli. Letakkan kursor di teks untuk menempel.",
-    "textBoxPaste": "Teks di kotak teks ini tidak dapat diedit. Letakkan kursor di teks untuk menempel."
+    "textBoxPaste": "Teks di kotak teks ini tidak dapat diedit. Letakkan kursor di teks untuk menempel.",
+    "equationMatrix": "Anda tidak dapat mengedit matriks ini dalam matematika linear, karena pengaturan perataan, spasi, atau placeholder-nya tidak memiliki bentuk linear.",
+    "equationMatrixCell": "Anda tidak dapat mengedit matriks ini dalam matematika linear, karena sebuah sel berisi teks seperti & atau @ atau tanda kurung tanpa pasangan.",
+    "equationMatrixDelimiter": "Anda hanya dapat mengedit pembatas dalam matematika linear sebagai satu pasang tanda kurung di sekitar matriks, tanpa pengaturan pembatas lain.",
+    "equationMatrixFence": "Anda tidak dapat mengedit karakter pembatas ini dalam matematika linear. Di sekitar matriks, gunakan (), [], ||, atau ‖‖.",
+    "equationMatrixNotationText": "Anda tidak dapat mengedit persamaan ini dalam matematika linear, karena teksnya berisi ■( atau \\matrix(, yang memulai matriks.",
+    "equationMatrixRagged": "Buat setiap baris matriks memiliki jumlah sel yang sama.",
+    "equationTooLarge": "Persamaan ini terlalu besar. Gunakan lebih sedikit bagian bersarang atau berulang.",
+    "equationTextTooLong": "Persamaan ini terlalu panjang. Gunakan paling banyak 512 karakter.",
+    "equationMatrixTooLarge": "Matriks dapat memiliki paling banyak 64 baris dan 64 kolom.",
+    "equationTooLargeToEdit": "Persamaan ini terlalu besar untuk diedit dalam matematika linear.",
+    "imageTrackedReplace": "Gambar ini tidak dapat diganti sebagai saran",
+    "pictureInsertFieldResult": "Gambar tidak dapat disisipkan di dalam hasil bidang. Letakkan kursor di luar bidang.",
+    "pictureInsertForeign": "Gambar tidak dapat ditempatkan di dalam saran penulis lain di sini. Pindahkan kursor keluar dari tautan atau kontrol konten.",
+    "pictureInsertRefused": "Gambar tidak dapat disisipkan di sini. Pindahkan kursor.",
+    "pictureInvalid": "Gambar bukan gambar PNG, JPEG, GIF, BMP, atau WebP yang valid.",
+    "previewInvalid": "Pratinjau bukan gambar PNG, JPEG, GIF, BMP, atau WebP yang valid.",
+    "trackedAuthor": "Mode saran memerlukan nama penulis. Tetapkan penulis untuk menyarankan perubahan.",
+    "tocReadOnly": "Daftar isi dibuat otomatis dan tidak dapat diedit.",
+    "tocBlock": "Ini akan masuk ke dalam daftar isi. Tambahkan paragraf setelah baris ini terlebih dahulu.",
+    "pictureInsertPosition": "Gambar tidak dapat ditempatkan di sini. Jauhkan kursor dari bidang atau referensi catatan.",
+    "pictureInsertTableCell": "Gambar tidak dapat disisipkan di dalam teks pada sel tabel. Pindahkan kursor ke awal atau akhir teks sel.",
+    "editingModeChanged": "Mode pengeditan berubah. Jalankan perintah lagi.",
+    "replaceFieldResult": "Mode saran tidak dapat mengusulkan penggantian di dalam hasil bidang.",
+    "replacePosition": "Mode saran tidak dapat mengusulkan penggantian di posisi ini.",
+    "replaceCrowded": "Mode saran tidak dapat mengusulkan penggantian dalam paragraf sebesar ini, dengan lebih dari 128 gambar dan objek atau konten terlalu banyak. Ganti di mode pengeditan.",
+    "replaceNoPosition": "Objek ini tidak memiliki posisi sendiri dalam teks, jadi mode saran tidak dapat mengusulkan penggantiannya.",
+    "replacePictureControl": "Kontrol konten gambar berisi satu gambar, jadi mode saran tidak dapat mengusulkan penggantian.",
+    "objectOwner": "Objek di bagian ini tidak dapat menerima bagian data baru.",
+    "objectTooLarge": "Markup objek ini terlalu besar atau terlalu dalam bersarang untuk ditulis ulang.",
+    "replaceUnresolved": "Objek ini merujuk ke bagian eksternal atau yang hilang, jadi mode saran tidak dapat mengusulkan salinannya.",
+    "objectNoPartName": "Paket tidak memiliki nama kosong untuk bagian data baru.",
+    "objectRelationships": "Relasi bagian yang memuat objek ini tidak dapat ditulis.",
+    "objectNoParts": "Objek ini tidak memiliki pratinjau dan data untuk diganti.",
+    "objectTrackedDeletion": "Objek ini adalah penghapusan terlacak dan tidak dapat diganti.",
+    "textComposing": "Teks sedang disusun. Coba lagi setelah selesai.",
+    "objectMoveSource": "Objek ini adalah sumber pemindahan terlacak dan tidak dapat diganti.",
+    "replaceMoveDestination": "Mode saran tidak dapat mengusulkan penggantian di dalam pemindahan terlacak. Ganti di mode pengeditan.",
+    "objectLinked": "Objek tertaut mempertahankan target eksternalnya dan tidak dapat diganti.",
+    "turnedShapeResize": "Bentuk yang diputar tidak dapat diubah ukurannya",
+    "dataBound": "Konten ini terikat ke data.",
+    "bodyOnlySectionBreakEdit": "Pemisah bagian hanya dapat diubah di isi dokumen",
+    "lockedSectionBreakDelete": "Pemisah bagian ini ada di konten yang terkunci atau tertaut, jadi tidak dapat dihapus",
+    "noSectionBreak": "Pilihan tidak berada di pemisah bagian",
+    "sectionBreakBeforeTable": "Tidak ada paragraf setelah pemisah bagian ini, jadi tidak dapat dihapus",
+    "suggestingSectionBreakType": "Matikan mode saran untuk mengubah pemisah bagian ini. Jenisnya tidak dapat disarankan.",
+    "tableAtBottom": "Tabel sudah berada di paling bawah. Sebuah paragraf harus tetap ada setelahnya.",
+    "tableAtTop": "Tabel sudah berada di paling atas",
+    "bodyOnlyPageBreak": "Hentian halaman ditempatkan di isi dokumen.",
+    "suggestingTablePageBreak": "Matikan mode saran untuk menyisipkan hentian halaman ini. Hentian ini membagi tabel, dan itu tidak dapat disarankan.",
+    "tableLockedControl": "Ada kontrol konten terkunci di bagian tabel ini, jadi bagian ini tidak dapat diubah di sini.",
+    "suggestingTableJoin": "Matikan mode saran untuk menggabungkan paragraf ini ke tabel. Penggabungan tidak dapat disarankan.",
+    "staleCaret": "Kursor tidak lagi berada di dokumen. Klik tempat Anda ingin mengetik.",
+    "selectedCellsChanged": "Kolaborator mengubah sel yang dipilih. Pilih lagi sel tersebut.",
+    "columnsMergedToEdge": "Sel yang digabungkan mencakup kolom ini dan kolom di sebelahnya hingga tepi tabel, sehingga kolom tidak dapat dipindahkan ke arah ini",
+    "fieldLocked": "Bidang ini dikunci dari pembaruan.",
+    "fieldNotComputable": "Editor tidak dapat menghitung hasil bidang ini.",
+    "fieldProtected": "Bidang ini berada di konten yang dilindungi.",
+    "fieldUpdateSuggesting": "Bidang tidak dapat diperbarui saat mode saran aktif. Matikan mode saran untuk memperbaruinya.",
+    "noFieldAtSelection": "Tidak ada bidang untuk diperbarui pada pilihan.",
+    "noFieldInDocument": "Dokumen tidak memiliki bidang untuk diperbarui.",
+    "noRefreshableToc": "Letakkan kursor di daftar isi yang ingin Anda segarkan.",
+    "tocExists": "Dokumen ini sudah memiliki daftar isi. Segarkan daftar isi tersebut.",
+    "noTocInDocument": "Dokumen ini tidak memiliki daftar isi.",
+    "tocNotRefreshable": "Editor tidak dapat menyegarkan daftar isi ini.",
+    "pageNumberFormat": "Format nomor halaman ini tidak didukung",
+    "pageNumberStart": "Nomor halaman pertama harus bilangan bulat dari 0 hingga 9999",
+    "sectionUnaddressable": "Bagian ini tidak memiliki paragraf yang dapat digunakan editor untuk mengubahnya",
+    "headerRowSuggesting": "Baris header tidak dapat diubah saat Anda menyarankan. Berhenti menyarankan untuk mengubahnya.",
+    "headerRowsAtTop": "Baris header dimulai dari baris pertama. Tandai dulu baris di atasnya sebagai baris header.",
+    "headerRowsMerged": "Sel gabungan dari baris header menahan baris ini di dalam baris header",
+    "listContinueFirstItem": "Hanya item pertama daftar yang dapat melanjutkan daftar sebelumnya",
+    "listContinueNone": "Tidak ada daftar bernomor sebelumnya untuk dilanjutkan",
+    "listNotNumbered": "Kursor tidak berada di item daftar bernomor",
+    "listRestartHeading": "Penomoran judul tidak dapat dimulai ulang pada satu judul",
+    "listRestartNoOp": "Daftar sudah dimulai dari nomor ini di sini",
+    "listRestartValue": "Nilai awal harus berupa bilangan bulat dari 0 hingga 9999",
+    "listOneItem": "Pilih satu item daftar untuk mengubah penomorannya",
+    "listItemLocked": "Item berikutnya dalam daftar terkunci",
+    "listContinueValue": "Nomor tidak boleh lebih kecil dari nomor berikutnya pada daftar sebelumnya",
+    "listContinueUnknown": "Nomor berikutnya pada daftar sebelumnya tidak diketahui di sini",
+    "listContinueNextOnly": "Di atas 9999, daftar hanya berlanjut pada nomor berikutnya dari daftar sebelumnya",
+    "textDragOtherStory": "Letakkan teks di bagian dokumen yang sama dengan asalnya.",
+    "textDragStale": "Teks yang diseret berubah sebelum dilepas. Seret lagi.",
+    "textDragBodyOnly": "Anda hanya dapat menyeret teks di teks utama dokumen.",
+    "textDragTooLarge": "Pilihan terlalu besar untuk diseret. Potong dan tempelkan.",
+    "textDragUnsupported": "Pilihan ini tidak dapat diseret. Potong dan tempelkan.",
+    "bodyRowsAboveHeader": "Baris isi tidak dapat dipindahkan ke atas baris header",
+    "headerRowsStayOnTop": "Baris header tetap di bagian atas tabel. Nonaktifkan Ulangi sebagai baris header untuk memindahkannya",
+    "rowsIntoHeaderMerge": "Sel gabungan melintasi baris header tabel berikutnya, sehingga baris tidak dapat ditempatkan di bawahnya",
+    "suggestingBelowHeader": "Mode saran tidak dapat memindahkan baris ini ke bawah baris header tabel berikutnya. Berhenti menyarankan untuk memindahkannya",
+    "pictureInsertPlaceholder": "Gambar tidak dapat menggantikan teks placeholder. Pilih teks di luar kontrol konten, atau ketik di dalamnya terlebih dahulu.",
+    "noHyphenationProvider": "Pemenggalan kata tidak tersedia di editor ini",
+    "trackedControlOpenRange": "Penghapusan yang disarankan tidak dapat menghapus kontrol konten ini, karena kontrol ini memuat salah satu ujung bookmark atau rentang lain. Biarkan kontrol di luar pilihan.",
+    "indivisibleContent": "Ini tidak dapat dilakukan di dalam kontrol konten, tautan, atau bidang. Pindahkan kursor ke luar.",
+    "editLimit": "Pengeditan ini terlalu besar atau bersarang terlalu dalam. Lakukan pengeditan yang lebih kecil, atau edit teks di luar tautan dan kontrol konten yang bersarang.",
+    "revisionUnsupported": "Pengeditan ini menyentuh perubahan terlacak yang tidak dapat diubah di sini. Edit di luar perubahan itu sebagai gantinya.",
+    "deletedContentControl": "Kontrol konten ini dihapus sebagai perubahan yang disarankan. Ketik di samping kontrol sebagai gantinya."
   },
   "equationPopup": {
     "apply": "Terapkan",
     "delete": "Hapus",
     "inputLabel": "Matematika linear",
-    "placeholder": "Masukkan persamaan",
+    "placeholder": "Masukkan persamaan, misalnya \\matrix(a&b@c&d)",
     "refused": "Persamaan tersebut tidak dapat diterapkan. Periksa sintaks dan coba lagi.",
     "title": "Edit persamaan"
   },
@@ -1231,7 +1475,10 @@
     "sectionBreakEvenPage": "Pemisah Bagian (Halaman Genap)",
     "sectionBreakNextColumn": "Pemisah Bagian (Kolom Baru)",
     "sectionBreakNextPage": "Pemisah Bagian (Halaman Berikutnya)",
-    "sectionBreakOddPage": "Pemisah Bagian (Halaman Ganjil)"
+    "sectionBreakOddPage": "Pemisah Bagian (Halaman Ganjil)",
+    "keepLinesTogether": "Satukan baris",
+    "keepWithNext": "Pertahankan dengan berikutnya",
+    "pageBreakBefore": "Pemisah halaman sebelum"
   },
   "compareDocuments": {
     "author": "Penulis perubahan",
@@ -1457,5 +1704,28 @@
         "sysDot": "Titik bulat"
       }
     }
+  },
+  "writeLock": {
+    "contentLocked": "Konten ini dikunci.",
+    "dataBound": "Konten ini terikat ke data dan tidak dapat diedit di sini.",
+    "preview": "Pengeditan dijeda selama pratinjau terbuka. Terima atau buang pratinjau untuk melanjutkan.",
+    "protected": "Dokumen ini dilindungi. Hanya beberapa perubahan yang diizinkan.",
+    "readOnly": "Dokumen ini hanya-baca.",
+    "refresh": "Pengeditan dijeda selama dokumen diperbarui.",
+    "tableOfContents": "Daftar isi dibuat secara otomatis. Perbarui daftar isi atau pindahkan kursor ke luar daftar isi untuk mengedit teks.",
+    "viewing": "Anda sedang melihat dokumen ini. Beralih ke Pengeditan atau Saran untuk membuat perubahan."
+  },
+  "fieldUpdate": {
+    "ariaLabel": "Pemberitahuan pembaruan bidang",
+    "dismiss": "Tutup",
+    "message": "Dokumen ini meminta pembaruan bidangnya. Hasil yang tersimpan mungkin sudah usang.",
+    "update": "Perbarui bidang"
+  },
+  "language": {
+    "hyphenates": "Pemenggalan kata",
+    "label": "Bahasa"
+  },
+  "layout": {
+    "hyphenation": "Pemenggalan kata otomatis"
   }
 }

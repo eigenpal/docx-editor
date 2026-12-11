@@ -1,6 +1,6 @@
 // HYPERLINK field (§17.16.5.25) instruction parsing.
 //
-// `HYPERLINK "target" [switches]` is how Word writes a link as a FIELD rather than as a typed
+// `HYPERLINK "target" [switches]` is how a file stores a link as a FIELD rather than as a typed
 // `w:hyperlink` element. The instruction is attacker-controlled: tokenization is one bounded
 // pass over a length-capped string, every captured value is length-capped again, and every
 // failure resolves to null (the caller paints the cached result as plain text, exactly as it
@@ -84,7 +84,7 @@ const ARGUMENT_SWITCHES = new Set(['\\l', '\\o', '\\t', '\\m', '\\n', '\\*', '\\
  * Recognition is the first token equalling `HYPERLINK` case-insensitively. The target is the
  * first quoted or bare token that is neither a switch nor a switch's argument; switches may
  * appear on either side of it. Duplicates: FIRST wins, for target and switches alike, which
- * is what Word does with a malformed double instruction — so an INVALID first target (empty
+ * is the rule for a malformed double instruction — so an INVALID first target (empty
  * quotes, or past the cap) forfeits the target rather than promoting a later token to it; an
  * `\l` anchor may still make an internal link. No target and no `\l` anchor is not a link at
  * all. Values are passed through verbatim — embedded whitespace inside a quoted
@@ -135,7 +135,7 @@ export function parseHyperlinkInstruction(raw: string): HyperlinkFieldSpec | nul
     }
     if (!targetTaken) {
       // The first target-position token CONSUMES target-hood even when it is invalid, so a
-      // hostile decoy (`""` or an over-cap blob) cannot promote a later token Word ignores.
+      // hostile decoy (`""` or an over-cap blob) cannot promote a later token that has no effect.
       targetTaken = true;
       if (token.value.length > 0 && token.value.length <= MAX_HYPERLINK_TARGET_CHARS) {
         target = token.value;

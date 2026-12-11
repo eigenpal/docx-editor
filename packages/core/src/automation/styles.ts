@@ -4,8 +4,8 @@
 //
 // THE NAME IS NOT THE ID. `w:styleId="Heading1"` is what a paragraph states; `heading 1` is what the
 // styles gallery shows and what an object model talks in. They are routinely different, and a lane
-// that answered the id would hand a caller a value that reads like a name, works on documents Word
-// wrote in English, and stops working on one it wrote in German. So a read resolves the id to the
+// that answered the id would hand a caller a value that reads like a name, works on documents written
+// in English, and stops working on one written in German. So a read resolves the id to the
 // part's own `w:name`, and a write resolves the name back to an id.
 //
 // AN UNKNOWN NAME IS REFUSED, NEVER MINTED. A host that added a style definition on demand would
@@ -110,7 +110,7 @@ function foldedLineSpacing(nodes: readonly (OoxmlNode | undefined)[]): Inherited
  *
  * Character and table styles are indexed by the store helper too and are dropped here on purpose:
  * this is what a paragraph may be set to, and quietly accepting a character style would write a
- * `w:pStyle` naming something Word resolves to nothing.
+ * `w:pStyle` naming something that resolves to nothing.
  */
 export function styleIndex(pkg: OoxmlPackage): AutomationStyleIndex {
   const part = stylesPartOf(pkg);

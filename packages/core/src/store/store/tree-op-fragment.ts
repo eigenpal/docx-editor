@@ -2,7 +2,7 @@
 //
 // The op carries BLOCKS ONLY, staying JSON-safe like every TreeDocOp; the resource merge
 // travels through the package-edit path in the same transaction (clipboard-fragment-merge).
-// Word's paragraph-mark rule at the seam: a merged edge paragraph takes the properties of
+// The paragraph-mark rule at the seam: a merged edge paragraph takes the properties of
 // the mark that ENDS it — the fragment's first-paragraph mark on the leading merge, the
 // host's original mark on the trailing merge. A single-paragraph fragment whose source
 // mark was not covered splices inline and leaves host properties untouched.
@@ -48,9 +48,9 @@ export const MAX_FRAGMENT_INSERT_BLOCKS = 50_000;
 export const MAX_FRAGMENT_DEPTH = 64;
 export const MAX_FRAGMENT_NODES = 500_000;
 
-const INSERTABLE_BLOCK_KINDS = new Set(['paragraph', 'table', 'contentControl']);
+export const INSERTABLE_BLOCK_KINDS = new Set(['paragraph', 'table', 'contentControl']);
 
-function fragmentShape(
+export function fragmentShape(
   node: OoxmlNode,
   depth: number,
   budget: { nodes: number }
@@ -169,8 +169,8 @@ export function withRequiredNamespaceBindings(
   return Object.freeze({ ...part, root }) as OoxmlPart;
 }
 
-/** Keep local bindings when a paste removes the node's original parent. */
-function withParentBindings(node: OoxmlNode, parent: OoxmlElement): OoxmlNode {
+/** Keep inherited namespace bindings when an edit removes the original parent. */
+export function withParentBindings(node: OoxmlNode, parent: OoxmlElement): OoxmlNode {
   if (node.kind === 'textValue' || parent.namespaceBindings.length === 0) return node;
   const ownPrefixes = new Set(node.namespaceBindings.map((binding) => binding.prefix));
   const inherited = parent.namespaceBindings.filter((binding) => !ownPrefixes.has(binding.prefix));
@@ -187,7 +187,7 @@ function inlineChildrenOf(paragraph: OoxmlElement): readonly OoxmlNode[] {
 
 /**
  * A display equation (`m:oMathPara`) is a paragraph of its own. Merged beside existing
- * text, it becomes its inline equations, the same as Word pastes a display into a line.
+ * text, it becomes its inline equations, the same as a display pasted into a line.
  */
 function besideText(
   pasted: readonly OoxmlNode[],
@@ -217,7 +217,7 @@ function paragraphLengthIn(part: OoxmlPart, paragraphId: string): number | null 
 }
 
 /**
- * The end of the pasted content, where Word leaves the caret: in the paragraph that now holds
+ * The end of the pasted content, where the caret goes: in the paragraph that now holds
  * the host's trailing text, just before that text. The trailing text keeps its length through
  * the landing, so the end is that paragraph's length minus it. Null when it cannot be measured:
  * the end is only a caret hint, so the content still lands.

@@ -74,8 +74,11 @@ export type {
   ContentTypeIndex,
   OoxmlExternalTarget,
   OoxmlPackage,
+  OoxmlReadRejection,
+  OoxmlUnreadPart,
   RelationshipRecord,
   TargetMode,
+  XmlRejection,
 } from '@docx-editor.dev/core/store';
 export type {
   CompareDocumentsDialogSession,
@@ -171,6 +174,135 @@ export interface ReviewModuleContribution {
 export type { CollaborationModuleContribution };
 
 /**
+ * A paragraph position in the model, for {@link ProofingHost}: a paragraph id and a UTF-16
+ * offset into its text.
+ *
+ * @public
+ */
+export interface ProofingPosition {
+  /** The paragraph's id, as in `data-paragraph-id` on its painted text. */
+  readonly paragraphId: string;
+  /** The UTF-16 offset into the paragraph's model text. */
+  readonly offset: number;
+}
+
+/**
+ * A model selection, for {@link ProofingHost}. A caret has `anchor` equal to `head`.
+ *
+ * @public
+ */
+export interface ProofingSelection {
+  /** Where the selection starts. */
+  readonly anchor: ProofingPosition;
+  /** Where the selection ends: the caret. */
+  readonly head: ProofingPosition;
+}
+
+/**
+ * What a write did to the painted spans of one paragraph, for {@link ProofingHost.paintedText}.
+ *
+ * @public
+ */
+export interface ProofingSpanChanges {
+  /** The model ranges (`start:end`) whose painted span the write removed. */
+  readonly erased: ReadonlySet<string>;
+  /** Whether the write added this span. Paint did not stamp it, so its range is not trusted. */
+  readonly added: (element: HTMLElement) => boolean;
+}
+
+/**
+ * The part of the editing surface that a browser proofing module drives. For module authors
+ * only: apps do not use it. Every edit goes through the surface's typing path, so undo,
+ * tracked changes, protection, and collaboration apply to it.
+ *
+ * @public
+ */
+export interface ProofingHost {
+  /** The painted pages: the editable element that the browser and extensions check. */
+  readonly pages: HTMLElement;
+  /** The model text of a paragraph. */
+  textOf(paragraphId: string): string;
+  /** The model selection now. */
+  selection(): ProofingSelection;
+  /** Set the model selection, without a scroll. */
+  setSelection(next: ProofingSelection): void;
+  /** Replace the model selection with `text`, as typing does. */
+  type(text: string): void;
+  /** Delete the model selection, as the Delete key does. */
+  deleteSelection(): void;
+  /** Rebuild the painted pages from the document. A write by the browser is not kept. */
+  repaint(): void;
+  /** Run the handling of one event, and report a refusal that it caused. */
+  around(event: Event, run: () => void): void;
+  /** Write the model selection into the DOM. `claim` also takes the DOM selection. */
+  mirrorSelection(claim?: boolean): void;
+  /** Take up the browser's newest selection now, as before a keyboard command. */
+  adoptPendingSelection(): void;
+  /** While held, the surface does not read the browser's selection back. */
+  holdSelection(hold: boolean): void;
+  /** Whether an IME composition is in progress. */
+  isComposing(): boolean;
+  /**
+   * Whether typed or composed text is still queued, or a paint is still owed. In both cases
+   * the painted text does not match the model, so do not read edits back from it.
+   */
+  typingPending(): boolean;
+  /**
+   * The text that the pages show for a paragraph, read from its painted spans, or null when
+   * the paragraph is not painted. `anchor` picks the copy of a repeated paragraph.
+   */
+  paintedText(
+    paragraphId: string,
+    anchor: Node | null,
+    changes?: ProofingSpanChanges
+  ): string | null;
+}
+
+/**
+ * What a bound proofing module gives back to the surface.
+ *
+ * @public
+ */
+export interface ProofingBinding {
+  /**
+   * Called at a press on body text, before the surface prevents it and focuses the pages.
+   * True: the surface leaves the press to the browser and does not focus the pages itself.
+   */
+  takeNativeFocus(event: PointerEvent): boolean;
+  /** Remove every listener and timer. The surface calls it when it is destroyed. */
+  destroy(): void;
+}
+
+/**
+ * Browser proofing: the browser's own spellchecker, and proofing extensions that read the
+ * editable text, check the painted pages. Without it, the pages have `spellcheck="false"`.
+ *
+ * `browserSpellcheckModule()` from `@docx-editor.dev/pro` implements it. Apps register that
+ * module and do not implement this contract. It and `ProofingHost` are for module authors.
+ *
+ * @public
+ */
+export interface ProofingModuleContribution {
+  /** Bind to one editing surface. Called once, when the surface mounts. */
+  bind(host: ProofingHost): ProofingBinding;
+}
+
+/**
+ * Hyphenation settings of one editor. `hyphenationModule()` from
+ * `@docx-editor.dev/pro/hyphenation` sets them. Apps register that module and do not
+ * implement this contract.
+ *
+ * @public
+ */
+export interface HyphenationModuleContribution {
+  /**
+   * The language of text whose `w:lang` (ECMA-376 Part 1, §17.3.2.20) names none at any level
+   * of the style hierarchy, such as `de-DE`. Automatic hyphenation uses it.
+   */
+  readonly defaultLanguage?: string;
+}
+
+/**
  * One registered capability module. Registration is construction-time
  * (`createDocxEditor({ modules })`) and immutable for the instance's lifetime.
  *
@@ -179,6 +311,10 @@ export type { CollaborationModuleContribution };
 export interface EditorModule {
   /** Diagnostic identity (`'review'`, `'custom-nodes'`); not a dispatch key. */
   readonly id: string;
+  /** Browser proofing. The first module that sets it wins. */
+  readonly proofing?: ProofingModuleContribution;
+  /** Hyphenation settings of this editor. The first module that sets it wins. */
+  readonly hyphenation?: HyphenationModuleContribution;
   /** Review capability: queue derivation, commands gate, display modes. */
   readonly review?: ReviewModuleContribution;
   /**
@@ -194,12 +330,12 @@ export interface EditorModule {
   /**
    * customXml payload namespaces this module OWNS, swept for orphans when a document opens.
    *
-   * A payload lives in a customXml data part, and Word will not delete one when a user deletes
-   * the control bound to it — nothing in OOXML asks it to. So a document can arrive holding
+   * A payload lives in a customXml data part, and applications do not delete one when a user deletes
+   * the control bound to it — nothing in OOXML asks them to. So a document can arrive holding
    * payloads for chips that no longer exist, and reconciling against what the story actually
    * binds is the only thing that collects them.
    *
-   * The claim is what keeps the sweep off other people's stores: Word's own Cover Page
+   * The claim is what keeps the sweep off other people's stores: the standard Cover Page
    * Properties store rides in most templates, and a sweep that walked every customXml part
    * would be deleting from it on the strength of a name collision. A namespace no module names
    * is never touched.
@@ -238,6 +374,10 @@ export interface EditorModule {
 export interface EditorModuleRegistry {
   readonly review: ReviewModuleContribution | null;
   readonly collaboration: CollaborationModuleContribution | null;
+  /** The first registered browser proofing contribution, or null. */
+  readonly proofing: ProofingModuleContribution | null;
+  /** The first registered hyphenation contribution, or null. */
+  readonly hyphenation: HyphenationModuleContribution | null;
   readonly customNodes: readonly unknown[];
   /** Every claimed payload namespace, deduplicated, in registration order. */
   readonly customNodePayloadNamespaces: readonly string[];
@@ -252,6 +392,8 @@ export interface EditorModuleRegistry {
 const EMPTY_REGISTRY: EditorModuleRegistry = Object.freeze({
   review: null,
   collaboration: null,
+  proofing: null,
+  hyphenation: null,
   customNodes: Object.freeze([]) as readonly unknown[],
   customNodePayloadNamespaces: Object.freeze([]) as readonly string[],
   customNodeDiagnostics: Object.freeze([]) as readonly ((diagnostic: unknown) => void)[],
@@ -266,6 +408,8 @@ export function resolveEditorModules(
   if (!modules || modules.length === 0) return EMPTY_REGISTRY;
   let review: ReviewModuleContribution | null = null;
   let collaboration: CollaborationModuleContribution | null = null;
+  let proofing: ProofingModuleContribution | null = null;
+  let hyphenation: HyphenationModuleContribution | null = null;
   const customNodes: unknown[] = [];
   const namespaces = new Set<string>();
   const diagnostics: ((diagnostic: unknown) => void)[] = [];
@@ -285,6 +429,8 @@ export function resolveEditorModules(
     if (module.collaboration && collaboration === null) {
       collaboration = module.collaboration;
     }
+    if (module.proofing && proofing === null) proofing = module.proofing;
+    if (module.hyphenation && hyphenation === null) hyphenation = module.hyphenation;
     if (module.customNodes) customNodes.push(...module.customNodes);
     for (const namespace of module.customNodePayloadNamespaces ?? []) namespaces.add(namespace);
     if (module.onCustomNodeDiagnostic) diagnostics.push(module.onCustomNodeDiagnostic);
@@ -296,6 +442,8 @@ export function resolveEditorModules(
   return {
     review,
     collaboration,
+    proofing,
+    hyphenation,
     customNodes,
     customNodePayloadNamespaces: [...namespaces],
     customNodeDiagnostics: diagnostics,

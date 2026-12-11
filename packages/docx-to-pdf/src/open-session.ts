@@ -14,7 +14,7 @@ import { installDrawing } from '@docx-editor.dev/pro/drawing';
 import { FONT_ASSET_ROOT, packagedFonts } from '@docx-editor.dev/fonts';
 import {
   cjkFonts,
-  installedWordFonts,
+  installedFonts,
   standInFonts,
   supplementalFonts,
   PDF_GLYPH_FALLBACKS,
@@ -56,14 +56,20 @@ export type SessionOptions = Omit<
 export function openExportSession(
   source: Uint8Array,
   options: SessionOptions,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  /** `exportPdf` owns its session, paints the layout once, and does not change it. */
+  singleReaderLayout = false
 ): Promise<OpenFontBackedDocumentForExportResult> {
-  // Charts and SmartArt layout paint in every export.
+  // Charts and DrawingML diagram layout paint in every export. Automatic hyphenation
+  // (`w:autoHyphenation`) uses the provider that the host installed with `installHyphenation()`
+  // and its `patterns`; the export waits for the patterns that it needs. Without a provider,
+  // words stay whole and the export reports nothing, as for a language without patterns:
+  // `inspectHyphenationSupport()` tells a host that the document needs hyphenation.
   installDrawing();
   const { fonts, fallbackFonts, lastResortFonts, useSystemFonts = true, ...core } = options;
   const origins: OpenFontBackedDocumentForExportOptions['fonts'] = [
     ...(fonts ? (Array.isArray(fonts) ? fonts : [fonts]) : []),
-    ...(useSystemFonts ? [installedWordFonts] : []),
+    ...(useSystemFonts ? [installedFonts] : []),
     bundledFonts,
     ...(fallbackFonts ? (Array.isArray(fallbackFonts) ? fallbackFonts : [fallbackFonts]) : []),
     supplementalFonts,
@@ -78,6 +84,7 @@ export function openExportSession(
     // editor's 16 MiB default would drop them for a substitute with other metrics.
     fontShaping: exportFontShaping(options),
     reuseAcrossRevisions: false,
+    ...(singleReaderLayout ? { singleReaderLayout } : {}),
     // Every packaged fallback face is on offer. They are read lazily, only when a family the
     // document uses needs one, so offering the whole list costs a plain Latin document nothing.
     glyphFallbacks: options.glyphFallbacks ?? PDF_GLYPH_FALLBACKS,

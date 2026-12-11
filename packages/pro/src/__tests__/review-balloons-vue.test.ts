@@ -20,7 +20,9 @@ import {
   checkReadOnlyBalloon,
   checkBalloonFollowsLayout,
   checkCommentClickOpensPane,
+  checkEmptyPaneNamesBalloons,
   checkRevealOpensPane,
+  DRAG_SOURCE,
   checkRevealReopensBalloon,
   checkReplyCards,
   checkStructuralCaret,
@@ -126,6 +128,26 @@ describe('Vue review layout preferences', () => {
       expect(kinds().every((kind) => kind === 'comment')).toBe(true);
       await change(() => mounted.editor().setReviewPaneOptions({ revisionsIn: 'pane' }));
       expect(kinds()).toContain('insert');
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  test('after a tracked drag, the empty pane says that balloons show the changes', async () => {
+    const mounted = mountReview(
+      DRAG_SOURCE,
+      {},
+      { author: 'Grace Hopper' },
+      { revisionsIn: 'balloons', opening: 'manual' }
+    );
+    try {
+      await flush();
+      await waitFor(() => mounted.container.querySelector('[data-paragraph-id]') !== null);
+      await checkEmptyPaneNamesBalloons(
+        mounted.container,
+        mounted.editor() as DocxEditorInstance,
+        change
+      );
     } finally {
       mounted.unmount();
     }

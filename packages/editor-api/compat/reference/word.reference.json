@@ -1092,6 +1092,17 @@
       "kind": "class",
       "requirementSet": "WordApi 1.1",
       "members": {
+        "autoHyphenation": {
+          "uid": "Word.Document#autoHyphenation",
+          "kind": "property",
+          "requirementSet": "WordApiDesktop 1.3",
+          "overloads": [
+            {
+              "params": [],
+              "returns": "boolean"
+            }
+          ]
+        },
         "body": {
           "uid": "Word.Document#body",
           "kind": "property",
@@ -1166,6 +1177,17 @@
                 }
               ],
               "returns": "void"
+            }
+          ]
+        },
+        "consecutiveHyphensLimit": {
+          "uid": "Word.Document#consecutiveHyphensLimit",
+          "kind": "property",
+          "requirementSet": "WordApiDesktop 1.3",
+          "overloads": [
+            {
+              "params": [],
+              "returns": "number"
             }
           ]
         },
@@ -1256,6 +1278,28 @@
             }
           ]
         },
+        "hyphenateCaps": {
+          "uid": "Word.Document#hyphenateCaps",
+          "kind": "property",
+          "requirementSet": "WordApiDesktop 1.3",
+          "overloads": [
+            {
+              "params": [],
+              "returns": "boolean"
+            }
+          ]
+        },
+        "hyphenationZone": {
+          "uid": "Word.Document#hyphenationZone",
+          "kind": "property",
+          "requirementSet": "WordApiDesktop 1.4",
+          "overloads": [
+            {
+              "params": [],
+              "returns": "number"
+            }
+          ]
+        },
         "paragraphs": {
           "uid": "Word.Document#paragraphs",
           "kind": "property",
@@ -1326,6 +1370,18 @@
             {
               "params": [],
               "returns": "SectionCollection"
+            }
+          ]
+        },
+        "tablesOfContents": {
+          "uid": "Word.Document#tablesOfContents",
+          "kind": "property",
+          "readonly": true,
+          "requirementSet": "WordApiDesktop 1.4",
+          "overloads": [
+            {
+              "params": [],
+              "returns": "TableOfContentsCollection"
             }
           ]
         }
@@ -1760,6 +1816,17 @@
             {
               "params": [],
               "returns": "number"
+            }
+          ]
+        },
+        "sectionStart": {
+          "uid": "Word.PageSetup#sectionStart",
+          "kind": "property",
+          "requirementSet": "WordApiDesktop 1.3",
+          "overloads": [
+            {
+              "params": [],
+              "returns": "\"Continuous\" | \"NewColumn\" | \"NewPage\" | \"EvenPage\" | \"OddPage\""
             }
           ]
         },
@@ -2417,6 +2484,17 @@
             }
           ]
         },
+        "languageId": {
+          "uid": "Word.Range#languageId",
+          "kind": "property",
+          "requirementSet": "WordApiDesktop 1.3",
+          "overloads": [
+            {
+              "params": [],
+              "returns": "\"Afrikaans\" | \"Albanian\" | \"Amharic\" | \"Arabic\" | \"ArabicAlgeria\" | \"ArabicBahrain\" | \"ArabicEgypt\" | \"ArabicIraq\" | \"ArabicJordan\" | \"ArabicKuwait\" | \"ArabicLebanon\" | \"ArabicLibya\" | \"ArabicMorocco\" | \"ArabicOman\" | \"ArabicQatar\" | \"ArabicSyria\" | \"ArabicTunisia\" | \"ArabicUAE\" | \"ArabicYemen\" | \"Armenian\" | \"Assamese\" | \"AzeriCyrillic\" | \"AzeriLatin\" | \"Basque\" | \"BelgianDutch\" | \"BelgianFrench\" | \"Bengali\" | \"Bulgarian\" | \"Burmese\" | \"Belarusian\" | \"Catalan\" | \"Cherokee\" | \"ChineseHongKongSAR\" | \"ChineseMacaoSAR\" | \"ChineseSingapore\" | \"Croatian\" | \"Czech\" | \"Danish\" | \"Divehi\" | \"Dutch\" | \"Edo\" | \"EnglishAUS\" | \"EnglishBelize\" | \"EnglishCanadian\" | \"EnglishCaribbean\" | \"EnglishIndonesia\" | \"EnglishIreland\" | \"EnglishJamaica\" | \"EnglishNewZealand\" | \"EnglishPhilippines\" | \"EnglishSouthAfrica\" | \"EnglishTrinidadTobago\" | \"EnglishUK\" | \"EnglishUS\" | \"EnglishZimbabwe\" | \"Estonian\" | \"Faeroese\" | \"Filipino\" | \"Finnish\" | \"French\" | \"FrenchCameroon\" | \"FrenchCanadian\" | \"FrenchCongoDRC\" | \"FrenchCotedIvoire\" | \"FrenchHaiti\" | \"FrenchLuxembourg\" | \"FrenchMali\" | \"FrenchMonaco\" | \"FrenchMorocco\" | \"FrenchReunion\" | \"FrenchSenegal\" | \"FrenchWestIndies\" | \"FrisianNetherlands\" | \"Fulfulde\" | \"GaelicIreland\" | \"GaelicScotland\" | \"Galician\" | \"Georgian\" | \"German\" | \"GermanAustria\" | \"GermanLiechtenstein\" | \"GermanLuxembourg\" | \"Greek\" | \"Guarani\" | \"Gujarati\" | \"Hausa\" | \"Hawaiian\" | \"Hebrew\" | \"Hindi\" | \"Hungarian\" | \"Ibibio\" | \"Icelandic\" | \"Igbo\" | \"Indonesian\" | \"Inuktitut\" | \"Italian\" | \"Japanese\" | \"Kannada\" | \"Kanuri\" | \"Kashmiri\" | \"Kazakh\" | \"Khmer\" | \"Kirghiz\" | \"Konkani\" | \"Korean\" | \"Kyrgyz\" | \"LanguageNone\" | \"Lao\" | \"Latin\" | \"Latvian\" | \"Lithuanian\" | \"MacedonianFYROM\" | \"Malayalam\" | \"MalayBruneiDarussalam\" | \"Malaysian\" | \"Maltese\" | \"Manipuri\" | \"Marathi\" | \"MexicanSpanish\" | \"Mongolian\" | \"Nepali\" | \"NoProofing\" | \"NorwegianBokmol\" | \"NorwegianNynorsk\" | \"Oriya\" | \"Oromo\" | \"Pashto\" | \"Persian\" | \"Polish\" | \"Portuguese\" | \"PortugueseBrazil\" | \"Punjabi\" | \"RhaetoRomanic\" | \"Romanian\" | \"RomanianMoldova\" | \"Russian\" | \"RussianMoldova\" | \"SamiLappish\" | \"Sanskrit\" | \"SerbianCyrillic\" | \"SerbianLatin\" | \"Sesotho\" | \"SimplifiedChinese\" | \"Sindhi\" | \"SindhiPakistan\" | \"Sinhalese\" | \"Slovak\" | \"Slovenian\" | \"Somali\" | \"Sorbian\" | \"Spanish\" | \"SpanishArgentina\" | \"SpanishBolivia\" | \"SpanishChile\" | \"SpanishColombia\" | \"SpanishCostaRica\" | \"SpanishDominicanRepublic\" | \"SpanishEcuador\" | \"SpanishElSalvador\" | \"SpanishGuatemala\" | \"SpanishHonduras\" | \"SpanishModernSort\" | \"SpanishNicaragua\" | \"SpanishPanama\" | \"SpanishParaguay\" | \"SpanishPeru\" | \"SpanishPuertoRico\" | \"SpanishUruguay\" | \"SpanishVenezuela\" | \"Sutu\" | \"Swahili\" | \"Swedish\" | \"SwedishFinland\" | \"SwissFrench\" | \"SwissGerman\" | \"SwissItalian\" | \"Syriac\" | \"Tajik\" | \"Tamazight\" | \"TamazightLatin\" | \"Tamil\" | \"Tatar\" | \"Telugu\" | \"Thai\" | \"Tibetan\" | \"TigrignaEritrea\" | \"TigrignaEthiopic\" | \"TraditionalChinese\" | \"Tsonga\" | \"Tswana\" | \"Turkish\" | \"Turkmen\" | \"Ukrainian\" | \"Urdu\" | \"UzbekCyrillic\" | \"UzbekLatin\" | \"Venda\" | \"Vietnamese\" | \"Welsh\" | \"Xhosa\" | \"Yi\" | \"Yiddish\" | \"Yoruba\" | \"Zulu\""
+            }
+          ]
+        },
         "paragraphs": {
           "uid": "Word.Range#paragraphs",
           "kind": "property",
@@ -3027,6 +3105,66 @@
             {
               "params": [],
               "returns": "Style[]"
+            }
+          ]
+        }
+      }
+    },
+    "TableOfContents": {
+      "uid": "Word.TableOfContents",
+      "kind": "class",
+      "requirementSet": "WordApiDesktop 1.4",
+      "members": {
+        "delete": {
+          "uid": "Word.TableOfContents#delete",
+          "kind": "method",
+          "requirementSet": "WordApiDesktop 1.4",
+          "overloads": [
+            {
+              "params": [],
+              "returns": "void"
+            }
+          ]
+        },
+        "range": {
+          "uid": "Word.TableOfContents#range",
+          "kind": "property",
+          "readonly": true,
+          "requirementSet": "WordApiDesktop 1.4",
+          "overloads": [
+            {
+              "params": [],
+              "returns": "Range"
+            }
+          ]
+        },
+        "updatePageNumbers": {
+          "uid": "Word.TableOfContents#updatePageNumbers",
+          "kind": "method",
+          "requirementSet": "WordApiDesktop 1.4",
+          "overloads": [
+            {
+              "params": [],
+              "returns": "void"
+            }
+          ]
+        }
+      }
+    },
+    "TableOfContentsCollection": {
+      "uid": "Word.TableOfContentsCollection",
+      "kind": "class",
+      "requirementSet": "WordApiDesktop 1.4",
+      "members": {
+        "items": {
+          "uid": "Word.TableOfContentsCollection#items",
+          "kind": "property",
+          "readonly": true,
+          "requirementSet": null,
+          "overloads": [
+            {
+              "params": [],
+              "returns": "TableOfContents[]"
             }
           ]
         }

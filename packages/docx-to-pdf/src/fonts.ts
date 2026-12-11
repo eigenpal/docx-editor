@@ -10,6 +10,8 @@ import type { ExportAdmittedFontFace } from '@docx-editor.dev/core/export';
 import { mapSymbolPuaText } from '@docx-editor.dev/core/layout';
 import { fontEmbeddingDecision } from './pdf-font-embedding.ts';
 import { strikeMetrics } from './font-metrics.ts';
+import { outlineFace } from './color-glyphs.ts';
+import { instanceWeight, staticFontInstance } from './variable-font-instance.ts';
 import { flateStream, hex, unicodeHex, Work } from './context.ts';
 
 /**
@@ -56,26 +58,39 @@ export class EmbeddedFace {
   readonly font: FontkitFont;
   readonly strike: ReturnType<typeof strikeMetrics>;
   /**
-   * A COLR/CPAL face. Its glyphs are painted as filled palette layers by the text writer and
-   * never written as text, so the face is not embedded: the subsetter cannot encode a color
-   * glyph, and the page carries the text in its line's `ActualText` instead.
+   * A COLR/CPAL face. Its color glyphs are painted as filled palette layers by the text
+   * writer and never written as text; the page carries their characters in the line's
+   * `ActualText` and on an invisible space. Its monochrome glyphs, such as letters and
+   * digits, are written as text. The subset reads the face through its outline view (see
+   * {@link outlineFace}), and the face is embedded only when the page writes a glyph of it.
    */
   readonly colorLayers: boolean;
+  /** Whether the face has a space glyph to carry characters painted some other way. */
+  readonly hasSpace: boolean;
   /**
    * Whether the face's own outlines are bold or slanted. A bold or italic run drawn in a
-   * face that is not (a single-weight face, or a substituted regular) gets Word's synthetic
+   * face that is not (a single-weight face, or a substituted regular) gets the synthetic
    * style at paint; a real bold or italic face draws as it is.
    */
   readonly bold: boolean;
   readonly slanted: boolean;
+  /**
+   * Whether the admitted face is variable. The face is then one static instance, for its
+   * request weight, and another request weight needs its own embedded face.
+   */
+  readonly variable: boolean;
   /** The family this face was admitted under, for legacy symbol-encoding extraction. */
   private readonly family: string;
   private readonly subset: ReturnType<FontkitFont['createSubset']>;
   /** A `glyf` face, whose subset has a `loca` table; see {@link encodeSubset}. */
   private readonly trueType: boolean;
   private readonly glyphCount: number;
-  private readonly codes = new Map<string, number>();
+  // Most glyphs in Latin text repeat the same single character. Check both the
+  // character and glyph id because contextual forms can share their source text.
+  private readonly asciiCodes: { glyph: number; code: string }[] = [];
+  private readonly codes = new Map<string, string>();
   private readonly rows: { cid: number; text: string }[] = [];
+  private readonly declaredWidths = new Map<string, number>();
   private readonly widths = new Map<number, number>();
   constructor(
     readonly doc: PDFDocument,
@@ -84,13 +99,30 @@ export class EmbeddedFace {
   ) {
     const gate = fontEmbeddingDecision(admitted);
     if (gate.kind === 'refuse') throw new Error(gate.reason);
-    const font = gate.collectionSelector
+    let font = gate.collectionSelector
       ? openFont(Buffer.from(admitted.bytes), gate.collectionSelector)
       : openFont(Buffer.from(admitted.bytes));
     if (!font || !('createSubset' in font))
       throw new Error('The selected resource is not a font face');
-    if (Object.keys(font.variationAxes ?? {}).length)
-      throw new Error('Variable fonts require an exact static instance');
+    // A variable face embeds the static instance that layout shaped (see
+    // `variable-font-instance.ts`): a PDF font program has no variation data.
+    const axes = font.variationAxes ?? {};
+    let weight: number | undefined;
+    if (Object.keys(axes).length) {
+      weight = instanceWeight(axes, admitted.request.weight);
+      const instance = openFont(
+        Buffer.from(staticFontInstance(admitted.bytes, admitted.faceIndex, weight))
+      );
+      if (
+        !instance ||
+        !('createSubset' in instance) ||
+        Object.keys(instance.variationAxes ?? {}).length ||
+        instance.numGlyphs !== font.numGlyphs
+      )
+        throw new Error('The variable font could not be instanced');
+      font = instance;
+      this.variable = true;
+    } else this.variable = false;
     this.font = font;
     this.glyphCount = font.numGlyphs;
     this.colorLayers = Boolean(font.COLR && font.CPAL);
@@ -104,14 +136,23 @@ export class EmbeddedFace {
     };
     const os2 = tables['OS/2'];
     const macStyle = tables.head?.macStyle;
+    // An instance is bold from a `wght` of 600, as layout decides synthetic bold for it.
     this.bold =
-      (os2?.usWeightClass ?? 400) >= 600 || Boolean(os2?.fsSelection?.bold || macStyle?.bold);
+      weight !== undefined
+        ? weight >= 600
+        : (os2?.usWeightClass ?? 400) >= 600 || Boolean(os2?.fsSelection?.bold || macStyle?.bold);
     this.slanted =
       Boolean(os2?.fsSelection?.italic || os2?.fsSelection?.oblique || macStyle?.italic) ||
       (Number.isFinite(font.italicAngle) && font.italicAngle !== 0);
     this.family = admitted.request.family;
     this.strike = strikeMetrics(admitted);
-    this.subset = font.createSubset();
+    // fontkit's subsetter reads each glyph through `getGlyph`, which wraps a glyph of a face
+    // with COLR and CPAL in its table directory so that it has no outline. That holds even
+    // when a damaged table fails to decode and `colorLayers` is false. The outline view
+    // returns the outline glyph, and is the face itself when there are no color tables.
+    this.subset = outlineFace(font).createSubset();
+    const space = font.glyphForCodePoint(0x20)?.id;
+    this.hasSpace = typeof space === 'number' && Number.isInteger(space) && space > 0;
     this.trueType = Boolean(
       (font as unknown as { directory?: { tables?: Record<string, unknown> } }).directory?.tables
         ?.glyf
@@ -122,16 +163,21 @@ export class EmbeddedFace {
   /**
    * One drawn glyph, and the text it should EXTRACT as.
    *
-   * A legacy symbol face draws Word's own private-use codepoint (U+F0B7 is Symbol's bullet),
-   * which is the right glyph and the wrong character: copied out of the page it is a private
-   * character that means nothing outside that font. `ToUnicode` therefore carries the Unicode
-   * twin, exactly as Word's own PDF export does. Drawing and extraction stay separate — the
+   * A legacy symbol face draws the document's own private-use codepoint (U+F0B7 is Symbol's
+   * bullet), which is the right glyph and the wrong character: copied out of the page it is a
+   * private character that means nothing outside that font. `ToUnicode` therefore carries the
+   * Unicode twin, so copied text reads correctly. Drawing and extraction stay separate — the
    * glyph id is untouched — and a codepoint with no exact twin keeps what the file had rather
    * than gaining an approximate character.
    */
   encode(glyph: number, text: string): string {
     if (!Number.isInteger(glyph) || glyph <= 0 || glyph >= this.glyphCount)
       throw new Error('Core produced a missing or invalid glyph');
+    const ascii = text.length === 1 ? text.charCodeAt(0) : 128;
+    if (ascii < 128) {
+      const known = this.asciiCodes[ascii];
+      if (known?.glyph === glyph) return known.code;
+    }
     text = mapSymbolPuaText(text, this.family);
     const key = `${glyph}:${text}`;
     let code = this.codes.get(key);
@@ -140,12 +186,15 @@ export class EmbeddedFace {
       const cid = this.cidFor(glyph, text);
       if (!Number.isInteger(cid) || cid < 0 || cid > 65535)
         throw new Error('Invalid subset glyph identifier');
-      code = this.rows.length + 1;
+      code = hex(this.rows.length + 1);
       this.rows.push({ cid, text });
       this.codes.set(key, code);
-      this.widths.set(cid, (this.font.getGlyph(glyph).advanceWidth * 1000) / this.font.unitsPerEm);
+      const width = (this.font.getGlyph(glyph).advanceWidth * 1000) / this.font.unitsPerEm;
+      this.widths.set(cid, width);
+      this.declaredWidths.set(code, Math.round(width * 1e5) / 1e5);
     }
-    return hex(code);
+    if (ascii < 128) this.asciiCodes[ascii] = { glyph, code };
+    return code;
   }
   /** The text each subset glyph first extracted as; see {@link cidFor}. */
   private readonly cidText = new Map<number, string>();
@@ -209,9 +258,8 @@ export class EmbeddedFace {
    * has no space glyph to lend.
    */
   carrier(text: string): string | null {
-    const space = this.font.glyphForCodePoint(0x20)?.id;
-    if (!Number.isInteger(space) || space <= 0) return null;
-    return this.encode(space, text);
+    if (!this.hasSpace) return null;
+    return this.encode(this.font.glyphForCodePoint(0x20).id, text);
   }
   /**
    * The advance this PDF declares for a character code, in 1/1000 em.
@@ -221,16 +269,15 @@ export class EmbeddedFace {
    * happen on the paint path because `encode` always runs first.
    */
   declaredWidth(code: string): number {
-    const row = this.rows[parseInt(code, 16) - 1];
-    const width = row === undefined ? 0 : (this.widths.get(row.cid) ?? 0);
     // As SERIALIZED, to five decimals. A caller predicting the viewer's pen has to advance
     // by the number this file actually carries; modelling the unrounded float instead lets a
     // tiny per-glyph difference accumulate across a run with no adjustment to absorb it.
-    return Math.round(width * 1e5) / 1e5;
+    return this.declaredWidths.get(code) ?? 0;
   }
   /** `subsetTags` holds the subset tags already used in this PDF; see {@link subsetTag}. */
   async finish(work: Work, subsetTags: Set<string> = new Set()): Promise<void> {
-    if (this.colorLayers) return;
+    // A color face that wrote no glyph is named by no page.
+    if (this.colorLayers && this.rows.length === 0) return;
     await work.yield();
     const bytes = this.encodeSubset();
     work.check();

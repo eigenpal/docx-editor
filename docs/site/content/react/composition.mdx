@@ -7,21 +7,25 @@ order: 32
 
 `<DocxEditor>` is a packaged arrangement of public components. Compose those components yourself when you need a different layout or your own controls.
 
+Each editor needs a `fonts` option, or it prints a setup error to the console. The first example passes it. The shorter examples on this page leave it out; add `fonts={fonts}` to each `DocxEditor.Root`, as in [Quick start](/docs/2.x/quickstart).
+
 ## Compose an editor
 
 This example mounts a toolbar and the document in a bounded flex column:
 
 ```tsx
-import { DocxEditor } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 import '@docx-editor.dev/core/styles/editor.css';
 
 export function Editor({ bytes }: { bytes: Uint8Array }) {
+  const fonts = useFonts(packagedFonts());
   return (
     <div
       className="docx-editor"
       style={{ display: 'flex', flexDirection: 'column', height: '100vh' }}
     >
-      <DocxEditor.Root document={bytes}>
+      <DocxEditor.Root document={bytes} fonts={fonts}>
         <DocxEditor.Toolbar />
         <DocxEditor.Viewport style={{ flex: 1, minHeight: 0 }}>
           <DocxEditor.Content />
@@ -39,6 +43,7 @@ export function Editor({ bytes }: { bytes: Uint8Array }) {
 | `DocxEditor.Root` | Owns the editor instance. It renders no DOM element, so its children sit in your flex column. |
 | `DocxEditor.Viewport` | Supplies the scroll container. `Content` must be inside it. |
 | `DocxEditor.Content` | Mounts the painted, editable pages. |
+| `fonts` | Supplies font files for accurate line and page breaks. |
 | Editor stylesheet | Styles the viewport and packaged parts. Import it once. |
 | Bounded height | Gives the viewport room. Use `flex: 1` and `min-height: 0` on the viewport and on any element between it and the container. |
 | `.docx-editor` wrapper | Makes editor styles and `--doc-*` tokens available to your own controls. |
@@ -112,6 +117,8 @@ Mount only the parts that your layout needs. An omitted part renders no interfac
 | `PageNumber` | Current and total page count | None |
 | `HeaderFooterChrome`, `NotesChrome` | Header, footer, and note editing controls | [Headers and footers](/docs/2.x/guides/headers-footers) |
 | `FontNotice` | Families without a compatible face | [Fonts](/docs/2.x/guides/fonts) |
+| `WriteLockNotice` | Edits refused at the selection | [Editing status](/docs/2.x/guides/editing-status) |
+| `RefusalNotice` | Why the last action was refused | [Editing status](/docs/2.x/guides/editing-status#refused-actions) |
 | `OpenFailure` | Why a file did not open | [Open failures](/docs/2.x/guides/open-failures) |
 | `DocumentOutline` | Standalone heading list | [Navigation](/docs/2.x/guides/navigation) |
 | `AuthorStyle`, `ColorByChangeType` | Review colors | [Review styling](/docs/2.x/pro/review-styling) |
@@ -201,11 +208,12 @@ Each part reads enabled state, active state, and commands from the engine. For `
 | `fonts` | `FontConfiguration \| FontConfigurationFragment \| FontResolver` | Replaces fonts in place. |
 | `author` | `string` | Applies to later comments and changes. |
 | `locale` | `string` | Updates date input and labels. Defaults to `en-US`. |
+| `measurementUnit` | `'inch' \| 'cm'` | Updates lengths in dialogs and rulers. Defaults to the unit for `locale`, else for the catalog language. |
 | `mode` | `'edit' \| 'view' \| 'suggesting'` | Updates in place. When omitted, `w:trackRevisions` can select suggesting. |
 | `zoom`, `zoomMode` | `number`, `ZoomMode \| 'auto'` | Updates in place. |
 | `colorMode` | `'light' \| 'dark' \| 'system'` | Updates the chrome theme, including dialogs and pop-out windows. |
 | `translate` | `(key, params?) => string` | Updates surface labels in place. |
-| `tableInteractionLabel` | `(key) => string` | Resolves table insertion and select-handle labels. |
+| `tableInteractionLabel` | `(key) => string` | Resolves table insertion, deletion, and select-handle labels. |
 | `popups` | Popup map | Lists popups that `Content` renders. |
 | `onReady`, `onChange`, `onFontError` | Callbacks | Report readiness, document changes, and font errors. |
 
@@ -232,7 +240,7 @@ Packaged chrome already applies this rule.
 - The `file.pageSetup` and `paragraph.dialog` slots do not open a dialog. Their `execute()` returns `false`.
 - Use `snapshot().isLoading`, not `isOpening`, to mount content conditionally. Both flags can read `false` briefly while the instance changes.
 - Place `Navigation` inside `Viewport`, or beside it in a row with `position: relative`.
-- Navigation overlays the page when less than 320 pixels remain beside it. Visible review space reduces that room. With review `overflow: 'scroll'`, only the marker strip counts.
+- Navigation overlays the page when less than 320 pixels remain beside it. Under a fit zoom mode, it also overlays the page when the widest page at the mode's `minZoom` does not fit beside it. Visible review space reduces that room. With review `overflow: 'scroll'`, only the marker strip counts.
 - Give the viewport's parent `position: relative` for `PageNumber`. An indicator inside the viewport renders into that parent.
 - With the context-menu preset enabled, unmatched children appear after the packaged rows.
 - A `DocxEditorReview` root callback cannot include sibling root parts. To add them, put the callback on `DocxEditorReview.List`.

@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "New table row cells held an empty seed run with the paragraph mark's run properties, and text inserted into a paragraph with no runs took only the mark's character style and complex-script flags.",
+  "after": "New table row cells hold only the paragraph mark. Text inserted into a paragraph with no runs takes the mark's run properties, except hiding and revision marks.",
+  "reason": "The operations keep their released fields. Peers receive the new cells and the inserted run as shared content, not as operations to repeat, so released peers converge on the same content.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-row-insert-format-peers.test.ts",
+    "packages/core/src/editor/__tests__/table-insert-row-format.test.ts",
+    "packages/editor-api/src/runtime/__tests__/runtime-row-formatting.test.ts"
+  ],
+  "changeset": "new-row-mark-only",
+  "migration": null
+}

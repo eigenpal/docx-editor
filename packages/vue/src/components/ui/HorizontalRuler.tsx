@@ -1,16 +1,16 @@
 /**
- * The horizontal ruler — page margins plus Word's four indent handles.
+ * The horizontal ruler — page margins plus the four standard indent handles.
  *
  * Margins are the grey zones at either end; dragging the grey/white boundary moves them.
  *
- * The indent handles are Word's, not Google's three:
+ * There are four indent handles, not three:
  *
  *   ▽  first line   at leftMargin + left + firstLine
  *   △  hanging      at leftMargin + left      — drags `left`, PINS the first-line marker
  *   ▭  left box     at leftMargin + left      — drags `left`, TAKES the first line with it
  *   △  right        at pageWidth - rightMargin - right
  *
- * The hanging triangle and the left box are coincident horizontally, as in Word, and are
+ * The hanging triangle and the left box are coincident horizontally, and are
  * separated vertically instead — the box sits below the strip. They differ only in what a
  * drag takes with them.
  *
@@ -27,12 +27,14 @@ import {
   rulerTabPosition,
   SNAP_TWIPS_CM,
   SNAP_TWIPS_INCH,
+  TAB_ALIGNMENT_LABELS,
   type RulerIndent,
   type RulerIndentHandle,
   type RulerPageMetrics,
 } from '@docx-editor.dev/core/editor';
 import { twipsToPixels, pixelsToTwips, formatPx } from '../../lib/units';
 import { useTranslation } from '../../i18n';
+import { useRulerLengthText } from './ruler-length';
 
 // ============================================================================
 // TYPES
@@ -67,8 +69,8 @@ export interface HorizontalRulerProps {
    * Paint the four indent handles.
    *
    * Off by default so a ruler with no paragraph context does not show handles pinned at
-   * zero. When on they are painted whatever `indentEditable` says: Word shows the markers
-   * on a read-only document and simply refuses the drag, and hiding them would remove the
+   * zero. When on they are painted whatever `indentEditable` says: the markers show
+   * on a read-only document and the drag is refused, and hiding them would remove the
    * only place a reader can see a paragraph's indents.
    */
   showIndentHandles?: boolean;
@@ -95,8 +97,6 @@ type MarkerType = 'leftMargin' | 'rightMargin' | RulerIndentHandle;
 
 const DEFAULT_PAGE_WIDTH_TWIPS = 12240;
 const DEFAULT_MARGIN_TWIPS = 1440;
-const TWIPS_PER_INCH = 1440;
-const TWIPS_PER_CM = 567;
 
 /** The band carrying the grey margin zones, the ticks and the labels. */
 const STRIP_HEIGHT = 20;
@@ -119,11 +119,6 @@ const FLUSH: RulerIndent = { left: 0, right: 0, firstLine: 0 };
 // ============================================================================
 // HELPERS
 // ============================================================================
-
-function formatValueForTooltip(twips: number, unit: 'inch' | 'cm'): string {
-  if (unit === 'inch') return (twips / TWIPS_PER_INCH).toFixed(2) + '"';
-  return (twips / TWIPS_PER_CM).toFixed(1) + ' cm';
-}
 
 /** The keyboard nudge: one grid step, or one twip with Shift for fine placement. */
 function nudgeStep(unit: 'inch' | 'cm', fine: boolean): number {
@@ -168,7 +163,9 @@ export const HorizontalRuler = defineComponent({
     },
   },
   setup(props) {
-    const { t } = useTranslation();
+    // Read `t` at render time, so a catalog change re-translates the labels.
+    const translation = useTranslation();
+    const lengthText = useRulerLengthText();
     const dragging = ref<MarkerType | null>(null);
     const hoveredMarker = ref<MarkerType | null>(null);
     const dragValue = ref<number | null>(null);
@@ -272,7 +269,7 @@ export const HorizontalRuler = defineComponent({
 
       const handleProps = (
         handle: RulerIndentHandle,
-        labelKey: Parameters<typeof t>[0],
+        labelKey: Parameters<typeof translation.t>[0],
         value: number
       ) => ({
         positionPx: marker(handle),
@@ -307,9 +304,9 @@ export const HorizontalRuler = defineComponent({
           event.preventDefault();
           nudge(handle, event.key === 'ArrowLeft' ? -1 : 1, event.shiftKey);
         },
-        label: t(labelKey),
+        label: translation.t(labelKey),
         valueNow: value,
-        valueText: formatValueForTooltip(value, unit),
+        valueText: lengthText(value, unit),
         pageWidthTwips,
       });
 
@@ -333,7 +330,7 @@ export const HorizontalRuler = defineComponent({
           // A GROUP, not a slider: it contains sliders. It carried `aria-valuemin`/`max` with
           // no `aria-valuenow`, which describes nothing.
           role="group"
-          aria-label={t('ruler.horizontal')}
+          aria-label={translation.t('ruler.horizontal')}
         >
           {/* Grey margin zones — drag anywhere in the grey to move the margin. */}
           <div
@@ -420,12 +417,16 @@ export const HorizontalRuler = defineComponent({
             <TabMarker
               key={tab.position}
               tabMark={tab}
+              label={translation.t('ruler.tabStop', {
+                alignment: translation.t(TAB_ALIGNMENT_LABELS[tab.alignment]),
+                position: lengthText(tab.position, unit),
+              })}
               positionPx={twipsToPixels(rulerTabPosition(tab.position, page, current)) * zoom}
               onDoubleClick={() => props.onTabMarkRemove?.(tab.position)}
             />
           ))}
 
-          {/* === WORD'S FOUR INDENT HANDLES === */}
+          {/* === THE FOUR INDENT HANDLES === */}
           {(props.showIndentHandles ?? false) && (
             <>
               <IndentTriangle
@@ -450,7 +451,7 @@ export const HorizontalRuler = defineComponent({
           {/* Drag tooltip */}
           {dragging.value && dragValue.value !== null && dragPositionPx.value !== null && (
             <DragTooltip
-              value={formatValueForTooltip(dragValue.value, unit)}
+              value={lengthText(dragValue.value, unit)}
               positionPx={dragPositionPx.value}
             />
           )}
@@ -602,7 +603,7 @@ function IndentTriangle({ direction, anchor, ...props }: IndentTriangleProps): V
 }
 
 /**
- * The left-indent box — Word's rectangle below the hanging triangle.
+ * The left-indent box — the rectangle below the hanging triangle.
  *
  * Below rather than beside, which is what lets it share an x with the hanging triangle
  * without the two fighting over the same hit target.
@@ -665,6 +666,8 @@ function DragTooltip({ value, positionPx }: { value: string; positionPx: number 
 
 interface TabMarkerProps {
   tabMark: RulerTabStop;
+  /** The translated title: the alignment and the position. */
+  label: string;
   positionPx: number;
   onDoubleClick: () => void;
 }
@@ -677,7 +680,7 @@ const TAB_SYMBOLS: Record<string, string> = {
   bar: '|',
 };
 
-function TabMarker({ tabMark, positionPx, onDoubleClick }: TabMarkerProps): VNode {
+function TabMarker({ tabMark, label, positionPx, onDoubleClick }: TabMarkerProps): VNode {
   return (
     <div
       style={{
@@ -699,7 +702,7 @@ function TabMarker({ tabMark, positionPx, onDoubleClick }: TabMarkerProps): VNod
         e.stopPropagation();
         onDoubleClick();
       }}
-      title={`${tabMark.alignment} tab at ${(tabMark.position / 1440).toFixed(2)}"`}
+      title={label}
     >
       {TAB_SYMBOLS[tabMark.alignment] || 'L'}
     </div>
@@ -732,18 +735,6 @@ export function getRulerDimensions(
   const leftMargin = twipsToPixels(lm) * zoom;
   const rightMargin = twipsToPixels(rm) * zoom;
   return { width, leftMargin, rightMargin, contentWidth: width - leftMargin - rightMargin };
-}
-
-export function getMarginInUnits(marginTwips: number, unit: 'inch' | 'cm'): string {
-  return unit === 'inch'
-    ? (marginTwips / TWIPS_PER_INCH).toFixed(2) + '"'
-    : (marginTwips / TWIPS_PER_CM).toFixed(1) + ' cm';
-}
-
-export function parseMarginFromUnits(value: string, unit: 'inch' | 'cm'): number | null {
-  const num = parseFloat(value.replace(/[^\d.]/g, ''));
-  if (isNaN(num)) return null;
-  return Math.round(num * (unit === 'inch' ? TWIPS_PER_INCH : TWIPS_PER_CM));
 }
 
 export default HorizontalRuler;

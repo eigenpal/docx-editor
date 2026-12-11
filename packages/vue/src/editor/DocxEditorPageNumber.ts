@@ -80,8 +80,12 @@ export const DocxEditorPageNumber = defineComponent({
       ([editor, pageTotal, vp], _previous, onCleanup) => {
         visible.value = false;
         if (!editor || !vp || pageTotal <= 1) return;
-        current.value = editor.getCurrentPage('viewport');
         const win = hostWindowOf(vp);
+        // No read here: `getCurrentPage` would finish a pending layout pass, and a new page
+        // total often arrives while one is pending, for example when a collaboration room
+        // installs its document. The label keeps the page the last scroll read, within the new
+        // total, and the chip stays hidden until a scroll reads the page in view again.
+        current.value = Math.min(current.value, pageTotal);
         let hideTimer: number | null = null;
         const onScroll = () => {
           current.value = editor.getCurrentPage('viewport');

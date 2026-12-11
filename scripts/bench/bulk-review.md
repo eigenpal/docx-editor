@@ -84,7 +84,7 @@ The browser demo is at `http://localhost:5173/?bulkReview=1&fixture=bulk-review.
 bunx playwright test --config e2e/editor-smoke.config.ts bulk-review.interaction.spec.ts
 ```
 
-The user guide in `docs/site/content/editor-api/revisions.mdx` documents selection, result fields, skip reasons, recovery, migration, and runnable examples. It follows Google's task-oriented [developer documentation style](https://developers.google.com/style): address the reader, use active voice, introduce prerequisites, and explain what each example accomplishes.
+The user guide in `docs/site/content/editor-api/revisions.mdx` documents selection, result fields, skip reasons, recovery, migration, and runnable examples. It follows the task-oriented [developer documentation style](https://developers.google.com/style): address the reader, use active voice, introduce prerequisites, and explain what each example accomplishes.
 
 ## Validation
 

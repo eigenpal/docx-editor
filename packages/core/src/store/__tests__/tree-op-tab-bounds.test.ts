@@ -48,7 +48,7 @@ describe('setParagraphTabStops bounds its own inputs', () => {
 
   const refused: { readonly name: string; readonly stops: readonly unknown[] }[] = [
     {
-      name: 'more tab stops than Word allows',
+      name: 'more tab stops than the limit allows',
       stops: Array.from({ length: 65 }, (_unused, index) => stop(100 + index)),
     },
     { name: 'a position past the page bound', stops: [stop(99_999_999)] },

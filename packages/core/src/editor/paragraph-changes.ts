@@ -178,7 +178,7 @@ function fromDirty(
 }
 
 /** A peer's change. A collaborative undo or redo of this replica carries its own actor. */
-function isPeerChange(change: TreeModelChange, localActor: string | undefined): boolean {
+export function isPeerChange(change: TreeModelChange, localActor: string | undefined): boolean {
   if (change.origin !== ORIGIN_IDS.mutationRemote) return false;
   return localActor === undefined || change.actorId !== localActor;
 }

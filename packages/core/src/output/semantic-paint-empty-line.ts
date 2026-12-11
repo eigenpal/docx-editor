@@ -1,5 +1,14 @@
 import type { LineRecord, ResolvedRunStyle } from '../layout/index.ts';
 import { DEFAULT_RUN_STYLE } from '../layout/run-style.ts';
+import { depthBelowGlyphs } from '../layout/run-text-effect-extent.ts';
+
+/**
+ * How far the band of a line without text reaches below the line top: the box without the
+ * line-spacing depth and the text-effect room below the paragraph mark. Zero for a line with text.
+ */
+export function emptyLineBand(line: LineRecord): number {
+  return line.spans.length === 0 ? line.box.height - depthBelowGlyphs(line) : 0;
+}
 
 /** Give lines without text a native composition anchor. */
 export function appendEmptyLineAnchor(

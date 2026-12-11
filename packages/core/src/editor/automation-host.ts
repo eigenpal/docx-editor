@@ -1,8 +1,10 @@
 import { layoutProjectionOf } from '../layout/revision-projection.ts';
 import { caretAt } from '@docx-editor.dev/core/layout';
 import {
+  batchNeedsPagination,
   paginationSnapshotOf,
   paginationContextFor,
+  paragraphStartPageTexts,
   type AutomationPaginationSnapshot,
 } from '../automation/pagination.ts';
 import { documentReads } from '../automation/reads.ts';
@@ -38,7 +40,7 @@ import type {
   AutomationPortApplyResult,
   AutomationStagedOps,
 } from '../automation/document-port.ts';
-import type { ReviewWriteIntent } from './paginated-surface-contract.ts';
+import type { ReviewWriteIntent, ScaleMutableSurface } from './paginated-surface-contract.ts';
 import { automationParagraphNodeId, createAutomationHost } from '../automation/host.ts';
 import type { HighlightRange } from '../contracts/editor-highlights.ts';
 import { replaceDocumentError } from '../automation/plan-replace-document.ts';
@@ -273,7 +275,7 @@ function sessionPort(
     localChangeTracking: true,
     suggesting: () => editor.surface?.editingMode() === 'suggest',
     async prepare(request) {
-      if (!request.operations.some((operation) => operation.op === 'updateFieldResult')) return;
+      if (!batchNeedsPagination(request)) return;
       fieldPagination = undefined;
       fieldPaginationPackage = null;
       const surface = editor.surface;
@@ -291,6 +293,11 @@ function sessionPort(
       return reads
         ? paginationContextFor(fieldPagination, reads.part, paragraphId, fieldNodeId)
         : null;
+    },
+    paragraphPageNumbers(paragraphIds) {
+      const current = sync()?.currentPackage() ?? null;
+      if (!current || current !== fieldPaginationPackage) return null;
+      return paragraphStartPageTexts(fieldPagination, paragraphIds);
     },
     revision() {
       sync();
@@ -312,6 +319,9 @@ function sessionPort(
     trackedRangeReplacement: () => !editor.surface?.collaborationSession(),
     replacementLanding: (paragraphId, start, end) =>
       editor.surface?.replacementLanding(paragraphId, start, end) ?? null,
+    // The attribution `apply` gives the ops below, for a planner that reads where they land.
+    trackedOps: (ops) =>
+      (editor.surface as ScaleMutableSurface | null)?.automationTrackedOps(ops) ?? ops,
     apply(
       staged: AutomationStagedOps,
       scope: StoryScope,
@@ -514,7 +524,7 @@ function sessionPort(
     // and there is no second coordinate space that could drift. Collapsing to one end is done
     // by pointing both ends at it, which is what a caret IS to the surface.
     //
-    // THROUGH THE EDITOR COMMAND, not `surface.setSelection` directly. The public Office-shaped
+    // THROUGH THE EDITOR COMMAND, not `surface.setSelection` directly. The public Office.js-shaped
     // contract says selecting also navigates the reader to the range, and `setSelection` is the
     // canonical focus-independent path that installs the logical selection and reveals its head
     // from layout geometry. That keeps virtualized pages viable: the target usually has no DOM

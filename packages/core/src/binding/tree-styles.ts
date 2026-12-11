@@ -10,7 +10,11 @@
 // declaration from a validated token or produces nothing, so a crafted attribute cannot
 // close the declaration and start its own.
 
-import { readTwipsMeasure, type OoxmlProperty } from '@docx-editor.dev/core/store';
+import {
+  readHalfPointMeasure,
+  readTwipsMeasure,
+  type OoxmlProperty,
+} from '@docx-editor.dev/core/store';
 
 /** `w:val` of a property, or undefined. */
 function val(property: OoxmlProperty): string | undefined {
@@ -24,7 +28,6 @@ function isOn(property: OoxmlProperty): boolean {
 }
 
 const HEX_COLOR = /^[0-9A-Fa-f]{6}$/;
-const UNSIGNED = /^\d{1,6}$/;
 
 /** `auto` resolves to the reader's default rather than a colour of its own. */
 function colorValue(raw: string | undefined): string | null {
@@ -156,10 +159,11 @@ export function runPropsToCss(props: readonly OoxmlProperty[]): string {
         break;
       }
       case 'sz': {
-        // `w:sz` is HALF-points.
-        const raw = val(property);
-        if (raw !== undefined && UNSIGNED.test(raw))
-          declarations.push(`font-size:${Number(raw) / 2}pt`);
+        // `w:sz` is HALF-points, or a universal measure (`ST_HpsMeasure`, Part 1, 17.18.42).
+        const halfPoints = readHalfPointMeasure(val(property));
+        // Bounded as the old integer form was (six digits), so a file cannot write a huge size.
+        if (halfPoints !== null && halfPoints >= 0 && halfPoints <= 999_999)
+          declarations.push(`font-size:${halfPoints / 2}pt`);
         break;
       }
       case 'rFonts': {

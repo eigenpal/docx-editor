@@ -255,7 +255,8 @@ test('table border color and cell fill use the shared colour picker', async () =
     // The shared colour picker: six theme rows, the standard row, and the hex field.
     const grid = popup.querySelector('.docx-color-picker__content--inline')!;
     expect(grid.querySelectorAll('[data-color-swatch]')).toHaveLength(70);
-    expect(grid.querySelector('.docx-color-picker__hex input')).not.toBeNull();
+    // A hex code is left-to-right text in every interface language (#2434).
+    expect(grid.querySelector('.docx-color-picker__hex input')?.getAttribute('dir')).toBe('ltr');
     if (slot === 'table.cellFill') {
       grid.querySelector<HTMLButtonElement>('[data-pick="accent1"]')!.click();
       await flush();

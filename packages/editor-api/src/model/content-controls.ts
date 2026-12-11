@@ -16,12 +16,12 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // A CONTROL'S CONTENTS ARE NOT ITS VALUE. `text` reads the characters; `setValue` writes in the
 // vocabulary the control's own type accepts — a declared item for a dropdown, an ISO date for a
 // date picker, a state for a checkbox — because writing "true" into a checkbox's runs would
-// produce a document whose glyph and whose `w14:checked` disagree. The typed accessors Word
+// produce a document whose glyph and whose `w14:checked` disagree. The typed accessors Office.js
 // exposes as `checkboxContentControl`, `dropDownListContentControl` and the rest are recorded as
 // omissions in `compat/manifest.json`: one `setValue` covers the same ground without shipping
 // five sibling objects that each answer one field.
 //
-// `appearance` AND `color` ARE NOT HERE. Both are `w15` extension properties — how Word DRAWS
+// `appearance` AND `color` ARE NOT HERE. Both are `w15` extension properties — how an app DRAWS
 // the control's boundary, not what the control is — and this engine paints its own furniture from
 // the control's properties rather than from a stored chrome colour. Answering them would mean
 // declaring a w15 binding whose only consumer is a value nothing renders. Recorded as omissions.
@@ -155,7 +155,7 @@ export class ContentControl extends ModelObject implements PromisedItem {
     this.#writeMetadata('tag', { tag: metadata(value, `${this.path.label}.tag`) });
   }
 
-  /** `w:alias` — what Word's UI calls the control's title. `''` where absent. */
+  /** `w:alias` — what the user interface calls the control's title. `''` where absent. */
   get title(): string {
     return this.loadedProperty<string>('title');
   }
@@ -339,8 +339,9 @@ export class ContentControl extends ModelObject implements PromisedItem {
   /**
    * Remove the control.
    *
-   * `keepContent` true is Word's own "Remove content control": the wrapper goes and the text it
-   * held stays exactly where it was. False takes the content with it. False refuses with
+   * `keepContent` true is the standard "Remove content control": the wrapper goes and the text it
+   * held stays exactly where it was. False takes the content with it; a table cell, header,
+   * footer, or note that the removal empties keeps an empty paragraph. False refuses with
    * `NotSupported` for a block control that follows a table at the end of a body, note, or
    * text box, because that story keeps a paragraph after the table.
    */
@@ -625,7 +626,7 @@ function requiredMetadata(value: unknown, target: string): string {
 }
 
 /**
- * Word's range locations, in the protocol's own words.
+ * Office.js range locations, in the protocol's own words.
  *
  * `Whole` and `Content` name the same stretch and `Before`/`After` the content's own edges,
  * because a control's boundary marks take up no offset in the text this API addresses — the same

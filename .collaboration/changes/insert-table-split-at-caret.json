@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Insert Table placed a new table before the caret paragraph at every caret position.",
+  "after": "Insert Table places the table before, after, or between the halves of the caret paragraph. A split and the table insertion run as one local insertTable op with splitAt.",
+  "reason": "Peers receive an ordinary paragraph split and an ordinary table insertion in the shared tree. Released readers already understand both, so shared meaning, identities, and repair stay unchanged. The splitAt field is local to the op and is not stored in shared state.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/insert-table-at-caret-editors.test.ts",
+    "packages/core/src/editor/__tests__/insert-table-at-caret.test.ts",
+    "packages/core/src/store/__tests__/insert-table-op.test.ts"
+  ],
+  "changeset": "insert-table-at-caret",
+  "migration": null
+}

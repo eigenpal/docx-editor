@@ -23,7 +23,7 @@
 - **WHEN** a user presses Backspace or Delete at a caret or over a browser-native selection
 - **THEN** the binding commits precise semantic deletion operations, including supported run-boundary deletion and paragraph join
 
-#### Scenario: Word-like keymap command commits
+#### Scenario: Keymap command commits
 
 - **WHEN** a repository-specified ProseMirror keymap handles Enter, Backspace, Delete, Mod-B/I/U, or select-all
 - **THEN** the command uses the current projection and commits authored effects only through typed `DocOp`s

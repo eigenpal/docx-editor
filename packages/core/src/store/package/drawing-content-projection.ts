@@ -1,5 +1,5 @@
 // What a drawing paints besides a plain picture: a picture frame, a group picture, vector shapes,
-// a text box story, the text of group members, a SmartArt diagram, a chart from its chart part,
+// a text box story, the text of group members, a DrawingML diagram, a chart from its chart part,
 // or a drawing canvas.
 
 import { readChartSummary, type DrawingChartSummary } from './chart-summary.ts';
@@ -36,6 +36,8 @@ export interface DrawingContentProjection {
   readonly vectorShape: VectorShapeProjection | null;
   readonly textboxStory: TextboxStoryProjection | null;
   readonly groupTextboxes?: readonly GroupTextboxProjection[];
+  /** See {@link DrawingProjection.groupFixedMembersBottomEmu}. */
+  readonly groupFixedMembersBottomEmu?: number;
   /** Something paints, so an "unsupported graphic" diagnostic no longer applies. */
   readonly paints: boolean;
   /**

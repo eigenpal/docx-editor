@@ -7,14 +7,12 @@
 // `sdtContentLocked` refuses it. A checkbox or a picture still goes in one press, because its
 // glyph is the whole control and there is nothing to show before it goes.
 //
-// A selection that covers a whole content-locked control removes it, together with the text
-// around it in the same paragraph. Deleting the range as text alone touched the locked
-// characters, so the store refused the whole edit.
+// A selection over controls is the range deletion's job (`covered-control-delete.ts`), which
+// removes a control or keeps it with its prompt, as far as its lock allows.
 //
 // The rule is the same with either `lockedControlNavigation` value.
 
 import type {
-  ContentControlBoundaryRecord,
   SemanticLayout,
   SemanticPosition,
   SemanticSelection,
@@ -59,60 +57,6 @@ export interface AtomicControlDeletionInput {
   readonly tracked?: boolean;
 }
 
-function contentLockedInline(control: ContentControlBoundaryRecord): boolean {
-  return (
-    control.level === 'inline' &&
-    control.range !== undefined &&
-    control.range.start < control.range.end &&
-    (control.effectiveLock === 'contentLocked' || control.effectiveLock === 'sdtContentLocked')
-  );
-}
-
-/**
- * The ops that remove `[from, to)` in one paragraph when it covers at least one whole
- * content-locked control: each outermost covered control goes as a node, and the text between
- * them goes as text. Ops run from the end of the range back, so no op shifts the offsets of
- * the ops after it. Null when the range covers no such control.
- */
-export function coveredLockedControlOps(
-  layout: SemanticLayout,
-  from: SemanticPosition,
-  to: SemanticPosition
-): TreeDocOp[] | null {
-  const covered = (layout.contentControls ?? []).filter(
-    (control) =>
-      contentLockedInline(control) &&
-      control.range!.paragraphId === from.paragraphId &&
-      control.range!.start >= from.offset &&
-      control.range!.end <= to.offset
-  );
-  const outermost = covered
-    .filter(
-      (control) =>
-        !covered.some(
-          (other) =>
-            other !== control &&
-            other.range!.start <= control.range!.start &&
-            other.range!.end >= control.range!.end &&
-            other.nestingDepth < control.nestingDepth
-        )
-    )
-    .sort((a, b) => b.range!.start - a.range!.start);
-  if (outermost.length === 0) return null;
-  const paragraphId = from.paragraphId;
-  const ops: TreeDocOp[] = [];
-  let end = to.offset;
-  for (const control of outermost) {
-    if (control.range!.end < end) {
-      ops.push({ op: 'deleteText', paragraphId, start: control.range!.end, end });
-    }
-    ops.push({ op: 'removeContentControl', controlId: control.id, keepContent: false });
-    end = control.range!.start;
-  }
-  if (from.offset < end) ops.push({ op: 'deleteText', paragraphId, start: from.offset, end });
-  return ops;
-}
-
 /**
  * What Backspace (`backward`) or Delete (`forward`) does with an atomic inline control, or
  * null when the key has no atomic control to act on and its ordinary rules apply.
@@ -122,13 +66,8 @@ export function atomicControlDeletion(
 ): AtomicControlDeletion | null {
   const { anchor, head } = input.selection;
   if (anchor.paragraphId !== head.paragraphId) return null;
-  if (anchor.offset !== head.offset) {
-    // A tracked range deletion is planned as text: the store strikes a covered control whole.
-    if (input.tracked) return null;
-    const [from, to] = anchor.offset < head.offset ? [anchor, head] : [head, anchor];
-    const ops = coveredLockedControlOps(input.layout, from, to);
-    return ops ? { kind: 'remove', ops, collapseTo: from } : null;
-  }
+  // A range is the range deletion's job: it handles the controls the range covers.
+  if (anchor.offset !== head.offset) return null;
   const position = input.shown(head);
   const backward = input.direction === 'backward';
   const control = input.controlBeside(position, backward ? 'before' : 'after');

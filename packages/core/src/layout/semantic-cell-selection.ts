@@ -3,7 +3,7 @@
 // Dragging across cells does not mean the same thing as dragging across text. Sweeping from
 // A1 to B2 selects FOUR CELLS, not the run of characters between the first and the last —
 // which would take in everything painted in between and let a single delete unpick the table.
-// A word processor selects the rectangle, and so does this.
+// The correct selection is the rectangle, and this selects it.
 //
 // It is expressed as a SIBLING of the text selection rather than a variant of it. A union
 // would push a narrowing branch into every reader of `SemanticSelection` — ordering, deletion,
@@ -15,6 +15,7 @@
 import { paragraphTextFromLayout, type SemanticSelection } from './semantic-interaction.ts';
 import { tableCaretContext } from './table-caret-context.ts';
 import { fragmentParagraphs } from './line-segments.ts';
+import { uprightTextboxStoriesOnPage } from './textbox-story-origins.ts';
 import type { TableCellAddress } from './semantic-hit-test.ts';
 import {
   paragraphFragmentsOf,
@@ -39,6 +40,16 @@ export interface CellSelection {
   readonly rows: { readonly from: number; readonly to: number };
   /** Inclusive grid columns. */
   readonly columns: { readonly from: number; readonly to: number };
+  /**
+   * True when the rectangle was selected as whole rows (`w:tr`, `CT_Row`, ECMA-376 Part 1
+   * §17.4.78), with their row ends: from the row grip, the row menu, or the select-row or
+   * select-table command. A drag or Shift+arrow across cells leaves it out, also when the
+   * cells fill whole rows. A copy of a row selection carries whole rows, and whole rows
+   * pasted over a row selection go above it. Any other paste over cells replaces the
+   * contents of the cells (`w:tc`, `CT_Tc`, §17.4.65). The flag is local to this editor and
+   * never reaches the document or collaborators.
+   */
+  readonly selectedAsRows?: boolean;
   /**
    * The equivalent text range.
    *
@@ -169,6 +180,11 @@ function tableIndex(layout: SemanticLayout): Map<string, TableIndex> {
         );
       }
     }
+    // A text box story (`w:txbxContent`, CT_TxbxContent, ECMA-376 Part 1, 20.4.2.38) takes
+    // tables too. Its blocks measure from the story's content origin inside the box.
+    for (const { story, x, y } of uprightTextboxStoriesOnPage(page)) {
+      visit(story.fragments, page.index, x, y);
+    }
   }
 
   const index = new Map<string, TableIndex>();
@@ -207,7 +223,7 @@ const spans = (cell: GridExtent): { from: number; to: number } => ({
  * The rectangle two cells define.
  *
  * Grown to a fixpoint rather than taken literally: a cell that spans two columns cannot be
- * half selected, and a vertically merged run cannot be selected in the middle. Word grows the
+ * half selected, and a vertically merged run cannot be selected in the middle. Selection grows the
  * rectangle until every cell it touches is wholly inside it, so dragging into a merged cell
  * pulls the selection out to that cell's full extent.
  */
@@ -295,6 +311,91 @@ export function cellSelectionBetween(
   };
 }
 
+/**
+ * The rectangle a text range stands for when its two ends sit in different cells of one table,
+ * or null. A range from inside one cell into another cell selects whole cells, as a drag does:
+ * Delete and Cut clear them, and typing replaces the first cell's text (`w:tc`, `CT_Tc`,
+ * ECMA-376 Part 1 §17.4.65). A range with an end outside the table, or in a nested table of
+ * another cell, stays a text range.
+ */
+export function cellSelectionForRange(
+  layout: SemanticLayout,
+  selection: SemanticSelection
+): CellSelection | null {
+  if (selection.anchor.paragraphId === selection.head.paragraphId) return null;
+  const anchor = cellAddressAt(layout, selection.anchor.paragraphId);
+  const head = cellAddressAt(layout, selection.head.paragraphId);
+  if (!anchor || !head || anchor.cellId === head.cellId) return null;
+  return cellSelectionBetween(layout, anchor, head);
+}
+
+/**
+ * The same cell selection in a newer layout, after an edit that this editor did not make,
+ * such as a collaborator's row or column deletion, or after an undo or redo step that was
+ * made from it.
+ *
+ * Cells (`w:tc`, CT_Tc, ECMA-376 Part 1 §17.4.65) keep their ids across such an edit, but
+ * their row ordinals and the selection's text range move, and deleted cells are gone. The
+ * selection becomes the rectangle around the selected cells that are left, grown over merges
+ * as {@link cellSelectionBetween} does. Null when no selected cell is left. The same object
+ * when nothing about it changed.
+ *
+ * Engine glue for the editor surface, not for hosts.
+ *
+ * @internal
+ */
+export function remapCellSelection(
+  layout: SemanticLayout,
+  selection: CellSelection | null
+): CellSelection | null {
+  if (!selection) return null;
+  const table = tableIndex(layout).get(selection.tableId);
+  if (!table) return null;
+  const wanted = new Set(selection.cellIds);
+  let first: PlacedCell | null = null;
+  let last: PlacedCell | null = null;
+  let columnFrom = Infinity;
+  let columnTo = -Infinity;
+  for (const entry of table.placed) {
+    if (entry.isHeaderRepeat || !wanted.has(entry.cell.id)) continue;
+    first ??= entry;
+    last = entry;
+    columnFrom = Math.min(columnFrom, spans(entry.cell).from);
+    columnTo = Math.max(columnTo, spans(entry.cell).to);
+  }
+  if (!first || !last) return null;
+  const corner = (entry: PlacedCell, gridColumn: number) => ({
+    tableId: selection.tableId,
+    rowId: '',
+    cellId: entry.cell.id,
+    rowIndex: entry.rowIndex,
+    gridColumn,
+    gridSpan: 1,
+  });
+  const rectangle = cellSelectionBetween(layout, corner(first, columnFrom), corner(last, columnTo));
+  if (!rectangle) return null;
+  // A row selection stays one while it still spans the table's width.
+  const asRows =
+    selection.selectedAsRows === true && cellSelectionSpan(layout, rectangle).wholeRows;
+  const next = asRows ? { ...rectangle, selectedAsRows: true } : rectangle;
+  const same =
+    next.cellIds.length === selection.cellIds.length &&
+    next.cellIds.every((id, index) => id === selection.cellIds[index]) &&
+    next.rows.from === selection.rows.from &&
+    next.rows.to === selection.rows.to &&
+    next.columns.from === selection.columns.from &&
+    next.columns.to === selection.columns.to &&
+    next.selectedAsRows === selection.selectedAsRows &&
+    sameSelection(next.text, selection.text);
+  return same ? selection : next;
+}
+
+const sameSelection = (left: SemanticSelection, right: SemanticSelection): boolean =>
+  left.anchor.paragraphId === right.anchor.paragraphId &&
+  left.anchor.offset === right.anchor.offset &&
+  left.head.paragraphId === right.head.paragraphId &&
+  left.head.offset === right.head.offset;
+
 /** Every cell of a table, as one rectangle; null when the table is not laid out. */
 export function wholeTableCellSelection(
   layout: SemanticLayout,
@@ -312,14 +413,83 @@ export function wholeTableCellSelection(
     lastRow = Math.max(lastRow, entry.rowIndex);
   }
   if (cellIds.length === 0) return null;
+  // The whole table is selected with its row ends, as whole rows are.
   return {
     kind: 'cells',
     tableId,
     cellIds,
     rows: { from: 0, to: lastRow },
     columns: { from: 0, to: columnCountOf(table) - 1 },
+    selectedAsRows: true,
     text: textRangeOf(layout, tableId, cellIds),
   };
+}
+
+/**
+ * Whether a rectangle spans the full width of its table (whole rows) or its full height
+ * (whole columns). Backspace deletes whole rows or whole columns at once and asks about any
+ * other rectangle (`w:tr`, `CT_Row`, ECMA-376 Part 1 §17.4.78; `w:tc`, `CT_Tc`, §17.4.65).
+ */
+export function cellSelectionSpan(
+  layout: SemanticLayout,
+  selection: CellSelection
+): { readonly wholeRows: boolean; readonly wholeColumns: boolean } {
+  const whole = wholeTableCellSelection(layout, selection.tableId);
+  if (!whole) return { wholeRows: false, wholeColumns: false };
+  return {
+    wholeRows:
+      selection.columns.from <= whole.columns.from && selection.columns.to >= whole.columns.to,
+    wholeColumns: selection.rows.from <= whole.rows.from && selection.rows.to >= whole.rows.to,
+  };
+}
+
+/**
+ * The same rectangle on a newer layout, after an edit that changed only the content of its
+ * cells: the text range is read again. Null when a cell is no longer laid out in its table.
+ */
+export function refreshedCellSelection(
+  layout: SemanticLayout,
+  selection: CellSelection
+): CellSelection | null {
+  const table = tableIndex(layout).get(selection.tableId);
+  if (!table) return null;
+  const present = new Set(table.placed.map((entry) => entry.cell.id));
+  if (!selection.cellIds.every((id) => present.has(id))) return null;
+  return { ...selection, text: textRangeOf(layout, selection.tableId, selection.cellIds) };
+}
+
+/**
+ * The rows or the columns that a rectangle touches, across the whole table: every row from
+ * `rows.from` to `rows.to` (`'row'`), or every grid column from `columns.from` to
+ * `columns.to` (`'column'`). Merged cells widen the result as any rectangle does. Null when
+ * the table is not laid out.
+ */
+export function tableBandCellSelection(
+  layout: SemanticLayout,
+  tableId: string,
+  base: Pick<CellSelection, 'rows' | 'columns'>,
+  band: 'row' | 'column'
+): CellSelection | null {
+  const whole = wholeTableCellSelection(layout, tableId);
+  if (!whole) return null;
+  const rows = band === 'row' ? base.rows : whole.rows;
+  const columns = band === 'column' ? base.columns : whole.columns;
+  // Corners as addresses: the rectangle reads only the row ordinals and the grid columns.
+  const corner = (rowIndex: number, gridColumn: number): TableCellAddress => ({
+    tableId,
+    rowId: '',
+    cellId: '',
+    rowIndex,
+    gridColumn,
+    gridSpan: 1,
+  });
+  const cells = cellSelectionBetween(
+    layout,
+    corner(rows.from, columns.from),
+    corner(rows.to, columns.to)
+  );
+  // A row band is selected with its row ends (`CellSelection.selectedAsRows`).
+  return cells && band === 'row' ? { ...cells, selectedAsRows: true } : cells;
 }
 
 /** Whether a rectangle holds every cell of its table. */
@@ -463,6 +633,9 @@ function paragraphFragmentsEverywhereOn(page: PageRecord): ParagraphFragmentReco
     if (!area) continue;
     for (const note of area.notes) found.push(...paragraphFragmentsOfBlocks(note.fragments));
   }
+  for (const { story } of uprightTextboxStoriesOnPage(page)) {
+    found.push(...paragraphFragmentsOfBlocks(story.fragments));
+  }
   return found;
 }
 
@@ -520,10 +693,47 @@ export function cellSelectionRects(
   return rects;
 }
 
+/** A selected cell and its place in the rectangle, counted from the rectangle's first row and column. */
+export interface CellGridPlace {
+  readonly cellId: string;
+  readonly row: number;
+  readonly column: number;
+}
+
+/**
+ * Where each selected cell (`w:tc`, CT_Tc, ECMA-376 Part 1, 17.4.65) sits in the rectangle, in
+ * document order. A merged cell takes its leading grid column, as `cellSelectionText` reads it,
+ * so a paste puts back what a copy took. In a right-to-left table (`w:bidiVisual`, 17.4.1)
+ * column 0 is the rightmost, the column that the copy writes first.
+ */
+export function cellSelectionGrid(
+  layout: SemanticLayout,
+  selection: CellSelection
+): CellGridPlace[] {
+  const table = tableIndex(layout).get(selection.tableId);
+  if (!table) return [];
+  const wanted = new Set(selection.cellIds);
+  const rtl = table.placed.some((entry) => entry.cell.logicalGridColumn !== undefined);
+  const places = new Map<string, CellGridPlace>();
+  for (const entry of table.placed) {
+    if (entry.isHeaderRepeat || !wanted.has(entry.cell.id) || places.has(entry.cell.id)) continue;
+    const column = entry.cell.gridColumn + (rtl ? Math.max(1, entry.cell.gridSpan) - 1 : 0);
+    places.set(entry.cell.id, {
+      cellId: entry.cell.id,
+      row: entry.rowIndex - selection.rows.from,
+      column: rtl ? selection.columns.to - column : column - selection.columns.from,
+    });
+  }
+  return selection.cellIds.flatMap((id) => {
+    const place = places.get(id);
+    return place ? [place] : [];
+  });
+}
+
 /**
  * A cell selection as plain text: tabs between cells, newlines between rows.
  *
- * What a spreadsheet and every other word processor put on the clipboard for a rectangle, and
+ * The conventional clipboard text for a rectangle of cells, and
  * the only shape that survives the trip: the text range a rectangle stands in for would paste
  * back as one run of characters with the grid gone.
  */
@@ -591,6 +801,43 @@ export function tableContextAt(
   paragraphId: string
 ): TableCellContext | null {
   return tableCaretContext(layout, paragraphId);
+}
+
+/**
+ * The cell of a row that covers grid column `gridColumn`, from the row's first occurrence in
+ * layout, or the row's last cell when none covers it. Null for an unknown table or row.
+ */
+export function rowCellAtGridColumn(
+  layout: SemanticLayout,
+  tableId: string,
+  rowId: string,
+  gridColumn: number
+): TableCellFragmentRecord | null {
+  const table = tableIndex(layout).get(tableId);
+  if (!table) return null;
+  let last: TableCellFragmentRecord | null = null;
+  for (const entry of table.placed) {
+    if (entry.row.id !== rowId || entry.isHeaderRepeat) continue;
+    const start = entry.cell.logicalGridColumn ?? entry.cell.gridColumn;
+    if (gridColumn >= start && gridColumn < start + entry.cell.gridSpan) return entry.cell;
+    last = entry.cell;
+  }
+  return last;
+}
+
+/**
+ * The rows of a table that layout places in its header group (`w:tblHeader`, 17.4.49, from the
+ * row, its table style, or a merge from a header row), by row id. Null for an unknown table.
+ */
+export function tableHeaderRowIds(
+  layout: SemanticLayout,
+  tableId: string
+): ReadonlySet<string> | null {
+  const table = tableIndex(layout).get(tableId);
+  if (!table) return null;
+  const ids = new Set<string>();
+  for (const entry of table.placed) if (entry.row.isHeaderRow) ids.add(entry.row.id);
+  return ids;
 }
 
 /** Canonical table/row/cell ids for a caret or rectangular cell selection. */

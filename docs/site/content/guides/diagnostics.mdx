@@ -83,13 +83,14 @@ Switch on `kind` to narrow the event. Every event also has `schemaVersion`, `edi
 
 | Kind | When | Fields |
 | --- | --- | --- |
-| `document.open` | A document opened or failed to open. | `outcome` (`opened` or `rejected`), `sizeBucket`. Opened: `durationMs`, `pagesBucket` (omitted by headless hosts), and `shape` buckets. Rejected: `code` and the [failure detail](#failure-detail). |
+| `document.open` | A document opened or failed to open. | `outcome` (`opened` or `rejected`), `sizeBucket`. Opened: `durationMs` to the end of the layout of the whole document, `firstPageMs` to the first paint of a laid-out page, `pagesBucket`, `shape` buckets, and `unreadParts`, the roles of parts that the document opened without (see [Unread parts](#unread-parts)). Headless hosts omit `firstPageMs` and `pagesBucket`. Rejected: `code` and the [failure detail](#failure-detail). |
 | `document.save` | A `save()` call returned or failed. | `outcome` (`saved` or `rejected`), `durationMs`. Saved: `sizeBucket`. Rejected: `code` and the failure detail. |
 | `edit.rejected` | An edit, command, or tracked change was refused. | `code`, `origin` (`command`, `input`, or `automation`), `tracked`, `command` for a refused `exec` call, and the failure detail. |
 | `review.skipped` | A decision on tracked changes, such as **Accept All**, skipped some changes. A refused card reports `edit.rejected` first. In the editing API, only a refused batch reports it (`count` 1); `resolve()` returns its skips. | `code`, `count`, and the failure detail. |
-| `font.failed` | A font did not load; a substitute applies. | `code`. |
+| `font.failed` | A font did not load, or document text uses a family that has no font file. A substitute applies. | `code`. |
 | `history` | An undo step did not group as intended. Informational. | `code`. |
 | `custom-node` | A custom node payload could not be read. | `code`. The node name is not included. |
+| `hyphenation` | An opened document turns on automatic hyphenation, and its words stay whole. Informational. | `code`. Language tags are not included. |
 | `collab.status` | A collaboration session joined, disconnected, failed, or healed. | `status`, `previous`, `recovering`, and `code` when something is wrong. The first `ready` has `connectMs` when the editor observed the wait. |
 | `collab.participants` | The number of people in the room changed. | `count`, including this editor. |
 | `performance` | A timing summary after a minute, on page hide, or on close. | `windowMs`, optional `pagesBucket`, `interaction`, `layout`, and `paint`. Slow interactions add `code`. See [Measure performance](/docs/2.x/telemetry/performance). |
@@ -130,33 +131,51 @@ This event shows a malformed header:
 
 When you report a problem, include the code, the failure detail, and the `engineVersion` that your telemetry adds.
 
+## Unread parts
+
+A document opens when a part that layout and editing never read cannot be read: it is not well-formed XML, it has a DTD, or it is over the XML limits. Such parts are custom XML data, its properties, and the file properties. The editor keeps each one as stored bytes, never expands a DTD or entity in it, and saves it back unchanged. Any other malformed part refuses the open.
+
+In the browser editor, the `opened` event lists the roles of those parts in `unreadParts`, never their names. Each participant in a collaboration room reports them. The headless runtime does not report them. A data-bound content control whose store is unread keeps its saved text. While a custom XML store is unread, custom nodes cannot add or remove a store beside it.
+
+```json
+{
+  "kind": "document.open",
+  "outcome": "opened",
+  "unreadParts": ["custom-xml"],
+  "sizeBucket": "64-128KiB",
+  "durationMs": 180
+}
+```
+
 ## Codes
 
 `explainDiagnostic(code).docs` links to each code's anchor, such as `#edit-read-only`.
 
 ### Open
 
-Limits marked **server** accept a higher value for a trusted file through the `limits` option of `createServer`. The other limits are fixed security refusals.
+Limits marked **configurable** accept a higher value for a trusted file through the `limits` option of `createDocxEditor`, the `limits` prop of the React and Vue editors, or the `limits` option of `createServer`. The other limits are fixed security refusals. See [Set package limits](/docs/2.x/guides/open-failures#set-package-limits).
 
 | Code | Cause | Action |
 | --- | --- | --- |
 | <a id="open-unsupported-source" />`open.unsupported-source` | The input is not DOCX bytes. | Pass a `Uint8Array` or `ArrayBuffer` of a `.docx` file, or `'blank'`. |
 | <a id="open-zip-corrupt" />`open.zip-corrupt` | Not a valid ZIP archive, or an entry is damaged. | Ask for a fresh copy. |
-| <a id="open-zip-invalid-entry-name" />`open.zip-invalid-entry-name` | An entry path is unsafe, such as `..` or a leading `/`. | Refused for safety. |
-| <a id="open-zip-entry-limit" />`open.zip-entry-limit` | Too many archive entries. | Server: `limits.zip.maxEntries`. |
-| <a id="open-zip-size-limit" />`open.zip-size-limit` | The archive expands past the total size limit. | Server: `limits.zip.maxTotalBytes`. |
-| <a id="open-zip-ratio-limit" />`open.zip-ratio-limit` | The expansion ratio looks like a decompression bomb. | Server: `limits.zip.maxRatio`. |
+| <a id="open-zip-invalid-entry-name" />`open.zip-invalid-entry-name` | An entry path is unsafe, such as `..` or a drive letter. A `\` separator reads as `/` first. | Refused for safety. |
+| <a id="open-legacy-binary-format" />`open.legacy-binary-format` | The file is a compound file, such as a legacy binary `.doc`, not a `.docx` package. | Convert the file to `.docx`. |
+| <a id="open-password-protected" />`open.password-protected` | The file is a password-protected `.docx`, stored as an encrypted compound file. | Remove the password and save the file again. |
+| <a id="open-zip-entry-limit" />`open.zip-entry-limit` | Too many archive entries. | Configurable: `limits.zip.maxEntries`. |
+| <a id="open-zip-size-limit" />`open.zip-size-limit` | The archive expands past the total size limit. | Configurable: `limits.zip.maxTotalBytes`. |
+| <a id="open-zip-ratio-limit" />`open.zip-ratio-limit` | The expansion ratio looks like a decompression bomb. | Configurable: `limits.zip.maxRatio`. |
 | <a id="open-xml-malformed" />`open.xml-malformed` | An XML part is not well formed. | Open and save the file in a desktop editor to repair it. |
 | <a id="open-xml-dtd-forbidden" />`open.xml-dtd-forbidden` | An XML part declares a DTD or entity. | Refused to block XML entity attacks. |
-| <a id="open-xml-part-size-limit" />`open.xml-part-size-limit` | One XML part exceeds the per-part size limit. | Server: `limits.xml.maxBytes`. |
+| <a id="open-xml-part-size-limit" />`open.xml-part-size-limit` | One XML part exceeds the per-part size limit. | Configurable: `limits.xml.maxBytes`. |
 | <a id="open-xml-depth-limit" />`open.xml-depth-limit` | An XML part nests too deep, often through nested tables. | Fixed limit. Flatten the nesting. |
-| <a id="open-xml-element-limit" />`open.xml-element-limit` | An XML part has too many elements. | Server: `limits.xml.maxElements`. |
-| <a id="open-invalid-limits" />`open.invalid-limits` | The `createServer` limits are not valid numbers. | Check the `limits` option. |
+| <a id="open-xml-element-limit" />`open.xml-element-limit` | An XML part has too many elements. | Configurable: `limits.xml.maxElements`. |
+| <a id="open-invalid-limits" />`open.invalid-limits` | The `createServer` limits are not valid. Counts and sizes must be integers of zero or more. | Check the `limits` option. |
 | <a id="open-content-types-invalid" />`open.content-types-invalid` | No valid `[Content_Types].xml` part. | Save the file again as `.docx`. |
-| <a id="open-missing-main-document" />`open.missing-main-document` | No main document part, such as a renamed `.xlsx` or `.pptx`. | Use a `.docx` file. |
+| <a id="open-missing-main-document" />`open.missing-main-document` | No WordprocessingML main document part, such as a renamed `.xlsx` or `.pptx`. | Use a `.docx` file. |
 | <a id="open-relationships-invalid" />`open.relationships-invalid` | A relationship is invalid or duplicated. | Open and save the file in a desktop editor to repair it. |
-| <a id="open-relationship-limit" />`open.relationship-limit` | Too many relationships. | Server: `limits.maxRelationships`. |
-| <a id="open-part-limit" />`open.part-limit` | Too many XML parts. | Server: `limits.maxXmlParts`. |
+| <a id="open-relationship-limit" />`open.relationship-limit` | Too many relationships. | Configurable: `limits.maxRelationships`. |
+| <a id="open-part-limit" />`open.part-limit` | Too many XML parts. | Configurable: `limits.maxXmlParts`. Above 10,000 parts, also raise `limits.zip.maxEntries`. |
 | <a id="open-failed" />`open.failed` | No specific code applies. | Report it with the engine version. |
 
 ### Save
@@ -176,29 +195,29 @@ Limits marked **server** accept a higher value for a trusted file through the `l
 | <a id="edit-suggesting-needs-author" />`edit.suggesting-needs-author` | Suggesting needs an author. | Pass the `author` option or call `setAuthor`. |
 | <a id="edit-review-module-required" />`edit.review-module-required` | The operation needs the review module. | Register `reviewModule()` from `@docx-editor.dev/pro`. |
 | <a id="edit-tracked-drawing-delete-unsupported" />`edit.tracked-drawing-delete-unsupported` | This operation cannot track a drawing deletion. | Leave it, or ask a person to delete it in the editor. |
-| <a id="edit-tracked-structure-unsupported" />`edit.tracked-structure-unsupported` | A structural edit cannot be tracked. | Edit the text inside, or have a person edit with tracking off. |
+| <a id="edit-tracked-structure-unsupported" />`edit.tracked-structure-unsupported` | A structural edit cannot be tracked. | Edit the text inside, or leave it for a person. Never switch tracking off to make it succeed. |
 | <a id="edit-tracked-operation-unsupported" />`edit.tracked-operation-unsupported` | An editing API operation cannot be tracked. Nothing was applied. | Use `range.insertText` or `range.delete`. Never switch tracking off to make it succeed. |
 | <a id="edit-tracking-mode-unsupported" />`edit.tracking-mode-unsupported` | `TrackAll` needs every collaborator to enforce tracking. | Use `TrackMineOnly`. |
 | <a id="edit-tracking-author-required" />`edit.tracking-author-required` | `TrackMineOnly` needs an author. The editor's author does not apply to a batch. | Pass `author` to `createServer` or `createBrowser`. |
 | <a id="edit-comment-author-required" />`edit.comment-author-required` | An editing API comment or reply needs an author. | Pass `author` to the runtime, or use `useReview().comment` or `useReview().reply`. |
 | <a id="edit-comment-author-mismatch" />`edit.comment-author-mismatch` | The configured author does not own this comment or reply. | Edit a comment that belongs to the current author. Author names are host metadata, not authentication. |
 | <a id="edit-tracking-unsupported-host" />`edit.tracking-unsupported-host` | This automation host does not track changes. | Use `createServer` or a mounted editor; both support `TrackMineOnly`. |
-| <a id="edit-revision-unsupported" />`edit.revision-unsupported` | The edit, accept, or reject touches an unsupported tracked change kind. | Edit around it; leave it for a person. |
+| <a id="edit-revision-unsupported" />`edit.revision-unsupported` | The edit, accept, or reject touches a tracked change that the editor cannot change. Examples: a tracked deletion that removes a whole content control holding a tracked change, your own included; a plain replacement inside deleted text; a write into a content control that a tracked deletion removes. | Edit around it; leave it for a person. |
 | <a id="edit-tracking-required" />`edit.tracking-required` | Protection allows only tracked edits. | Switch to suggesting, or set `document.changeTrackingMode` to `TrackMineOnly`. |
-| <a id="edit-tracked-image-replace-unsupported" />`edit.tracked-image-replace-unsupported` | A picture replacement cannot be tracked. | Insert the new picture as a tracked insertion. |
+| <a id="edit-tracked-image-replace-unsupported" />`edit.tracked-image-replace-unsupported` | This picture or embedded object replacement cannot be tracked. The target has more than one picture fill, sits in a picture content control, a field result, or a tracked move destination, has no position of its own in the text, refers to an external or missing part, or sits in a paragraph with more than 128 pictures and objects or too much content. | Leave it and report it, or ask a person to replace it with tracking off. Never switch tracking off to make it succeed. |
 | <a id="edit-tracked-deleted-text-only" />`edit.tracked-deleted-text-only` | The tracked range holds only deleted text. | Include live text, or insert next to the deleted text. |
 | <a id="edit-tracked-foreign-revision-unsupported" />`edit.tracked-foreign-revision-unsupported` | The edit touches another author's mark, formatting, move, or structural change, or a link or control in their insertion. | Edit outside it. **Accept All** or **Reject All** clears a no-op formatting change. |
-| <a id="edit-tracked-own-pending-change" />`edit.tracked-own-pending-change` | The edit covers or borders your own pending change. | Read it with `getReviewedText('Current')`, then edit outside it, or reject and propose again. |
-| <a id="edit-picture-selected" />`edit.picture-selected` | A drawing is selected in suggesting mode, so the new picture cannot be proposed beside it. | Place the caret in text, then insert. |
+| <a id="edit-tracked-own-pending-change" />`edit.tracked-own-pending-change` | The edit borders your own pending change, covers one that isn't your inserted text, or covers your inserted text across paragraphs. | Read it with `getReviewedText('Current')`, then edit outside it, or reject and propose again. |
+| <a id="edit-picture-selected" />`edit.picture-selected` | In suggesting mode, a floating drawing is selected, or the caret was placed at its anchor. The new picture would go to that anchor, away from the drawing. | Place the caret elsewhere in the text, then insert. |
 | <a id="edit-cross-structure-join" />`edit.cross-structure-join` | The edit joins paragraphs in different containers, such as two cells. | Edit each container separately. |
 | <a id="edit-indivisible-content" />`edit.indivisible-content` | The edit splits an equation or field, or breaks inside an inline content control. | Select the whole item, or edit outside the control. |
 | <a id="edit-field-structure" />`edit.field-structure` | The edit breaks a field's structure. | Edit the whole result, or remove the whole field. |
-| <a id="edit-field-unsupported" />`edit.field-unsupported` | The API does not write this field. Fields that fetch, embed, link, run, or prompt always refuse. Instructions never run. | Use `Page`, `NumPages`, `Ref`, `PageRef`, `NoteRef`, `Seq`, `StyleRef`, `Date`, `Time`, or `TOC`. |
+| <a id="edit-field-unsupported" />`edit.field-unsupported` | The API does not write this field. Fields that fetch, embed, link, run, or prompt always refuse. Instructions never run. | Use `Page`, `NumPages`, `Ref`, `PageRef`, `NoteRef`, `Seq`, `StyleRef`, `Date`, `Time`, `MergeField`, or `TOC`. |
 | <a id="edit-field-result-unsupported" />`edit.field-result-unsupported` | A field result supports only reads and `insertText(text, 'Replace')` with plain text over plain runs. | Use only those members. |
 | <a id="edit-ooxml-unsupported" />`edit.ooxml-unsupported` | `insertOoxml` takes only a Flat OPC package with one paragraph of plain runs around one inline `m:oMath`. | Send only that shape. |
 | <a id="edit-style-not-defined" />`edit.style-not-defined` | The style is undefined, or is the wrong type. | Assign a `nameLocal` from `document.getStyles()` of the right type. |
 | <a id="edit-no-styles-defined" />`edit.no-styles-defined` | The document has no styles part. | Leave the style, or use a document that defines it. |
-| <a id="edit-section-mark" />`edit.section-mark` | The edit removes a section break with page settings. | Remove the section break on its own. |
+| <a id="edit-section-mark" />`edit.section-mark` | The edit removes a section break with page settings. | Without change tracking, remove the section break on its own. A tracked edit cannot remove it, so leave it for a person. |
 | <a id="edit-content-required" />`edit.content-required` | The edit removes the last paragraph of a body, note, comment, text box, or table cell, or the last row or column of a table. | Clear the text instead, or delete the whole table. |
 | <a id="edit-table-structure-unsupported" />`edit.table-structure-unsupported` | The table shape is unsupported, such as a legacy horizontal merge or cells off the grid. | Edit that row or table directly. |
 | <a id="edit-table-merge-not-rectangle" />`edit.table-merge-not-rectangle` | The cells do not form a rectangle of two or more cells. | Name the top-left and bottom-right cells of a clean rectangle. |
@@ -210,8 +229,10 @@ Limits marked **server** accept a higher value for a trusted file through the `l
 | <a id="edit-unsupported-story" />`edit.unsupported-story` | This header, footer, or note does not support the edit. | None. |
 | <a id="edit-unmapped-change" />`edit.unmapped-change` | A browser change could not map to a document edit. | None. The editor undid the change. |
 | <a id="edit-stale-target" />`edit.stale-target` | The target no longer exists, often after a remote or undone change. The API pairs it with `InvalidObjectPath`. | Read again and reconsider before you retry. |
+| <a id="edit-paragraph-conflict" />`edit.paragraph-conflict` | Two edits in one sync change the same paragraph in ways that cannot both apply. The API pairs it with `ConflictingChanges`. | Sync after the first edit, read the range again, then make the second edit. |
+| <a id="edit-tracked-paragraph-conflict" />`edit.tracked-paragraph-conflict` | A tracked text edit claims its whole paragraph, and another edit in the same sync changes that paragraph. The API pairs it with `ConflictingChanges`. | Sync after each tracked edit in a paragraph, then search again. |
 | <a id="edit-invalid-argument" />`edit.invalid-argument` | An argument is not valid for this target. | Check each argument against the member. |
-| <a id="edit-resource-limit" />`edit.resource-limit` | The edit exceeds a size or nesting limit. | Split it into smaller edits. |
+| <a id="edit-resource-limit" />`edit.resource-limit` | The edit exceeds a size or nesting limit, such as a tracked change in text nested 31 or more inline containers deep. | Split it into smaller edits, or edit less deeply nested text. |
 | <a id="edit-refresh-in-progress" />`edit.refresh-in-progress` | A document refresh is running. | Retry after it completes. |
 | <a id="edit-preview-active" />`edit.preview-active` | A preview is open, so writes and a second preview are refused. | Commit or discard the preview. |
 | <a id="edit-preview-unsupported" />`edit.preview-unsupported` | A preview cannot show this operation. | Write it with `run()` after the preview. |
@@ -236,17 +257,23 @@ Limits marked **server** accept a higher value for a trusted file through the `l
 
 ### Font
 
-The editor substitutes a font for each of these codes.
+The editor substitutes a font for each of these codes, except `font.browser-measured` and `font.installed`, which are notices.
+
+The editor reports `font.missing` and `font.installed` once for each editor and each family, also when you configure no font source or pass `fonts: []`. If you collect diagnostics and intend to use browser measurement, filter these codes.
+
+A diagnostic never names a font family. To find which families have no font file, read `editor.snapshot().fontSubstitutions` when `font.missing` arrives, and `editor.snapshot().installedFontFamilies` when `font.installed` arrives. The lists hold family names from the document, and never other fonts installed on the computer. See [Log missing font families](/docs/2.x/guides/fonts#log-missing-font-families).
 
 | Code | Cause | Action |
 | --- | --- | --- |
 | <a id="font-shaper-unavailable" />`font.shaper-unavailable` | The text shaper did not load; fallback metrics apply. | Serve the HarfBuzz WebAssembly file from your bundler. |
 | <a id="font-load-failed" />`font.load-failed` | A font face did not load. | Check the source URL and its CORS headers. |
-| <a id="font-missing" />`font.missing` | A requested font is not available. | Add the face to the `fonts` option. |
+| <a id="font-missing" />`font.missing` | A requested font is not available, or document text uses a family that has no font file. The text uses a fallback font, so layout is approximate. | Add `packagedFonts()` and `googleFonts({ source })`, or your own files, to the `fonts` option. See [Recommended setup](/docs/2.x/guides/fonts#recommended-setup). |
+| <a id="font-installed" />`font.installed` | A notice: document text uses a family that has no font file, and the reader's computer supplies it. The browser measures it, so layout can differ for each reader. | Add font files for the families in `installedFontFamilies`. |
 | <a id="font-integrity-mismatch" />`font.integrity-mismatch` | A face does not match its declared hash or metadata. | None. |
 | <a id="font-malformed" />`font.malformed` | A file is not a valid font. | Check the file the source points at. |
 | <a id="font-size-limit" />`font.size-limit` | A file exceeds the font byte budget. | Subset it, or serve a smaller face. |
-| <a id="font-unsupported-face" />`font.unsupported-face` | Unsupported format or face index. | None. |
+| <a id="font-unsupported-face" />`font.unsupported-face` | Unsupported format or face index. | Supply a supported face. |
+| <a id="font-browser-measured" />`font.browser-measured` | A notice: the face loaded and paints with its own glyphs, but the browser measures it, because the shaper cannot apply its `morx`, `kerx`, or `trak` tables or a variation axis. | For the same line breaks on every platform, supply a face with OpenType `GSUB` and `GPOS` tables and only a weight axis. |
 
 ### History
 
@@ -262,6 +289,15 @@ The editor substitutes a font for each of these codes.
 | --- | --- | --- |
 | <a id="custom-node-payload-invalid" />`custom-node.payload-invalid` | A payload does not match the node schema; the node opened without data. | Check the schema version that wrote the file. |
 | <a id="custom-node-payload-missing" />`custom-node.payload-missing` | A node points at a missing payload, often after a partial export or a manual edit. | None. The node opened without its data. |
+
+### Hyphenation
+
+The editor reports each code once for each opened document. It checks again when you install a hyphenation module after the open. A document that does not turn on automatic hyphenation reports nothing. The event never names a language. To list the language tags, call `inspectHyphenationSupport(pkg)` from `@docx-editor.dev/core/layout`. See [Check hyphenation support](/docs/2.x/pro/hyphenation#check-hyphenation-support).
+
+| Code | Cause | Action |
+| --- | --- | --- |
+| <a id="hyphenation-module-required" />`hyphenation.module-required` | The document turns on automatic hyphenation, and no hyphenation module is installed. Words stay whole. | Add `hyphenationModule({ patterns })` from `@docx-editor.dev/pro/hyphenation`, or call `installHyphenation({ patterns })` on a server. The module needs the patterns of each language. See [Add languages](/docs/2.x/pro/hyphenation#add-languages). |
+| <a id="hyphenation-unsupported-language" />`hyphenation.unsupported-language` | The installed module has no patterns for a language that the document uses. Words in that language stay whole. | None, if the language does not need hyphenation. Read `inspectHyphenationSupport(pkg).languages` for the tags. |
 
 ### Performance
 

@@ -1,6 +1,6 @@
 ## 0. Baseline before code
 
-- [x] 0.1 Load `comprehensive-word-element-test.docx` in the demo and capture browser evidence that no note text renders today — the before-picture this change is measured against
+- [x] 0.1 Load `comprehensive-element-test.docx` in the demo and capture browser evidence that no note text renders today — the before-picture this change is measured against
 - [x] 0.2 Record the current `bun test` result and compare it with `openspec/changes/typed-ooxml-paragraph-editor/baseline.md`; see `baseline.md` in this change
 - [x] 0.3 Confirm with review that the D8 boundary expansion in `design.md` §Open question 4 is accepted before typing any node
 
@@ -29,7 +29,7 @@
 - [x] 3.3 Reserve the footnote area on the referencing page and subtract it before line placement
 - [x] 3.4 Draw the document's own separator; supply a default only when the document has none
 - [x] 3.5 Implement note splitting with the continuation separator
-- [x] 3.6 Implement `beneathText`; endnote separator at docEnd omitted when synthetic (Word comparison: authored separator honoured, no invented rule)
+- [x] 3.6 Implement `beneathText`; endnote separator at docEnd omitted when synthetic (verified comparison: authored separator honoured, no invented rule)
 - [x] 3.7 Implement endnote collection for `docEnd` and `sectEnd`, reserving no space on the referencing page
 - [x] 3.8 Implement `numRestart="eachPage"` with a reserved mark width so a 9→10 mark does not itself re-paginate
 - [x] 3.9 Bound the re-flow loop, implement the named fallback, and expose the reason as a value conformance asserts on
@@ -64,7 +64,7 @@
 - [ ] 6.3 `notes-rich.docx` — deferred (images blocked on drawings lane)
 - [x] 6.4 `customMarkFollows` covered in model/numbering tests; dedicated fixture optional
 - [x] 6.5 Bounded reflow path implemented + named fallback reasons; dedicated feedback-loop fixture optional
-- [x] 6.6 Keep `comprehensive-word-element-test.docx` as the round-trip and tolerance fixture
+- [x] 6.6 Keep `comprehensive-element-test.docx` as the round-trip and tolerance fixture
 
 ## 7. Verification and honest scope
 

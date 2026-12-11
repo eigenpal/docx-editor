@@ -142,3 +142,76 @@ test('a delimiter character that cannot grow paints at its own size', async () =
     await pdf.loadingTask.destroy();
   }
 });
+
+test('a math run paints its own color and highlight', async () => {
+  const { result, pdf, operators } = await pageOf(
+    equation(
+      '<m:r><w:rPr><w:color w:val="C00000"/><w:highlight w:val="yellow"/></w:rPr><m:t>x</m:t></m:r>' +
+        '<m:r><m:t>y</m:t></m:r>'
+    )
+  );
+  try {
+    expect(result.diagnostics.map((entry) => entry.code)).not.toContain('equation-fallback');
+    const colors = operators.fnArray
+      .map((op, index) => (op === OPS.setFillRGBColor ? operators.argsArray[index]?.[0] : null))
+      .filter((value): value is string => typeof value === 'string');
+    // The yellow highlight fill and the red glyph color.
+    expect(colors).toContain('#ffff00');
+    expect(colors).toContain('#c00000');
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+});
+
+test('control characters paint in their m:ctrlPr color, and a math run paints its shading', async () => {
+  const { result, pdf, operators } = await pageOf(
+    equation(
+      '<m:f><m:fPr><m:ctrlPr><w:rPr><w:color w:val="00B050"/></w:rPr></m:ctrlPr></m:fPr>' +
+        '<m:num><m:r><w:rPr><w:shd w:val="clear" w:color="auto" w:fill="FFC000"/></w:rPr>' +
+        '<m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>' +
+        '<m:nary><m:naryPr><m:chr m:val="∑"/><m:grow/>' +
+        '<m:ctrlPr><w:rPr><w:color w:val="0000FF"/></w:rPr></m:ctrlPr></m:naryPr>' +
+        '<m:sub/><m:sup/><m:e><m:r><m:t>k</m:t></m:r></m:e></m:nary>'
+    )
+  );
+  try {
+    expect(result.diagnostics.map((entry) => entry.code)).not.toContain('equation-fallback');
+    const colors = operators.fnArray
+      .map((op, index) => (op === OPS.setFillRGBColor ? operators.argsArray[index]?.[0] : null))
+      .filter((value): value is string => typeof value === 'string');
+    // The green fraction rule, the orange run shading, and the blue operator.
+    expect(colors).toContain('#00b050');
+    expect(colors).toContain('#ffc000');
+    expect(colors).toContain('#0000ff');
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+});
+
+test('a matrix in parentheses paints every cell on its own row, and grown parentheses', async () => {
+  const cell = (text: string) => `<m:e><m:r><m:t>${text}</m:t></m:r></m:e>`;
+  const { result, pdf, content, operators } = await pageOf(
+    equation(
+      `<m:d><m:e><m:m><m:mr>${cell('a')}${cell('b')}</m:mr><m:mr>${cell('c')}${cell('d')}</m:mr>` +
+        '</m:m></m:e></m:d>'
+    )
+  );
+  try {
+    const codes = result.diagnostics.map((entry) => entry.code);
+    expect(codes).not.toContain('equation-unsupported');
+    expect(codes).not.toContain('equation-fallback');
+    const items = content.items.filter((item) => 'str' in item && /[𝑎𝑏𝑐𝑑]/u.test(item.str));
+    const rows = new Set(
+      items.map((item) => Math.round(('transform' in item ? item.transform[5] : 0) as number))
+    );
+    expect(rows.size).toBe(2);
+    const scales = operators.fnArray.filter((op, index) => {
+      if (op !== OPS.transform) return false;
+      const [a, b, c, d] = operators.argsArray[index] as number[];
+      return a === 1 && b === 0 && c === 0 && d! > 1;
+    });
+    expect(scales).toHaveLength(2);
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+});

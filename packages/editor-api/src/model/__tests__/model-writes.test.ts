@@ -352,7 +352,7 @@ describe('writing into one paragraph', () => {
   });
 
   test('deleting a table cell\u2019s only paragraph is refused, because a cell must keep one', async () => {
-    // Not this API's rule: a `w:tc` with no `w:p` is markup Word rejects and a cell no caret can
+    // Not this API's rule: a `w:tc` with no `w:p` is invalid markup and a cell no caret can
     // enter (17.4.65), so the document store refuses the removal and the batch is refused with it.
     // Worth pinning here because the model offers no way to tell in advance — a paragraph inside a
     // cell is an ordinary paragraph until the moment it is the last one.

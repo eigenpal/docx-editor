@@ -1,5 +1,12 @@
 import { useRef, useState } from 'react';
-import { DocxEditor, type DocxEditorRef, type UnsupportedElement } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import {
+  DocxEditor,
+  useFonts,
+  type DocxEditorRef,
+  type UnsupportedElement,
+} from '@docx-editor.dev/react';
 import {
   drawingMatch,
   approvalMatch,
@@ -48,6 +55,8 @@ export default function ReactTrial({ bytes }: { bytes: Uint8Array }) {
   const [registered, setRegistered] = useState(true);
   const [custom, setCustom] = useState(true);
   const [zoom, setZoom] = useState(1);
+  // Font files give the same line and page breaks for every reader.
+  const fonts = useFonts(packagedFonts(), googleFonts());
   async function save() {
     const bytes = await editor.current?.save();
     if (!bytes) return;
@@ -87,7 +96,7 @@ export default function ReactTrial({ bytes }: { bytes: Uint8Array }) {
         </button>
       </header>
       <div className="editor-box">
-        <DocxEditor ref={editor} document={bytes} zoom={zoom}>
+        <DocxEditor ref={editor} document={bytes} fonts={fonts} zoom={zoom}>
           {registered && (
             <DocxEditor.UnsupportedElement match={approvalMatch} layout={approvalLayout}>
               {({ element }) => (custom ? <ReviewCard element={element} /> : null)}

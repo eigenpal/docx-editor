@@ -199,8 +199,8 @@ describe('custom-node writes respect the story and the mode', () => {
 
   test('a chip carrying a payload can be inserted into a header', () => {
     // The write runs against the HEADER store, but the customXml store it binds must hang
-    // off the main document part — Word enumerates the data store from there, so one
-    // authored off a header is a store Word never sees. The transaction also grafted the
+    // off the main document part — applications enumerate the data store from there, so one
+    // authored off a header is a store they never see. The transaction also grafted the
     // package onto the body store while the write ran against the header's, whose package
     // is a one-part stub, so authoring the part found nothing and refused with a message
     // that blamed the caller's namespace.

@@ -185,6 +185,42 @@ export class TextDeletions {
     }
   }
 
+  /**
+   * Take identities out of records this replica wrote, by key: a paste of a cut copies them,
+   * and the copies must show (`paragraph-text-cut-moves.ts`). A record that keeps no run is
+   * withdrawn. An undo of the step that calls this puts the records back as they were.
+   */
+  release(keys: readonly string[], released: ReadonlySet<string>): void {
+    const own = `d${this.doc.clientID}:`;
+    for (const key of keys) {
+      const runs = key.startsWith(own) && this.map.has(key) ? this.byKey.get(key) : undefined;
+      if (!runs) continue;
+      const kept: DeletedRun[] = [];
+      for (const run of runs) {
+        let from = run.from;
+        for (let clock = run.from; clock < run.to; clock += 1) {
+          if (!released.has(`${run.client}:${clock}`)) continue;
+          if (clock > from) kept.push({ client: run.client, from, to: clock });
+          from = clock + 1;
+        }
+        if (from < run.to) kept.push({ client: run.client, from, to: run.to });
+      }
+      const same = (run: DeletedRun, at: number): boolean =>
+        run.from === runs[at]!.from && run.to === runs[at]!.to;
+      // Unchanged, or too many runs for one record: the record stays as it is.
+      if ((kept.length === runs.length && kept.every(same)) || kept.length > MAX_DELETION_RUNS)
+        continue;
+      if (kept.length === 0) {
+        // The transaction's observer reads the key again and tells listeners.
+        this.map.delete(key);
+        continue;
+      }
+      const value = kept.map((run) => `${run.client}:${run.from}:${run.to - run.from}`).join(';');
+      this.map.set(key, value);
+      this.refresh(key, value);
+    }
+  }
+
   /** Read the keys a transaction changed again, and tell listeners what they record. */
   refreshKeys(keys: Iterable<string | null>): void {
     const changed: DeletedRun[] = [];

@@ -9,7 +9,10 @@ export interface RefreshHost {
   container(): HTMLElement | null;
   collaboration(): boolean;
   epoch: number;
+  /** Counts local commits through `change` events. Read it with `currentRevision()`. */
   revision: number;
+  /** `revision` after the change events that a read holds, so it counts every commit so far. */
+  currentRevision(): number;
   mountedRevision: number;
   cancel(): void;
   source: 'refresh' | 'recovery' | undefined;
@@ -34,6 +37,7 @@ export function registerRefreshHost(
     load(bytes: Uint8Array): void;
     cancelLoad(): void;
     changed(): void;
+    settleEvents(): void;
   }
 ): RefreshHost {
   let recoveryViewport: { top: number; left: number } | null = null;
@@ -49,6 +53,10 @@ export function registerRefreshHost(
     ...deps,
     epoch: 0,
     revision: 0,
+    currentRevision() {
+      deps.settleEvents();
+      return host.revision;
+    },
     mountedRevision: 0,
     source: undefined,
     invalidated: new Set(),

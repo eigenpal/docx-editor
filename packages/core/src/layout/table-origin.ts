@@ -34,6 +34,7 @@ export function positionedTableOriginX(
     return origin;
   // A right alignment moves by the table's own right cell margin, not a cell's `w:tcMar`.
   if (float.xSpec === 'right' || float.xSpec === 'outside') {
+    // The band is the frame's: the left distance holds the frame indent.
     if (origin - (float.distances?.left ?? 0) <= frames.text.left) return origin;
     return origin + structure.defaultMargins.right;
   }
@@ -92,7 +93,8 @@ export function contentAlignedReachPt(structure: SemanticTableStructure): number
 export function leadingIndentPt(structure: SemanticTableStructure): number {
   const leading = structure.bidiVisual ? 'right' : 'left';
   // A negative indent moves a top-level table into the margin, which adds room. A floating
-  // table is placed by its own position, so its indent moves nothing.
+  // table is placed by its own position (`table-float-frame.ts`), so its indent takes no room
+  // from the text column.
   if (structure.float) return 0;
   return structure.alignment === leading ? structure.indentPt : 0;
 }
@@ -141,8 +143,9 @@ function alignedOriginX(structure: SemanticTableStructure, containerWidthPt: num
   if (structure.bidiVisual) return ruleOffset;
   // Captured controls apply the whole indent whatever the table width: a negative indent
   // pulls the table into the leading margin, and a positive one can push it past the
-  // trailing edge. `readTableIndentPt` bounds the value.
-  return structure.indentPt + ruleOffset;
+  // trailing edge. `readTableIndentPt` bounds the value. A legacy table moves out further
+  // for a conditional left cell margin (`legacyConditionalLeadingShiftPt`).
+  return structure.indentPt + ruleOffset - (structure.legacyConditionalShiftPt ?? 0);
 }
 
 /**
@@ -153,8 +156,12 @@ function alignedOriginX(structure: SemanticTableStructure, containerWidthPt: num
  * `left`/`right` and render as those — the odd/even page flip they ask for only exists in
  * a document with mirrored margins, which this layout does not model.
  *
- * The result keeps the table's leading edge on the sheet whatever the file states, so a
- * hostile offset moves the table rather than painting it off the page entirely.
+ * `float.frameIndentPt` is the table indent that the table's positioning frame holds
+ * (`table-float-frame.ts`): the alignment or offset places a frame that much wider than the
+ * table, and the table starts that far after the frame's left edge.
+ *
+ * The result keeps the table's leading edge between the two edges of the sheet whatever the
+ * file states, so a hostile offset or indent cannot place the table an unbounded way off.
  */
 export function tableFloatOriginX(
   float: TableFloatPosition,
@@ -162,12 +169,14 @@ export function tableFloatOriginX(
   frames: TableAnchorFrames
 ): number {
   const frame = frames[float.horzAnchor];
-  const slack = frame.width - tableWidthPt;
+  const frameIndentPt = float.frameIndentPt ?? 0;
+  const slack = frame.width - (tableWidthPt + frameIndentPt);
   let x: number;
   if (float.xSpec === 'center') x = frame.left + slack / 2;
   else if (float.xSpec === 'right' || float.xSpec === 'outside') x = frame.left + slack;
   else if (float.xSpec) x = frame.left;
   else x = frame.left + float.xPt;
+  x += frameIndentPt;
   if (!Number.isFinite(x)) return frame.left;
   const pageRight = frames.page.left + frames.page.width;
   return Math.max(frames.page.left, Math.min(x, pageRight));

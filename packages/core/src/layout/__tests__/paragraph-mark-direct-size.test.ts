@@ -175,7 +175,7 @@ describe('a line with other content under a direct mark', () => {
     expect(heights(layout)).toEqual(Array(4).fill(line(12)));
   });
 
-  // 8pt runs under the 12pt Normal style, the way Word writes a paragraph formatted 8pt.
+  // 8pt runs under the 12pt Normal style, the usual file shape of a paragraph formatted 8pt.
   const small = (text: string) => run(text, '<w:sz w:val="16"/>');
   const smallScript = (text: string) =>
     run(text, '<w:sz w:val="16"/><w:vertAlign w:val="superscript"/>');
@@ -229,14 +229,15 @@ describe('a line with other content under a direct mark', () => {
     expect(heights(layout)).toEqual([line(8), line(8)]);
   });
 
-  test('a superscript mark keeps the floor at the smaller glyph size', () => {
+  test('a superscript mark leaves a superscript line at the full size of its run', () => {
+    // `w:vertAlign` does not alter the font size of the run properties (ECMA-376 17.3.2.42).
     const raised = (size: string) => `<w:rPr>${size}<w:vertAlign w:val="superscript"/></w:rPr>`;
     const layout = lay(
       paragraph(script('superscript'), raised('<w:sz w:val="48"/>')) +
         paragraph(script('superscript'), raised(''))
     );
-    expect(heights(layout)[0]).toBeCloseTo(line(12) * 0.65, 5);
-    expect(heights(layout)[1]).toBeCloseTo(line(12) * 0.65, 5);
+    expect(heights(layout)[0]).toBeCloseTo(line(12), 5);
+    expect(heights(layout)[1]).toBeCloseTo(line(12), 5);
   });
 
   test('superscript toggled on the last line and wrapped away keeps the line height', () => {
@@ -537,14 +538,14 @@ describe('retained layout, editing and save', () => {
     const options = { measurer, styleCascade: styles(), session: createLayoutSession() };
     expect(heights(layoutSemanticDocument(store.part, 1, options))).toEqual([line(24)]);
     const target = (store.part.root.children[0] as OoxmlElement).children[0] as OoxmlElement;
-    // The bare store op writes a plain run; the editor carries the mark's direct properties
-    // to typed text through its caret format. Either way the line is the run's, not the mark's.
+    // Text written into a paragraph that holds only its mark takes the mark's direct
+    // properties (`w:pPr/w:rPr`, ECMA-376 Part 1 §17.3.1.29), so the run keeps the mark's size.
     const typed = store.transact((tx) =>
       tx.apply({ op: 'insertText', paragraphId: target.id, offset: 0, text: 'typed' })
     );
     expect(typed.ok).toBe(true);
     const afterTyping = heights(layoutSemanticDocument(store.part, 2, options));
-    expect(afterTyping).toEqual([line(12)]);
+    expect(afterTyping).toEqual([line(24)]);
     const saved = serializeOoxmlPart(store.part);
     const reopened = layoutSemanticDocument(part(saved), 1, { measurer, styleCascade: styles() });
     expect(heights(reopened)).toEqual(afterTyping);

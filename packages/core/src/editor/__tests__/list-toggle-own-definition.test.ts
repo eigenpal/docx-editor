@@ -1,8 +1,8 @@
 // The list buttons start a list on a definition of their own. A heading numbering ("01",
 // "01.1", large and colored, linked to Heading 1 and Heading 2) is decimal too, but a plain
-// paragraph never borrows it, nor any other definition the document authored. Reference
-// renderings create a new "1." / "a." / "i." definition even when an unused plain one exists.
-// A paragraph next to the heading numbering joins that list the way the reference does: it
+// paragraph never borrows it, nor any other definition the document authored. A toggle
+// creates a new "1." / "a." / "i." definition even when an unused plain one exists.
+// A paragraph next to the heading numbering joins that list: it
 // takes the heading style the level is linked to.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';

@@ -19,14 +19,14 @@ import { contentControlContentOf, isContentControl } from './content-control-wal
 import type { OoxmlNode, OoxmlParagraphNode, OoxmlPart } from './ooxml-tree.ts';
 import { paragraphOffsetIndex } from '../store/tree-op-segments.ts';
 
-/** Word's own limit is 40 characters; this is the fail-closed bound, not a fidelity claim. */
+/** The usual application limit is 40 characters; this is the fail-closed bound, not a fidelity claim. */
 const MAX_BOOKMARK_NAME_LENGTH = 256;
 
 /** Ceiling on indexed anchors. Beyond it the extra names simply do not resolve. */
 const MAX_BOOKMARKS = 10_000;
 
 /**
- * Word's own scratch bookmark, present in most documents and never a jump target: it marks
+ * The standard scratch bookmark, present in most documents and never a jump target: it marks
  * where the caret was when the file was last saved.
  */
 const GO_BACK = '_GoBack';
@@ -56,8 +56,8 @@ function attributeValue(node: OoxmlNode, localName: string): string | undefined 
 /**
  * Build `name -> position` for every bookmark start in a part, in document order.
  *
- * FIRST IN DOCUMENT ORDER WINS on a duplicate name. Word treats a repeated bookmark name as
- * the same bookmark and jumps to the first, and the alternative — last-wins — makes a jump
+ * FIRST IN DOCUMENT ORDER WINS on a duplicate name. A repeated bookmark name reads as
+ * the same bookmark and a jump goes to the first, and the alternative — last-wins — makes a jump
  * target move when an edit far away happens to duplicate a name.
  *
  * The offset is measured the way the ops measure: text of the runs before the marker inside

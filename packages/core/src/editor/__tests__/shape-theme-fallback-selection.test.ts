@@ -1,4 +1,4 @@
-// A shape with a theme fill and a VML fallback, as the reference application saves it, selects
+// A shape with a theme fill and a VML fallback, as saved files commonly carry it, selects
 // as a shape and takes the shape commands. Its paint needs the package's theme; without it the
 // wrapper showed the read-only fallback, and nothing could be selected or edited.
 

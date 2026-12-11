@@ -8,6 +8,7 @@ import type { RefObject } from '../../docx-editor-ref-object';
 import type { EditorSnapshot, SelectedImageState } from '@docx-editor.dev/core/contracts/editor';
 import type { DrawingPositionInput, ImageWrapTarget } from '@docx-editor.dev/core/editor';
 import {
+  isComposingKeyEvent,
   DRAWING_REL_FROM_H,
   DRAWING_REL_FROM_V,
   hostDocumentOf,
@@ -218,9 +219,10 @@ function parsePercent(value: string): number | null {
   return parsed;
 }
 
-function parsePoints(value: string): number | null {
+/** A size in points: positive, or 0 for the flat axis of a straight line (`allowZero`). */
+function parsePoints(value: string, allowZero = false): number | null {
   const parsed = Number(value);
-  if (!Number.isFinite(parsed) || parsed <= 0) return null;
+  if (!Number.isFinite(parsed) || parsed < 0 || (parsed === 0 && !allowZero)) return null;
   return parsed;
 }
 
@@ -313,7 +315,7 @@ export function DocxEditorImagePropertiesDialog({
       dialog;
     initial.focus();
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !isComposingKeyEvent(event)) {
         event.preventDefault();
         dismiss();
         return;
@@ -337,7 +339,9 @@ export function DocxEditorImagePropertiesDialog({
 
   const aspectRatio = useMemo(() => {
     const basis = target ?? image;
-    if (!basis || basis.widthEmu <= 0) return 1;
+    if (!basis) return 1;
+    // A straight line's flat axis stays flat: no ratio links its two sides.
+    if (basis.widthEmu <= 0 || basis.heightEmu <= 0) return null;
     return basis.widthEmu / basis.heightEmu;
   }, [image, target]);
 
@@ -345,7 +349,7 @@ export function DocxEditorImagePropertiesDialog({
     (next: string) => {
       setDraft((current) => {
         if (!current) return current;
-        if (!current.lockAspect) return { ...current, widthPoints: next };
+        if (!current.lockAspect || aspectRatio === null) return { ...current, widthPoints: next };
         const width = parsePoints(next);
         if (width === null) return { ...current, widthPoints: next };
         const height = Math.round((width / aspectRatio) * 100) / 100;
@@ -359,7 +363,7 @@ export function DocxEditorImagePropertiesDialog({
     (next: string) => {
       setDraft((current) => {
         if (!current) return current;
-        if (!current.lockAspect) return { ...current, heightPoints: next };
+        if (!current.lockAspect || aspectRatio === null) return { ...current, heightPoints: next };
         const height = parsePoints(next);
         if (height === null) return { ...current, heightPoints: next };
         const width = Math.round(height * aspectRatio * 100) / 100;
@@ -416,8 +420,8 @@ export function DocxEditorImagePropertiesDialog({
     };
 
     if (!resizeDisabled) {
-      const width = parsePoints(draft.widthPoints);
-      const height = parsePoints(draft.heightPoints);
+      const width = parsePoints(draft.widthPoints, basis.widthEmu === 0);
+      const height = parsePoints(draft.heightPoints, basis.heightEmu === 0);
       if (width === null || height === null) {
         setErrorKey('imageProperties.errors.invalidDimensions');
         return;
@@ -542,7 +546,7 @@ export function DocxEditorImagePropertiesDialog({
                 id="image-prop-width"
                 className="docx-dialog__input"
                 value={draft.widthPoints}
-                disabled={resizeDisabled}
+                disabled={resizeDisabled || target?.widthEmu === 0}
                 onChange={(event) => setWidth(event.target.value)}
               />
               <span className="docx-dialog__unit">{t('imageProperties.units.points')}</span>
@@ -555,7 +559,7 @@ export function DocxEditorImagePropertiesDialog({
                 id="image-prop-height"
                 className="docx-dialog__input"
                 value={draft.heightPoints}
-                disabled={resizeDisabled}
+                disabled={resizeDisabled || target?.heightEmu === 0}
                 onChange={(event) => setHeight(event.target.value)}
               />
               <span className="docx-dialog__unit">{t('imageProperties.units.points')}</span>
@@ -838,7 +842,11 @@ export function DocxEditorImagePropertiesDialog({
           </section>
         </div>
         <div className="docx-dialog__footer">
-          <button type="button" className="docx-dialog__button" onClick={dismiss}>
+          <button
+            type="button"
+            className="docx-dialog__button docx-dialog__cancel"
+            onClick={dismiss}
+          >
             {t('common.cancel')}
           </button>
           <button

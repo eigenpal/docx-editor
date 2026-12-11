@@ -1,0 +1,15 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Removing a content control without its content, accepting a deletion or rejecting an insertion, or emptying a control so that it showed its placeholder, dropped bookmark, comment, and permission range markers inside the removed content, also when their other end stayed outside it.",
+  "after": "Each range marker whose other end is outside the removed container stays where the container was. A removed block control moves its markers into the paragraph before or after it. A pair that starts and ends inside one removed container goes with it. The emptied control still shows its placeholder.",
+  "reason": "The editing replica decides which markers stay before it writes ordinary node and text operations that released readers already apply. Each peer applies the same deterministic decision rebuild. No shared field, operation, snapshot field, or protocol message changes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-emptied-control-keeps-markers.test.ts",
+    "packages/core/src/store/__tests__/emptied-control-keeps-markers.test.ts",
+    "packages/core/src/editor/__tests__/emptied-control-keeps-markers.test.ts",
+    "packages/core/src/automation/__tests__/emptied-control-keeps-markers.test.ts"
+  ],
+  "changeset": "emptied-control-keeps-markers",
+  "migration": null
+}

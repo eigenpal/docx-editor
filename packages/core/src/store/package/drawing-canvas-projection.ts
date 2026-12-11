@@ -1,4 +1,4 @@
-// Read-only projection of a drawing canvas (`wpc:wpc`): the frame Word draws shapes, lines and
+// Read-only projection of a drawing canvas (`wpc:wpc`): the frame that holds shapes, lines and
 // connectors on. Members place themselves in the canvas extent in EMU, one to one; a nested
 // `wpg:wgp` group maps its child space onto its own box. Member shapes paint as vector
 // components and their text box stories lay out as group member stories.

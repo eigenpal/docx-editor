@@ -34,8 +34,8 @@ const CLIENT_OBJECT_MEMBERS = new Set([
 
 /**
  * Exports with no Office.js counterpart that are not part of the document model: host setup,
- * errors, and agent helpers. AGENTS.md keeps these separate from the Office-shaped model, so they
- * are not tagged. Each entry names its Office.js analog or says it has none.
+ * errors, and agent helpers. AGENTS.md keeps these separate from the Office.js-shaped model, so
+ * they are not tagged. Each entry names its Office.js analog or says it has none.
  */
 const INFRASTRUCTURE: Readonly<Record<string, string>> = {
   ClientObject: 'OfficeExtension.ClientObject',
@@ -43,7 +43,7 @@ const INFRASTRUCTURE: Readonly<Record<string, string>> = {
   TrackedObjects: 'OfficeExtension.TrackedObjects',
   DocxEditorError: 'OfficeExtension.Error',
   isDocxEditorError: 'error type guard; no Office.js analog',
-  DocxEditor: 'runtime namespace, the analog of the Word global',
+  DocxEditor: 'runtime namespace, the analog of the Office.js `Word` namespace',
   RewriteError: 'agent helper error; no Office.js analog',
   prepareRewrite: 'agent helper; no Office.js analog',
 };
@@ -128,7 +128,7 @@ function endpoints(): { readonly checked: Endpoint[]; readonly unclassified: str
 describe('the @docxEditorExtension tag', () => {
   const { checked, unclassified } = endpoints();
 
-  test('finds the Office-shaped endpoints', () => {
+  test('finds the Office.js-shaped endpoints', () => {
     expect(checked.length).toBeGreaterThan(400);
   });
 

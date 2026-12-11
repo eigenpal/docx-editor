@@ -26,13 +26,16 @@ import {
   type ImageResourceLimits,
 } from '../runtime/limits.ts';
 import { createHostAbortController } from '../runtime/host-abort-controller.ts';
+import { resolveSvgIntrinsicSize } from './svg-intrinsic-size.ts';
+
+export { MAX_SVG_ROOT_SCAN_BYTES, resolveSvgIntrinsicSize } from './svg-intrinsic-size.ts';
 
 /**
  * Raster media the decode port measures and any authoring path may write.
  *
  * BMP and WebP are here for the same reason the other three are: an `<img>` decodes them
  * natively, so they need a signature and a structural header and nothing else. BMP is what
- * older documents carry; WebP is what current Word writes.
+ * older documents carry; WebP is what newer documents carry.
  */
 export type SupportedImageMime =
   'image/png' | 'image/jpeg' | 'image/gif' | 'image/bmp' | 'image/webp';
@@ -143,11 +146,6 @@ const PNG_SIGNATURE = Object.freeze([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0
 const DEFAULT_DPI = 96;
 /** Maximum prefix inspected for SVG root detection (exported for bounded-scan tests). */
 export const MAX_SVG_SNIFF_BYTES = 512;
-/** Maximum prefix inspected for the SVG root element's sizing attributes. */
-export const MAX_SVG_ROOT_SCAN_BYTES = 8192;
-/** CSS default size of a replaced element with no intrinsic dimensions. */
-const DEFAULT_SVG_INTRINSIC_WIDTH = 300;
-const DEFAULT_SVG_INTRINSIC_HEIGHT = 150;
 
 // A Map, not an object literal: the key is a `[Content_Types].xml` value the sender controls,
 // and this is the upstream of the `mime` that reaches paint's format label.
@@ -163,7 +161,7 @@ const CONTENT_TYPE_TO_MIME: ReadonlyMap<string, RenderableImageMime | PreservedI
     ['image/jpeg', 'image/jpeg'],
     ['image/jpg', 'image/jpeg'],
     ['image/gif', 'image/gif'],
-    // `image/bmp` is the registered type; Word and older producers also write these two.
+    // `image/bmp` is the registered type; older files also carry these two.
     ['image/bmp', 'image/bmp'],
     ['image/x-ms-bmp', 'image/bmp'],
     ['image/x-bmp', 'image/bmp'],
@@ -471,7 +469,7 @@ const TIFF_FIELD_TYPE_LONG = 4;
  *
  * Read before any converter runs, so the pixel caps are applied to the declared extent
  * rather than to whatever a third-party decoder allocated on the way to reporting it.
- * Only the first image is inspected — Word paints page one of a multi-page TIFF.
+ * Only the first image is inspected — page one of a multi-page TIFF paints.
  * BigTIFF (magic 43) has a different directory layout and is refused here.
  */
 export function validateTiffHeader(bytes: Uint8Array): ValidatedRasterHeader | null {
@@ -509,180 +507,6 @@ export function validateTiffHeader(bytes: Uint8Array): ValidatedRasterHeader | n
 }
 
 /**
- * CSS absolute length units, in CSS pixels. Percentages are not intrinsic and are refused.
- *
- * A Map, not an object literal. Unlike the content-type lookup above, this key IS reachable
- * from file content — it is the unit suffix of an embedded SVG's root `width`/`height`, so
- * `width="1constructor"` indexed the literal to `Object` and sailed past the
- * `scale === undefined` guard.
- *
- * No input changes its answer either way, and that is worth stating rather than implying a
- * fix that is not one: every member of `Object.prototype` is a function or an object, so
- * `number * scale` is always `NaN` and the finiteness check below already returns null. The
- * Map removes a read that only luck made safe, so a later edit to that check cannot turn it
- * into a live defect.
- */
-const CSS_ABSOLUTE_UNIT_PX: ReadonlyMap<string, number> = new Map([
-  ['', 1],
-  ['px', 1],
-  ['pt', 96 / 72],
-  ['pc', 16],
-  ['in', 96],
-  ['cm', 96 / 2.54],
-  ['mm', 96 / 25.4],
-  ['q', 96 / 101.6],
-]);
-
-/** A CSS absolute length in px, or null for a percentage, a bad unit, or a non-number. */
-function parseCssAbsoluteLength(raw: string): number | null {
-  const value = raw.trim();
-  if (value === '') return null;
-  const number = Number.parseFloat(value);
-  if (!Number.isFinite(number) || number <= 0) return null;
-  let index = 0;
-  // parseFloat consumed a leading numeric run; step past exactly that run to find the unit.
-  if (value[index] === '+' || value[index] === '-') index += 1;
-  while (index < value.length && value[index]! >= '0' && value[index]! <= '9') index += 1;
-  if (value[index] === '.') {
-    index += 1;
-    while (index < value.length && value[index]! >= '0' && value[index]! <= '9') index += 1;
-  }
-  if (value[index] === 'e' || value[index] === 'E') {
-    let scan = index + 1;
-    if (value[scan] === '+' || value[scan] === '-') scan += 1;
-    let digits = 0;
-    while (scan < value.length && value[scan]! >= '0' && value[scan]! <= '9') {
-      scan += 1;
-      digits += 1;
-    }
-    if (digits > 0) index = scan;
-  }
-  const scale = CSS_ABSOLUTE_UNIT_PX.get(value.slice(index).trim().toLowerCase());
-  if (scale === undefined) return null;
-  const px = number * scale;
-  return Number.isFinite(px) && px > 0 ? px : null;
-}
-
-/** `viewBox` width/height, or null when the list is not four finite numbers with positive extent. */
-function parseSvgViewBox(raw: string): Readonly<{ width: number; height: number }> | null {
-  const parts: number[] = [];
-  let token = '';
-  for (const char of `${raw} `) {
-    if (char === ' ' || char === ',' || char === '\t' || char === '\n' || char === '\r') {
-      if (token !== '') {
-        parts.push(Number.parseFloat(token));
-        token = '';
-        if (parts.length > 4) return null;
-      }
-      continue;
-    }
-    token += char;
-    if (token.length > 64) return null;
-  }
-  if (parts.length !== 4 || !parts.every((part) => Number.isFinite(part))) return null;
-  const [, , width, height] = parts as [number, number, number, number];
-  return width > 0 && height > 0 ? Object.freeze({ width, height }) : null;
-}
-
-/**
- * Sizing attributes off the root `<svg>` element, read by a bounded character scan rather
- * than a full XML parse — the bytes are attacker-controlled and only three attributes matter.
- */
-function readSvgRootSizingAttributes(
-  bytes: Uint8Array
-): Readonly<{ width: string; height: string; viewBox: string }> | null {
-  const prefix = bytes.subarray(0, Math.min(bytes.length, MAX_SVG_ROOT_SCAN_BYTES));
-  const text = new TextDecoder('utf-8', { fatal: false }).decode(prefix);
-  const rootStart = text.indexOf('<svg');
-  if (rootStart === -1) return null;
-  let index = rootStart + 4;
-  const attributes: Record<string, string> = { width: '', height: '', viewBox: '' };
-  while (index < text.length) {
-    const char = text[index]!;
-    if (char === '>' || char === '/') break;
-    if (char === ' ' || char === '\t' || char === '\n' || char === '\r') {
-      index += 1;
-      continue;
-    }
-    let name = '';
-    while (index < text.length && !' \t\n\r=>/'.includes(text[index]!)) {
-      name += text[index]!;
-      index += 1;
-    }
-    while (index < text.length && ' \t\n\r'.includes(text[index]!)) index += 1;
-    if (text[index] !== '=') continue;
-    index += 1;
-    while (index < text.length && ' \t\n\r'.includes(text[index]!)) index += 1;
-    const quote = text[index];
-    let value = '';
-    if (quote === '"' || quote === "'") {
-      index += 1;
-      while (index < text.length && text[index] !== quote) {
-        value += text[index]!;
-        index += 1;
-      }
-      // An unterminated quote means the root element ran past the scan window.
-      if (index >= text.length) return null;
-      index += 1;
-    } else {
-      while (index < text.length && !' \t\n\r>/'.includes(text[index]!)) {
-        value += text[index]!;
-        index += 1;
-      }
-    }
-    if (name in attributes) attributes[name] = value;
-  }
-  // Running out of text before the root tag closed means the scan window was too small.
-  if (index >= text.length) return null;
-  return Object.freeze(attributes as { width: string; height: string; viewBox: string });
-}
-
-/**
- * Intrinsic size of an SVG, resolved the way a browser sizes one: absolute `width`/`height`
- * first, then `viewBox` for the missing axis or ratio, then the CSS 300x150 default.
- *
- * This is metadata for insert and reset-to-natural-size only. Layout uses the authored
- * `wp:extent` and the browser rasterizes into that box, so nothing here sizes an allocation
- * and an out-of-range value is clamped rather than refused.
- */
-export function resolveSvgIntrinsicSize(
-  bytes: Uint8Array,
-  limits: ImageResourceLimits
-): ValidatedRasterHeader | null {
-  const attributes = readSvgRootSizingAttributes(bytes);
-  if (attributes === null) return null;
-  const width = parseCssAbsoluteLength(attributes.width);
-  const height = parseCssAbsoluteLength(attributes.height);
-  const viewBox = parseSvgViewBox(attributes.viewBox);
-
-  let pixelWidth: number;
-  let pixelHeight: number;
-  if (width !== null && height !== null) {
-    pixelWidth = width;
-    pixelHeight = height;
-  } else if (viewBox !== null) {
-    const ratio = viewBox.width / viewBox.height;
-    if (width !== null) {
-      pixelWidth = width;
-      pixelHeight = width / ratio;
-    } else if (height !== null) {
-      pixelWidth = height * ratio;
-      pixelHeight = height;
-    } else {
-      pixelWidth = viewBox.width;
-      pixelHeight = viewBox.height;
-    }
-  } else {
-    pixelWidth = width ?? DEFAULT_SVG_INTRINSIC_WIDTH;
-    pixelHeight = height ?? DEFAULT_SVG_INTRINSIC_HEIGHT;
-  }
-
-  const clamp = (value: number): number =>
-    Math.min(Math.max(Math.round(value), 1), limits.maxDimension);
-  return { pixelWidth: clamp(pixelWidth), pixelHeight: clamp(pixelHeight) };
-}
-
-/**
  * Validate a raster image's header structurally and report its real MIME type and extent.
  *
  * Content type is a CLAIM; this is what makes it a fact. A file declaring `image/png` over JPEG
@@ -707,6 +531,29 @@ export function validateRasterHeader(
       return null;
   }
 }
+
+function decodedHeader(header: ValidatedRasterHeader): DecodedRaster {
+  return {
+    pixelWidth: header.pixelWidth,
+    pixelHeight: header.pixelHeight,
+    dpiX: header.dpiX ?? DEFAULT_DPI,
+    dpiY: header.dpiY ?? DEFAULT_DPI,
+  };
+}
+
+/** The server decoder uses only validated dimensions and density. @internal */
+export const decodeRasterHeader: ImageDecodePort['decode'] = async (bytes, mime, limits) => {
+  const header = validateRasterHeader(bytes, mime);
+  if (!header) throw new Error(`Unsupported or malformed ${mime} image`);
+  if (
+    header.pixelWidth > limits.maxDimension ||
+    header.pixelHeight > limits.maxDimension ||
+    header.pixelWidth > limits.maxPixels / header.pixelHeight
+  ) {
+    throw new Error('Image dimensions exceed resource limits');
+  }
+  return Object.freeze(decodedHeader(header));
+};
 
 function claimedMimeForPart(
   pkg: OoxmlPackage,
@@ -928,6 +775,91 @@ export function createImageResourceCache(
   options: CreateImageResourceCacheOptions
 ): ImageResourceLookup {
   return imageResourceLookupFor(initialPkg, options);
+}
+
+/** What a successful raster decode established about some bytes: all the ready state needs. */
+interface DecodedRaster {
+  readonly pixelWidth: number;
+  readonly pixelHeight: number;
+  readonly dpiX: number;
+  readonly dpiY: number;
+}
+
+/** Most decodes one port remembers; each entry is a few numbers. */
+const MAX_REMEMBERED_DECODES = 1024;
+
+/**
+ * Decodes each port has finished, by content and limits.
+ *
+ * A host that reloads the same document makes a new package, so a new lookup, for every load.
+ * The pictures are the same bytes: a port that decoded them once answers the same again, so a
+ * later lookup on that port skips the decode and can answer at once (see
+ * {@link peekImageResource}). Keyed by the port, so the memo lives as long as the port: the
+ * editor keeps one port for its lifetime.
+ */
+const decodeMemos = new WeakMap<ImageDecodePort, Map<string, DecodedRaster>>();
+/**
+ * The byte lengths each port has decoded. Check the length before hashing bytes for a memo lookup.
+ * The server header decoder can resolve new pictures directly and bypasses this memo.
+ */
+const decodedLengths = new WeakMap<ImageDecodePort, Set<number>>();
+
+function rememberedDecode(port: ImageDecodePort, key: string): DecodedRaster | undefined {
+  return decodeMemos.get(port)?.get(key);
+}
+
+function rememberDecode(
+  port: ImageDecodePort,
+  key: string,
+  byteLength: number,
+  decoded: DecodedRaster
+): void {
+  let memo = decodeMemos.get(port);
+  if (!memo) decodeMemos.set(port, (memo = new Map()));
+  memo.delete(key);
+  memo.set(key, decoded);
+  if (memo.size > MAX_REMEMBERED_DECODES) memo.delete(memo.keys().next().value!);
+  let lengths = decodedLengths.get(port);
+  if (!lengths) decodedLengths.set(port, (lengths = new Set()));
+  if (lengths.size < MAX_REMEMBERED_DECODES) lengths.add(byteLength);
+}
+
+const peeks = new WeakMap<
+  ImageResourceLookup,
+  (ownerPartName: string, relationshipId: string) => ImageResourceState | undefined
+>();
+
+/**
+ * Return a settled picture, a remembered decode, or a raster the server can size from its header.
+ * An undefined result tells the caller to show the pending state and call `resolveForProjection`.
+ *
+ * @internal
+ */
+export function peekImageResource(
+  lookup: ImageResourceLookup,
+  projection: DrawingProjection
+): ImageResourceState | undefined {
+  const picture = projection.legacyGraphic
+    ? undefined
+    : (projection.picture ?? projection.groupPicture);
+  const embedded = picture?.embeddedRelationshipId;
+  return embedded
+    ? peekEmbeddedImageResource(lookup, projection.ownerPartName, embedded)
+    : undefined;
+}
+
+/**
+ * {@link peekImageResource} for a picture named by its owner part and relationship id, such as
+ * a numbering picture bullet (`w:numPicBullet`, §17.9.20) whose `v:imagedata` embeds it.
+ *
+ * @internal
+ */
+export function peekEmbeddedImageResource(
+  lookup: ImageResourceLookup,
+  ownerPartName: string,
+  relationshipId: string
+): ImageResourceState | undefined {
+  return peeks.get(lookup)?.(ownerPartName, relationshipId);
 }
 
 function createImageResourceCacheInternal(
@@ -1182,6 +1114,18 @@ function createImageResourceCacheInternal(
     if (existingFlight) return existingFlight;
 
     const decodeCopy = snapshotBytes(snapshotted);
+    const memoKey = decodeMemoKey(contentId, sniffed);
+    const remembered = rememberedDecode(decodePort, memoKey);
+    if (remembered) {
+      return readyRaster(
+        ownerPartName,
+        resolvedPartName,
+        contentId,
+        decodeCopy,
+        sniffed,
+        remembered
+      );
+    }
     const flight = new Promise<ImageResourceState>((resolve, reject) => {
       void (async () => {
         try {
@@ -1224,26 +1168,15 @@ function createImageResourceCacheInternal(
           const dpiX = header.dpiX ?? decodedDpiX;
           const dpiY = header.dpiY ?? decodedDpiY;
 
-          const resourceKey = resourceKeyOf(ownerPartName, resolvedPartName, contentId);
-          const validatedHandle = validatedBytesRegistry.acquire(
-            resourceKey,
-            contentId,
-            decodeCopy
-          );
-          validatedBytesRegistry.retain(validatedHandle);
+          const settled = {
+            pixelWidth: decoded.pixelWidth,
+            pixelHeight: decoded.pixelHeight,
+            dpiX,
+            dpiY,
+          };
+          rememberDecode(decodePort, memoKey, decodeCopy.length, settled);
           resolve(
-            freezeState({
-              kind: 'ready',
-              partName: resolvedPartName,
-              contentId,
-              resourceKey,
-              validatedHandle,
-              mime: sniffed,
-              pixelWidth: decoded.pixelWidth,
-              pixelHeight: decoded.pixelHeight,
-              dpiX,
-              dpiY,
-            })
+            readyRaster(ownerPartName, resolvedPartName, contentId, decodeCopy, sniffed, settled)
           );
         } catch (error) {
           reject(error);
@@ -1257,6 +1190,77 @@ function createImageResourceCacheInternal(
     inFlightByContent.set(flightKey, flight);
     return flight;
   };
+
+  /** The ready state of validated raster bytes, with its validated-bytes handle. */
+  const readyRaster = (
+    ownerPartName: string,
+    resolvedPartName: string,
+    contentId: string,
+    bytes: Uint8Array,
+    mime: SupportedImageMime,
+    decoded: DecodedRaster
+  ): ImageResourceState => {
+    const resourceKey = resourceKeyOf(ownerPartName, resolvedPartName, contentId);
+    const validatedHandle = validatedBytesRegistry.acquire(resourceKey, contentId, bytes);
+    validatedBytesRegistry.retain(validatedHandle);
+    return freezeState({
+      kind: 'ready',
+      partName: resolvedPartName,
+      contentId,
+      resourceKey,
+      validatedHandle,
+      mime,
+      ...decoded,
+    });
+  };
+
+  /**
+   * Return an embedded raster after validating its size, signature, header, and pixel limits.
+   * Custom decoders need a remembered decode. Other formats and refusals use the async path.
+   */
+  const peekEmbedded = (
+    ownerPartName: string,
+    relationshipId: string
+  ): ImageResourceState | undefined => {
+    if (disposed) return undefined;
+    const cached = currentRelationshipEntry(ownerPartName, relationshipId);
+    if (cached) return cached.state;
+    const resolved = resolveEmbeddedPartName(pkg, ownerPartName, relationshipId);
+    if (resolved.mode !== 'internal') return undefined;
+    const liveBytes = pkg.partBytes.get(resolved.partName);
+    if (!liveBytes || liveBytes.length > limits.maxEncodedBytes) return undefined;
+    // For a:blip/@r:embed (CT_Blip, ECMA-376 Part 1, 20.1.8.13), the server
+    // decoder needs only the validated header. Settle it during the first layout.
+    const headerOnly = decodePort.decode === decodeRasterHeader;
+    if (!headerOnly && !decodedLengths.get(decodePort)?.has(liveBytes.length)) return undefined;
+    const bytes = headerOnly ? snapshotBytes(liveBytes) : liveBytes;
+    const sniffed = sniffImageMime(bytes);
+    const claimed = claimedMimeForPart(pkg, resolved.partName);
+    if (!isRasterSupportedMime(sniffed)) return undefined;
+    if (claimed !== 'unknown' && mimeClassesMismatch(claimed, sniffed)) return undefined;
+    const header = validateRasterHeader(bytes, sniffed);
+    if (header === null) return undefined;
+    const pixels = checkedPixelCount(header.pixelWidth, header.pixelHeight, limits);
+    if (pixels === null || !checkedDecodedRgbaBytes(pixels, limits)) return undefined;
+    const contentId = contentIdOf(bytes);
+    const decoded = headerOnly
+      ? decodedHeader(header)
+      : rememberedDecode(decodePort, decodeMemoKey(contentId, sniffed));
+    if (!decoded) return undefined;
+    const snapshotted = headerOnly ? bytes : snapshotBytes(bytes);
+    const state = readyRaster(
+      ownerPartName,
+      resolved.partName,
+      contentId,
+      snapshotted,
+      sniffed,
+      decoded
+    );
+    return storeRelationshipResult(ownerPartName, relationshipId, resolved, state, contentId);
+  };
+
+  const decodeMemoKey = (contentId: string, mime: SupportedImageMime): string =>
+    `${contentId}\0${mime}\0${limitsIdentityKey(limits)}`;
 
   const storeRelationshipResult = (
     ownerPartName: string,
@@ -1393,7 +1397,7 @@ function createImageResourceCacheInternal(
     return unrenderable(null, 'unknown', 'unsupported-format');
   };
 
-  const lookup = Object.freeze({
+  const lookup: ImageResourceLookup = Object.freeze({
     resolveEmbedded,
     resolveLinked,
     resolveForProjection,
@@ -1407,6 +1411,7 @@ function createImageResourceCacheInternal(
       unregisterLookupIfCurrent(pkg, decodePort, limits, lookup);
     },
   });
+  peeks.set(lookup, peekEmbedded);
   return lookup;
 }
 

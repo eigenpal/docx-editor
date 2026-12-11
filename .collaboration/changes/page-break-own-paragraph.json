@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The page break command split the paragraph and wrote the page break at the end of the first half, also inside table cells.",
+  "after": "The page break command writes the break in a new paragraph between the halves, and in a table cell it moves the caret row and the rows after it to a new table, with the break paragraph between the tables.",
+  "reason": "The new structure is ordinary paragraphs, runs, tables, and rows that released readers already store and synchronize. The write goes through existing store primitives, and no shared node, identity, offset rule, or message changes meaning.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/break-marks.test.ts",
+    "packages/core/src/editor/__tests__/page-break-caret.test.ts",
+    "packages/core/src/store/__tests__/page-break-paragraph.test.ts"
+  ],
+  "changeset": "page-break-own-paragraph",
+  "migration": null
+}

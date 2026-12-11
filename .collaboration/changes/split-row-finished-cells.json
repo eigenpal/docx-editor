@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The remainder of a split table row reserved one default-size line for each cell that had already ended on the earlier page.",
+  "after": "Such a cell keeps only its padding in the remainder, and the remainder takes the height of the content that is left.",
+  "reason": "The change is confined to table row heights in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
+  "tests": ["packages/core/src/layout/__tests__/split-row-finished-cells.test.ts"],
+  "changeset": "split-row-finished-cells",
+  "migration": null
+}

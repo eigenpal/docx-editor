@@ -18,6 +18,8 @@ import {
   type OoxmlPart,
 } from '../package/ooxml-tree.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
+import { linkCharacterStyleIds } from '../package/hyperlink-style-edit.ts';
+import { withoutCharacterStyles } from './hyperlink-run-style.ts';
 import { partNumberCandidates, resolveAllocationActor } from '../package/actor-scoped-ids.ts';
 import { withPart } from '../package/ooxml-package.ts';
 import {
@@ -54,7 +56,7 @@ import {
   stylesInfoOf,
   walkAll,
 } from './clipboard-fragment-defaults.ts';
-import { withRequiredNamespaceBindings } from './tree-op-fragment.ts';
+import { withParentBindings, withRequiredNamespaceBindings } from './tree-op-fragment.ts';
 import { sanitizeFragmentBlocks } from './clipboard-fragment-sanitize.ts';
 import {
   carriesPastedRevisionId,
@@ -150,7 +152,8 @@ function appendToPart(
  */
 function withoutDanglingDrawings(
   nodes: readonly OoxmlNode[],
-  dropRelIds: ReadonlySet<string>
+  dropRelIds: ReadonlySet<string>,
+  linkStyleIds: ReadonlySet<string>
 ): OoxmlNode[] {
   if (dropRelIds.size === 0) return [...nodes];
   const rewrite = (node: OoxmlNode): OoxmlNode | OoxmlNode[] | null => {
@@ -169,7 +172,11 @@ function withoutDanglingDrawings(
       const relId = node.attributes.find((attribute) => attribute.namespaceUri === R_NS)?.value;
       if (relId !== undefined && dropRelIds.has(relId)) {
         // Unwrap: lift the link's (rewritten) children into the parent, drop the wrapper.
-        return rewriteChildren(node.children);
+        // The text is no longer a link, so it loses the link character style too
+        // (`w:rStyle`, ECMA-376 §17.3.2.29).
+        return rewriteChildren(node.children).map((child) =>
+          withParentBindings(withoutCharacterStyles(child, linkStyleIds), node)
+        );
       }
     }
     const children = rewriteChildren(node.children);
@@ -561,7 +568,9 @@ export function mergeFragmentIntoPackage(
   };
 
   const docRels = mergeRels(fragment.mainDocumentPart, ownerPartName, relationshipIdsIn(blocks));
-  blocks = withoutDanglingDrawings(blocks, docRels.dropRelIds);
+  // The blocks still name the fragment's style ids here: they are remapped below.
+  const linkStyleIds = new Set(linkCharacterStyleIds(fragment));
+  blocks = withoutDanglingDrawings(blocks, docRels.dropRelIds, linkStyleIds);
 
   // ------------------------------------------------------------------
   // Note bodies: collect and remap ids per KIND before any rewriting, so cross-references
@@ -780,7 +789,7 @@ export function mergeFragmentIntoPackage(
       targetNotes.name,
       relationshipIdsIn(transplant.bodies)
     );
-    let bodies = withoutDanglingDrawings(transplant.bodies, noteRels.dropRelIds);
+    let bodies = withoutDanglingDrawings(transplant.bodies, noteRels.dropRelIds, linkStyleIds);
     // Materialize before the rewrite — same original-id reason as the blocks below.
     bodies = [...materializeDefaults(bodies, fragmentStyles, targetStyles)];
     bodies = bodies.map((body) =>

@@ -104,6 +104,20 @@ describe('review render purity', () => {
       expect(instance!.surface!.session.bodyText()).toBe('hello world');
       expect(errors.some((entry) => entry.includes('getSnapshot should be cached'))).toBe(false);
       expect(errors.some((entry) => entry.includes('Cannot update a component'))).toBe(false);
+
+      // A commit that no read derived yet, then queued keys: the rail's snapshot read in the
+      // next render derives again and lands the keys. Their `change` waits for the render.
+      act(() => {
+        const paragraphId = instance!.surface!.session.paragraphIds()[0]!;
+        instance!.surface!.session.applyTreeOps([
+          { op: 'insertText', paragraphId, offset: 11, text: '!' },
+        ]);
+        instance!.surface!.enqueueType('y');
+        bump += 1;
+        view.rerender(<App nonce={bump} />);
+      });
+      expect(instance!.surface!.session.bodyText()).toContain('!');
+      expect(errors.some((entry) => entry.includes('Cannot update a component'))).toBe(false);
     } finally {
       console.error = original;
     }

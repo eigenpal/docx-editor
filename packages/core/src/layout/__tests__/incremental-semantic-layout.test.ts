@@ -420,7 +420,7 @@ describe('a tracked paragraph mark reaches the incremental layout', () => {
   // `CT_ParaRPr` is a SEQUENCE with `EG_ParaRPrTrackChanges` (`ins? del? moveFrom? moveTo?`)
   // ahead of `EG_RPrBase`, which is why the mark's revision precedes its `w:b` here and in
   // `CT_RPR_SEQUENCE` (store/store/tree-op-properties.ts). A fixture in the other order is a
-  // document Word calls damaged, and this reader would accept it and hide that.
+  // damaged document, and this reader would accept it and hide that.
   const DECISIONS: readonly [string, string, string][] = [
     [
       'accepting an insertion whose mark keeps its other run properties',
@@ -435,7 +435,7 @@ describe('a tracked paragraph mark reaches the incremental layout', () => {
       '<w:ins w:id="7" w:author="A"/>',
       '<w:ins w:id="7" w:author="A"/><w:del w:id="8" w:author="B"/>',
     ],
-    // Word does not rewrite an author while editing, but two of its own operations produce
+    // Editing does not rewrite an author, but two standard operations produce
     // exactly this: the Document Inspector under `w:removePersonalInformation`, which
     // rewrites every `w:author` and leaves `w:id` alone, and Compare or Combine Documents.
     [

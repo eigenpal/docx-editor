@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A top-and-bottom wrapped object moved a line under multiple line spacing below it when the extra line spacing crossed the object.",
+  "after": "The line moves only when its text or picture crosses the object.",
+  "reason": "The change is confined to wrap clearance in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
+  "tests": ["packages/core/src/layout/__tests__/top-and-bottom-multiple-spacing.test.ts"],
+  "changeset": "top-and-bottom-multiple-spacing",
+  "migration": null
+}

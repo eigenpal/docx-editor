@@ -5,8 +5,18 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
 import { PDFDict, PDFDocument, PDFName, PDFString } from 'pdf-lib';
+import { number as coordinate } from '../src/context.ts';
 import { exportPdf } from '../src/index.ts';
 import { docx, paragraph } from './fixture.ts';
+
+test('PDF coordinates preserve decimal rounding near half-millionths', () => {
+  for (const base of [0, 0.0000005, 0.0000015, 0.1234565, 999999.9999995]) {
+    const step = Math.max(1, base) * Number.EPSILON;
+    for (const value of [base - step, base, base + step, -base - step, -base, -base + step]) {
+      expect(coordinate(value)).toBe(String(Number(value.toFixed(6))));
+    }
+  }
+});
 
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 

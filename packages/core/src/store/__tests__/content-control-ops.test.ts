@@ -209,7 +209,7 @@ describe('setContentControlValue writes the value each type accepts', () => {
 
   test('a control the file bound to custom XML refuses the write and keeps the binding', () => {
     const bound = parseDoc(
-      `<w:p><w:sdt><w:sdtPr><w:dataBinding w:xpath="/root/name" w:storeItemID="{ABC}"/><w:text/></w:sdtPr>` +
+      `<w:p><w:sdt><w:sdtPr><w:dataBinding w:xpath="/root/name" w:storeItemID="{ABC}"/><w:richText/></w:sdtPr>` +
         `<w:sdtContent><w:r><w:t>bound</w:t></w:r></w:sdtContent></w:sdt></w:p>`
     );
     expect(
@@ -354,7 +354,7 @@ describe('placeholder and temporary state are transitions, not text', () => {
       offset: 0,
       text: 'A',
     });
-    // Word does not leave "AClick here to enter text." behind: the prompt is state, and the
+    // The editor does not leave "AClick here to enter text." behind: the prompt is state, and the
     // first character the user types is the control's whole content.
     expect(contentControlTextOf(controlOf(next))).toBe('A');
     expect(contentControlPropertiesOf(controlOf(next)).showingPlaceholder).toBe(false);
@@ -410,7 +410,7 @@ describe('placeholder and temporary state are transitions, not text', () => {
 });
 
 // D9: a value edit is the only thing the file records. The digest is taken from the saved bytes
-// and reopened bytes, so a difference here is a difference a consumer's Word would see, not an
+// and reopened bytes, so a difference here is a difference a consumer's application would see, not an
 // in-memory tree shape; every control the edit did not name must compare equal across it.
 describe('a value edit survives save and reopen, and touches nothing else', () => {
   const THREE = parseDoc(
@@ -907,9 +907,22 @@ describe('inline content controls contribute UTF-16 offsets', () => {
         '<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t>CD</w:t></w:r></w:sdtContent></w:sdt>' +
         '<w:r><w:t>ef</w:t></w:r></w:p>'
     );
-    const next = applyV2(part, { op: 'deleteText', paragraphId: V2_PARAGRAPH, start: 2, end: 4 });
-    expect(paragraphTextOf(next, V2_PARAGRAPH)).toBe('abef');
+    const next = applyV2(part, { op: 'deleteText', paragraphId: V2_PARAGRAPH, start: 3, end: 4 });
+    expect(paragraphTextOf(next, V2_PARAGRAPH)).toBe('abCef');
     expect(firstSdtV2(next)).toBeTruthy();
+  });
+
+  test('deleteText that empties an untyped inline control shows a five-space prompt', () => {
+    // No type element means rich text (ECMA-376 §17.5.2.26), which shows a prompt when empty.
+    // Without prompt text of its own, the prompt is five spaces.
+    const part = loadV2(
+      '<w:p><w:r><w:t>ab</w:t></w:r>' +
+        '<w:sdt><w:sdtPr/><w:sdtContent><w:r><w:t>CD</w:t></w:r></w:sdtContent></w:sdt>' +
+        '<w:r><w:t>ef</w:t></w:r></w:p>'
+    );
+    const next = applyV2(part, { op: 'deleteText', paragraphId: V2_PARAGRAPH, start: 2, end: 4 });
+    expect(paragraphTextOf(next, V2_PARAGRAPH)).toBe('ab     ef');
+    expect(serializeOoxmlPart(next)).toContain('<w:showingPlcHdr/>');
   });
 });
 
@@ -1118,7 +1131,7 @@ describe('setContentControlValue', () => {
     const part = loadV2(
       '<w:sdt><w:sdtPr>' +
         '<w:dataBinding w:xpath="/a" w:storeItemID="{GUID}"/>' +
-        '<w:text/>' +
+        '<w:richText/>' +
         '</w:sdtPr><w:sdtContent><w:p><w:r><w:t>x</w:t></w:r></w:p></w:sdtContent></w:sdt>'
     );
     expect(
@@ -1331,7 +1344,7 @@ describe('showingPlcHdr first-input replacement', () => {
     expect(collectTextV2(childNamedV2(after, 'sdtContent')!)).toBe('Apollo');
   });
 
-  test('emptying a filled control shows the prompt again, as Word does (no glossary)', () => {
+  test('emptying a filled control shows the prompt again (no glossary)', () => {
     // The wrapper stays and the type's own prompt returns under `w:showingPlcHdr`, so the
     // control never becomes a zero-width gap the caret cannot enter.
     const part = loadV2(
@@ -1391,7 +1404,7 @@ describe('showingPlcHdr first-input replacement', () => {
       end: 4,
     });
     // The store lane cannot read the glossary, so the type's prompt stands in for the
-    // block's text; the reference itself survives for Word and for the next open.
+    // block's text; the reference itself survives in the saved file and for the next open.
     const restored = findContentControl(emptied, control.id)!;
     expect(isShowingPlaceholder(restored)).toBe(true);
     expect(hasGlossaryPlaceholderRef(restored)).toBe(true);
@@ -1402,7 +1415,7 @@ describe('showingPlcHdr first-input replacement', () => {
       '<w:p><w:sdt><w:sdtPr>' +
         '<w:showingPlcHdr/>' +
         '<w:dataBinding w:xpath="/a" w:storeItemID="{G}"/>' +
-        '<w:text/>' +
+        '<w:richText/>' +
         '</w:sdtPr><w:sdtContent><w:r><w:t>Prompt</w:t></w:r></w:sdtContent></w:sdt></w:p>'
     );
     // Inside the prompt: at an outer edge the insert lands beside a bound control instead.

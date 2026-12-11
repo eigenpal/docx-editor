@@ -13,7 +13,7 @@
 
 import { automaticTextGap } from './cjk-automatic-spacing.ts';
 import { fieldResultMayCut, followsInSource } from './field-result-text.ts';
-import { DEFAULT_CJK_TYPOGRAPHY } from './cjk-typography.ts';
+import { breaksAtCharacters, DEFAULT_CJK_TYPOGRAPHY } from './cjk-typography.ts';
 import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
 import { pageBreakYieldsToLineBreak } from './page-break-before-line-break.ts';
 import type { FieldAwarePiece } from './field-projection.ts';
@@ -28,6 +28,8 @@ import { styleForFontSlot } from './script-itemization.ts';
 import type { EquationSpanRecord } from './equation-layout.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import { displayText } from './run-style.ts';
+import { isFormFieldPlaceholder } from './fixed-width-spaces.ts';
+import { legacyCheckboxAdvancePt } from './field-pieces.ts';
 import { clipWordEnd, isCollapsibleLineEndWhitespace } from './line-end-whitespace.ts';
 import { fittedLineOpenDecision } from './fit-text-groups.ts';
 
@@ -127,16 +129,6 @@ export function anchorLineStartsByModelOffset(input: {
               measurer
             )
           : 0;
-      let width =
-        piece.fieldAtom?.formControl?.kind === 'checkbox'
-          ? style.fontSizePt
-          : measure(piece.measureText ?? candidate);
-      if (!probePieceLayoutOwned && piece.measureText === undefined) {
-        const remaining = probeLineAvail() - probeWidth - gap();
-        width = clipWordEnd(candidate, width, remaining, measure, 0.001)?.width ?? width;
-        if (probeWidth > 0 && isCollapsibleLineEndWhitespace(candidate))
-          width = Math.min(width, Math.max(0, remaining));
-      }
       const modelStart = piece.start + consumed;
       const probeDecision = fittedLineOpenDecision(
         piece,
@@ -149,6 +141,26 @@ export function anchorLineStartsByModelOffset(input: {
       if (opens) {
         probeWordStart = modelStart;
         probeWordStartWidth = probeWidth;
+      }
+      let width =
+        piece.fieldAtom?.formControl?.kind === 'checkbox'
+          ? legacyCheckboxAdvancePt(measurer, piece.style)
+          : measure(piece.measureText ?? candidate);
+      // A space that joins a no-break space keeps its advance, as in line placement. In a
+      // group that opens its line the space hangs where it does not fit. Under character
+      // wrapping, spaces take room (`breaksAtCharacters`).
+      const joinedEnd =
+        input.cjkBreaks?.joinedAt(piece, boundary) === true && probeWordStartWidth > 0;
+      const keepsEnd = joinedEnd || breaksAtCharacters(input.typography ?? DEFAULT_CJK_TYPOGRAPHY);
+      if (!probePieceLayoutOwned && piece.measureText === undefined && !keepsEnd) {
+        const remaining = probeLineAvail() - probeWidth - gap();
+        width = clipWordEnd(candidate, width, remaining, measure, 0.001)?.width ?? width;
+        if (
+          probeWidth > 0 &&
+          !isFormFieldPlaceholder(piece) &&
+          isCollapsibleLineEndWhitespace(candidate)
+        )
+          width = Math.min(width, Math.max(0, remaining));
       }
       const hangs =
         (input.typography?.hangingPunctuation ?? input.typography?.overflowPunctuation) &&

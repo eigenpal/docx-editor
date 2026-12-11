@@ -2,6 +2,7 @@ import { usePickerKeyboard } from './usePickerKeyboard';
 import { defineComponent, ref, useId, watch } from 'vue';
 import type { EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import {
+  isComposingKeyEvent,
   AUTO_ZOOM_MODE,
   FIT_WIDTH_ZOOM_MODE,
   commandForSlotValue,
@@ -211,6 +212,7 @@ export const ToolbarFontSize = defineComponent({
                     open.value = true;
                   }}
                   onKeydown={(event: KeyboardEvent) => {
+                    if (isComposingKeyEvent(event)) return;
                     if (event.key === 'Enter') {
                       event.preventDefault();
                       commitDraft();

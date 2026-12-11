@@ -5,8 +5,12 @@ import type {
   FieldResultsMode,
   ContentLockPolicy,
   FontShapingOptions,
+  LocalFontsMode,
   ImageDecodePort,
   LockedControlNavigation,
+  LanguageOption,
+  MeasurementUnit,
+  OoxmlPackageLimits,
 } from '@docx-editor.dev/core/editor';
 import type { DocxEditorPopups } from './editor/popup-config';
 import type { DocxEditorChildren } from './docx-editor-children';
@@ -37,6 +41,9 @@ import type {
   DocxEditorFontNoticeContext,
   DocxEditorFontNoticeProps,
 } from './editor/DocxEditorFontNotice';
+import type { DocxEditorFieldUpdateNoticeProps } from './editor/DocxEditorFieldUpdateNotice';
+import type { DocxEditorWriteLockNoticeProps } from './editor/DocxEditorWriteLockNotice';
+import type { DocxEditorRefusalNoticeProps } from './editor/DocxEditorRefusalNotice';
 import type {
   DocxEditorOpenFailureContext,
   DocxEditorOpenFailureProps,
@@ -71,15 +78,27 @@ export interface DocxEditorProps {
    * Font sources for layout and paint. A new value replaces the fonts in place, keeping the
    * document, selection and undo history; keep the reference stable across renders.
    *
-   * Optional, but it decides layout FIDELITY. With it, the engine shapes text through
-   * HarfBuzz and measures line and page breaks from real font metrics. Without it, layout
-   * runs on a fixed monospace approximation: glyphs still paint in their true faces, so the
-   * page looks right, but wrap points and pagination are estimated rather than
-   * measured. Omit it to mount in one line; supply it when break positions matter.
+   * It decides layout FIDELITY. With font files, the engine shapes text through HarfBuzz
+   * and measures line and page breaks from real font metrics. Without them, text uses browser
+   * measurement, so line and page breaks can differ from the original and from one reader to
+   * the next. Pass `useFonts(packagedFonts(), googleFonts())`, or your own font files.
+   *
+   * The type lets you omit it, but each editor needs a font choice. Omitted, the editor prints
+   * a setup error to the console at run time, also for a blank document, and text without a
+   * font file uses browser measurement. Pass `[]` to use no font files on purpose.
    */
-  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver;
+  fonts?: FontConfiguration | FontConfigurationFragment | FontResolver | readonly [];
   /** Explicit shaping byte ceiling. A changed maxFontBytes value remounts; equal values keep the instance. */
   fontShaping?: FontShapingOptions;
+  /**
+   * How the editor uses fonts installed on the reader's computer, for a family that no font
+   * source and no metric-compatible substitute serves. `'detect'` (default) uses the installed
+   * font. `'off'` never draws the declared family from the computer: it renders in its fallback
+   * face and the font notice lists it. `'read'` also reads the font file when the origin already
+   * has the `local-fonts` permission. A changed value applies in place (`setLocalFonts`), so
+   * edits, selection and undo history stay.
+   */
+  localFonts?: LocalFontsMode;
   /** Inject image decoding and preserved-image conversion. A changed port identity remounts the editor. */
   imageDecodePort?: ImageDecodePort;
   /**
@@ -138,7 +157,7 @@ export interface DocxEditorProps {
   readonly loadingIndicator?: DocxEditorChildren;
   /**
    * Chrome colour mode. `'system'` follows the OS and re-resolves when it changes.
-   * Only the editor CHROME is themed — the document canvas stays Word-faithful.
+   * Only the editor CHROME is themed — the document canvas stays faithful to the file.
    */
   readonly colorMode?: 'light' | 'dark' | 'system';
   /**
@@ -274,6 +293,40 @@ export interface DocxEditorProps {
    */
   fontNotice?: boolean | DocxEditorFontNoticeProps;
   /**
+   * The bar that offers to update fields when the document asks for it, on by default with
+   * the packaged chrome. It shows only for a document that sets `w:updateFields` or marks a
+   * REF, NOTEREF, PAGEREF, or TOC field dirty. The editor never updates fields by itself. Requires
+   * `chrome`; without it, compose `DocxEditor.FieldUpdateNotice` yourself.
+   *
+   * `false` removes it. An object is `DocxEditorFieldUpdateNoticeProps`, passed straight
+   * through: restyle the bar with `className` and `style`.
+   */
+  fieldUpdateNotice?: boolean | DocxEditorFieldUpdateNoticeProps;
+  /**
+   * The notice that says why the editor refuses edits at the selection, on by default with
+   * the packaged chrome. It shows only while `snapshot().writeLock` is set: the viewing mode,
+   * a read-only host, a refresh or preview in progress, document protection, a generated
+   * table of contents, or a locked or data-bound content control. Requires `chrome`; without
+   * it, compose `DocxEditor.WriteLockNotice` yourself.
+   *
+   * `false` removes it, for a host that shows the state itself from
+   * `useEditorState((snapshot) => snapshot.writeLock)`. An object is
+   * `DocxEditorWriteLockNoticeProps`, passed straight through.
+   */
+  writeLockNotice?: boolean | DocxEditorWriteLockNoticeProps;
+  /**
+   * The notice that says why the editor refused the reader's last action, on by default with
+   * the packaged chrome. It shows for a few seconds after a refused key, typing, paste, or
+   * command, such as an undo that another participant's edit blocks. It never shows while
+   * the write-lock notice shows. Requires `chrome`; without it, compose
+   * `DocxEditor.RefusalNotice` yourself.
+   *
+   * `false` removes it, for a host that shows refusals itself from
+   * `useEditorEvent('refusal', handler)`. An object is `DocxEditorRefusalNoticeProps`, passed
+   * straight through.
+   */
+  refusalNotice?: boolean | DocxEditorRefusalNoticeProps;
+  /**
    * Horizontal and vertical rulers, on by default with the packaged chrome.
    *
    * They are part of the frame rather than an extra: every editor this
@@ -285,8 +338,7 @@ export interface DocxEditorProps {
    * `DocxEditor.HorizontalRuler` / `DocxEditor.VerticalRuler` yourself.
    */
   rulers?: boolean;
-  /** A document to load: DOCX bytes, `'blank'` for an empty one, or an existing handle.
-   * Omitting it mounts NO document, which is not the same as an empty one. */
+  /** Pass DOCX bytes or `'blank'`. Omit this prop while waiting for bytes. */
   document?: DocumentSource;
   /**
    * The host mode, matching the toolbar's three-state pill. Changes apply without a remount.
@@ -294,7 +346,7 @@ export interface DocxEditorProps {
    * Defaults to `'edit'`: the packaged editor opens every document ready to type, even
    * one whose `w:trackRevisions` asks for tracked changes. Pass `'suggesting'` (needs
    * `modules` with a review module and an `author`) to open in suggesting, or `'view'`
-   * for read-only. To let the DOCUMENT decide — Word's behavior, where
+   * for read-only. To let the DOCUMENT decide — the standard behavior, where
    * `w:trackRevisions` opens in suggesting — compose `DocxEditor.Root`, which follows
    * the file's request when `mode` is omitted.
    */
@@ -343,8 +395,17 @@ export interface DocxEditorProps {
    */
   contentLockPolicy?: ContentLockPolicy;
   /**
+   * Budgets for the bounded read of each document: archive entries and size, XML parts,
+   * relationships, and XML bytes and elements. Omitted, the engine defaults apply. Raise one
+   * for a trusted document that a default refuses, or lower them for untrusted input. An
+   * invalid value throws a `TypeError` that names the field. Read when the editor instance is
+   * created. A new `document` value creates a new instance, which reads the current `limits`.
+   * A change in value alone is ignored, with a development warning.
+   */
+  limits?: OoxmlPackageLimits;
+  /**
    * How the caret moves through an inline content control whose content is locked.
-   * `'characters'` (the default) walks through its characters, as Word does. `'atomic'` makes
+   * `'characters'` (the default) walks through its characters. `'atomic'` makes
    * the control one caret unit. Read once, when the editor is created: a later change is
    * ignored, with a development warning.
    */
@@ -356,6 +417,21 @@ export interface DocxEditorProps {
    * UI translations are supplied separately through i18n.
    */
   locale?: string;
+  /**
+   * The unit the chrome shows lengths in: the Paragraph, Page Setup, and header and footer
+   * distance fields, and the rulers. Omitted, it follows `locale`, else the `_lang` of `i18n`:
+   * inches for `en-US`, a bare `en`, or neither, and centimeters for most others (see
+   * `defaultMeasurementUnit`), so `i18n={de}` alone shows centimeters. Display only: the
+   * document and dialog field values stay in twips. Changes apply without a remount.
+   */
+  measurementUnit?: MeasurementUnit;
+  /**
+   * The languages the Language picker in the Review menu offers: tags such as `'de-DE'`, or
+   * `{ tag, label }` options. Omitted, the picker offers `LANGUAGE_CHOICES`. Malformed and
+   * duplicate tags are dropped with a console warning. Rows without a `label` show the
+   * language name in the UI locale.
+   */
+  languages?: ReadonlyArray<string | LanguageOption>;
   author?: string;
   /**
    * Capability modules to register (`@docx-editor.dev/pro`'s review module, custom nodes).
@@ -390,8 +466,7 @@ export interface DocxEditorProps {
  * mirrors capabilities the `Editor` contract already names.
  */
 export interface DocxEditorRef {
-  /** Load a document: DOCX bytes, `'blank'` for an empty one, or an existing handle.
-   * No-op before mount. */
+  /** Load DOCX bytes or `'blank'` after the editor mounts. */
   load(document: DocumentSource): void;
   /** Serialize the current document; `null` when no editor is mounted. */
   save(): Promise<ArrayBuffer | null>;

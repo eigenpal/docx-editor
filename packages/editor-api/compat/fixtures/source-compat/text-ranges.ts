@@ -1,5 +1,5 @@
 /**
- * Adapted from representative Word JavaScript API samples ("split a paragraph into words",
+ * Adapted from representative Office.js API samples ("split a paragraph into words",
  * "expand a range", and "get the reviewed text"), namespace-rewritten `Word` -> `DocxEditor`.
  * See `insert-text.ts` for why the trailing `context.sync()` call is included.
  */
@@ -40,4 +40,14 @@ export async function readProposedParagraph(): Promise<string> {
     proposed = `${original.value} -> ${current.value}`;
   });
   return proposed;
+}
+
+export async function deleteAcrossParagraphs(): Promise<void> {
+  await DocxEditor.run(async (context) => {
+    const body = context.document.body;
+    const from = body.search('world').getFirst();
+    const to = body.search('Foo').getFirst();
+    from.expandTo(to).delete();
+    await context.sync();
+  });
 }

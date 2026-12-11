@@ -1,9 +1,9 @@
-// Tracked changes copied from a word processor paste as revisions, not as formatting.
+// Tracked changes in desktop clipboard HTML paste as revisions, not as formatting.
 //
 // The fixture is a real desktop clipboard capture (macOS), anonymized: deletions, insertions,
 // inserted and deleted paragraph marks, two authors, a deletion inside an insertion, tracked
 // run and paragraph formatting, a move, and inserted and deleted table rows. The expected
-// markup is what the same word processor rebuilds when it pastes that HTML itself.
+// markup is the revision markup that the HTML describes.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -26,8 +26,8 @@ const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const OD = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
 
-const WORD_HTML = readFileSync(
-  new URL('./fixtures/word-mac-tracked-changes.html', import.meta.url),
+const DESKTOP_HTML = readFileSync(
+  new URL('./fixtures/clipboard-mac-tracked-changes.html', import.meta.url),
   'utf8'
 );
 const ANN = 'w:author="Ann Author" w:date="2026-03-04T05:06:00Z"';
@@ -107,7 +107,7 @@ function visibleText(editor: DocxEditorInstance): string {
 describe('pasted tracked changes from a word processor', () => {
   test('insertions and deletions keep their authors and dates', () => {
     const editor = mountEditor();
-    paste(editor, WORD_HTML);
+    paste(editor, DESKTOP_HTML);
     const xml = bodyXml(editor);
     expect(xml).toContain(
       `<w:del ${ANN.replace('2026-03-04T05:06', '2026-10-22T14:18')}>` +
@@ -130,7 +130,7 @@ describe('pasted tracked changes from a word processor', () => {
 
   test('a deletion inside an insertion stays nested', () => {
     const editor = mountEditor();
-    paste(editor, WORD_HTML);
+    paste(editor, DESKTOP_HTML);
     expect(bodyXml(editor)).toContain(
       `<w:ins ${ANN}><w:r><w:t xml:space="preserve">ann </w:t></w:r>` +
         `<w:del ${BOB}><w:r><w:delText>bobgone</w:delText></w:r></w:del>` +
@@ -141,7 +141,7 @@ describe('pasted tracked changes from a word processor', () => {
 
   test('inserted and deleted paragraph marks are revisions of the mark', () => {
     const editor = mountEditor();
-    paste(editor, WORD_HTML);
+    paste(editor, DESKTOP_HTML);
     const paragraphs = bodyXml(editor).split('</w:p>');
     const of = (text: string) => paragraphs.find((paragraph) => paragraph.includes(text))!;
     expect(of('Joined first')).toContain(`<w:pPr><w:rPr><w:del ${ANN}/></w:rPr></w:pPr>`);
@@ -153,7 +153,7 @@ describe('pasted tracked changes from a word processor', () => {
 
   test('tracked run and paragraph formatting keep their previous properties', () => {
     const editor = mountEditor();
-    paste(editor, WORD_HTML);
+    paste(editor, DESKTOP_HTML);
     const xml = bodyXml(editor);
     expect(xml).toMatch(
       new RegExp(
@@ -169,7 +169,7 @@ describe('pasted tracked changes from a word processor', () => {
 
   test('inserted and deleted table rows keep their row revisions', () => {
     const editor = mountEditor();
-    paste(editor, WORD_HTML);
+    paste(editor, DESKTOP_HTML);
     const rows = bodyXml(editor).split('</w:tr>');
     expect(rows.find((row) => row.includes('row two'))).toContain(
       `<w:trPr><w:ins ${ANN}/></w:trPr>`
@@ -184,7 +184,7 @@ describe('pasted tracked changes from a word processor', () => {
     // The move name and range ids are not renumbered by a paste, so a pasted pair could join
     // a move already in the document. Both halves keep their author, date and decisions.
     const editor = mountEditor();
-    paste(editor, WORD_HTML);
+    paste(editor, DESKTOP_HTML);
     const xml = bodyXml(editor);
     expect(xml).toContain(`<w:del ${ANN}><w:r><w:delText>moved words</w:delText></w:r></w:del>`);
     expect(xml).toContain(`<w:ins ${ANN}><w:r><w:t>moved words</w:t></w:r></w:ins>`);
@@ -196,7 +196,7 @@ describe('pasted tracked changes from a word processor', () => {
     const editor = mountEditor(
       `<w:p><w:ins w:id="0" w:author="Grace Hopper"><w:r><w:t>mine</w:t></w:r></w:ins></w:p>`
     );
-    paste(editor, WORD_HTML);
+    paste(editor, DESKTOP_HTML);
     const xml = serializeOoxmlPart(editor.surface!.session.part());
     const ids = [...xml.matchAll(/<w:(?:ins|del|rPrChange|pPrChange) w:author[^>]* w:id="(\d+)"/g)];
     expect(ids.length).toBeGreaterThan(15);
@@ -208,7 +208,7 @@ describe('pasted tracked changes from a word processor', () => {
   test('accepting all gives the edited text; rejecting all gives the original; undo restores', () => {
     for (const action of ['accept', 'reject'] as const) {
       const editor = mountEditor();
-      paste(editor, WORD_HTML);
+      paste(editor, DESKTOP_HTML);
       const pasted = bodyXml(editor);
       expect(editor.exec({ type: 'resolveAllReviewChanges', action })).toMatchObject({
         ok: true,
@@ -235,7 +235,7 @@ describe('pasted tracked changes from a word processor', () => {
 
   test('a line break does not start the next line with a space', () => {
     const editor = mountEditor();
-    paste(editor, WORD_HTML);
+    paste(editor, DESKTOP_HTML);
     const xml = bodyXml(editor);
     expect(xml).toContain('<w:br/></w:r><w:r><w:t>f;lsdakj');
     expect(xml).not.toContain('<w:t xml:space="preserve"> f;lsdakj');

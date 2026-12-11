@@ -1,6 +1,6 @@
 ## Why
 
-The editor currently parses DOCX comments and tracked changes (insertions/deletions) from files but provides no interactive UI for viewing, creating, or managing them. Users need a full commenting and suggestion workflow — identical to MS Word and Google Docs — to collaborate on documents. Without this, the editor is limited to solo editing and cannot serve team document workflows.
+The editor currently parses DOCX comments and tracked changes (insertions/deletions) from files but provides no interactive UI for viewing, creating, or managing them. Users need a full commenting and suggestion workflow — like common document editors — to collaborate on documents. Without this, the editor is limited to solo editing and cannot serve team document workflows.
 
 ## What Changes
 
@@ -10,7 +10,7 @@ The editor currently parses DOCX comments and tracked changes (insertions/deleti
 - **Track changes review UI** — accept/reject individual changes or all changes, with visual indicators (green underline for insertions, red strikethrough for deletions)
 - **Document layout shift** — when comments or tracked changes are present, shift the document left and display the comments/changes panel on the right, connected to their anchored text via leader lines
 - **Comment highlighting** — enhanced visual indicators on commented text ranges in the document
-- **Keyboard shortcuts** — Ctrl+Alt+M to add comment (matching Google Docs), Ctrl+Shift+E to toggle suggestion mode
+- **Keyboard shortcuts** — Ctrl+Alt+M to add comment, Ctrl+Shift+E to toggle suggestion mode
 - **Round-trip serialization** — save comments and tracked changes back to DOCX format (comments.xml, comment ranges, revision markup)
 
 ## Capabilities

@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A press on the table move handle that moved a few pixels started a table move, and the drop slot was computed from the pointer instead of the grabbed table corner.",
+  "after": "A table move starts only after the pointer travels 8 pixels, and the drop slot keeps the offset between the pointer and the corner of the table fragment that was grabbed.",
+  "reason": "Only local pointer handling changes. A completed move uses the same table move command and operations as before, so shared nodes, operations, and serialization stay the same.",
+  "tests": [
+    "packages/core/src/editor/__tests__/surface-table-drag.test.ts"
+  ],
+  "changeset": "table-handle-drag-threshold",
+  "migration": null
+}

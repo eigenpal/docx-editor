@@ -14,6 +14,8 @@ import { createParagraphLayoutCache } from '../layout-cache.ts';
 import { paragraphFragmentsOf, type PageGeometry, type SemanticLayout } from '../index.ts';
 import { planRefFieldResultRefresh } from '../field-ref-refresh.ts';
 import { pageRefCalibrationVerdict } from '../field-page-furniture.ts';
+import { applyRefreshFieldResults } from '../../store/store/tree-op-field-results.ts';
+import { serializeOoxmlPart } from '../../store/package/ooxml-serialize.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const measurer = createFixedMeasurer(6, 14);
@@ -213,6 +215,107 @@ describe('the calibration latch is provisional within a revision, sticky across 
     expect(pageRefCalibrationVerdict(cell, '6', '6', 7)).toBe(true);
     expect(pageRefCalibrationVerdict(cell, '6', '9', 8)).toBe(true);
   });
+
+  // A stored text that failed calibration ends the latch when an undo restores it. Any other
+  // change of the stored text keeps the latch.
+  test('an undo that restores the old cache paints it, and the redo latches again', () => {
+    const cell = {};
+    expect(pageRefCalibrationVerdict(cell, '99', '26', 1)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '26', '26', 2)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '99', '26', 3)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '26', '26', 4)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '26', '27', 5)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '99', '27', 6)).toBe(false);
+  });
+
+  test('two updates in a row keep the field live on the next page move', () => {
+    const cell = {};
+    const verdicts = [
+      pageRefCalibrationVerdict(cell, '3', '2', 1),
+      pageRefCalibrationVerdict(cell, '2', '2', 2), // update writes 2
+      pageRefCalibrationVerdict(cell, '2', '3', 3), // a page break moves the target
+      pageRefCalibrationVerdict(cell, '3', '3', 4), // update writes 3
+      pageRefCalibrationVerdict(cell, '3', '4', 5), // another page break
+    ];
+    expect(verdicts).toEqual([false, true, true, true, true]);
+  });
+
+  test('a save that writes the shown number keeps the latch', () => {
+    const cell = {};
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 2)).toBe(true); // the target moves
+    expect(pageRefCalibrationVerdict(cell, '2', '2', 3)).toBe(true); // a save writes 2
+    expect(pageRefCalibrationVerdict(cell, '2', '1', 4)).toBe(true); // undo of the move
+  });
+
+  // A reconnecting editor gets the move, the saved 2, and the undo in one update. It never laid
+  // out page 2, and it keeps the latch as the editor that did.
+  test('an editor that skipped the pass after the move keeps the latch', () => {
+    const cell = {};
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '2', '1', 4)).toBe(true);
+  });
+
+  // Two concurrent saves that each write 2 merge into the stored text 22.
+  test('a merged cache that never failed keeps the latch', () => {
+    const cell = {};
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 2)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '22', '2', 3)).toBe(true);
+  });
+
+  test('a save-time verdict neither takes, ends, nor revokes the latch', () => {
+    const cell = {};
+    expect(pageRefCalibrationVerdict(cell, '9', '1', 1)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 2)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '9', '2', Number.NaN)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '1', '3', 3)).toBe(true);
+    const fresh = {};
+    expect(pageRefCalibrationVerdict(fresh, '4', '4', Number.NaN)).toBe(true);
+    expect(pageRefCalibrationVerdict(fresh, '4', '5', 1)).toBe(false);
+  });
+
+  test('a field remembers a bounded number of failed texts', () => {
+    const cell = {};
+    for (let page = 10; page < 30; page += 1) {
+      expect(pageRefCalibrationVerdict(cell, String(page), '1', page)).toBe(false);
+    }
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 30)).toBe(true);
+    // The oldest failed texts are gone; the newest still end the latch.
+    expect(pageRefCalibrationVerdict(cell, '10', '1', 31)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '29', '1', 32)).toBe(false);
+  });
+
+  // An undo or redo that puts a stored result back ends the latch, whatever the text: the field
+  // shows the stored result until the next update.
+  test('a result that an undo put back calibrates again', () => {
+    const cell = {};
+    const undone = {};
+    const redone = {};
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 2)).toBe(true); // the target moves
+    expect(pageRefCalibrationVerdict(cell, '2', '2', 3)).toBe(true); // an update writes 2
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 4, undone)).toBe(false); // undo
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 5, undone)).toBe(false); // other edits
+    expect(pageRefCalibrationVerdict(cell, '2', '2', 6, redone)).toBe(true); // redo
+    expect(pageRefCalibrationVerdict(cell, '2', '3', 7, redone)).toBe(true); // the target moves
+    // A second undo puts the same text element back: it still counts.
+    expect(pageRefCalibrationVerdict(cell, '1', '3', 8, undone)).toBe(false);
+  });
+
+  test('a field that first meets a restored result calibrates as on open', () => {
+    expect(pageRefCalibrationVerdict({}, '99', '2', 1, {})).toBe(false);
+    expect(pageRefCalibrationVerdict({}, '2', '2', 1, {})).toBe(true);
+  });
+
+  test('a save-time verdict reads a restored result and leaves the latch', () => {
+    const cell = {};
+    const undone = {};
+    expect(pageRefCalibrationVerdict(cell, '1', '1', 1)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', Number.NaN, undone)).toBe(false);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 2)).toBe(true);
+    expect(pageRefCalibrationVerdict(cell, '1', '2', 3, undone)).toBe(false);
+  });
 });
 
 describe('a bookmark edit re-resolves the target in a warm session', () => {
@@ -271,5 +374,47 @@ describe('save-time PAGEREF result refresh', () => {
   test('a plan without a page-number source keeps every PAGEREF result as loaded', () => {
     const part = load(TWO_PAGE_BODY('9'));
     expect(planRefFieldResultRefresh(part, {})).toBeNull();
+  });
+});
+
+describe('the PAGEREF of the first TOC row', () => {
+  // A TOC field (ECMA-376 Part 1, §17.16.5.68) starts in the first row's paragraph and ends in
+  // the last row's paragraph. Each row's PAGEREF (§17.16.5.45) is a field of its paragraph.
+  const tocStart =
+    '<w:r><w:fldChar w:fldCharType="begin"/></w:r>' +
+    '<w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h </w:instrText></w:r>' +
+    '<w:r><w:fldChar w:fldCharType="separate"/></w:r>';
+  const tocRow = (index: number, cached: string) =>
+    `<w:hyperlink w:anchor="_Toc${index}"><w:r><w:t>Row ${index}</w:t></w:r>` +
+    `${pageRefField(` PAGEREF _Toc${index} \\h `, cached)}</w:hyperlink>`;
+  const target = (index: number) =>
+    `<w:p><w:bookmarkStart w:id="${index}" w:name="_Toc${index}"/><w:r><w:t>Target ${index}</w:t></w:r>` +
+    `<w:bookmarkEnd w:id="${index}"/></w:p>`;
+  // Three rows and three filler lines fill page 1; the targets are on page 2.
+  const body = (cached: string) =>
+    `<w:p>${tocStart}${tocRow(1, cached)}</w:p><w:p>${tocRow(2, cached)}</w:p>` +
+    `<w:p>${tocRow(3, cached)}<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>` +
+    filler(3) +
+    target(1) +
+    target(2) +
+    target(3);
+
+  test('paints the computed page number like the other rows', () => {
+    const layout = layoutOf(body(''));
+    expect(textsOf(layout).slice(0, 3)).toEqual(['Row 12', 'Row 22', 'Row 32']);
+  });
+
+  test('takes the save refresh like the other rows', () => {
+    const part = load(body('2'));
+    layoutSemanticDocument(part, 1, { measurer, geometry: SMALL });
+    const op = planRefFieldResultRefresh(part, { pageRefPageNumberOf: () => '3' });
+    expect(op?.updates.map((update) => update.text)).toEqual(['3', '3', '3']);
+    const applied = applyRefreshFieldResults(part, op!);
+    if (!applied.ok) throw new Error(applied.reason);
+    const xml = serializeOoxmlPart(applied.part);
+    // Every row's PAGEREF takes the new result; the TOC instruction and markers stay.
+    expect(xml.match(/<w:t>3<\/w:t>/g)).toHaveLength(3);
+    expect(xml.split('</w:p>')[0]).toContain('TOC \\o');
+    expect(xml.match(/fldCharType="begin"/g)).toHaveLength(4);
   });
 });

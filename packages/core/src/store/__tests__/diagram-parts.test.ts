@@ -1,11 +1,11 @@
-// SmartArt package part resolution: data model and saved drawing parts, through the story
+// DrawingML diagram (`dgm:`) package part resolution: data model and saved drawing parts, through the story
 // part's relationships, with the bounded trust rules for types, targets and roots.
 
 import { describe, expect, test } from 'bun:test';
 import { createDiagramPartResolver } from '../package/diagram-parts.ts';
 import type { OoxmlPackage } from '../package/ooxml-package.ts';
 import type { OoxmlElement, OoxmlNode } from '../package/ooxml-tree.ts';
-import { DSP, smartArtPackage, type SmartArtDocxOptions } from './smartart-fixture.ts';
+import { DSP, diagramPackage, type DiagramDocxOptions } from './diagram-fixture.ts';
 
 const DOCUMENT = '/word/document.xml';
 
@@ -20,8 +20,8 @@ function findRelIds(pkg: OoxmlPackage): OoxmlElement {
   throw new Error('no dgm:relIds');
 }
 
-function resolve(options: SmartArtDocxOptions) {
-  const pkg = smartArtPackage(options);
+function resolve(options: DiagramDocxOptions) {
+  const pkg = diagramPackage(options);
   return createDiagramPartResolver(pkg, DOCUMENT)(findRelIds(pkg));
 }
 
@@ -79,13 +79,13 @@ describe('diagram part resolution', () => {
   });
 
   test('refuses an element that is not dgm:relIds', () => {
-    const pkg = smartArtPackage({ shapes: [SHAPE] });
+    const pkg = diagramPackage({ shapes: [SHAPE] });
     const resolver = createDiagramPartResolver(pkg, DOCUMENT);
     expect(resolver(pkg.parts.get(DOCUMENT)!.root)).toBeNull();
   });
 
   test('caches one resolver per package and owner, and one result per relIds element', () => {
-    const pkg = smartArtPackage({ shapes: [SHAPE] });
+    const pkg = diagramPackage({ shapes: [SHAPE] });
     const resolver = createDiagramPartResolver(pkg, DOCUMENT);
     expect(createDiagramPartResolver(pkg, DOCUMENT)).toBe(resolver);
     const relIds = findRelIds(pkg);

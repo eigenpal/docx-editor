@@ -8,6 +8,7 @@ import {
   layoutSemanticDocument,
 } from '../semantic-layout.ts';
 import { caretAt } from '../semantic-interaction.ts';
+import { hitTestPage } from '../semantic-hit-test.ts';
 import { sectionMarksJoiningBreakSheet } from '../section-mark-break.ts';
 import {
   enumerateDocumentSectionsFromBlocks,
@@ -91,6 +92,24 @@ describe('a page break followed by an empty section mark', () => {
     expect(caret?.height).toBeGreaterThan(0);
     // The next section still starts at the top of its own sheet.
     expect(fragmentAt(layout, 3).fragment.box.y).toBe(0);
+  });
+
+  test('takes a press on its painted caret, not the break before it', () => {
+    const layout = lay(
+      load(paragraph('one') + pageBreak + mark(sect()) + paragraph('two') + sect())
+    );
+    const { fragment } = fragmentAt(layout, 2);
+    const caret = caretAt(layout, { paragraphId: fragment.paragraphId, offset: 0 })!;
+    const center = caret.y + caret.height / 2;
+    for (const x of [caret.x + 0.5, caret.x + 60]) {
+      const hit = hitTestPage(layout, caret.pageIndex, { x, y: center });
+      expect(hit?.position).toEqual({ paragraphId: fragment.paragraphId, offset: 0 });
+    }
+    // A press on the break line still lands in the break paragraph.
+    const breakId = fragmentAt(layout, 1).fragment.paragraphId;
+    const breakCaret = caretAt(layout, { paragraphId: breakId, offset: 0 })!;
+    const hit = hitTestPage(layout, 0, { x: 1, y: breakCaret.y + breakCaret.height / 2 });
+    expect(hit?.position.paragraphId).toBe(breakId);
   });
 
   test('advances one sheet when text precedes the break in the same paragraph', () => {

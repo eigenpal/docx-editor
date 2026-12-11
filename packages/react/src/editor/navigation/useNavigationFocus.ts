@@ -10,7 +10,7 @@
 // Refs rather than state also keep a click on the disc of a controlled, declining pane from
 // re-rendering anything.
 
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, RefObject } from 'react';
 import { useDocxEditor } from '../context';
 import type { NavigationIntents } from './navigation-context';
@@ -20,8 +20,10 @@ import {
   coverPage,
   isFindShortcut,
   isGoToShortcut,
+  isReplaceShortcut,
   ownsShortcutTarget,
   paneEntryTarget,
+  replaceEntryTarget,
   publishViewportSize,
   returnFocus,
 } from './navigation-keys';
@@ -29,13 +31,16 @@ import type {
   NavigationTab as NavigationTabId,
   UseNavigationPaneResult,
 } from './useNavigationPane';
-import { hostWindowOf, isHTMLElementNode } from '@docx-editor.dev/core/editor';
+import { isComposingKeyEvent, hostWindowOf, isHTMLElementNode } from '@docx-editor.dev/core/editor';
 
 /** @internal */
 export interface NavigationFocus {
   readonly rootRef: RefObject<HTMLDivElement | null>;
   readonly intents: NavigationIntents;
   readonly onKeyDown: (event: KeyboardEvent<HTMLDivElement>) => void;
+  /** Whether the Find panel shows its Replace field. The replace shortcut opens it. */
+  readonly replaceOpen: boolean;
+  readonly setReplaceOpen: (open: boolean) => void;
 }
 
 /** @internal */
@@ -54,6 +59,9 @@ export function useNavigationFocus(
   // A pick from an overlaying pane asked to close it; the document takes focus once it has.
   const pickRequest = useRef(false);
   const requestToken = useRef(0);
+  // The replace shortcut asks for the Replace field, once it renders, as the entry.
+  const replaceEntryRequest = useRef(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
   // Drop whatever is still pending once the event's updates have flushed.
   const expireRequests = useCallback(() => {
     const token = ++requestToken.current;
@@ -62,6 +70,7 @@ export function useNavigationFocus(
       focusRequest.current = false;
       restoreRequest.current = false;
       pickRequest.current = false;
+      replaceEntryRequest.current = false;
     }, 0);
   }, []);
 
@@ -70,7 +79,9 @@ export function useNavigationFocus(
 
   const focusEntry = useCallback(() => {
     focusRequest.current = false;
-    const target = paneEntryTarget(rootRef.current, paneRef.current.tab);
+    const replaceTarget = replaceEntryRequest.current ? replaceEntryTarget(rootRef.current) : null;
+    if (replaceTarget) replaceEntryRequest.current = false;
+    const target = replaceTarget ?? paneEntryTarget(rootRef.current, paneRef.current.tab);
     if (target) focusPaneEntry(target);
   }, []);
 
@@ -162,8 +173,9 @@ export function useNavigationFocus(
     if (!doc || (!findShortcut && !goToShortcut)) return undefined;
     const onKeyDown = (event: globalThis.KeyboardEvent) => {
       if (event.defaultPrevented) return;
+      const replace = findShortcut && isReplaceShortcut(event);
       const tab: NavigationTabId | null =
-        findShortcut && isFindShortcut(event)
+        replace || (findShortcut && isFindShortcut(event))
           ? 'find'
           : goToShortcut && isGoToShortcut(event)
             ? 'goto'
@@ -178,10 +190,20 @@ export function useNavigationFocus(
       event.preventDefault();
       const active = doc.activeElement;
       openTab(tab, isHTMLElementNode(active) ? active : null);
+      if (replace) {
+        // The Replace field can render only after this event: the render that shows it takes
+        // the request and focuses the field.
+        replaceEntryRequest.current = true;
+        focusRequest.current = true;
+        setReplaceOpen(true);
+        // A field already on screen takes focus now: no render may follow.
+        if (paneRef.current.open && replaceEntryTarget(rootRef.current)) focusEntry();
+        expireRequests();
+      }
     };
     doc.addEventListener('keydown', onKeyDown);
     return () => doc.removeEventListener('keydown', onKeyDown);
-  }, [viewport, findShortcut, goToShortcut, openTab, editor]);
+  }, [viewport, findShortcut, goToShortcut, openTab, editor, expireRequests, focusEntry]);
 
   // Every render answers the requests made before it (see the header).
   useEffect(() => {
@@ -218,7 +240,11 @@ export function useNavigationFocus(
 
   const onKeyDown = useCallback(
     (event: KeyboardEvent<HTMLDivElement>) => {
-      if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) {
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        isComposingKeyEvent(event.nativeEvent)
+      ) {
         return;
       }
       if (!paneRef.current.open) return;
@@ -228,5 +254,5 @@ export function useNavigationFocus(
     [close]
   );
 
-  return { rootRef, intents, onKeyDown };
+  return { rootRef, intents, onKeyDown, replaceOpen, setReplaceOpen };
 }

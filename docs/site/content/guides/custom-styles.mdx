@@ -72,7 +72,7 @@ Pass brand fonts through the `fonts` prop, built with `loadFonts`. For sources, 
 
 ## Limits
 
-- The style picker does not filter `w:qFormat`, `w:semiHidden`, or `w:hidden`. To restrict it, see [Document styles](/docs/2.x/customization/document-styles).
+- The style picker lists quick styles (`w:qFormat`) first and hides `w:hidden` and `w:semiHidden` styles that the selection does not use. For other rules, see [Document styles](/docs/2.x/customization/document-styles).
 - New tables do not use the document's default table style.
 - CSS `@font-face` rules and system fonts affect rendering only. They do not provide measurement bytes, so text uses estimated metrics.
 

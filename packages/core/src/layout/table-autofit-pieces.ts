@@ -1,0 +1,36 @@
+// The pieces an autofit minimum measures, prepared as line breaking prepares them.
+import type { OoxmlNode } from '@docx-editor.dev/core/store';
+import { widenBalancedSpaces } from './balanced-space-widths.ts';
+import { bidiSourceBoundaries } from './bidi-piece-coalescing.ts';
+import type { CjkParagraphTypography } from './cjk-typography.ts';
+import { returnUncoveredHintedText } from './east-asia-hint-coverage.ts';
+import type { FieldAwarePiece } from './field-pieces.ts';
+import { fitTextGroups } from './fit-text-groups.ts';
+import { isolateFixedWidthSpaces } from './fixed-width-spaces.ts';
+import { bidiPieces } from './rtl-paragraph.ts';
+import type { TextMeasurer } from './semantic-records.ts';
+
+/**
+ * The bidi pass gives each piece the shaping and joining context line breaking measures with;
+ * an unshaped complex-script word measures far wider than it paints. Fitted text takes its
+ * stated width here as in line breaking, and balanced spaces their balanced width.
+ */
+export function autofitPieces(
+  projected: FieldAwarePiece[],
+  paragraph: OoxmlNode,
+  rtl: boolean,
+  typography: CjkParagraphTypography,
+  measurer: TextMeasurer
+): FieldAwarePiece[] {
+  const bidi = bidiPieces(
+    returnUncoveredHintedText(projected, measurer),
+    rtl,
+    bidiSourceBoundaries(paragraph),
+    true
+  );
+  return widenBalancedSpaces(
+    fitTextGroups(isolateFixedWidthSpaces(bidi), measurer),
+    typography,
+    measurer
+  );
+}

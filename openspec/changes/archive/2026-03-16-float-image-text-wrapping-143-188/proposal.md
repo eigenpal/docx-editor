@@ -1,6 +1,6 @@
 ## Why
 
-Floating images in DOCX files specify text wrapping behavior (square, tight, through, topAndBottom) that controls how paragraph text flows around them. Currently, the editor parses and stores all wrapping metadata correctly, and positions floating images at the correct absolute coordinates on the page — but text lines are always measured at full paragraph width, so they render underneath the images instead of wrapping around them. This is one of the most visible WYSIWYG fidelity gaps, as virtually every Word document with images uses text wrapping. Issue #143 tracks page-level wrapping; issue #188 tracks the table-cell variant where floating images additionally render as centered blocks instead of at their anchor offsets.
+Floating images in DOCX files specify text wrapping behavior (square, tight, through, topAndBottom) that controls how paragraph text flows around them. Currently, the editor parses and stores all wrapping metadata correctly, and positions floating images at the correct absolute coordinates on the page — but text lines are always measured at full paragraph width, so they render underneath the images instead of wrapping around them. This is one of the most visible WYSIWYG fidelity gaps, as virtually every DOCX document with images uses text wrapping. Issue #143 tracks page-level wrapping; issue #188 tracks the table-cell variant where floating images additionally render as centered blocks instead of at their anchor offsets.
 
 ## What Changes
 

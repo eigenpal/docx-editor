@@ -84,7 +84,9 @@ export function alignCellLine(
         paragraphDistributedSpacing(shared.props, shared.styleCascade),
         shared.styleCascade?.typography?.eastAsianSpacing !== false,
         pendingLine,
-        shared.styleCascade?.typography?.balancedSpaceShrink === true
+        shared.styleCascade?.typography?.balancedSpaceShrink === true,
+        undefined,
+        shared.styleCascade?.noBreakSpacesStretch === true
       ),
     (aligned) => lineAlignOffset(placedSpans, aligned, alignment, measure.available, measure.used)
   );

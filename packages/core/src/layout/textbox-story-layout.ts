@@ -20,7 +20,7 @@ import { withFieldResultsProducer } from './field-results-producer.ts';
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import { emuToPoints } from './drawing-layout.ts';
-import { drawingResourceLayoutToken } from './inline-drawing-source.ts';
+import { pushDrawingRecordResourceTokens } from './drawing-resource-keys.ts';
 import { forEachStoryDrawing } from './semantic-record-queries.ts';
 import type { FieldPageContext } from './field-projection.ts';
 import { framedTokenJoin, type ParagraphLayoutCache } from './layout-cache.ts';
@@ -567,9 +567,15 @@ export function layoutTextboxStory(
   const extentHeight = emuToPoints(projection.extentEmu.cy);
   const strokeWidthPt = emuToPoints(story.strokeWidthEmu);
   // The outline is centered on the shape edge, so its inner half also insets the text; an
-  // inset pen lies wholly inside and insets it by its full width.
+  // inset pen lies wholly inside and insets it by its full width. An outline with no fill
+  // (`a:ln` with `a:noFill`, CT_LineProperties, ECMA-376 Part 1, 20.1.2.2.24) paints nothing
+  // and still insets the text by half its authored width.
   const outlineInset =
-    story.strokeHex !== null ? (story.strokeInset ? strokeWidthPt : strokeWidthPt / 2) : 0;
+    story.strokeHex !== null
+      ? story.strokeInset
+        ? strokeWidthPt
+        : strokeWidthPt / 2
+      : emuToPoints(story.unpaintedStrokeWidthEmu ?? 0) / 2;
   // A legacy shape's text area sits inside its outline: an oval, a round rectangle, a preset.
   const legacy = story.legacyFrame;
   const area = legacy?.textAreaEmu;
@@ -773,7 +779,7 @@ export function layoutTextboxStory(
     fallbackReason = 'textbox-fragment-limit';
   }
 
-  // Word clips overflow at the box. Keep fragments that START inside the content height so a
+  // Layout clips overflow at the box. Keep fragments that START inside the content height so a
   // partially visible line still paints (the container clips precisely); drop fully-below ones.
   // DrawingML shape text does not clip: lines past the box keep painting around it.
   const overflows = story.drawingText === true;
@@ -790,7 +796,7 @@ export function layoutTextboxStory(
   }
 
   // Vertical anchoring positions the flowed content inside the box; overflow pins to the top
-  // (offsets never go negative, matching Word's clip-from-top behaviour).
+  // (offsets never go negative, so overflow clips from the top).
   const slack =
     fit === undefined
       ? overflows
@@ -883,6 +889,6 @@ function collectDrawingResourceTokens(
   tokens: string[]
 ): void {
   forEachStoryDrawing({ fragments: blocks }, (drawing) => {
-    tokens.push(drawingResourceLayoutToken(drawing.resource));
+    pushDrawingRecordResourceTokens(drawing, tokens);
   });
 }

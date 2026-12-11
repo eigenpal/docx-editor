@@ -30,9 +30,17 @@ import { runWithRetiredCommentIds } from './comment-id-mint.ts';
 import { recordMintedCommentId, seenCommentIds } from './comment-id-history.ts';
 import { settingsPartOf } from '../package/note-properties.ts';
 import { lifecycleProtectionRefusal } from './forms-protection.ts';
+import {
+  addCommentPartNeeds,
+  discardSharedCommentParts,
+  prepareSharedCommentParts,
+  resolveNeedsThreadPart,
+  type SharedCommentPartSetup,
+} from './comment-part-setup.ts';
 import type { HistoryGroup } from './history-group.ts';
 
 const BODY: StoryScope = { kind: 'body' };
+const NO_SETUP: SharedCommentPartSetup = { ok: true, created: [] };
 
 /**
  * Add a comment on one story and publish the new package shell.
@@ -53,10 +61,16 @@ export function addPackageComment(
 ): AddCommentResult {
   const resolved = scope.kind === 'body' ? null : packageStore.resolveStory(scope);
   const store = resolved?.ok ? resolved.store : packageStore.bodyStore();
+  // In a session the parts commit first, outside shared undo (`comment-part-setup.ts`).
+  const needs = addCommentPartNeeds(packageStore.currentPackage(), store.part.name, request);
+  const setup = needs
+    ? prepareSharedCommentParts(packageStore, store, store.part.name, needs)
+    : NO_SETUP;
+  if (!setup.ok) return { ok: false, reason: setup.reason };
   const beforePackage = packageStore.currentPackage();
   const checkpoint = store.checkpoint();
   store.graftPackage(() => packageStore.currentPackage());
-  return runObservedStoreTransaction(
+  const written = runObservedStoreTransaction(
     packageStore,
     () => {
       const result = runWithRetiredCommentIds(seenCommentIds(packageStore), () =>
@@ -74,6 +88,9 @@ export function addPackageComment(
     historyGroup,
     true
   );
+  // A refusal after the setup, for example an anchor that no longer exists, keeps no part.
+  if (!written.ok) discardSharedCommentParts(packageStore, store, setup.created);
+  return written;
 }
 
 /**
@@ -89,7 +106,7 @@ export function setPackageCommentResolved(
   historyGroup?: HistoryGroup
 ): SetCommentResolvedResult {
   const store = packageStore.bodyStore();
-  const beforePackage = packageStore.currentPackage();
+  let beforePackage = packageStore.currentPackage();
   // A package-ONLY write: no story op accompanies it, so the per-op gate never sees it and
   // the package channel cannot refuse forms protection without also refusing a legitimate
   // field fill. Asked here instead, or a form sent out for filling came back with every
@@ -98,9 +115,19 @@ export function setPackageCommentResolved(
     op: 'setCommentResolved',
   });
   if (locked) return { ok: false, reason: locked };
+  // In a session the thread part commits first, outside shared undo (`comment-part-setup.ts`).
+  let created: readonly string[] = [];
+  if (resolveNeedsThreadPart(beforePackage, store.part.name, commentId, resolved)) {
+    const setup = prepareSharedCommentParts(packageStore, store, store.part.name, {
+      extended: true,
+    });
+    if (!setup.ok) return { ok: false, reason: setup.reason };
+    created = setup.created;
+    beforePackage = packageStore.currentPackage();
+  }
   const checkpoint = store.checkpoint();
   store.graftPackage(() => packageStore.currentPackage());
-  return runObservedStoreTransaction(
+  const written = runObservedStoreTransaction(
     packageStore,
     () => {
       const result = setCommentResolved(store, commentId, resolved);
@@ -115,6 +142,8 @@ export function setPackageCommentResolved(
     (result) => result.ok && result.changed,
     historyGroup
   );
+  if (!written.ok || !written.changed) discardSharedCommentParts(packageStore, store, created);
+  return written;
 }
 
 /**

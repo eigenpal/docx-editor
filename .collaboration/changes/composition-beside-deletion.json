@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Text composed with an input method while the caret was inside struck text (w:del) was committed at the caret offset. The store placed it after the deletion, as typed text, but the caret stayed at the caret offset plus the composed length, inside the struck text. The next key then landed in front of the composed text, and a second syllable composed in the same task could land in front of the first.",
+  "after": "The composition readback aims a plain insertion inside struck text at the end of the deletion, the place typed text goes. The store then writes it there unchanged, and the caret goes to the end of the composed text. Such an insertion commits at once instead of on the deferred composition queue, because the page does not show it where it lands.",
+  "reason": "Only local op planning changes. The ops that reach the room are ordinary insertText ops at the end of a deletion, with the same shape and meaning as typing beside struck text on released clients. No stored field, identity, conflict rule, or canonical mapping changes, and released replicas read every value the fixed editor writes.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-composition-beside-deletion.test.ts",
+    "packages/core/src/editor/__tests__/composition-beside-deletion.test.ts"
+  ],
+  "changeset": "composition-beside-deletion",
+  "migration": null
+}

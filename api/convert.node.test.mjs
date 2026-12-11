@@ -108,8 +108,13 @@ test('one conversion at a time per instance, then a PDF with diagnostics', { ski
   assert.equal(result.json.ok, true);
   assert.equal(result.json.pageCount, 30);
   assert.ok(result.json.pdf.startsWith('JVBER'), 'base64 PDF');
-  // The sample names only fonts the packaged set serves, so nothing is substituted.
-  assert.ok(!result.json.diagnostics.some((diagnostic) => diagnostic.code === 'font-substitution'));
+  // The sample's text fonts are all packaged. Its CJK and equation text draws in the script
+  // fallback faces, which are reported as information only.
+  assert.ok(
+    result.json.diagnostics
+      .filter((diagnostic) => diagnostic.code === 'font-substitution')
+      .every((diagnostic) => diagnostic.severity === 'information')
+  );
 });
 
 test(
@@ -126,7 +131,11 @@ test(
     const unknownFont = docx(
       '<w:p><w:r><w:rPr><w:rFonts w:ascii="Sagona" w:hAnsi="Sagona"/></w:rPr><w:t>Text</w:t></w:r></w:p>'
     );
-    const strict = await call(handler, { headers: origin, body: unknownFont });
+    const strict = await call(handler, {
+      url: '/api/convert?fidelityPolicy=strict',
+      headers: origin,
+      body: unknownFont,
+    });
     assert.equal(strict.status, 422);
     assert.equal(strict.json.error, 'PdfFidelityError');
     assert.equal(

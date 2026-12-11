@@ -8,9 +8,7 @@ import {
   buildStyleCascadeTable,
   cascadeParagraphFormatting,
   cascadeRunProperties,
-  cascadeTableFormatting,
   cascadedBottomBorder,
-  tableCellStyleFormatting,
   isValidStyleId,
 } from '../style-cascade.ts';
 import { resolveRunStyle } from '../run-style.ts';
@@ -791,7 +789,7 @@ describe('layout applies Heading1 / Heading2 cascade', () => {
 });
 
 describe('the eastAsia font slot cascades from docDefaults to the painted spans', () => {
-  // The docDefaults case is the one that bit: Word's own templates author the body's CJK
+  // The docDefaults case is the one that bit: the standard templates author the body's CJK
   // face as `w:eastAsiaTheme="minorEastAsia"` in `w:docDefaults/w:rPrDefault`, and no run
   // in the document ever re-states it. Dropping it measured and painted every ideograph
   // in the LATIN face.

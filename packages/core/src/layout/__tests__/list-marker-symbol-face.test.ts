@@ -1,6 +1,6 @@
 // An AUTHORED symbol face sizing its own marker line.
 //
-// Word writes a bulleted level as `w:lvlText` U+F0B7 with `w:rFonts w:ascii="Symbol"`: the
+// Files store a bulleted level as `w:lvlText` U+F0B7 with `w:rFonts w:ascii="Symbol"`: the
 // font's own byte on the private-use page. When the face is really there the codepoint must
 // survive, because the face both draws the glyph and sets the line's ascent. Captured
 // control, 12 pt: Symbol ascends 12.064 pt against the paragraph's 11.520, so its line grows
@@ -18,7 +18,7 @@ import type { TextMeasurer } from '../semantic-records.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
-/** Word's default level-0 bullet, and the level-2 one. */
+/** The default level-0 bullet, and the level-2 one. */
 const SYMBOL_PUA_BULLET = '\u{f0b7}';
 const WINGDINGS_PUA_SQUARE = '\u{f0a7}';
 const UNICODE_BULLET = '\u{2022}';
@@ -26,7 +26,7 @@ const UNICODE_SMALL_SQUARE = '\u{25aa}';
 
 /**
  * Real captured ascent/descent at 12 pt: the paragraph face, then the two symbol faces.
- * The document sets `w:spacing w:line="276"`, Word's 1.15 default, so a plain line is
+ * The document sets `w:spacing w:line="276"`, the common 1.15 default, so a plain line is
  * (11.520 + 2.268) x 1.15 = 15.856. A Symbol-marked one adds the marker's extra ascent once,
  * unscaled: 15.856 + (12.064 - 11.520) = 16.400.
  */

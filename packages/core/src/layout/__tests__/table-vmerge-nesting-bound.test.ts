@@ -46,7 +46,7 @@ describe('a merge at every level of a nested table', () => {
     // layout throw for ordinary documents would keep a timing-only test green.
     //
     // This nest used to be taller than a page and failed closed with
-    // `table-row-split-unsupported`. Word's cell margins took 6pt off every row of every
+    // `table-row-split-unsupported`. The default cell margins took 6pt off every row of every
     // level, so it now fits and lays out. Either answer is fine here — what this file is
     // about is how long reaching one takes — but the outcome is asserted so that "laid it
     // out" stays distinguishable from "threw on the first row".

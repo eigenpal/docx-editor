@@ -5,7 +5,7 @@ type Presentation = {
   description: string;
   decoration: 'insert' | 'delete' | 'neutral';
 };
-/** Describe the actual decision, including imported Word revisions without inline text. */
+/** Describe the actual decision, including imported revisions without inline text. */
 export function revisionPresentation(
   item: Pick<ReviewRevisionItem, 'revisionKind' | 'markDirection'>
 ): Presentation {

@@ -1,4 +1,3 @@
-import { returnUncoveredHintedText } from './east-asia-hint-coverage.ts';
 import { memoizedNestedNeed, type NestedTableNeed } from './nested-table-need-memo.ts';
 import { cachedAutofitCellWidths, widenedCellInsets } from './table-autofit-cell-cache.ts';
 import { rowForWidenedMeasurement } from './legacy-table-side-rules.ts';
@@ -29,16 +28,17 @@ export { autofitTargetPt, widenAutofitColumns } from './table-autofit-distributi
 
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import { PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
-import { bidiSourceBoundaries } from './bidi-piece-coalescing.ts';
-import { bidiPieces, paragraphIsRtl } from './rtl-paragraph.ts';
+import { paragraphIsRtl } from './rtl-paragraph.ts';
+import { autofitPieces } from './table-autofit-pieces.ts';
+import { legacyCheckboxAdvancePt } from './field-pieces.ts';
 import {
   BREAK_AFTER_DASH,
   ENDS_WITH_BREAKING_SPACE,
-  STARTS_WITH_BREAKING_SPACE,
+  spaceHoldsAcross,
   wordBoundaries,
   ZERO_WIDTH_SPACE,
 } from './cjk-line-break.ts';
-import { paragraphWordCuts } from './paragraph-word-cuts.ts';
+import { opensWithBreakingSpace, visibleWordCuts } from './paragraph-word-cuts.ts';
 import {
   automaticAutofitSpacing,
   cjkAutofitBreaks,
@@ -60,8 +60,8 @@ import { piecesOfParagraphForDisplay } from './field-projection-display.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-projection.ts';
 import { measureDisplayText } from './run-style.ts';
-import { widenBalancedSpaces } from './balanced-space-widths.ts';
-import { continuesFitTextGroup, fitTextGroupOf, fitTextGroups } from './fit-text-groups.ts';
+import { fitTextGroupOf, opensWithoutBreak } from './fit-text-groups.ts';
+import * as fixedSpaces from './fixed-width-spaces.ts';
 import { styleForFontSlot } from './script-itemization.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import type { SemanticTableCell, SemanticTableStructure } from './semantic-table.ts';
@@ -324,22 +324,8 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
     styleCascade?.typography,
     layoutInputs.markRunProperties
   );
-  // The bidi pass gives each piece the shaping and joining context line breaking measures with;
-  // an unshaped complex-script word measures far wider than it paints. Fitted text takes
-  // its stated width here as in line breaking, and balanced spaces their balanced width.
-  const pieces = widenBalancedSpaces(
-    fitTextGroups(
-      bidiPieces(
-        returnUncoveredHintedText(projected, measurer),
-        paragraphIsRtl(layoutInputs.props),
-        bidiSourceBoundaries(paragraph),
-        true
-      ),
-      measurer
-    ),
-    typography,
-    measurer
-  );
+  const rtl = paragraphIsRtl(layoutInputs.props);
+  const pieces = autofitPieces(projected, paragraph, rtl, typography, measurer);
   const automaticSpacing = automaticAutofitSpacing(typography, measurer);
   let previousText: Parameters<typeof automaticSpacing>[3];
   const cjkBreaks = cjkAutofitBreaks(pieces, layoutInputs, measurer, styleCascade);
@@ -348,7 +334,6 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
   const tabs = withDefaultTabInterval(layoutInputs.tabStops, context.defaultTabStopPt);
   // Tab stops count from the leading indent, which is the right one in right-to-left text.
   // The line breaker clamps a negative leading indent at the content edge.
-  const rtl = paragraphIsRtl(layoutInputs.props);
   const leading = Math.max(0, rtl ? right : left);
   // A negative leading indent moves text into the cell margin and lowers the minimum; a
   // negative trailing indent does not (the line still ends at the cell's content edge).
@@ -405,8 +390,8 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
   // A run-final dash breaks unless the next run opens with a dash or the analysis joins them.
   let dashPending = false;
   // A dash that opens a run breaks after itself when text precedes it, as line breaking reads it.
-  const wordCuts = paragraphWordCuts(pieces, (piece) => piece.style.hidden === true);
-  for (const piece of pieces) {
+  const wordCuts = visibleWordCuts(pieces, typography);
+  for (const [pieceIndex, piece] of pieces.entries()) {
     if (piece.style.hidden) continue;
     // A drawing that is not an inline atom (anchored, hidden, unresolved) takes no width in
     // the line, exactly as the line breaker skips its placeholder.
@@ -444,13 +429,21 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
       continue;
     }
     // A run that opens with a breaking space breaks before it, as the line breaker does,
-    // unless it continues a fitted group: a group never breaks.
-    if (STARTS_WITH_BREAKING_SPACE.test(piece.text) && !continuesFitTextGroup(piece)) close();
+    // unless it continues a fitted group or is a form field placeholder: those never break.
+    if (opensWithBreakingSpace(wordCuts, piece) && !opensWithoutBreak(piece)) close();
     const style = styleForFontSlot(piece.style, piece.fontSlot);
     const measure = (text: string): number => measureDisplayText(text, style, measurer);
-    if (piece.measureText !== undefined) {
-      advance(measure(piece.measureText));
-      segment += measure(piece.measureText);
+    // A legacy check box (`FORMCHECKBOX`, §17.16.5.20) takes the advance the line gives it,
+    // not the width of its placeholder glyph.
+    const fixedWidth =
+      piece.fieldAtom?.formControl?.kind === 'checkbox'
+        ? legacyCheckboxAdvancePt(measurer, piece.style)
+        : piece.measureText !== undefined
+          ? measure(piece.measureText)
+          : undefined;
+    if (fixedWidth !== undefined) {
+      advance(fixedWidth);
+      segment += fixedWidth;
       continue;
     }
     const boundaries =
@@ -466,7 +459,7 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
       nextTabStop,
       cjkBreaks?.unwrappedAdvance(piece, spacing.extraAdvance) ?? spacing.extraAdvance
     );
-    advance(unwrapped.width, unwrapped.trailing);
+    advance(unwrapped.width, fixedSpaces.hangsWhole(piece) ? unwrapped.width : unwrapped.trailing);
     if (cjkBreaks?.opens(piece)) close();
     // A fitted group is one unit: the minimum holds its whole stated width.
     if (fitTextGroupOf(piece) !== undefined) {
@@ -487,7 +480,15 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
         firstAfterSpaces = false;
         continue;
       }
-      const ink = withoutLineEndWhitespace(candidate);
+      // Joined text or a mark held by a space (UAX #14 LB13) follows: the spaces are word text.
+      const groupContinues =
+        wordCuts?.joined(piece, to) === true ||
+        spaceHoldsAcross(candidate, piece.text, to, pieces[pieceIndex + 1]?.text);
+      const ink = groupContinues
+        ? candidate
+        : fixedSpaces.hangsWhole(piece)
+          ? ''
+          : withoutLineEndWhitespace(candidate);
       // A minimum cut omits only its leading gap; internal gaps and token shaping remain.
       const continues = segment > 0;
       segment += spacing.minimum(to - candidate.length, continues);
@@ -505,11 +506,12 @@ function paragraphWidthsPt(paragraph: OoxmlElement, inputs: MinimumInputs): Para
       if (hyphen) segment += measure('-');
       // A space or a dash ends the segment, including a dash that ends its run; a plain run
       // seam does not.
+      if (groupContinues) continue;
       if (
         ink.length < candidate.length ||
         to < piece.text.length ||
         hyphen ||
-        ENDS_WITH_BREAKING_SPACE.test(candidate) ||
+        (ENDS_WITH_BREAKING_SPACE.test(candidate) && !fixedSpaces.isFormFieldPlaceholder(piece)) ||
         candidate.endsWith(ZERO_WIDTH_SPACE)
       )
         close();
@@ -694,7 +696,7 @@ export function autofitColumnMinimumsPt(
   const gapPt = cellSpacingGapPt(structure.cellSpacingPt);
   const cellWidths = spacedCellWidths(structure);
   // The margins a column keeps whole should its minimums overflow. These are the current
-  // margins, not the widened ones: the current ones matched the reference renderings.
+  // margins, not the widened ones: the current ones give the expected widths.
   const noteInsets = (column: number, insets: { left: number; right: number }): void => {
     if (content)
       content.insets[column] = Math.max(content.insets[column] ?? 0, insets.left + insets.right);

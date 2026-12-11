@@ -5,37 +5,33 @@ category: 'Pro'
 order: 64
 ---
 
-Compare documents records the differences between an original and a revised DOCX file as tracked changes. It requires `reviewModule()` and the EigenPal Pro License.
+Use document comparison to produce a redline from two DOCX files. Comparison requires the EigenPal Pro License.
+
+- In an editor, register `reviewModule()` to compare against the open document.
+- In a file-processing job, call the standalone `compareDocuments` function with both files.
+- In an automation runtime, register `reviewModule()` and queue `document.compareFromBase64()`.
 
 ## Compare from code
 
-Register `reviewModule()`, then run the `compareDocuments` command on the open document:
+Register `reviewModule()` in the editor's `modules` option. Run the command from a review action after the original document opens.
 
 ```ts
-import { createDocxEditor, compareDocumentsErrorKey } from '@docx-editor.dev/core/editor';
-import { reviewModule } from '@docx-editor.dev/pro';
+import { compareDocumentsErrorKey, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
 
-declare const originalBytes: Uint8Array;
-declare const revisedBytes: Uint8Array;
 declare function t(key: string): string;
 declare function showError(message: string): void;
 declare function showMessage(message: string): void;
 
-// The command needs a mounted document, so pass a container.
-const editor = createDocxEditor({
-  container: document.getElementById('editor')!,
-  document: originalBytes,
-  modules: [reviewModule()],
-});
+function compareRevisedFile(editor: DocxEditorInstance, revised: Uint8Array) {
+  const outcome = editor.exec({
+    type: 'compareDocuments',
+    revised,
+    authorName: 'Legal review',
+  }).compareDocuments;
 
-const outcome = editor.exec({
-  type: 'compareDocuments',
-  revised: revisedBytes,
-  authorName: 'Legal review',
-}).compareDocuments;
-
-if (!outcome?.ok) showError(t(compareDocumentsErrorKey(outcome ?? { code: 'failed' })));
-else if (!outcome.changed) showMessage(t('compareDocuments.noDifferences'));
+  if (!outcome?.ok) showError(t(compareDocumentsErrorKey(outcome ?? { code: 'failed' })));
+  else if (!outcome.changed) showMessage(t('compareDocuments.noDifferences'));
+}
 ```
 
 The command runs on the main thread. The changes apply as one step, so one undo restores the original.
@@ -49,9 +45,11 @@ import { compareDocuments } from '@docx-editor.dev/pro';
 const originalBytes = await readFile('original.docx');
 const revisedBytes = await readFile('revised.docx');
 const result = compareDocuments(originalBytes, revisedBytes, { authorName: 'Legal review' });
-if (!result.ok) console.error(result.code, result.message);
-else if (result.changed) await writeFile('redline.docx', result.bytes);
+if (!result.ok) throw new Error(result.message);
+await writeFile('redline.docx', result.bytes);
 ```
+
+When `result.changed` is false, `result.bytes` contains the original bytes. Use this flag to skip unnecessary writes. A change to a style definition can change the file without adding a revision.
 
 <CompareDocumentsDemo />
 
@@ -63,15 +61,17 @@ Register `reviewModule()` on the runtime, then call `Document.compareFromBase64`
 import { DocxEditor } from '@docx-editor.dev/editor-api';
 import { reviewModule } from '@docx-editor.dev/pro';
 
-const runtime = await DocxEditor.createServer(originalBytes, { modules: [reviewModule()] });
-try {
-  await runtime.run(async (context) => {
-    context.document.compareFromBase64(revisedBase64, { authorName: 'Legal review' });
-    await context.sync();
-  });
-  const redline = await runtime.save();
-} finally {
-  runtime.dispose();
+async function createRedline(original: Uint8Array, revisedBase64: string) {
+  const runtime = await DocxEditor.createServer(original, { modules: [reviewModule()] });
+  try {
+    await runtime.run(async (context) => {
+      context.document.compareFromBase64(revisedBase64, { authorName: 'Legal review' });
+      await context.sync();
+    });
+    return await runtime.save();
+  } finally {
+    runtime.dispose();
+  }
 }
 ```
 
@@ -81,22 +81,25 @@ For Office.js option details, see [Compare two documents](/docs/2.x/editor-api/r
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `authorName` | The editor's author, else the revised document's last author | The author of every tracked change. |
-| `detectFormatChanges` | `true` | Records formatting changes as tracked changes. |
+| `authorName` | Editor author, revised file's last author, revised file's creator, then `Comparison` | The author of every tracked change. |
+| `detectFormatChanges` | `true` | Records formatting changes. Set to `false` to apply revised formatting without tracking it. |
 | `removeDateAndTime` | `false` | Writes the tracked changes without dates. |
 
 ## Handle errors
 
-A refused compare changes nothing and returns a `code`. Pass the outcome to `compareDocumentsErrorKey` for a translated message from `@docx-editor.dev/i18n`.
+A failed comparison returns a stable `code`. Translate `compareDocumentsErrorKey(outcome)` with `@docx-editor.dev/i18n` for display. Log `outcome.message` for diagnostic details.
 
 | Code | Cause |
 | --- | --- |
+| `invalidOptions` | An option has an invalid value. |
 | `invalidRevised`, `invalidOriginal` | A file is not a readable DOCX file. |
-| `tooLarge` | The documents together exceed 100,000 blocks, such as paragraphs and table cells, or about 3,000,000 characters. |
+| `tooLarge` | Together the files exceed 100,000 blocks or 3,000,000 text units. Each run adds 12 units beyond its text. |
 | `protected` | The open document is protected against edits. |
 | `unsupportedContent` | A difference has no tracked-change form, for example inside a locked content control. `reason` names the case. |
 | `collaboration` | A collaboration session is attached. |
 | `busy` | Another compare, a preview, or a document refresh is running. |
+
+If the document changes during a background comparison, the dialog returns `documentChanged`. Ask the reviewer to compare again against the updated document.
 
 ## Configure the dialog
 
@@ -114,9 +117,29 @@ To always compare on the main thread, pass `compareWorker: false`. To replace th
 
 ## Limits
 
-- Tracked changes already in either document count as accepted. The dialog shows a notice when the open document has them.
-- Accept all gives the revised text. Reject all gives the original text, but not its style definitions, content control properties, or comments. Use undo to restore the complete original.
-- Comparison is unavailable while a collaboration session is attached.
+Comparison treats existing revisions in both files as accepted. Keep the original file if you need that review history. A lightly edited paragraph retains its shared words. A rewritten passage groups the new paragraphs before the old ones.
+
+Accept all gives the revised text. Reject all restores the original text. Style definitions, content control properties, and comments can survive rejection. In the editor, use undo to restore the complete original.
+
+### Formatting limits
+
+The result keeps the original document defaults. When default paragraph styles differ, comparison can record revised properties as formatting revisions in the review pane.
+
+| Document feature | What to expect |
+| --- | --- |
+| Both files use the same default paragraph style | Content keeps the original document defaults. |
+| Paragraph styles without a parent, character styles, or no default paragraph style | These keep the original document defaults. |
+| Table style or revised parent style sets a property | That style supplies the property. |
+| A character or table style also sets a toggle from the revised defaults | Paragraphs without that style can keep the original value after acceptance. |
+| Revised defaults omit a run language | The original language stays for that language slot. |
+| Default paragraph style IDs differ | The original ID stays. Different parent, next, or linked styles also preserve the original style properties. |
+| Parent of the default paragraph style changes | Rejecting all changes keeps the revised parent. |
+
+### Sections and comments
+
+When sections cannot be paired, a section break unique to one file keeps that file's headers and footers. Shared section breaks keep the original headers and footers. Differences in their content, formatting, images, or fields can return `reason: 'headerFooter'`.
+
+A comment on a removed row or table retains its anchor after acceptance or rejection. Comparison can return `reason: 'untrackedContent'` if a header, footer, or note ends with that table. This happens when no later row in that table survives in both files.
 
 ## See also
 

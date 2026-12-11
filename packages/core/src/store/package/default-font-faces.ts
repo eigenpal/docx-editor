@@ -8,10 +8,15 @@
 import { isEastAsianCodePoint } from './east-asian-code-points.ts';
 import type { OoxmlElement, OoxmlNode } from './ooxml-tree.ts';
 
-/** The face of a Latin slot (`w:ascii`, `w:hAnsi`) that no level names, under an authored `w:rPrDefault`. */
+/**
+ * The face of a Latin slot (`w:ascii`, `w:hAnsi`) that no level names, under an authored
+ * `w:rPrDefault`.
+ *
+ * @internal
+ */
 export const FORMAT_DEFAULT_LATIN_FAMILY = 'Times New Roman';
 
-/** The East Asian face that no level names, under an authored `w:rPrDefault`. */
+/** The East Asian face that no level names, under an authored `w:rPrDefault`. @internal */
 export const FORMAT_DEFAULT_EAST_ASIAN_FAMILY = 'SimSun';
 
 /** East Asian script of the theme language when it names none. */
@@ -289,6 +294,7 @@ export const LOCALIZED_EAST_ASIAN_FAMILIES: ReadonlyMap<string, string> = new Ma
   ['微軟正黑體', 'Microsoft JhengHei'],
   ['新細明體', 'PMingLiU'],
   ['細明體', 'MingLiU'],
+  ['標楷體', 'DFKai-SB'],
   ['ＭＳ 明朝', 'MS Mincho'],
   ['ＭＳ Ｐ明朝', 'MS PMincho'],
   ['ＭＳ ゴシック', 'MS Gothic'],
@@ -301,6 +307,7 @@ export const LOCALIZED_EAST_ASIAN_FAMILIES: ReadonlyMap<string, string> = new Ma
   ['바탕', 'Batang'],
   ['굴림', 'Gulim'],
   ['돋움', 'Dotum'],
+  ['궁서', 'Gungsuh'],
 ]);
 
 /** The English name of a family: a localized East Asian name maps to it, others stay. */

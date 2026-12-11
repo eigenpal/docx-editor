@@ -95,7 +95,15 @@ test('border proofs refuse compound corners, diagonals, and invalid width domain
   for (const style of ['double', 'triple'] as const) {
     const changed = {
       ...table,
-      right: { ...edge, state: 'edge' as const, style, widthPt: 1, color: null },
+      right: {
+        ...edge,
+        state: 'edge' as const,
+        style: 'single' as const,
+        widthPt: style === 'double' ? 3 : 5,
+        line: style,
+        sizePt: 1,
+        color: null,
+      },
     };
     expect(createTableBorderWidthProof(sources, changed, [30, 40, 50])).toBeNull();
     const cells = [cell(0, 3, { rowTableBorders: changed })];

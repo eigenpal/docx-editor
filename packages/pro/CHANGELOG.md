@@ -1,5 +1,65 @@
 # @docx-editor.dev/pro
 
+## 2.44.0
+
+### Minor Changes
+
+- 32096e4: Use `describeDocumentRejection` to explain why a package failed to open. PDF export, Markdown export, and document comparison identify the limit that stopped processing. Fixes #2692 and #2695
+
+### Patch Changes
+
+- 50c24f3: In a collaboration session, a relationship that a participant adds to a header or footer part while another participant removes that part no longer stays in saved copies or in a new part with the same name. Fixes #2391
+- 6cbf46f: In a collaboration session, text typed after joined text goes back with that text when the join is undone, also after a participant deleted the character the text was typed after. Fixes #2481
+- 76e9113: In a collaboration session, text that a participant types in joined text stays with that text when another participant undoes a later deletion across paragraphs, also after an earlier join and its undo. Fixes #2408
+- fac1e20: In a collaboration session, undo of a deletion across paragraphs puts the deleted text back at the end of the first paragraph. Fixes #2371
+- 9a4aad7: In a collaboration session, undoing a new paragraph that has its own paragraph properties no longer blocks the page in a long document. Fixes #2659
+- d556ab1: In a collaboration session, undoing a new paragraph in a long document no longer blocks the page. The undo now takes about as long as the same undo outside a session, for the participant who undoes and for every other participant. Fixes #2595
+- 0ec0251: In a collaboration session, text that a participant types at the end of joined text while another participant undoes the join stays with the paragraph that the undo restores. Fixes #2469
+- fa9c653: In a collaboration session, a participant who undoes a deletion in joined text gets the characters back in their own paragraph when another participant has undone the join. Fixes #2422
+- e8cc7a7: In a collaboration session, undo of a paste keeps a paragraph that a peer split off a pasted paragraph after the restored paragraphs, also after an earlier undo by that peer. Fixes #2389
+- 32096e4: `compareDocuments` compares documents whose `mc:Ignorable`, `xsi:type`, or `Requires` values name a namespace prefix declared on an element below the part root, and a read error during a compare returns a typed refusal instead of throwing. Fixes #2693
+- ab724a1: Document compare no longer shows text in a mix of both documents' default fonts, sizes, and spacing when their document defaults differ. The result keeps the original defaults. When the default paragraph style also differs, the result records the revised look in that style as tracked formatting changes, so Accept all shows the revised look and Reject all shows the original look. Fixes #2706
+- e720c28: Document compare refuses fewer document pairs. It now handles section breaks that only one document has, with their headers and footers, range markers between table rows or cells, and page borders or section note settings that only the revised document adds. A comment anchored in a removed row or table stays anchored and balanced. Fixes #2702
+- 3aed012: Document compare keeps bookmark and comment ranges paired, and keeps each comment's reference, when an input deletes content or a table row that holds a range marker or when a comment range ends between two blocks. Fixes #2697
+- 32096e4: A compare deletes or inserts a trailing paragraph as a whole, so each paragraph keeps its own text and punctuation when you accept or reject the changes. Fixes #2694
+- 524e782: Document compare shows a rewritten passage as its new paragraphs followed by its old ones, instead of alternating them, and keeps unchanged words in lightly edited paragraphs. Fixes #2700
+- ef93ee4: Moving a table by cut and paste keeps peer typing attached to the copied characters. Only the first matching paste in the editor that made the cut moves those edits.
+- 917be65: When you cut whole table rows and paste them at a cell caret or over selected rows, concurrent typing in the cut cells follows the rows to their new location.
+- 917be65: When you drag whole paragraphs in a collaboration session, text that another participant types into them follows the paragraphs to their new location.
+- 989fe3f: A participant that joins a collaboration room reads the room in shorter tasks, so a long document blocks the joining page for less time. An abort while the join reads the room now ends the join. Part of #2634
+- a713550: In a collaboration session, a paragraph or table that a participant adds to a block content control while another participant removes the control and keeps its content now stays where the control was. Fixes #2395
+- a9e3405: Fix interactions between recent editing fixes: published reads no longer write, a save refresh of field results adds no undo step in collaboration, data-bound lock refusals name their reason, and text that a peer deleted with its paragraph stays deleted for every participant.
+- bda4106: In a collaboration session, an undo no longer removes a header or footer that another participant typed in since it was created or unlinked, and says why. A table cell selection keeps the cells that are left after another participant deletes rows or columns. Fixes #2490. Fixes #2491
+- 1c80f1b: An edit that gives a removed node's id to a different element in another place now reaches every collaboration participant instead of being rolled back or hidden from one peer. Fixes #2343
+- 24b74f2: Presence returns after a collaboration provider reconnects, and the unsynced change count includes edits made while disconnected. Fixes #2624
+- 6805511: When tracked changes use balloons, the empty review pane explains where visible changes open.
+- 917be65: Formatting or undoing a change across a whole shared document does less work on each editor, because paragraphs without text from a concurrent move are no longer scanned character by character.
+- 917be65: Formatting or undoing a change across a whole shared document takes less time on the editor that makes it and on each editor that receives it.
+- 0300b76: A table of contents that the editor inserts or refreshes ends each row with a PAGEREF field to the heading's bookmark, so the row's page number follows its heading. Fixes #2350
+- 96234e5: Inserted and refreshed table of contents rows carry only their TOC1 to TOC9 paragraph style, so the styles set the level indent, spacing, and alignment. A refresh no longer keeps the direct paragraph formatting of the old rows. Fixes #2374
+- 4af4152: Inserting or rebuilding a table of contents defines the TOC1 to TOC9 paragraph styles its rows use when the document lacks them. Fixes #2353
+- Updated dependencies: @docx-editor.dev/core@2.44.0, @docx-editor.dev/react@2.44.0, @docx-editor.dev/vue@2.44.0
+
+## 2.43.0
+
+### Patch Changes
+
+- d4b675d: In a collaboration session, undo keeps text that it lost after a peer split, joined, or deleted the paragraphs that the undone edit changed, and restores paragraph order after a peer splits a pasted paragraph. Fixes #2283, Fixes #2284, Fixes #2285.
+- 2a6a86c: You can select and copy text in the review rail and in review balloons: comments, replies, author names, dates, and tracked-change text. Buttons and other card controls keep the document caret. Fixes #2293
+- Updated dependencies: @docx-editor.dev/core@2.43.0, @docx-editor.dev/react@2.43.0, @docx-editor.dev/vue@2.43.0
+
+## 2.42.1
+
+### Patch Changes
+
+- c238bf0: Next.js apps that render the editor build again with Turbopack, the default bundler since Next.js 16. In 2.42.0, `next build` failed with `Module not found: Can't resolve '@napi-rs/canvas'`, or with `non-ecmascript placeable asset` when that package was installed. Update `emf-converter` to 5.0.4, whose Node build marks its optional `@napi-rs/canvas` import so that bundlers leave it alone. Fixes the build without a change to `next.config`.
+
+## 2.42.0
+
+### Patch Changes
+
+- Updated dependencies: @docx-editor.dev/core@2.42.0, @docx-editor.dev/react@2.42.0, @docx-editor.dev/vue@2.42.0
+
 ## 2.41.1
 
 No changes in this release.

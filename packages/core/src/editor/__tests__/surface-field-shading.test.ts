@@ -1,6 +1,6 @@
 // "Shade the field the caret is in" — resolved in the DOM, never in layout.
 //
-// Word's default field-shading mode depends on where the insertion point is. Answering that in
+// The default field-shading mode depends on where the insertion point is. Answering that in
 // layout would fold the caret into the per-block cache key and remeasure on every arrow press;
 // answering it in paint would rebuild spans just as often. Both are enormous costs for a
 // background colour, so layout marks what IS a field and this moves one class.
@@ -61,7 +61,7 @@ describe('the caret marks the field it sits in', () => {
   });
 
   test('a caret at the trailing edge still counts as inside', () => {
-    // A field is ONE model unit, so both its edges are positions Word treats as within it.
+    // A field is ONE model unit, so both its edges are positions within it.
     // Excluding the trailing edge made the shading flicker off as the caret arrived.
     syncActiveFieldShading(layer, { paragraphId: 'p1', offset: 6 });
     expect(activeSpans()).toHaveLength(1);

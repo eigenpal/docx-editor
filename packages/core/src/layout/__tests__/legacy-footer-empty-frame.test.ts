@@ -137,14 +137,10 @@ test('frame and empty anchor keep separate caret positions and pointer targets',
   expect(stops.some((stop) => stop.position.paragraphId === empty!.paragraphId)).toBe(true);
 });
 
-test('unknown frames, two fields, and unsupported fields keep ordinary flow', () => {
+test('unknown frames keep ordinary flow', () => {
   for (const xml of [
     body().replace('w:vAnchor="text"', 'w:vAnchor="page"'),
     body().replace('w:y="1"', 'w:y="1" w:w="200"'),
-    body().replace(' PAGE ', ' NUMPAGES '),
-    body().replace(' PAGE ', ' INCLUDETEXT file '),
-    body(complex + complex),
-    body(simple.replace('PAGE', 'NUMPAGES')),
     body().replace(frame, frame + frame),
   ]) {
     const ordinary = lay(xml.replaceAll(frame, ''));
@@ -153,8 +149,14 @@ test('unknown frames, two fields, and unsupported fields keep ordinary flow', ()
     expect(result.flowHeight).toBe(ordinary.flowHeight);
   }
   // A visible anchor, a later paragraph clear of the number, or a number that `w:y` moves
-  // below the anchor's band takes the general frame lane.
+  // below the anchor's band takes the general frame lane. So does a line with other fields:
+  // the frame sizes itself to whatever its one line holds. A field the layout does not
+  // evaluate keeps the result the file stores and is never resolved.
   for (const xml of [
+    body().replace(' PAGE ', ' NUMPAGES '),
+    body().replace(' PAGE ', ' INCLUDETEXT file '),
+    body(complex + complex),
+    body(simple.replace('PAGE', 'NUMPAGES')),
     body().replace('w:y="1"', 'w:y="400"'),
     body().replace(anchor, anchor.replace('</w:p>', '<w:r><w:t>Visible</w:t></w:r></w:p>')),
     body() + anchor,

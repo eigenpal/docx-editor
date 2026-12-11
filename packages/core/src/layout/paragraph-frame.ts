@@ -174,7 +174,7 @@ export function readParagraphFrame(properties: readonly OoxmlProperty[]): Paragr
   if (dropCap !== undefined && !['none', 'drop', 'margin'].includes(dropCap)) return null;
   if (dropCap === 'drop' || dropCap === 'margin') return null;
 
-  // Word defaults both anchors to text (MS-OE376 2.1.48).
+  // Both anchors default to text (MS-OE376 2.1.48).
   const horizontalAnchor = attributes.hAnchor ?? 'text';
   const verticalAnchor = attributes.vAnchor ?? 'text';
   if (
@@ -233,6 +233,12 @@ export interface ParagraphFrameOrigins {
   readonly page: LayoutBox;
   readonly margin: LayoutBox;
   readonly text: LayoutBox;
+  /**
+   * The top of the anchor paragraph above its space before and its top border. The `w:y`
+   * offset of a text-anchored frame (§17.3.1.11 framePr, ST_VAnchor §17.18.100) measures from
+   * there. Absent where it is the top of `text`.
+   */
+  readonly textTop?: number;
 }
 
 export function frameOrigins(
@@ -243,10 +249,12 @@ export function frameOrigins(
     margin: Readonly<{ top: number; right: number; bottom: number; left: number }>;
   }>,
   inset: number,
-  text: LayoutBox
+  text: LayoutBox,
+  textTop?: number
 ): ParagraphFrameOrigins {
   const boundedText = { ...text, height: Math.max(0, text.height) };
   return {
+    ...(textTop === undefined ? {} : { textTop }),
     pageNumber,
     page: {
       x: -geometry.margin.left,
@@ -290,7 +298,8 @@ export function paragraphFrameOrigin(
   const slackY = vertical.height - frameSize.height;
   let y: number;
   // A negative text offset raises the frame above its anchor, but never past the page top.
-  if (frame.verticalAnchor === 'text') y = Math.max(origins.page.y, vertical.y + frame.y);
+  if (frame.verticalAnchor === 'text')
+    y = Math.max(origins.page.y, (origins.textTop ?? vertical.y) + frame.y);
   else if (!frame.yAlign) y = vertical.y + frame.y;
   else if (frame.yAlign === 'center') y = vertical.y + slackY / 2;
   else if (frame.yAlign === 'bottom' || frame.yAlign === 'outside') y = vertical.y + slackY;

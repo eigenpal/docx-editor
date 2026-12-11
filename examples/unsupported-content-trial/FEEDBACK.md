@@ -95,4 +95,4 @@ Rebuilding packages during a browser run invalidates Vite's cached chunk paths.
 Restart the example server after package rebuilds and wait for compiled CSS before testing.
 
 This trial covers one custom block, one custom run child, and one drawing fallback.
-It does not prove every Word element, equations, pagination, or virtualization behavior.
+It does not prove every DOCX element, equations, pagination, or virtualization behavior.

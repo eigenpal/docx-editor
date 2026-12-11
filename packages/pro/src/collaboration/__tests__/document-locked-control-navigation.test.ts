@@ -57,7 +57,7 @@ const CHIP =
   '<w:sdtContent><w:r><w:t>TOKEN</w:t></w:r></w:sdtContent></w:sdt>' +
   '<w:r><w:t xml:space="preserve"> tail</w:t></w:r></w:p>';
 
-/** Alice moves over locked chips as units; Bob keeps Word's character-by-character caret. */
+/** Alice moves over locked chips as units; Bob keeps the standard character-by-character caret. */
 async function peers(body = CHIP) {
   const pair = await harness.pair(zipDocument(body));
   const open = (peer: Peer, atomic: boolean) => {

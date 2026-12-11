@@ -37,7 +37,7 @@ import { Paragraph } from './paragraph.ts';
 /** Deepest level OOXML numbering has. Nine levels, counted from zero. */
 const MAX_LEVEL = 8;
 
-/** Supported Word bullet styles. @public */
+/** Supported Office.js bullet styles. @public */
 export enum ListBullet {
   custom = 'Custom',
   solid = 'Solid',
@@ -47,7 +47,7 @@ export enum ListBullet {
   arrow = 'Arrow',
   checkmark = 'Checkmark',
 }
-/** Supported Word numbering styles. @public */
+/** Supported Office.js numbering styles. @public */
 export enum ListNumbering {
   none = 'None',
   arabic = 'Arabic',
@@ -130,7 +130,7 @@ export class List extends ModelObject implements PromisedItem {
   /**
    * Add a numbered paragraph to the list, at its start or its end.
    *
-   * All four of Word's locations are accepted and `Before`/`After` land INSIDE the list, at the
+   * All four Office.js locations are accepted and `Before`/`After` land INSIDE the list, at the
    * first and last position — the same places `Start` and `End` name. A list is a set of paragraphs
    * rather than a region, so "before the list" is a position in the story rather than in the list,
    * and `Paragraph#insertParagraph` is what addresses that. The divergence is recorded in
@@ -380,8 +380,8 @@ export class ListItem extends ModelObject {
   /**
    * How deeply the item is nested: zero for a top-level item, up to eight.
    *
-   * Writing it is Word's Increase/Decrease Indent on a list item — the paragraph keeps its list and
-   * changes its level, which is why this is one property rather than a pair of verbs.
+   * Writing it is the standard Increase/Decrease Indent on a list item — the paragraph keeps its
+   * list and changes its level, which is why this is one property rather than a pair of verbs.
    */
   get level(): number {
     return this.loadedProperty<number>('level');

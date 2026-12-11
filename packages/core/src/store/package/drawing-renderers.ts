@@ -1,8 +1,8 @@
-// Drawing renderers that a capability package installs: a chart reader, the SmartArt layout
+// Drawing renderers that a capability package installs: a chart reader, the DrawingML diagram layout
 // engine for a diagram saved without its drawing part, shape effects beyond the outer shadow,
 // VML text art outside a watermark, and the EMF/WMF metafile replay and rasterizer.
 //
-// The engine reads a saved SmartArt drawing, shapes, groups, canvases and pictures on its own.
+// The engine reads a saved DrawingML diagram drawing, shapes, groups, canvases and pictures on its own.
 // A chart, or a diagram it would have to lay out, keeps its labelled placeholder until a
 // renderer for it is installed; a chart in `mc:AlternateContent` shows its fallback picture
 // instead when that paints. A shape paints without the effects no renderer projects, a
@@ -162,7 +162,7 @@ export interface ChartRenderContext {
 }
 
 /**
- * The parts a SmartArt layout engine lays a diagram out from.
+ * The parts a DrawingML diagram layout engine lays a diagram out from.
  *
  * @internal
  */
@@ -174,7 +174,7 @@ export interface DiagramLayoutParts {
 }
 
 /**
- * What a SmartArt layout engine reads beside the diagram parts.
+ * What a DrawingML diagram layout engine reads beside the diagram parts.
  *
  * @internal
  */
@@ -213,7 +213,7 @@ export interface DrawingRenderers {
     context: ChartRenderContext
   ) => DrawingGraphicProjection | null;
   /**
-   * The drawing part (`dsp:drawing`) Office would save for a diagram at this extent, or null
+   * The drawing part (`dsp:drawing`) to save for a diagram at this extent, or null
    * when its layout is outside what the engine places.
    */
   readonly diagramLayout?: (

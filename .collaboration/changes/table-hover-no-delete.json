@@ -1,0 +1,25 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The row and column hover controls had a one-press delete button that applied deleteRow or deleteColumn.",
+  "after": "The hover controls insert and move only. Delete stays in the context menu and the delete commands, which apply the same operations.",
+  "reason": "Only local chrome changes. No operation, field, or serialization changes: a delete from the menu or a command emits the same row and column delete operations as before.",
+  "tests": [
+    "packages/core/src/editor/__tests__/surface-table-hover-controls.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-concurrent-structure-deletes.test.ts"
+  ],
+  "supersedesTests": [
+    {
+      "path": "packages/pro/src/collaboration/__tests__/document-table-hover-delete.test.ts",
+      "reasonCategory": "feature-removed",
+      "reason": "The one-press hover delete button was removed; row and column deletes from the menu and commands keep their collaboration coverage."
+    },
+    {
+      "path": "packages/core/src/editor/__tests__/surface-table-delete-control.test.ts",
+      "by": "packages/core/src/editor/__tests__/surface-table-hover-controls.test.ts",
+      "reason": "The hover delete control was removed; the refusal display of the remaining hover controls is tested with them."
+    }
+  ],
+  "changeset": "table-hover-no-delete",
+  "migration": null
+}

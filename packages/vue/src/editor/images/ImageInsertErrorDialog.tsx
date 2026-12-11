@@ -2,6 +2,7 @@ import { defineComponent, type CSSProperties, type PropType } from 'vue';
 import type { DocxEditorChildren } from '../../docx-editor-children';
 import { useTranslation } from '../../i18n';
 import { NativeDialog } from '../dialog-parts';
+import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 
 /**
  * Why a picture could not be inserted, or why a copy, cut, or paste was refused. Replace it
@@ -47,7 +48,7 @@ export const DocxEditorImageInsertErrorDialog = defineComponent({
         style={props.style}
         onClose={() => props.onClose()}
         onKeydown={(event: KeyboardEvent) => {
-          if (event.key === 'Enter' && !event.isComposing) {
+          if (event.key === 'Enter' && !isComposingKeyEvent(event)) {
             event.preventDefault();
             props.onClose();
           }

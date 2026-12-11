@@ -222,6 +222,8 @@ export const PACKAGES = [
         ],
         // The drawing module is an editor module; the contract is core's.
         drawing: ['EditorModule'],
+        // The hyphenation module is an editor module; the contract is core's.
+        hyphenation: ['EditorModule'],
         'collaboration-webrtc': [
           'CollaborationIdentity',
           'CollaborationBootstrap',
@@ -294,6 +296,11 @@ export const PACKAGES = [
     root: 'packages/fonts-cjk',
     pkgSlug: 'docx-editor-fonts-cjk',
     tsconfigPath: 'packages/fonts-cjk/tsconfig.api.json',
+  },
+  {
+    name: '@docx-editor.dev/hyphenation-patterns',
+    root: 'packages/hyphenation-patterns',
+    pkgSlug: 'docx-editor-hyphenation-patterns',
   },
   {
     name: '@docx-editor.dev/docx-to-markdown',

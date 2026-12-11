@@ -26,15 +26,53 @@ test('raw layout text includes the notice after note text with distinct source o
   expect(notice?.spans[0]?.sourceRange?.paragraphId).toBe(noticeParagraph?.paragraphId);
   expect(text.pages[1]!.lines.some((l) => l.text === 'Continued')).toBe(false);
 });
-function notePackage(noticeHeight = 12) {
+const RELATIONSHIP = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+/**
+ * The special footnote list of settings.xml (ECMA-376 Part 1, 17.11.9) names the separators
+ * (-1, 0) and, when `listsNotice`, the continuation notice (1).
+ */
+function notePackage(noticeHeight = 12, listsNotice = true) {
   const source = noticeFixture('Continued', noticeHeight);
+  const listed = [-1, 0, ...(listsNotice ? [1] : [])];
   return docx('', {
     'word/document.xml': serializeOoxmlPart(source.document),
     'word/footnotes.xml': serializeOoxmlPart(source.options.notes.footnotesPart),
+    'word/settings.xml':
+      '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:footnotePr>' +
+      listed.map((id) => `<w:footnote w:id="${id}"/>`).join('') +
+      '</w:footnotePr></w:settings>',
     'word/_rels/document.xml.rels':
-      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="notes" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/></Relationships>',
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      `<Relationship Id="notes" Type="${RELATIONSHIP}/footnotes" Target="footnotes.xml"/>` +
+      `<Relationship Id="settings" Type="${RELATIONSHIP}/settings" Target="settings.xml"/>` +
+      '</Relationships>',
   });
 }
+
+async function pageTexts(bytes: Uint8Array): Promise<string[]> {
+  const result = await exportPdf(bytes, {
+    fidelityPolicy: 'best-effort',
+    useSystemFonts: false,
+    comments: false,
+  });
+  const pdf = await getDocument({ data: result.bytes.slice(), useSystemFonts: false }).promise;
+  try {
+    const pages: string[] = [];
+    for (let n = 1; n <= pdf.numPages; n++) {
+      const text = await (await pdf.getPage(n)).getTextContent();
+      pages.push(text.items.map((i) => ('str' in i ? i.str : '')).join(' '));
+    }
+    return pages;
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+}
+
+test('PDF paint leaves out a continuation notice that settings.xml does not list', async () => {
+  const pages = await pageTexts(notePackage(12, false));
+  expect(pages.join(' ').replace(/\s+/g, ' ')).toContain('Note line 6');
+  expect(pages.join(' ')).not.toContain('Continued');
+});
 
 test('PDF paint includes an authored continuation notice on the split page only', async () => {
   const bytes = notePackage();

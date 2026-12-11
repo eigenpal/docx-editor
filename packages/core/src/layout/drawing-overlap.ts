@@ -1,9 +1,9 @@
 // Overlap displacement under `wp:anchor/@allowOverlap="0"`, deterministic before paint order.
 //
-// Word moves an object that may not overlap SIDEWAYS first, at its authored height: flush
+// Layout moves an object that may not overlap SIDEWAYS first, at its authored height: flush
 // against the right edge of the object it hits when it still fits inside the content box,
 // else flush against that object's left edge. Only when neither fits does it move down.
-// Printed from Word 16.113: a later picture authored left of the one it hits still goes to
+// So a later picture authored left of the one it hits still goes to
 // the right when there is room, and one near the right margin goes to the left.
 
 import type { AnchoredDrawingRecord } from './drawing-layout.ts';
@@ -92,7 +92,7 @@ export interface OverlapDisplacementResult {
   readonly deferredNodeIds: readonly string[];
 }
 
-/** Word's sideways move off `blocker`, or null when neither side fits clear of `placed`. */
+/** The sideways move off `blocker`, or null when neither side fits clear of `placed`. */
 function sidewaysCandidate(
   candidate: AnchoredDrawingRecord,
   blocker: AnchoredDrawingRecord,

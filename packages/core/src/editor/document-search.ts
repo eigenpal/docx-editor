@@ -9,8 +9,10 @@
 // Framework-free. The adapters wrap it in `useSyncExternalStore` and a shallow ref.
 
 import type { Editor, TextMatch } from '../contracts/editor.ts';
+import type { ExecResult } from '../contracts/types.ts';
 import { searchResultTruncated } from './document-search-result.ts';
 import { hostElementOfEditor, hostTimers } from './host-realm.ts';
+import { focusedElement } from './surface-selection-owner.ts';
 
 /** Milliseconds of quiet before a typed query runs. @public */
 export const SEARCH_DEBOUNCE_MS = 150;
@@ -95,6 +97,23 @@ export interface DocumentSearch {
   /** Go to the next or previous match, wrapping at the ends. */
   next(options?: DocumentSearchNavigateOptions): boolean;
   previous(options?: DocumentSearchNavigateOptions): boolean;
+  /**
+   * Replace the active match with `text` and go to the next match. Without an active match,
+   * or when the selection is not on it, go to a match and replace nothing, so that Replace
+   * changes only the match that the reader sees selected.
+   * An empty `text` deletes the match. One undo step; tracked in suggesting mode. A match
+   * that cannot take the replacement, such as tracked deleted text, stays: the result is the
+   * refusal, and the search still goes to the next match. A typed query that waits for its
+   * debounce runs first.
+   */
+  replace(text: string, options?: DocumentSearchNavigateOptions): ExecResult;
+  /**
+   * Replace every match of the query with `text`, as one undo step, tracked in suggesting
+   * mode. The result's `replacements` gives the matches replaced and skipped. The selection
+   * stays. A typed query that waits for its debounce runs first; an empty query returns
+   * `invalidArgs`.
+   */
+  replaceAll(text: string): ExecResult;
   /** Empty the query and drop the results, without changing the selection. */
   clear(): void;
   /**
@@ -106,6 +125,18 @@ export interface DocumentSearch {
 }
 
 const EMPTY_MATCHES: readonly TextMatch[] = Object.freeze([]);
+
+/**
+ * The focused element when it is outside the editor and can take focus back, or `null`. A
+ * focused body, or focus inside the pages, has no focus to give back. Read through the
+ * editor's root node, so that focus in a shadow root names the focused element, not its host.
+ */
+function focusedOutsideEditor(host: Element | null): HTMLElement | null {
+  const focused = host ? (focusedElement(host) as HTMLElement | null) : null;
+  if (!host || !focused || focused === focused.ownerDocument.body) return null;
+  if (host.contains(focused) || typeof focused.focus !== 'function') return null;
+  return focused;
+}
 /** Longest results wait while edits keep arriving. */
 const SEARCH_REFRESH_MAX_WAIT_MS = 1000;
 
@@ -129,6 +160,29 @@ function carriedActiveIndex(previous: DocumentSearchState, matches: readonly Tex
   }
   return best;
 }
+
+/** Matches in the paragraph of `match` that pass `test`. */
+function countFrom(
+  matches: readonly TextMatch[],
+  match: TextMatch,
+  test: (other: TextMatch) => boolean
+): number {
+  let count = 0;
+  for (const other of matches) {
+    if (other.blockId === match.blockId && test(other)) count += 1;
+  }
+  return count;
+}
+
+/** A selection read as a comparable key. A selected drawing has no text range: `null`. */
+function selectionKey(editor: Editor): string {
+  const range = editor.getSelectionRange();
+  if (!range) return 'null';
+  const { anchor, head } = range;
+  return `${anchor.blockId}:${anchor.offset}|${head.blockId}:${head.offset}`;
+}
+
+const NO_MATCH: ExecResult = { ok: false, code: 'notFound', reason: 'there is no match' };
 const sessions = new WeakMap<Editor, DocumentSearch>();
 
 /**
@@ -159,6 +213,8 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
     isPending: false,
   };
   let searched = '';
+  // The selection that the last navigation made, as a `selectionKey`.
+  let selectedAs: string | null = null;
   // The highlight request `find({ highlight })` holds, until `clear()` or the next `find()`.
   const findRequest = {};
   // The editor's own window: an opener's timers are throttled while it is hidden.
@@ -259,6 +315,11 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
     refreshNow();
   });
 
+  // A query still waiting for its debounce is the one the reader means.
+  const runPendingQuery = () => {
+    if (state.query !== searched) session.find(state.query);
+  };
+
   const step = (delta: number, options?: DocumentSearchNavigateOptions): boolean => {
     flushRefresh();
     const count = state.matches.length;
@@ -309,13 +370,78 @@ export function createDocumentSearch(editor: Editor): DocumentSearch {
       const match = state.matches[index];
       if (!match) return false;
       if (options?.focus) editor.focus();
+      // The selection write can move focus into the pages: the browser focuses the editing host
+      // that gets the selection. Without `focus`, give focus back, so that the next Enter in a
+      // search box goes to the next match and does not replace the selected match.
+      const host = hostElementOfEditor(editor);
+      const keep = options?.focus ? null : focusedOutsideEditor(host);
       const result = editor.selectMatch(match);
+      if (keep && host && keep.isConnected && focusedElement(host) !== keep) {
+        keep.focus({ preventScroll: true });
+      }
       if (!result.ok) return false;
+      // The selection as the editor made it: a field match selects its whole field.
+      selectedAs = selectionKey(editor);
       commit({ activeIndex: index });
       return true;
     },
     next: (options) => step(1, options),
     previous: (options) => step(-1, options),
+    replace(text, options) {
+      runPendingQuery();
+      flushRefresh();
+      const index = state.activeIndex;
+      const active = state.activeMatch;
+      if (!active) {
+        return step(1, options) ? { ok: true, changed: false } : NO_MATCH;
+      }
+      // Replace only the match the reader sees selected: the selection this search made is
+      // still the selection. After a click or an edit elsewhere, select the active match again
+      // first, so the next Replace changes what is on screen.
+      if (selectionKey(editor) !== selectedAs) {
+        if (session.goTo(index, options)) return { ok: true, changed: false };
+        return step(1, options) ? { ok: true, changed: false } : NO_MATCH;
+      }
+      // The matches after the active one in its paragraph. After the edit, the same number of
+      // matches at or after its start are those matches. Any more are new: the replacement
+      // text, or tracked deleted text that suggesting mode keeps. A new match that starts
+      // before the replaced text and runs into it is new too. Skip all of them.
+      const laterInBlock = countFrom(state.matches, active, (match) => match.start > active.start);
+      const result = editor.exec({ type: 'replaceMatch', match: active, text });
+      flushRefresh();
+      const { matches } = state;
+      if (matches.length === 0) {
+        commit({ activeIndex: -1 });
+        return result;
+      }
+      const fromActive = countFrom(matches, active, (match) => match.start >= active.start);
+      const into = countFrom(
+        matches,
+        active,
+        (match) => match.start < active.start && match.start + match.length > active.start
+      );
+      const target = (index + into + Math.max(0, fromActive - laterInBlock)) % matches.length;
+      if (!session.goTo(target, options)) commit({ activeIndex: -1 });
+      return result;
+    },
+    replaceAll(text) {
+      runPendingQuery();
+      if (searched.length === 0) {
+        return { ok: false, code: 'invalidArgs', reason: 'there is no query to replace' };
+      }
+      const result = editor.exec({
+        type: 'replaceAllMatches',
+        query: searched,
+        text,
+        matchCase: state.matchCase,
+        wholeWord: state.wholeWord,
+      });
+      flushRefresh();
+      // No match is current after Replace all. A carried index could name a match that the
+      // replacement text made, which no selection shows.
+      commit({ activeIndex: -1 });
+      return result;
+    },
     clear() {
       cancelDebounce();
       searched = '';

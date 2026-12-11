@@ -6,7 +6,7 @@
 // to its metric-compatible target.
 
 import { readFileSync } from 'node:fs';
-import { describe, expect, test } from 'bun:test';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import {
   GOOGLE_FONTS_REVISION,
   GOOGLE_FONT_CATALOG,
@@ -14,6 +14,13 @@ import {
   GOOGLE_METRIC_SUBSTITUTES,
   googleFonts,
 } from '../google-fonts.ts';
+import { setFontDigestCheckForTests } from '../byte-cache.ts';
+
+// The fakes below serve zero bytes of the catalogued size, so the digest check is off in this
+// file only. The switch is module state, so it is restored for the next file in one process.
+// `google-source.test.ts` covers the digest check with real bytes.
+beforeAll(() => setFontDigestCheckForTests(false));
+afterAll(() => setFontDigestCheckForTests(true));
 
 /**
  * A fetcher that serves catalogued byte lengths without touching the network, and reads
@@ -80,6 +87,10 @@ const PINNED_REVISIONS: readonly string[] = [
   'beaec0837bd21524b57ecb435158f9011fc03999',
   // Roboto: the last revision that shipped its `static/` directory.
   'ff11ed915971ee26c88f442f37308142d4217979',
+  // Arimo 1.23: the last hinted static build, with Arial's widths.
+  '5e49edbd1875f214e0decae1e24b200066780fa8',
+  // Gelasio 1.007: the last static build, with Georgia's widths.
+  '2d8576e38a5b75cd626f89be7a06a03702e94eed',
 ];
 
 describe('catalog', () => {
@@ -221,7 +232,7 @@ describe('googleFonts resolver', () => {
     expect(fragment.substitutions).toHaveLength(0);
   });
 
-  test('a Word family resolves through its metric-compatible stand-in', async () => {
+  test('a DOCX family resolves through its metric-compatible stand-in', async () => {
     const { fetcher } = fakeFetcher();
     const fragment = await resolve(['Times New Roman'], fetcher);
     const substitution = fragment.substitutions.find(
@@ -231,10 +242,37 @@ describe('googleFonts resolver', () => {
         entry.from.style === 'normal'
     );
     expect(substitution?.to).toEqual({ family: 'Tinos', weight: 700, style: 'normal' });
-    // The SOURCE speaks the catalog name; only the substitution speaks Word's.
+    // The SOURCE speaks the catalog name; only the substitution speaks the document's.
     expect(fragment.sources.every((source) => source.request.family !== 'Times New Roman')).toBe(
       true
     );
+  });
+
+  test('each Google substitute of the substitution table resolves', async () => {
+    const { fetcher } = fakeFetcher();
+    const expected: Readonly<Record<string, string>> = {
+      Arial: 'Arimo',
+      Helvetica: 'Arimo',
+      Georgia: 'Gelasio',
+      Consolas: 'Anonymous Pro',
+      'Lucida Console': 'Cousine',
+      'Calibri Light': 'Carlito',
+      Corbel: 'Carlito',
+      Constantia: 'PT Serif',
+    };
+    const fragment = await resolveOnly(Object.keys(expected), fetcher);
+    for (const [family, target] of Object.entries(expected)) {
+      const regular = fragment.substitutions.find(
+        (entry) =>
+          entry.from.family === family && entry.from.weight === 400 && entry.from.style === 'normal'
+      );
+      expect(regular?.to.family).toBe(target);
+    }
+    expect(GOOGLE_METRIC_SUBSTITUTES.Arial).toBe('Arimo');
+    expect(GOOGLE_METRIC_SUBSTITUTES.Georgia).toBe('Gelasio');
+    // Only the substitutes with the same widths are metric-compatible.
+    expect(GOOGLE_METRIC_SUBSTITUTES.Consolas).toBeUndefined();
+    expect(GOOGLE_METRIC_SUBSTITUTES['Calibri Light']).toBeUndefined();
   });
 
   test('a family the catalog cannot match resolves from the packaged assets', async () => {
@@ -248,7 +286,7 @@ describe('googleFonts resolver', () => {
       true
     );
     expect(requested.every((url) => url.includes('TeXGyreAdventor'))).toBe(true);
-    // Keyed on the document's own spelling, and carrying Word's line box for the family —
+    // Keyed on the document's own spelling, and carrying the family's own line box —
     // PER WEIGHT, because Century Gothic's bold ascent is 2032 against the regular 1989.
     expect(
       fragment.substitutions.map(
@@ -263,6 +301,23 @@ describe('googleFonts resolver', () => {
     ]);
   });
 
+  test('Cambria resolves from the packaged Caladea, not the catalog build', async () => {
+    // The catalog's Caladea has other advance widths and line height than Cambria. The
+    // packaged Caladea 1.002 keeps them, so Cambria never reaches the CDN.
+    const { fetcher, requested } = fakeFetcher();
+    const fragment = await resolveOnly(['cambria'], fetcher, { loading: 'eager' });
+    expect(fragment.sources).toHaveLength(4);
+    expect(fragment.sources.every((source) => source.id.startsWith('default-fonts:'))).toBe(true);
+    expect(requested.every((url) => url.startsWith('file:') && url.includes('Caladea'))).toBe(true);
+    expect(new Set(fragment.substitutions.map((entry) => entry.from.family))).toEqual(
+      new Set(['cambria'])
+    );
+    // A document that names Caladea itself still gets the catalog family.
+    const direct = fakeFetcher();
+    await resolveOnly(['Caladea'], direct.fetcher);
+    expect(direct.requested.some((url) => new URL(url).hostname === 'cdn.jsdelivr.net')).toBe(true);
+  });
+
   test('Montserrat family names resolve directly to their static faces', async () => {
     const { fetcher } = fakeFetcher();
     const fragment = await resolveOnly(['Montserrat', 'Montserrat Light'], fetcher);
@@ -273,9 +328,9 @@ describe('googleFonts resolver', () => {
     expect(fragment.substitutions).toHaveLength(0);
   });
 
-  test('allow names the SERVING face for a packaged family, not the Word name', async () => {
+  test('allow names the SERVING face for a packaged family, not the document name', async () => {
     // `allow` is a list of faces that may load, so a packaged family is named by its
-    // substitute. Naming the Word family instead resolves to nothing — correct per the
+    // substitute. Naming the document family instead resolves to nothing — correct per the
     // documented semantics, and a foot-gun worth pinning in both directions.
     const served = fakeFetcher();
     const byServingName = await resolveOnly(['Century Gothic'], served.fetcher, {
@@ -286,13 +341,13 @@ describe('googleFonts resolver', () => {
       byServingName.sources.every((source) => source.request.family === 'TeX Gyre Adventor')
     ).toBe(true);
 
-    const wordName = fakeFetcher();
-    const byWordName = await resolveOnly(['Century Gothic'], wordName.fetcher, {
+    const documentName = fakeFetcher();
+    const byDocumentName = await resolveOnly(['Century Gothic'], documentName.fetcher, {
       allow: ['Century Gothic'],
     });
-    expect(byWordName.sources).toHaveLength(0);
-    expect(byWordName.substitutions).toHaveLength(0);
-    expect(wordName.requested).toHaveLength(0);
+    expect(byDocumentName.sources).toHaveLength(0);
+    expect(byDocumentName.substitutions).toHaveLength(0);
+    expect(documentName.requested).toHaveLength(0);
   });
 
   test('an explicit substitute overrides the packaged answer for that family', async () => {
@@ -352,7 +407,7 @@ describe('googleFonts resolver', () => {
   });
 
   test('a substituted family matches however the document spelled it', async () => {
-    // Word matches font names case-insensitively and the catalog lookup always did, but
+    // Font names match case-insensitively and the catalog lookup always did, but
     // the substitution map was keyed exact-case: `w:ascii="calibri"` resolved to nothing
     // while "Calibri" resolved to four faces.
     const { fetcher } = fakeFetcher();
@@ -447,6 +502,10 @@ describe('googleFonts resolver', () => {
     })({ families: ['Cousine'], defaultFamily: 'Cousine' });
     expect(failures).toEqual(['HTTP 503']);
     expect(fragment.sources).toHaveLength(3);
+    // The record names the face, so the editor keeps other faces from standing in for it.
+    expect(fragment.failures.map((failure) => failure.request)).toEqual([
+      { family: 'Cousine', weight: 700, style: 'normal' },
+    ]);
   });
 
   test('sources carry the catalogued hash, so the engine can re-derive and refuse drift', async () => {
@@ -498,7 +557,7 @@ describe('googleFonts resolver', () => {
   test('never asks the CDN for a catalog FACE an earlier origin already supplied', async () => {
     const { fetcher, requested } = fakeFetcher();
     // Only the FACE is reported — an origin that handed over Carlito bytes without saying
-    // which Word name they stand in for. The substitution here maps Calibri onto exactly
+    // which document name they stand in for. The substitution here maps Calibri onto exactly
     // that face, so matching on the declared name alone would fetch it a second time.
     const fragment = await googleFonts({ fetcher, onFailure: () => {} })({
       families: ['Cousine'],

@@ -10,9 +10,17 @@
 // setup and zoom, NOT a DOM query for a painted page: a pane opened before the first paint
 // would otherwise measure nothing and settle a frame later, which reads as a flinch.
 
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import type { EditorSnapshot, PageSetup } from '@docx-editor.dev/core/contracts/editor';
-import { hostWindowOf, ZOOM_MAX, ZOOM_MIN } from '@docx-editor.dev/core/editor';
+import { fitBelowCap, fitZoomFloor, hostWindowOf } from '@docx-editor.dev/core/editor';
 import { twipsToPixels } from '../../lib/units';
 import { ReviewRailContext, useDocxEditor } from '../context';
 import { useEditorState } from '../useEditorState';
@@ -24,7 +32,7 @@ import {
   navigationShift,
 } from './navigation-geometry';
 import { useNavigationLayoutStore, useNavigationViewportElement } from './navigation-layout';
-import { trackWidestPage, type WidestPageTracker } from './navigation-widest-page';
+import { trackWidestPage, widestPagePx, type WidestPageTracker } from './navigation-widest-page';
 
 /** The pane's tabs: the outline, Find, and Go to (bookmarks). */
 export type NavigationTab = 'headings' | 'find' | 'goto';
@@ -34,13 +42,15 @@ export interface PaneGeometry {
   readonly pageSetup: PageSetup | null;
   readonly zoom: number;
   readonly reviewPaneOpen: boolean;
-  /** Whether the page's width follows the padding — see `navigationShift`'s `docked`. */
+  /** Whether the pane docks: a fit below its cap. See `navigationShift`'s `docked`. */
   readonly fitting: boolean;
+  /** The smallest scale the zoom mode may take, or `null` for a fixed mode. */
+  readonly floor: number | null;
 }
 
 /**
- * The pane's view of the snapshot. Exported for the test that pins `fitting`, which is a rule
- * about two bounds and deserves to be checked against the real selector rather than a copy.
+ * The pane's view of the snapshot. Exported for the test that pins `fitting`, so the docking
+ * rule is checked against the real selector rather than a copy.
  *
  * @internal
  */
@@ -50,16 +60,16 @@ export const selectPaneGeometry = (snapshot: EditorSnapshot): PaneGeometry => {
     pageSetup: snapshot.pageSetup ?? null,
     zoom: snapshot.zoom,
     reviewPaneOpen: snapshot.reviewPaneOpen ?? true,
-    // BINDING, and bounded at BOTH ends. A fit resting against either of its own bounds has a
-    // page of fixed width and belongs on the proportional branch: at the cap, which the
-    // default `'auto'` sits at on every container with room for the page, and equally at the
-    // floor, which it sits at on one too narrow for the fit to help. Only in between is the
-    // page actually being scaled to the box, which is the condition that makes its width
-    // follow the padding.
-    fitting:
-      mode?.type === 'fit' &&
-      snapshot.zoom < (mode.maxZoom ?? ZOOM_MAX) &&
-      snapshot.zoom > (mode.minZoom ?? ZOOM_MIN),
+    // A fit below its cap scales the page to the padded box, so the pane docks. At the cap
+    // the page has a fixed width and takes the proportional shift instead.
+    //
+    // The floor is NOT a reason to undock. A docked fit that lands on the floor would take
+    // the smaller proportional shift, which leaves room for a fit above the floor, which
+    // docks again: the zoom then alternates on every frame. Docked at the floor, the page
+    // sits at most `FIT_GUTTER_PX` past the reservation, or exactly on it when it is wider
+    // than the padded box. That is a fixed point.
+    fitting: fitBelowCap(mode, snapshot.zoom),
+    floor: fitZoomFloor(mode),
   };
 };
 
@@ -67,6 +77,7 @@ const samePageGeometry = (a: PaneGeometry, b: PaneGeometry) =>
   a.zoom === b.zoom &&
   a.reviewPaneOpen === b.reviewPaneOpen &&
   a.fitting === b.fitting &&
+  a.floor === b.floor &&
   a.pageSetup?.pageWidthTwips === b.pageSetup?.pageWidthTwips;
 
 const selectPageCount = (snapshot: EditorSnapshot): number => snapshot.page.total;
@@ -102,8 +113,9 @@ export interface UseNavigationPaneResult {
   readonly shift: number;
   /**
    * Whether the open pane covers the page instead of moving it. True on a viewport too
-   * narrow to show a readable page beside the pane (see `NAVIGATION_PANE_MIN_PAGE_ROOM`);
-   * `shift` is then 0, and `DocxEditor.Navigation` closes after a heading or result is picked.
+   * narrow to show a readable page beside the pane (see `NAVIGATION_PANE_MIN_PAGE_ROOM`), and
+   * under a fitted zoom when the page does not fit beside the pane even at the fit's
+   * `minZoom`. `shift` is then 0, and `DocxEditor.Navigation` closes after a heading or result is picked.
    */
   readonly overlay: boolean;
 }
@@ -153,7 +165,7 @@ export function useNavigationPane(options: UseNavigationPaneOptions = {}): UseNa
   const store = useNavigationLayoutStore();
   const viewport = useNavigationViewportElement();
   const rail = useContext(ReviewRailContext);
-  const { pageSetup, zoom, reviewPaneOpen, fitting } = useEditorState(
+  const { pageSetup, zoom, reviewPaneOpen, fitting, floor } = useEditorState(
     selectPaneGeometry,
     samePageGeometry
   );
@@ -171,8 +183,9 @@ export function useNavigationPane(options: UseNavigationPaneOptions = {}): UseNa
   // `open` is a dependency as well as `viewport`: a window resized while the pane was
   // closed leaves no observation to react to (a hidden or throttled tab delivers no
   // ResizeObserver callbacks at all), and opening onto a stale width would put the page
-  // in the wrong place for one frame. Opening always re-measures.
-  useEffect(() => {
+  // in the wrong place for one frame. Opening always re-measures, before paint: the width
+  // decides whether the pane covers the page, and a first frame from a stale width flashes.
+  useLayoutEffect(() => {
     if (!viewport) {
       setViewportWidth(0);
       setInlineEndReservation(0);
@@ -213,6 +226,12 @@ export function useNavigationPane(options: UseNavigationPaneOptions = {}): UseNa
   // only while the pane is open; page-count steps and caret-section changes nudge a settled
   // re-read, and the tracker itself listens for document changes.
   const widestTracker = useRef<WidestPageTracker | null>(null);
+  // Opening reads the widest page again before paint. The width decides whether the pane
+  // covers the page, so a first frame from a previous open's value, or from none, flashes.
+  // Before the first layout there are no pages, and the tracker below reads after paint.
+  useLayoutEffect(() => {
+    if (open && editor) setWidestPage(widestPagePx(editor.getPageGeometry()));
+  }, [open, editor]);
   useEffect(() => {
     if (!open || !editor) return undefined;
     const tracker = trackWidestPage(editor, setWidestPage, () => viewport);
@@ -228,7 +247,14 @@ export function useNavigationPane(options: UseNavigationPaneOptions = {}): UseNa
   // The review rail takes the inline-end padding, so the room beside the pane is the width
   // left after it. A scrolling review column counts only its visible marker strip.
   const visibleEnd = visibleInlineEndReservation(reviewGutter, inlineEndReservation);
-  const overlay = open && navigationPaneOverlays(viewportWidth - visibleEnd, reservation);
+  // The page stack at a fit's floor. A fit that cannot fit the page beside the pane even
+  // there overlays instead. Unscaled widths and the mode's floor only, never the live zoom.
+  const pageAtFloor =
+    floor !== null && pageWidthTwips !== null
+      ? Math.max(widestPage ?? 0, twipsToPixels(pageWidthTwips)) * floor
+      : 0;
+  const overlay =
+    open && navigationPaneOverlays(viewportWidth - visibleEnd, reservation, pageAtFloor);
 
   const shift = useMemo(() => {
     if (!open || overlay) return 0;

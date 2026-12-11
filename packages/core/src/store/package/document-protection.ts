@@ -6,16 +6,16 @@
 //
 //   - `@w:edit` (`ST_DocProtect`): WHICH restriction the document asks for — none, read-only,
 //     comments only, tracked changes only, or filling in forms.
-//   - `@w:enforcement`: whether that restriction is IN FORCE. Word keeps the mode a document
+//   - `@w:enforcement`: whether that restriction is IN FORCE. A file keeps the mode a document
 //     was last protected with after Stop Protection, so a file with `w:enforcement="0"` is an
 //     ordinary editable document that remembers a preference. ABSENT is the same answer: this
 //     is an `ST_OnOff` ATTRIBUTE, not a `CT_OnOff` element, so there is no presence to read as
-//     a yes, and Word writes `w:enforcement="1"` whenever it protects. Reading absence as
-//     enforced makes a document from a producer that omits one attribute completely dead.
+//     a yes, and protected files carry `w:enforcement="1"`. Reading absence as
+//     enforced makes a document that omits one attribute completely dead.
 //   - `AG_Password` (`@w:hash`, `@w:salt`, the newer `algorithm*`/`hashValue`/`saltValue`
 //     group, and the 2007 `crypt*` set): whether lifting the protection needs a password. The
 //     hash is never verified here — protection is advisory, not a security boundary, and the
-//     file is editable by anyone holding it — but a protection Word would ask a password for
+//     file is editable by anyone holding it — but a protection that declares a password
 //     is not one this editor lifts silently.
 //
 // THE ONLY reader of this element. `enforcesFormsProtection` and `readTrackingSettings` both
@@ -36,7 +36,7 @@ export interface DocumentProtectionState {
   readonly edit: DocumentProtectionEdit;
   /** True when `@w:enforcement` puts that restriction in force. Always false for `none`. */
   readonly enforced: boolean;
-  /** True when lifting the protection would ask for a password in Word. */
+  /** True when lifting the protection needs a password (`AG_Password`). */
   readonly password: boolean;
 }
 

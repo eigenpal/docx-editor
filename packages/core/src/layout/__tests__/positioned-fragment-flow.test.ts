@@ -63,3 +63,21 @@ test('overlapping positioned paragraphs follow paint order without forcing frame
     body.paragraphId
   );
 });
+
+test('a positioned paragraph answers a press where the ordinary text over it paints nothing', () => {
+  const { layout, frame, body } = fixture();
+  // The ordinary paragraph shares the frame's band: "Body" is shorter than "Frame".
+  const overlaid = shiftParagraphFragment(body, frame.box.y - body.box.y);
+  const inkEnd = (fragment: ParagraphFragmentRecord) => {
+    const last = fragment.lines[0]!.spans.at(-1)!;
+    return last.box.x + last.box.width;
+  };
+  expect(inkEnd(overlaid)).toBeLessThan(inkEnd(frame));
+  const y = frame.box.y + 2;
+  const at = (x: number) =>
+    hitTestFragments(layout, 0, [frame, overlaid], { x, y })?.position.paragraphId;
+  // Over the ordinary text, that text answers: it paints after the frame.
+  expect(at(inkEnd(overlaid) - 2)).toBe(body.paragraphId);
+  // Past its end, only the frame paints, so the frame answers.
+  expect(at(inkEnd(frame) - 2)).toBe(frame.paragraphId);
+});

@@ -1,0 +1,116 @@
+---
+title: 'Editing status'
+description: 'Show why the DOCX editor refuses edits at the selection or refused the last action, and how the reader can continue.'
+category: 'Guides'
+---
+
+Use `snapshot().writeLock` to explain why editing controls are disabled. Listen for `refusal` to explain a specific action that failed.
+
+## Read the state
+
+`snapshot().writeLock` is `null` while an ordinary edit at the selection is allowed. Otherwise it holds a stable `code` and the engine's English `reason`:
+
+```ts
+const lock = editor.snapshot().writeLock;
+if (lock) console.info(lock.code, lock.reason);
+```
+
+In React, read it with `useEditorState`. In Vue, use the `useEditorState` composable:
+
+```tsx
+const lock = useEditorState((snapshot) => snapshot.writeLock ?? null);
+```
+
+The value keeps the same reference while the state holds, so a selector re-renders only when the state changes. Translate from `code`, and show `reason` only as a fallback.
+
+## States
+
+The editor reports the first state that applies, in this order:
+
+| Code | Cause | How to continue |
+| --- | --- | --- |
+| `refresh` | An external document refresh is in progress. | Wait for the refresh to finish. |
+| `preview` | A preview of other wording is open over the document. | Accept or discard the preview. |
+| `readOnly` | The host set `mode: 'view'`, or the document cannot be edited. | The host changes the mode. |
+| `protected` | The document's `w:documentProtection` allows only comments, only form fields, or no edits. | Edit form fields, or remove the protection. |
+| `viewing` | The reader chose the viewing mode. | Switch to Editing or Suggesting. |
+| `tableOfContents` | The selection is in a generated table of contents. | Refresh the table of contents, or move the selection out of it. |
+| `contentLocked` | A content control's `w:lock` forbids edits to its content. | Move the selection out of the control. |
+| `dataBound` | A content control's `w:dataBinding` ties its content to custom XML. | Change the bound data in its source. |
+
+`snapshot().lastRejection` complements this state. It reports one refused edit after the edit, as a sentence. To react to each refused action as it happens, listen to the `refusal` event.
+
+## Packaged notice
+
+The packaged `<DocxEditor>` shows a notice at the bottom of the workspace while `writeLock` is set. The notice does not move the page. The editor also announces each new state once through its polite live region, in the reader's language.
+
+Remove the notice, restyle it, or replace it with your own component:
+
+```tsx
+<DocxEditor document={file} writeLockNotice={false} />
+<DocxEditor document={file} writeLockNotice={{ className: 'my-status' }} />
+<DocxEditor
+  document={file}
+  writeLockNotice={{
+    children: ({ lock, message }) => <MyStatus code={lock.code} text={message} />,
+  }}
+/>
+```
+
+With `chrome={false}`, compose `DocxEditor.WriteLockNotice` yourself. In Vue, use `DocxEditorWriteLockNotice` and its default slot.
+
+## Toolbar status
+
+The toolbar shows a short status such as **Cursor in table of contents** when a write lock disables editing. The tooltip and accessible text give the full reason.
+
+Choose one place to show the reason in your layout:
+
+| Layout | Configuration |
+| --- | --- |
+| Packaged editor | Keep the default notice. To show the toolbar status instead, set `writeLockNotice={false}`. |
+| Custom layout with a preset toolbar | Keep the default toolbar status. If you provide a separate notice, set `writeLockStatus={false}` on the toolbar (`:write-lock-status="false"` in Vue). |
+| Toolbar with `preset={false}` | Add `DocxEditor.Toolbar.WriteLockStatus` in React or `DocxEditorToolbar.WriteLockStatus` in Vue. This explicit placement takes precedence over `writeLockStatus`. |
+
+## Refused actions
+
+Some refusals depend on the action, not on the selection. For example, a lock on a content control can keep the control but allow edits to its content, so Backspace over the whole control is refused. In a collaboration session, Undo is refused when another participant has edited the same content.
+
+The editor fires the `refusal` event for each refused action of the reader. These actions include a key, typing, a paste, or a table control in the pages, such as a row grip drag. They also include an `exec()` call outside an editing API batch. The event carries the engine's English `reason` and a `source` of `'input'` or `'command'`:
+
+```ts
+import { localizeDisabledReason } from '@docx-editor.dev/i18n';
+
+editor.on('refusal', ({ reason }) => {
+  showStatus(localizeDisabledReason(reason, t));
+});
+```
+
+The event does not fire in these cases:
+
+- A write lock is set. The write-lock notice already says why.
+- The refusal only says that there was nothing to do, such as Undo with an empty history.
+- A picture or chart refuses a copy, cut, or paste. The packaged chrome shows that refusal in a dialog.
+- The call itself is wrong, such as an `exec()` call with a target that does not exist. Read the `exec()` result instead.
+
+The editor announces each refusal once through its polite live region, in the reader's language. When the same reason repeats, for example while the reader types into a locked region, it is announced once.
+
+The packaged `<DocxEditor>` shows the translated reason in a notice at the bottom of the workspace, in the same place as the write-lock notice. The notice hides after a few seconds, or at the next document change. Remove it, restyle it, or replace it:
+
+```tsx
+<DocxEditor document={file} refusalNotice={false} />
+<DocxEditor
+  document={file}
+  refusalNotice={{
+    children: ({ message, dismiss }) => <MyToast text={message} onClose={dismiss} />,
+  }}
+/>
+```
+
+With `chrome={false}`, compose `DocxEditor.RefusalNotice` yourself. In Vue, use `DocxEditorRefusalNotice` and its default slot.
+
+## See also
+
+- [Document protection](/docs/2.x/guides/document-protection)
+- [Content controls](/docs/2.x/guides/content-controls)
+- [Fields and cross-references](/docs/2.x/guides/fields)
+- [Diagnostics](/docs/2.x/guides/diagnostics)

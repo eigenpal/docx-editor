@@ -21,10 +21,10 @@ import { createDocumentCollaboration } from '../document-session.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import {
   simpleTextBody,
-  smartArtDocx,
-} from '../../../../core/src/store/__tests__/smartart-fixture.ts';
+  diagramDocx,
+} from '../../../../core/src/store/__tests__/diagram-fixture.ts';
 
-const FIXTURE = smartArtDocx({
+const FIXTURE = diagramDocx({
   shapes: [{ off: [100_000, 200_000], ext: [1_000_000, 500_000], txBody: simpleTextBody('Plan') }],
   extent: [2_000_000, 1_000_000],
   leadingParagraphs: 1,

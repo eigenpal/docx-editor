@@ -8,52 +8,19 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { describe, expect, test } from 'bun:test';
 import { zipSync, strToU8 } from 'fflate';
-import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surface.ts';
+import {
+  CT,
+  mockPagesRect,
+  mount,
+  noteDoc,
+  noteRef,
+  press,
+  R,
+  REL,
+  W,
+} from './note-surface-fixture.ts';
 import { createDocxEditor } from '../docx-editor.ts';
 import { MAX_NOTE_PREVIEW_CHARS } from '../surface-note-state.ts';
-
-const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
-const REL = 'http://schemas.openxmlformats.org/package/2006/relationships';
-
-function noteDoc(noteText = 'Note text'): Uint8Array {
-  const body =
-    `<w:p><w:r><w:t>Body</w:t></w:r>` +
-    `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr>` +
-    `<w:footnoteReference w:id="1"/></w:r></w:p>`;
-  const footnotes =
-    `<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>` +
-    `<w:footnote w:type="continuationSeparator" w:id="0"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>` +
-    `<w:footnote w:id="1"><w:p><w:r><w:footnoteRef/><w:t>${noteText}</w:t></w:r></w:p></w:footnote>`;
-  return zipSync({
-    '[Content_Types].xml': strToU8(
-      `<Types xmlns="${CT}">` +
-        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
-        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
-        '<Override PartName="/word/footnotes.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"/>' +
-        '</Types>'
-    ),
-    '_rels/.rels': strToU8(
-      `<Relationships xmlns="${REL}"><Relationship Id="rId1" Type="${R}/officeDocument" Target="word/document.xml"/></Relationships>`
-    ),
-    'word/_rels/document.xml.rels': strToU8(
-      `<Relationships xmlns="${REL}"><Relationship Id="rIdFn" Type="${R}/footnotes" Target="footnotes.xml"/></Relationships>`
-    ),
-    'word/document.xml': strToU8(
-      `<w:document xmlns:w="${W}" xmlns:r="${R}"><w:body>${body}<w:sectPr/></w:body></w:document>`
-    ),
-    'word/footnotes.xml': strToU8(`<w:footnotes xmlns:w="${W}">${footnotes}</w:footnotes>`),
-  });
-}
-
-function mount(bytes: Uint8Array): { surface: PaginatedSurface; container: HTMLElement } {
-  const container = document.createElement('div');
-  document.body.append(container);
-  const result = mountPaginatedSurface(container, bytes, { scale: 1 });
-  if (!result.ok) throw new Error(`${result.reason}: ${result.detail ?? ''}`);
-  return { surface: result.surface, container };
-}
 
 describe('scoped note editing', () => {
   test('painted notes are not HF furniture and carry scope attrs', () => {
@@ -193,20 +160,59 @@ describe('scoped note editing', () => {
     editor.detach();
   });
 
-  test('insertNote opens the new note after its generated mark', () => {
+  // A new note is the reference mark (`w:footnoteRef`, ECMA-376 Part 1, 17.11.13;
+  // `w:endnoteRef`, 17.11.6) and one space, and the caret goes after the space.
+  for (const noteKind of ['footnote', 'endnote'] as const) {
+    test(`insertNote opens the new ${noteKind} after its mark and a space`, () => {
+      const { surface } = mount(noteDoc());
+      expect(surface.insertNote(noteKind)).toBe(true);
+      const scope = surface.activeScope();
+      expect(scope.kind).toBe('note');
+      if (scope.kind !== 'note') throw new Error('new note did not open');
+      expect(scope.id).toMatch(new RegExp(`^${noteKind}:\\d+$`));
+      expect(surface.state().selection.anchor.offset).toBe(2);
+      surface.type('New note');
+      // U+FFFC stands for the mark in story text. The new note is the last one.
+      const text = surface.session.storyText({ kind: 'notesPart', noteKind });
+      expect(text.split('\n').at(-1)).toBe('\uFFFC New note');
+      surface.destroy();
+    });
+  }
+
+  test('a new note opened again before typing keeps the caret after its space', () => {
     const { surface } = mount(noteDoc());
-    expect(surface.insertNote('endnote')).toBe(true);
+    expect(surface.insertNote('footnote')).toBe(true);
     const scope = surface.activeScope();
-    expect(scope.kind).toBe('note');
     if (scope.kind !== 'note') throw new Error('new note did not open');
-    expect(scope.id).toMatch(/^endnote:\d+$/);
-    expect(surface.state().selection.anchor.offset).toBe(1);
-    surface.type('New endnote');
-    expect(surface.session.storyText({ kind: 'notesPart', noteKind: 'endnote' })).toContain(
-      'New endnote'
-    );
+    surface.exitNote();
+    expect(surface.enterNote(scope.id)).toBe(true);
+    expect(surface.state().selection.anchor.offset).toBe(2);
+    surface.type('Later');
+    const text = surface.session.storyText({ kind: 'notesPart', noteKind: 'footnote' });
+    expect(text.split('\n').at(-1)).toBe('\uFFFC Later');
     surface.destroy();
   });
+
+  test('a note whose first paragraph holds only a space opens before the space', () => {
+    const { surface } = mount(noteDoc(' </w:t></w:r></w:p><w:p><w:r><w:t>Second'));
+    expect(surface.enterNote('footnote:1')).toBe(true);
+    expect(surface.state().selection.anchor.offset).toBe(1);
+    surface.destroy();
+  });
+
+  // The caret moves past the space only when the space is all of the note text.
+  for (const [noteText, offset] of [
+    ['Note text', 1],
+    [' Note text', 1],
+    [' ', 2],
+  ] as const) {
+    test(`a note that holds ${JSON.stringify(noteText)} opens with the caret at ${offset}`, () => {
+      const { surface } = mount(noteDoc(noteText));
+      expect(surface.enterNote('footnote:1')).toBe(true);
+      expect(surface.state().selection.anchor.offset).toBe(offset);
+      surface.destroy();
+    });
+  }
 
   test('undo reverts a note-scoped type in one step', () => {
     const { surface } = mount(noteDoc());
@@ -219,41 +225,164 @@ describe('scoped note editing', () => {
     surface.destroy();
   });
 
-  test('root listener: body note-ref pointerdown enters note scope; Escape returns body', () => {
+  test('one press on a body note reference keeps the caret in the body', () => {
     const { container, surface } = mount(noteDoc());
-    const pages = container.querySelector<HTMLElement>('.docx-pages')!;
-    Object.defineProperty(pages, 'getBoundingClientRect', {
-      configurable: true,
-      value: () => ({
-        left: 0,
-        top: 0,
-        right: 1000,
-        bottom: 2000,
-        width: 1000,
-        height: 2000,
-        x: 0,
-        y: 0,
-      }),
-    });
-    pages.focus();
+    mockPagesRect(container);
     const ref = container.querySelector('[data-docx-note-ref]') as HTMLElement;
     expect(ref?.dataset.docxNoteScope).toBe('footnote:1');
-    const event = new PointerEvent('pointerdown', {
-      bubbles: true,
-      cancelable: true,
-      button: 0,
-      pointerId: 1,
-      pointerType: 'mouse',
-      clientX: 10,
-      clientY: 10,
-    });
-    ref.dispatchEvent(event);
-    expect(event.defaultPrevented).toBe(true);
+    press(ref);
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    const notesBefore = surface.session.storyText({ kind: 'notesPart', noteKind: 'footnote' });
+    surface.type('X');
+    expect(surface.session.storyText({ kind: 'notesPart', noteKind: 'footnote' })).toBe(
+      notesBefore
+    );
+    expect(surface.session.storyText({ kind: 'body' })).toContain('X');
+    surface.destroy();
+  });
+
+  test('root listener: double press on a note reference enters the note; Escape returns body', () => {
+    const { container, surface } = mount(noteDoc());
+    const pages = mockPagesRect(container);
+    const ref = container.querySelector('[data-docx-note-ref]') as HTMLElement;
+    press(ref);
+    const second = press(container.querySelector('[data-docx-note-ref]') as HTMLElement);
+    expect(second.defaultPrevented).toBe(true);
     expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
     pages.dispatchEvent(
       new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
     );
     expect(surface.activeScope()).toEqual({ kind: 'body' });
+    surface.destroy();
+  });
+
+  test('a press beside a note reference, then one on it, does not open the note', () => {
+    const { container, surface } = mount(noteDoc());
+    const pages = mockPagesRect(container);
+    press(pages);
+    press(container.querySelector('[data-docx-note-ref]') as HTMLElement);
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    surface.destroy();
+  });
+
+  test('a triple or quadruple press on a note reference keeps the note open', () => {
+    for (const presses of [3, 4]) {
+      const { container, surface } = mount(noteDoc());
+      mockPagesRect(container);
+      const events = Array.from({ length: presses }, () => press(noteRef(container)));
+      expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+      // The presses after the navigation are swallowed, not passed to the text below.
+      expect(events.slice(2).every((event) => event.defaultPrevented)).toBe(true);
+      surface.destroy();
+    }
+  });
+
+  test('viewing mode: a double press on a note reference selects the word', () => {
+    const { container, surface } = mount(noteDoc());
+    mockPagesRect(container);
+    surface.setEditingMode('view');
+    press(noteRef(container));
+    press(noteRef(container));
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    // The ordinary lane selects the word that holds the reference, as on any other text.
+    const { anchor, head } = surface.state().selection;
+    expect(anchor.paragraphId).toBe(head.paragraphId);
+    expect(head.offset - anchor.offset).toBeGreaterThan(0);
+    surface.destroy();
+  });
+
+  test('a press on one reference, then on the next one, opens neither note', () => {
+    const { container, surface } = mount(noteDoc('Note text', 2));
+    mockPagesRect(container);
+    press(noteRef(container, 'footnote:1'));
+    press(noteRef(container, 'footnote:2'));
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    surface.destroy();
+  });
+
+  test('a Shift press on a note reference extends the selection and does not open the note', () => {
+    const { container, surface } = mount(noteDoc());
+    mockPagesRect(container);
+    press(noteRef(container));
+    press(noteRef(container), { shiftKey: true });
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    surface.destroy();
+  });
+
+  test('a secondary press between two presses on a reference ends the double click', () => {
+    const { container, surface } = mount(noteDoc());
+    mockPagesRect(container);
+    press(noteRef(container));
+    press(noteRef(container), { button: 2 });
+    press(noteRef(container));
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    surface.destroy();
+  });
+
+  test('a fast third press after a slow double click keeps the caret in the open note', () => {
+    const { container, surface } = mount(noteDoc());
+    mockPagesRect(container);
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    try {
+      // Two presses past the engine window, so the adapter's `dblclick` opens the note.
+      press(noteRef(container));
+      now += 800;
+      press(noteRef(container));
+      expect(surface.enterNote('footnote:1')).toBe(true);
+      surface.navigate('right');
+      const caret = surface.state().selection.head;
+      now += 100;
+      const third = press(noteRef(container));
+      expect(third.defaultPrevented).toBe(true);
+      expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+      expect(surface.state().selection.head).toEqual(caret);
+    } finally {
+      Date.now = realNow;
+    }
+    surface.destroy();
+  });
+
+  test('note mark: one press stays in the note, a double press returns to the body', () => {
+    const { container, surface } = mount(noteDoc());
+    mockPagesRect(container);
+    expect(surface.enterNote('footnote:1')).toBe(true);
+    const mark = container.querySelector('[data-docx-note-mark-back]') as HTMLElement;
+    expect(mark).toBeTruthy();
+    // A point off the body text, so the first press does not leave the note on its own.
+    const offBody = { clientX: 10, clientY: 10 };
+    press(mark, offBody);
+    expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+    press(container.querySelector('[data-docx-note-mark-back]') as HTMLElement, offBody);
+    expect(surface.activeScope()).toEqual({ kind: 'body' });
+    surface.destroy();
+  });
+
+  test('a click or double click on the open note reference keeps the note and its caret', () => {
+    const { container, surface } = mount(noteDoc());
+    mockPagesRect(container);
+    const realNow = Date.now;
+    let now = realNow();
+    Date.now = () => now;
+    try {
+      expect(surface.enterNote('footnote:1')).toBe(true);
+      surface.navigate('right');
+      const caret = surface.state().selection.head;
+      for (const presses of [1, 2]) {
+        now += 2_000;
+        const events = Array.from({ length: presses }, () => press(noteRef(container)));
+        expect(events.every((event) => event.defaultPrevented)).toBe(true);
+        expect(surface.activeScope()).toEqual({ kind: 'note', id: 'footnote:1' });
+        expect(surface.state().selection.head).toEqual(caret);
+      }
+      // A press on the body text still leaves the note.
+      now += 2_000;
+      press(container.querySelector<HTMLElement>('.docx-pages')!);
+      expect(surface.activeScope()).toEqual({ kind: 'body' });
+    } finally {
+      Date.now = realNow;
+    }
     surface.destroy();
   });
 

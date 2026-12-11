@@ -31,7 +31,7 @@ export interface MathRunFormat {
   readonly bold?: boolean;
   readonly italic?: boolean;
   /**
-   * Word's clipboard wraps every italic math run in `<i>`. In an equation that uses those
+   * Desktop clipboard HTML wraps every italic math run in `<i>`. In an equation that uses those
    * wrappers, a run without one is upright.
    */
   readonly uprightUnlessItalic?: boolean;
@@ -64,7 +64,7 @@ export function mathFormatOf(props: HtmlRunProps, base: MathRunFormat): MathRunF
 }
 
 function normalizedMathText(raw: string): string {
-  // Word's HTML export spells spaces as NBSP and wraps long source lines; both are
+  // Desktop HTML export spells spaces as NBSP and wraps long source lines; both are
   // ordinary space inside a math run. Invisible operators (U+2061 to U+2064) have no
   // OMML meaning and no glyph.
   return raw

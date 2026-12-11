@@ -367,7 +367,7 @@ const legalNumbered = (ilvl: number, inner: string) =>
   `<w:p><w:pPr><w:numPr><w:ilvl w:val="${ilvl}"/><w:numId w:val="9"/></w:numPr></w:pPr>${inner}</w:p>`;
 
 describe('self-oracle: on an unedited document the live value equals the cached result', () => {
-  // Word's own cached results for the two deep targets are `1.2(c)` and `1.2(c)(ii)`. The
+  // The document's own cached results for the two deep targets are `1.2(c)` and `1.2(c)(ii)`. The
   // live path replaces them — with the SAME strings, because nothing has been edited. Any
   // divergence here is a composition bug, not a stale cache.
   const chain =

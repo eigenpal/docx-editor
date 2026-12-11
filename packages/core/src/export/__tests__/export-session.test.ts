@@ -12,7 +12,6 @@ import {
 } from '@docx-editor.dev/core/store';
 import { forEachSemanticSpan } from '../../layout/export-traversal.ts';
 import { createFixedMeasurer } from '../../layout/fixed-measurer.ts';
-import type { SemanticLayout } from '../../layout/semantic-records.ts';
 import { openDocumentForExport } from '../export-session.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';

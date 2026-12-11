@@ -6,6 +6,7 @@ import { runLigatureFeatureKey } from './run-ligatures.ts';
 import { fontMapsCodePoint } from './sfnt-cmap-coverage.ts';
 import { createShapedLineMetrics, type LineMetricsSlot } from './shaped-line-metrics.ts';
 import { withSymbolFaceMetrics } from './symbol-face-metrics.ts';
+import { isSymbolEncodedFamily, symbolFaceByteOf } from './symbol-encoding.ts';
 import {
   countAsciiSpaces,
   fallbackCaretAdvances,
@@ -13,18 +14,18 @@ import {
 } from './shaped-caret-advances.ts';
 // Exact line metrics and advances, from the font itself (task 7.7).
 //
-// Every host-side measurement is a fraction out, and the fraction is not cosmetic. Word
-// derives single line spacing from the face's ascent, descent AND `hhea.lineGap` — the same
+// Every host-side measurement is a fraction out, and the fraction is not cosmetic. Single line
+// spacing comes from the face's ascent, descent AND `hhea.lineGap` — the same
 // total GDI reports as `tmHeight + tmExternalLeading`. Dropping the gap makes every line of a
 // face that has one a fraction too short, and that fraction accumulates until text paginates
-// later than Word.
+// later than it should.
 //
 // The font bytes carry the exact numbers, and the shaper already reads them. This adapts
 // that shaper to the semantic layout lane's `TextMeasurer` port, so the lane stays DOM-free
 // and becomes exact at the same time: advances are summed glyph advances, not estimated
-// character widths, and line height is Word's own formula over the real table values.
+// character widths, and line height is the standard formula over the real table values.
 //
-// Order of operations follows Word, and matches the fixed measurer so the two are
+// Order of operations matches the fixed measurer so the two are
 // substitutable: shaped advance, then horizontal scaling, then character spacing as an
 // absolute per-character addition the scaling does not multiply.
 
@@ -137,6 +138,8 @@ export interface LayoutEnvironmentShapedMeasurerOptions {
  * full face box would have allowed 2x, which is a usable layout blow-up from a file.
  */
 const MAX_LINE_GAP_FACE_BOXES = 0.5;
+/** Text that can select emoji presentation, which the glyph fallback moves to a color face. */
+const MAY_ASK_FOR_EMOJI = /[\uFE0F\u20E3]/u;
 
 /** Bound on cached coverage answers per face; a file controls which characters are asked. */
 const MAX_COVERAGE_ENTRIES_PER_FONT = 4096;
@@ -145,7 +148,7 @@ const MAX_COVERAGE_ENTRIES_PER_FONT = 4096;
  * Ceiling on a face's own ascent + descent, as a multiple of the size it is drawn at.
  *
  * Measured over the twenty faces this engine ships plus the test corpus, the largest face
- * box is Carlito's 1.2207 em; Caladea is 1.15, Liberation Mono 1.1328, Liberation Sans
+ * box is Carlito's 1.2207 em; Caladea is 1.172, Liberation Mono 1.1328, Liberation Sans
  * 1.1172, Liberation Serif 1.1074. Faces built for scripts with tall ascenders reach about
  * 2 em, so 4 clears every real face by a wide margin — it exists only so a font declaring a
  * huge `hhea.ascender` over a tiny `head.unitsPerEm` cannot make one run a page. With the
@@ -582,11 +585,21 @@ export function createShapedMeasurer(
       // is the answer; shaping each word again only to read the face back was a third of
       // line breaking. Composed as the span loop below composes one span, to the same bits.
       // A shaper with glyph fallback faces substitutes a face only for a glyph that `font`
-      // lacks. The face's own cmap maps every character here, so no face is substituted.
+      // lacks, or for a character that selects emoji presentation. The face's own cmap maps
+      // every character here, so no face is substituted unless the text can select emoji.
       // Synthesized small capitals shape other characters than the text holds, so they shape.
+      // A legacy symbol-encoded face (a `w:sym` character, CT_Sym, §17.3.3.30, or run text in
+      // such a face) stands for its own bytes. A byte the face carries only as a private-use
+      // code is held as its Unicode twin, which a glyph fallback face paints. The named face
+      // still sets the line box, as the face table does when the face is unavailable, so the
+      // twin of an empty check box keeps the baseline of the face it stands for.
       if (
         facePreserving ||
-        (missingGlyphFallback && !style.smallCaps && mapsEveryCharacter(font, text))
+        (missingGlyphFallback &&
+          !style.smallCaps &&
+          !MAY_ASK_FOR_EMOJI.test(text) &&
+          mapsEveryCharacter(font, text)) ||
+        everyCharacterIsFaceByte(text, style.fontFamily)
       ) {
         const metrics = faceLineMetrics(font, style, entry);
         const baseline = Math.max(0, metrics.baseline);
@@ -612,6 +625,15 @@ export function createShapedMeasurer(
     },
   };
   return withAuthoredCjkGapMetric(measurer, automaticTextSpacingGap!);
+}
+
+/** Whether a symbol-encoded family names a face byte for each character of the text. */
+function everyCharacterIsFaceByte(text: string, family: string | null | undefined): boolean {
+  if (!isSymbolEncodedFamily(family)) return false;
+  for (let offset = 0; offset < text.length; offset++) {
+    if (symbolFaceByteOf(text.charCodeAt(offset), family!) === null) return false;
+  }
+  return true;
 }
 
 /**

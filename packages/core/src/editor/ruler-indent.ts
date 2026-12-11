@@ -1,6 +1,6 @@
 // Ruler indent geometry and drag math.
 //
-// Pure functions over twips: where each of Word's four indent handles sits, and what a drag
+// Pure functions over twips: where each of the four ruler indent handles sits, and what a drag
 // to a given position makes of the paragraph's indent. Engine-owned and adapter-agnostic for
 // the reason `ruler-ticks.ts` is — the hanging-vs-left-box rule is subtle enough that React
 // and Vue must not each grow their own copy of it.
@@ -15,10 +15,10 @@ import type { RulerUnit } from './ruler-ticks.ts';
 /** Twips per inch, as OOXML defines them. */
 export const TWIPS_PER_INCH = 1440;
 
-/** Twips per centimetre, as Word rounds them. */
+/** Twips per centimetre, rounded. */
 export const TWIPS_PER_CM = 567;
 
-/** Word snaps ruler drags to the eighth-inch grid its ticks already draw. */
+/** Ruler drags snap to the eighth-inch grid its ticks already draw. */
 export const SNAP_TWIPS_INCH = TWIPS_PER_INCH / 8;
 /** The centimetre ruler's grid is the millimetre. */
 export const SNAP_TWIPS_CM = TWIPS_PER_CM / 10;
@@ -26,7 +26,7 @@ export const SNAP_TWIPS_CM = TWIPS_PER_CM / 10;
 export type { RulerUnit };
 
 /**
- * The four handles Word's ruler carries.
+ * The four handles the ruler carries.
  *
  * `hanging` and `left` sit at the SAME position and differ only in what a drag takes with
  * them — the box moves the whole paragraph, the triangle leaves the first line where it is.
@@ -60,7 +60,7 @@ export interface RulerPageMetrics {
 export interface RulerDragOptions {
   /** Which snap grid applies. Defaults to inches. */
   readonly unit?: RulerUnit;
-  /** Alt held: continuous, twip-precision drag, bypassing the snap grid — as in Word. */
+  /** Alt held: continuous, twip-precision drag, bypassing the snap grid. */
   readonly precise?: boolean;
 }
 
@@ -90,7 +90,7 @@ export function handlePosition(
   switch (handle) {
     case 'firstLine':
       return page.leftMargin + indent.left + indent.firstLine;
-    // Coincident by design, as in Word.
+    // Coincident by design.
     case 'hanging':
     case 'left':
       return page.leftMargin + indent.left;
@@ -111,7 +111,7 @@ export function snapTwips(value: number, unit: RulerUnit, precise: boolean): num
  *
  * Clamps differ from the MARGIN drags this ruler also carries, and deliberately:
  *
- * - Indents may go NEGATIVE, pulling text into the margin, which Word allows. The floor is
+ * - Indents may go NEGATIVE, pulling text into the margin, which the format allows. The floor is
  *   the sheet edge, not the margin.
  * - There is no minimum text width. The 720-twip floor the margin drags use mirrors an
  *   engine refusal that does not exist for indents, and enforcing one here would make a

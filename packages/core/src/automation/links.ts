@@ -28,7 +28,7 @@ import { paragraphOffsetIndex } from '../store/store/tree-op-segments.ts';
 import type { AutomationStoryReads } from './reads.ts';
 
 /**
- * Word's own limit is 40 characters. This is the fail-closed bound on a file-derived name, which
+ * The standard limit is 40 characters. This is the fail-closed bound on a file-derived name, which
  * is a different question: a hostile document may declare a megabyte-long one.
  */
 const MAX_BOOKMARK_NAME = 256;
@@ -60,9 +60,9 @@ function wmlAttribute(node: OoxmlNode, localName: string): string | undefined {
 }
 
 /**
- * `_GoBack` and friends: names Word writes for itself.
+ * `_GoBack` and friends: hidden bookmarks that record editing state, not content.
  *
- * Word's own bookmark collection hides them by default, and for good reason — `_GoBack` marks
+ * A bookmark collection hides them by default, and for good reason — `_GoBack` marks
  * where the caret was at the last save, so a caller iterating a document's bookmarks would be
  * handed one that moves every time the file is edited and means nothing about the content.
  */
@@ -73,7 +73,7 @@ function isHidden(name: string): boolean {
 /**
  * Every bookmark of one story, in document order.
  *
- * FIRST NAME WINS on a duplicate, matching the jump index: Word treats a repeated name as the
+ * FIRST NAME WINS on a duplicate, matching the jump index: a repeated name counts as the
  * same bookmark, and last-wins would move a target when an edit far away happened to repeat a
  * name.
  */

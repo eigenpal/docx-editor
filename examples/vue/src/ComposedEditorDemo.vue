@@ -20,13 +20,14 @@
          changes identity. The React demo does the same, so both open the same way.
 
          Authoring is ambient: comments and tracked changes take their `@w:author` from
-         `author`, the way the Office JS API sources it from context. A real app supplies
+         `author`, the way the Office.js API sources it from context. A real app supplies
          the signed-in user; a demo supplies a name so replies can be written at all. -->
       <DocxEditorRoot
         v-else
         :document="bytes"
         author="Demo Reviewer"
         mode="edit"
+        :locale="demoLocale()"
         :zoom-mode="DEMO_ZOOM_MODE"
         :modules="proModules"
         :fonts="fonts ?? undefined"
@@ -62,10 +63,16 @@
                 <DocxEditorContextMenu>
                   <CustomNodeContextMenu :on-edit-node="editCitation" />
                 </DocxEditorContextMenu>
+                <!-- The menu that a row, column, or table grip opens, from the same parts. -->
+                <DocxEditorTableMenu />
                 <DocxEditorHyperLink />
+                <DocxEditorEquation />
                 <DocxEditorReview :card="{ className: 'demo-review-card' }" />
               </DocxEditorViewport>
               <DocxEditorPageNumber />
+              <!-- Why edits are refused at the caret, pinned over the bottom of the workspace. -->
+              <DocxEditorWriteLockNotice />
+              <DocxEditorRefusalNotice />
               <!-- The library's loading overlay, pinned over the workspace (`.demo-main` is the
              positioned ancestor). Zero conditions wired here: the engine reports both the
              first open and a later one, so picking a large document through Open DOCX
@@ -115,14 +122,26 @@ import {
   DocxEditorHeaderFooterChrome,
   DocxEditorNotesChrome,
   DocxEditorContextMenu,
+  DocxEditorTableMenu,
   DocxEditorHyperLink,
+  DocxEditorEquation,
   DocxEditorPageNumber,
+  DocxEditorWriteLockNotice,
+  DocxEditorRefusalNotice,
   DocxEditorLoading,
   LocaleProvider,
   useDocxSource,
+  type EditorFontError,
 } from '@docx-editor.dev/vue';
-import { customNodesModule, reviewModule, type ActivatedCustomNode } from '@docx-editor.dev/pro';
+import {
+  browserSpellcheckModule,
+  customNodesModule,
+  reviewModule,
+  type ActivatedCustomNode,
+} from '@docx-editor.dev/pro';
 import { drawingModule } from '@docx-editor.dev/pro/drawing';
+import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
+import { DEMO_HYPHENATION_PATTERNS } from '../../shared/demo-hyphenation';
 import {
   CustomNodeChrome,
   CustomNodeContextMenu,
@@ -141,7 +160,7 @@ import CitationDialog from './CitationDialog.vue';
 import { DEMO_CITATION, type CitationFormState } from './demoCitation';
 import { storedReviewPane } from '../../shared/review-settings';
 import { DEMO_ZOOM_MODE, saveRulers, storedRulers } from '../../shared/demo-view';
-import { demoCatalog, demoDirection } from '../../shared/demo-language';
+import { demoCatalog, demoDirection, demoLocale } from '../../shared/demo-language';
 
 void DocxEditorMenu;
 const DocxEditorToolbarZoom = DocxEditorToolbar.Zoom;
@@ -156,9 +175,12 @@ const showAdapterSwitcher =
 
 const proModules = [
   drawingModule(),
+  hyphenationModule({ patterns: DEMO_HYPHENATION_PATTERNS }),
   // The review settings panel's saved choice, or the example's start: initials markers for
-  // comments and tracked change balloons, as in the React example.
+  // comments and a manually opened pane for tracked changes.
   reviewModule({ pane: storedReviewPane() }),
+  // The browser's spellchecker and proofing extensions check the pages.
+  browserSpellcheckModule(),
   customNodesModule({
     nodes: [DEMO_CITATION],
     onDiagnostic: (diagnostic) => {
@@ -202,7 +224,7 @@ const {
   fonts: [packagedFonts(), googleFonts({ cjk: true })],
 });
 
-function onFontError(error: { code: string; message: string }): void {
+function onFontError(error: EditorFontError): void {
   console.warn(`[fonts] ${error.code}: ${error.message}`);
 }
 

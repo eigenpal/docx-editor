@@ -5,6 +5,7 @@
 import { useId, useState } from 'react';
 import type { TranslationKey } from '@docx-editor.dev/i18n';
 import { useTranslation } from '../../i18n';
+import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 
 /** A translator with a plain string key, as the core helpers take it. */
 export function useChartTranslate(): (
@@ -75,6 +76,7 @@ export function ChartField(props: {
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
+          if (isComposingKeyEvent(e.nativeEvent)) return;
           if (e.key === 'Enter') commit();
           if (e.key === 'Escape' && draft !== null) {
             e.stopPropagation();

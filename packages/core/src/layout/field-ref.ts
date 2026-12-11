@@ -18,11 +18,11 @@
 //   - `\r` / `\w` → the target's number in FULL CONTEXT, composed from the counter path by
 //     `composeFullContextNumber` — a deep legal level like `(%3)` states only its own
 //     placeholder, so its marker (`(c)`) is not the number a reader cites; `\n` → the
-//     target's OWN level expansion (`(c)`, `(ii)`), which is what Word's cached values show
+//     target's OWN level expansion (`(c)`, `(ii)`), which is what the cached values show
 //     for that switch;
 //   - a plain REF → the bookmarked text inside the target paragraph, length-capped.
 //
-// CALIBRATION — the document's own cached results are the oracle. Word's full-context join is
+// CALIBRATION — the document's own cached results are the oracle. The full-context join is
 // scheme-dependent in ways the composition cannot reproduce across every real numbering shape
 // (a mixed ordinalText/letter/decimal chain whose level texts never chain concatenates every
 // ancestor into garbage). So each field is gated ONCE: when its authored cache is non-empty,
@@ -35,9 +35,9 @@
 // has nothing to regress against and stays eligible. Net: live updating everywhere composition
 // is provably right, and no document ever renders worse than its cache.
 //
-// DEVIATION: `\r` (relative context) paints the full-context number. Deriving Word's relative
+// DEVIATION: `\r` (relative context) paints the full-context number. Deriving the relative
 // form would need the referencing paragraph's own list position and is out of scope. All three
-// number switches share Word's trailing-period trim (`1.2` stays `1.2`, a bare `1.` becomes
+// number switches share the trailing-period trim (`1.2` stays `1.2`, a bare `1.` becomes
 // `1`). When one instruction states several number switches, `\n` outranks `\r` outranks `\w`
 // — the cached evidence for `\w \n` instructions shows the `\n`-shaped value — and calibration
 // guards the rest.
@@ -52,6 +52,14 @@
 // callers nothing downstream.
 
 import { visibleHyphenText } from '../store/package/hyphen-text.ts';
+import {
+  restoredResultToken,
+  simpleFieldResultTexts,
+  withPageRefResultTexts,
+  withResultText,
+} from './field-pageref-restore.ts';
+import { carriedPageRefCells, carriedVerdicts } from './field-ref-carry.ts';
+import { openListFieldMarkerTest } from '../store/package/field-nodes.ts';
 import {
   flattenContentControls,
   fldSimpleInstr,
@@ -123,6 +131,7 @@ import { cacheProjection } from './bounded-projection-cache.ts';
 import { storyRowParagraphs } from './story-paragraph-walk.ts';
 import { walkStoryParagraphs, type ResolvedListItem } from './list-resolve.ts';
 import { listNumValuesOf } from './list-resolve-listnum.ts';
+import { bookmarkPageParagraph, followingParagraphs } from './bookmark-break-target.ts';
 
 /** Ceiling on live-resolved REF fields per story; fields past it keep their cached results. */
 const MAX_REF_FIELDS_PER_STORY = 512;
@@ -218,10 +227,12 @@ interface ScannedRefField {
    *
    * Recorded raw (the scan is memoized per paragraph node, shared across display modes) and
    * resolved against the mode in the AUTONUM prepass: a `w:del`-wrapped field does not exist
-   * in the proposed view, so it must not advance the counter there — Word after accepting
+   * in the proposed view, so it must not advance the counter there — accepting
    * the deletion renumbers the survivors.
    */
   readonly revisions: readonly RevisionAttribution[];
+  /** The `w:t` elements of the result, for the undo check (`field-pageref-restore.ts`). */
+  readonly texts?: readonly OoxmlElement[];
 }
 
 /** REF fields and bookmark names one paragraph carries; shared empty for the common case. */
@@ -264,6 +275,9 @@ function scanParagraphRefs(paragraph: OoxmlElement): ParagraphRefScan {
   let bookmarks: string[] | null = null;
   const budget = createScanBudget();
   const field = createFieldParseState();
+  // A TOC that ends in a later paragraph is transparent, so its rows' PAGEREF fields are
+  // level-1 fields here, as the projection walk paints them.
+  const isOpenFieldMarker = openListFieldMarkerTest(paragraph);
 
   /** The open level-1 REF / AUTONUM field being collected, if its instruction parsed. */
   let pending: {
@@ -272,6 +286,7 @@ function scanParagraphRefs(paragraph: OoxmlElement): ParagraphRefScan {
     anchorId: string;
     cached: string;
     revisions: readonly RevisionAttribution[];
+    texts?: OoxmlElement[];
   } | null = null;
   let levelOneBeginId: string | null = null;
   /** The revision wrappers the walk is currently inside — captured at the field's begin. */
@@ -316,6 +331,7 @@ function scanParagraphRefs(paragraph: OoxmlElement): ParagraphRefScan {
       anchorId: pending.anchorId,
       cached: normalizeResultText(pending.cached),
       revisions: pending.revisions,
+      texts: pending.texts,
     });
     pending = null;
   };
@@ -335,6 +351,7 @@ function scanParagraphRefs(paragraph: OoxmlElement): ParagraphRefScan {
       for (const grand of node.children) {
         if (!consumeScanNode(budget)) return;
         if (grand.kind === 'runProperties') continue;
+        if (isOpenFieldMarker(grand)) continue;
         if (isFldChar(grand, 'begin')) {
           onFldCharBegin(field);
           if (field.nesting === 1) {
@@ -364,6 +381,7 @@ function scanParagraphRefs(paragraph: OoxmlElement): ParagraphRefScan {
         // fields sit at deeper nesting and never join it; deleted text never joins a result.
         if (pending && field.nesting === 1 && field.phase === 'result') {
           if (grand.kind === 'text') {
+            pending.texts = withResultText(pending.texts, grand);
             for (const value of grand.children) {
               if (value.kind === 'textValue' && pending.cached.length < MAX_REF_TEXT_CHARS) {
                 pending.cached += value.value.slice(0, MAX_REF_TEXT_CHARS - pending.cached.length);
@@ -400,6 +418,7 @@ function scanParagraphRefs(paragraph: OoxmlElement): ParagraphRefScan {
           anchorId: node.id,
           cached: normalizeResultText(fldSimpleCachedText(node, budget)),
           revisions,
+          texts: simpleFieldResultTexts(node),
         });
       }
       return;
@@ -473,50 +492,6 @@ function scanBlockRefs(block: OoxmlElement): BlockRefScan {
 }
 
 /**
- * Sticky calibration verdicts for one story, keyed by field anchor id.
- *
- * Carried across passes on the story's FIRST or LAST block object — the same anchor idiom the
- * list resolver's story memo uses — because a keystroke republishes the blocks array while
- * usually keeping both ends. Losing the registry (both ends replaced in one commit) only
- * re-calibrates: a live field whose value has already diverged from its cache falls back to
- * that cache, which is the safe direction. Bounded; entries past the cap re-calibrate too.
- */
-const refVerdictsByAnchorBlock = new WeakMap<OoxmlElement, Map<string, boolean>>();
-
-function carriedVerdicts(blocks: readonly OoxmlElement[]): Map<string, boolean> {
-  const first = blocks[0];
-  const last = blocks[blocks.length - 1];
-  const carried =
-    (first ? refVerdictsByAnchorBlock.get(first) : undefined) ??
-    (last ? refVerdictsByAnchorBlock.get(last) : undefined) ??
-    new Map<string, boolean>();
-  if (first) refVerdictsByAnchorBlock.set(first, carried);
-  if (last) refVerdictsByAnchorBlock.set(last, carried);
-  return carried;
-}
-
-/**
- * PAGEREF calibration cells for one story, keyed by field anchor id — the same carry idiom
- * as {@link refVerdictsByAnchorBlock}, and bounded the same way. The cell must survive the
- * pass, not the verdict: finalize compares the computed page number against the cache the
- * first time it meets a cell, and keying that verdict on a per-pass object would re-calibrate
- * after every keystroke — flipping every live TOC number back to its stale cache.
- */
-const pageRefCellsByAnchorBlock = new WeakMap<OoxmlElement, Map<string, PageRefCalibrationCell>>();
-
-function carriedPageRefCells(blocks: readonly OoxmlElement[]): Map<string, PageRefCalibrationCell> {
-  const first = blocks[0];
-  const last = blocks[blocks.length - 1];
-  const carried =
-    (first ? pageRefCellsByAnchorBlock.get(first) : undefined) ??
-    (last ? pageRefCellsByAnchorBlock.get(last) : undefined) ??
-    new Map<string, PageRefCalibrationCell>();
-  if (first) pageRefCellsByAnchorBlock.set(first, carried);
-  if (last) pageRefCellsByAnchorBlock.set(last, carried);
-  return carried;
-}
-
-/**
  * Note parts whose stories join the context: their REF fields resolve against the body's
  * bookmarks and numbering (a footnote citing "Section 1.2(c)" targets a body paragraph),
  * and their bookmark declarations become plain-REF targets. Number switches aimed AT a
@@ -580,7 +555,8 @@ function buildRefFieldContext(
   notes: RefNoteParts | undefined,
   noteNumbering: NoteRefNumberingInput | undefined,
   displayMode: RevisionDisplayMode,
-  authorFilter?: RevisionAuthorFilter
+  authorFilter?: RevisionAuthorFilter,
+  extraStories?: readonly (readonly OoxmlElement[])[]
 ): RefFieldContext | null {
   const fieldsByParagraph = new Map<string, readonly ScannedRefField[]>();
   const blockScans: BlockRefScan[] = [];
@@ -608,6 +584,8 @@ function buildRefFieldContext(
       scanStory(story);
     }
   }
+  // Text-box stories join last, so body and note fields and bookmarks keep their priority.
+  for (const story of extraStories ?? []) scanStory(story);
   const listNum = listNumValuesOf(listItems);
   if (fieldsByParagraph.size === 0 && !listNum) return null;
 
@@ -620,6 +598,18 @@ function buildRefFieldContext(
     }
   }
   const targets = new Map<string, OoxmlElement>();
+  // A page reference to a bookmark carried past break-only paragraphs names the page of the
+  // text after them (`bookmarkPageParagraph`). Only PAGEREF reads it: REF text and number
+  // switches keep the bookmark's own paragraph.
+  const following = followingParagraphs(blocks);
+  const pageTargets = new Map<string, OoxmlElement>();
+  const pageTargetOf = (name: string): OoxmlElement | undefined => {
+    const owner = targets.get(name);
+    if (!owner) return undefined;
+    let target = pageTargets.get(name);
+    if (!target) pageTargets.set(name, (target = bookmarkPageParagraph(owner, name, following)));
+    return target;
+  };
   for (const scan of blockScans) {
     if (!scan.bookmarkOwners) continue;
     for (const [name, paragraph] of scan.bookmarkOwners) {
@@ -630,7 +620,7 @@ function buildRefFieldContext(
   // AUTONUM prepass: one counter per kind, advanced in document order over the SAME scan (a
   // Map iterates in insertion order, and note stories joined after the body). Computed before
   // any REF resolves because a REF number switch aimed at an AUTONUM paragraph reads the
-  // paragraph's first value — Word numbers those targets from the field, not from a list.
+  // paragraph's first value — those targets number from the field, not from a list.
   const autonumByAnchor = new Map<string, string>();
   const autonumByParagraph = new Map<string, string>();
   const autonumCounters = new Map<AutonumFieldKind, number>();
@@ -638,7 +628,7 @@ function buildRefFieldContext(
     for (const field of fields) {
       if (!field.autonum) continue;
       // A field the display mode resolves away does not exist in that view, so it must not
-      // advance the counter: Word after accepting a deletion renumbers the survivors.
+      // advance the counter: accepting a deletion renumbers the survivors.
       if (!revisionsVisible(field.revisions, displayMode, authorFilter)) continue;
       const next = (autonumCounters.get(field.autonum.kind) ?? 0) + 1;
       autonumCounters.set(field.autonum.kind, next);
@@ -706,12 +696,16 @@ function buildRefFieldContext(
   // after an edit a live field's value diverges from its cache by design and re-comparing
   // would flip it back to stale. The token folds the PAINTED output — the live value when
   // calibrated, the session-constant cache otherwise — so it moves exactly when paint moves.
-  const verdicts = carriedVerdicts(blocks);
-  const pageRefCells = carriedPageRefCells(blocks);
+  // A context with extra stories serves one explicit update: it carries no paint state.
+  const verdicts = extraStories ? new Map<string, boolean>() : carriedVerdicts(blocks);
+  const pageRefCells = extraStories
+    ? new Map<string, PageRefCalibrationCell>()
+    : carriedPageRefCells<PageRefCalibrationCell>(blocks);
   const liveByAnchor = new Map<
     string,
     { readonly spec: RefFieldSpec; readonly live: string | null }
   >();
+  const computedByAnchor = new Map<string, { spec: RefFieldSpec; live: string | null }>();
   const pageRefByAnchor = new Map<
     string,
     { readonly spec: RefFieldSpec; readonly projection: PageRefFieldProjection }
@@ -738,7 +732,7 @@ function buildRefFieldContext(
       // the id in the token, the cached fragment keeps its old marker and finalize
       // substitutes the OLD target's page forever.
       if (refSpecModifiersOf(field.spec).pageRef) {
-        const target = targets.get(field.spec.bookmark);
+        const target = pageTargetOf(field.spec.bookmark);
         if (target) {
           let cell = pageRefCells.get(field.anchorId);
           if (cell === undefined && pageRefCells.size < MAX_REF_VERDICTS) {
@@ -748,11 +742,16 @@ function buildRefFieldContext(
           if (cell !== undefined) {
             pageRefByAnchor.set(field.anchorId, {
               spec: field.spec,
-              projection: { targetParagraphId: target.id, cached: field.cached, calibration: cell },
+              projection: withPageRefResultTexts(
+                { targetParagraphId: target.id, cached: field.cached, calibration: cell },
+                field.texts
+              ),
             });
           }
         }
-        pieces.push(`c\u0002${field.cached}\u0002${target?.id ?? ''}`);
+        pieces.push(
+          `c\u0002${field.cached}\u0002${target?.id ?? ''}${restoredResultToken(field.texts)}`
+        );
         continue;
       }
       const computed = computedOf(field.spec);
@@ -771,6 +770,7 @@ function buildRefFieldContext(
       }
       const live = verdict ? computed : null;
       liveByAnchor.set(field.anchorId, { spec: field.spec, live });
+      computedByAnchor.set(field.anchorId, { spec: field.spec, live: computed });
       // `\u0002` marks "keeps the cache" so live-empty and cached-empty cannot collide.
       pieces.push(live !== null ? `l\u0001${live}` : `c\u0002${field.cached}`);
     }
@@ -817,7 +817,29 @@ function buildRefFieldContext(
     },
   };
   if (listNum) listNumByContext.set(context, listNum.byAnchor);
+  computedByContext.set(context, computedByAnchor);
   return context;
+}
+
+const computedByContext = new WeakMap<
+  RefFieldContext,
+  ReadonlyMap<string, { spec: RefFieldSpec; live: string | null }>
+>();
+
+/**
+ * The value the engine computes for ONE REF or NOTEREF field, whatever its calibration verdict,
+ * or null when it computes none. Only an explicit field update writes it over a cache that the
+ * computed value did not reproduce.
+ */
+export function refFieldComputedValue(
+  context: RefFieldContext,
+  anchorId: string,
+  spec: RefFieldSpec
+): string | null {
+  const entry = computedByContext.get(context)?.get(anchorId);
+  if (!entry || entry.spec.bookmark !== spec.bookmark) return null;
+  if (entry.spec.numberSwitch !== spec.numberSwitch) return null;
+  return refSpecModifiersOf(entry.spec) === refSpecModifiersOf(spec) ? entry.live : null;
 }
 
 /** LISTNUM display text by field anchor id, per context, off the public interface. */
@@ -898,6 +920,30 @@ export function resolveStoryRefFieldsWithNoteNumbers(
     context,
   });
   return context;
+}
+
+/**
+ * A context for one explicit field update that also resolves the fields of `extraStories`:
+ * the text-box stories (`w:txbxContent`, `CT_TxbxContent`, ECMA-376 Part 1, §20.4.2.38) of
+ * the part. Paint never reads it, so it is not memoized and starts no sticky calibration.
+ */
+export function resolveRefFieldsForUpdate(
+  blocks: readonly OoxmlElement[],
+  listItems: ReadonlyMap<string, ResolvedListItem> | undefined,
+  notes: RefNoteParts | undefined,
+  noteNumbering: NoteRefNumberingInput | undefined,
+  displayMode: RevisionDisplayMode,
+  extraStories: readonly (readonly OoxmlElement[])[]
+): RefFieldContext | null {
+  return buildRefFieldContext(
+    blocks,
+    listItems,
+    notes,
+    noteNumbering,
+    displayMode,
+    undefined,
+    extraStories
+  );
 }
 
 /**

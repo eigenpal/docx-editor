@@ -1,0 +1,15 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The local caret could not enter table of contents rows, and a right-click there left the local selection where it was.",
+  "after": "The local caret can enter table of contents rows by pointer and keyboard. A remote caret there is painted from the same shared selection positions. Writes into the rows are refused as before.",
+  "reason": "The change moves only the local selection through the existing selection path. It adds no operation, no shared field, and no awareness field, so released clients share rooms as before.",
+  "tests": [
+    "packages/core/src/editor/__tests__/surface-pointer-secondary-press.test.ts",
+    "packages/core/src/editor/__tests__/collaboration-toc-writes.test.ts",
+    "packages/core/src/editor/__tests__/toc-caret-navigation.test.ts",
+    "packages/pro/src/collaboration/__tests__/toc-row-caret-peers.test.ts"
+  ],
+  "changeset": "toc-right-click-caret",
+  "migration": null
+}

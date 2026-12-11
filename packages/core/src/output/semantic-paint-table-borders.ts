@@ -23,10 +23,6 @@ export function cssBorderStyle(style: ResolvedTableBorderEdge['style']): string 
       return 'dashed';
     case 'dotted':
       return 'dotted';
-    case 'double':
-    case 'triple':
-      // Compound edges are drawn from published stroke records, not CSS border-style.
-      return 'solid';
     case 'thick':
     case 'single':
     default:
@@ -66,11 +62,6 @@ function applyCssEdge(
   const widthPx = `${Math.max(0, edge.widthPt * scale)}px`;
   element.style[`border${side}Width` as 'borderTopWidth'] = widthPx;
   element.style[`border${side}Color` as 'borderTopColor'] = color;
-  // Compound sides: CSS would collapse thin doubles; strokes carry the geometry.
-  if (edge.style === 'double' || edge.style === 'triple') {
-    element.style[`border${side}Style` as 'borderTopStyle'] = 'none';
-    return;
-  }
   element.style[`border${side}Style` as 'borderTopStyle'] = cssBorderStyle(edge.style);
 }
 
@@ -95,8 +86,11 @@ function appendStroke(
   if (stroke.hatch) applyHatchBackground(seg, hexColor(stroke.color), scale);
   else if (stroke.dashPt)
     applyDashBackground(seg, hexColor(stroke.color), stroke.dashPt, vertical, scale);
-  else if (stroke.cssStyle === 'solid') seg.style.backgroundColor = `#${hexColor(stroke.color)}`;
   else {
+    // A solid stroke is a one-sided CSS border too, not a filled box. The browser snaps both
+    // edges of a box to device pixels, so a thin filled box at a fractional position paints
+    // one or two device pixels wide and neighboring rules of one width look different. A
+    // border width snaps on its own, to the same whole number of device pixels everywhere.
     const horizontal = stroke.side === 'top' || stroke.side === 'bottom';
     seg.style.boxSizing = 'border-box';
     seg.style[horizontal ? 'borderTop' : 'borderLeft'] =

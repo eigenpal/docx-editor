@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Undo and redo restore the text range of a cell selection, so one selected cell comes back as text in that cell.",
+  "after": "The local undo record also keeps the selected cells, and undo and redo select the same cells again.",
+  "reason": "The cell rectangle is kept in local editor history only. No shared state, operation, or awareness payload changes.",
+  "tests": [
+    "packages/core/src/editor/__tests__/history-cell-selection.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-cell-selection-undo.test.ts"
+  ],
+  "changeset": "undo-cell-selection",
+  "migration": null
+}

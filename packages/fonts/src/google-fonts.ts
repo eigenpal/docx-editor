@@ -21,7 +21,7 @@
  */
 // @docx-editor.dev/fonts/google — Google-hosted faces, fetched on demand.
 //
-// `defaultFonts()` loads Word's five document-default families whichever document opens.
+// `defaultFonts()` loads the five common document-default families whichever document opens.
 // `googleFonts()` inverts that: nothing loads until a document turns out to name a family
 // this module can answer. Open a file that uses only Calibri and exactly one family is
 // fetched; open one that names nothing it covers and no request is made at all.
@@ -29,7 +29,8 @@
 // Two things can answer a name. Most come from the pinned Google catalog, over the
 // network. A short list comes from the package's OWN bundled assets
 // (`PACKAGED_ONLY_FAMILIES`) because no catalog family is metric-compatible with them —
-// Century Gothic is the one, answered by TeX Gyre Adventor. That path reads the package's
+// Cambria (the packaged Caladea 1.002), Century Gothic (TeX Gyre Adventor), and Segoe UI
+// (Selawik). That path reads the package's
 // own assets, so it makes no third-party request; it is not request-free.
 //
 // It is a `FontResolver`, so the editor calls it once per load with the families the file
@@ -53,13 +54,15 @@
 // That is inherent to fetching them, which is why nothing here is a default: an app opts
 // in by passing `googleFonts()`, and `defaultFonts()` stays the zero-network answer.
 //
-// Metric compatibility is the reason the substitution map is short. Carlito/Caladea/
-// Tinos/Cousine have the same advance widths as the Word faces they stand in for, so wrap
-// and pagination land where Word puts them. Century Gothic is answered from this package's
-// own bundled TeX Gyre Adventor, which is close rather than identical (within 1%).
+// The substitutes come from core's substitution table, the list that the editor's fallback
+// rules and the PDF export read too. Most are metric-compatible: Carlito, Tinos, Cousine,
+// Arimo, and Gelasio have the same advance widths as the faces they stand in for, so wrap and
+// pagination land as with the original faces. A few have nearly the same widths (within 1%),
+// and a few only similar widths: a face of the same design that a font list suggests and that
+// measures closer to the original than the generic fallback face in every style. The editor's
+// font notice still reports a family drawn in a face of similar widths.
 //
-// Anything else would be a guess that moves line breaks, so it is left to the app's own
-// `substitute` map rather than assumed here. A PANOSE-ranked substitute was tried and
+// A family name alone never picks a face here. A PANOSE-ranked substitute was tried and
 // removed: PANOSE states a CLASSIFICATION, never an advance width, so no threshold on it
 // bounds the width error — the ranking picked faces 22-24% wider than the family a
 // document named, which is worse than the fixed fallback it replaced.
@@ -78,9 +81,20 @@ import {
   GOOGLE_FONT_CATALOG,
   type GoogleFontFace,
 } from './google-catalog.generated.ts';
-import { canIdle, fetchFontFile, idle } from './byte-cache.ts';
-import { GOOGLE_CJK_FAMILY_NAMES, googleCjkFaceFor } from './google-cjk.ts';
+import { canIdle, fetchFontFile, fontFileFailure, idle } from './byte-cache.ts';
+import {
+  GOOGLE_CJK_FACE_FAMILIES,
+  GOOGLE_CJK_FAMILY_NAMES,
+  googleCjkFaceFor,
+} from './google-cjk.ts';
+import { googleFontFileOf, type GoogleFontFile } from './google-files.ts';
 import { loadDefaultFonts } from './index.ts';
+// The package's copy of core's substitution table, kept equal by `substitutions:sync`, so
+// the published package imports no other package.
+import {
+  FONT_SUBSTITUTIONS,
+  type FontSubstituteMatch,
+} from './font-substitution-table.generated.ts';
 import type {
   DefaultFontSource,
   DefaultFontSubstitution,
@@ -90,11 +104,11 @@ import type {
 } from './index.ts';
 
 /**
- * Word families the package ships bytes for that the catalog cannot serve, keyed by the
+ * DOCX families the package ships bytes for that the catalog cannot serve, keyed by the
  * case-folded name a document would write.
  *
  * Century Gothic is the concrete one: no google/fonts family is metric-compatible with
- * it, while the packaged TeX Gyre Adventor lands within 1% of Word's own widths. Serving
+ * it, while the packaged TeX Gyre Adventor lands within 1% of the original widths. Serving
  * it from the bundle here is what makes `googleFonts()` the ON-DEMAND path for it, so
  * `defaultFonts()` does not have to load ~709 KB of it for every document that never asks.
  */
@@ -117,6 +131,11 @@ const faceKey = (family: string, weight: number, style: string): string =>
   `${family.trim().toLowerCase()} ${weight} ${style}`;
 
 export { GOOGLE_FONTS_REVISION, GOOGLE_FONT_CATALOG, type GoogleFontFace };
+export {
+  googleFontFiles,
+  type GoogleFontFile,
+  type GoogleFontFilesOptions,
+} from './google-files.ts';
 // The package entry's types this entry's signatures name, so a consumer importing only
 // `@docx-editor.dev/fonts/google` can write them down.
 export type {
@@ -135,26 +154,113 @@ export const GOOGLE_FONT_FAMILIES: readonly string[] = Object.freeze([
 ]);
 
 /**
- * Word families with a METRIC-COMPATIBLE catalogued stand-in: identical advance widths,
- * so a document laid out on the substitute paginates like Word.
- *
- * Arial and Helvetica are absent on purpose. Their match is Arimo, which google/fonts now
- * ships variable-only, and the shaper refuses variation axes — a variable file would
- * render bold at regular weight. `packagedFonts()` covers both from the bundle.
+ * Each document family with a Google substitute in core's substitution table, under the
+ * family and each of its aliases, with the substitute's `match`. The regional East Asian faces
+ * are `cjk`'s to serve, not this map's.
  */
-export const GOOGLE_METRIC_SUBSTITUTES: Readonly<Record<string, string>> = Object.freeze({
-  Calibri: 'Carlito',
-  Cambria: 'Caladea',
-  'Times New Roman': 'Tinos',
-  'Courier New': 'Cousine',
+const TABLE_SUBSTITUTES: readonly {
+  readonly from: string;
+  readonly to: string;
+  readonly match: FontSubstituteMatch;
+}[] = FONT_SUBSTITUTIONS.flatMap((row) => {
+  const substitute = row.substitutes.find((one) => one.source === 'google');
+  if (!substitute || GOOGLE_CJK_FACE_FAMILIES.has(substitute.family)) return [];
+  return [row.family, ...(row.aliases ?? [])]
+    .filter((name) => name !== substitute.family)
+    .map((name) => ({ from: name, to: substitute.family, match: substitute.match }));
 });
+
+/**
+ * DOCX families with a METRIC-COMPATIBLE catalogued stand-in: identical advance widths,
+ * so a document laid out on the substitute paginates like the original. Read from core's
+ * substitution table: each row's `google` substitute whose `match` is `metric`, under the
+ * family and each of its aliases.
+ *
+ * Cambria is absent. The catalog's Caladea is a later build with different advance widths
+ * and line height, so `googleFonts()` answers Cambria from the packaged Caladea 1.002.
+ *
+ * `googleFonts()` also serves the table's substitutes of nearly the same widths (Anonymous Pro
+ * for Consolas) and of similar widths (Carlito for Calibri Light). The editor's font notice
+ * reports a family in a substitute of similar widths.
+ */
+export const GOOGLE_METRIC_SUBSTITUTES: Readonly<Record<string, string>> = Object.freeze(
+  Object.fromEntries(
+    TABLE_SUBSTITUTES.filter((entry) => entry.match === 'metric').map(
+      (entry) => [entry.from, entry.to] as const
+    )
+  )
+);
+
+import type { FontSubstituteTarget } from './substitute-target.ts';
+
+export type { FontSubstituteMatch, FontSubstituteTarget } from './substitute-target.ts';
+
+/** One resolved substitute: the family that serves a document family, and its match. */
+interface SubstituteEntry {
+  readonly family: string;
+  readonly match: FontSubstituteMatch;
+}
+
+const SUBSTITUTE_MATCHES: ReadonlySet<unknown> = new Set<FontSubstituteMatch>([
+  'metric',
+  'near-metric',
+  'similar',
+  'coverage',
+]);
+
+/**
+ * The table's Google substitutes with the `substitute` option over them, by case-folded
+ * document family. `null` turns a family off. A `Map` built from own entries, so a
+ * file-derived name such as `constructor` is an ordinary key.
+ *
+ * @throws TypeError when an option entry is not a family name, `{ family, match }`, or `null`.
+ */
+function substituteEntries(
+  option: GoogleFontsOptions['substitute']
+): ReadonlyMap<string, SubstituteEntry | null> {
+  const map = new Map<string, SubstituteEntry | null>(
+    TABLE_SUBSTITUTES.map(
+      (entry) => [entry.from.toLowerCase(), { family: entry.to, match: entry.match }] as const
+    )
+  );
+  if (option === undefined) return map;
+  if (option === null || typeof option !== 'object' || Array.isArray(option))
+    throw new TypeError('googleFonts: `substitute` must be an object of document families.');
+  for (const [from, target] of Object.entries(option)) {
+    // An entry left `undefined` (`{ Tahoma: cond ? 'Lato' : undefined }`) is no entry.
+    if (target === undefined) continue;
+    if (target === null) {
+      map.set(from.toLowerCase(), null);
+      continue;
+    }
+    const family = typeof target === 'string' ? target : target?.family;
+    const match = typeof target === 'string' ? 'metric' : (target?.match ?? 'metric');
+    if (typeof family !== 'string' || family.trim() === '' || !SUBSTITUTE_MATCHES.has(match))
+      throw new TypeError(
+        `googleFonts: substitute[${JSON.stringify(from)}] must be a family name, null, or ` +
+          "{ family, match } with match 'metric', 'near-metric', 'similar', or 'coverage'; got " +
+          JSON.stringify(target)?.slice(0, 120)
+      );
+    map.set(from.toLowerCase(), { family, match });
+  }
+  return map;
+}
+
+/** Substitute targets that a warning named already, case-folded. */
+const warnedTargets = new Set<string>();
+
+/** The `match` field of a substitution: omitted for `metric`, the default. */
+const matchField = (
+  entry: SubstituteEntry | null | undefined
+): { readonly match?: FontSubstituteMatch } =>
+  entry && entry.match !== 'metric' ? { match: entry.match } : {};
 
 /**
  * One face that did not arrive. Non-fatal: the resolver returns whatever else succeeded,
  * and the affected family falls back to the engine's fixed measurement.
  *
- * A `hashMismatch` does NOT appear here — bytes are trusted by content at the engine's
- * admission path, which rejects them after this resolver has handed them over.
+ * The resolver checks the size and the SHA-256 digest of each file before it keeps the
+ * bytes, so a wrong file appears here with the code `hashMismatch`.
  */
 export interface GoogleFontLoadFailure {
   /**
@@ -163,9 +269,54 @@ export interface GoogleFontLoadFailure {
    * here, because that is the file that did not arrive.
    */
   readonly family: string;
-  /** The pinned catalog URL, or the asset filename for a face served from the bundle. */
+  /**
+   * The URL that was requested: the pinned catalog URL, the {@link GoogleFontsOptions.source}
+   * URL, or the asset filename for a face served from the bundle.
+   */
   readonly url: string;
   readonly diagnostic: string;
+  /**
+   * `loadFailed` when no bytes arrived: a network error or an HTTP error status.
+   * `hashMismatch` when bytes arrived but they are not the file: a wrong size or a wrong
+   * SHA-256 digest, for example an HTML error page or a stale mirror.
+   */
+  readonly code: 'loadFailed' | 'hashMismatch';
+  /** The HTTP status, when the server answered with an error status. */
+  readonly status?: number;
+  /**
+   * The face that did not load, under its serving family name. The editor reads it: no other
+   * weight or style of the family stands in for a face that failed to load.
+   */
+  readonly request?: DefaultFontSource['request'];
+}
+
+/**
+ * Where `googleFonts()` loads catalog files from, instead of the public CDN.
+ *
+ * Set `baseUrl` or `url`. With a source, the resolver never requests the public CDN, also for
+ * Chinese, Japanese, and Korean faces. A file that fails to load is a failed face.
+ *
+ * @public
+ */
+export interface GoogleFontsSource {
+  /**
+   * Files load from `${baseUrl}/${file.key}`. A relative URL resolves against the page.
+   * A query string stays at the end: `/fonts?v=2` requests `/fonts/<key>?v=2`.
+   */
+  readonly baseUrl?: string | URL;
+  /**
+   * The URL of one file. Takes precedence over `baseUrl`. Build it from `file.key`, never from
+   * a family name that a document supplies.
+   */
+  readonly url?: (file: GoogleFontFile) => string | URL;
+  /**
+   * Headers for each font request, for example an authorization header. A function runs once
+   * per request, so it can return a fresh token. The headers go only to the source URL; a
+   * source on another origin receives them too.
+   */
+  readonly headers?: HeadersInit | (() => HeadersInit | Promise<HeadersInit>);
+  /** The credentials mode of each font request. Defaults to `'same-origin'`. */
+  readonly credentials?: RequestCredentials;
 }
 
 /**
@@ -181,12 +332,41 @@ export interface GoogleFontsOptions {
    */
   readonly allow?: readonly string[];
   /**
-   * Extra document-family -> catalog-family mappings, merged OVER
-   * {@link GOOGLE_METRIC_SUBSTITUTES}. Only metric-compatible pairs keep pagination
-   * Word-accurate; anything else trades line breaks for closer-looking glyphs.
+   * Document fonts to draw in a catalog family, keyed by the family name a document writes.
+   * Entries replace the substitution table's Google substitutes
+   * ({@link GOOGLE_METRIC_SUBSTITUTES} and the substitutes of nearly the same or similar
+   * widths). Family names match without regard to case.
+   *
+   * ```ts
+   * googleFonts({
+   *   substitute: {
+   *     'Acme Sans Legacy': { family: 'Open Sans', match: 'similar' },
+   *     Constantia: null, // this source loads nothing for Constantia
+   *   },
+   * });
+   * ```
+   *
+   * A family name alone means `metric`: the substitute keeps the same widths. Mark any
+   * other substitute `similar`, so the font notice and PDF export report the family. `null`
+   * stops this source from loading its built-in substitute, and `supportedFamilies` then
+   * leaves the family out; another source can still draw it. An `undefined` entry is ignored.
+   * A family that the catalog does not list loads nothing and logs one warning.
+   *
+   * @throws TypeError when an entry is not a family name, `{ family, match }`, or `null`.
    */
-  readonly substitute?: Readonly<Record<string, string>>;
-  /** Injectable for tests and CSP-constrained hosts; defaults to global `fetch`. */
+  readonly substitute?: Readonly<Record<string, FontSubstituteTarget | null>>;
+  /**
+   * Load the catalog files from your own server instead of the public CDN. A string or a
+   * `URL` is the base URL: `source: '/fonts'` requests `/fonts/<file.key>`. See
+   * {@link GoogleFontsSource} and {@link googleFontFiles}.
+   *
+   * With a source, no request goes to the public CDN.
+   */
+  readonly source?: string | URL | GoogleFontsSource;
+  /**
+   * The transport for every request, for tests or a persistent cache. Defaults to the global
+   * `fetch`. To load the files from your own server, use {@link GoogleFontsOptions.source}.
+   */
   readonly fetcher?: typeof fetch;
   /** Per-face failures. Defaults to a console warning; pass a handler to route them. */
   readonly onFailure?: (failure: GoogleFontLoadFailure) => void;
@@ -300,6 +480,7 @@ const catalogByFamily = ((): ReadonlyMap<string, readonly GoogleFontFace[]> => {
  */
 export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolver {
   const fetcher = options.fetcher ?? fetch;
+  const source = sourceOf(options.source);
   /**
    * Document family (case-folded) -> catalog family.
    *
@@ -308,15 +489,26 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
    * would go on to call `.toLowerCase()` on a function — one `w:rFonts w:ascii="toString"`
    * away from throwing out of the resolver and dropping every other family with it.
    *
-   * Case-folded because Word matches font names case-insensitively and the catalog lookup
+   * Case-folded because font names match case-insensitively and the catalog lookup
    * below already does; an exact-case map left `w:ascii="calibri"` resolving to nothing at
    * all while `Calibri` resolved to four faces.
    */
-  const substitutes = new Map<string, string>(
-    Object.entries({ ...GOOGLE_METRIC_SUBSTITUTES, ...options.substitute }).map(
-      ([from, to]) => [from.toLowerCase(), to] as const
+  const substitutes = substituteEntries(options.substitute);
+  for (const [from, entry] of Object.entries(options.substitute ?? {})) {
+    const family = typeof entry === 'string' ? entry : entry?.family;
+    if (
+      family !== undefined &&
+      !catalogByFamily.has(family.toLowerCase()) &&
+      !googleCjkFaceFor(family) &&
+      // Once per family: an app can create the resolver on each render.
+      !warnedTargets.has(family.toLowerCase()) &&
+      warnedTargets.add(family.toLowerCase())
     )
-  );
+      console.warn(
+        `[fonts] googleFonts: substitute[${JSON.stringify(from)}] names ${JSON.stringify(family)}, ` +
+          'which the Google Fonts catalog does not list. That family loads nothing.'
+      );
+  }
   const allowed = options.allow
     ? new Set(options.allow.map((family) => family.toLowerCase()))
     : null;
@@ -329,16 +521,18 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
       ...new Set([
         ...GOOGLE_FONT_FAMILIES,
         ...PACKAGED_ONLY_FAMILIES,
-        ...Object.keys({ ...GOOGLE_METRIC_SUBSTITUTES, ...options.substitute }),
+        ...TABLE_SUBSTITUTES.map((entry) => entry.from),
+        ...Object.keys(options.substitute ?? {}),
       ]),
     ]
       .filter((family) => {
         const target = substitutes.get(family.toLowerCase());
+        if (target === null) return false;
         const bundled =
           target === undefined ? PACKAGED_ONLY_BY_NAME.get(family.toLowerCase()) : undefined;
         const resolved = bundled
           ? FAMILY_PLANS.get(bundled)?.substitute
-          : catalogByFamily.get((target ?? family).toLowerCase())?.[0]?.family;
+          : catalogByFamily.get((target?.family ?? family).toLowerCase())?.[0]?.family;
         return resolved !== undefined && (!allowed || allowed.has(resolved.toLowerCase()));
       })
       .concat(
@@ -365,7 +559,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
     // renders in one, and leaving it out would fetch nothing for a file that is entirely
     // default-styled.
     const wanted = new Map<string, readonly GoogleFontFace[]>();
-    /** Catalog faces of the families in use that no text uses yet, with their Word names. */
+    /** Catalog faces of the families in use that no text uses yet, with their document names. */
     const otherCatalogFaces = new Map<GoogleFontFace, string[]>();
     // The faces the document uses under one declared name, or every face when the request
     // does not say.
@@ -377,7 +571,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
       );
     const substitutions: DefaultFontSubstitution[] = [];
     const failures: GoogleFontLoadFailure[] = [];
-    /** Declared spelling -> the packaged Word family whose bundled bytes answer it. */
+    /** Declared spelling -> the packaged DOCX family whose bundled bytes answer it. */
     const packaged = new Map<string, DefaultFontFamily>();
     /** The faces each bundled family loads. */
     const packagedStyles = new Map<DefaultFontFamily, Set<(typeof FACES)[number]>>();
@@ -386,6 +580,8 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
 
     for (const declared of [request.defaultFamily, ...request.families]) {
       const target = substitutes.get(declared.toLowerCase());
+      // Turned off with `substitute: { [family]: null }`.
+      if (target === null) continue;
       // The bundled answer is a DEFAULT, so it is checked after the substitution map and
       // not before it. Checking it first made a packaged family the one name `substitute`
       // could not override — silently, and worse under `allow`, where naming the override
@@ -415,9 +611,9 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
         }
         continue;
       }
-      const faces = catalogByFamily.get((target ?? declared).toLowerCase());
+      const faces = catalogByFamily.get((target?.family ?? declared).toLowerCase());
       if (!faces) {
-        const regional = cjk ? googleCjkFaceFor(target ?? declared) : undefined;
+        const regional = cjk ? googleCjkFaceFor(target?.family ?? declared) : undefined;
         if (
           regional &&
           (!allowed || allowed.has(regional.family.toLowerCase())) &&
@@ -466,6 +662,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
           substitutions.push({
             from: { family: declared, weight: face.weight, style: face.style },
             to: { family: face.family, weight: face.weight, style: face.style },
+            ...matchField(target),
           });
         }
       }
@@ -504,10 +701,13 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
         }
       }
       for (const failure of fragment.failures) {
-        const record = {
+        const record: GoogleFontLoadFailure = {
           family: failure.family,
           url: failure.file,
           diagnostic: failure.diagnostic,
+          code: failure.code ?? 'loadFailed',
+          ...(failure.status === undefined ? {} : { status: failure.status }),
+          ...(failure.request ? { request: failure.request } : {}),
         };
         failed.push(record);
         if (options.onFailure) options.onFailure(record);
@@ -523,9 +723,18 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
       cjkFace = false,
       low = false
     ): Promise<void> => {
+      // With a source, the file comes from the host's server and never from the CDN.
+      let url = face.url;
       try {
+        if (source) url = String(source.url(googleFontFileOf(face)));
         const bytes = await fetchFontFile(
-          { url: face.url, byteLength: face.byteLength, source: 'catalogued' },
+          {
+            url,
+            byteLength: face.byteLength,
+            hash: face.hash,
+            source: 'catalogued',
+            ...(source ? { headers: source.headers, credentials: source.credentials } : {}),
+          },
           fetcher,
           request.signal,
           cjkFace,
@@ -541,14 +750,16 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
       } catch (error) {
         // A cancelled load is the document moving on, not a failed face.
         if (request.signal?.aborted) return;
-        const failure = {
+        const failure: GoogleFontLoadFailure = {
           family: face.family,
-          url: face.url,
+          url,
           diagnostic: error instanceof Error ? error.message : String(error),
+          ...fontFileFailure(error),
+          request: { family: face.family, weight: face.weight, style: face.style },
         };
         failed.push(failure);
         if (options.onFailure) options.onFailure(failure);
-        else console.warn(`[fonts] ${face.family} (${face.url}): ${failure.diagnostic}`);
+        else console.warn(`[fonts] ${face.family} (${url}): ${failure.diagnostic}`);
       }
     };
     // CJK faces have one weight and style, so every face of a declared family points at it.
@@ -661,6 +872,7 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
               into.substitutions.push({
                 from: { family: declared, weight: face.weight, style: face.style },
                 to: { family: face.family, weight: face.weight, style: face.style },
+                ...matchField(substitutes.get(declared.toLowerCase())),
               });
         }
         into.sources.sort((left, right) => left.id.localeCompare(right.id));
@@ -676,6 +888,40 @@ export function googleFonts(options: GoogleFontsOptions = {}): GoogleFontsResolv
   Object.defineProperty(resolveGoogleFonts, FONT_RESOLVER_BRAND, descriptor);
   Object.defineProperty(resolveGoogleFonts, FONT_RESOLVER_MARK_KEY, descriptor);
   return resolveGoogleFonts as typeof resolveGoogleFonts & FontResolverMark;
+}
+
+interface ResolvedSource {
+  readonly url: (file: GoogleFontFile) => string | URL;
+  readonly headers: GoogleFontsSource['headers'];
+  readonly credentials: RequestCredentials;
+}
+
+/** The `source` option in one shape, checked when the resolver is created. */
+function sourceOf(option: GoogleFontsOptions['source']): ResolvedSource | null {
+  if (option === undefined) return null;
+  const spec: GoogleFontsSource =
+    typeof option === 'string' || 'href' in option ? { baseUrl: option } : option;
+  const baseUrl = spec.baseUrl;
+  if (spec.url === undefined && (baseUrl === undefined || String(baseUrl) === '')) {
+    throw new TypeError('googleFonts: `source` needs a `baseUrl` or a `url` function.');
+  }
+  return {
+    url: spec.url ?? ((file) => joinKey(String(baseUrl), file.key)),
+    headers: spec.headers,
+    credentials: spec.credentials ?? 'same-origin',
+  };
+}
+
+/**
+ * `base` with `key` as its last path segment, before any query or fragment. A base with no
+ * path (`?v=2`) gives a URL relative to the page (`<key>?v=2`), never one at the origin root.
+ */
+function joinKey(base: string, key: string): string {
+  const cut = base.search(/[?#]/);
+  const path = cut < 0 ? base : base.slice(0, cut);
+  const rest = cut < 0 ? '' : base.slice(cut);
+  if (path === '') return `${key}${rest}`;
+  return `${path.replace(/\/+$/, '')}/${key}${rest}`;
 }
 
 const fontKey = (face: { family: string; weight: number; style: string }): string =>

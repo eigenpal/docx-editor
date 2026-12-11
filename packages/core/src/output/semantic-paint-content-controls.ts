@@ -20,7 +20,7 @@ const CONTROL_LABEL_HEIGHT = 16;
 
 /**
  * Side of the value widget at 100% zoom, in layout points. Unlike the label tab it is DOCUMENT
- * furniture — Word draws its drop-down tab at the control's own size — so it scales with the
+ * furniture — the drop-down tab draws at the control's own size — so it scales with the
  * page, and the stylesheet draws the glyph in `em` off the size painted here.
  */
 export const CONTROL_WIDGET_SIZE = 16;
@@ -92,6 +92,57 @@ export function paintContentControlChrome(
   }
 }
 
+/**
+ * The label tab of a table of contents (the TOC field, ECMA-376 Part 1, 17.16.5.68, often in a
+ * `w:docPartObj` content control, 17.5.2.13): its name and a Refresh button, above the top left
+ * of the region. It uses the content-control label tab, so the stylesheet shows it only while
+ * the caret is in the table (`data-active`).
+ *
+ * The words come from the interface language through `--docx-toc-tab-*` properties on the
+ * pages layer, as for the header and footer hints, so a language change needs no repaint. The
+ * button is a widget (`data-docx-cc-widget="tocRefresh"`): the pointer lane keeps the caret and
+ * hands the press to the surface, which runs the `refreshToc` command, so the button and the
+ * context menu row share one gate and one refusal. A document nobody may write gets no button.
+ */
+function paintTocTab(
+  document: Document,
+  page: PageRecord,
+  box: { readonly x: number; readonly y: number; readonly width: number },
+  controlId: string,
+  scale: number,
+  readOnly: boolean
+): HTMLElement {
+  const tab = document.createElement('div');
+  tab.className = 'docx-content-control-label docx-toc-tab';
+  tab.dataset.docxMarker = '';
+  tab.setAttribute('contenteditable', 'false');
+  // Pointer chrome, as the label tab: the context menu and `refreshToc` are the keyboard and
+  // assistive-technology path, and the region keeps its name on the chrome group.
+  tab.setAttribute('aria-hidden', 'true');
+  const name = document.createElement('span');
+  name.className = 'docx-toc-tab__name';
+  name.dataset.docxMarker = '';
+  tab.append(name);
+  if (!readOnly) {
+    const refresh = document.createElement('button');
+    refresh.type = 'button';
+    refresh.className = 'docx-toc-tab__refresh';
+    refresh.dataset.docxMarker = '';
+    refresh.dataset.docxCcWidget = 'tocRefresh';
+    refresh.dataset.docxCcId = controlId;
+    refresh.setAttribute('contenteditable', 'false');
+    refresh.setAttribute('tabindex', '-1');
+    tab.append(refresh);
+  }
+  const contentLeft = page.contentBox.x - page.box.x;
+  const contentTop = page.contentBox.y - page.box.y;
+  tab.style.position = 'absolute';
+  tab.style.left = `${(contentLeft + box.x) * scale}px`;
+  // A fixed screen height, as for the label tab: the tab is chrome and does not zoom.
+  tab.style.top = `${Math.max(0, (contentTop + box.y) * scale - CONTROL_LABEL_HEIGHT)}px`;
+  return tab;
+}
+
 /** Where a control's widget lands, in sheet pixels. */
 export interface ContentControlWidgetBox {
   readonly left: number;
@@ -103,7 +154,7 @@ export interface ContentControlWidgetBox {
  * Widget geometry for the first fragment of a control on a page.
  *
  * A value widget (drop-down arrow, calendar) sits OUTSIDE the control, past its right edge,
- * the way Word attaches its tab: painting it inside covered the last characters of the value,
+ * the standard place for its tab: painting it inside covered the last characters of the value,
  * and an empty control put it over whatever text came before. It only folds back inside the
  * control when the page has no room to its right. A checkbox is its own glyph, so its widget
  * covers the glyph box exactly and grows with the font and the zoom.
@@ -125,7 +176,7 @@ export function contentControlWidgetBox(
     // The fragment is the LINE box, which a tall neighbour or wide line spacing inflates; the
     // widget must stay glyph-sized, or it swallows presses meant for the text beside it.
     const size = Math.max(1, Math.min(fragment.height, CONTROL_WIDGET_SIZE)) * scale;
-    // A `w:sym` glyph (Word's own checkbox shape) has no model width: its fragment is a
+    // A `w:sym` glyph (the standard checkbox shape) has no model width: its fragment is a
     // zero-width box at the insertion point and the glyph paints to the RIGHT of it, so the
     // widget starts there. A text glyph has a real box and the widget centres on it.
     const left =
@@ -200,16 +251,20 @@ function paintContentControlBoundary(
     box.setAttribute('contenteditable', 'false');
     box.setAttribute('aria-hidden', 'true');
     box.style.position = 'absolute';
-    box.style.left = `${(contentLeft + fragment.box.x) * scale}px`;
-    box.style.top = `${(contentTop + fragment.box.y) * scale}px`;
-    box.style.width = `${Math.max(fragment.box.width, 1) * scale}px`;
-    box.style.height = `${Math.max(fragment.box.height, 1) * scale}px`;
+    // The drawn box can be larger than the hit-test box: an equation paints past its band.
+    const drawn = fragment.paintBox ?? fragment.box;
+    box.style.left = `${(contentLeft + drawn.x) * scale}px`;
+    box.style.top = `${(contentTop + drawn.y) * scale}px`;
+    box.style.width = `${Math.max(drawn.width, 1) * scale}px`;
+    box.style.height = `${Math.max(drawn.height, 1) * scale}px`;
     box.style.pointerEvents = 'none';
     layer.append(box);
   }
 
   const first = control.fragments.find((fragment) => fragment.pageIndex === page.index);
-  if (first && control.alias) {
+  if (first && isToc) {
+    layer.append(paintTocTab(document, page, first.box, control.id, scale, readOnly));
+  } else if (first && control.alias) {
     const label = document.createElement('div');
     label.className = 'docx-content-control-label';
     label.dataset.docxMarker = '';
@@ -217,12 +272,13 @@ function paintContentControlBoundary(
     label.setAttribute('aria-hidden', 'true');
     label.textContent = control.alias;
     label.style.position = 'absolute';
-    label.style.left = `${(contentLeft + first.box.x) * scale}px`;
+    const labelled = first.paintBox ?? first.box;
+    label.style.left = `${(contentLeft + labelled.x) * scale}px`;
     // The box position scales; the OFFSET does not, and that is deliberate. The label is
     // chrome, not content: its font is a fixed 10px/14px, so the tab is `CONTROL_LABEL_HEIGHT`
     // screen pixels tall at every zoom. Subtracting a scaled height would open a gap between
     // the tab and the box it labels, widening as the reader zooms in.
-    label.style.top = `${Math.max(0, (contentTop + first.box.y) * scale - CONTROL_LABEL_HEIGHT)}px`;
+    label.style.top = `${Math.max(0, (contentTop + labelled.y) * scale - CONTROL_LABEL_HEIGHT)}px`;
     label.style.pointerEvents = 'none';
     layer.append(label);
   }
@@ -261,7 +317,10 @@ function paintContentControlBoundary(
       widget.dataset.disabledReason = readOnly ? 'readOnly' : control.bound ? 'bound' : 'locked';
       widget.setAttribute('aria-disabled', 'true');
     }
-    const box = contentControlWidgetBox(page, first.box, control.controlType, scale);
+    // A value button goes beside the frame as drawn, so a glyph past the band does not reach
+    // under it. A checkbox button covers its glyph, a press target, so it keeps the band.
+    const anchor = control.controlType === 'checkbox' ? first.box : (first.paintBox ?? first.box);
+    const box = contentControlWidgetBox(page, anchor, control.controlType, scale);
     widget.style.position = 'absolute';
     widget.style.left = `${box.left}px`;
     widget.style.top = `${box.top}px`;

@@ -20,7 +20,7 @@ The editor needs a commercial tier to fund development. Comments/tracked changes
 
 - `editor-module-seam`: the `EditorModule` registration contract on `createDocxEditor` — module shape, display-mode gating, command/chrome contribution points, `hasReviewContent`, and free-tier fallback behavior when no module is registered.
 - `pro-review-module`: review functionality delivered as a pro module — markup/original display modes, review item derivation, revision/comment commands, React review pane.
-- `pro-custom-nodes`: `defineCustomNode` contract — SDT anchoring, tag identity and attrs, parse/serialize hooks, render + measurement contract, atomicity/selection semantics, interaction hooks, Word interop guarantees.
+- `pro-custom-nodes`: `defineCustomNode` contract — SDT anchoring, tag identity and attrs, parse/serialize hooks, render + measurement contract, atomicity/selection semantics, interaction hooks, interop guarantees.
 - `pro-licensing`: package licensing and key validation — commercial license file, key format/verification, unlicensed degradation, no telemetry/network requirement.
 
 ### Modified Capabilities

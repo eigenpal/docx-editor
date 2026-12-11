@@ -23,25 +23,29 @@ The shared engine handles document state, editing, layout, and rendering.
 
 ## Install
 
-Install the adapter and its required engine peer:
+Install the adapter, its required engine peer, and the font package:
 
 ```bash
-npm install @docx-editor.dev/vue @docx-editor.dev/core
+npm install @docx-editor.dev/vue @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 ## Quick start
 
-Import the stylesheet once and give the editor a container with a defined height:
+Import the stylesheet once and give the editor a container with a defined height. `@docx-editor.dev/vue/styles.css` imports the core stylesheet and adds no rules. The `fonts` option supplies font files for accurate line and page breaks. Omitted, the editor prints a setup error to the console; pass `:fonts="[]"` to use no font files on purpose. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup). `googleFonts()` downloads missing faces from the Google Fonts network, which receives the requested family names. Leave it out to use only the packaged files.
 
 ```vue
 <script setup lang="ts">
-import { DocxEditor } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
 import '@docx-editor.dev/vue/styles.css';
+
+const fonts = useFonts(packagedFonts(), googleFonts());
 </script>
 
 <template>
   <div style="height: 100vh">
-    <DocxEditor document="blank" />
+    <DocxEditor document="blank" :fonts="fonts" />
   </div>
 </template>
 ```
@@ -54,13 +58,21 @@ Compose the editor root, viewport, and content when you need your own interface.
 
 ```vue
 <script setup lang="ts">
-import { DocxEditorRoot, DocxEditorViewport, DocxEditorContent } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import {
+  DocxEditorRoot,
+  DocxEditorViewport,
+  DocxEditorContent,
+  useFonts,
+} from '@docx-editor.dev/vue';
 import '@docx-editor.dev/vue/styles.css';
 import BoldButton from './BoldButton.vue';
+
+const fonts = useFonts(packagedFonts());
 </script>
 
 <template>
-  <DocxEditorRoot document="blank">
+  <DocxEditorRoot document="blank" :fonts="fonts">
     <BoldButton />
     <DocxEditorViewport style="height: 80vh">
       <DocxEditorContent />
@@ -108,6 +120,7 @@ Use the React or Vue adapter hooks, the review hooks, and `DocxEditorReview` fro
 | [Highlight ranges](https://www.docx-editor.dev/docs/2.x/recipes/highlight-ranges) | `useHighlights(name, source, options)` | Not applicable |
 | [Custom review rail cards](https://www.docx-editor.dev/docs/2.x/recipes/custom-review-cards) | `DocxEditorReview` with `preset` set to `false`, `useReviewCardHeights`, `useStackedReviewPositions`, and `useReviewRailMetrics` | Not applicable |
 | Comment-on-selection button | `DocxEditorReview.AddComment` as a direct child of `DocxEditorReview`, or `useEditorCommand('review.addComment')` | Not applicable |
+| [Supply fonts and font substitutes](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts) | `useFonts(customFonts({ sources, substitute }), packagedFonts(), googleFonts())` | `exportPdf` and `exportMarkdown` with the same `fonts` |
 | [Page setup and paragraph dialogs](https://www.docx-editor.dev/docs/2.x/customization/dialogs) | `DocxEditor.PageSetupDialog` or `DocxEditor.ParagraphDialog` | `Section.pageSetup`, and `Paragraph` properties such as `alignment` |
 
 This package ships the task recipes in [`docs/index.md`](./docs/index.md). They are also on the site: [Task recipes](https://www.docx-editor.dev/docs/2.x/recipes).

@@ -388,7 +388,7 @@ test('a sole no-overlap table still wraps its surrounding paragraph', () => {
   }
 });
 
-// Word clears text beside a floating table at the GRID edge plus the table's own authored
+// Layout clears text beside a floating table at the GRID edge plus the table's own authored
 // outer border width plus `w:rightFromText`. Captured from a six-case control whose grid
 // runs 72..222pt: a 1pt border with a 9.35pt distance starts text at 232.35 and a 4pt
 // border with the same distance at 235.35, both exact. A zero distance and an unbordered

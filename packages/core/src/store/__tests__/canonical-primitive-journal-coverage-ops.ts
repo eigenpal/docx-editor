@@ -7,9 +7,12 @@ import { detectBodyTocs } from '../package/toc-detect.ts';
 import type { TreeDocOp } from '../store/tree-ops.ts';
 import { TreePackageStore } from '../store/tree-package-store.ts';
 import {
+  embeddedObjectNode,
   findKind,
+  pasteTableRowsCoverageFixture,
   firstParagraphId,
   M,
+  objectDoc,
   paragraphIds,
   parseDrawingTemplate,
   PIC_URI,
@@ -27,6 +30,7 @@ import {
 } from './canonical-primitive-journal-coverage-support.ts';
 import { readOoxmlPart, type OoxmlPart } from '../package/ooxml-tree.ts';
 import { readEquationSnippet } from '../store/equation-snippet.ts';
+import { tableStructureCoverageFixtures } from './canonical-primitive-journal-coverage-tables.ts';
 import { equationPackage, X_SQUARED } from './equation-snippet-fixtures.ts';
 
 const TWO_P =
@@ -488,6 +492,7 @@ export function authorableCoverageFixtures(): JournalCoverageFixture[] {
         beforeBlockId: paragraphIds(store)[0]!,
       })
     ),
+    ...tableStructureCoverageFixtures(TABLE),
     story('insertParagraphBesideTable', zipDoc({ body: TABLE }), (store) => ({
       op: 'insertParagraphBesideTable',
       tableId: tableIds(store).tableId,
@@ -625,6 +630,8 @@ export function authorableCoverageFixtures(): JournalCoverageFixture[] {
       op: 'setDocumentProtection',
       enforce: true,
     })),
+    // `w:autoHyphenation` (§17.15.1.10) written into the settings part, replayed as one edit.
+    lifecycle('setAutoHyphenation', plainDoc(), () => ({ op: 'setAutoHyphenation', on: true })),
     // A text watermark in a document with no header: a new header part, its relationship and
     // content type, and the watermark run, replayed as one package edit.
     lifecycle('setWatermark', plainDoc(), () => ({
@@ -700,11 +707,19 @@ export function authorableCoverageFixtures(): JournalCoverageFixture[] {
         return result.ok ? { ok: true } : { ok: false, reason: result.reason };
       },
     },
+    pasteTableRowsCoverageFixture(),
     story('insertDrawing', drawingDoc(INLINE_DRAWING), (store) => ({
       op: 'insertDrawing',
       paragraphId: paragraphIds(store)[1]!,
       offset: 1,
       drawing: parseDrawingTemplate(),
+    })),
+    story('insertEmbeddedObject', objectDoc(), (store) => ({
+      op: 'insertEmbeddedObject',
+      paragraphId: paragraphIds(store)[1]!,
+      offset: 1,
+      object: embeddedObjectNode(store),
+      revision: { author: 'Reviewer', date: '2000-01-01T00:00:00Z' },
     })),
     story('replaceDrawingResource', drawingDoc(INLINE_DRAWING), (store) => ({
       op: 'replaceDrawingResource',

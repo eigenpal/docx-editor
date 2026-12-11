@@ -27,12 +27,14 @@ import {
 // review module on the Root and mount the pane; without the module the same
 // document still opens (final-state view) and the review toolbar controls
 // disable with the engine's own "requires the pro review module" reason.
-import { customNodesModule, reviewModule } from '@docx-editor.dev/pro';
+import { browserSpellcheckModule, customNodesModule, reviewModule } from '@docx-editor.dev/pro';
 import { drawingModule } from '@docx-editor.dev/pro/drawing';
+import { hyphenationModule } from '@docx-editor.dev/pro/hyphenation';
+import { DEMO_HYPHENATION_PATTERNS } from '../../shared/demo-hyphenation';
 import { CustomNodeContextMenu, DocxEditorReview } from '@docx-editor.dev/pro/react';
 import { useWebrtcCollaboration } from '@docx-editor.dev/pro/react/webrtc';
 import { blankDocumentBytes } from '@docx-editor.dev/core/editor';
-import { demoCatalog, demoDirection, demoLanguage } from '../../shared/demo-language';
+import { demoCatalog, demoDirection, demoLanguage, demoLocale } from '../../shared/demo-language';
 import { packagedFonts } from '@docx-editor.dev/fonts';
 import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { BrandLogo } from '../../shared/BrandLogo';
@@ -72,15 +74,19 @@ import {
  * `customNodesModule` shows `defineCustomNode`: an inline content control tagged
  * `docx:citation?...` is recognized as a typed node carrying the payload above (open
  * e2e/fixtures/sdt-custom-tag-original.docx to see one). `drawingModule()` paints charts,
- * SmartArt saved without its drawing, glow and reflection effects, WordArt, and EMF and WMF
- * pictures. Each accepts `{ licenseKey }` — optional while
+ * DrawingML diagrams saved without a drawing, glow and reflection effects, VML text paths, and
+ * EMF/WMF pictures. `hyphenationModule()` hyphenates Danish, German, and Norwegian text in
+ * documents that turn on automatic hyphenation, with the patterns that the demo passes. Each accepts `{ licenseKey }` — optional while
  * licensing is honor-system.
  */
 const PRO_MODULES = [
   drawingModule(),
+  hyphenationModule({ patterns: DEMO_HYPHENATION_PATTERNS }),
   // The example starts with the pane closed, so comments show as margin miniatures; the
   // header's settings panel saves other choices over that.
   reviewModule({ pane: storedReviewPane() }),
+  // The browser's spellchecker and proofing extensions check the pages.
+  browserSpellcheckModule(),
   customNodesModule({
     nodes: [DEMO_CITATION],
     // A payload comes from a file the sender wrote, so a mismatch is an ordinary property of an
@@ -141,7 +147,7 @@ const PERF_TIPS = {
     'Keystroke to next paint, from the Event Timing API. delay = how long the event sat queued before its handler ran. The browser only reports events over 16ms, so quiet typing may not update this.',
   stale: 'Layout passes discarded because the document changed again before they could publish.',
   fonts:
-    'Which measurer produced this layout. shaped = HarfBuzz over real font bytes (Word-accurate wrap points); fixed = monospace estimate, the zero-config fallback.',
+    'Which measurer produced this layout. shaped = HarfBuzz over real font bytes (accurate wrap points); fixed = monospace estimate, the zero-config fallback.',
   rev: 'Document revision — the number of committed transactions this session.',
 } as const;
 
@@ -604,6 +610,9 @@ function EditorChrome({
       {/* A compatibility bar when document fonts render in substitutes. */}
       <DocxEditor.FontNotice />
 
+      {/* Offers a field update when the document asks for one on open. */}
+      <DocxEditor.FieldUpdateNotice />
+
       {/* Explains a file that did not open, with an action to try another one. */}
       <DocxEditor.OpenFailure
         actions={() => (
@@ -632,7 +641,8 @@ function DocumentDock({ title }: { title: string }) {
   const saveDocument = useSaveDocument(title);
   return (
     <div className="demo-dock">
-      <DocxEditor.Toolbar className="demo-docbar" onSave={saveDocument}>
+      {/* The workspace shows DocxEditor.WriteLockNotice, so the bar does not repeat it. */}
+      <DocxEditor.Toolbar className="demo-docbar" onSave={saveDocument} writeLockStatus={false}>
         <DocxEditor.Toolbar.EditingMode hidden />
         <DocxEditor.Toolbar.Zoom hidden />
       </DocxEditor.Toolbar>
@@ -674,6 +684,8 @@ function RulerRow() {
 // Under `LocaleProvider` the library parts mirror on their own for a right-to-left catalog;
 // the demo's own header is not a library part, so the wrapper takes the catalog direction.
 const DEMO_CATALOG = demoCatalog(demoLanguage());
+// Regional settings (dates, measurement unit) follow the interface language.
+const DEMO_LOCALE = demoLocale();
 
 export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
   const showAdapterSwitcher =
@@ -712,7 +724,7 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
   const [citationForm, setCitationForm] = useState<CitationFormState | null>(null);
   const closeCitationForm = useCallback(() => setCitationForm(null), []);
 
-  // The whole boot in ONE call: fetch the fixture, serve Word's default substitute faces
+  // The whole boot in ONE call: fetch the fixture, serve the default substitute faces
   // (Carlito for Calibri, Liberation Serif for Times, …), register them for paint, compose
   // the configuration, and cancel the fetch if this unmounts. Only the fetch — on the
   // on-demand path there is no font work in flight to cancel, because none starts until
@@ -768,13 +780,13 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
           </div>
         ) : (
           // Authoring is ambient: comments and tracked changes take their `@w:author` from
-          // `author`, the way the Office JS API sources it from context. A real app supplies
+          // `author`, the way the Office.js API sources it from context. A real app supplies
           // the signed-in user; a demo supplies a name so replies can be written at all.
           //
           // In a room that name is the one the author typed when they joined. Two names for one
           // person is a bug the document keeps: the room showed "Timur" while every comment they
           // wrote was signed "Demo Reviewer", and `@w:author` is what a reviewer opening the file
-          // in Word reads months later.
+          // elsewhere reads months later.
           <DocxEditor.Root
             key={collaboration.session?.documentId ?? 'local-document'}
             {...(activeDocument ? { document: activeDocument } : {})}
@@ -782,6 +794,7 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
             // The demo always opens ready to type: without an explicit mode, a document
             // carrying `w:trackRevisions` opens in suggesting (the Root follows the file).
             mode="edit"
+            {...(DEMO_LOCALE ? { locale: DEMO_LOCALE } : {})}
             zoomMode={DEMO_ZOOM_MODE}
             modules={collaboration.modules}
             {...(fonts ? { fonts } : {})}
@@ -852,6 +865,8 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
                         }
                       />
                     </DocxEditor.ContextMenu>
+                    {/* The menu that a row, column, or table grip opens, from the same parts. */}
+                    <DocxEditor.TableMenu />
                     <DrawingsE2eBridge />
                     <ReviewWritesE2eBridge />
                     {/* Custom remote-caret labels (PRO): the engine positions and colours each
@@ -880,6 +895,11 @@ export function ComposedEditorDemo({ fixtureUrl }: { fixtureUrl: string }) {
                   {/* Absolute in `.demo-main`, the positioned row. Placed inside the viewport, it would
                 still render into this row, so it never scrolls away with the pages. */}
                   <DocxEditor.PageNumber />
+                  {/* Why edits are refused at the caret (viewing mode, protection, a locked
+                control), pinned over the bottom of the workspace like the page number. */}
+                  <DocxEditor.WriteLockNotice />
+                  {/* Why the last key, paste, or command was refused, in the same place. */}
+                  <DocxEditor.RefusalNotice />
                   {/* The library's loading overlay, pinned over the workspace (`.demo-main` is
                 the positioned ancestor). Zero conditions wired here: the engine opens a
                 big file behind one painted frame and reports `isOpening`, so picking a

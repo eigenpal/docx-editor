@@ -16,7 +16,7 @@ sibling blocks. Inserted nodes SHALL receive fresh node ids. An invalid
 fragment SHALL refuse the whole transaction with a typed rejection; the op
 SHALL NOT partially apply.
 
-#### Scenario: Mid-paragraph paste assigns paragraph marks like Word
+#### Scenario: Mid-paragraph paste assigns paragraph marks
 
 - **WHEN** a two-paragraph fragment with covered paragraph marks is inserted
   at a mid-paragraph offset

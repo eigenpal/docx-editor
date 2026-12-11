@@ -39,7 +39,7 @@
 ## Testing
 
 - [ ] E2E test: complex merged cells (beyond first column)
-- [ ] E2E test: table indentation matches Word
+- [ ] E2E test: table indentation matches `w:tblInd`
 - [ ] E2E test: table followed by text — no overlap
 - [ ] E2E test: wide table fits within page
 - [ ] E2E test: multi-page table with repeated headers

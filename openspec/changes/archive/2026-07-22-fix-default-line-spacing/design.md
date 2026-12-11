@@ -1,8 +1,8 @@
 ## Context
 
-The layout engine calculates line heights for paragraphs using a fallback multiplier when no explicit `w:line` spacing is specified. Currently, `DEFAULT_LINE_HEIGHT_MULTIPLIER = 1.15` (matching Word 2007+ new document defaults). However, the OOXML spec §17.3.1.33 defines the default as `line=240, lineRule=auto` — which is 1.0× (single spacing).
+The layout engine calculates line heights for paragraphs using a fallback multiplier when no explicit `w:line` spacing is specified. Currently, `DEFAULT_LINE_HEIGHT_MULTIPLIER = 1.15` (matching common new-document defaults). However, the OOXML spec §17.3.1.33 defines the default as `line=240, lineRule=auto` — which is 1.0× (single spacing).
 
-The 1.15 multiplier is Word's _convention for new documents_ (Normal style has `line=276`), not the spec default. Documents created by other tools that omit `w:line` entirely should render with single spacing.
+The 1.15 multiplier is a common _convention for new documents_ (Normal style has `line=276`), not the spec default. Documents created by other tools that omit `w:line` entirely should render with single spacing.
 
 **Current code path when `w:line` is absent:**
 
@@ -11,7 +11,7 @@ The 1.15 multiplier is Word's _convention for new documents_ (Normal style has `
 3. `paragraphLayout.ts` hits the else fallback → uses `singleLineBase × 1.15`
 4. Every line is 15% taller than correct → ~60-80px extra per page
 
-**When `w:line=276` IS present (most Word-created docs):**
+**When `w:line=276` IS present (most producer-created docs):**
 
 1. Parser extracts `lineSpacing=276`
 2. `buildBoxTree.ts` converts to `spacing.line = 276/240 = 1.15, lineUnit = 'multiplier'`
@@ -38,7 +38,7 @@ The 1.15 multiplier is Word's _convention for new documents_ (Normal style has `
 
 **Rationale:** The OOXML spec default for omitted `w:line` is 240 (single spacing = 1.0×). Documents that want 1.15 explicitly set `w:line=276`, which flows through the multiplier code path. The fallback only triggers when nothing is specified.
 
-**Alternative considered:** Adding a heuristic to detect "Word-like" documents and apply 1.15. Rejected — too fragile, and properly-authored DOCX files always specify their line spacing in styles.
+**Alternative considered:** Adding a heuristic to detect documents from common producers and apply 1.15. Rejected — too fragile, and properly-authored DOCX files always specify their line spacing in styles.
 
 ### 2. Update all rendering paths consistently
 
@@ -57,6 +57,6 @@ Renaming `DEFAULT_LINE_HEIGHT_MULTIPLIER` to `OOXML_DEFAULT_LINE_SPACING_MULTIPL
 
 ## Risks / Trade-offs
 
-- **[Risk] Documents relying on implicit 1.15 spacing** → Mitigated: Any Word-created document has `line=276` in its Normal style, which goes through the explicit multiplier path. Only documents that truly omit line spacing (rare, non-Word tools) are affected — and for those, 1.0 is correct.
+- **[Risk] Documents relying on implicit 1.15 spacing** → Mitigated: Any document from the common producers has `line=276` in its Normal style, which goes through the explicit multiplier path. Only documents that truly omit line spacing (rare, other tools) are affected — and for those, 1.0 is correct.
 - **[Risk] Existing test expectations** → Mitigated: Tests using the default 1.15 may need updated height expectations. Run full test suite to identify.
 - **[Risk] Visual regression for users** → Mitigated: The change makes rendering _more correct_ per spec. Documents that were rendering too tall will now render at the correct height.

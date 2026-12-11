@@ -1,7 +1,7 @@
 {
   "name": "@docx-editor.dev/pro",
-  "version": "2.41.1",
-  "description": "Commercial capabilities for @docx-editor.dev: the review module (comments, tracked changes, markup rendering), custom inline nodes, realtime collaboration, and advanced drawing rendering.",
+  "version": "2.44.0",
+  "description": "Commercial capabilities for @docx-editor.dev: the review module (comments, tracked changes, markup rendering), custom inline nodes, realtime collaboration, advanced drawing rendering, and automatic hyphenation.",
   "sideEffects": false,
   "type": "module",
   "exports": {
@@ -60,6 +60,11 @@
       "import": "./dist/drawing/index.js",
       "require": "./dist/drawing/index.cjs"
     },
+    "./hyphenation": {
+      "types": "./dist/hyphenation/index.d.ts",
+      "import": "./dist/hyphenation/index.js",
+      "require": "./dist/hyphenation/index.cjs"
+    },
     "./compare-worker": {
       "import": "./dist/compare-worker.js"
     },
@@ -80,9 +85,9 @@
     "license:add": "license-check-and-add add -f license-check.json"
   },
   "peerDependencies": {
-    "@docx-editor.dev/core": "~2.41.0",
-    "@docx-editor.dev/react": "~2.41.0",
-    "@docx-editor.dev/vue": "~2.41.0",
+    "@docx-editor.dev/core": "~2.44.0",
+    "@docx-editor.dev/react": "~2.44.0",
+    "@docx-editor.dev/vue": "~2.44.0",
     "react": "^18.0.0 || ^19.0.0",
     "react-dom": "^18.0.0 || ^19.0.0",
     "vue": "^3.3.0",
@@ -117,20 +122,21 @@
     }
   },
   "dependencies": {
-    "emf-converter": "4.29.0",
+    "emf-converter": "5.0.4",
     "y-protocols": "^1.0.7"
   },
   "devDependencies": {
     "@docx-editor.dev/core": "workspace:*",
     "@docx-editor.dev/editor-api": "workspace:*",
+    "@docx-editor.dev/hyphenation-patterns": "workspace:*",
     "@docx-editor.dev/i18n": "workspace:*",
     "@docx-editor.dev/react": "workspace:*",
     "@docx-editor.dev/vue": "workspace:*",
     "@happy-dom/global-registrator": "^21.0.4",
-    "@hocuspocus/provider": "^4.8.0",
-    "@hocuspocus/server": "^4.8.0",
+    "@hocuspocus/provider": "^4.9.0",
+    "@hocuspocus/server": "^4.9.0",
     "@testing-library/react": "^16.3.3",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "fflate": "^0.8.2",
     "license-check-and-add": "^4.0.5",
     "react": "^19.3.1",

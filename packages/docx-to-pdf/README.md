@@ -24,7 +24,7 @@ Use Node.js 20.16.0 or later in the 20.x release line, or Node.js 22.3.0 or late
 npm install @docx-editor.dev/docx-to-pdf @docx-editor.dev/core
 ```
 
-For Chinese, Japanese, or Korean text, supply suitable fonts or install the optional `@docx-editor.dev/fonts-cjk` package. The converter finds the package without configuration.
+For Chinese, Japanese, or Korean text, supply suitable fonts or install the optional `@docx-editor.dev/fonts-cjk` package. The converter finds the package without configuration. Install it on Linux servers and containers: they usually have no CJK fonts, and that text is then missing from the PDF.
 
 If you previously relied on bundled CJK coverage, add the optional package to your production dependencies. For installation and deployment details, see [Configure PDF fonts](docs/fonts.md).
 
@@ -41,9 +41,13 @@ const result = await exportPdf(source, {
 });
 
 await writeFile('document.pdf', result.bytes);
+
+// Content that the PDF draws differently or leaves out. `information` needs no action.
+for (const { severity, code, message } of result.diagnostics)
+  if (severity !== 'information') console.warn(`${code}: ${message}`);
 ```
 
-Conversion preserves the source DOCX. Browser applications must send the document to a Node.js server for conversion.
+The conversion succeeds and returns these diagnostics; it does not print them. A `missing-glyph` diagnostic means that no font supplied some characters, and that text is missing from the PDF. Pass `fidelityPolicy: 'strict'` to throw instead. Conversion preserves the source DOCX. Browser applications must send the document to a Node.js server for conversion.
 
 ## Reuse a layout
 
@@ -53,7 +57,7 @@ Use `openDocumentForExport` and `exportPdfFrom` to reuse font resolution and lay
 
 | Option | Default | Behavior |
 | --- | --- | --- |
-| `fidelityPolicy` | `'strict'` | Rejects unsupported or approximate output. Use `'best-effort'` to return available output with diagnostics. |
+| `fidelityPolicy` | `'best-effort'` | Returns available output with diagnostics. Use `'strict'` to reject unsupported or approximate output. |
 | `displayMode` | `'all-markup'` | Shows tracked insertions and deletions. Use `'proposed'` for the text with all changes accepted or `'original'` for the original content. |
 | `comments` | `true` | Includes native PDF annotations. Set to `false` to omit them. |
 | `useSystemFonts` | `true` | Searches standard operating system directories for supported font files. Set to `false` to disable this search. |
@@ -61,6 +65,8 @@ Use `openDocumentForExport` and `exportPdfFrom` to reuse font resolution and lay
 | `maxOutputBytes` | `67108864` | Limits output to 64 MiB. You can lower this limit. |
 | `maxPages` | `10000` | Limits output pages after layout. You can lower this limit. |
 | `signal` | — | Cancels conversion through an `AbortSignal`. |
+
+Before version 2.45, `fidelityPolicy` defaulted to `'strict'`. To keep refusing unsupported or approximate output, pass `fidelityPolicy: 'strict'`.
 
 The result includes `bytes`, `pageCount`, `layoutRevision`, `displayMode`, `fontResolution`, `diagnostics`, and `timings`. Timings report milliseconds spent opening the document, laying out pages, painting content, and encoding the PDF. Each result owns its byte buffer.
 
@@ -70,7 +76,7 @@ Use `fonts` to provide font sources before the installed and packaged sources. U
 
 `glyphFallbacks` specifies an ordered list of fonts for missing glyphs. The defaults cover symbols, Arabic, Hebrew, mathematics, and color emoji. Their font files ship in `@docx-editor.dev/fonts`, and the editor uses the same fallback rules. They also cover CJK text when `@docx-editor.dev/fonts-cjk` is installed. Emoji from a COLR font retain their palette colors and extractable text.
 
-`fontPolicy` controls font-source failures and family coverage. `fidelityPolicy: 'strict'` rejects generic substitutions that can change pagination. `fidelityPolicy: 'best-effort'` uses those substitutes and reports them. Inspect `result.fontResolution` for selected faces and source failures.
+`fontPolicy` controls font-source failures and family coverage. `fidelityPolicy: 'best-effort'`, the default, uses substitutes that can change pagination and reports them. `fidelityPolicy: 'strict'` rejects them. Inspect `result.fontResolution` for selected faces and source failures.
 
 For optional fallback rejections, see [Separate font policy from PDF policy](docs/fonts.md#separate-font-policy-from-pdf-policy).
 
@@ -100,9 +106,9 @@ The converter reads PNG and JPEG images even when DOCX metadata declares another
 
 ## Limitations
 
-The converter includes the drawing module from `@docx-editor.dev/pro/drawing`, so charts, DrawingML diagrams, shape effects, VML text paths, and EMF and WMF pictures render. Treemap, sunburst, and map charts, and charts that combine a pie or radar plot with other plot types, do not render. Such a chart exports its saved fallback picture when it has one. Otherwise, it is left out with a `drawing` diagnostic, so the default strict export refuses the document. Drawings that the module cannot render, rotated table-cell text, unsupported equation fallbacks, some revision presentation, and other unsupported media produce diagnostics. Brightness and grayscale adjustments are not supported.
+The converter includes the drawing module from `@docx-editor.dev/pro/drawing`, so charts, DrawingML diagrams, shape effects, VML text paths, and EMF and WMF pictures render. Treemap, sunburst, and map charts, and charts that combine a pie or radar plot with other plot types, do not render. Such a chart exports its saved fallback picture when it has one. Otherwise, it is left out with a `drawing` diagnostic, so a strict export (`fidelityPolicy: 'strict'`) refuses the document. Drawings that the module cannot render, rotated table-cell text, unsupported equation fallbacks, some revision presentation, and other unsupported media produce diagnostics. Brightness and grayscale adjustments are not supported.
 
-The writer rejects variable fonts, missing glyphs, prohibited embedding, fonts that prohibit subsetting, and font containers that cannot be encoded. Tagged PDF, PDF/A, encryption, and forms are not supported.
+The writer embeds a variable font as a static instance at the weight that layout used. It rejects missing glyphs, prohibited embedding, fonts that prohibit subsetting, and font containers that cannot be encoded. Tagged PDF, PDF/A, encryption, and forms are not supported.
 
 ## Errors and resource limits
 
@@ -115,11 +121,12 @@ The writer rejects variable fonts, missing glyphs, prohibited embedding, fonts t
 | `PdfOutputLimitError` | Encoded bytes exceeded `maxOutputBytes`. Inspect `limit` and `actual`. Extends `PdfEncodingError`. |
 | `PdfPageLimitError` | Layout exceeded `maxPages`. Inspect `limit` and `actual`. Extends `RangeError`. |
 | `PdfEncodingError` | PDF encoding failed. Inspect `cause`. |
+| `PdfPoolQueueFullError` | A worker pool refused a document because its queue is full. Its `code` is `poolQueueFull`. Retry later or raise `maxQueue`. |
 | `TypeError` or `RangeError` | An argument is invalid or a size limit was exceeded. |
 
 The writer compresses content streams and embeds font subsets. It retains layout records and font data until conversion finishes. Core's resource limits also apply.
 
-Cancellation is checked between layout, paint, and encoding batches. Synchronous font and image operations cannot be interrupted mid-call. For a hard deadline or heap limit, run conversion in a worker and configure `resourceLimits.maxOldGenerationSizeMb`.
+Cancellation is checked between layout, paint, and encoding batches. Synchronous font and image operations cannot be interrupted mid-call. For a hard deadline or a heap limit for each document, convert with a pool from `createPdfExportPool`. See [PDF export speed and scaling](docs/scaling.md).
 
 ## Developer guides
 
@@ -127,6 +134,7 @@ Cancellation is checked between layout, paint, and encoding batches. Synchronous
 - [PDF export API](docs/api.md): options, result fields, diagnostics, stable error codes, and resource boundaries.
 - [Configure PDF fonts](docs/fonts.md): custom files, source order, policies, and troubleshooting.
 - [Integrate PDF conversion](docs/integrations.md): HTTP responses, Next.js, deployment, and batches.
+- [PDF export speed and scaling](docs/scaling.md): warm-up, worker pools, deadlines, pool errors, monitoring, batches, and memory limits.
 
 ## Run the demo
 

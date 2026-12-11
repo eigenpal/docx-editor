@@ -84,6 +84,8 @@ export const ToolbarIndent = definePart('list.indent');
 export { ToolbarTableInsert } from './TableInsert';
 export { ToolbarAddComment } from './AddComment';
 export const ToolbarComments = definePart('review.comments');
+/** Automatic hyphenation for the document (`layout.hyphenation`), a toggle. */
+export const ToolbarHyphenation = definePart('layout.hyphenation');
 
 /** @public */
 export const ToolbarLink = defineComponent({

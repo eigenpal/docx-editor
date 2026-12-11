@@ -12,11 +12,11 @@ import {
   inspectDrawingSupport,
   readOoxmlPackage,
 } from '../../store/index.ts';
-import { smartArtDocx } from '../../store/__tests__/smartart-fixture.ts';
+import { diagramDocx } from '../../store/__tests__/diagram-fixture.ts';
 import { previewDocument, previewShape } from '../../store/__tests__/drawing-support-fixtures.ts';
 
 const documents = {
-  'a SmartArt diagram': smartArtDocx({
+  'a DrawingML diagram': diagramDocx({
     shapes: [{ preset: 'rect', off: [1000, 2000], ext: [3000, 4000] }],
   }),
   'a drawing in alternative content': previewDocument(

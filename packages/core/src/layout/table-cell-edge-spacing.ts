@@ -12,7 +12,7 @@ import {
 /**
  * Drop the auto gap where a paragraph meets its cell's own boundary.
  *
- * `w:beforeAutospacing` / `w:afterAutospacing` resolve to Word's automatic value, and that
+ * `w:beforeAutospacing` / `w:afterAutospacing` resolve to the automatic value, and that
  * value applies BETWEEN paragraphs — including between two inside one cell. It contributes
  * nothing across a cell boundary: a captured control at 10pt with an 11.52pt line pitch puts
  * 26.16pt between two auto-spaced paragraphs in a cell, the same as in the body, while the

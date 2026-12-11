@@ -77,6 +77,11 @@ const ICON_FOR_SLOT: Record<string, string> = {
   'table.cellFill': 'format_color_fill',
   'table.mergeCells': 'call_merge',
   'table.splitCell': 'call_split',
+  'table.headerRow': 'table_rows',
+  'table.moveRowUp': 'arrow_upward',
+  'table.moveRowDown': 'arrow_downward',
+  'table.moveColumnLeft': 'arrow_back',
+  'table.moveColumnRight': 'arrow_forward',
   'insert.textBox': 'format_shapes',
   'insert.chart': 'insert_chart',
   'insert.footnote': 'superscript',
@@ -117,9 +122,14 @@ const ICON_FOR_SLOT: Record<string, string> = {
   'insert.sectionBreakNextPage': 'horizontal_rule',
   'insert.sectionBreakContinuous': 'border_horizontal',
   'insert.toc': 'toc',
+  'insert.refreshToc': 'toc',
   'insert.bookmark': 'bookmark',
   'insert.goToBookmark': 'bookmarks',
+  'insert.header': 'vertical_align_top',
+  'insert.footer': 'vertical_align_bottom',
+  'insert.pageNumbers': 'format_list_numbered',
   'insert.watermark': 'branding_watermark',
+  'layout.hyphenation': 'wrap_text',
 };
 
 const INSERT_NOTE_AND_TOC_SLOTS = ['insert.footnote', 'insert.endnote', 'insert.toc'] as const;

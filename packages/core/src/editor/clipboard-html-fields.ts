@@ -1,6 +1,6 @@
-// Word's field structure in clipboard HTML.
+// Field structure in clipboard HTML.
 //
-// Word writes a field as conditional comments around its result: `<!--[if supportFields]>`
+// The clipboard writes a field as conditional comments around its result: `<!--[if supportFields]>`
 // holds a `field-begin` marker span, the instruction text and a `field-separator` marker, and a
 // later comment holds the `field-end` marker. A browser keeps those comments as inert Comment
 // nodes, and the result between them is ordinary HTML. Reading the markers back gives the
@@ -11,7 +11,7 @@
 // with a bounded tokenizer and never parsed as markup or executed; instruction text is escaped
 // into `w:instrText`, and field instructions stay inert in the engine. Comment size, marker
 // count and instruction length are capped. Only inert field types survive the paste: a field
-// that runs a command or loads a file or address when a word processor updates it (`DDEAUTO`,
+// that runs a command or loads a file or address when it is updated (`DDEAUTO`,
 // `INCLUDETEXT`, `INCLUDEPICTURE`, `LINK`) keeps its result text and loses its field, and so
 // does a field whose instruction starts with a nested field or a `HYPERLINK` to anything but
 // a web, mail or phone address or a bookmark. Markers
@@ -65,9 +65,9 @@ function pasteKeepsField(instruction: string): boolean {
   return isEvaluableField(instruction) || INERT_FIELDS.has(keyword);
 }
 
-/** A Word field comment longer than this is not field markup; it is ignored. */
+/** A field comment longer than this is not field markup; it is ignored. */
 const MAX_FIELD_COMMENT_LENGTH = 16_384;
-/** Instruction text past this length is not a field instruction Word writes. */
+/** Instruction text past this length is not a real field instruction. */
 const MAX_INSTRUCTION_LENGTH = 2_048;
 /** Field markers one paste may carry. */
 const MAX_FIELD_MARKERS = 30_000;
@@ -119,10 +119,10 @@ const markersLeft = new WeakMap<object, number>();
 const openFields = new WeakMap<object, boolean[]>();
 
 /**
- * The field runs one Word `supportFields` comment stands for, in order. Empty for any other
+ * The field runs one `supportFields` comment stands for, in order. Empty for any other
  * comment, or when the comment is outside the bounds.
  */
-export function wordFieldRuns(comment: string, paste: object): string[] {
+export function desktopFieldRuns(comment: string, paste: object): string[] {
   if (!comment.startsWith('[if supportFields]>') || comment.length > MAX_FIELD_COMMENT_LENGTH)
     return [];
   const body = comment.slice('[if supportFields]>'.length).replace(/<!\[endif\]\s*$/, '');
@@ -178,7 +178,7 @@ function keptFieldRuns(runs: readonly FieldRun[]): readonly boolean[] {
   const keep = runs.map(() => true);
   // Each open field: whether its separator has been seen, the runs that belong to it, its
   // instruction text, and whether a nested field opened before its own keyword. Such a field's
-  // type is only known once a word processor updates the nested one, so it does not stay.
+  // type is only known once the nested one is updated, so it does not stay.
   const open: {
     separated: boolean;
     own: number[];

@@ -5,6 +5,7 @@ import type {
 } from '../store/store/formattable-runs.ts';
 // Resolve the formatting lane without copying inherited properties into a write.
 import type { OoxmlElement, OoxmlNode } from '../store/package/ooxml-tree.ts';
+import { readHalfPointMeasure } from '../store/units.ts';
 import type { ComplexScriptContext } from '../store/store/direct-properties.ts';
 import {
   propertyContainer,
@@ -95,10 +96,10 @@ export function runFontSizeFormattingContext(
   };
 }
 
-/** A positive integer half-point size from a `w:sz` or `w:szCs` value, or null. */
+/** `ST_HpsMeasure` (ECMA-376 Part 1, 17.18.42): half-points, or a universal measure. */
 function halfPointsOf(value: string | undefined): number | null {
-  const parsed = value === undefined ? Number.NaN : Number(value);
-  return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  const parsed = readHalfPointMeasure(value);
+  return parsed !== null && parsed > 0 ? parsed : null;
 }
 
 function createContext(

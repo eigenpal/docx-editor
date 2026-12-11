@@ -3,8 +3,8 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// The chartex category and value axes, with the rules measured against reference renderings
-// of waterfall charts (9 pt labels): the label box limit of a third of the frame's box height,
+// The chartex category and value axes, with their layout rules
+// for waterfall charts (9 pt labels): the label box limit of a third of the frame's box height,
 // one row against the whole text, two staggered rows tried at 1.335 slots and kept at 1.293,
 // turned labels at the first of 30, 60 and 90 degrees whose footprint fits, the plot moves
 // that keep labels inside the box, the 6.49 pt value label gap and the room above the plot.

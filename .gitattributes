@@ -1,2 +1,5 @@
 *.png binary
 packages/editor-api/compat/reference/word.full-inventory.json linguist-generated=true
+
+# Vendored third-party pattern files: byte for byte as upstream, so their checksums hold.
+packages/hyphenation-patterns/vendor/*.tex -text

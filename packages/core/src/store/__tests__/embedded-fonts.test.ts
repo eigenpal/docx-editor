@@ -39,7 +39,7 @@ describe('embedded-font deobfuscation follows ECMA-376 Part 4 §2.8.1', () => {
     expect([...round]).toEqual([...original]);
   });
 
-  test('braces and hyphens are accepted, since Word writes both forms', () => {
+  test('braces and hyphens are accepted, since producers write both forms', () => {
     const zeros = new Uint8Array(32);
     const braced = deobfuscateFont(zeros, `{${GUID}}`)!;
     const bare = deobfuscateFont(zeros, GUID.replace(/-/g, ''))!;

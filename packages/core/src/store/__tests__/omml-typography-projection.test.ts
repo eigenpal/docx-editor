@@ -37,7 +37,7 @@ function project(body: string) {
   return projection;
 }
 
-test('keeps both script roles with legal Word fonts and normal/literal math properties', () => {
+test('keeps both script roles with legal run fonts and normal/literal math properties', () => {
   const projection = project(
     `<m:sSubSup><m:e>${run('Q', font)}</m:e><m:sub>${run('4', font)}</m:sub><m:sup>${run('al', '<m:rPr><m:lit/><m:nor/></m:rPr>' + font)}</m:sup></m:sSubSup>`
   );
@@ -89,7 +89,7 @@ test.each([
 });
 
 test.each([
-  '<w:rPr><w:rFonts w:ascii="Font A" w:hint="eastAsia"/></w:rPr>',
+  '<w:rPr><w:rFonts w:ascii="Font A" w:hint="latin"/></w:rPr>',
   '<m:rPr><m:unknown/></m:rPr>',
   '<w:rPr><w:constructor/></w:rPr>',
   '<m:rPr><m:__proto__/></m:rPr>',

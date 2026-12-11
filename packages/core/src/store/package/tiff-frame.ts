@@ -1,7 +1,10 @@
 // The first frame of a TIFF as RGBA, for the hosts that convert TIFF pictures to PNG. DOM-free:
-// the browser port encodes the frame with a canvas, the server port without one.
+// the browser port encodes the frame with a canvas; `convertTiffToPng` encodes it without one.
 
 import type { ImageResourceLimits } from '../runtime/limits.ts';
+import { MAX_RASTER_DPI, MIN_RASTER_DPI } from './png-physical-density.ts';
+import type { RasterDensity } from './raster-png.ts';
+import { boundDeflateStrips, type TiffDecodeNamespace } from './tiff-inflate.ts';
 
 /** The slice of the TIFF decoder this reads. IFDs are read before any pixels are touched. */
 interface TiffImageDirectory {
@@ -11,7 +14,7 @@ interface TiffImageDirectory {
 }
 
 interface TiffDecoderModule {
-  decode(buffer: ArrayBuffer): TiffImageDirectory[];
+  decode: ((buffer: ArrayBuffer) => TiffImageDirectory[]) & TiffDecodeNamespace;
   decodeImage(buffer: ArrayBuffer, ifd: TiffImageDirectory): void;
   toRGBA8(ifd: TiffImageDirectory): Uint8Array;
 }
@@ -22,6 +25,40 @@ function tiffTagInteger(directory: TiffImageDirectory, tag: string): number | nu
   if (!Array.isArray(value) || value.length === 0) return null;
   const first = Number(value[0]);
   return Number.isSafeInteger(first) && first > 0 ? first : null;
+}
+
+/** XResolution and YResolution (RATIONAL), and ResolutionUnit (SHORT: 2 inch, 3 centimetre). */
+const TAG_X_RESOLUTION = 't282';
+const TAG_Y_RESOLUTION = 't283';
+const TAG_RESOLUTION_UNIT = 't296';
+const RESOLUTION_UNIT_CENTIMETRE = 3;
+const CENTIMETRES_PER_INCH = 2.54;
+
+/** First RATIONAL of a tag as a positive finite number. The decoder reads one as `[num, den]`. */
+function tiffTagRational(directory: TiffImageDirectory, tag: string): number | null {
+  const value = directory[tag];
+  if (!Array.isArray(value) || !Array.isArray(value[0])) return null;
+  const [numerator, denominator] = value[0] as unknown[];
+  const ratio = Number(numerator) / Number(denominator);
+  return Number.isFinite(ratio) && ratio > 0 ? ratio : null;
+}
+
+/**
+ * The first directory's density in dots per inch, or null when it states none, uses no
+ * absolute unit (ResolutionUnit 1), or falls outside the bounds a PNG density read accepts.
+ * ResolutionUnit defaults to inches when absent.
+ */
+function tiffDensity(directory: TiffImageDirectory): RasterDensity | null {
+  const x = tiffTagRational(directory, TAG_X_RESOLUTION);
+  const y = tiffTagRational(directory, TAG_Y_RESOLUTION);
+  if (x === null || y === null) return null;
+  const unit = tiffTagInteger(directory, TAG_RESOLUTION_UNIT) ?? 2;
+  if (unit !== 2 && unit !== RESOLUTION_UNIT_CENTIMETRE) return null;
+  const scale = unit === RESOLUTION_UNIT_CENTIMETRE ? CENTIMETRES_PER_INCH : 1;
+  const dpiX = x * scale;
+  const dpiY = y * scale;
+  const inBounds = (dpi: number) => dpi >= MIN_RASTER_DPI && dpi <= MAX_RASTER_DPI;
+  return inBounds(dpiX) && inBounds(dpiY) ? { dpiX, dpiY } : null;
 }
 
 /** Byte size of one value of each TIFF field type, BYTE through IFD. */
@@ -82,11 +119,56 @@ function confineToFirstDirectory(bytes: Uint8Array): boolean {
   return true;
 }
 
+/** The most bits one sample may hold. Baseline TIFF uses 1 to 16, floating point 32. */
+const MAX_BITS_PER_SAMPLE = 32;
+/** The most samples one pixel may hold: CMYK with alpha and a few extra channels. */
+const MAX_SAMPLES_PER_PIXEL = 8;
+
+/** A tag's first value when present, the default when absent, or null when present but unusable. */
+function tiffTagOr(directory: TiffImageDirectory, tag: string, fallback: number): number | null {
+  return directory[tag] === undefined ? fallback : tiffTagInteger(directory, tag);
+}
+
+/**
+ * Whether the buffers the decoder sizes from the file fit the limits. The decoder allocates
+ * `height × ceil(width × bits per pixel / 8)` bytes for the image, and one tile buffer for a
+ * tiled image. Bits per pixel come from BitsPerSample (t258) and SamplesPerPixel (t277), or,
+ * for two camera raw layouts, from StripByteCounts (t279) and RowsPerStrip (t278). All of them
+ * are file-supplied, so each is bounded here before `decodeImage` runs. The extent check alone
+ * leaves a tiny file free to ask for gigabytes through a large sample count.
+ */
+function decoderBuffersFit(
+  directory: TiffImageDirectory,
+  pixelWidth: number,
+  pixelHeight: number,
+  limits: ImageResourceLimits
+): boolean {
+  const bitsPerSample = tiffTagOr(directory, 't258', 1);
+  const samplesPerPixel = tiffTagOr(directory, 't277', 1);
+  if (bitsPerSample === null || samplesPerPixel === null) return false;
+  if (bitsPerSample > MAX_BITS_PER_SAMPLE || samplesPerPixel > MAX_SAMPLES_PER_PIXEL) return false;
+  // The decoder replaces bits per pixel for these layouts; refuse them rather than model them.
+  if (directory['t50885'] !== undefined) return false;
+  const photometric = tiffTagInteger(directory, 't262');
+  if (photometric === 32803 && directory['t279'] !== undefined) return false;
+  const bitsPerPixel = bitsPerSample * samplesPerPixel;
+  const imageBytes = pixelHeight * Math.ceil((pixelWidth * bitsPerPixel) / 8);
+  if (imageBytes > limits.maxDecodedBytes) return false;
+  if (directory['t322'] === undefined) return true;
+  const tileWidth = tiffTagInteger(directory, 't322');
+  const tileHeight = tiffTagInteger(directory, 't323');
+  if (tileWidth === null || tileHeight === null) return false;
+  if (tileWidth > limits.maxDimension || tileHeight > limits.maxDimension) return false;
+  return Math.ceil((tileWidth * tileHeight * bitsPerPixel) / 8) <= limits.maxDecodedBytes;
+}
+
 /** A decoded TIFF frame. */
 export interface DecodedTiffFrame {
   readonly rgba: Uint8Array;
   readonly pixelWidth: number;
   readonly pixelHeight: number;
+  /** The first directory's density, when it states a usable one. */
+  readonly density: RasterDensity | null;
 }
 
 /**
@@ -112,6 +194,7 @@ export async function decodeTiffFrame(
     default?: TiffDecoderModule;
   };
   const decoder = imported.default ?? imported;
+  boundDeflateStrips(decoder.decode);
 
   const page = decoder.decode(buffer)[0];
   if (!page) return null;
@@ -122,10 +205,11 @@ export async function decodeTiffFrame(
   if (pixelWidth > limits.maxPixels / pixelHeight) return null;
   const pixelCount = pixelWidth * pixelHeight;
   if (pixelCount * 4 > limits.maxDecodedBytes) return null;
+  if (!decoderBuffersFit(page, pixelWidth, pixelHeight, limits)) return null;
 
   decoder.decodeImage(buffer, page);
   if (page.width !== pixelWidth || page.height !== pixelHeight) return null;
   const rgba = decoder.toRGBA8(page);
   if (rgba.length !== pixelCount * 4) return null;
-  return Object.freeze({ rgba, pixelWidth, pixelHeight });
+  return Object.freeze({ rgba, pixelWidth, pixelHeight, density: tiffDensity(page) });
 }

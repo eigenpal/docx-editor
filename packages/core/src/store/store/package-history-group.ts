@@ -60,6 +60,14 @@ export class PackageHistoryGroups {
     readonly pointer: HistoryPointer;
   } | null = null;
 
+  /** Pointers a grouped frame merged into a newer one. */
+  private readonly replaced = new WeakSet<object>();
+
+  /** Whether a grouped frame merged `pointer` into a newer pointer. */
+  merged(pointer: object): boolean {
+    return this.replaced.has(pointer);
+  }
+
   /** Forget the open group: undo, redo and a history split are boundaries. */
   close(): void {
     this.open = null;
@@ -91,6 +99,7 @@ export class PackageHistoryGroups {
       return started;
     }
     undoOrder.pop();
+    this.replaced.add(open.pointer);
     // The newest frame first: when both pointers name one store, its entry is on top.
     const last = pointer.kind === 'story' ? discard(pointer.partName) : null;
     const first = open.pointer.kind === 'story' ? discard(open.pointer.partName) : null;

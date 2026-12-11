@@ -1,7 +1,7 @@
 /**
  * Create the LARGE STYLED-TEXT fixture for renderer run-grouping benchmarks.
  *
- * The comprehensive Word fixture (`sample.docx`) proves breadth — every element type
+ * The comprehensive element fixture (`sample.docx`) proves breadth — every element type
  * once. This fixture proves SCALE at the specific thing run grouping changes: many
  * words per line, many authored runs per paragraph, and long runs that cross line and
  * page boundaries.
@@ -155,7 +155,7 @@ function buildBody() {
   parts.push(para(run('4. Whitespace preservation', '<w:b/>')));
   parts.push(para(run('Repeated     spaces     between     words.')));
   parts.push(para(run('   Leading spaces and trailing spaces.   ')));
-  // REAL `<w:tab/>` elements — what Word actually writes. Authoring a literal \t inside
+  // REAL `<w:tab/>` elements — what producers actually write. Authoring a literal \t inside
   // `w:t` exercises a shape the parser never sees from a genuine document, and this repo
   // has already been burned once by a literal-tab root cause.
   parts.push(
@@ -164,7 +164,7 @@ function buildBody() {
     )
   );
   // Kept deliberately as a HOSTILE-INPUT case: a literal tab inside w:t. It must not
-  // crash or be normalised away, but it is not how Word encodes a tab.
+  // crash or be normalised away, but it is not how producers encode a tab.
   parts.push(para(run('Hostile literal tab:\tstill one run.')));
   parts.push(para(run('Non breaking spaces hold together.')));
   parts.push(para('')); // empty paragraph

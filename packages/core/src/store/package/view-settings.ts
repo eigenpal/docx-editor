@@ -14,18 +14,18 @@ export interface DocumentViewSettings {
   /**
    * `w:doNotShadeFormData` (§17.15.1.49) — do NOT shade legacy form fields.
    *
-   * Word draws a grey block behind every `w:ffData` field so a reader can find the blanks in a
+   * A grey block is drawn behind every `w:ffData` field so a reader can find the blanks in a
    * form. It is on by DEFAULT, and this element is how a document turns it off, so the absent
    * case means shading. Reading the name as "shade form data" inverts it and blanks the shading
    * on exactly the documents that asked for it loudest.
    *
-   * Never printed, by Word or by us: it marks where to type, and a printed form has no blanks
+   * Never printed: it marks where to type, and a printed form has no blanks
    * to find.
    */
   readonly doNotShadeFormData: boolean;
 }
 
-/** The defaults a document with no `settings.xml` gets: everything Word would shade, shaded. */
+/** The defaults a document with no `settings.xml` gets: everything shaded by default, shaded. */
 export const DEFAULT_VIEW_SETTINGS: DocumentViewSettings = Object.freeze({
   doNotShadeFormData: false,
 });

@@ -240,7 +240,7 @@ Comment parts and their siblings SHALL pass the canonical tree fingerprint on an
 
 ### Requirement: Comment and paraId allocation is bounded and document-seeded
 
-Comment ids share `ST_DecimalNumber`'s unbounded schema type and Word's signed 32-bit limit, and SHALL be allocated by seeding from the document's maximum comment id plus one, never from a clock, timestamp, random source, or hash.
+Comment ids share `ST_DecimalNumber`'s unbounded schema type and the signed 32-bit limit consumers apply, and SHALL be allocated by seeding from the document's maximum comment id plus one, never from a clock, timestamp, random source, or hash.
 
 `w14:paraId` is `ST_LongHexNumber` — `xsd:hexBinary` of length 4, so exactly **8 hex digits**. An allocated value SHALL be 8 hex digits, unique within the document, and SHALL NOT be the reserved all-zero value.
 
@@ -254,16 +254,16 @@ Comment ids share `ST_DecimalNumber`'s unbounded schema type and Word's signed 3
 - **WHEN** a `w14:paraId` is allocated on first thread write
 - **THEN** it is exactly 8 hex digits, is not all zeros, and collides with no existing value in the document
 
-#### Scenario: Exported ids open in Word
+#### Scenario: Exported ids open in other DOCX applications
 
-- **WHEN** a document with engine-authored comments and replies is saved and opened in Word
+- **WHEN** a document with engine-authored comments and replies is saved and opened in other DOCX applications
 - **THEN** it opens without a repair prompt and the thread structure is intact
 
 ### Requirement: A comment range is not confined to one paragraph
 
 A comment anchor SHALL be a RANGE over two positions, each a paragraph identity plus a UTF-16 offset, and the two positions SHALL be allowed to sit in different paragraphs, different cells, and different rows.
 
-`EG_RangeMarkupElements` — which is where `w:commentRangeStart` and `w:commentRangeEnd` live — sits in `EG_PContent` AND between block-level siblings, so Word writes the markers between paragraphs, between table rows, and between cells as freely as it writes them between runs. A model that anchors a comment inside one paragraph therefore describes only some of the comments a real file holds.
+`EG_RangeMarkupElements` — which is where `w:commentRangeStart` and `w:commentRangeEnd` live — sits in `EG_PContent` AND between block-level siblings, so producers write the markers between paragraphs, between table rows, and between cells as freely as they write them between runs. A model that anchors a comment inside one paragraph therefore describes only some of the comments a real file holds.
 
 A marker written between blocks SHALL anchor to the nearest position in reading order rather than being dropped, and the container holding it SHALL NOT be demoted for holding it — a demoted `w:tbl` is a table nothing downstream finds a row in.
 
@@ -308,7 +308,7 @@ Both boundaries of a range SHALL activate the comment, so a caret resting at a r
 
 #### Scenario: Markers inside a link yield an anchor
 
-- **WHEN** the range markers are written inside `w:hyperlink`, as Word writes them for a comment on link text
+- **WHEN** the range markers are written inside `w:hyperlink`, as producers write them for a comment on link text
 - **THEN** the comment anchors over the link text rather than reporting orphaned
 
 #### Scenario: A note reference occupies one position

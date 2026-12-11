@@ -1,7 +1,7 @@
 // The file-supplied count never reaches `.repeat()` unclamped.
 const MAX_TAB_RUN = 64;
 
-/** Map Word's `mso-tab-count` to semantic tab elements, clamped to a fixed bound. */
+/** Map `mso-tab-count` to semantic tab elements, clamped to a fixed bound. */
 export function htmlTabRunContents(raw: string | undefined): string {
   if (raw === undefined) return '';
   const trimmed = raw.trim();
@@ -9,7 +9,7 @@ export function htmlTabRunContents(raw: string | undefined): string {
   return '<w:tab/>'.repeat(Math.min(Number.parseInt(trimmed, 10), MAX_TAB_RUN));
 }
 
-/** Map Word's closed positional-tab attributes to a semantic `w:ptab`. */
+/** Map the closed positional-tab attributes to a semantic `w:ptab`. */
 export function htmlPositionalTabXml(element: Element): string {
   const alignment = element.getAttribute('alignment')?.trim().toLowerCase();
   const relativeTo = element.getAttribute('relativeto')?.trim().toLowerCase();

@@ -5,18 +5,21 @@
   "scripts": {
     "dev": "nuxt dev --port 3002",
     "build": "nuxt build",
-    "preview": "nuxt preview"
+    "preview": "nuxt preview",
+    "typecheck:vue": "node ../../scripts/typecheck-vue.mjs --all --project nuxt"
   },
   "dependencies": {
     "@docx-editor.dev/core": "workspace:*",
+    "@docx-editor.dev/fonts": "workspace:*",
+    "@docx-editor.dev/i18n": "workspace:*",
     "@docx-editor.dev/nuxt": "workspace:*",
-    "@docx-editor.dev/vue": "workspace:*",
-    "vue": "^3.5.0",
     "@docx-editor.dev/pro": "workspace:*",
-    "fflate": "^0.8.2"
+    "@docx-editor.dev/vue": "workspace:*",
+    "vue": "^3.5.0"
   },
   "devDependencies": {
     "nuxt": "^4.4.6",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "vue-tsc": "^3.3.14"
   }
 }

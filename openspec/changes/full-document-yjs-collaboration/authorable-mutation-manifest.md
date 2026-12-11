@@ -152,7 +152,7 @@ Independent of this freeze:
 | --------------------------------- | ------------------------------------------------------------ | -------------------------------------------- |
 | repeating-section-item            | `TreeDocOp` kinds                                            | Validate and apply return `unsupported`      |
 | table-merge-split                 | `mergeCells`, `splitCell`                                    | No `TreeDocOp`; table planner refuses        |
-| table-properties-header-select    | `toggleHeaderRow`, `selectTableRegion`, `setTableProperties` | No `TreeDocOp`; tree editor refuses          |
+| table-properties-header-select    | `selectTableRegion`, `setTableProperties`                    | No `TreeDocOp`; tree editor refuses          |
 | column-break                      | `insertBreak` kind `column`                                  | Support gate refuses                         |
 | continuous-section-break          | chrome slot                                                  | `commandForSlot` is null                     |
 | content-control-picture-repeating | control kinds                                                | Insert allowlist omits them                  |
@@ -177,7 +177,7 @@ Independent of this freeze:
 - `withoutPart` is not on the public package barrel.
 - One command can emit several ops. Slot mapping is not 1:1 with kinds.
 - Generic OOXML has no dedicated op. Admitted ops must keep generic children.
-- `openspec/changes/word-fidelity-review-findings.md` is not a change directory.
+- `openspec/changes/layout-fidelity-review-findings.md` is not a change directory.
 
 ## Coverage
 

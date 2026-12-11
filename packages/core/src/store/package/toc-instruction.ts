@@ -60,7 +60,7 @@ export function parseTocInstruction(raw: string): TocInstruction | null {
   }
 
   // Gallery TOC without an explicit \h still uses hyperlinks in practice; treat missing
-  // \h as hyperlink when \o is present (Word's Insert TOC default includes both).
+  // \h as hyperlink when \o is present (the standard Insert TOC default includes both).
   if (!hyperlink && /\\o\b/i.test(trimmed)) hyperlink = true;
 
   return {

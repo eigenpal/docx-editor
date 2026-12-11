@@ -1,5 +1,6 @@
 import { parseCharacterStyleField, type CharacterStyleField } from './field-character-style.ts';
-// FORMCHECKBOX / FORMDROPDOWN legacy form fields (§17.16.5.22, §17.16.5.16).
+import { parseAdvanceInstruction, type AdvanceFieldSpec } from './advance-field.ts';
+// FORMCHECKBOX / FORMDROPDOWN legacy form fields (§17.16.5.20, §17.16.5.21).
 //
 // Their state lives in `w:ffData` under the begin `w:fldChar`, read once at the trust boundary
 // by `store/package/field-nodes.ts` (`legacyFormFieldDataOf` — state only, macros never). This
@@ -8,7 +9,7 @@ import { parseCharacterStyleField, type CharacterStyleField } from './field-char
 // - FORMCHECKBOX always renders from ffData — the checked bit is the authority, so a stale
 //   cached glyph never wins. ☒ (U+2612) when checked, ☐ (U+2610) when not; an explicit
 //   `w:size` overrides the run's font size, `w:sizeAuto` keeps it.
-// - FORMDROPDOWN prefers its cached result (what Word last painted) and synthesizes the
+// - FORMDROPDOWN prefers its cached result (the last saved display) and synthesizes the
 //   selected entry only when the file cached none at all — a cached result that exists but
 //   is hidden stays hidden.
 //
@@ -35,7 +36,7 @@ import { resolveRunStyle, type ResolvedRunStyle, type ThemeFonts } from './run-s
 /** Which legacy form field a complex-field instruction names. */
 export type FormFieldKind = 'checkbox' | 'dropdown';
 
-/** BALLOT BOX WITH X — what Word paints for a checked FORMCHECKBOX. */
+/** BALLOT BOX WITH X — what a checked FORMCHECKBOX paints. */
 export const CHECKBOX_CHECKED_GLYPH = '☒';
 /** BALLOT BOX — the unchecked FORMCHECKBOX glyph. */
 export const CHECKBOX_UNCHECKED_GLYPH = '☐';
@@ -64,6 +65,8 @@ export interface CapturedInstructionSpecs {
   symbolSpec: SymbolFieldSpec | null;
   linkSpec: HyperlinkFieldSpec | null;
   formSpec: FormFieldKind | null;
+  /** The instruction is FORMTEXT (§17.16.5.22): the field's result is its editable text. */
+  formText?: boolean;
   buttonSpec: ButtonFieldSpec | null;
   docPropertySpec: DocPropertyField | null;
   /** DATE or TIME with a `\@` picture; shows the layout's field date when it has one. */
@@ -72,6 +75,8 @@ export interface CapturedInstructionSpecs {
   autonumSpec: AutonumFieldSpec | null;
   /** Recognized LISTNUM instruction; its number comes from the story's list walk. */
   listNumSpec?: ListNumFieldSpec | null;
+  /** A modeled ADVANCE instruction (17.16.5.2): it displays no result and moves later text. */
+  advanceSpec?: AdvanceFieldSpec | null;
 }
 
 /**
@@ -82,12 +87,16 @@ export interface CapturedInstructionSpecs {
 export function captureInstructionSpecs(pending: CapturedInstructionSpecs, raw: string): void {
   pending.hidesResult = /^\s*(?:ASK|SET)(?:\s|$)/i.test(raw);
   pending.characterStyleSpec = parseCharacterStyleField(raw);
+  pending.advanceSpec = parseAdvanceInstruction(raw);
+  if (pending.advanceSpec) return;
   pending.symbolSpec = parseSymbolInstruction(raw);
   if (pending.symbolSpec) return;
   pending.linkSpec = parseHyperlinkInstruction(raw);
   if (pending.linkSpec) return;
   pending.formSpec = parseFormFieldInstruction(raw);
   if (pending.formSpec) return;
+  pending.formText = normalizeFieldInstruction(raw) === 'FORMTEXT';
+  if (pending.formText) return;
   pending.buttonSpec = parseButtonInstruction(raw);
   if (pending.buttonSpec) return;
   pending.docPropertySpec = parseDocPropertyInstruction(raw);
@@ -107,7 +116,7 @@ export function captureInstructionSpecs(pending: CapturedInstructionSpecs, raw: 
  *
  * Font preflight and field projection share this allowlist so adding a new synthesized field to
  * Core cannot silently leave headless exporters measuring it with the fixed fallback. PAGE-family
- * fields require a separator; SYMBOL and AUTONUM are valid in Word's begin/instruction/end shape.
+ * fields require a separator; SYMBOL and AUTONUM are valid in the begin/instruction/end shape.
  * A form field additionally requires the legacy state payload that supplies its display value.
  * @internal
  */

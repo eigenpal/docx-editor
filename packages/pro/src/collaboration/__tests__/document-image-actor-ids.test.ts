@@ -7,7 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 //
 // `document-image-insert.test.ts` proves one insert reaches the peer. This proves the id it
 // carries is the inserting actor's, not a value both peers computed the same way. `docPr` ids
-// are document-global to Word: two drawings under one id makes Word renumber on open, and the
+// are document-global: two drawings under one id break that uniqueness, and the
 // merged document is the only place that shows it — each replica looks fine alone.
 //
 // The actor is passed the way `paginated-surface.ts` passes it, as a VALUE. `insertImage`

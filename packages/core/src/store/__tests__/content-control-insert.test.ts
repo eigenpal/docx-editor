@@ -1,6 +1,6 @@
 // Authoring a NEW content control: over a range, and at a caret.
 //
-// The caret shape is Word's own Developer-tab gesture, and it is the one a host reaches for
+// The caret shape is the standard insert-control gesture, and it is the one a host reaches for
 // when it inserts a template field where the user is looking. It authors an EMPTY control
 // showing its type's prompt rather than wrapping characters the caller never named, so the
 // first thing typed into it replaces the prompt whole.
@@ -158,7 +158,7 @@ describe('insertContentControl at a caret', () => {
     expect(paragraphTextOf(typed, paragraphId)).toBe('Between ACMEand BUYER LTD');
   });
 
-  test('writes the properties in schema order, so Word opens the file', () => {
+  test('writes the properties in schema order, so other DOCX applications open the file', () => {
     const xml = serializeOoxmlPart(insertAt(8));
     expect(xml.indexOf('w:alias')).toBeLessThan(xml.indexOf('w:tag'));
     expect(xml.indexOf('w:tag')).toBeLessThan(xml.indexOf('w:id'));

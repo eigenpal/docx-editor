@@ -50,7 +50,7 @@ export function isValidQName(name: string): boolean {
 /**
  * Validate a qualified name, throwing when it is malformed.
  *
- * Guards the serializer: an invalid QName written into XML produces a file Word cannot open, so
+ * Guards the serializer: an invalid QName written into XML produces a file that is not well-formed, so
  * it fails here rather than at save.
  */
 export function assertValidQName(name: string): void {

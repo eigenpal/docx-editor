@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A participant could see text again that a peer deleted with its paragraph, and a save refresh of field results entered shared undo.",
+  "after": "Text deleted with its paragraph stays deleted for every participant, and a save refresh of field results adds no undo step.",
+  "reason": "The fixes change how existing shared text identities and field results are read and applied. Shared nodes, operations, and package serialization are unchanged.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-removed-source-of-typing.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-field-result-save-refresh.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-undo-kept-copy.test.ts"
+  ],
+  "changeset": "merged-fix-interactions",
+  "migration": null
+}

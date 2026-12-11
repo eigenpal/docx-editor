@@ -6,7 +6,7 @@ import { createParagraphLayoutCache } from '../layout-cache.ts';
 import { createLayoutSession } from '../layout-session.ts';
 const p = (attributes: Record<string, string>) => ({ localName: 'spacing', attributes });
 
-describe('Word line-unit paragraph margins', () => {
+describe('line-unit paragraph margins', () => {
   test('uses 12pt units independently of paragraph line height', () => {
     for (const lineRule of ['auto', 'exact', 'atLeast'])
       expect(
@@ -117,8 +117,9 @@ test.each([false, true])(
     const layout = layoutSemanticDocument(documentWithGrid(240, cell, true), 1, {
       measurer: createFixedMeasurer(6, 14),
     });
-    // A body ending with the cell's table reads an empty paragraph after it, with no space.
-    expect(paragraphMargins(layout.pages)).toEqual(cell ? [0, 12, 0] : [0, 12]);
+    // The last cell paragraph compares with the row end mark, which is in the same implicit
+    // style. A body ending with the cell's table reads an empty paragraph after it, with no space.
+    expect(paragraphMargins(layout.pages)).toEqual(cell ? [0, 0, 0] : [0, 12]);
   }
 );
 

@@ -27,6 +27,9 @@ import {
   acquireSharedExportShaping,
   createPackagedFileFetch,
   ExportResourceError,
+  fontCoverageMessage,
+  fontFailureText,
+  fontSubstitutionNotice,
   openFontBackedDocumentForExport,
   openDocumentForExport as openCoreDocumentForExport,
   type ExportDocumentSource,
@@ -38,7 +41,7 @@ import {
 } from '@docx-editor.dev/core/export';
 import {
   HARD_MAX_FONT_BYTES,
-  isGenericStandIn,
+  reportsSubstitution,
   namedFallbackFontResolver,
   prepareLayoutFontConfiguration,
   standInFontResolver,
@@ -46,7 +49,10 @@ import {
   type LayoutFontConfiguration,
   type PreparedLayoutFontConfiguration,
 } from '@docx-editor.dev/core/layout';
-import type { HeadlessDocumentRejection } from '@docx-editor.dev/core/store';
+import {
+  describeDocumentRejection,
+  type HeadlessDocumentRejection,
+} from '@docx-editor.dev/core/store';
 import { defineFontResolver } from '@docx-editor.dev/core/editor';
 import { FONT_ASSET_ROOT, loadDefaultFonts, packagedFonts } from '@docx-editor.dev/fonts';
 import { exportMarkdownLayout as translateMarkdownLayout } from './markdown.ts';
@@ -69,9 +75,25 @@ export {
 } from '@docx-editor.dev/core/layout';
 export {
   createFontSource,
+  customFonts,
   defineFontResolver,
   REVISION_MARKUP_COLORS,
 } from '@docx-editor.dev/core/editor';
+export type {
+  CustomFontsOptions,
+  CustomFontsResolver,
+  FontConfigurationFragment,
+  FontResolutionRequest,
+  FontSubstituteTarget,
+  FontUrlSource,
+  LoadFontsRequest,
+  LoadFontsResult,
+} from '@docx-editor.dev/core/editor';
+export {
+  createPackagedFileFetch,
+  type PackagedFileFetchOptions,
+  type PackagedFileRead,
+} from '@docx-editor.dev/core/export';
 export type {
   ReviewDisplayMode,
   RevisionMarkupOptions,
@@ -105,7 +127,9 @@ export type {
 export type {
   AnchoredDrawingLayoutFallback,
   FontRequest,
+  FontSourceSubstitution,
   FontSubstitution,
+  FontSubstituteMatch,
   SemanticArtifactRootStoryKind,
   SemanticArtifactStoryKind,
   SemanticCommentArtifactRecord,
@@ -179,7 +203,13 @@ export class DocumentOpenError extends Error {
     readonly reason: HeadlessDocumentRejection | 'aborted',
     readonly detail?: string
   ) {
-    super(`Unable to open DOCX for export: ${reason}${detail ? ` (${detail})` : ''}`);
+    super(
+      `Unable to open DOCX for export: ${
+        reason === 'aborted'
+          ? `the caller aborted the conversion (aborted)${detail ? `: ${detail}` : ''}`
+          : describeDocumentRejection(reason, detail)
+      }`
+    );
     this.name = 'DocumentOpenError';
   }
 }
@@ -325,30 +355,27 @@ function withFontResolution(
   fontResolution: ExportFontResolutionReport | null
 ): MarkdownExportResult {
   const warnings = [...result.warnings];
-  for (const failure of fontResolution?.originFailures ?? []) {
-    let detail = 'unknown error';
-    try {
-      if (failure.cause instanceof Error && typeof failure.cause.message === 'string') {
-        detail = failure.cause.message;
-      }
-    } catch {
-      // Resolver exceptions are untrusted values; diagnostics must not fail the export.
-    }
-    warnings.push(
-      Object.freeze({
-        code: 'font-origin-failed' as const,
-        message: `A font source failed: ${detail}`,
-      })
-    );
-  }
+  // One warning for each distinct failure: a source can report the same failure per face.
+  const failures = new Set(
+    (fontResolution?.originFailures ?? []).map(
+      (failure) => `A font source failed: ${fontFailureText(failure.cause)}`
+    )
+  );
+  for (const message of failures)
+    warnings.push(Object.freeze({ code: 'font-origin-failed' as const, message }));
   for (const family of fontResolution?.families ?? []) {
-    if (family.coverage === 'complete') continue;
-    warnings.push(
-      Object.freeze({
-        code: 'incomplete-font' as const,
-        message: `Font coverage is incomplete for ${family.family}; page breaks may differ.`,
-      })
-    );
+    // The same rule and text as PDF conversion and the editor's font notice. A script fallback
+    // face (CJK, mathematics, symbol, Arabic, or emoji) gets no warning: Markdown warnings have
+    // no severity, PDF reports it as `information`, and both strict policies accept it.
+    const notice = fontSubstitutionNotice(family);
+    if (notice?.scriptFallback) continue;
+    if (notice) {
+      warnings.push(Object.freeze({ code: 'font-substitution' as const, message: notice.message }));
+      continue;
+    }
+    const coverage = fontCoverageMessage(family);
+    if (coverage)
+      warnings.push(Object.freeze({ code: 'incomplete-font' as const, message: coverage }));
   }
   return Object.freeze({ ...result, fontResolution, warnings: Object.freeze(warnings) });
 }
@@ -397,7 +424,7 @@ export async function openDocumentForExport(
       // After the document's embedded fonts, so a stand-in never replaces one of them.
       lastResortFonts: [standInFonts],
       // A family in a generic stand-in face has another font's widths: report it uncovered.
-      reportsStandIn: isGenericStandIn,
+      reportsStandIn: reportsSubstitution,
       fontShaping,
       onFontResolution: options.onFontResolution,
     });

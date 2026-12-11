@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Joining a paragraph that ends a section into the next one kept the section mark (w:sectPr) on the joined paragraph, so Delete in front of a section break moved the next paragraph into the earlier section. Backspace after a break joined the paragraphs across it. Page setup writes could not change w:type.",
+  "after": "A join removes the first paragraph's w:sectPr with its mark, so the joined content takes the next section's properties. Backspace after a break deletes the character in front of it instead. setSectionProperties may write w:type through a new optional breakType field. The editor adds removeSectionBreak and setSectionBreakType commands.",
+  "reason": "Peers exchange canonical node changes, not operations. The removed w:sectPr and the written w:type reach released peers as ordinary node and attribute changes that they already apply, and the new op field is local to the writer. Shared state keeps the same meaning in both versions.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/section-break-editing-peers.test.ts",
+    "packages/pro/src/collaboration/__tests__/break-marks.test.ts",
+    "packages/core/src/editor/__tests__/section-break-editing.test.ts"
+  ],
+  "changeset": "section-break-editing",
+  "migration": null
+}

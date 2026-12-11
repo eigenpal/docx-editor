@@ -4,12 +4,27 @@ import { isOwnPendingTableInsertion } from '../store/store/table-authoring-plan.
 import type { TreeDocOp } from '../store/store/tree-op-types.ts';
 import { partOfNodeId } from './surface-scope.ts';
 import { SUGGESTING_CELL_STRUCTURE_REFUSAL } from './table-cell-structure-plan.ts';
+import { SUGGESTING_COLUMN_MOVE_REFUSAL } from './table-move-plan.ts';
+
+export const SUGGESTING_CELL_SHIFT_REFUSAL =
+  'suggesting cannot shift cells; stop suggesting to shift them, or delete whole rows or columns';
 
 export const SUGGESTING_TABLE_MOVE_REFUSAL =
   'suggesting cannot move a table; stop suggesting to move it';
 
 export const SUGGESTING_FORM_FIELD_VALUE_REFUSAL =
   'suggesting cannot change a form field checkbox or dropdown; stop suggesting to change it';
+
+/**
+ * A refresh rewrites the result of a TOC field (ECMA-376 Part 1, 17.16.5.68). The new rows have
+ * no tracked form here, so suggesting refuses the refresh instead of writing it untracked.
+ */
+export const SUGGESTING_TOC_REFRESH_REFUSAL =
+  'suggesting cannot refresh a table of contents; stop suggesting to refresh it';
+
+/** A `w:tblHeader` change (17.4.49) needs a `w:trPrChange` record, which this edit cannot write. */
+export const SUGGESTING_HEADER_ROW_REFUSAL =
+  'suggesting cannot change header rows; stop suggesting to change them';
 
 export const SUGGESTING_TABLE_DELETE_REFUSAL =
   'suggesting cannot delete a whole table; stop suggesting to delete it, or delete its rows one at a time';
@@ -76,16 +91,29 @@ export function suggestingStructureRefusal(
   const restructuresCells = (op: TreeDocOp) =>
     (op.op === 'mergeTableCells' || op.op === 'splitTableCell') && !isOwnProposedTable(op.tableId);
   if (ops.some(restructuresCells)) return SUGGESTING_CELL_STRUCTURE_REFUSAL;
+  // Shifting cells has no tracked form, so it is refused rather than written untracked.
+  if (ops.some((op) => op.op === 'shiftTableCells')) return SUGGESTING_CELL_SHIFT_REFUSAL;
   // A tracked table deletion would mark every row deleted, but the store refuses a tracked
   // deletion of the last live row, so a whole-table deletion has no tracked form.
   if (ops.some((op) => op.op === 'deleteBlock' && isTable(op.blockId))) {
     return SUGGESTING_TABLE_DELETE_REFUSAL;
   }
   if (ops.some((op) => op.op === 'moveTable')) return SUGGESTING_TABLE_MOVE_REFUSAL;
+  // Columns have no tracked move: cell insertion and deletion marks cannot restate one.
+  if (ops.some((op) => op.op === 'moveTableColumns')) return SUGGESTING_COLUMN_MOVE_REFUSAL;
   // A legacy checkbox or dropdown keeps its state in the field's `w:ffData`, which has no
   // tracked form. Refused rather than written untracked.
   if (ops.some((op) => op.op === 'setLegacyCheckbox' || op.op === 'setLegacyDropdown')) {
     return SUGGESTING_FORM_FIELD_VALUE_REFUSAL;
+  }
+  if (
+    ops.some(
+      (op) =>
+        op.op === 'setTableProperties' &&
+        (op.headerRowCount !== undefined || op.headerRowFlags !== undefined)
+    )
+  ) {
+    return SUGGESTING_HEADER_ROW_REFUSAL;
   }
   return null;
 }

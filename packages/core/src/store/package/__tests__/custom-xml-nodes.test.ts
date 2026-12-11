@@ -1,5 +1,5 @@
 // The node lifecycle inside a store, and the sweep that is the only answer to a control
-// deleted in Word.
+// deleted in another application.
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -22,7 +22,7 @@ const NS = 'http://docx-editor.dev/ns';
 function storeFixture(): { pkg: OoxmlPackage; partName: string } {
   const path = resolve(
     import.meta.dir,
-    '../../../../../../e2e/fixtures/comprehensive-word-element-test.docx'
+    '../../../../../../e2e/fixtures/comprehensive-element-test.docx'
   );
   const read = readOoxmlPackage(new Uint8Array(readFileSync(path)));
   if (!read.ok) throw new Error(read.reason);
@@ -49,7 +49,7 @@ describe('writing nodes', () => {
   });
 
   test('writing the same id twice replaces rather than appends', () => {
-    // Two nodes with one id make the binding xpath ambiguous, and Word takes the first match —
+    // Two nodes with one id make the binding xpath ambiguous, and it takes the first match —
     // so an append would leave the control showing its old text for good.
     const { pkg, partName } = storeFixture();
     const once = withCustomXmlNode(pkg, partName, { id: 'cx1', label: 'first', data: '1' });

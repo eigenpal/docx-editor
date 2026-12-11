@@ -118,7 +118,7 @@ describe('legacy fixed table content edges', () => {
     ).toBe('abcdefghij');
   });
   test('every legacy mode aligns the first content edge; newer modes keep the prior origin', () => {
-    // Word places the first cell's text at the same position with no mode and with modes 11,
+    // The first cell's text sits at the same position with no mode and with modes 11,
     // 12 and 14, and about 5.7pt further in with modes 15, 16 and above.
     for (const mode of [null, 11, 12, 14]) {
       expect(tableOriginX(structure(document(), mode), 300)).toBeCloseTo(0, 8);

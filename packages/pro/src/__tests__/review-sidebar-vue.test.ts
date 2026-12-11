@@ -786,7 +786,7 @@ describe('DocxEditorReview (Vue)', () => {
   });
 
   test('renders nothing until bytes arrive', async () => {
-    const mounted = mountReview(new Uint8Array(0));
+    const mounted = mountReview(undefined, {}, { document: undefined });
     try {
       await flush();
       expect(mounted.container.querySelector('[data-testid="review-rail"]')).toBeNull();

@@ -22,7 +22,7 @@ are collected at layout time under layout's own caps.
 #### Scenario: MC-wrapped textbox is not invisible
 
 - **WHEN** the text-box drawing is wrapped in `mc:AlternateContent` with a VML
-  fallback, as Word emits it
+  fallback, as producers emit it
 - **THEN** the `wps` Choice branch projects the textbox story
 - **AND** the VML fallback branch does not additionally render
 
@@ -44,7 +44,7 @@ reason. Content that does not fit SHALL clip, never grow the extent.
 #### Scenario: Story flows at extent width
 
 - **WHEN** a textbox story's paragraph is wider than the extent
-- **THEN** lines break at the extent width minus insets, like Word's
+- **THEN** lines break at the extent width minus insets, like a
   `wrap="square"` body
 
 #### Scenario: Overflow clips with a recorded reason

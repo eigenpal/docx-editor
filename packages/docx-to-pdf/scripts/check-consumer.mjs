@@ -26,34 +26,33 @@ function run(command, args, cwd = consumer) {
 try {
   mkdirSync(packs);
   mkdirSync(consumer);
-  const tarballs = ['i18n', 'core', 'fonts', 'docx-to-markdown', 'pro', 'docx-to-pdf'].map(
-    (name) => {
-      const [packed] = JSON.parse(
-        run('npm', [
-          'pack',
-          path.join(root, 'packages', name),
-          '--json',
-          '--pack-destination',
-          packs,
-        ])
-      );
-      assert.ok(packed.filename);
-      if (name === 'docx-to-pdf') {
-        for (const guide of ['api', 'fonts', 'integrations', 'markdown-contract']) {
-          assert.ok(
-            packed.files.some((file) => file.path === `docs/${guide}.md`),
-            `Packed PDF package omits docs/${guide}.md`
-          );
-        }
-        // The CJK face ships in its own package, not in this one.
+  const tarballs = [
+    'i18n',
+    'core',
+    'fonts',
+    'docx-to-markdown',
+    'pro',
+    'docx-to-pdf',
+  ].map((name) => {
+    const [packed] = JSON.parse(
+      run('npm', ['pack', path.join(root, 'packages', name), '--json', '--pack-destination', packs])
+    );
+    assert.ok(packed.filename);
+    if (name === 'docx-to-pdf') {
+      for (const guide of ['api', 'fonts', 'integrations', 'markdown-contract']) {
         assert.ok(
-          !packed.files.some((file) => /cjk/i.test(file.path)),
-          'Packed PDF package carries a CJK asset'
+          packed.files.some((file) => file.path === `docs/${guide}.md`),
+          `Packed PDF package omits docs/${guide}.md`
         );
       }
-      return path.join(packs, packed.filename);
+      // The CJK face ships in its own package, not in this one.
+      assert.ok(
+        !packed.files.some((file) => /cjk/i.test(file.path)),
+        'Packed PDF package carries a CJK asset'
+      );
     }
-  );
+    return path.join(packs, packed.filename);
+  });
   // Packed now, installed only after the conversions without it.
   const [cjkPacked] = JSON.parse(
     run('npm', [
@@ -196,15 +195,30 @@ async function main(pdf) {
   const options = { useSystemFonts: false };
   if (${installed}) {
     const result = await pdf.exportPdf(source, options);
-    assert.deepEqual(result.diagnostics, []);
+    // The CJK face draws MS Mincho: reported as information, which strict accepts.
+    assert.deepEqual(
+      result.diagnostics.filter((d) => d.severity !== 'information'),
+      []
+    );
     const mincho = result.fontResolution.families.find((family) => family.family === 'MS Mincho');
     assert.equal(mincho.faces[0].sourceFamily, 'Noto Sans CJK JP');
+    // The worker pool finds its worker file in the installed package from both module systems.
+    const pool = pdf.createPdfExportPool({ workers: 1 });
+    try {
+      const pooled = await pool.exportPdf(source, options);
+      assert.equal(pooled.pageCount, result.pageCount);
+    } finally {
+      await pool.close();
+    }
   } else {
-    const result = await pdf.exportPdf(source, { ...options, fidelityPolicy: 'best-effort' });
+    const result = await pdf.exportPdf(source, options);
     const missing = result.diagnostics.filter((d) => d.code === 'missing-glyph');
     assert.ok(missing.length > 0, JSON.stringify(result.diagnostics));
     for (const d of missing) assert.match(d.message, /install @docx-editor\\.dev\\/fonts-cjk/);
-    await assert.rejects(pdf.exportPdf(source, options), pdf.PdfFidelityError);
+    await assert.rejects(
+      pdf.exportPdf(source, { ...options, fidelityPolicy: 'strict' }),
+      pdf.PdfFidelityError
+    );
   }
 }
 `;

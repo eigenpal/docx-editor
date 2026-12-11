@@ -93,7 +93,7 @@ describe('w:pgBorders — parsing', () => {
     expect(edge?.widthPt).toBe(3);
     expect(edge?.spacePt).toBe(31);
     expect(bordersOf(allSides('w:val="single" w:sz="4"'))?.top?.widthPt).toBe(0.5);
-    // A bare edge with no `w:sz` still paints: Word's ½pt default.
+    // A bare edge with no `w:sz` still paints: the ½pt default.
     expect(bordersOf(allSides('w:val="single"'))?.top?.widthPt).toBe(0.5);
   });
 
@@ -188,7 +188,7 @@ describe('w:pgBorders — layout publishes the frame', () => {
   });
 
   test('offsetFrom="text" pins the frame to the sheet rather than off it', () => {
-    // space 96 > margin 72: Word cannot draw outside the paper, and neither does this.
+    // space 96 > margin 72: no frame draws outside the paper.
     const page = lay(docBody(allSides('w:val="single" w:sz="8" w:space="96"'))).pages[0]!;
     expect(strokeOf(page, 'top')!.box.y).toBe(0);
     expect(strokeOf(page, 'left')!.box.x).toBe(0);
@@ -264,7 +264,7 @@ describe('w:pgBorders — layout publishes the frame', () => {
     const framed = layout.pages
       .map((page, index) => (page.pageBorders ? index : -1))
       .filter((index) => index >= 0);
-    // Two frames in a document Word paginates onto many sheets: one per section, and the
+    // Two frames in a document that paginates onto many sheets: one per section, and the
     // second is NOT page 0 of the document.
     expect(framed.length).toBe(2);
     expect(framed[0]).toBe(0);

@@ -6,6 +6,25 @@ import { readOoxmlPart, type OoxmlElement, type OoxmlNode } from '../store/packa
 import { WML_NAMESPACE_URI as W } from '../store/package/ooxml-shared.ts';
 import { readTwipsMeasure } from '../store/units.ts';
 
+const MC = 'http://schemas.openxmlformats.org/markup-compatibility/2006';
+
+/** An `mc:AlternateContent` with a `w:numFmt` in one of its branches. */
+function holdsNumFmtAlternative(node: OoxmlNode): boolean {
+  if (
+    node.kind === 'textValue' ||
+    node.namespaceUri !== MC ||
+    node.localName !== 'AlternateContent'
+  )
+    return false;
+  return node.children.some(
+    (branch) =>
+      branch.kind !== 'textValue' &&
+      branch.children.some(
+        (n) => n.kind !== 'textValue' && n.namespaceUri === W && n.localName === 'numFmt'
+      )
+  );
+}
+
 export type AutomationListBullet =
   'Custom' | 'Solid' | 'Hollow' | 'Square' | 'Diamonds' | 'Arrow' | 'Checkmark';
 export type AutomationListNumbering =
@@ -263,6 +282,10 @@ export function formatAutomationListLevel(
   const put = (name: string, xml: string): boolean => {
     const node = element(xml);
     if (!node) return false;
+    // A level can hold its format in `mc:AlternateContent` (a `custom` format with a plain
+    // fallback; CT_NumFmt, ECMA-376 Part 1, 17.9.17). Readers use the last `w:numFmt` a level
+    // holds, so a new format replaces the wrapper instead of sitting beside it.
+    if (name === 'numFmt') children = children.filter((n) => !holdsNumFmtAlternative(n));
     const index = children.findIndex(
       (n) => n.kind !== 'textValue' && n.namespaceUri === W && n.localName === name
     );
@@ -273,6 +296,8 @@ export function formatAutomationListLevel(
         attributes: [
           ...previous.attributes.filter(
             (attribute) =>
+              // A new format drops the old custom `w:format` with the old `w:val`.
+              !(name === 'numFmt' && attribute.localName === 'format') &&
               !node.attributes.some(
                 (authored) =>
                   authored.namespaceUri === attribute.namespaceUri &&

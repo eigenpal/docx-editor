@@ -1,6 +1,6 @@
 // Where the caret lands after a rich paste (issue #1990).
 //
-// Word, and the plain-text lane, leave the caret at the END of the pasted content, so
+// Desktop editors, and the plain-text lane, leave the caret at the END of the pasted content, so
 // the next keystroke follows it. The rich lane once left it at the landing position, the
 // START of the paste, and the next character landed before the pasted text.
 

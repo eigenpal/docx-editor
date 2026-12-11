@@ -3,12 +3,11 @@ import { PAINTED_PAGE } from './painted-page.ts';
 import { closeDemoPanel, openDemoSettings } from './demo-settings.ts';
 
 const FIXTURE = 'reviewer-filter.docx';
-const ADAPTERS = [
-  { name: 'React', url: `http://localhost:5273/?fixture=${FIXTURE}` },
-  { name: 'Vue', url: `http://localhost:5274/?fixture=${FIXTURE}` },
-] as const;
+const ADAPTERS = ['React', 'Vue'] as const;
 
-async function waitForEditor(page: Page, url: string): Promise<void> {
+async function waitForEditor(page: Page, adapter: (typeof ADAPTERS)[number]): Promise<void> {
+  const port = test.info().config.metadata[adapter === 'React' ? 'reactPort' : 'vuePort'];
+  const url = `http://localhost:${port}/?fixture=${FIXTURE}`;
   await page.goto(url, { waitUntil: 'domcontentloaded' });
   await expect(page.getByTestId('composed-mount')).toBeVisible();
   await page.waitForSelector(PAINTED_PAGE, { timeout: 30_000 });
@@ -23,28 +22,26 @@ async function openReviewerMenu(page: Page) {
 }
 
 for (const adapter of ADAPTERS) {
-  test(`${adapter.name} review settings preserve choices and restore defaults`, async ({
-    page,
-  }) => {
-    await waitForEditor(page, adapter.url);
+  test(`${adapter} review settings preserve choices and restore defaults`, async ({ page }) => {
+    await waitForEditor(page, adapter);
     let settings = await openDemoSettings(page);
     const trackedChanges = settings.getByRole('radio', {
-      name: 'Tracked change balloons',
+      name: 'Review pane',
       exact: true,
     });
     await expect(trackedChanges).toBeChecked();
-    await settings.getByRole('radio', { name: 'Review pane', exact: true }).check();
+    await settings.getByRole('radio', { name: 'Tracked change balloons', exact: true }).check();
     await settings.getByRole('radio', { name: 'Icon', exact: true }).check();
 
     await page.reload({ waitUntil: 'domcontentloaded' });
     await page.waitForSelector(PAINTED_PAGE, { timeout: 30_000 });
     settings = await openDemoSettings(page);
-    await expect(settings.getByRole('radio', { name: 'Review pane', exact: true })).toBeChecked();
-    await expect(settings.getByRole('radio', { name: 'Icon', exact: true })).toBeChecked();
-    await settings.getByRole('button', { name: 'Reset to defaults' }).click();
     await expect(
       settings.getByRole('radio', { name: 'Tracked change balloons', exact: true })
     ).toBeChecked();
+    await expect(settings.getByRole('radio', { name: 'Icon', exact: true })).toBeChecked();
+    await settings.getByRole('button', { name: 'Reset to defaults' }).click();
+    await expect(settings.getByRole('radio', { name: 'Review pane', exact: true })).toBeChecked();
     await expect(settings.getByRole('radio', { name: 'Initials', exact: true })).toBeChecked();
     await expect(settings.getByRole('radio', { name: 'Manual', exact: true })).toBeChecked();
     await expect(settings.getByRole('radio', { name: 'Float', exact: true })).toBeChecked();
@@ -62,20 +59,16 @@ for (const adapter of ADAPTERS) {
     expect(panelBox).not.toBeNull();
     expect(panelBox!.x).toBeGreaterThanOrEqual(0);
     expect(panelBox!.x + panelBox!.width).toBeLessThanOrEqual(390);
-    await settings.getByRole('radio', { name: 'Review pane', exact: true }).check();
-    await expect(settings.getByRole('radio', { name: 'Review pane', exact: true })).toBeChecked();
+    await settings.getByRole('radio', { name: 'Tracked change balloons', exact: true }).check();
+    await expect(
+      settings.getByRole('radio', { name: 'Tracked change balloons', exact: true })
+    ).toBeChecked();
     await page.keyboard.press('Escape');
     await expect(settings).toHaveCount(0);
   });
 
-  test(`${adapter.name} filters markup, document flow, and review cards by author`, async ({
-    page,
-  }) => {
-    await waitForEditor(page, adapter.url);
-    // These assertions exercise sidebar cards. The example starts with tracked change balloons.
-    const settings = await openDemoSettings(page);
-    await settings.getByRole('radio', { name: 'Review pane', exact: true }).check();
-    await closeDemoPanel(page);
+  test(`${adapter} filters markup, document flow, and review cards by author`, async ({ page }) => {
+    await waitForEditor(page, adapter);
     const rail = page.getByTestId('review-rail');
     if (!(await rail.evaluate((node) => node.hasAttribute('data-open')))) {
       await page.locator('.docx-toolbar [data-slot="review.comments"]').first().click();

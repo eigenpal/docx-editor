@@ -31,6 +31,7 @@
 
 import { extendedFontProperties, highlightHex, underlineName } from './font-values.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
+import { writableLanguageTag } from './language.ts';
 import type { OoxmlElement, OoxmlPart } from '../store/package/ooxml-tree.ts';
 import { isValidXmlText } from '../store/package/sinks.ts';
 import {
@@ -56,7 +57,14 @@ import {
 import type { OoxmlProperty } from '../store/store/tree-ops.ts';
 import type { ParagraphBorderEdgeWrite } from '../store/store/tree-op-paragraph-borders.ts';
 import { paragraphBordersPlan, type AutomationParagraphBordersWrite } from './paragraph-borders.ts';
-import { points, pointsToTwips, readTwipsMeasure, twips, twipsToPoints } from '../store/units.ts';
+import {
+  points,
+  pointsToTwips,
+  readHalfPointMeasure,
+  readTwipsMeasure,
+  twips,
+  twipsToPoints,
+} from '../store/units.ts';
 
 /** Widest value `w:ind`/`w:spacing` will be authored with, in twips — 22 inches of slack. */
 const MAX_TWIPS = 31680;
@@ -107,6 +115,11 @@ export interface AutomationFontWrite {
   readonly name?: string;
   readonly size?: number;
   readonly color?: string;
+  /**
+   * A BCP 47 tag for `w:lang/@w:val` (`CT_Language`, ECMA-376 Part 1, §17.3.2.20). The write
+   * keeps the `@w:eastAsia` and `@w:bidi` attributes of each run.
+   */
+  readonly language?: string;
 }
 
 /**
@@ -275,7 +288,7 @@ function attributeOf(element: OoxmlElement | undefined, localName: string): stri
  *
  * A toggle element with no `@w:val` is ON — `<w:b/>` is bold — and the off spellings are the
  * four the standard names. Treating a missing `@w:val` as anything but true would read half the
- * bold text Word writes as unformatted.
+ * bold text in saved files as unformatted.
  */
 function onOff(element: OoxmlElement | undefined): boolean | null {
   if (!element) return null;
@@ -298,6 +311,9 @@ function hexColour(value: string | null): string | null {
 /** Half-points to points, refusing a value the file wrote as something else. */
 function pointsFromHalfPoints(value: string | null): number | null {
   if (value === null) return null;
+  // A universal measure such as `11pt` (`ST_HpsMeasure`, ECMA-376 Part 1, 17.18.42).
+  const measured = readHalfPointMeasure(value.trim());
+  if (measured !== null) return measured > 0 ? measured / 2 : null;
   const parsed = Number(value.trim());
   if (!Number.isFinite(parsed) || parsed <= 0) return null;
   return parsed / 2;
@@ -409,7 +425,7 @@ function alignmentOf(properties: OoxmlElement | undefined): AutomationAlignment 
  * One paragraph's own `w:pPr` values, in points.
  *
  * `lineSpacing` is `@w:line / 20` under BOTH line rules, which is not a coincidence: an `auto`
- * rule measures in 240ths of a line and Word calls one line twelve points, so `line/240 * 12`
+ * rule measures in 240ths of a line and one line counts as twelve points, so `line/240 * 12`
  * and `line/20` are the same number. An `exact`/`atLeast` rule measures in twips, which is also
  * `line/20`. So the conversion is the same either way and the rule does not have to be guessed
  * at on the way out.
@@ -521,7 +537,7 @@ export function fontProperties(request: AutomationFontWrite): FormattingPlan<Oox
     if (halfPoints < 1 || halfPoints > MAX_HALF_POINTS)
       return { ok: false, detail: 'size: out of range' };
     properties.push({ localName: 'sz', attributes: { val: String(halfPoints) } });
-    // `w:szCs` keeps complex-script runs the same size, which is what Word writes; leaving it
+    // `w:szCs` keeps complex-script runs the same size, which is what saved files carry; leaving it
     // behind sizes Latin text and leaves Arabic or Hebrew in the same run at the old size.
     properties.push({ localName: 'szCs', attributes: { val: String(halfPoints) } });
   }
@@ -533,6 +549,11 @@ export function fontProperties(request: AutomationFontWrite): FormattingPlan<Oox
       localName: 'color',
       attributes: { val: colour.trim().slice(1).toUpperCase() },
     });
+  }
+  if (request.language !== undefined) {
+    const language = writableLanguageTag(request.language);
+    if (language === null) return { ok: false, detail: 'language: not a language tag' };
+    properties.push({ localName: 'lang', attributes: { val: language } });
   }
   if (
     properties.length === 0 &&

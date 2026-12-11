@@ -14,6 +14,7 @@ import {
   type FontFaceLike,
   type FontFaceSetLike,
 } from '../embedded-font-faces.ts';
+import { fvarTable, withTables } from '../../layout/__tests__/sfnt-test-tables.ts';
 
 const fontFixture = (name: string): Uint8Array =>
   new Uint8Array(
@@ -86,6 +87,33 @@ function fakeEnvironment(options: { failWhenFamilyMatches?: string } = {}) {
 }
 
 describe('registerEmbeddedFontFaces', () => {
+  test('registers the text fallback family again for Latin characters only', async () => {
+    const env = fakeEnvironment();
+    const registration = await registerEmbeddedFontFaces(
+      [source('Times New Roman'), source('Times New Roman', 700)],
+      env.environment
+    );
+    const alias = registration.alias('Times New Roman')!;
+    const text = registration.textFallbackAlias();
+    expect(text).toBe(`${alias}-latin`);
+    const ranged = env.added.filter((face) => face.family === text);
+    expect(
+      ranged.map((face) => (face.descriptors as { unicodeRange?: string }).unicodeRange)
+    ).toEqual(['U+20-7E, U+A0-FF', 'U+20-7E, U+A0-FF']);
+    // The family's own alias keeps every character.
+    expect(
+      env.added
+        .filter((face) => face.family === alias)
+        .every((face) => (face.descriptors as { unicodeRange?: string }).unicodeRange === undefined)
+    ).toBe(true);
+  });
+
+  test('a load without the text fallback family has no Latin text alias', async () => {
+    const env = fakeEnvironment();
+    const registration = await registerEmbeddedFontFaces([source('Brand Sans')], env.environment);
+    expect(registration.textFallbackAlias()).toBeUndefined();
+  });
+
   test('reads each face once, and keeps the source rather than a copy of its bytes', async () => {
     const env = fakeEnvironment();
     let reads = 0;
@@ -100,6 +128,22 @@ describe('registerEmbeddedFontFaces', () => {
     const registration = await registerEmbeddedFontFaces([lazy], env.environment);
     expect(registration.installed).toBe(1);
     expect(reads).toBe(1);
+  });
+
+  test('tells which scripts the face under an alias can shape (#2635)', async () => {
+    const env = fakeEnvironment();
+    const asset = (name: string) =>
+      new Uint8Array(readFileSync(new URL(`../../../../fonts/assets/${name}`, import.meta.url)));
+    const arabic = { ...source('Noto Sans Arabic'), bytes: asset('NotoSansArabic-Regular.ttf') };
+    const math = { ...source('Noto Sans Math'), bytes: asset('NotoSansMath-Regular.ttf') };
+    const registration = await registerEmbeddedFontFaces([arabic, math], env.environment);
+    const arabicAlias = registration.alias('Noto Sans Arabic')!;
+    const mathAlias = registration.alias('Noto Sans Math')!;
+    expect(registration.declaresScript(arabicAlias, 'Arab')).toBe(true);
+    expect(registration.declaresScript(mathAlias, 'Arab')).toBe(false);
+    expect(registration.declaresScript('docx-embedded-unknown', 'Arab')).toBe(false);
+    registration.dispose();
+    expect(registration.declaresScript(arabicAlias, 'Arab')).toBe(false);
   });
 
   test('a document-declared family NEVER reaches the FontFaceSet', async () => {
@@ -302,6 +346,30 @@ describe('a bold slot that holds a regular face', () => {
       { weight: '599', style: 'normal' },
       { weight: '400', style: 'italic' },
       { weight: '599', style: 'italic' },
+    ]);
+  });
+
+  // The browser sets the `wght` axis of a variable face from its registered weight, as
+  // shaping does. The face's tables describe its default instance (weight 100 here), so they
+  // must not decide that the bold slot holds a regular face.
+  test('a variable face whose weight axis reaches bold keeps its bold weight', async () => {
+    const variableFace = fontFixture('variable-weight.ttf');
+    const sources = [
+      source('Variable', 400, 'normal', 'sha256:vr', variableFace),
+      source('Variable', 700, 'normal', 'sha256:vb', variableFace),
+    ];
+    expect(await descriptorsOf(sources)).toEqual([
+      { weight: '400', style: 'normal' },
+      { weight: '700', style: 'normal' },
+    ]);
+  });
+
+  test('a variable face whose weight axis stops below bold registers below the threshold', async () => {
+    const light = withTables(fontFixture('variable-weight.ttf'), {
+      fvar: fvarTable([{ tag: 'wght', min: 100, default: 100, max: 500 }]),
+    });
+    expect(await descriptorsOf([source('Light', 700, 'normal', 'sha256:l', light)])).toEqual([
+      { weight: '599', style: 'normal' },
     ]);
   });
 

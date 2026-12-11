@@ -295,7 +295,7 @@ describe('interopHtmlFromFragment', () => {
     expect(html).toContain('text-align:center');
   });
 
-  test('Word built-in paragraph styles emit their interop classes', () => {
+  test('built-in paragraph styles emit their interop classes', () => {
     const html = interopHtmlFromFragment(
       fragment({
         styles:
@@ -463,7 +463,7 @@ describe('interopHtmlFromFragment', () => {
     expect(html).not.toContain('border-bottom');
   });
 
-  test('table inside borders remain Word hints and interior cell edges', () => {
+  test('table inside borders remain interop hints and interior cell edges', () => {
     const cell = (text: string): string =>
       `<w:tc><w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p></w:tc>`;
     const html = interopHtmlFromFragment(
@@ -508,6 +508,27 @@ describe('interopHtmlFromFragment', () => {
     expect(html).toContain('<a href="#_Ref1">related</a>');
     expect(html).not.toContain('javascript:');
     expect(count(html, '<a ')).toBe(4);
+  });
+
+  test('an external relative or hostless target keeps the text only', () => {
+    const html = interopHtmlFromFragment(
+      fragment({
+        docRels:
+          `<Relationship Id="rId5" Type="${R}/hyperlink" Target="/api/delete" TargetMode="External"/>` +
+          `<Relationship Id="rId6" Type="${R}/hyperlink" Target="https:api/delete" TargetMode="External"/>` +
+          `<Relationship Id="rId7" Type="${R}/hyperlink" Target="//evil.example/x" TargetMode="External"/>`,
+        body:
+          '<w:p>' +
+          '<w:hyperlink r:id="rId5"><w:r><w:t>relative</w:t></w:r></w:hyperlink>' +
+          '<w:hyperlink r:id="rId6"><w:r><w:t>hostless</w:t></w:r></w:hyperlink>' +
+          '<w:hyperlink r:id="rId7"><w:r><w:t>protocol</w:t></w:r></w:hyperlink>' +
+          '</w:p>',
+      })
+    );
+    expect(html).toContain('relative');
+    expect(html).toContain('hostless');
+    expect(html).toContain('protocol');
+    expect(count(html, '<a ')).toBe(0);
   });
 
   test('an in-budget image inlines as a data: URI with px dimensions', () => {
@@ -704,7 +725,7 @@ describe('interopHtmlFromFragment', () => {
     expect(html).toContain('RESULT');
   });
 
-  test('paragraph flow controls, tabs, shading, and borders become Word-compatible CSS', () => {
+  test('paragraph flow controls, tabs, shading, and borders become interop CSS', () => {
     const html = interopHtmlFromFragment(
       fragment({
         body:
@@ -730,7 +751,7 @@ describe('interopHtmlFromFragment', () => {
     expect(html).toContain('mso-border-bottom-alt:1.5pt double #112233');
   });
 
-  test('tabs and typed page breaks map to Word-compatible HTML', () => {
+  test('tabs and typed page breaks map to interop HTML', () => {
     const html = interopHtmlFromFragment(
       fragment({
         footnotes:

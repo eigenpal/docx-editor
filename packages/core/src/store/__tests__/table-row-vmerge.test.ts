@@ -1,6 +1,6 @@
 // Row insertion across vertical-merge chains (issue #57).
 //
-// Word grows the covering cell when a row lands inside a `w:vMerge` span. The store repeats
+// The covering cell grows when a row lands inside a `w:vMerge` span. The store repeats
 // `w:vMerge` for exactly the cells whose chain crosses the insertion boundary, and leaves
 // every other cell of the new row unmerged.
 

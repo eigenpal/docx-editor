@@ -22,7 +22,7 @@ import { planInlineInsertPlacement } from './plan-inline-insert.ts';
 
 type InsertFieldOperation = Extract<AutomationOperation, { op: 'insertField' }>;
 
-/** Office field types and the instruction word each writes. */
+/** Office.js field types and the instruction word each writes. */
 const FIELD_TYPE_WORDS: Readonly<Record<string, string>> = {
   Page: 'PAGE',
   NumPages: 'NUMPAGES',
@@ -33,6 +33,7 @@ const FIELD_TYPE_WORDS: Readonly<Record<string, string>> = {
   StyleRef: 'STYLEREF',
   Date: 'DATE',
   Time: 'TIME',
+  MergeField: 'MERGEFIELD',
 };
 
 const refuse = (code: AutomationErrorCode, message: string, detail?: string): PlannedOperation => ({

@@ -8,10 +8,11 @@
 
 import { clipboardPasteLandsContent } from './clipboard-file-lane.ts';
 import { drawingPastePoint } from './drawing-paste-target.ts';
-import { capturePointPosition } from './editor-point-target.ts';
-import { refusesPictureBesideDrawing } from './docx-editor-images.ts';
+import { capturePointPosition, markSelectedDrawingPoint } from './editor-point-target.ts';
+import { insertImageDryRunRefusal, refusesPictureBesideDrawing } from './docx-editor-images.ts';
 import { resolveSelectedDrawingRecord } from './selected-drawing-record.ts';
 import { IMAGE_INSERT_PROBE } from './toolbar-commands.ts';
+import { tocCommandRefusal } from './toc-command-refusal.ts';
 import { reportCommandResult } from './command-reporting.ts';
 import type { EditorPointPosition } from '../contracts/editor-drop.ts';
 import type { CanResult } from '../contracts/editor.ts';
@@ -40,7 +41,7 @@ export interface ImageFilePastePlan {
   readonly at: EditorPointPosition | undefined;
   /**
    * The editor's refusal of the picture, when the lane takes the paste only to report it:
-   * in suggesting mode while a drawing is selected. The lane then reads no file, so a
+   * in suggesting mode while a drawing is selected, or at a point the insert refuses. The lane then reads no file, so a
    * selection change during a read cannot turn the refusal into an insert.
    */
   readonly refusal?: Extract<CanResult, { ok: false }>;
@@ -49,8 +50,8 @@ export interface ImageFilePastePlan {
 /**
  * Whether a host's image-FILE lane takes this paste, and where the picture goes. Null means
  * stand down: no image file, content the engine lands itself (see
- * {@link clipboardPasteLandsContent}), an insert the editor refuses outside the case below,
- * or a document open for viewing. A paste the lane stands down from stays
+ * {@link clipboardPasteLandsContent}), or an editor refusal that does not come from the
+ * insert itself, such as a document open for viewing. A paste the lane stands down from stays
  * silent, as a refused paste in text does.
  *
  * With the caret in text, the picture lands at the caret. With a drawing selected, it lands
@@ -60,7 +61,8 @@ export interface ImageFilePastePlan {
  * changed content reports its stale-target reason. In suggesting mode the editor refuses a
  * picture while a drawing is selected (`PICTURE_SELECTED_INSERT_REASON`). The lane still takes
  * that paste, and the plan carries the editor's refusal unchanged, so the lane reports it
- * without a file read.
+ * without a file read. So does an insert that its point refuses, such as the start of a field
+ * or a data-bound content control.
  *
  * @internal
  */
@@ -77,9 +79,20 @@ export function imageFilePastePlan(
   const judged = editor.canExecuteImageCommand(IMAGE_INSERT_PROBE);
   const point = drawingPastePoint(surface);
   if (!judged.ok) {
-    return refusesPictureBesideDrawing(surface) ? { at: undefined, refusal: judged } : null;
+    // The lane reports a refusal that the insert point states (generated TOC text, or the
+    // insert's own dry run), as the insert would. Any other refusal, such as viewing or document
+    // protection, leaves the paste to the engine.
+    const viewing = surface.editingMode() === 'view';
+    const dry = viewing ? null : insertImageDryRunRefusal(surface, IMAGE_INSERT_PROBE);
+    const toc = viewing ? null : tocCommandRefusal(IMAGE_INSERT_PROBE, surface);
+    const same = (refusal: { code: string; reason: string } | null) =>
+      refusal !== null && refusal.code === judged.code && refusal.reason === judged.reason;
+    const insertRefuses = refusesPictureBesideDrawing(surface) || same(toc) || same(dry);
+    return insertRefuses ? { at: undefined, refusal: judged } : null;
   }
-  return { at: point ? capturePointPosition(surface, point) : undefined };
+  // The point names the selected drawing: the insert acts on that selection, and replaces an
+  // inline drawing, as the toolbar insert does.
+  return { at: point ? markSelectedDrawingPoint(capturePointPosition(surface, point)) : undefined };
 }
 
 /** The selection overlay, which an insert beside its drawing ends. */

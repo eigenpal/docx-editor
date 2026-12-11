@@ -165,6 +165,44 @@ function waitForSynced(
   });
 }
 
+type TransportEventName = 'status' | 'authenticationFailed' | 'close';
+type TransportListeners = { readonly [Name in TransportEventName]: (event: never) => void };
+
+interface RecordedTransportEvents {
+  /** Stop recording, and pass each recorded event, in order, to its listener. */
+  replay(listeners: TransportListeners): void;
+  /** Stop recording and drop the events. */
+  stop(): void;
+}
+
+/** Record the provider's transport events until the session can take them. */
+function recordTransportEvents(provider: OwnedHocuspocusProvider): RecordedTransportEvents {
+  const recorded: { readonly name: TransportEventName; readonly event: unknown }[] = [];
+  const names: readonly TransportEventName[] = ['status', 'authenticationFailed', 'close'];
+  const recorders = names.map((name) => {
+    const record = (event: unknown): void => {
+      recorded.push({ name, event });
+    };
+    provider.on(name, record);
+    return () => provider.off(name, record);
+  });
+  const stop = (): void => {
+    for (const off of recorders) off();
+  };
+  return {
+    replay(listeners) {
+      stop();
+      for (const { name, event } of recorded.splice(0)) {
+        (listeners[name] as (event: unknown) => void)(event);
+      }
+    },
+    stop() {
+      stop();
+      recorded.length = 0;
+    },
+  };
+}
+
 /** Create one owned Hocuspocus room and provider-neutral collaboration session. @public */
 export async function createHocuspocusCollaboration(
   options: CreateHocuspocusCollaborationOptions
@@ -193,6 +231,7 @@ export async function createHocuspocusCollaboration(
   };
   let provider: OwnedHocuspocusProvider | null = null;
   let handle: DocumentCollaborationHandle | null = null;
+  let early: RecordedTransportEvents | null = null;
   try {
     // Every bootstrap reads the server's state first. 'join' and 'create-or-join' need it, and
     // 'create' needs it too: seeding before the sync could not see a room that already holds
@@ -204,6 +243,10 @@ export async function createHocuspocusCollaboration(
       throw new CollaborationSchemaError('initialization-aborted');
     }
     provider = connectProvider();
+    // The sync and the factory take several tasks (`nextBootstrapTask`). Transport events in
+    // that time are kept and replayed to the session below, so a disconnect, a refused token,
+    // or a room-generation close is not lost.
+    early = recordTransportEvents(provider);
     await waitForSynced(
       provider,
       options.syncedTimeoutMs ?? DEFAULT_SYNCED_TIMEOUT_MS,
@@ -225,6 +268,7 @@ export async function createHocuspocusCollaboration(
       offlineEditing: options.offlineEditing,
     });
   } catch (error) {
+    early?.stop();
     handle?.destroy();
     provider?.destroy();
     awareness.destroy();
@@ -268,6 +312,11 @@ export async function createHocuspocusCollaboration(
     connectedProvider.destroy();
   };
   connectedProvider.on('close', onClose);
+  early?.replay({
+    status: onStatus,
+    authenticationFailed: onAuthenticationFailed,
+    close: onClose,
+  });
 
   let destroyed = false;
   return Object.freeze({

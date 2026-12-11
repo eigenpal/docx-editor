@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "Composition beside an inline picture could be written inside the picture paint, so the local editor dropped the composed text or hid it while composing.",
+  "after": "Picture paint is not editable, and the composition preview moves the picture with its spacer. The editor commits the composed text through the existing text operations.",
+  "reason": "The change affects only local painting and composition readback. Peers receive ordinary text insertions, so released participants read the shared data and updates with the same meaning.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-picture-composition.test.ts",
+    "packages/core/src/editor/__tests__/composition-preview-picture.test.ts"
+  ],
+  "changeset": "ime-beside-inline-picture",
+  "migration": null
+}

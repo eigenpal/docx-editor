@@ -121,7 +121,7 @@ test('keeps each equation size when a display combines differently sized equatio
   expect(result.box.height).toBeCloseTo(27.6, 8);
 });
 
-test('combines an authored size with normal text and Word bold', () => {
+test('combines an authored size with normal text and run bold', () => {
   const source =
     '<m:oMath><m:r><m:rPr><m:nor/></m:rPr>' +
     '<w:rPr><w:sz w:val="48"/><w:b/></w:rPr><m:t>2</m:t></m:r></m:oMath>';

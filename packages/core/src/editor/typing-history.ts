@@ -31,6 +31,7 @@ const TYPING_GROUP_MS = 2000;
 export class TypingHistory {
   private group: HistoryGroup | undefined;
   private expected: string | null = null;
+  private kind: 'typing' | 'backward' | 'forward' = 'typing';
   private startedAt = 0;
   private lastTypedAt = 0;
   private paragraphId: string | null = null;
@@ -43,16 +44,21 @@ export class TypingHistory {
   ) {}
 
   /** The history group for a flush that starts at `selection`. */
-  groupAt(selection: SemanticSelection): HistoryGroup {
+  groupAt(
+    selection: SemanticSelection,
+    kind: 'typing' | 'backward' | 'forward' = 'typing'
+  ): HistoryGroup {
     const now = this.now();
     if (
       this.group === undefined ||
+      this.kind !== kind ||
       caretKey(selection) !== this.expected ||
       now - this.lastTypedAt >= TYPING_IDLE_MS ||
       now - this.startedAt >= TYPING_GROUP_MS ||
       now < this.lastTypedAt
     ) {
-      this.group = Symbol('typing');
+      this.kind = kind;
+      this.group = Symbol(kind);
       this.startedAt = now;
     }
     this.lastTypedAt = now;
@@ -77,7 +83,13 @@ export class TypingHistory {
    * the content decides, not the object. Projection and awareness commits restate state the
    * store already holds and are not edits.
    */
-  noteForeignChange(change: TreeModelChange): void {
+  noteForeignChange(change: TreeModelChange, committingGroup?: HistoryGroup): void {
+    if (
+      committingGroup !== undefined &&
+      committingGroup === this.group &&
+      change.origin === ORIGIN_IDS.mutationHuman
+    )
+      return;
     const id = this.paragraphId;
     if (id === null) return;
     if (change.origin === ORIGIN_IDS.projection || change.origin === ORIGIN_IDS.awareness) return;

@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "The example pane showed no changes after a tracked edit.",
+  "after": "The example pane lists tracked edits. Balloon mode explains where to review each change.",
+  "reason": "These settings and messages affect only the local review interface.",
+  "tests": ["packages/pro/src/collaboration/__tests__/balloon-empty-pane-remote.test.tsx"],
+  "changeset": "review-pane-empty-balloons",
+  "migration": null
+}

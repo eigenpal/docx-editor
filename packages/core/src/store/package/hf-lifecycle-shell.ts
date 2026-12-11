@@ -260,6 +260,11 @@ export function cloneOwnedRelationships(
   const relationships = new Map(next.relationships);
   if (clonedRecords.length > 0) {
     relationships.set(destOwner, Object.freeze(clonedRecords));
+    // The clone's part Relationships part (ECMA-376 Part 2 §6.5.2.3) holds one record per
+    // relationship, and a collaboration session builds that part from the journaled records,
+    // not from the captured tree. Without them every replica, the author's too, showed the
+    // cloned header or footer with no relationships: its pictures and links did not resolve.
+    for (const record of clonedRecords) recordPutRelationship(destOwner, record);
   } else {
     relationships.delete(destOwner);
   }

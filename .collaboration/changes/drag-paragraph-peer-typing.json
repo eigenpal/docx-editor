@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A drag of whole body paragraphs lost another participant's concurrent typing in those paragraphs.",
+  "after": "Concurrent typing in dragged whole paragraphs follows the moved characters on every participant.",
+  "reason": "The writer uses existing character origins, paragraph tombstones, and deletion records, as for a cut and its paste. The drag ID and the drag flag stay in the local journal. Earlier readers use their existing move rules to materialize the room.",
+  "tests": [
+    "packages/core/src/editor/__tests__/clipboard-cut-link.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-text-drag-move.test.ts"
+  ],
+  "changeset": "drag-paragraph-peer-typing",
+  "migration": null
+}

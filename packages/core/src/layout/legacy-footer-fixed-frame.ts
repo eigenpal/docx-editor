@@ -135,13 +135,16 @@ export function positionFixedFooterPageFrame<
     elements(anchorProps).some((p) => !['pStyle', 'jc', 'ind', 'rPr'].some((name) => isW(p, name)))
   )
     return flow;
+  // The fit in the fixed width is tested again on each page, so the result is decimal only.
   const decoration = readLegacyPageField(paragraphs[0]!, {
     leadingTab: true,
     allowDecoration: true,
+    decimalResult: true,
   });
   if (
     decoration === undefined ||
-    (readLegacyPageField(paragraphs[1]!, { allowDecoration: true }) === undefined &&
+    (readLegacyPageField(paragraphs[1]!, { allowDecoration: true, decimalResult: true }) ===
+      undefined &&
       !emptyAnchor(paragraphs[1]!, anchor))
   )
     return flow;
@@ -171,7 +174,7 @@ export function positionFixedFooterPageFrame<
     left = Math.min(left, span.box.x - first.box.x);
     right = Math.max(right, span.box.x + span.box.width - first.box.x);
   }
-  // A tab can place the entire value past the frame (Word keeps the value but clips its ink).
+  // A tab can place the entire value past the frame (layout keeps the value but clips its ink).
   // If it instead straddles the edge, wrapping requires a frame-width text-flow pass; defer it.
   if (
     !Number.isFinite(left) ||
@@ -232,7 +235,7 @@ function positionPageXFooterFrame<T extends { blocks: BlockFragmentRecord[]; bot
     !['left', 'center', 'right'].includes(first.alignment) ||
     !emptyAnchor(paragraphs[1]!, anchor) ||
     !supportedProperties(anchor, false) ||
-    readLegacyPageField(paragraphs[0]!) !== ''
+    readLegacyPageField(paragraphs[0]!, { decimalResult: true }) !== ''
   )
     return flow;
   const frameProperties = first.props.filter((p) => p.localName === 'framePr');

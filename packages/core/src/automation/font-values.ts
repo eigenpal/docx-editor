@@ -22,7 +22,7 @@ const UNDERLINES: Readonly<Record<string, string>> = Object.freeze({
   WaveHeavy: 'wavyHeavy',
   WaveDouble: 'wavyDouble',
 });
-// Office color names differ from the OOXML ST_HighlightColor vocabulary.
+// Office.js color names differ from the OOXML ST_HighlightColor vocabulary.
 const HIGHLIGHTS = [
   ['Yellow', 'yellow', '#FFFF00'],
   ['Lime', 'green', '#00FF00'],
@@ -87,7 +87,7 @@ export function extendedFontProperties(
     if (color !== null && !row)
       return {
         ok: false,
-        detail: 'highlightColor: use an exact Word palette color or null to clear',
+        detail: 'highlightColor: use an exact highlight palette color or null to clear',
       };
     properties.push({ localName: 'highlight', attributes: { val: row?.[1] ?? 'none' } });
   }

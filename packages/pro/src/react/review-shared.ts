@@ -8,6 +8,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import type { EditorSnapshot, ReviewItemQuery } from '@docx-editor.dev/core/contracts/editor';
+import { pressSelectsText } from '../review/card-controls.ts';
 
 /**
  * True while the editor has NO painted document: still loading one, the one it was handed
@@ -57,10 +58,15 @@ export const PAIRED_REVIEW_QUERY = Object.freeze({
 
 export { idsOf, isThreadedReply } from '../review/review-roots.ts';
 
-/** Keeps the caret: a mousedown that bubbles to the editor moves it. Inputs are exempt. */
+/**
+ * Keeps the caret: a mousedown that bubbles to the editor moves it. Inputs and selectable
+ * card text are exempt, so the reader can select and copy review text.
+ */
 export function guardMousedown(event: ReactMouseEvent): void {
   const tag = (event.target as HTMLElement | null)?.tagName;
   if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+  // Card and balloon text stays selectable and copyable: only controls keep the guard.
+  if (pressSelectsText(event.target)) return;
   event.preventDefault();
 }
 

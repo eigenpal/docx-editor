@@ -2,13 +2,13 @@
 
 ## 1. Fixtures and baselines
 
-- [x] 1.1 (Word desktop unavailable in this environment: verified instead by
+- [x] 1.1 (Not verified in this environment by visual comparison: verified instead by
       xmllint well-formedness on every part, the save/reopen fingerprint +
-      digest oracle, and structure inherited unchanged from the Word-authored
-      source; manifest wordEvidence stays "pending (9.5)".) Verify the sanitized multi-section fixture
+      digest oracle, and structure inherited unchanged from the externally authored
+      source; manifest visualEvidence stays "pending (9.5)".) Verify the sanitized multi-section fixture
       `e2e/fixtures/footer-textbox-page-fields.docx` (42 sections; footers whose
       only content is an anchored, page-positioned textbox holding `PAGE` /
-      `NUMPAGES` fields with stale cached results) opens in Word and register it
+      `NUMPAGES` fields with stale cached results) opens in other DOCX applications and register it
       in `e2e/fixtures/drawings-fixtures.md`
 - [x] 1.2 Wire the orphaned `e2e/fixtures/header-footer-textbox.docx` and
       `e2e/fixtures/alternatecontent-textbox.docx` fixtures into tests (body +
@@ -74,7 +74,7 @@
 ## 5. Verification and docs
 
 - [x] 5.1 Browser evidence: load the sanitized fixture in the demo, confirm
-      footer page numbers render per page and match Word's output for the same
+      footer page numbers render per page and match the expected output for the same
       file; screenshot to `screenshots/`
 - [x] 5.2 Run the gates: `bun run typecheck`, `bun run test` (compare against
       the pre-change baseline), `openspec validate textbox-story-layout

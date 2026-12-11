@@ -1,14 +1,13 @@
 // DOM-free image metadata decoding for server layout.
 
 import {
-  validateRasterHeader,
+  decodeRasterHeader,
   type ImageDecodePort,
   type PreservedImageMime,
   type SupportedImageMime,
 } from '../store/package/image-resources.ts';
 import type { ImageResourceLimits } from '../store/runtime/limits.ts';
-import { decodeTiffFrame } from '../store/package/tiff-frame.ts';
-import { encodeRgbaPng } from './raster-png.ts';
+import { convertTiffToPng } from '../store/package/tiff-png.ts';
 
 /** TIFF to PNG without a DOM. Metafiles decline here: the exporter draws them itself. */
 async function convertTiff(
@@ -17,10 +16,9 @@ async function convertTiff(
   limits: ImageResourceLimits
 ): Promise<Readonly<{ bytes: Uint8Array; mime: SupportedImageMime }> | null> {
   if (mime !== 'image/tiff') return null;
-  const frame = await decodeTiffFrame(bytes, limits);
-  if (!frame) return null;
-  const png = encodeRgbaPng(frame.rgba, frame.pixelWidth, frame.pixelHeight);
-  return Object.freeze({ bytes: png, mime: 'image/png' as const });
+  const png = await convertTiffToPng(bytes, limits);
+  if (!png.ok) return null;
+  return Object.freeze({ bytes: png.bytes, mime: 'image/png' as const });
 }
 
 /** Optional caller conversion for preserved formats such as EMF/WMF/TIFF. @public */
@@ -44,23 +42,7 @@ export function createNodeImageDecodePort(
   } = {}
 ): ImageDecodePort {
   return Object.freeze({
-    async decode(bytes: Uint8Array, mime: SupportedImageMime, limits: ImageResourceLimits) {
-      const header = validateRasterHeader(bytes, mime);
-      if (!header) throw new Error(`Unsupported or malformed ${mime} image`);
-      if (
-        header.pixelWidth > limits.maxDimension ||
-        header.pixelHeight > limits.maxDimension ||
-        header.pixelWidth > limits.maxPixels / header.pixelHeight
-      ) {
-        throw new Error('Image dimensions exceed resource limits');
-      }
-      return Object.freeze({
-        pixelWidth: header.pixelWidth,
-        pixelHeight: header.pixelHeight,
-        dpiX: header.dpiX ?? 96,
-        dpiY: header.dpiY ?? 96,
-      });
-    },
+    decode: decodeRasterHeader,
     convertPreserved: options.convertPreserved ?? convertTiff,
   });
 }

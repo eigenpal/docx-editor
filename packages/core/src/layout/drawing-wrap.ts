@@ -17,6 +17,7 @@ import {
   type DrawingPoint,
 } from './drawing-geometry.ts';
 import type { LayoutBox } from './semantic-records.ts';
+import { turnPolygonWithFloat, type FloatTurn } from './turned-float-layout.ts';
 
 export interface ScanlineInterval {
   readonly start: number;
@@ -810,6 +811,12 @@ export function wrapExclusionFromProjection(options: {
   readonly geometry: import('./drawing-geometry.ts').DrawingGeometry;
   readonly wrapDistancesEmu: Readonly<{ top: number; right: number; bottom: number; left: number }>;
   readonly polygonEmu: readonly Readonly<{ x: number; y: number }>[];
+  /**
+   * A turned float draws its polygon on its unturned extent `box`, which then turns with the
+   * float about the extent centre. Without it the polygon spans `contentBounds`. Unless
+   * `keepsClip` (the geometry turns too), the geometry's unturned clip does not bound it.
+   */
+  readonly polygonFrame?: Readonly<{ box: LayoutBox; turn: FloatTurn; keepsClip: boolean }>;
   readonly crop: SourceCrop;
   readonly transform: DrawingTransform;
   readonly extentWidthPt: number;
@@ -818,18 +825,20 @@ export function wrapExclusionFromProjection(options: {
   readonly contentLeft: number;
   readonly contentRight: number;
 }): WrapExclusionInput {
-  const polygon =
+  const frame = options.polygonFrame;
+  const drawn =
     options.mode === 'tight' || options.mode === 'through'
       ? normalizeWrapPolygonToPage({
           polygonEmu: options.polygonEmu,
           extentWidthPt: options.extentWidthPt,
           extentHeightPt: options.extentHeightPt,
-          anchorX: options.contentBounds.x,
-          anchorY: options.contentBounds.y,
+          anchorX: frame?.box.x ?? options.contentBounds.x,
+          anchorY: frame?.box.y ?? options.contentBounds.y,
           crop: options.crop,
           transform: options.transform,
         })
       : null;
+  const polygon = drawn && frame ? turnPolygonWithFloat(drawn, frame.box, frame.turn) : drawn;
   const wrapDistances: DrawingInsets = Object.freeze({
     top: finite(options.wrapDistancesEmu.top / EMU_PER_POINT),
     right: finite(options.wrapDistancesEmu.right / EMU_PER_POINT),
@@ -848,7 +857,7 @@ export function wrapExclusionFromProjection(options: {
     mode: options.mode,
     contentBounds: options.contentBounds,
     polygon,
-    clipPolygon: options.geometry.clipPolygon,
+    clipPolygon: frame && !frame.keepsClip ? null : options.geometry.clipPolygon,
     wrapDistances,
     effectInsets: options.geometry.effectInsets,
     textSide: options.textSide,

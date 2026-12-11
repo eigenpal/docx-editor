@@ -2,7 +2,7 @@
 //
 // `STYLEREF` wrapping `PAGE` is ordinary in a running header. The outer field's cached result
 // used to concatenate the inner field's saved digits verbatim, so every sheet painted the
-// producer's last saved number — and detection missed the inner field too, so the story's
+// file's last saved number — and detection missed the inner field too, so the story's
 // page-context key stayed empty and ONE layout served every sheet. Both halves are pinned
 // here, mirroring the `w:fldSimple` semantics in `field-simple-result.ts`.
 

@@ -1,5 +1,7 @@
 // Where a menu's submenu panel and the context menu open, in client space, for both adapters.
 
+import { hostWindowOf } from './host-realm.ts';
+
 /** Air kept between a submenu panel and the window edge, in CSS pixels. */
 export const SUBMENU_EDGE_INSET = 8;
 
@@ -35,6 +37,48 @@ export function placeSubmenu(
     Math.min(row.top - 4, view.height - panel.height - SUBMENU_EDGE_INSET)
   );
   return { left, top };
+}
+
+/**
+ * Whether a drop-down menu opens above its button instead of below it: when the menu does not
+ * fit between the button and the bottom of the view, and it fits between the top of the view and
+ * the button. A menu that fits on neither side stays below, so its first row stays next to the
+ * button and in view when it takes focus. `view` is the visible part of the scroll container, in
+ * client pixels.
+ *
+ * @internal
+ */
+export function dropdownOpensAbove(
+  button: { readonly top: number; readonly bottom: number },
+  menuHeight: number,
+  view: { readonly top: number; readonly bottom: number }
+): boolean {
+  const below = view.bottom - button.bottom - SUBMENU_EDGE_INSET;
+  const above = button.top - view.top - SUBMENU_EDGE_INSET;
+  return menuHeight > below && menuHeight <= above;
+}
+
+/**
+ * Mark a drop-down menu under its button to open above it when it does not fit below
+ * (see {@link dropdownOpensAbove}): `data-placement` is `above` or `below`. The view is the part
+ * of the editor's scroll container that is inside the window. Call it after the menu is in the
+ * tree, before it takes focus.
+ *
+ * @internal
+ */
+export function placeDropdownMenu(button: HTMLElement, menu: HTMLElement): void {
+  const win = hostWindowOf(button);
+  const box = button.closest('.docx-editor__scroll-container')?.getBoundingClientRect();
+  const view = {
+    top: Math.max(box?.top ?? 0, 0),
+    bottom: Math.min(box?.bottom ?? win.innerHeight, win.innerHeight),
+  };
+  const above = dropdownOpensAbove(
+    button.getBoundingClientRect(),
+    menu.getBoundingClientRect().height,
+    view
+  );
+  menu.dataset.placement = above ? 'above' : 'below';
 }
 
 /**

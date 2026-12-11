@@ -1,8 +1,8 @@
 // Authoring a NEW content control (store lane).
 //
 // Two shapes, one op. A range becomes a WRAPPER around the characters that are already
-// there; a caret becomes an EMPTY control showing its type's prompt, which is what Word's
-// Developer tab inserts when nothing is selected. Both are one transaction and one undo
+// there; a caret becomes an EMPTY control showing its type's prompt, which is what the standard
+// insert-control command inserts when nothing is selected. Both are one transaction and one undo
 // step, and both leave every other node in the paragraph where it was.
 //
 // Split out of `tree-op-content-controls.ts` so the insertion paths have room to be read
@@ -113,7 +113,7 @@ export function applyInsertContentControl(
   }
 
   // `start === end` is a CARET, not an empty range: it authors the prompt-showing control
-  // Word's Developer tab inserts with nothing selected. Refusing it here is what forced a
+  // the standard insert-control command inserts with nothing selected. Refusing it here is what forced a
   // host to select a character first and then delete it, which is two undo steps and a
   // document edit nobody asked for.
   if (op.start < 0 || op.end > paragraphLength(paragraph) || op.start > op.end) {
@@ -250,7 +250,7 @@ function atomSpanLookup(index: ParagraphOffsetIndex): (child: OoxmlNode) => Offs
 /**
  * Insert an EMPTY control at a caret, holding its type's prompt.
  *
- * Word's own gesture: the control arrives showing "Click here to enter text." with
+ * The standard gesture: the control arrives showing "Click here to enter text." with
  * `w:showingPlcHdr` set, so the first character typed replaces the prompt whole. That
  * transition already exists in the applier for `insertText`; this is the other end of it.
  */

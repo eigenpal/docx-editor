@@ -316,7 +316,7 @@ Keep both server calls, and change the browser storage key. Update clients, serv
 
 ### Upgrade rooms to format 1.5.5.1
 
-Format `docx-collaboration:1.5.5.1` lets participants change the text wrap of text boxes, shapes, lines, and groups. A height change of a text box that fits its text turns that fit off. When two participants change one drawing's wrap, position, or text fit at the same time, each participant shows the first change. This also applies to text boxes and shapes saved with a VML copy, as Word saves them. Format `docx-collaboration:1.5.4.1` participants lack these rules and could save a drawing with two wraps, so they refuse these rooms. The shared schema version stays the same.
+Format `docx-collaboration:1.5.5.1` lets participants change the text wrap of text boxes, shapes, lines, and groups. A height change of a text box that fits its text turns that fit off. When two participants change one drawing's wrap, position, or text fit at the same time, each participant shows the first change. This also applies to text boxes and shapes saved with a VML copy (`mc:AlternateContent`). Format `docx-collaboration:1.5.4.1` participants lack these rules and could save a drawing with two wraps, so they refuse these rooms. The shared schema version stays the same.
 
 Keep both server calls, and change the browser storage key. Update clients, servers, export workers, and agents together, because your connection check refuses `docx-collaboration:1.5.4.1` clients.
 

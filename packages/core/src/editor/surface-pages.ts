@@ -113,6 +113,42 @@ export function centreViewportOn(
   setInlineScrollOffset(scroller, inlineScrollOffset(scroller) + drift);
 }
 
+/** The viewport centre in layout points, kept across a rescale (`restoreViewportCentre`). */
+export interface ViewportCentreAnchor {
+  readonly scroller: HTMLElement;
+  readonly x: number;
+  readonly y: number;
+}
+
+export function viewportCentreAnchor(
+  container: HTMLElement,
+  scale: number
+): ViewportCentreAnchor | null {
+  const scroller = surfaceScroller(container);
+  return scroller
+    ? {
+        scroller,
+        x: viewportCentreX(container, scroller, scale),
+        y: (scroller.scrollTop - container.offsetTop + scroller.clientHeight / 2) / scale,
+      }
+    : null;
+}
+
+/** Put the anchored centre back in the middle of the viewport at `scale`, clamped to the range. */
+export function restoreViewportCentre(
+  container: HTMLElement,
+  anchor: ViewportCentreAnchor,
+  scale: number
+): void {
+  const { scroller } = anchor;
+  const targetTop = Math.max(0, anchor.y * scale + container.offsetTop - scroller.clientHeight / 2);
+  const maxTop = Number.isFinite(scroller.scrollHeight)
+    ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
+    : null;
+  centreViewportOn(container, scroller, anchor.x, scale);
+  scroller.scrollTop = maxTop === null ? targetTop : Math.min(targetTop, maxTop);
+}
+
 /**
  * Scroll the host's scroller back to the document start. A NEW document opens at its first
  * page: the scroller survives the remount, so the previous document's offset would otherwise
@@ -125,7 +161,7 @@ export function scrollToDocumentStart(container: HTMLElement): void {
   scroller.scrollLeft = 0;
 }
 
-function viewportInLayout(
+export function viewportInLayout(
   container: HTMLElement,
   scroller: HTMLElement,
   scale: number
@@ -159,14 +195,15 @@ export function viewportPage(
 export function visiblePageSet(
   container: HTMLElement,
   layout: SemanticLayout,
-  selection: SemanticSelection,
+  /** Null for the viewport alone, without the pages the selection's ends pin. */
+  selection: SemanticSelection | null,
   scale: number
 ): ReadonlySet<number> | undefined {
   const scroller = surfaceScroller(container);
   if (!scroller || scroller.clientHeight === 0) return undefined;
   const viewport = viewportInLayout(container, scroller, scale);
   const pinned: number[] = [];
-  for (const position of [selection.anchor, selection.head]) {
+  for (const position of selection ? [selection.anchor, selection.head] : []) {
     const caret = caretAt(layout, position);
     if (caret) pinned.push(caret.pageIndex);
   }

@@ -15,13 +15,12 @@ import type { ExampleTextKey } from './example-text';
 const STORAGE_KEY = 'docx-editor-demo.review-pane';
 
 /**
- * The examples' own starting settings: the pane stays closed, so comments show as initials
- * markers in the margin until the reader opens one, and tracked changes open in tracked change balloons.
- * The library defaults open the pane, list changes in it, and draw comment icons.
+ * Show initials in the margin. When the reader opens the pane, it lists comments and tracked edits.
+ * A tracked insertion or deletion (`w:ins`, `w:del`, CT_RunTrackChange, ECMA-376 Part 1
+ * §17.13.5.18 and §17.13.5.14) appears at its position in that list.
  */
 export const EXAMPLE_REVIEW_PANE: ResolvedReviewPane = resolveReviewPane({
   opening: 'manual',
-  revisionsIn: 'balloons',
   commentMarkers: 'initials',
 });
 

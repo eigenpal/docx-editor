@@ -220,4 +220,51 @@ describe('move matching cost', () => {
     );
     expect(performance.now() - started).toBeLessThan(3_000);
   });
+
+  describe('known deletions', () => {
+    // A paste over a selection deletes the selected text and inserts text that can spell it
+    // again. The store knows which old characters the edit deleted: no move takes them.
+    const run = (deletedHere: readonly { paragraph: number; index: number }[]) => {
+      const before = chars('abc', 'one');
+      const source: ParagraphWrite<Token> = {
+        before,
+        after: [],
+        steps: before.map((_, at) => ({ op: 'del', before: at })),
+        identities: ['5:0', '5:1', '5:2'],
+      };
+      const pasted = chars('abc', 'one').map(({ insert, attributes }) => ({ insert, attributes }));
+      const target: ParagraphWrite<Token> = {
+        before: [],
+        after: pasted,
+        steps: pasted.map((_, at) => ({ op: 'ins', after: at })),
+        identities: [],
+      };
+      markMoves(
+        [source, target],
+        (token, origin) => ({
+          ...token,
+          attributes: { ...token.attributes, [ORIGIN_KEY]: origin },
+        }),
+        (token) => JSON.stringify(token.attributes),
+        (token) => token.attributes.t ?? '',
+        () => '',
+        [],
+        deletedHere
+      );
+      return originsOf(target.after);
+    };
+
+    test('text that spells deleted text moves it when the deletion is not known', () => {
+      expect(run([])).toEqual(['5:0', '5:1', '5:2']);
+    });
+
+    test('a known deletion is never moved', () => {
+      const all = [0, 1, 2].map((index) => ({ paragraph: 0, index }));
+      expect(run(all)).toEqual([null, null, null]);
+    });
+
+    test('only the known deleted characters are left out', () => {
+      expect(run([{ paragraph: 0, index: 1 }])).not.toContain('5:1');
+    });
+  });
 });

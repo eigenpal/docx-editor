@@ -171,7 +171,7 @@ describe('forms protection inverts what is editable', () => {
   });
 });
 
-// AN INLINE CONTROL IS THE FORM FIELD Word protects, and the paragraph around it is not.
+// AN INLINE CONTROL IS THE PROTECTED FORM FIELD, and the paragraph around it is not.
 //
 // Resolving the exemption from the node an op NAMES answers "not inside a control" for every
 // inline field in every protected document — the paragraph is outside the control, so the whole

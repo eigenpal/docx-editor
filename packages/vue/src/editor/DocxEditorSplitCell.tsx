@@ -4,6 +4,7 @@
 
 import type { DocxEditorChildren } from '../docx-editor-children';
 import {
+  isComposingKeyEvent,
   initialSplitCellCounts,
   isHTMLElementNode,
   readSplitCellCounts,
@@ -235,7 +236,7 @@ const OpenSplitCellDialog = defineComponent({
           onKeydown={(event: KeyboardEvent) => {
             if (
               event.key === 'Enter' &&
-              !event.isComposing &&
+              !isComposingKeyEvent(event) &&
               // Safari ends a composition with a keydown that reads 229, not Enter's code.
               event.keyCode !== 229 &&
               isHTMLElementNode(event.target) &&

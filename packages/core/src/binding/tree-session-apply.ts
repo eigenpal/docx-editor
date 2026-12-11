@@ -13,10 +13,14 @@ function historyTokenOf(options: TreeApplyOptions) {
 
 const EMPTY_APPLY: TreeApplyResult = { committed: false, rejected: false, opCount: 0 };
 
-function refused(opCount: number, reason?: string): TreeApplyResult {
-  return reason === undefined
-    ? { committed: false, rejected: true, opCount }
-    : { committed: false, rejected: true, opCount, reason };
+function refused(opCount: number, reason?: string, detail?: string): TreeApplyResult {
+  return {
+    committed: false,
+    rejected: true,
+    opCount,
+    ...(reason === undefined ? {} : { reason }),
+    ...(detail === undefined ? {} : { detail }),
+  };
 }
 
 /** One story's ops for {@link commitSessionTreeOpsAtomic}. */
@@ -73,7 +77,7 @@ export function commitSessionTreeOpsAtomic(
     },
     { ...options, historyGroup: historyTokenOf(options) }
   );
-  if (!result.ok) return refused(opCount, result.reason);
+  if (!result.ok) return refused(opCount, result.reason, result.detail);
   return { committed: true, rejected: false, opCount };
 }
 
@@ -133,6 +137,6 @@ export function commitSessionTreeOps(
     },
     { ...options, historyGroup: historyTokenOf(options) }
   );
-  if (!result.ok) return refused(opCount, result.reason);
+  if (!result.ok) return refused(opCount, result.reason, result.detail);
   return { committed: true, rejected: false, opCount };
 }

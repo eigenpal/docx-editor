@@ -19,6 +19,7 @@ import {
   type Ref,
 } from 'vue';
 import {
+  isComposingKeyEvent,
   colorPickerGrid,
   colorPickFromHexText,
   colorPickHex,
@@ -98,7 +99,10 @@ export interface ColorPickerSwatchProps {
 export interface ColorPickerContentProps {
   /** Whether the default content shows the hex field. Default true. */
   hexInput?: boolean;
-  /** Renders the grid in place, inside a popup the host already owns. */
+  /**
+   * Renders the grid in place, inside a popup the host already owns. The host popup then closes
+   * itself on a pointerdown outside it; the grid does not.
+   */
   inline?: boolean;
   /**
    * Renders the grid in this element, through `Teleport`, for a host popover library that
@@ -335,6 +339,9 @@ const ColorPickerHexInput = defineComponent({
           maxlength={7}
           spellcheck={false}
           placeholder="#RRGGBB"
+          // A hex code is left-to-right text, so `#` stays before the digits in a right-to-left
+          // interface. The locale strings put the code in a left-to-right isolate (U+2066-U+2069).
+          dir="ltr"
           aria-invalid={error.value}
           aria-describedby={error.value ? errorId : undefined}
           onInput={(event: Event) => {
@@ -342,7 +349,7 @@ const ColorPickerHexInput = defineComponent({
             error.value = false;
           }}
           onKeydown={(event: KeyboardEvent) => {
-            if (event.key !== 'Enter') return;
+            if (event.key !== 'Enter' || isComposingKeyEvent(event)) return;
             event.preventDefault();
             event.stopPropagation();
             commit();
@@ -408,10 +415,13 @@ const ColorPickerContent = defineComponent({
     const dark = useChromeDark();
     const panel = ref<HTMLDivElement | null>(null);
     expose({ element: panel });
+    // A popover closes on a pointerdown outside it. An inline grid leaves that to the popup that
+    // holds it: that popup also holds other controls (Clear cell fill) and its own trigger, and
+    // a pointerdown on them must not close it before their click runs.
     watch(
       context.open,
       (isOpen, _, onCleanup) => {
-        if (!isOpen) return;
+        if (!isOpen || props.inline) return;
         const doc = hostDocumentOf(panel.value ?? context.triggerRef.value);
         const away = (event: PointerEvent): void => {
           const target = event.target;
@@ -450,7 +460,7 @@ const ColorPickerContent = defineComponent({
               event.preventDefault();
               return;
             }
-            if (event.key !== 'Escape') return;
+            if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
             event.preventDefault();
             event.stopPropagation();
             context.setOpen(false);

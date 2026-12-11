@@ -24,7 +24,7 @@ Open any `.docx`, put the caret somewhere, and click **Insert citation**.
 
 ## The round trip
 
-Save the document and open it in another DOCX application. The citation is an ordinary content control there, so the application shows its text and gives it back untouched. Reopen the file here and `fromDocx` recognizes it from the same `w:tag`.
+Save the document. The citation is an ordinary content control in the saved file, so its text stays readable without your definition. Reopen the file here and `fromDocx` recognizes it from the same `w:tag`.
 
 A reader without your definition registered sees the control's content rendered literally. Nothing is lost either way.
 

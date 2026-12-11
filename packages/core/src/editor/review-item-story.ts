@@ -2,6 +2,7 @@
 import { firstReviewRange, type ReviewItem } from '../store/index.ts';
 import { resolveNotesPart } from '../store/package/note-references.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
+import type { StoryScope } from '@docx-editor.dev/core/store';
 
 type Session = PaginatedSurface['session'];
 
@@ -51,4 +52,11 @@ export function noteStoryScopeOfItem(
     }
   }
   return null;
+}
+
+/** The story a card's range lives in, for a write that must land in that part. */
+export function storyScopeOfItem(session: Session | undefined, item: ReviewItem): StoryScope {
+  const home = furnitureHomeOfItem(session, item);
+  if (home !== null) return { kind: 'headerFooter', rId: home.rId };
+  return noteStoryScopeOfItem(session, item) ?? { kind: 'body' };
 }

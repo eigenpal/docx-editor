@@ -1,6 +1,6 @@
 ## Why
 
-The current toolbar mixes menu items (File, Format, Insert) and formatting icons in a single row, while demo apps duplicate UI concerns (doc name, file operations) in a separate header outside the editor. This makes the editor look like a widget rather than a full document editor. A Google Docs-style 2-level toolbar with composable slots would give users a professional, familiar UX out of the box while letting them customize every section (logo, doc name, menus, action buttons).
+The current toolbar mixes menu items (File, Format, Insert) and formatting icons in a single row, while demo apps duplicate UI concerns (doc name, file operations) in a separate header outside the editor. This makes the editor look like a widget rather than a full document editor. A 2-level toolbar with composable slots would give users a professional, familiar UX out of the box while letting them customize every section (logo, doc name, menus, action buttons).
 
 ## What Changes
 
@@ -16,7 +16,7 @@ The current toolbar mixes menu items (File, Format, Insert) and formatting icons
 
 ### New Capabilities
 
-- `composable-toolbar`: Compound component system for 2-level Google Docs-style toolbar with customizable logo, document name, menu bar, right-side actions, and formatting bar slots
+- `composable-toolbar`: Compound component system for a 2-level toolbar with customizable logo, document name, menu bar, right-side actions, and formatting bar slots
 
 ### Modified Capabilities
 

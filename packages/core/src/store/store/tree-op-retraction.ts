@@ -13,6 +13,8 @@
 
 import type { OoxmlNode, OoxmlParagraphNode } from '../package/ooxml-tree.ts';
 import { WML_NAMESPACE_URI } from '../package/ooxml-tree.ts';
+import { isFldSimple } from '../package/field-nodes.ts';
+import { isOmmlEquationAtom } from '../package/omml-display.ts';
 import { paragraphOffsetIndex } from './tree-op-segments.ts';
 
 /** The author of the enclosing `w:ins`, when there is one. */
@@ -76,6 +78,12 @@ export function retractedRangesOf(
 ): readonly { readonly start: number; readonly end: number }[] {
   if (end <= start) return [];
   const offsets = paragraphOffsetIndex(paragraph);
+  // Units the range covers whole, by node id: the writer removes these at once.
+  const covered = new Set<string>();
+  for (const segment of offsets.segments) {
+    if (!segment.removeNodeIds || segment.start < start || segment.end > end) continue;
+    for (const id of segment.removeNodeIds) covered.add(id);
+  }
   const ranges: { start: number; end: number }[] = [];
   const walk = (nodes: readonly OoxmlNode[], stack: readonly OoxmlNode[]): void => {
     for (const node of nodes) {
@@ -85,14 +93,39 @@ export function retractedRangesOf(
       // and a deletion leaves it standing — the same reading the writer gives a node of
       // length zero.
       if (!span || span.end <= start || span.start >= end) continue;
-      if (node.kind === 'run') {
+      // An equation (`m:oMath` `CT_OMath`, Part 1 §22.1.2.77; `m:oMathPara` `CT_OMathPara`,
+      // §22.1.2.78) and a simple field that is one unit (`w:fldSimple` `CT_SimpleField`,
+      // §17.16.19) sit outside any run. The writer removes either outright from the author's
+      // own insertion (`w:ins`, §17.13.5.18) when the range covers it whole, so it retracts
+      // like a run, even with no result runs inside it.
+      const unit = (isOmmlEquationAtom(node) || isFldSimple(node)) && covered.has(node.id);
+      if (node.kind === 'run' || unit) {
         if (insideDeletion(stack) || insertionAuthor(stack) !== author) continue;
         ranges.push({ start: Math.max(start, span.start), end: Math.min(end, span.end) });
         continue;
       }
+      // A unit the range does not cover whole stays, like the equation the writer keeps.
+      if (isOmmlEquationAtom(node)) continue;
       walk(node.children, [...stack, node]);
     }
   };
   walk(paragraph.children, []);
-  return ranges;
+  return mergedRanges(ranges);
+}
+
+/**
+ * The ranges in document order with overlaps joined. A simple field that is one unit reports
+ * that unit for itself and for each of its result runs, so the unit is counted once.
+ */
+function mergedRanges(
+  ranges: readonly { readonly start: number; readonly end: number }[]
+): readonly { readonly start: number; readonly end: number }[] {
+  const sorted = [...ranges].sort((a, b) => a.start - b.start);
+  const merged: { start: number; end: number }[] = [];
+  for (const range of sorted) {
+    const last = merged.at(-1);
+    if (last && range.start < last.end) last.end = Math.max(last.end, range.end);
+    else merged.push({ ...range });
+  }
+  return merged;
 }

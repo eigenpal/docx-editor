@@ -1,6 +1,7 @@
 // The built-in `Hyperlink` character style, added to a document that does not define it yet
 // when the first link is inserted, so a new link is visibly a link.
 
+import { isWmlElement, wmlAttributeValue, wmlChildNamed } from '../store/tree-op-table-shared.ts';
 import type { OoxmlPackage } from './ooxml-package.ts';
 import { stylesPartOf } from './ooxml-indexes.ts';
 import { collectThemeColorScheme, packageThemeRoot } from './theme-color-resolution.ts';
@@ -11,7 +12,7 @@ import {
   styleElementsOf,
 } from './style-definition-edit.ts';
 
-/** The default Office theme's `hlink` color, used when the document has no theme. */
+/** The standard default theme's `hlink` color, used when the document has no theme. */
 const DEFAULT_HYPERLINK_HEX = '0563C1';
 const HEX = /^[0-9A-Fa-f]{6}$/;
 
@@ -98,4 +99,30 @@ export function hyperlinkStyleFor(
   }
   const styleId = freeHyperlinkStyleId(used);
   return { styleId, edit: ensureHyperlinkStyle(styleId) };
+}
+
+/** Style ids or names, lowercase, of the character styles that mark text as a link. */
+const LINK_STYLE_NAMES = new Set(['hyperlink', 'followedhyperlink']);
+
+/**
+ * The ids of the character styles that mark text as a link: the hyperlink style and the
+ * followed hyperlink style, matched by id or by name, case-insensitively.
+ * ECMA-376 defines w:style (CT_Style, §17.7.4.17) and w:name (CT_String, §17.7.4.9).
+ * Only their WordprocessingML attributes identify a style. Unlinking takes matching styles
+ * off the runs (`w:rStyle`, ECMA-376 §17.3.2.29), so the text stops looking like a link.
+ */
+export function linkCharacterStyleIds(pkg: OoxmlPackage | null): string[] {
+  const root = pkg ? (stylesPartOf(pkg)?.root ?? null) : null;
+  const ids: string[] = [];
+  for (const style of root?.children ?? []) {
+    if (!isWmlElement(style, 'style')) continue;
+    if (wmlAttributeValue(style, 'type') !== 'character') continue;
+    const id = wmlAttributeValue(style, 'styleId');
+    if (!id) continue;
+    const name = wmlChildNamed(style, 'name');
+    const value = name && wmlAttributeValue(name, 'val');
+    if (LINK_STYLE_NAMES.has(id.toLowerCase()) || LINK_STYLE_NAMES.has(value?.toLowerCase() ?? ''))
+      ids.push(id);
+  }
+  return ids;
 }

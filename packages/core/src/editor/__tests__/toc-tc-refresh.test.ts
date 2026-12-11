@@ -113,7 +113,8 @@ test('split TC instructions consume nested REF cached results and retain tabs', 
   const { xml } = await refresh(toc() + p(text('Source') + source));
   const cached = xml.slice(0, xml.indexOf('Source'));
   expect(cached).toContain('<w:t>4</w:t><w:tab/><w:t>Example entry</w:t>');
-  expect(cached).not.toContain('REF');
+  // The TC entry's nested REF result is consumed; only the row's own PAGEREF remains.
+  expect(cached.replaceAll(' PAGEREF ', '')).not.toContain('REF');
 });
 
 test('unsupported source switches and malformed TC entries refuse without changing the cache', async () => {
@@ -218,7 +219,7 @@ test('deeply nested fields refuse TC refresh without losing the old result', asy
   expect(xml).toContain('Old cache');
 });
 
-test('Word uses a paragraph TC entry instead of duplicating its outline title', async () => {
+test('a paragraph TC entry is used instead of duplicating its outline title', async () => {
   const body =
     toc('TOC \\f \\u') +
     p(
@@ -292,7 +293,7 @@ test('one TC paragraph can omit one row number and still update another row', as
   }
 });
 
-test('Word defaults both TOC and TC identifiers to C', async () => {
+test('TOC and TC identifiers both default to C', async () => {
   for (const code of ['TOC \\f', 'TOC \\f c']) {
     const { xml } = await refresh(
       toc(code) +

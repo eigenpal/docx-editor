@@ -12,6 +12,7 @@ import { useFixedDropdown } from '../../hooks/useFixedDropdown';
 import { MaterialSymbol } from './MaterialSymbol';
 import { useTranslation } from '../../i18n';
 import type { TranslationKey } from '../../i18n';
+import { isComposingKeyEvent } from '@docx-editor.dev/core/editor';
 
 // ============================================================================
 // TYPES
@@ -33,7 +34,7 @@ export interface ColorPickerProps {
   /** Override the auto/no-color button label */
   autoLabel?: string;
   /**
-   * Word-style split button. When true (default), renders two halves:
+   * Split button. When true (default), renders two halves:
    *  - left (apply): re-applies the last picked color directly
    *  - right (arrow): opens the color picker
    * When false, the legacy single button is rendered (one click toggles dropdown).
@@ -188,7 +189,7 @@ const S_COLOR_BAR: CSSProperties = {
 };
 
 // ── Split-button styles ─────────────────────────────────────────────────────
-// Two distinct buttons sitting side by side, like in MS Word. Each half has
+// Two distinct buttons sitting side by side. Each half has
 // full rounded corners and its own hover state; a 2px gap between them sells
 // the "two separate buttons" affordance without a visible divider line.
 const S_SPLIT_GROUP: CSSProperties = {
@@ -387,7 +388,7 @@ export function ColorPicker({
   const [applyHovered, setApplyHovered] = useState(false);
   const [arrowHovered, setArrowHovered] = useState(false);
   const [customHex, setCustomHex] = useState('');
-  // Word-style: a sensible default until the user picks something — red for
+  // A sensible default until the user picks something — red for
   // font color, yellow for highlight, black for border. The swatch still
   // mirrors the selection's actual color when one is set; this is just the
   // fallback for uncolored selections.
@@ -425,7 +426,7 @@ export function ColorPicker({
   );
 
   // The swatch shows the last picked color (or the mode default if nothing
-  // has been picked yet). It does NOT follow the cursor / selection — Word's
+  // has been picked yet). It does NOT follow the cursor / selection — the standard
   // behavior is: pick once, the swatch stays put while you move around and
   // click apply on multiple selections. The dropdown's "selected cell"
   // indicator separately reflects the selection's actual color (driven by
@@ -710,24 +711,29 @@ export function ColorPicker({
             <div style={S_DIVIDER} />
             <div style={S_SECTION_LABEL}>{t('colorPicker.customColor')}</div>
             <div style={S_CUSTOM_ROW}>
-              <span style={{ fontSize: '12px', color: 'var(--doc-text-muted)' }}>#</span>
-              <input
-                type="text"
-                style={S_HEX_INPUT}
-                value={customHex}
-                onChange={(e) =>
-                  setCustomHex(e.target.value.replace(/[^0-9A-Fa-f]/g, '').slice(0, 6))
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleCustomApply();
-                }}
-                onMouseDown={(e) => {
-                  e.stopPropagation();
-                }}
-                placeholder="FF0000"
-                maxLength={6}
-                aria-label="Custom hex color"
-              />
+              {/* A hex code is left-to-right text: `#` stays left of the digits in a
+                  right-to-left interface (#2434). */}
+              <span dir="ltr" style={S_CUSTOM_ROW}>
+                <span style={{ fontSize: '12px', color: 'var(--doc-text-muted)' }}>#</span>
+                <input
+                  type="text"
+                  style={S_HEX_INPUT}
+                  value={customHex}
+                  onChange={(e) =>
+                    setCustomHex(e.target.value.replace(/[^0-9A-Fa-f]/g, '').slice(0, 6))
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !isComposingKeyEvent(e.nativeEvent))
+                      handleCustomApply();
+                  }}
+                  onMouseDown={(e) => {
+                    e.stopPropagation();
+                  }}
+                  placeholder="FF0000"
+                  maxLength={6}
+                  aria-label="Custom hex color"
+                />
+              </span>
               <button
                 type="button"
                 style={{

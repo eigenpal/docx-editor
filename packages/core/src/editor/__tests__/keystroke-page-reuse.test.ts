@@ -4,7 +4,7 @@
 // did not change spends the whole visible document's DOM on every character typed — and
 // replacing the nodes the browser's selection lives in is how a repaint came to move the
 // caret. The notes lane did exactly that for any file carrying a footnotes part, which is
-// nearly every file Word writes, even with no notes in it.
+// nearly every saved file, even with no notes in it.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
@@ -21,7 +21,7 @@ const FN = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/
 
 const paragraph = (text: string) => `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 
-/** Word writes both separators into a footnotes part even when nothing cites a note. */
+/** Files carry both separators into a footnotes part even when nothing cites a note. */
 const FOOTNOTES =
   `<w:footnotes xmlns:w="${W}">` +
   '<w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>' +

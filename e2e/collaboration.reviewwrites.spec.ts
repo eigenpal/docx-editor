@@ -359,7 +359,7 @@ test('inserting and refreshing a table of contents streams entries', async ({
   const heading = 'Example';
   await firstTextParagraph(creator);
   await creator.getByRole('menuitem', { name: 'Insert' }).click();
-  const insertToc = creator.getByRole('menuitem', { name: 'Table of contents' });
+  const insertToc = creator.getByRole('menuitem', { name: 'Table of contents', exact: true });
   await expect(insertToc).toBeVisible();
   await expect(insertToc).not.toHaveAttribute('aria-disabled', 'true');
   await insertToc.click();
@@ -396,7 +396,7 @@ test('a comment in a header streams to the peer', async ({ browser, page: creato
   await ensureReviewPaneOpen(joiner);
   const header = paintedHeader(creator);
   await expect(header).toBeVisible();
-  // Furniture stays contenteditable=false until the Word gesture. A single click would
+  // Furniture stays contenteditable=false until the double-click gesture. A single click would
   // place a body caret and comment the body story instead of the header store.
   await header.dblclick();
   await expect(creator.locator('[data-docx-hf-active][data-docx-hf="header"]')).toBeVisible({

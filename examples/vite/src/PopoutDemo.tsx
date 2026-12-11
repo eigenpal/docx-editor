@@ -5,7 +5,9 @@
 // `DocxEditor.Window` renders the panel in the pop-out while `popped` is true.
 
 import { useEffect, useState } from 'react';
-import { DocxEditor, useEditorState } from '@docx-editor.dev/react';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useEditorState, useFonts } from '@docx-editor.dev/react';
 // PRO: comments and tracked changes, to show the review chrome working in the pop-out too.
 import { reviewModule } from '@docx-editor.dev/pro';
 import { DocxEditorReview } from '@docx-editor.dev/pro/react';
@@ -24,6 +26,8 @@ function UndoStatus() {
 export function PopoutDemo({ fixtureUrl }: { fixtureUrl: string }) {
   const [bytes, setBytes] = useState<Uint8Array | null>(null);
   const [popped, setPopped] = useState(false);
+  // Font files give the same line and page breaks for every reader.
+  const fonts = useFonts(packagedFonts(), googleFonts());
 
   useEffect(() => {
     let cancelled = false;
@@ -40,7 +44,7 @@ export function PopoutDemo({ fixtureUrl }: { fixtureUrl: string }) {
   if (!bytes) return <p className="popout-demo-loading">Loading document…</p>;
 
   return (
-    <DocxEditor.Root document={bytes} modules={MODULES} author="Demo Reviewer">
+    <DocxEditor.Root document={bytes} fonts={fonts} modules={MODULES} author="Demo Reviewer">
       <main className="popout-demo">
         {popped ? (
           <p className="popout-demo-placeholder">

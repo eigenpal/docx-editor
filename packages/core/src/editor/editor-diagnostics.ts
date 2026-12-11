@@ -40,12 +40,17 @@ import {
   reviewChangeKind,
 } from '../automation/diagnostic-context.ts';
 import type {
+  DocumentPartKind,
   FailureStage,
   ReviewDiagnosticCode,
   ReviewOperation,
 } from '../automation/diagnostic-vocabulary.ts';
 import type { ReviewRevisionItem } from '../store/store/index.ts';
 import { READ_ONLY_REVISION_REASON } from './opening-editing-mode.ts';
+import {
+  createHyphenationSetupWarning,
+  type HyphenationSetupDocument,
+} from './hyphenation-setup-warning.ts';
 
 /** The skip reason a refusal leads with, or `unsupported-revision` when it names none. */
 function leadingReviewReason(reason: string): string {
@@ -94,6 +99,7 @@ const FACADE_COMMANDS: ReadonlySet<string> = new Set<EditorCommand['type']>([
   'rejectAllRevisions',
   'rejectRevision',
   'replaceDocument',
+  'replaceEmbeddedObject',
   'replaceImage',
   'replyComment',
   'resolveComment',
@@ -111,14 +117,15 @@ const FACADE_COMMANDS: ReadonlySet<string> = new Set<EditorCommand['type']>([
 function builtInCommand(command: EditorCommand): EditorCommand['type'] | undefined {
   if (FACADE_COMMANDS.has(command.type)) return command.type;
   // The classifier has a case for every built-in command, including one it refuses for bad
-  // arguments; only a type it has never heard of reaches its default branch.
+  // arguments; only a type it has never heard of reaches its default branch. A classifier that
+  // throws read the arguments of a built-in case, such as the text of `insertText`.
   try {
     const support = classifyCommand(command);
     return support.supported || support.reason !== unknownCommandReason(command.type)
       ? command.type
       : undefined;
   } catch {
-    return undefined;
+    return typeof command.type === 'string' ? command.type : undefined;
   }
 }
 
@@ -200,6 +207,8 @@ interface Opening {
   readonly sizeBucket: ByteSizeBucket;
   /** Null while the bytes wait, detached, for a container: that wait is not open time. */
   start: number | null;
+  /** When the surface first painted a laid-out page of this open; see `firstPageMs`. */
+  firstPageAt?: number;
 }
 
 export interface EditorDiagnosticsOptions {
@@ -289,6 +298,16 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
       options.events.hasDiagnosticHandlers?.() === true ||
       options.modules.wantsDiagnostic('session'),
     ...options.session,
+  });
+  // Each opened document is checked once for hyphenation that cannot work, and again when a
+  // hyphenation module is installed later (`hyphenation-setup-warning.ts`).
+  let hyphenationDocument: HyphenationSetupDocument | null = null;
+  const hyphenation = createHyphenationSetupWarning({
+    read: () => hyphenationDocument,
+    report: (code) => deliver({ kind: 'hyphenation', code }),
+    handled: () =>
+      options.events.hasDiagnosticHandlers?.() === true ||
+      options.modules.wantsDiagnostic('hyphenation'),
   });
   // A closed tab rarely destroys its editors: the page closing sends the last summaries.
   const stopPageClose = onPageClose(() => {
@@ -396,21 +415,47 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
     },
     /** A container is present and the mount begins. */
     openMounting(): void {
-      if (opening && opening.start === null) opening.start = clock();
+      if (opening && opening.start === null) {
+        opening.start = clock();
+        // A page painted before the wait belongs to an earlier mount, not to this open.
+        delete opening.firstPageAt;
+      }
+    },
+    /**
+     * The surface painted laid-out pages. The first paint of an open is its first page: the
+     * frame after it shows the page, long before a large document finishes its layout.
+     */
+    pagePainted(surface?: PaginatedSurface): void {
+      // A paint before any page is laid out (an empty pass) writes nothing a reader can see.
+      if (surface && totalPages(surface) === 0) return;
+      if (opening && opening.start !== null && opening.firstPageAt === undefined) {
+        opening.firstPageAt = clock();
+      }
     },
     /** The opening document laid out. Reports once per open, never for a remount. */
     openSettled(surface: PaginatedSurface): void {
       if (!opening) return;
-      const { sizeBucket, start } = opening;
+      const { sizeBucket, start, firstPageAt } = opening;
       opening = null;
+      const since = (at: number): number =>
+        start === null ? 0 : Math.max(0, Math.round(at - start));
+      const durationMs = since(clock());
       deliver({
         kind: 'document.open',
         outcome: 'opened',
         sizeBucket,
         pagesBucket: countBucket(totalPages(surface)),
-        durationMs: start === null ? 0 : Math.max(0, Math.round(clock() - start)),
+        durationMs,
+        // Never after the layout it is part of, whatever the clock did in between.
+        ...(firstPageAt !== undefined
+          ? { firstPageMs: Math.min(since(firstPageAt), durationMs) }
+          : {}),
         ...shapeOf(surface),
+        ...unreadPartsOf(surface),
       });
+      const key = (hyphenationDocument?.key ?? 0) + 1;
+      hyphenationDocument = { key, pkg: surface.session.currentPackage() };
+      hyphenation.check();
     },
     /**
      * The open was refused. `limit` disambiguates the one reason two layers share. `detail` is
@@ -603,6 +648,9 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
       return result;
     },
     /** A refusal from typing, the clipboard, a drag or the pointer. Inside `exec` it is not new. */
+    /** Whether an editing API batch runs on this editor now. */
+    automating: (): boolean => automationDepth > 0,
+
     inputRejected(reason: string, tracked: boolean): void {
       if (execDepth > 0 || automationDepth > 0) return;
       inputRejections += 1;
@@ -723,6 +771,7 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
     /** A layout or paint duration, or a press timestamp, from the surface. */
     timing(phase: 'layout' | 'paint' | 'input', value: number, surface?: PaginatedSurface): void {
       if (phase === 'input') session.activity();
+      if (phase === 'paint') this.pagePainted(surface);
       performance.timing(
         phase,
         value,
@@ -739,6 +788,8 @@ export function createEditorDiagnostics(options: EditorDiagnosticsOptions) {
       stopCollaboration();
       session.end();
       stopPageClose();
+      hyphenation.dispose();
+      hyphenationDocument = null;
     },
   };
 }
@@ -755,6 +806,20 @@ function shapeOf(surface: PaginatedSurface): { readonly shape?: DocumentShape } 
         embeddedFonts: countBucket(session.embeddedFonts().length),
       },
     };
+  } catch {
+    return {};
+  }
+}
+
+/** The roles of the parts the package reader kept as bytes, sorted and without repeats. */
+function unreadPartsOf(surface: PaginatedSurface): {
+  readonly unreadParts?: readonly DocumentPartKind[];
+} {
+  try {
+    const unread = surface.session.currentPackage().unreadParts ?? [];
+    if (unread.length === 0) return {};
+    const kinds = new Set<DocumentPartKind>(unread.map((part) => part.role));
+    return { unreadParts: Object.freeze([...kinds].sort()) };
   } catch {
     return {};
   }

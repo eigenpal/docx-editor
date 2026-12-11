@@ -1,5 +1,5 @@
 // Style-chain `w:numPr` inheritance (§17.3.1.19): `w:ilvl` and `w:numId` inherit
-// INDEPENDENTLY through `basedOn` and the direct `w:pPr`. Word's standard multilevel
+// INDEPENDENTLY through `basedOn` and the direct `w:pPr`. The standard multilevel
 // heading shape states the `w:num` once on Heading1 and only a level on Heading2–Heading9;
 // reading each `w:numPr` node as a full replacement dropped the id at every level-only
 // tier and unnumbered the whole chain. `w:numId w:val="0"` is the null definition

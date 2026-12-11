@@ -28,12 +28,15 @@ export type DefaultFontFamily = 'Calibri' | 'Cambria' | 'Times New Roman' | 'Ari
 
 // @public
 export interface DefaultFontLoadFailure {
+    readonly code?: 'loadFailed' | 'hashMismatch';
     // (undocumented)
     readonly diagnostic: string;
     // (undocumented)
     readonly family: string;
     // (undocumented)
     readonly file: string;
+    readonly request?: DefaultFontSource['request'];
+    readonly status?: number;
 }
 
 // @public
@@ -79,6 +82,7 @@ export interface DefaultFontSubstitution {
         readonly baselineEm: number;
         readonly heightEm: number;
     };
+    readonly match?: 'metric' | 'near-metric' | 'similar' | 'coverage';
     // (undocumented)
     readonly to: DefaultFontFaceRequest;
 }
@@ -112,6 +116,15 @@ export interface FontOriginRequest {
 export interface FontResolverMark {
     readonly 'docx-editor.dev/font-resolver': true;
 }
+
+// @public
+export type FontSubstituteMatch = 'metric' | 'near-metric' | 'similar' | 'coverage';
+
+// @public
+export type FontSubstituteTarget = string | {
+    readonly family: string;
+    readonly match?: FontSubstituteMatch;
+};
 
 // @public
 export const GLYPH_FALLBACK_FACE_FAMILIES: readonly string[];

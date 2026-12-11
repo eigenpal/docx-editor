@@ -22,6 +22,7 @@ export const AUTOMATION_QUERY_OPERATIONS = [
   'getChangeTrackingMode',
   'getDocument',
   'getDocumentProperty',
+  'getHyphenationSetting',
   'getStyles',
   'getBody',
   'getParagraphs',
@@ -40,6 +41,7 @@ export const AUTOMATION_QUERY_OPERATIONS = [
   'getParagraphFormat',
   'getParagraphBorders',
   'getStyle',
+  'getLanguage',
   'getSections',
   'getPageSetup',
   'getFurniture',
@@ -88,6 +90,9 @@ export const AUTOMATION_QUERY_OPERATIONS = [
   'getContentControlText',
   'getContentControlParagraphs',
   'getContentControlRange',
+  'getTablesOfContents',
+  'getTableOfContents',
+  'getTableOfContentsRange',
 ] as const satisfies readonly AutomationOperationKind[];
 
 /** Operations that write. Every one of these goes through the single transaction path. */
@@ -96,6 +101,7 @@ export const AUTOMATION_COMMAND_OPERATIONS = [
   'compareFromBase64',
   'replaceDocumentFromBase64',
   'setDocumentProperties',
+  'setHyphenationSettings',
   'insertTableRows',
   'insertTable',
   'updateTable',
@@ -155,6 +161,8 @@ export const AUTOMATION_COMMAND_OPERATIONS = [
   'insertContentControlText',
   'insertContentControl',
   'insertCustomNode',
+  'deleteTableOfContents',
+  'updateTableOfContentsPageNumbers',
 ] as const satisfies readonly AutomationOperationKind[];
 
 /**

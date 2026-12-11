@@ -165,6 +165,24 @@ describe('paragraphsChange', () => {
     expect(Object.isFrozen(events[0])).toBe(true);
   });
 
+  test('buffered keys that a split lands first report their own change', () => {
+    const { editor, events, order } = mount(docx(p('headtail') + p('other')));
+    const head = idOf(editor, 'headtail');
+    caretAt(editor, 'headtail', 4);
+    editor.surface!.enqueueType('ab');
+    // One commit scope: the split lands the keys, then commits; listeners hear both after it.
+    expect(editor.exec({ type: 'splitParagraph' }).ok).toBe(true);
+    const added = editor
+      .getParagraphs()
+      .map((paragraph) => paragraph.blockId)
+      .find((id) => id !== head && id !== idOf(editor, 'other'))!;
+    expect(events).toMatchObject([
+      { added: [], changed: [head], deleted: [] },
+      { added: [added], deleted: [] },
+    ]);
+    expect(order).toEqual(['change', 'paragraphsChange', 'change', 'paragraphsChange']);
+  });
+
   test('a split adds a paragraph, and undo and redo report local changes', () => {
     const { editor, events } = mount(docx(p('headtail') + p('other')));
     const head = idOf(editor, 'headtail');
@@ -192,10 +210,13 @@ describe('paragraphsChange', () => {
     const { editor, events } = mount(docx(p('first') + p('second')));
     const first = idOf(editor, 'first');
     const second = idOf(editor, 'second');
-    const anchor = { paragraphId: first, offset: 3 };
+    // From the end of the first paragraph: the range takes its mark, so the paragraphs join.
+    // A range from inside it keeps the edge paragraphs apart (#2400).
+    const anchor = { paragraphId: first, offset: 5 };
     const head = { paragraphId: second, offset: 2 };
     expect(editor.exec({ type: 'setSelection', range: { anchor, head } }).ok).toBe(true);
     expect(editor.exec({ type: 'deleteText' }).ok).toBe(true);
+    expect(editor.surface!.session.bodyText()).toBe('firstcond');
     expect(events.at(-1)).toMatchObject({ changed: [first], deleted: [second], added: [] });
   });
 

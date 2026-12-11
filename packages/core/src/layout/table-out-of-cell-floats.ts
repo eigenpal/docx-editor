@@ -1,7 +1,7 @@
-// Floats a table cell anchors but Word lays out against the page (`layoutInCell="0"` before
+// Floats a table cell anchors but layout places against the page (`layoutInCell="0"` before
 // mode 15), and the rows they push.
 //
-// Printed from Word 16.113 in mode 14: such an object wraps like a BODY float. It stays where
+// In mode 14 such an object wraps like a BODY float. It stays where
 // it resolves from the table's original, unpushed layout, and every row whose band touches
 // or crosses the object's band moves below it, with the rows after it. It does not matter
 // whether the row overlaps the object horizontally. `wrapNone`, in-front and behind objects
@@ -268,9 +268,9 @@ function probeBands(
     if (!zone) continue;
     let bandTop = zone.verticalBand.y;
     const bottom = zone.verticalBand.y + zone.verticalBand.height;
-    // Word resolves a float at the top of its row ON the row edge, where the engine resolves
+    // A float at the top of its row resolves ON the row edge, where the engine resolves
     // it at the cell's content top, inside the rule between the rows. Measured from the edge,
-    // the row above ends exactly where the float begins, and moves with it, as in Word.
+    // the row above ends exactly where the float begins, and moves with it.
     const row = rows.get(drawing.anchorParagraphId);
     if (!row) continue;
     if (row.contentTop !== undefined && drawing.paintBounds.y <= row.contentTop + EPSILON)

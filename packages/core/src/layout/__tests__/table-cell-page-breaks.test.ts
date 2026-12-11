@@ -151,13 +151,11 @@ describe('manual page breaks inside table cells', () => {
     expect(cellParagraph(only).box.height).toBe(empty.box.height);
     const [before, after] = [cellCaret(interior, 5), cellCaret(interior, 6)];
     expect([after.x, after.y, after.height]).toEqual([before.x, before.y, before.height]);
-    // A manual line break run still sizes the line that it ends.
+    // A manual line break run after text does not size the line that it ends either.
     const lineBreak = layout(
       table(`<w:p>${run(text('Alpha'))}${run('<w:br/>', largeFont)}${run(text('Beta'))}</w:p>`)
     );
-    expect(cellParagraph(lineBreak).lines[0]!.box.height).toBeGreaterThan(
-      control.lines[0]!.box.height
-    );
+    expect(cellParagraph(lineBreak).lines[0]!.box.height).toBe(control.lines[0]!.box.height);
   });
 
   test('a larger ignored break adds no height beside an inline picture with auto spacing', () => {

@@ -14,7 +14,7 @@ import { mountPaginatedSurface, type PaginatedSurface } from '../paginated-surfa
 
 const BYTES = new Uint8Array(
   readFileSync(
-    new URL('../../../../../e2e/fixtures/comprehensive-word-element-test.docx', import.meta.url)
+    new URL('../../../../../e2e/fixtures/comprehensive-element-test.docx', import.meta.url)
   )
 );
 
@@ -57,7 +57,7 @@ const caretIn = (surface: PaginatedSurface, paragraphId: string) =>
   });
 
 describe('a real document whose list declares only level 0', () => {
-  test('indenting declares the level and the bullet cycles, as Word does', () => {
+  test('indenting declares the level and the bullet cycles', () => {
     withFixture((surface) => {
       const item = itemNamed(surface, 'First bullet item');
       expect(item.marker?.text).toBe('•');
@@ -65,7 +65,7 @@ describe('a real document whose list declares only level 0', () => {
 
       expect(surface.canAdjustIndent('increase')).toBe(true);
       expect(surface.adjustIndent('increase')).toBe(true);
-      // Depth 1 of Word's stock bullet cycle: Courier `o`.
+      // Depth 1 of the stock bullet cycle: Courier `o`.
       expect(itemNamed(surface, 'First bullet item').marker).toMatchObject({
         text: 'o',
         level: 1,
@@ -84,7 +84,7 @@ describe('a real document whose list declares only level 0', () => {
 
       expect(surface.canAdjustIndent('increase')).toBe(true);
       expect(surface.adjustIndent('increase')).toBe(true);
-      // Depth 1 of Word's default cycle is lowerLetter.
+      // Depth 1 of the default cycle is lowerLetter.
       expect(itemNamed(surface, 'Introduction').marker?.text).toBe('a.');
     });
   });
@@ -111,7 +111,7 @@ describe('a real document whose list declares only level 0', () => {
 
   test('a level-0 item of a MULTI-level list still cannot outdent', () => {
     // Its definition declares four levels, so indenting IS possible — but there is no
-    // level above 0 to outdent to, and Word greys Decrease Indent out there.
+    // level above 0 to outdent to, and Decrease Indent is disabled there.
     withFixture((surface) => {
       const item = itemNamed(surface, 'Level 0: Main category');
       expect(item.marker?.level).toBe(0);

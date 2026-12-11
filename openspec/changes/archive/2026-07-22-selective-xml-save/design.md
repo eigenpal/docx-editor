@@ -2,7 +2,7 @@
 
 The editor's save flow (`DocxEditor.handleSave()`) calls `fromProseDoc()` to convert ProseMirror state back to a `Document` model, then `repackDocx()` to fully re-serialize every XML part and repack the ZIP. This produces valid DOCX files, but the full re-serialization changes whitespace, attribute order, and paragraph formatting in ways that differ from the original XML — even for paragraphs the user never touched.
 
-Enterprise customers use Word's Review → Compare to verify edits. The current full-repack approach produces massive spurious diffs, undermining trust.
+Enterprise customers use a document-compare tool to verify edits. The current full-repack approach produces massive spurious diffs, undermining trust.
 
 PR #73 attempted to solve this with a separate `DirectXmlDocxEditor` component (5,200+ lines added). While the core idea is sound, the approach has problems: it duplicates the editor component, introduces complex baseline snapshot management, uses regex-based XML parsing susceptible to nested element bugs, and adds significant surface area. The review identified multiple correctness issues.
 

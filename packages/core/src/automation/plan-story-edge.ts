@@ -43,7 +43,7 @@ export function paragraphTextRefusal(text: unknown): PlannedOperation | null {
       error: {
         code: 'unsupported-content',
         message: 'insertParagraph needs text',
-        detail: 'text',
+        detail: 'invalid-text',
       },
     };
   if (PARAGRAPH_MARK_IN_TEXT.test(text))
@@ -52,7 +52,7 @@ export function paragraphTextRefusal(text: unknown): PlannedOperation | null {
       error: {
         code: 'unsupported-content',
         message: 'a paragraph mark inside a paragraph’s text is not written by this host',
-        detail: 'paragraph-mark-in-text',
+        detail: 'invalid-text',
       },
     };
   return null;

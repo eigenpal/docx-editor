@@ -7,12 +7,14 @@ import type { PDFPage } from 'pdf-lib';
 import type {
   EquationBarGeometry,
   EquationGeometry,
+  ResolvedRunStyle,
   SemanticSpanVisit,
 } from '@docx-editor.dev/core/layout';
 import { TextWriter } from './text.ts';
 import { Work, color, number } from './context.ts';
 import { pageHeight, rect } from './context.ts';
 import { mergeEquationText } from './equation-text-merge.ts';
+import { HIGHLIGHTS } from './highlight-colors.ts';
 
 export function paintEquation(
   visit: SemanticSpanVisit,
@@ -26,9 +28,10 @@ export function paintEquation(
   const top =
     visit.storyOrigin.y + visit.line.box.y + visit.line.baseline - equation.geometry.baseline;
   const out: string[] = [];
-  const bar = (box: EquationBarGeometry['bar'], x: number, y: number) =>
+  // A rule takes its structure's `m:ctrlPr` color (22.1.2.23), or the equation's color.
+  const bar = (box: EquationBarGeometry['bar'], x: number, y: number, ruleColor?: string) =>
     out.push(
-      `${color(visit.span.style.color)} rg ${rect(box, x - visit.page.box.x, y - visit.page.box.y, pageHeight(page), true)} f`
+      `${color(ruleColor ?? visit.span.style.color)} rg ${rect(box, x - visit.page.box.x, y - visit.page.box.y, pageHeight(page), true)} f`
     );
   function node(g: EquationGeometry, parentX: number, parentY: number): void {
     work.tick();
@@ -39,6 +42,13 @@ export function paintEquation(
       case 'fallback': {
         if (g.kind === 'fallback')
           work.report('equation-fallback', 'Core uses fallback equation text', visit.page.index);
+        // A math run's own `w:highlight` (17.3.2.15), else its `w:shd` (17.3.2.32), fills its
+        // box. The span fill already covers a fill that the whole equation shares.
+        const fill = runFill(g.runStyle, visit.span.style);
+        if (fill)
+          out.push(
+            `${color(fill)} rg ${rect(g.box, parentX - visit.page.box.x, parentY - visit.page.box.y, pageHeight(page), true)} f`
+          );
         const painted = text.paint(
           {
             ...visit,
@@ -60,6 +70,11 @@ export function paintEquation(
                       bold: g.runStyle.bold,
                       italic: g.runStyle.italic,
                       characterSpacingPt: g.runStyle.characterSpacingPt,
+                      // A math run's own `w:color` (17.3.2.6), or the equation's color.
+                      color: g.runStyle.color,
+                      // Automatic text takes white on the run's own dark shading.
+                      highlight: g.runStyle.highlight,
+                      shading: g.runStyle.shading,
                     }
                   : { fontFamily: 'Cambria Math', fontFamilyEastAsia: 'Cambria Math' }),
                 fontSizePt: g.fontSizePt,
@@ -86,32 +101,35 @@ export function paintEquation(
         for (const child of g.items) node(child, x, y);
         return;
       case 'fraction':
-        bar(g.bar, x, y);
+        bar(g.bar, x, y, g.ruleColor);
         node(g.numerator, x, y);
         node(g.denominator, x, y);
         return;
       case 'radical':
-        bar(g.bar, x, y);
+        bar(g.bar, x, y, g.ruleColor);
         node(g.sign, x, y);
         node(g.radicand, x, y);
         if (g.degree) node(g.degree, x, y);
         return;
       case 'bar':
-        bar(g.bar, x, y);
+        bar(g.bar, x, y, g.ruleColor);
         node(g.body, x, y);
         return;
       case 'delimiter':
         for (const fence of g.fences) node(fence, x, y);
         for (const item of g.items) node(item, x, y);
         return;
+      case 'matrix':
+        for (const row of g.rows) for (const cell of row) node(cell, x, y);
+        return;
       case 'borderBox': {
-        for (const stroke of g.rules) bar(stroke, x, y);
+        for (const stroke of g.rules) bar(stroke, x, y, g.ruleColor);
         const height = pageHeight(page);
         const px = (value: number) => (x + value - visit.page.box.x).toFixed(3);
         const py = (value: number) => (height - (y + value - visit.page.box.y)).toFixed(3);
         for (const line of g.diagonals)
           out.push(
-            `q ${color(visit.span.style.color)} RG ${g.thickness.toFixed(3)} w ` +
+            `q ${color(g.ruleColor ?? visit.span.style.color)} RG ${g.thickness.toFixed(3)} w ` +
               `${px(line.x1)} ${py(line.y1)} m ${px(line.x2)} ${py(line.y2)} l S Q`
           );
         node(g.body, x, y);
@@ -141,4 +159,21 @@ export function paintEquation(
   node(equation.geometry, visit.absoluteBox.x, top);
   // Spaced atoms paint as separate nodes; one face on one baseline writes one text object.
   return mergeEquationText(out, text.faces.values()).join('\n');
+}
+
+/**
+ * The fill of one math run that the equation does not share: its highlight, else its
+ * shading, as body text paints it. Undefined when it has none or the equation shares it.
+ */
+function runFill(
+  run: ResolvedRunStyle | undefined,
+  equation: ResolvedRunStyle
+): string | undefined {
+  if (!run) return undefined;
+  const highlight = run.highlight ? HIGHLIGHTS[run.highlight] : undefined;
+  if (highlight) return run.highlight === equation.highlight ? undefined : highlight;
+  if (!run.shading) return undefined;
+  const shared =
+    !(equation.highlight && HIGHLIGHTS[equation.highlight]) && run.shading === equation.shading;
+  return shared ? undefined : run.shading;
 }

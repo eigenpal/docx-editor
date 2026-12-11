@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A save wrote the authored style height of a VML text box that fits its text.",
+  "after": "A save writes the laid-out height in the exported copy only.",
+  "reason": "The change applies to the export snapshot only. It emits no operation and leaves the shared tree unchanged, so peers and synchronization are not affected.",
+  "tests": ["packages/core/src/editor/__tests__/vml-fit-save.test.ts"],
+  "changeset": "vml-fit-saved-height",
+  "migration": null
+}

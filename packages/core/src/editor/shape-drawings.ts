@@ -3,6 +3,7 @@
 
 import type { EditorCommand, ExecResult } from '../contracts/editor.ts';
 import type { AnchoredDrawingRecord, InlineDrawingRecord } from '../layout/drawing-layout.ts';
+import { groupFitsToText } from '../layout/textbox-placement.ts';
 import { holdsDiagramGraphic } from '../store/package/diagram-frame.ts';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import { findNode } from '../store/package/ooxml-edit.ts';
@@ -103,6 +104,21 @@ export function fittedTextboxHeightEmu(
 }
 
 /**
+ * The height a drawing displays at, in EMU, when its text sets it: a text box that fits its
+ * text, or a group whose text box members fit theirs (`fitGroupTextboxes`). Such a group lays
+ * out at its fitted extent, which its record's content bounds hold whether or not a member
+ * paints. Null for any other drawing.
+ */
+export function displayedTextHeightEmu(
+  record: InlineDrawingRecord | AnchoredDrawingRecord | null,
+  projection: DrawingProjection | null | undefined
+): number | null {
+  const fitted = fittedTextboxHeightEmu(record);
+  if (fitted !== null || !record || !projection || !groupFitsToText(projection)) return fitted;
+  return pointsToEmu(record.geometry.contentBounds.height);
+}
+
+/**
  * `textFit: 'release'` for a resize that changes the painted height of a text box that fits its
  * text, so the box keeps the new height; nothing for any other resize or drawing.
  */
@@ -117,13 +133,33 @@ export function textFitRelease(
 }
 
 /**
- * Whether a drawing keeps its size in its own geometry too (`SHAPE_FRAME_EDITS`), so a resize
- * of its frame alone is refused. A legacy VML shape keeps its size in `style` alone.
+ * Whether the store takes a resize of a shape, line or group at its current size: a DrawingML
+ * shape that no resize lock holds and no turn (`a:xfrm/@rot`) sets. A resize also writes the
+ * size its own geometry stores. True for every other drawing: its own rules apply.
  */
-export function shapeKeepsGeometrySize(projection: DrawingProjection, chartless: boolean): boolean {
+export function shapeFrameResizes(
+  surface: PaginatedSurface,
+  projection: DrawingProjection,
+  chart: 'none' | 'frame' | 'locked'
+): boolean {
   const legacy = !!(projection.legacyGraphic || projection.textArt || projection.horizontalRule);
-  return chartless && projection.picture === null && !projection.textboxStory && !legacy;
+  if (chart !== 'none' || projection.picture !== null || projection.textboxStory || legacy)
+    return true;
+  const { drawingNodeId } = projection;
+  const part = partOfNodeId(surface.session, drawingNodeId) ?? surface.session.part();
+  // A part is immutable, so its answer holds until an edit makes a new part.
+  let answers = frameResizeAnswers.get(part);
+  if (!answers) frameResizeAnswers.set(part, (answers = new Map()));
+  let answer = answers.get(drawingNodeId);
+  if (answer === undefined) {
+    const op = { op: 'resizeDrawing', drawingNodeId, extentEmu: projection.extentEmu } as const;
+    answer = validateDrawingOp(part, op) === null;
+    answers.set(drawingNodeId, answer);
+  }
+  return answer;
 }
+
+const frameResizeAnswers = new WeakMap<OoxmlPart, Map<string, boolean>>();
 
 /**
  * The fill and outline of the shapes a selected drawing holds, resolved through the theme, or

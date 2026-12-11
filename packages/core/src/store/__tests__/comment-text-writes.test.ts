@@ -24,7 +24,7 @@ function storeOf(pkg: OoxmlPackage): TreeDocumentStore {
   return new TreeDocumentStore(pkg, pkg.mainDocumentPart);
 }
 
-// Comment 1 is resolved and has a reply (2). Comment 3 has two paragraphs. Word keys the thread
+// Comment 1 is resolved and has a reply (2). Comment 3 has two paragraphs. The file keys the thread
 // state and the reply link by the `w14:paraId` of a comment's LAST paragraph.
 function loadThread(): OoxmlPackage {
   return loadCommentFixture({
@@ -121,7 +121,7 @@ describe('setCommentText', () => {
     expect(store.historyDepth).toBe(0);
   });
 
-  test('a paraId the reader refuses is kept, so the state Word keyed by it stays attached', () => {
+  test('a paraId the reader refuses is kept, so the state keyed by it stays attached', () => {
     // Legal hex at or above 0x80000000, which MS-DOCX rules out. A new id would leave the
     // `w15:commentEx` that names the old one pointing at nothing.
     const store = storeOf(

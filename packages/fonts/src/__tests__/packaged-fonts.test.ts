@@ -179,7 +179,7 @@ describe('packagedFonts', () => {
     expect(lazy.bytes()).toBeGreaterThan(0);
   });
 
-  test('matches family names case-insensitively, as Word does', async () => {
+  test('matches family names case-insensitively', async () => {
     const { fetcher, requested } = countingFetcher();
     const fragment = await packagedFonts({ fetcher, install: false })({
       families: ['courier new'],
@@ -221,7 +221,7 @@ describe('packagedFonts', () => {
     expect(requested).toHaveLength(4);
   });
 
-  test('substitutions speak the Word family names the document wrote', async () => {
+  test('substitutions speak the family names the document wrote', async () => {
     const { fetcher } = countingFetcher();
     const fragment = await packagedFonts({ fetcher, install: false })({
       families: [],
@@ -252,8 +252,8 @@ describe('packagedFonts', () => {
     const fragment = await packagedFonts({ fetcher, install: false })({
       families: ['Times New Roman'],
       defaultFamily: 'Calibri',
-      // Both spellings a composition can report: the Word name the document wrote
-      // (case-folded, as Word matches) and the face that was actually loaded.
+      // Both spellings a composition can report: the name the document wrote
+      // (case-folded) and the face that was actually loaded.
       resolvedFaces: [...allFacesOf('calibri'), ...allFacesOf('Liberation Serif')],
     });
 
@@ -265,7 +265,7 @@ describe('packagedFonts', () => {
     const { fetcher, requested } = countingFetcher();
     // A caller who registers all four Carlito faces by their own name has the bytes
     // Calibri needs but has not said so. Nothing loads, but the mapping must still be
-    // reported or the Word name resolves to nothing.
+    // reported or the document name resolves to nothing.
     const fragment = await packagedFonts({ fetcher, install: false })({
       families: ['Calibri'],
       defaultFamily: 'Calibri',
@@ -282,7 +282,7 @@ describe('packagedFonts', () => {
       ])
     );
 
-    // Covered under the Word name itself, there is nothing left to map.
+    // Covered under the document name itself, there is nothing left to map.
     const direct = await packagedFonts({ fetcher, install: false })({
       families: ['Calibri'],
       defaultFamily: 'Calibri',
@@ -338,7 +338,7 @@ describe('packagedFonts', () => {
 
   test('a face covered under only ONE of its two names still counts', async () => {
     const { fetcher, requested } = countingFetcher();
-    // Regular and bold reported under the Word name, italics under the substitute: a
+    // Regular and bold reported under the document name, italics under the substitute: a
     // composition can report either spelling, and neither alone should have to be complete.
     const fragment = await packagedFonts({ fetcher, install: false })({
       families: [],

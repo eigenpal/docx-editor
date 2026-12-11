@@ -17,6 +17,7 @@ import {
   type SupportedImageMime,
 } from '../../store/package/image-resources.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
+import { paintedText } from '../../output/__tests__/fixtures/painted-text.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const CT = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -154,7 +155,7 @@ describe('pasting an HTML list', () => {
   test('numbers the list in a document that already has numbering', () => {
     const { editor, container } = mount(numberedDocument());
     pasteListAtEnd(editor);
-    expect(container.textContent).toContain(
+    expect(paintedText(container)).toContain(
       'a)Existing item1.First pasted item2.Second pasted item3.Third pasted item'
     );
     const { referenced, defined } = numberingReferences(editor);
@@ -168,7 +169,7 @@ describe('pasting an HTML list', () => {
     const before = paraIdsByText(editor);
     const { editor: reopened, container } = mount(editor.surface!.session.save());
     expect(paraIdsByText(reopened)).toEqual(before);
-    expect(container.textContent).toContain('1.First pasted item2.Second pasted item');
+    expect(paintedText(container)).toContain('1.First pasted item2.Second pasted item');
   });
 
   // Package undo keeps numbering definitions the shell gained, so a later reference never
@@ -186,7 +187,7 @@ describe('pasting an HTML list', () => {
 
     expect(editor.exec({ type: 'redo' })).toEqual({ ok: true, changed: true });
     expect(paraIdsByText(editor)).toEqual(pasted);
-    expect(container.textContent).toContain('1.First pasted item');
+    expect(paintedText(container)).toContain('1.First pasted item');
     const { referenced, defined } = numberingReferences(editor);
     for (const numId of referenced) expect(defined).toContain(numId);
   });
@@ -239,6 +240,6 @@ describe('package intents keep a list the toolbar just created', () => {
     toggleListOnFirst(editor);
     pasteListAtEnd(editor);
     expectNoDanglingNumbering(editor);
-    expect(container.textContent).toContain('1.First pasted item');
+    expect(paintedText(container)).toContain('1.First pasted item');
   });
 });

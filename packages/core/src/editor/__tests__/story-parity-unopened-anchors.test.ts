@@ -16,7 +16,7 @@ if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { PART_OF_STORY, partOfNodeId, scopeOf } from './story-parity-harness.ts';
-import { storyParityDocx, HEADER_R_ID, FOOTER_R_ID } from './story-parity-fixture.ts';
+import { storyParityDocx, HEADER_R_ID } from './story-parity-fixture.ts';
 import { createDocxEditor, type DocxEditorInstance } from '../docx-editor.ts';
 import { strToU8, zipSync } from 'fflate';
 

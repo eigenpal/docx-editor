@@ -3,6 +3,7 @@ import { unboundTableHistories } from './revision-table-unbound-history.ts';
 import { ordinaryMoveRanges, ordinaryMoveInsertionSites } from './revision-move-ranges.ts';
 import { mergeAdjacentSameKindEdits } from './review-inline-groups.ts';
 import { groupTableRevisions } from './review-table-groups.ts';
+import { groupMovedRowCards } from './review-moved-row-cards.ts';
 import { structuralChangeOf } from './review-structural-details.ts';
 import { reviewCardText } from './review-text.ts';
 export { commentBodyText, commentInitials } from './review-text.ts';
@@ -173,6 +174,11 @@ const revisionItemsCache = createRecentRootCache<{
   readonly items: readonly ReviewRevisionItem[];
 }>(8);
 
+/** One key per distinct range: its part, and both ends. */
+function rangeKeyOf(range: ReviewRange): string {
+  return `${range.partName}\u0000${range.start.paragraphId}\u0000${range.start.offset}\u0000${range.end.paragraphId}\u0000${range.end.offset}`;
+}
+
 function computeRevisionItemsOf(
   part: OoxmlPart,
   dependencies: ReviewDerivationDependencies
@@ -213,6 +219,8 @@ function computeRevisionItemsOf(
     }
   >();
 
+  /** Each group's ranges by `rangeKeyOf`, built when the group takes its second site. */
+  const rangeKeys = new Map<object, Set<string>>();
   const currentInlineGroup = new Map<string, string>();
   const segments = revisionSegments(part);
   const unboundHistories = unboundTableHistories(part, sites);
@@ -277,7 +285,7 @@ function computeRevisionItemsOf(
       });
     }
 
-    // Keyed on the ELEMENT too. `@w:id` has no uniqueness constraint and Word writes one
+    // Keyed on the ELEMENT too. `@w:id` has no uniqueness constraint and files carry one
     // date per editing burst, so an insertion and a deletion can legally share the triple —
     // and grouping on it alone showed them as one `insert` card with both texts run together,
     // whose Accept deleted the half the card claimed to be inserting.
@@ -320,18 +328,19 @@ function computeRevisionItemsOf(
           ).values(),
         ];
       }
-      if (
-        range &&
-        !existing.ranges.some(
-          (candidate) =>
-            candidate.partName === range.partName &&
-            candidate.start.paragraphId === range.start.paragraphId &&
-            candidate.start.offset === range.start.offset &&
-            candidate.end.paragraphId === range.end.paragraphId &&
-            candidate.end.offset === range.end.offset
-        )
-      ) {
-        existing.ranges.push(range);
+      // A set, not a scan of the ranges so far: a tracked format change over a whole document
+      // is one decision with a range per run, and the scan made that derivation quadratic.
+      if (range) {
+        let seen = rangeKeys.get(existing);
+        if (!seen) {
+          seen = new Set(existing.ranges.map(rangeKeyOf));
+          rangeKeys.set(existing, seen);
+        }
+        const rangeKey = rangeKeyOf(range);
+        if (!seen.has(rangeKey)) {
+          seen.add(rangeKey);
+          existing.ranges.push(range);
+        }
       }
       if (kind !== 'structural' && existing.revisionKind === 'structural') {
         existing.revisionKind = kind;
@@ -441,7 +450,12 @@ function computeRevisionItemsOf(
         : segments.containerOf(firstSite(item)),
     sourceless
   );
-  return mergeConsecutiveParagraphPropertyChanges(textItems, part, sites, order);
+  // A tracked row move lists two cards, one per half.
+  return groupMovedRowCards(
+    part,
+    mergeConsecutiveParagraphPropertyChanges(textItems, part, sites, order),
+    sites
+  );
 }
 
 /**
@@ -451,8 +465,8 @@ function computeRevisionItemsOf(
  * the standard states outright. Three sources, strongest first: `@w15:paraIdParent`, then
  * `@w16cid:parentId` — both in namespaces outside Part 1 — and finally a COINCIDENT anchor, a
  * comment whose `w:commentRangeStart`/`End` cover exactly the characters an earlier comment's
- * cover. The ranges are Part 1's own vocabulary and the only part of a thread that survives a
- * producer dropping the extension parts. Coincidence is the last resort and never overrides a
+ * cover. The ranges are Part 1's own vocabulary and the only part of a thread that survives the
+ * loss of the extension parts. Coincidence is the last resort and never overrides a
  * stated link.
  *
  * Deliberately not containment. A remark on one word inside another remark's sentence nests
@@ -486,8 +500,8 @@ export function commentItemsOf(
     const anchor = anchorById.get(comment.id);
     if (!anchor || anchor.orphaned) continue;
     // A ZERO-WIDTH range is evidence of nothing. Two comments that both cover no characters
-    // sit at the same offset for any number of reasons — adjacent markers, a range the
-    // producer wrote empty — and reading that as a thread put two unrelated authors in one
+    // sit at the same offset for any number of reasons — adjacent markers, a range
+    // written empty — and reading that as a thread put two unrelated authors in one
     // card. Only a range with characters in it can say "these two remarks are about the same
     // words".
     if (

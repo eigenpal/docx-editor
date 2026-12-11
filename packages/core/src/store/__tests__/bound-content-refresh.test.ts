@@ -1,7 +1,8 @@
 // A bound content control opens showing its store's value, not the text cached at save.
 
 import { describe, expect, test } from 'bun:test';
-import { readOoxmlPackage } from '../index.ts';
+import { strFromU8, unzipSync } from 'fflate';
+import { readOoxmlPackage, writeOoxmlPackage } from '../index.ts';
 import { refreshBoundContent } from '../store/bound-content-refresh.ts';
 import { serializeOoxmlPart } from '../package/ooxml-serialize.ts';
 import {
@@ -128,6 +129,23 @@ describe('bound content refresh', () => {
     expect(opened.session.bodyText()).not.toContain('Click here to enter text.');
   });
 
+  test('a control bound to an unreadable store keeps its cached text, and the store saves unchanged', () => {
+    const broken = `<ns0:contract xmlns:ns0="${NS}"><ns0:party>A & B</ns0:party></ns0:contract>`;
+    const bytes = docWith(
+      paragraph(bound('/ns0:contract[1]/ns0:party[1]', '<w:text/>', 'Cached buyer')),
+      broken
+    );
+    expect(mainXml(bytes)).toContain('Cached buyer');
+    const opened = openTreeSession(bytes);
+    if (!opened.ok) throw new Error(opened.reason);
+    expect(opened.session.bodyText()).toContain('Cached buyer');
+    expect(opened.session.currentPackage().unreadParts).toEqual([
+      { partName: '/customXml/item1.xml', reason: 'parse-error', role: 'custom-xml' },
+    ]);
+    const saved = unzipSync(writeOoxmlPackage(opened.session.currentPackage()));
+    expect(strFromU8(saved['customXml/item1.xml']!)).toBe(broken);
+  });
+
   test('an empty value shows the placeholder the control names', () => {
     const named = '<w:placeholder><w:docPart w:val="NotePrompt"/></w:placeholder><w:text/>';
     const bytes = docWith(paragraph(bound('/ns0:contract/ns0:note', named, 'Old note')));
@@ -137,6 +155,16 @@ describe('bound content refresh', () => {
     // The glossary has no such block, so the open shows the type's prompt.
     expect(opened.session.bodyText()).toContain('Click here to enter text.');
     expect(opened.session.bodyText()).not.toContain('Old note');
+  });
+
+  test('an empty value keeps a placeholder the control already shows, with no named block', () => {
+    // A form template writes a zero-width space as the cached placeholder text.
+    const showing = '<w:showingPlcHdr/><w:text/>';
+    const loaded = readOoxmlPackage(
+      docWith(paragraph(bound('/ns0:contract/ns0:note', showing, '\u200b')))
+    );
+    if (!loaded.ok) throw new Error(loaded.reason);
+    expect(refreshBoundContent(loaded.package)).toBe(loaded.package);
   });
 
   test('a list control without a saved last value is left alone when its text matches', () => {
@@ -159,7 +187,7 @@ describe('bound content refresh', () => {
     const bytes = docWith(
       paragraph(bound('/ns0:contract/ns0:region', dropdown, 'East')) +
         paragraph(bound('/ns0:contract/ns0:missing', '<w:text/>', 'Kept one')) +
-        paragraph(bound('//ns0:party', '<w:text/>', 'Kept two')) +
+        paragraph(bound('/ns0:contract/ns0:party[last()]', '<w:text/>', 'Kept two')) +
         paragraph(
           bound(
             '/ns0:contract/ns0:party',
@@ -257,10 +285,18 @@ describe('binding XPath shape', () => {
     expect(parseBindingXPath('/ns0:a[1]/ns0:b[3]/@id', mappings)).not.toBeNull();
     expect(parseBindingXPath('/ns0:a/ns0:b/text()', mappings)).not.toBeNull();
   });
+  test('accepts descendant steps', () => {
+    expect(parseBindingXPath('//ns0:a', mappings)).not.toBeNull();
+    expect(parseBindingXPath('/ns0:a//ns0:b[2]/@id', mappings)).not.toBeNull();
+    expect(parseBindingXPath('//LEAPField-1', mappings)).not.toBeNull();
+  });
   test('refuses anything else', () => {
     for (const xpath of [
       'ns0:a',
-      '//ns0:a',
+      '///ns0:a',
+      '/ns0:a//',
+      '/ns0:a//@id',
+      '/ns0:a//text()',
       '/ns0:a[@id="1"]',
       '/ns0:a/ns0:b[last()]',
       '/ns0:a/..',
@@ -270,5 +306,44 @@ describe('binding XPath shape', () => {
     ])
       expect(parseBindingXPath(xpath, mappings)).toBeNull();
     expect(parsePrefixMappings('xmlns:ns0="x" junk')).toBeNull();
+  });
+});
+
+describe('descendant steps', () => {
+  test('a // step finds the first match in document order, at any depth', () => {
+    const store =
+      `<ns0:contract xmlns:ns0="${NS}"><ns0:a><ns0:x>deep</ns0:x></ns0:a><ns0:x>shallow</ns0:x>` +
+      '<Plain-1 xmlns="">free</Plain-1></ns0:contract>';
+    const xml = mainXml(
+      docWith(
+        paragraph(bound('//ns0:x', '<w:text/>', 'stale one')) +
+          paragraph(bound('/ns0:contract//ns0:x[1]', '<w:text/>', 'stale two')) +
+          paragraph(bound('//Plain-1', '<w:text/>', 'stale three')),
+        store
+      )
+    );
+    expect(xml).toContain('<w:t>deep</w:t>');
+    expect(xml).not.toContain('stale');
+    expect(xml).toContain('<w:t>free</w:t>');
+  });
+});
+
+describe('reconcileBoundStores', () => {
+  test('writes the value a plain text control shows, and leaves agreeing controls alone', async () => {
+    const { reconcileBoundStores } = await import('../store/bound-value-write-back.ts');
+    const loaded = readOoxmlPackage(
+      docWith(
+        paragraph(bound('/ns0:contract/ns0:party[1]', '<w:text/>', 'Merged buyer')) +
+          paragraph(bound('/ns0:contract/ns0:party[2]', '<w:text/>', 'Contoso Ltd'))
+      )
+    );
+    if (!loaded.ok) throw new Error(loaded.reason);
+    const reconciled = reconcileBoundStores(loaded.package);
+    const store = serializeOoxmlPart(reconciled.parts.get('/customXml/item1.xml')!);
+    expect(store).toContain('>Merged buyer</ns0:party>');
+    expect(store).toContain('>Contoso Ltd</ns0:party>');
+    // A package whose controls all show their store values is returned as it is.
+    const agreeing = refreshBoundContent(loaded.package);
+    expect(reconcileBoundStores(agreeing)).toBe(agreeing);
   });
 });

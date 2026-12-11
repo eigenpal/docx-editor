@@ -49,12 +49,7 @@ interface MutableSlot {
 
 /** Where each piece of `shown.incoming` shows. */
 export function placeFollowingText(shown: ShownText): FollowingPlacement {
-  const firstShown = new Map<string, number>();
-  shown.identities.ids.forEach((identity, position) => {
-    if (identity && !shown.hidden.has(position) && !firstShown.has(identity)) {
-      firstShown.set(identity, position);
-    }
-  });
+  const firstShown = firstShownAnchors(shown);
   const firstInPiece = new Map<string, { readonly piece: FollowingText; readonly index: number }>();
   for (const piece of shown.incoming) {
     piece.identities.forEach((identity, index) => {
@@ -120,6 +115,27 @@ export function placeFollowingText(shown: ShownText): FollowingPlacement {
     else slot.after.push(piece);
   }
   return { atPosition, inside, atEnd, atStart };
+}
+
+/**
+ * The first shown position of each piece's anchor identity. Only anchors are looked up, so
+ * only anchors are recorded. Most paragraphs receive no following text, and then nothing is
+ * read: a formatting change over a whole document reads every paragraph this way.
+ */
+function firstShownAnchors(shown: ShownText): Map<string, number> {
+  const firstShown = new Map<string, number>();
+  if (shown.incoming.length === 0) return firstShown;
+  const anchors = new Set<string>();
+  for (const piece of shown.incoming) anchors.add(piece.after);
+  const { ids } = shown.identities;
+  for (let position = 0; position < ids.length; position += 1) {
+    const identity = ids[position];
+    if (!identity || !anchors.has(identity) || shown.hidden.has(position)) continue;
+    if (firstShown.has(identity)) continue;
+    firstShown.set(identity, position);
+    if (firstShown.size === anchors.size) break;
+  }
+  return firstShown;
 }
 
 /**

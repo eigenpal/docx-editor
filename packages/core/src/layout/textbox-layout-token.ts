@@ -36,5 +36,6 @@ export function textboxLayoutToken(story: NonNullable<DrawingProjection['textbox
     ...(story.strokeCap ? ['cap', story.strokeCap] : []),
     ...(story.shadow ? ['shadow', JSON.stringify(story.shadow)] : []),
     ...(story.drawingText ? ['drawing-text'] : []),
+    ...(story.unpaintedStrokeWidthEmu ? ['unpainted', String(story.unpaintedStrokeWidthEmu)] : []),
   ]);
 }

@@ -1,5 +1,5 @@
 // Compile-only consumer: CI checks this against both source and published declarations.
-// Microsoft declares these properties as enum-or-literal unions on reads AND writes:
+// The Office.js reference declares these properties as enum-or-literal unions on reads AND writes:
 // https://learn.microsoft.com/en-us/javascript/api/word/word.document#word-word-document-changetrackingmode-member
 // https://learn.microsoft.com/en-us/javascript/api/word/word.pagesetup#word-word-pagesetup-orientation-member
 import {

@@ -8,7 +8,7 @@
 //
 // A LEFTOVER RELATIONSHIP IS HARMLESS; A MISSING ONE IS NOT. Undoing an insert removes the
 // `w:hyperlink` but leaves its relationship declared, and an unreferenced hyperlink
-// relationship is something Word writes freely and ignores on load. Removing it eagerly would
+// relationship is common in files and is ignored on load. Removing it eagerly would
 // instead break every redo, and break any other link that had been given the same reused id.
 //
 // The URL here is HOST-supplied (a popover input), not file-derived, but it reaches XML all
@@ -96,7 +96,7 @@ function withFreshIds(node: OoxmlNode, nextId: () => string): OoxmlNode {
  * reusing an existing one with the same target, or `null` when the URL is not something to
  * write.
  *
- * REUSE IS BY EXACT TARGET, matching Word: linking twice to the same address produces one
+ * REUSE IS BY EXACT TARGET: linking twice to the same address produces one
  * relationship. It is safe because a hyperlink relationship carries nothing but its target —
  * two links sharing one are indistinguishable from two links with identical targets, and
  * retargeting one always mints rather than rewriting (see the edit op).
@@ -118,7 +118,7 @@ export function ensureHyperlinkRelationship(
 ): EnsuredHyperlinkRelationship | null {
   // The same gate the READ side applies, applied on the way in: an authored external relationship
   // must be an absolute URI. Writing `/admin/delete-account` as `TargetMode="External"` is not a
-  // shape Word produces, and it would hand the next reader a target that resolves against whatever
+  // valid shape, and it would hand the next reader a target that resolves against whatever
   // origin opens the file.
   const target = authorableHyperlinkTarget(url);
   if (target === null) return null;

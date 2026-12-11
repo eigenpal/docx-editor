@@ -1,5 +1,5 @@
 import { createDropAutoScroll } from './surface-drop-autoscroll.ts';
-import { createDropFeedback } from './surface-drop-feedback.ts';
+import { createDropFeedback, type DropRejectionReason } from './surface-drop-feedback.ts';
 import { isBottomToTopCaret } from '../layout/table-cell-text-direction.ts';
 import type { PaginatedSurface } from './paginated-surface-contract.ts';
 import type { PaginatedSurfaceOptions } from './paginated-surface-options.ts';
@@ -9,6 +9,17 @@ import type { SurfacePointHit } from './surface-pointer.ts';
 import type { SurfaceHostListeners } from './surface-host-listeners.ts';
 import { plainTextFromTransfer } from './clipboard-plain-text.ts';
 import { hostTimers, isDomNode } from './host-realm.ts';
+
+/**
+ * Image file types a drop accepts: the formats the adapters' picture insert takes. A TIFF
+ * converts to PNG on insert. The drop cursor refuses every other file type.
+ */
+const DROPPABLE_IMAGE_TYPES: readonly string[] = [
+  'image/png',
+  'image/jpeg',
+  'image/gif',
+  'image/tiff',
+];
 
 const handledDrops = new WeakSet<Event>();
 
@@ -31,14 +42,21 @@ export function createSurfaceDrop(host: {
   version(): string;
   pointAt(x: number, y: number): SurfacePointHit | null;
   notify(kind: 'dragOver' | 'drop', event: DragEvent, point: SurfacePointHit): void;
-  insertText(text: string, point: SurfacePointHit): void;
+  /** Land dropped text at `point`; `html`, when the drop carries it, keeps its formatting. */
+  insertText(text: string, point: SurfacePointHit, html: string | null): void;
   translate?: (key: string) => string | undefined;
 }) {
   const { pagesLayer, layer } = host;
   const timers = hostTimers(() => pagesLayer);
   let point: SurfacePointHit | null = null;
-  let drag: { x: number; y: number; version: string; allowed: boolean; types: string } | null =
-    null;
+  let drag: {
+    x: number;
+    y: number;
+    version: string;
+    allowed: boolean;
+    types: string;
+    adjust?: DropPointAdjust | undefined;
+  } | null = null;
   const scroller = () => pagesLayer.closest<HTMLElement>('.docx-editor__scroll-container');
   const feedback = createDropFeedback(layer, scroller, host.translate);
   const autoScroll = createDropAutoScroll({
@@ -78,10 +96,16 @@ export function createSurfaceDrop(host: {
     const active = drag;
     if (!active || host.version() !== active.version) return clear();
     const reason = !host.writable() ? 'readOnly' : !active.allowed ? 'unsupported' : null;
-    point = reason ? null : host.pointAt(active.x, active.y);
+    const read = reason ? null : host.pointAt(active.x, active.y);
+    const adjusted = active.adjust ? active.adjust(read) : read;
+    point = typeof adjusted === 'string' ? null : adjusted;
     if (!point) {
       marker?.remove();
-      feedback.show(reason ?? 'noTarget', active.x, active.y);
+      feedback.show(
+        typeof adjusted === 'string' ? adjusted : (reason ?? 'noTarget'),
+        active.x,
+        active.y
+      );
       return;
     }
     feedback.hide();
@@ -112,9 +136,11 @@ export function createSurfaceDrop(host: {
     if (frame === null) frame = timers.requestAnimationFrame(paint);
   }
 
-  function previewAt(x: number, y: number): SurfacePointHit | null {
-    drag = { x, y, version: host.version(), allowed: true, types: 'internal' };
-    point = host.writable() ? host.pointAt(x, y) : null;
+  function previewAt(x: number, y: number, adjust?: DropPointAdjust): SurfacePointHit | null {
+    drag = { x, y, version: host.version(), allowed: true, types: 'internal', adjust };
+    const read = host.writable() ? host.pointAt(x, y) : null;
+    const adjusted = adjust ? adjust(read) : read;
+    point = typeof adjusted === 'string' ? null : adjusted;
     refresh();
     autoScroll.follow(x, y);
     return point;
@@ -127,10 +153,8 @@ export function createSurfaceDrop(host: {
     const items = Array.from(transfer.items);
     const hasFiles = items.some((item) => item.kind === 'file');
     const supported = hasFiles
-      ? items.some(
-          (item) =>
-            item.kind === 'file' && ['image/png', 'image/jpeg', 'image/gif'].includes(item.type)
-        ) || transfer.types.includes('text/html')
+      ? items.some((item) => item.kind === 'file' && DROPPABLE_IMAGE_TYPES.includes(item.type)) ||
+        transfer.types.includes('text/html')
       : transfer.types.includes('text/plain') || transfer.types.includes('text/html');
     const next = host.writable() ? host.pointAt(event.clientX, event.clientY) : null;
     const version = host.version();
@@ -179,7 +203,8 @@ export function createSurfaceDrop(host: {
         );
       if (text && (!hasImage || clipboardDropLandsText(event.dataTransfer))) {
         handledDrops.add(event);
-        host.insertText(text, next);
+        const html = event.dataTransfer?.getData('text/html') ?? '';
+        host.insertText(text, next, html.length > 0 ? html : null);
       }
     } catch (error) {
       handledDrops.add(event);
@@ -243,10 +268,13 @@ export function bindSurfaceDrop(
       `${surface.session.packageRevision()}:${JSON.stringify(surface.activeScope())}:${surface.editingMode()}`,
     pointAt: (x, y) => surface.pointAt(x, y),
     notify: (kind, event, point) => notify?.(kind, event, point.hit.position),
-    insertText: (text, point) => {
+    insertText: (text, point, html) => {
       select({ anchor: point.hit.position, head: point.hit.position }, point.hit.caret);
       pagesLayer.focus({ preventScroll: true });
-      surface.insertPlainText(text);
+      // Dropped HTML takes the paste lanes: an embedded fragment, then projected HTML, then
+      // plain text. Each lane meets the same protection and tracked-change rules as a paste.
+      if (html) surface.pasteRich(text, html);
+      else surface.insertPlainText(text);
     },
   });
   controllers.set(surface, controller);
@@ -255,13 +283,22 @@ export function bindSurfaceDrop(
 
 const controllers = new WeakMap<PaginatedSurface, ReturnType<typeof createSurfaceDrop>>();
 
-/** Internal image gestures share the native drop preview and edge scrolling. */
+/**
+ * Where an internal drag lands at a point the preview read, or why it refuses there. The
+ * preview paints the returned point, or shows the rejection instead of a drop caret.
+ */
+export type DropPointAdjust = (
+  point: SurfacePointHit | null
+) => SurfacePointHit | DropRejectionReason | null;
+
+/** Internal image and text gestures share the native drop preview and edge scrolling. */
 export function previewSurfaceDrop(
   surface: PaginatedSurface,
   x: number,
-  y: number
+  y: number,
+  adjust?: DropPointAdjust
 ): SurfacePointHit | null {
-  return controllers.get(surface)?.previewAt(x, y) ?? null;
+  return controllers.get(surface)?.previewAt(x, y, adjust) ?? null;
 }
 
 /** End an internal image drag without changing document state. */

@@ -460,7 +460,7 @@ describe('image resource validation and cache (task 4)', () => {
     });
 
     test('a top-down BMP has a negative height, not a malformed one', () => {
-      // Word-era encoders write these routinely; read as unsigned it is ~4 billion tall.
+      // Older encoders write these routinely; read as unsigned it is ~4 billion tall.
       expect(validateBmpHeader(bmp24(4, -3))).toEqual({ pixelWidth: 4, pixelHeight: 3 });
     });
 
@@ -1068,8 +1068,9 @@ describe('image resource validation and cache (task 4)', () => {
       first.dispose();
       const third = imageResourceLookupFor(loaded.package, { decodePort: decode });
       expect(third).not.toBe(first);
-      await third.resolveEmbedded('/word/document.xml', 'rId2');
-      expect(decode.calls).toBe(2);
+      // A new lookup, whose port still remembers the decode of the same bytes.
+      expect((await third.resolveEmbedded('/word/document.xml', 'rId2')).kind).toBe('ready');
+      expect(decode.calls).toBe(1);
     });
 
     test('permissive lookup created first does not relax strict limits on later lookup', async () => {

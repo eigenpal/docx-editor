@@ -31,7 +31,7 @@ ID allocation SHALL be monotonic within an editor session and SHALL NOT reuse a 
 
 Each SHALL be seeded from the DOCUMENT — one past the highest value the relevant part already carries — rather than from module-global state, a clock, or a random source, so two editor instances on one page cannot share a counter and a reopened document cannot mint an id it already uses.
 
-Both SHALL be clamped to signed 32-bit, which is what Word reads even though `ST_DecimalNumber` is unbounded. When the ceiling is reached, allocation SHALL take the lowest unused value rather than wrap into an id the file already uses — an id collision makes the user's edit a member of somebody else's revision, which a crafted `@w:id` could force deliberately.
+Both SHALL be clamped to signed 32-bit, which is what consumers read even though `ST_DecimalNumber` is unbounded. When the ceiling is reached, allocation SHALL take the lowest unused value rather than wrap into an id the file already uses — an id collision makes the user's edit a member of somebody else's revision, which a crafted `@w:id` could force deliberately.
 
 #### Scenario: Monotonic ids survive deletions
 
@@ -47,7 +47,7 @@ Both SHALL be clamped to signed 32-bit, which is what Word reads even though `ST
 
 - **WHEN** a part carries a `w:bookmarkStart` with a 23-digit `@w:id`
 - **THEN** revision allocation ignores it, because it is a different id space
-- **AND** no revision is written with a value outside signed 32-bit, which Word calls unreadable
+- **AND** no revision is written with a value outside signed 32-bit, which consumers report as unreadable
 
 #### Scenario: Seed on load avoids collisions with existing ids
 

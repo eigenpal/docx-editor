@@ -42,10 +42,10 @@ When a new HF part is materialized at runtime (e.g., the user toggles `titlePg` 
 
 **Alternatives considered:**
 
-- **One merged PM doc containing body + HF subtrees.** Closer to "one canvas, one undo stack" (Word's UX). Rejected because (a) header images live in `word/_rels/header*.xml.rels`, document images in `word/_rels/document.xml.rels`, and a merged PM would need every node to carry a `partOwner` attribute to route on save; (b) footnote refs are forbidden in headers per §17.11.4 schema, so a merged doc forces schema-level content restrictions that don't match PM's normal model; (c) section-keyed inheritance (a section omitting a `headerReference` inherits from the previous section per §17.10.1) becomes opaque inside one tree.
+- **One merged PM doc containing body + HF subtrees.** Closer to "one canvas, one undo stack". Rejected because (a) header images live in `word/_rels/header*.xml.rels`, document images in `word/_rels/document.xml.rels`, and a merged PM would need every node to carry a `partOwner` attribute to route on save; (b) footnote refs are forbidden in headers per §17.11.4 schema, so a merged doc forces schema-level content restrictions that don't match PM's normal model; (c) section-keyed inheritance (a section omitting a `headerReference` inherits from the previous section per §17.10.1) becomes opaque inside one tree.
 - **One PM per `(sectionId, hdrFtrType, kind)` slot.** Rejected because it forks shared parts: two sections referencing the same `rId` would get two PMs holding the same content, and edits in one wouldn't propagate to the other without explicit sync. Also wastes EditorViews for documents with many sections sharing one header. The OOXML reviewer specifically flagged this as wrong.
 
-**Rationale:** Per-rId mirrors the storage model (`package.headers` is already a `Map<rId, HeaderFooter>`), mirrors the serializer (one part out per `rId`), and matches Word's internal model (one editing context per header part). Undo stacks are naturally per-rId (matches Google Docs — undo inside a header doesn't affect the body and vice versa). Editing a shared header from any of its painted instances propagates to every other painted instance because they all read from the same PM doc.
+**Rationale:** Per-rId mirrors the storage model (`package.headers` is already a `Map<rId, HeaderFooter>`), mirrors the serializer (one part out per `rId`), and keeps one editing context per header part. Undo stacks are naturally per-rId (undo inside a header doesn't affect the body and vice versa). Editing a shared header from any of its painted instances propagates to every other painted instance because they all read from the same PM doc.
 
 ### 2. Painter is the only visible HF renderer
 
@@ -54,7 +54,7 @@ When a new HF part is materialized at runtime (e.g., the user toggles `titlePg` 
 **Alternatives considered:**
 
 - **Painter visible normally, PM visible during edit (current state).** The whole reason this proposal exists. Rejected.
-- **PM visible normally, painter never used for HF.** Would require PM's `toDOM` to match Word's layout — exactly what the `.hf-editor-pm` CSS patches have been failing to do. Rejected.
+- **PM visible normally, painter never used for HF.** Would require PM's `toDOM` to match the painted layout — exactly what the `.hf-editor-pm` CSS patches have been failing to do. Rejected.
 - **Painter renders, but make it directly editable with `contenteditable`.** Re-invents selection, IME, undo, accessibility. Both reviewers explicitly warned against this.
 
 **Rationale:** Body's model is proven. Painter handles per-page reflow (page numbers, `titlePg` swap) by re-running `renderHeaderFooterContent` per page; that doesn't change.
@@ -76,7 +76,7 @@ When a new HF part is materialized at runtime (e.g., the user toggles `titlePg` 
 **Alternatives considered:**
 
 - **Native `contenteditable` selection on painted DOM with a `nodeView` per PM.** Possible but requires a custom PM nodeView per HF block; loses simplicity.
-- **Two overlays simultaneously (body + HF).** Could draw faded body selection alongside HF selection. Rejected as a v1 goal — neither Word nor Google Docs do this; can revisit later.
+- **Two overlays simultaneously (body + HF).** Could draw faded body selection alongside HF selection. Rejected as a v1 goal — common document editors do not do this; can revisit later.
 
 **Rationale:** Keeps the overlay drawing one-PM-at-a-time, matching the body's model. The painter already emits the markers we need.
 

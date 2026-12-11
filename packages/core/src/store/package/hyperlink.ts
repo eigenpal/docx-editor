@@ -71,7 +71,7 @@ export type HyperlinkKind =
    */
   | 'unresolved';
 
-/** A resolved hyperlink: its kind, its target, and the tooltip Word shows on hover. */
+/** A resolved hyperlink: its kind, its target, and the tooltip shown on hover. */
 export interface HyperlinkTarget {
   readonly kind: HyperlinkKind;
   /**
@@ -87,7 +87,7 @@ export interface HyperlinkTarget {
   readonly href: string | null;
   /** `w:anchor`, for an internal link. */
   readonly anchor?: string;
-  /** `w:tooltip` — Word's hover text; paint puts it on the anchor's `title`. */
+  /** `w:tooltip` — the hover text; paint puts it on the anchor's `title`. */
   readonly tooltip?: string;
   /** The authored `r:id`, so an edit can rewrite the relationship it names. */
   readonly relationshipId?: string;
@@ -125,7 +125,7 @@ export function hyperlinkRelationshipIdOf(link: OoxmlNode): string | undefined {
 /**
  * Read a typed `w:hyperlink` into its target record.
  *
- * `r:id` wins over `w:anchor` when a link carries both, matching Word: the relationship
+ * `r:id` wins over `w:anchor` when a link carries both: the relationship
  * names the document and the anchor names a place inside it, so the pair is a link to a
  * bookmark in ANOTHER file — which this engine will not follow, but whose external half is
  * the part that decides where it points.

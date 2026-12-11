@@ -8,7 +8,7 @@ seoTitle: 'Vite Vue DOCX editor setup'
 ## Install
 
 ```bash
-npm install @docx-editor.dev/vue @docx-editor.dev/core
+npm install @docx-editor.dev/vue @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 ## Mount the editor
@@ -24,22 +24,164 @@ import App from './App.vue';
 createApp(App).mount('#app');
 ```
 
+The Vite template's `src/style.css` gives `#app` a fixed width and centered text, which constrain the editor. Replace its rules with `body { margin: 0; }`. If you delete the file instead, remove its import from `src/main.ts` and add `body { margin: 0; }` elsewhere, or the page shows a second scroll bar.
+
 Render the editor in a container with a height:
 
 ```vue
 <!-- src/App.vue -->
 <script setup lang="ts">
-import { DocxEditor } from '@docx-editor.dev/vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
+
+const fonts = useFonts(packagedFonts(), googleFonts());
 </script>
 
 <template>
   <div style="height: 100vh">
-    <DocxEditor document="blank" />
+    <DocxEditor document="blank" :fonts="fonts" />
   </div>
 </template>
 ```
 
+The `fonts` option supplies font files for accurate line and page breaks. See the [recommended font setup](/docs/2.x/guides/fonts#recommended-setup).
+
 To open and download files, use the Vue component from the [quickstart](/docs/2.x/quickstart).
+
+## Load the editor on demand
+
+The editor is a large dependency. To keep it out of your app's entry chunk, move the editor and its stylesheet into a separate component. Remove the `@docx-editor.dev/vue/styles.css` import from `src/main.ts`:
+
+```vue
+<!-- src/Editor.vue -->
+<script setup lang="ts">
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts } from '@docx-editor.dev/vue';
+import '@docx-editor.dev/vue/styles.css';
+
+const fonts = useFonts(packagedFonts(), googleFonts());
+</script>
+
+<template>
+  <DocxEditor document="blank" :fonts="fonts" />
+</template>
+```
+
+Then load that component with `defineAsyncComponent`:
+
+```vue
+<!-- src/App.vue -->
+<script setup lang="ts">
+import { defineAsyncComponent, h } from 'vue';
+
+const Editor = defineAsyncComponent({
+  loader: () => import('./Editor.vue'),
+  loadingComponent: { render: () => h('p', 'Loading the editor…') },
+});
+</script>
+
+<template>
+  <div style="height: 100vh">
+    <Editor />
+  </div>
+</template>
+```
+
+The browser downloads the editor chunk the first time `Editor` renders, and shows `loadingComponent` until it arrives. Do not import `@docx-editor.dev/vue` from other modules in the entry chunk, or the editor moves back into it. For Nuxt, see [Nuxt](/docs/2.x/frameworks/nuxt).
+
+### Open and save files in the lazy editor
+
+Keep the file input in the entry chunk, and put the editor, its ref, and the download button in the async component. The template ref then stays in the component that renders `DocxEditor`:
+
+```vue
+<!-- src/Editor.vue -->
+<script setup lang="ts">
+import { ref } from 'vue';
+import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+import { DocxEditor, useFonts, type DocxEditorRef } from '@docx-editor.dev/vue';
+import '@docx-editor.dev/vue/styles.css';
+
+const props = defineProps<{ bytes: Uint8Array; fileName: string }>();
+const fonts = useFonts(packagedFonts(), googleFonts());
+const editorRef = ref<DocxEditorRef | null>(null);
+const DOCX_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+async function download() {
+  const buffer = await editorRef.value?.save();
+  if (!buffer) return;
+  const url = URL.createObjectURL(new Blob([buffer], { type: DOCX_TYPE }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = props.fileName;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+</script>
+
+<template>
+  <div style="height: 100%; display: flex; flex-direction: column">
+    <button type="button" style="align-self: start; margin: 8px" @click="download">
+      Download .docx
+    </button>
+    <div style="flex: 1; min-height: 0">
+      <DocxEditor ref="editorRef" :document="bytes" :title="fileName" :fonts="fonts" />
+    </div>
+  </div>
+</template>
+```
+
+The app reads the picked file and loads the editor chunk only after a file is picked:
+
+```vue
+<!-- src/App.vue -->
+<script setup lang="ts">
+import { defineAsyncComponent, h, shallowRef } from 'vue';
+
+const Editor = defineAsyncComponent({
+  loader: () => import('./Editor.vue'),
+  loadingComponent: { render: () => h('p', 'Loading the editor…') },
+});
+const file = shallowRef<{ name: string; bytes: Uint8Array }>();
+
+async function pick(event: Event) {
+  const picked = (event.target as HTMLInputElement).files?.[0];
+  if (picked) file.value = { name: picked.name, bytes: new Uint8Array(await picked.arrayBuffer()) };
+}
+</script>
+
+<template>
+  <div style="height: 100vh; display: flex; flex-direction: column">
+    <input type="file" accept=".docx" style="margin: 8px" @change="pick" />
+    <div style="flex: 1; min-height: 0">
+      <Editor v-if="file" :bytes="file.bytes" :file-name="file.name" />
+    </div>
+  </div>
+</template>
+```
+
+`title` shows the file name in the title bar, and the download keeps that name.
+
+## Build for production
+
+`vite build` prints `Some chunks are larger than 500 kB after minification` for the editor chunk. The warning is expected: the editor chunk is about 5.5 MB minified and 1.7 MB with gzip, and the browser loads it on demand. To keep the build output quiet, raise the warning limit:
+
+```ts
+// vite.config.ts
+import { defineConfig } from 'vite';
+import vue from '@vitejs/plugin-vue';
+
+export default defineConfig({
+  plugins: [vue()],
+  build: {
+    chunkSizeWarningLimit: 8000, // kB
+  },
+});
+```
+
+The build output also holds the packaged font files, about 13 MB. The browser downloads only the fonts that a document uses. See [Plan for the deploy size](/docs/2.x/guides/fonts#plan-for-the-deploy-size).
 
 ## Limits
 

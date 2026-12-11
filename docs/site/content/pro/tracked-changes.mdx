@@ -533,10 +533,12 @@ Without the module, the editor renders revisions in their final state and keeps 
 ## Behavior notes
 
 - Tracked: text insertions, deletions, and replacements; paragraph marks; paragraph properties; run formatting; table rows and cells; image insertion and deletion.
+- In suggesting mode, Backspace and Delete strike one character per press, and the cursor moves past the struck text. Your own pending insertion is removed instead of struck. Delete at a paragraph end strikes the paragraph mark, and the next press continues in the next paragraph. At the end of a table cell, Delete stays in the cell. Both keys step over text and paragraph marks that are already deleted, and the original author stays on them.
 - Not tracked: list changes, indent level, tab stops, and table property edits. These apply with no card. An existing `w:tblPrChange` still renders.
 - A formatting change records the old properties in `w:rPrChange` or `w:pPrChange`. Repeated edits on one run keep one record of its original properties. Rejecting restores them.
 - Restoring the properties in your own record removes it. Restoring the properties in another author's record keeps it, so accept or reject it instead.
 - Turning bold off writes an explicit off value. Toggling bold twice can therefore leave a formatting change.
+- Typing or pasting over your own pending insertion removes that text instead of striking it. The new text goes into the content control or link that held the old text. When the old text was all of a link's text, the link goes with it. The new text then stays in any content control around the link.
 - Formatting inside your own pending insertion records nothing. Formatting inside another author's insertion records your own change.
 - `w:doNotTrackFormatting` in `settings.xml` stops formatting records. Text edits stay tracked.
 - A formatting change that leaves the resolved formatting unchanged has no card and no change bar.
@@ -546,7 +548,7 @@ Without the module, the editor renders revisions in their final state and keeps 
 - Tracked-changes protection requires suggesting mode. Forms and comments-only protection refuse it, and read-only protection opens in viewing mode.
 - Turning on forms protection while suggesting switches to editing mode and sets `lastRejection`. See [Document protection](/docs/2.x/guides/document-protection).
 - Change bars mark changed lines in body, tables, headers, footers, notes, and text boxes. A click on a bar toggles Simple Markup and All Markup.
-- Headers, footers, footnotes, and endnotes track changes in their own scopes. Files saved here resolve in other OOXML editors.
+- Headers, footers, footnotes, and endnotes track changes in their own scopes. The saved file keeps each scope's revisions as standard revision markup.
 
 For format-level detail, see [DOCX fidelity](/docs/2.x/docx-fidelity).
 

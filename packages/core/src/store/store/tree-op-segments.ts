@@ -45,6 +45,7 @@ import {
 } from './tree-op-field-end-site.ts';
 import { continuedRevisionRun } from './same-revision.ts';
 import { siteBeforeFieldBegin } from './tree-op-field-edge.ts';
+import { continuedSite, type TextInsertionBias } from './tree-op-trailing-edge-site.ts';
 import {
   besideRestrictedControl,
   holdsContentControl,
@@ -574,7 +575,7 @@ export function insertionSite(
   paragraph: OoxmlParagraphNode,
   offset: number,
   owner: OoxmlNode | null,
-  bias?: 'left' | 'right'
+  bias?: TextInsertionBias
 ): InsertionSite {
   const before =
     owner === null && bias === 'left'
@@ -624,7 +625,7 @@ function besideRestrictedControlAt(
 export function insertsBesideRestrictedControl(
   paragraph: OoxmlParagraphNode,
   offset: number,
-  bias: 'left' | 'right' = 'left'
+  bias: TextInsertionBias = 'left'
 ): boolean {
   if (!holdsContentControl(paragraph)) return false;
   const controls = restrictedControlsWithEdgeAt(paragraph, offset, paragraphOffsetIndex(paragraph));
@@ -691,8 +692,9 @@ function rawInsertionSite(
   paragraph: OoxmlParagraphNode,
   offset: number,
   owner: OoxmlNode | null,
-  bias: 'left' | 'right' = 'left'
+  preferred: TextInsertionBias = 'left'
 ): InsertionSite {
+  const bias = preferred === 'preceding' ? 'left' : preferred;
   const offsets = paragraphOffsetIndex(paragraph);
   const all = offsets.segments;
   const segments =
@@ -703,6 +705,8 @@ function rawInsertionSite(
     if (offset <= segment.start || offset >= segment.end) continue;
     return { kind: 'withinValue', segment };
   }
+  const continued = continuedSite(paragraph, offset, owner, preferred); // tree-op-trailing-edge-site.ts
+  if (continued) return continued;
   const afterAtom = insertionSiteAfterAtom(paragraph, offset, owner, bias);
   if (afterAtom) return afterAtom;
   const boundary = segments.find((segment) => segment.start === offset);
@@ -863,7 +867,7 @@ export function insertionDestination(
   paragraph: OoxmlParagraphNode,
   offset: number,
   owner: OoxmlNode | null,
-  bias?: 'left' | 'right'
+  bias?: TextInsertionBias
 ): InsertionDestination {
   const site = insertionSite(paragraph, offset, owner, bias);
   const landingNodeId =
@@ -909,24 +913,9 @@ export function insertionLandingNodeId(
   paragraph: OoxmlParagraphNode,
   offset: number,
   owner: OoxmlNode | null,
-  bias?: 'left' | 'right'
+  bias?: TextInsertionBias
 ): string {
   return insertionDestination(paragraph, offset, owner, bias).landingNodeId;
-}
-
-export interface TrailingInsertionDestination {
-  readonly holderId: string;
-  readonly path: ReadonlySet<string>;
-}
-
-/** Holder and ancestor ids for the shared unowned trailing insertion site. */
-export function trailingInsertionDestination(
-  paragraph: OoxmlParagraphNode,
-  offset: number
-): TrailingInsertionDestination | null {
-  const destination = insertionDestination(paragraph, offset, null);
-  if (destination.site.kind !== 'newRun') return null;
-  return { holderId: destination.site.holder.id, path: destination.path };
 }
 
 function containsNode(node: OoxmlNode, id: string): boolean {

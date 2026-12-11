@@ -314,8 +314,13 @@ describe('a reader-chosen suggesting whose author leaves', () => {
     editor.setAuthor('');
     expect(editor.getEditingMode()).toBe('suggesting');
     expect(editor.snapshot().lastRejection).toBe(SUGGESTING_AUTHOR_REASON);
-    // The surface's own guard refuses the write (a void op, so `exec` reports no change).
-    expect(editor.exec({ type: 'insertText', text: 'x' })).toEqual({ ok: true, changed: false });
+    // The surface's own guard refuses the write, and `exec` returns that refusal: the host
+    // must set an author, so the code is `invalidArgs`.
+    expect(editor.exec({ type: 'insertText', text: 'x' })).toEqual({
+      ok: false,
+      code: 'invalidArgs',
+      reason: 'suggesting needs an author before it can propose a change',
+    });
     expect(editor.surface!.session.bodyText()).toBe('');
     expect(editor.surface!.state().lastRejection).toContain('author');
     // The pill is still the way out.

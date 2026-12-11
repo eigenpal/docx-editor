@@ -9,7 +9,7 @@ import { useEditorState } from './useEditorState';
 
 /**
  * The fields `apply` accepts — twips throughout, like every read shape. Omitted fields
- * are left as authored. `scope` is Word's "Apply to": `'document'` (the default) writes
+ * are left as authored. `scope` is "Apply to": `'document'` (the default) writes
  * every section, `'section'` only the one the selection is in.
  *
  * @public
@@ -43,7 +43,7 @@ const selectEditable = (snapshot: EditorSnapshot): boolean => snapshot.editable;
  *
  * Reads `snapshot().pageSetup`, which is reference-stable across ticks that did not move
  * the section, so a subscriber re-renders only when the page actually changes shape. In
- * a multi-section document it reflects the CARET's section, as Word's ruler does.
+ * a multi-section document it reflects the CARET's section.
  *
  * @public
  */

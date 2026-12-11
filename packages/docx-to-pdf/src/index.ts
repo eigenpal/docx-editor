@@ -6,6 +6,21 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 /** Node-first DOCX-to-PDF conversion and reusable font-backed sessions. @packageDocumentation */
 export { exportPdf, exportPdfFrom } from './export-pdf.ts';
 export { openDocumentForExport } from './pdf-session.ts';
+export { createPdfExportPool, exportPdfBatch } from './pool.ts';
+export { PdfPoolError, PdfPoolQueueFullError } from './pool-options.ts';
+export { warmUpPdfExport } from './pool-setup.ts';
+export type {
+  PdfBatchItem,
+  PdfExportBatchOptions,
+  PdfExportPool,
+  PdfExportPoolCloseOptions,
+  PdfExportPoolOptions,
+  PdfExportPoolState,
+  PdfExportPoolStats,
+  PdfPoolBatchOptions,
+  PdfPoolErrorReason,
+  PdfPoolExportOptions,
+} from './pool-options.ts';
 export {
   PdfDocumentOpenError,
   PdfEncodingError,
@@ -26,7 +41,22 @@ export type {
   OpenPdfDocumentForExportOptions,
   OpenPdfDocumentForExportResult,
 } from './types.ts';
-export { createFontSource, defineFontResolver } from '@docx-editor.dev/core/editor';
+export { createFontSource, customFonts, defineFontResolver } from '@docx-editor.dev/core/editor';
+export type {
+  CustomFontsOptions,
+  CustomFontsResolver,
+  FontConfigurationFragment,
+  FontResolutionRequest,
+  FontSubstituteTarget,
+  FontUrlSource,
+  LoadFontsRequest,
+  LoadFontsResult,
+} from '@docx-editor.dev/core/editor';
+export {
+  createPackagedFileFetch,
+  type PackagedFileFetchOptions,
+  type PackagedFileRead,
+} from '@docx-editor.dev/core/export';
 export type {
   ExportFontResolutionReport,
   ExportFontFaceResolution,
@@ -37,7 +67,9 @@ export type {
 export type {
   FontShapingOptions,
   FontRequest,
+  FontSourceSubstitution,
   FontSubstitution,
+  FontSubstituteMatch,
   RevisionDisplayMode,
 } from '@docx-editor.dev/core/layout';
 export type { HeadlessDocumentRejection } from '@docx-editor.dev/core/store';

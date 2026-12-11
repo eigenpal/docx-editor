@@ -1,5 +1,14 @@
 import type { DocxEditorChildren } from '../docx-editor-children';
-import { isHTMLElementNode } from '@docx-editor.dev/core/editor';
+import {
+  isComposingKeyEvent,
+  formatMeasurement,
+  isHTMLElementNode,
+  MEASUREMENT_UNIT_LABELS,
+  pageSetupDialogChanges,
+  pageSetupDialogDraft,
+  twipsToMeasurement,
+  type PageSetupDialogDraft,
+} from '@docx-editor.dev/core/editor';
 import {
   Fragment,
   computed,
@@ -19,24 +28,24 @@ import {
 } from './dialog-parts';
 import { useTranslation } from '../i18n';
 import { usePageSetup } from './usePageSetup';
+import { useMeasurementUnit } from './measurement-unit-context';
+import { MeasurementInput } from './MeasurementInput';
 
 const PAGE_SIZES = [
-  { labelKey: 'dialogs.pageSetup.pageSizes.letter' as const, width: 12240, height: 15840 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.a4' as const, width: 11906, height: 16838 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.legal' as const, width: 12240, height: 20160 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.a3' as const, width: 16838, height: 23811 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.a5' as const, width: 8391, height: 11906 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.b5' as const, width: 9979, height: 14175 },
-  { labelKey: 'dialogs.pageSetup.pageSizes.executive' as const, width: 10440, height: 15120 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.letter' as const, width: 12240, height: 15840 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.a4' as const, width: 11906, height: 16838 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.legal' as const, width: 12240, height: 20160 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.a3' as const, width: 16838, height: 23811 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.a5' as const, width: 8391, height: 11906 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.b5' as const, width: 9979, height: 14175 },
+  { labelKey: 'dialogs.pageSetup.pageSizeNames.executive' as const, width: 10440, height: 15120 },
 ] as const;
 
-const TWIPS_PER_INCH = 1440;
+/** 22 in, the largest margin the field offers. */
+const MAX_MARGIN_TWIPS = 31680;
 const DEFAULT_WIDTH = 12240;
 const DEFAULT_HEIGHT = 15840;
 const DEFAULT_MARGIN = 1440;
-
-const twipsToInches = (twips: number): number => Math.round((twips / TWIPS_PER_INCH) * 100) / 100;
-const inchesToTwips = (inches: number): number => Math.round(inches * TWIPS_PER_INCH);
 
 function findPageSizeIndex(w: number, h: number): number {
   const pw = Math.min(w, h);
@@ -95,6 +104,8 @@ const PageSetupDialogImpl = defineComponent({
   },
   setup(props, { slots }) {
     const { t } = useTranslation();
+    // Display only: the draft stays in twips, and only the fields convert.
+    const { unit, locale } = useMeasurementUnit();
     const currentGeneration = useDialogGeneration(() => props.open, props.onClose);
     const setup = usePageSetup();
     const pageWidth = ref(DEFAULT_WIDTH);
@@ -107,6 +118,13 @@ const PageSetupDialogImpl = defineComponent({
     const scope = ref<'document' | 'section'>('document');
     const refused = ref(false);
     const seeded = ref<'no' | 'loading' | 'yes'>('no');
+    // The values the form opened with. Apply sends only the fields that differ from them, so
+    // "Whole document" does not copy this section's other values to sections that differ.
+    const initial: { value: PageSetupDialogDraft | null } = { value: null };
+    // True when the dialog closes after OK: the frame then focuses the document, so typing
+    // and undo work at once. Cancel and Escape focus the control that opened the dialog.
+    // Read by the frame as it unmounts, so it is a plain object, not reactive state.
+    const returnToDocument = { value: false };
 
     watch(
       [() => props.open, () => setup.pageSetup.value],
@@ -114,6 +132,8 @@ const PageSetupDialogImpl = defineComponent({
         if (!open) {
           refused.value = false;
           seeded.value = 'no';
+          // A post-flush watcher: the frame has unmounted and read it by now.
+          returnToDocument.value = false;
           return;
         }
         const ps = setup.pageSetup.value;
@@ -122,13 +142,15 @@ const PageSetupDialogImpl = defineComponent({
           return;
         }
         if (seeded.value === 'yes' || (seeded.value === 'loading' && ps === null)) return;
-        pageWidth.value = ps?.pageWidthTwips ?? DEFAULT_WIDTH;
-        pageHeight.value = ps?.pageHeightTwips ?? DEFAULT_HEIGHT;
-        orientation.value = ps?.orientation ?? 'portrait';
-        marginTop.value = ps?.marginsTwips.top ?? DEFAULT_MARGIN;
-        marginBottom.value = ps?.marginsTwips.bottom ?? DEFAULT_MARGIN;
-        marginLeft.value = ps?.marginsTwips.left ?? DEFAULT_MARGIN;
-        marginRight.value = ps?.marginsTwips.right ?? DEFAULT_MARGIN;
+        const seed = pageSetupDialogDraft(ps);
+        initial.value = seed;
+        pageWidth.value = seed.pageWidthTwips;
+        pageHeight.value = seed.pageHeightTwips;
+        orientation.value = seed.orientation;
+        marginTop.value = seed.marginTopTwips;
+        marginBottom.value = seed.marginBottomTwips;
+        marginLeft.value = seed.marginLeftTwips;
+        marginRight.value = seed.marginRightTwips;
         scope.value = 'document';
         seeded.value = ps === null ? 'loading' : 'yes';
       },
@@ -152,8 +174,8 @@ const PageSetupDialogImpl = defineComponent({
     };
 
     const handleApply = () => {
-      if (!currentGeneration()) return;
-      const accepted = setup.apply({
+      if (!currentGeneration() || !setup.isEnabled.value) return;
+      const draft: PageSetupDialogDraft = {
         pageWidthTwips: pageWidth.value,
         pageHeightTwips: pageHeight.value,
         orientation: orientation.value,
@@ -161,10 +183,15 @@ const PageSetupDialogImpl = defineComponent({
         marginRightTwips: marginRight.value,
         marginBottomTwips: marginBottom.value,
         marginLeftTwips: marginLeft.value,
-        scope: scope.value,
-      });
+      };
+      const changes = initial.value ? pageSetupDialogChanges(initial.value, draft) : draft;
+      // Nothing changed: there is nothing to write, and the engine refuses an empty command.
+      const accepted =
+        Object.keys(changes).length === 0 || setup.apply({ ...changes, scope: scope.value });
       refused.value = !accepted;
-      if (accepted) props.onClose();
+      if (!accepted) return;
+      returnToDocument.value = true;
+      props.onClose();
     };
 
     const fields = {
@@ -201,7 +228,7 @@ const PageSetupDialogImpl = defineComponent({
           <span class="docx-dialog__label">{label}</span>
           {cloneVNode(input, { 'aria-label': label })}
           {name.startsWith('margin') ? (
-            <span class="docx-dialog__unit">{t('dialogs.paragraph.unitInches')}</span>
+            <span class="docx-dialog__unit">{t(MEASUREMENT_UNIT_LABELS[unit.value])}</span>
           ) : null}
         </label>
       );
@@ -226,7 +253,14 @@ const PageSetupDialogImpl = defineComponent({
                 }
               >
                 {PAGE_SIZES.map((size, i) => (
-                  <option value={i}>{t(size.labelKey)}</option>
+                  <option value={i}>
+                    {t('dialogs.pageSetup.pageSizeOption', {
+                      name: t(size.labelKey),
+                      width: formatMeasurement(size.width, unit.value, locale.value),
+                      height: formatMeasurement(size.height, unit.value, locale.value),
+                      unit: t(MEASUREMENT_UNIT_LABELS[unit.value]),
+                    })}
+                  </option>
                 ))}
                 {sizeIndex < 0 ? <option value={-1}>{t('dialogs.pageSetup.custom')}</option> : null}
               </select>
@@ -256,18 +290,15 @@ const PageSetupDialogImpl = defineComponent({
               return field(
                 name,
                 t(`dialogs.pageSetup.${side}`),
-                <input
+                <MeasurementInput
                   class="docx-dialog__input"
-                  type="number"
                   min={0}
-                  max={22}
+                  max={twipsToMeasurement(MAX_MARGIN_TWIPS, unit.value)}
                   step={0.1}
-                  value={twipsToInches(fields[name].value)}
-                  onInput={(e) => {
-                    fields[name].value = Math.max(
-                      0,
-                      inchesToTwips(Number((e.target as HTMLInputElement).value) || 0)
-                    );
+                  unit={unit.value}
+                  twips={fields[name].value}
+                  onLengthChange={(twips: number) => {
+                    fields[name].value = Math.max(0, twips);
                   }}
                 />
               );
@@ -316,12 +347,13 @@ const PageSetupDialogImpl = defineComponent({
           kind="pageSetup"
           label={t('dialogs.pageSetup.title')}
           onClose={props.onClose}
+          returnToDocument={returnToDocument}
           class={props.className}
           style={props.style}
           onKeydown={(event: KeyboardEvent) => {
             if (
               event.key === 'Enter' &&
-              !event.isComposing &&
+              !isComposingKeyEvent(event) &&
               !(
                 isHTMLElementNode(event.target) &&
                 (event.target.localName === 'button' || event.target.localName === 'select')

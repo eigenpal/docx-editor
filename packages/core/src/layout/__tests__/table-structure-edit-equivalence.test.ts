@@ -634,8 +634,9 @@ function rowsAroundPageStart(run: ReturnType<typeof session>, page: number): [st
   return [ids[at - 1]!, ids[at + 1]!];
 }
 
-test('edits beside a page-opening row of a compound-ruled table stay exact', () => {
-  for (const shape of ['compound', 'compoundInside', 'split']) {
+// One test per shape, so each stays well inside the 60 s budget on slower CI runners.
+for (const shape of ['compound', 'compoundInside', 'split'])
+  test(`edits beside a page-opening row of the ${shape} table stay exact`, () => {
     const run = session(shape);
     const tableId = () => tableOf(run.part).id;
     const pages = () =>
@@ -662,11 +663,10 @@ test('edits beside a page-opening row of a compound-ruled table stay exact', () 
           run.apply({ op: 'deleteTableRow', tableId: tableId(), rowId: rowId() }, label())
         ).toBe(true);
       }
-  }
-}, 60_000);
+  }, 60_000);
 
-test('row edits between tracked row insertions and deletions stay exact in each view', () => {
-  for (const mode of ['original', 'proposed', 'all-markup'] as const) {
+for (const mode of ['original', 'proposed', 'all-markup'] as const)
+  test(`row edits between tracked row insertions and deletions stay exact in the ${mode} view`, () => {
     const run = session('tracked', mode);
     const restarts = tablePageRestartTestRecorder();
     const pick = random(0x1797 + mode.length);
@@ -686,8 +686,7 @@ test('row edits between tracked row insertions and deletions stay exact in each 
     }
     restarts.dispose();
     expect(restarts.restarts).toBeGreaterThan(0);
-  }
-}, 60_000);
+  }, 60_000);
 
 test('row edits in a table between sections of other page sizes stay exact', () => {
   const section = (width: number, height: number) =>
@@ -752,6 +751,8 @@ const section = (type = '') =>
   `<w:p><w:pPr><w:sectPr>${type ? `<w:type w:val="${type}"/>` : ''}` +
   '<w:pgSz w:w="7000" w:h="4200"/><w:pgMar w:top="400" w:bottom="400" w:left="400" ' +
   'w:right="400" w:header="0" w:footer="0" w:gutter="0"/></w:sectPr></w:pPr></w:p>';
+/** A heading that keeps with the table after it, so its placement reads the table's opening. */
+const KEPT_HEADING = '<w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:t>Heading</w:t></w:r></w:p>';
 const TEXT_SHAPES: Record<string, string> = {
   ...SHAPES,
   autofitPlain: autofit(SHAPES.plain!),
@@ -759,6 +760,9 @@ const TEXT_SHAPES: Record<string, string> = {
   autofitTracked: autofit(SHAPES.tracked!),
   sections: p('Small') + section() + SHAPES.split! + section('continuous') + p('Large'),
   autofitSections: autofit(p('Before') + section('continuous') + SHAPES.tracked!),
+  keptHeading: KEPT_HEADING + SHAPES.plain!,
+  keptHeadingRows: KEPT_HEADING + SHAPES.kept!,
+  keptHeadingAutofit: autofit(KEPT_HEADING + SHAPES.merged!),
 };
 
 /** Run `body` with the text shapes on offer as session shapes. */
@@ -834,6 +838,24 @@ test('typing in the first row of a table below other content keeps the in-place 
   // A row that opens a later page may have moved there, so the pagination places it again.
   expect(typeIn(rowStartingPage(run, 1))).toBe(0);
   expect(typeIn(rowStartingPage(run, 2))).toBe(0);
+});
+
+test('typing below the opening of a table that a heading keeps with keeps the in-place update', () => {
+  withTextShapes(() => {
+    const run = session('keptHeading');
+    const typeIn = (row: number) => {
+      const paragraphId = firstParagraph(cellsOf(rowsOf(run.part)[row]!)[1]!)!.id;
+      const updates = tableTextUpdateTestRecorder();
+      expect(run.apply({ op: 'insertText', paragraphId, offset: 0, text: 'x' }, `row ${row}`)).toBe(
+        true
+      );
+      updates.dispose();
+      return updates.updates;
+    };
+    // The heading reads the header row, the first body row, and the row after a kept group.
+    expect(typeIn(1)).toBe(0);
+    expect(typeIn(3)).toBe(1);
+  });
 });
 
 test('typing in the first rows of a table that opens the document keeps the in-place update', () => {

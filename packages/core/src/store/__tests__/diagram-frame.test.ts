@@ -8,7 +8,7 @@ import {
   withRescaledDiagramDrawing,
 } from '../package/diagram-frame.ts';
 import type { OoxmlElement, OoxmlNode } from '../package/ooxml-tree.ts';
-import { simpleTextBody, smartArtDocx } from './smartart-fixture.ts';
+import { simpleTextBody, diagramDocx } from './diagram-fixture.ts';
 
 function open(bytes: Uint8Array): OoxmlPackage {
   const read = readOoxmlPackage(bytes);
@@ -49,7 +49,7 @@ const SHAPES = [
 
 describe('diagram frame', () => {
   test('finds the diagram drawing and its saved drawing part', () => {
-    const pkg = open(smartArtDocx({ shapes: SHAPES, extent: [2_000_000, 1_000_000] }));
+    const pkg = open(diagramDocx({ shapes: SHAPES, extent: [2_000_000, 1_000_000] }));
     const drawing = diagramDrawing(pkg);
     expect(holdsDiagramGraphic(drawing)).toBe(true);
     expect(diagramDrawingPartName(pkg, '/word/document.xml', drawing)).toBe(
@@ -58,7 +58,7 @@ describe('diagram frame', () => {
   });
 
   test('scales positions on each axis and font sizes by the smaller axis, in whole points', () => {
-    const pkg = open(smartArtDocx({ shapes: SHAPES, extent: [2_000_000, 1_000_000] }));
+    const pkg = open(diagramDocx({ shapes: SHAPES, extent: [2_000_000, 1_000_000] }));
     const root = pkg.parts.get('/word/diagrams/drawing1.xml')!.root;
     const scaled = scaleDiagramDrawing(root, 1.3, 0.7);
     const offsets = find(scaled, (n) => n.localName === 'off').map((n) => [
@@ -83,7 +83,7 @@ describe('diagram frame', () => {
   });
 
   test('rescales the saved drawing part, and leaves a package without one unchanged', () => {
-    const pkg = open(smartArtDocx({ shapes: SHAPES, extent: [2_000_000, 1_000_000] }));
+    const pkg = open(diagramDocx({ shapes: SHAPES, extent: [2_000_000, 1_000_000] }));
     const drawing = diagramDrawing(pkg);
     const from = { cx: 2_000_000, cy: 1_000_000 };
     const next = withRescaledDiagramDrawing(pkg, '/word/document.xml', drawing, from, {
@@ -98,7 +98,7 @@ describe('diagram frame', () => {
     expect(withRescaledDiagramDrawing(pkg, '/word/document.xml', drawing, from, from)).toBe(pkg);
 
     const bare = open(
-      smartArtDocx({ shapes: SHAPES, extent: [2_000_000, 1_000_000], drawingRelationship: 'none' })
+      diagramDocx({ shapes: SHAPES, extent: [2_000_000, 1_000_000], drawingRelationship: 'none' })
     );
     expect(
       withRescaledDiagramDrawing(bare, '/word/document.xml', diagramDrawing(bare), from, {
@@ -109,7 +109,7 @@ describe('diagram frame', () => {
   });
 
   test('refuses a rescale that would leave the coordinate range', () => {
-    const pkg = open(smartArtDocx({ shapes: SHAPES, extent: [1, 1] }));
+    const pkg = open(diagramDocx({ shapes: SHAPES, extent: [1, 1] }));
     const root = pkg.parts.get('/word/diagrams/drawing1.xml')!.root;
     expect(scaleDiagramDrawing(root, 100_000_000, 100_000_000)).toBeNull();
     const drawing = diagramDrawing(pkg);
@@ -119,7 +119,7 @@ describe('diagram frame', () => {
   });
 
   test('refuses a rescale of a drawing part that two diagrams share', () => {
-    const files = unzipSync(smartArtDocx({ shapes: SHAPES, extent: [2_000_000, 1_000_000] }));
+    const files = unzipSync(diagramDocx({ shapes: SHAPES, extent: [2_000_000, 1_000_000] }));
     const xml = strFromU8(files['word/document.xml']!);
     const paragraph = /<w:p><w:r><w:drawing>.*?<\/w:drawing><\/w:r><\/w:p>/.exec(xml)![0];
     files['word/document.xml'] = strToU8(xml.replace(paragraph, paragraph + paragraph));

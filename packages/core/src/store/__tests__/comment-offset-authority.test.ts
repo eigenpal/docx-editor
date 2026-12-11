@@ -189,8 +189,8 @@ describe('a marker never lands inside an indivisible group', () => {
   test('an offset after a complex field clears the whole field, not just its begin', () => {
     // A complex field is ONE offset unit spread over five nodes, four of which measure
     // nothing. A boundary that matched the first zero-length sibling put the marker between
-    // the field's begin and its instruction — a place Word discards the next time it
-    // rebuilds the field, so the comment silently disappeared on a round trip.
+    // the field's begin and its instruction — a place that is discarded the next time the field
+    // is rebuilt, so the comment silently disappeared on a round trip.
     const body = `<w:p>${COMPLEX_FIELD}${run('cd')}</w:p>`;
     const store = storeOf(body);
     const paragraph = firstParagraph(store);
@@ -218,10 +218,10 @@ describe('a marker never lands inside an indivisible group', () => {
   });
 });
 
-describe('coincident markers keep Word classic order', () => {
+describe('coincident markers keep the classic order', () => {
   test('a second range on the same span nests starts/ends and trails references', () => {
     // Same insertion biases `addComment` uses for a reply. Interleaved end→ref pairs here
-    // are exactly what made Word drop thread parent links on export.
+    // are exactly what dropped thread parent links on export.
     const store = storeOf(`<w:p>${run('abcdef')}</w:p>`);
     const paragraph = firstParagraph(store);
     const place = (commentId: string) => {

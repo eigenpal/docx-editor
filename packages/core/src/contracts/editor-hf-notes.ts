@@ -37,10 +37,12 @@ export interface HeaderFooterState {
 /** Footnote vs endnote — the public Editor vocabulary. */
 export type NoteKind = 'footnote' | 'endnote';
 
-/** Authored note-numbering fields as Word's properties dialog writes them. */
+/** Authored note-numbering fields as a properties dialog writes them. */
 export interface AuthoredNoteNumbering {
   readonly pos?: string;
   readonly numFmt?: string;
+  /** The `w:numFmt/@w:format` custom number format, present only when `numFmt` is `custom`. */
+  readonly format?: string;
   readonly numStart?: number;
   readonly numRestart?: string;
 }
@@ -53,6 +55,11 @@ export interface AuthoredNoteNumbering {
 export interface ResolvedNoteNumbering {
   readonly pos: string;
   readonly numFmt: string;
+  /**
+   * The custom number format of the marks, such as `001, 002, 003, ...`. Present only when
+   * `numFmt` is `custom` and the properties name a format.
+   */
+  readonly format?: string;
   readonly numStart: number;
   readonly numRestart: string;
 }
@@ -94,7 +101,7 @@ export interface HeaderFooterSlotArgs {
 export interface EditorHeaderFooterCommands {
   /**
    * Open a header or footer for editing, materialising an empty one if the section has
-   * none — which is what a double-click on the header band means in Word.
+   * none — which is what a double-click on the header band means.
    *
    * Prefer `variant` when selecting first/even/default furniture. `firstPage` /
    * `evenPage` remain supported for existing callers (`firstPage: true` ≡ `variant:

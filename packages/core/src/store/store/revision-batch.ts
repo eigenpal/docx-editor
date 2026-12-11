@@ -26,6 +26,7 @@ import { preservedRevisionProperty } from './revision-property-records.ts';
 import { recordedProperties } from './tree-op-tracked-properties.ts';
 import { isInertMarker } from './revision-marker-content.ts';
 import { orphanDestinationGroups } from './revision-moved-marks.ts';
+import { emptiedMovedRows, movedRowGroups, orphanedArrivals } from './revision-table-moved-rows.ts';
 import { findNode, parentNodeOf } from '../package/ooxml-edit.ts';
 import type { OoxmlNode, OoxmlPart } from '../package/ooxml-tree.ts';
 import { revisionItemsOf } from './review-reads.ts';
@@ -202,7 +203,14 @@ function planRevisionBatchOnce(
   // removed cell with its neighbour's width history. A decision on
   // one change therefore decides the whole group; a selection by filter, such as one author's
   // changes, does not reach the rest of it.
-  const namedMoves = [...namedMoveRanges(root).values()];
+  // A row move whose moved-away rows a rejection of their row insertion removes leaves its
+  // arrived rows behind as an insertion (`orphanedArrivals`), so its halves part.
+  const orphaned = action === 'reject' ? orphanedArrivals(root, sites, selectedSites) : [];
+  const parted = new Set(orphaned.map(({ name }) => name));
+  const arrived = new Set(orphaned.flatMap(({ retag }) => retag));
+  const namedMoves = [...namedMoveRanges(root)]
+    .filter(([name]) => !parted.has(name))
+    .map(([, range]) => range);
   const orphanDestinations = orphanMoveDestinationSites(root, sites);
   const authorOf = (id: string) => {
     const node = findNode(scopedPart, id);
@@ -238,6 +246,8 @@ function planRevisionBatchOnce(
       ? tableMergeDependencies(scopedPart, action)
       : []),
     ...orphanDestinationGroups(root, orphanDestinations),
+    // A tracked row move: its moved paragraph marks decide with its text.
+    ...movedRowGroups(root, sites).filter((group) => !group.some((id) => arrived.has(id))),
     ...widthPairs,
     ...bundledTableHistories(scopedPart, sites),
   ];
@@ -369,6 +379,17 @@ function planRevisionBatchOnce(
       }
     }
   }
+  // Accepting a row move removes its moved-away rows whole, with another author's row
+  // insertion (`w:trPr/w:ins`, 17.13.5.17) and the changes inside them.
+  if (action === 'accept')
+    for (const [rowId, marks] of emptiedMovedRows(
+      part,
+      sites.filter((site) => selectedSites.has(site.node.id)),
+      action
+    )) {
+      const owner = indices.get(marks[0]!);
+      if (owner !== undefined) removeRoot(rowId, owner);
+    }
   for (const [cellId, markers] of tableRevisionNeighbours(part, selectedTableSites, action)) {
     const cell = findNode(part, cellId);
     const markerIndex = indices.get(markers[0]!);

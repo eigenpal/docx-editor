@@ -37,6 +37,7 @@ import { ParagraphCollection, RangeCollection, type PromisedItem } from './colle
 import { BookmarkCollection } from './bookmarks.ts';
 import { requireStyleName, spanRefOf } from './addressing.ts';
 import { Font } from './font.ts';
+import type { LanguageId, LanguageIdLiteral } from './language-id.ts';
 import { ContentControl, ContentControlCollection } from './content-controls.ts';
 import {
   insertableText,
@@ -66,7 +67,7 @@ import {
  * gone. What it deliberately does not do is follow edits INSIDE itself: once its paragraph
  * gains a word at offset 0, a range over `"alpha"` fails with `StaleDocument` when used, rather
  * than reading or editing whatever now sits at offsets 0..5. Edits after the range, and formatting
- * changes, keep it valid. Word's own ranges do move, by keeping a live region in the document;
+ * changes, keep it valid. Office.js ranges do move, by keeping a live region in the document;
  * this API has none, and pretending otherwise would answer text from a place the caller was not
  * looking at.
  *
@@ -132,7 +133,13 @@ export class Range extends ModelObject implements PromisedItem {
     this.#font ??= Font.of(this.context, `${this.path.label}.font`, this.path, 'span');
     return this.#font;
   }
-
+  /** `w:lang/@w:val` through the styles; `null` when mixed or unnamed. A write keeps the rest. */
+  get languageId(): LanguageId | LanguageIdLiteral {
+    return this.loadedProperty<LanguageId>('languageId');
+  }
+  set languageId(value: LanguageId | LanguageIdLiteral) {
+    this.font.authorLanguage(value, `${this.path.label}.languageId`);
+  }
   /** The paragraphs this range covers, in reading order. */
   get paragraphs(): ParagraphCollection {
     this.#paragraphs ??= ParagraphCollection.of(
@@ -371,8 +378,9 @@ export class Range extends ModelObject implements PromisedItem {
    * the `original` view, holds no mark, and each range starts and ends at shown characters.
    * Hidden text between two shown characters stays inside the range, so an edit through it
    * also changes that text. Read ranges once, before you edit: after tracked edits, a range can
-   * join deleted and inserted text, and an edit that touches your own pending change refuses
-   * with `edit.tracked-own-pending-change`. Read the result with `getReviewedText('Current')`.
+   * join deleted and inserted text, and an edit that borders your own pending change, or covers
+   * one that is not your inserted text, refuses with `edit.tracked-own-pending-change`. Read the
+   * result with `getReviewedText('Current')`.
    *
    * @example
    * ```ts
@@ -501,9 +509,12 @@ export class Range extends ModelObject implements PromisedItem {
    * `NotImplemented`, and `debugInfo.innerError.code` names the rule: a range of only deleted
    * text (`edit.tracked-deleted-text-only`); another author's paragraph mark, formatting, move, or
    * structural change, or a link or content control inside their insertion
-   * (`edit.tracked-foreign-revision-unsupported`); and your own pending change, including a
-   * range a tracked write returned (`edit.tracked-own-pending-change`). The same edits work in
-   * a collaboration session. Font and paragraph formatting support property revisions.
+   * (`edit.tracked-foreign-revision-unsupported`); and the edge of your own pending change, or
+   * one that is not your inserted text (`edit.tracked-own-pending-change`). Deleting or replacing
+   * your own inserted text in one paragraph, such as a range a tracked write returned, removes
+   * those words rather than striking them; across paragraphs it refuses with the same code. The
+   * same edits work in a collaboration session. Font and paragraph formatting support property
+   * revisions.
    * Empty text with `Replace` deletes the range; empty text at an insertion point is a no-op.
    * Agent tools that intend a replacement should validate non-empty model output first.
    *
@@ -512,10 +523,12 @@ export class Range extends ModelObject implements PromisedItem {
    * each new paragraph mark is a tracked insertion, and rejecting it joins the paragraphs again.
    * The answered range then ends after the last segment, in the last new paragraph. Text that
    * lands inside an inline content control refuses with `NotSupported`
-   * (`edit.indivisible-content`), and a write with a break cannot share a sync with another
-   * text edit in the same paragraph. `\v` is a manual line break.
+   * (`edit.indivisible-content`). With `TrackMineOnly`, or in a browser editor in suggesting
+   * mode, a `Replace` that strikes a whole control, such as one over all of a prompt, writes
+   * after the control, so its breaks are allowed. A write with a break cannot share a sync with
+   * another text edit in the same paragraph. `\v` is a manual line break.
    *
-   * `Before`/`Start` and `After`/`End` land at the SAME position here, and the difference Word
+   * `Before`/`Start` and `After`/`End` land at the SAME position here, and the difference Office.js
    * draws between them — whether the new text becomes part of this range — has no meaning for a
    * snapshot. Both pairs are accepted because source-compatible code uses all four; what a caller
    * gets back is a range naming the text that was written, in every case.
@@ -690,7 +703,9 @@ export class Range extends ModelObject implements PromisedItem {
   }
   /**
    * Insert an inert field: Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef, Date, Time,
-   * Empty with a whole instruction of one of those types, or TOC with supported switches.
+   * MergeField, Empty with a whole instruction of one of those types, or TOC with supported
+   * switches. MergeField accepts a data field name, field-specific switches (ECMA-376 §17.16.5.35),
+   * and numeric (`\#`), date (`\@`), or general (`\*`) formatting switches (§17.16.4).
    * `text` holds the field arguments. The instruction is never evaluated, and the cached
    * result is empty. Fields that fetch, embed, link, run, or prompt refuse with
    * `InvalidArgument` (`edit.field-unsupported`). With `TrackMineOnly`, the field is one tracked
@@ -704,7 +719,9 @@ export class Range extends ModelObject implements PromisedItem {
   ): Field;
   /**
    * Insert an inert field: Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef, Date, Time,
-   * Empty with a whole instruction of one of those types, or TOC with supported switches.
+   * MergeField, Empty with a whole instruction of one of those types, or TOC with supported
+   * switches. MergeField accepts a data field name, field-specific switches (ECMA-376 §17.16.5.35),
+   * and numeric (`\#`), date (`\@`), or general (`\*`) formatting switches (§17.16.4).
    * `text` holds the field arguments. The instruction is never evaluated, and the cached
    * result is empty. Fields that fetch, embed, link, run, or prompt refuse with
    * `InvalidArgument` (`edit.field-unsupported`). With `TrackMineOnly`, the field is one tracked
@@ -718,7 +735,9 @@ export class Range extends ModelObject implements PromisedItem {
   ): Field;
   /**
    * Insert an inert field: Page, NumPages, Ref, PageRef, NoteRef, Seq, StyleRef, Date, Time,
-   * Empty with a whole instruction of one of those types, or TOC with supported switches.
+   * MergeField, Empty with a whole instruction of one of those types, or TOC with supported
+   * switches. MergeField accepts a data field name, field-specific switches (ECMA-376 §17.16.5.35),
+   * and numeric (`\#`), date (`\@`), or general (`\*`) formatting switches (§17.16.4).
    * `text` holds the field arguments. The instruction is never evaluated, and the cached
    * result is empty. Fields that fetch, embed, link, run, or prompt refuse with
    * `InvalidArgument` (`edit.field-unsupported`). With `TrackMineOnly`, the field is one tracked
@@ -943,7 +962,9 @@ export class Range extends ModelObject implements PromisedItem {
     const selected =
       this.path.isFieldResult && request.select.length === 0
         ? ['text']
-        : this.selection(request, ['text', 'style', 'hyperlink']);
+        : this.selection(request, ['text', 'style', 'hyperlink', 'languageId']);
+    if (selected.includes('languageId'))
+      this.font.loadLanguage((value) => this.setLoadedProperty('languageId', value));
     if (selected.includes('hyperlink')) {
       this.loadTextInto('hyperlink', () => ({ op: 'getHyperlink', span: this.#span() }));
     }

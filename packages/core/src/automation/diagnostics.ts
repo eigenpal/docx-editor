@@ -60,6 +60,11 @@ const OPEN_CODES: Readonly<
   'duplicate-relationship-id': 'open.relationships-invalid',
   'too-many-relationships': 'open.relationship-limit',
   'too-many-xml-parts': 'open.part-limit',
+  // The main part is not a WordprocessingML document, such as a renamed workbook.
+  'not-wordprocessingml': 'open.missing-main-document',
+  // A compound file: a legacy binary document, or a password-protected package.
+  'legacy-binary-format': 'open.legacy-binary-format',
+  'password-protected': 'open.password-protected',
 };
 
 /**
@@ -101,6 +106,11 @@ type HostRejectionToken =
   | 'collaboration-session-not-attached'
   | 'collaboration-session-destroyed'
   | 'collaboration-text-limit'
+  // A paragraph mark inside a field instruction. See `editor/hidden-mark-joins.ts`.
+  | 'field-code-mark'
+  // Two operations in one batch claim one paragraph. See `plan-paragraph-claims.ts`.
+  | 'paragraph-claimed'
+  | 'tracked-paragraph-claimed'
   // Automation handles whose object an edit removed. See `target-removed.ts`.
   | typeof TARGET_REMOVED
   | 'paragraph-not-in-body'
@@ -126,6 +136,7 @@ const STORE_EDIT_CODES: Readonly<
   'field-result-unsupported': 'edit.field-structure',
   'field-unsupported': 'edit.field-unsupported',
   'field-result-range-unsupported': 'edit.field-result-unsupported',
+  'field-code-mark': 'edit.field-structure',
   'ooxml-unsupported': 'edit.ooxml-unsupported',
   'style-not-defined': 'edit.style-not-defined',
   'no-styles-defined': 'edit.no-styles-defined',
@@ -135,9 +146,11 @@ const STORE_EDIT_CODES: Readonly<
   'block-required': 'edit.content-required',
   'table-has-merge': 'edit.table-structure-unsupported',
   'row-hides-cell': 'edit.table-structure-unsupported',
+  'no-block-beside-table': 'edit.table-structure-unsupported',
   'unknown-grid-column': 'edit.table-structure-unsupported',
   'cross-cell-drawing': 'edit.table-structure-unsupported',
   'cells-not-rectangle': 'edit.table-merge-not-rectangle',
+  'cells-cannot-shift': 'edit.table-structure-unsupported',
   'split-rows-not-divisor': 'edit.table-split-unsupported',
   'cell-too-narrow': 'edit.table-split-unsupported',
   'split-needs-grid': 'edit.table-split-unsupported',
@@ -149,6 +162,7 @@ const STORE_EDIT_CODES: Readonly<
   'unsupported-tracked-table-operation': 'edit.tracked-structure-unsupported',
   'unsupported-revision': 'edit.revision-unsupported',
   'unsupported-revision:foreign-insertion': 'edit.tracked-foreign-revision-unsupported',
+  'deleted-content-control': 'edit.revision-unsupported',
   'unknown-revision': 'edit.stale-target',
   'resource-limit': 'edit.resource-limit',
   'fragment-too-deep': 'edit.resource-limit',
@@ -170,6 +184,9 @@ const STORE_EDIT_CODES: Readonly<
   'not-a-list-paragraph': 'edit.invalid-argument',
   typeMismatch: 'edit.invalid-argument',
   invalidArgs: 'edit.invalid-argument',
+  // Two operations in one batch claim one paragraph (`conflicting-operations`).
+  'paragraph-claimed': 'edit.paragraph-conflict',
+  'tracked-paragraph-claimed': 'edit.tracked-paragraph-conflict',
   'unknown-paragraph': 'edit.stale-target',
   // A handle the document no longer resolves: an edit, a peer, or an undo removed or merged
   // its object. A handle that never named a valid target keeps its own reason, or none.

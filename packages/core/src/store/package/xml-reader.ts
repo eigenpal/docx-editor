@@ -114,6 +114,9 @@ function preflightForbiddenXml(xml: string): XmlRejection | undefined {
 
 /** Return once the UTF-8 encoding exceeds the limit, without allocating encoded bytes. */
 function exceedsUtf8Bytes(value: string, limit: number): boolean {
+  // One UTF-16 code unit encodes to at most three UTF-8 bytes, and a surrogate pair to four.
+  // A string this short cannot exceed the limit, so the scan is not necessary.
+  if (value.length * 3 <= limit) return false;
   let bytes = 0;
   for (let i = 0; i < value.length; i += 1) {
     const unit = value.charCodeAt(i);
@@ -239,6 +242,7 @@ function preflightDepth(xml: string): XmlRejection | undefined {
 
 /** Per-part caps on size, element count and depth. Clamped into the hard ceilings. */
 export interface XmlLimits {
+  /** Most raw bytes one XML part may hold, up to the engine ceiling of 64 MiB. */
   readonly maxBytes: number;
   /** Element budget; may raise or lower the engine default, up to its hard ceiling. */
   readonly maxElements?: number;

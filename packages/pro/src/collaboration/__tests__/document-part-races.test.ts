@@ -49,7 +49,7 @@ function applyLifecycle(peer: Peer, op: TreeDocOp): void {
   peer.port.flushPendingJournals();
 }
 
-/** Ids of the notes part's children, in the order they sit in — Word reads this as authority. */
+/** Ids of the notes part's children, in the order they sit in — consumers read this as authority. */
 function noteIdOrder(pkg: OoxmlPackage, partName: string, localName: string): number[] {
   const part = pkg.parts.get(partName);
   if (!part) return [];
@@ -142,9 +142,9 @@ describe('concurrent first-create of a notes part', () => {
           kept,
           `expected both authors' ${testCase.label} to survive the merge, got ${JSON.stringify(kept)}`
         ).toHaveLength(2);
-        // A note body with no reference in the story is unreachable in Word.
+        // A note body with no reference in the story is unreachable.
         expect(referenceCount(pkg, testCase.referenceName)).toBe(2);
-        // Word reads the notes part in order, and the reserved ids come first.
+        // Consumers read the notes part in order, and the reserved ids come first.
         const order = noteIdOrder(pkg, testCase.partName, testCase.localName);
         expect([...order].sort((left, right) => left - right)).toEqual(order);
       }
@@ -186,7 +186,7 @@ describe('concurrent first-create of a notes part', () => {
 
   test('an uncontested first note keeps the order the notes part has', async () => {
     // The repair reorders members when it adopts. It must not reorder anything otherwise, or
-    // every document that merely HAS a notes part starts drifting from what Word wrote.
+    // every document that merely HAS a notes part starts drifting from what the file holds.
     const { alice, bob } = await harness.pair(threeParagraphs());
     applyLifecycle(alice, {
       op: 'insertNote',
@@ -207,7 +207,7 @@ describe('concurrent first-create of a notes part', () => {
 
 /**
  * Adoption re-homes a member into whichever root survived, so the order it puts them in is
- * what Word reads. Every replica has to compute that order the same way, and it has to be the
+ * what consumers read. Every replica has to compute that order the same way, and it has to be the
  * order the schema requires — this covers the numbering part, whose two member kinds are
  * ordered against each other rather than by id alone.
  */

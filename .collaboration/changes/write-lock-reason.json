@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "States that refuse every write disabled the chrome control by control, and store refusal tokens reached hosts as raw codes.",
+  "after": "snapshot().writeLock names the first state that refuses an edit at the selection, the packaged chrome shows and announces it, and store refusal tokens read as sentences.",
+  "reason": "The lock is a local read of editor state. It adds no shared node, operation shape, or package serialization, and the announcer reads the snapshot after each change event, so a remote change publishes as before.",
+  "tests": [
+    "packages/core/src/editor/__tests__/write-lock.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-remote-caret.test.ts"
+  ],
+  "changeset": "write-lock-reason",
+  "migration": null
+}

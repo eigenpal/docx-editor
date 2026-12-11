@@ -110,9 +110,10 @@ function paragraphElements(part: OoxmlPart): OoxmlNode[] {
  * publication has to diff against the whole list it is given.
  */
 export function paragraphSnapshot(part: OoxmlPart): readonly CollaborationParagraph[] {
-  // Furniture parts mint paraIds only when their store opens, and that mint does not
-  // replicate. Presence still has to name them, so this pass mints the same values a
-  // read would: deterministic from the node id, node ids unchanged, package not written.
+  // A furniture part loaded without paraIds gets them only when its store opens, and that
+  // mint does not replicate. (A part the lifecycle creates or copies carries them from the
+  // start.) Presence still has to name them, so this pass mints the same values a read
+  // would: deterministic from the node id, node ids unchanged, package not written.
   const identified = normalizeParagraphIdentity(part);
   paragraphEnumerations += 1;
   const result: CollaborationParagraph[] = [];
@@ -145,16 +146,88 @@ export function paragraphAddressesOf(part: OoxmlPart): ReadonlyMap<string, strin
   return byParagraphId;
 }
 
+/** One `w:p` as an identity walk sees it: its canonical paraId, or null when invalid. */
+interface ParagraphClaim {
+  readonly paragraphId: string | null;
+  readonly nodeId: string;
+  /** A typed paragraph has an address; a demoted generic `w:p` only claims its id. */
+  readonly typed: boolean;
+}
+
+/**
+ * The claims of every `w:p` inside a block, in document order, memoized on the block node.
+ *
+ * Trees are persistent, so an edit rebuilds only the blocks on its path and every other
+ * block keeps its object. A walk after a structural edit then reads one memo per unchanged
+ * block instead of every run and text node in it. Keyed on `w:p`, `w:tbl`, and `w:sdt`,
+ * the elements a story part lists its content in.
+ */
+const blockClaims = new WeakMap<OoxmlNode, readonly ParagraphClaim[]>();
+const NO_CLAIMS: readonly ParagraphClaim[] = Object.freeze([]);
+
+function isClaimBlock(node: OoxmlNode): boolean {
+  return (
+    node.kind !== 'textValue' &&
+    node.namespaceUri === WML_NAMESPACE_URI &&
+    (node.localName === 'p' || node.localName === 'tbl' || node.localName === 'sdt')
+  );
+}
+
+function collectClaims(node: OoxmlNode, into: ParagraphClaim[]): void {
+  if (node.kind === 'textValue') return;
+  if (isClaimBlock(node)) {
+    let claims = blockClaims.get(node);
+    if (!claims) {
+      const own: ParagraphClaim[] = [];
+      if (node.localName === 'p') {
+        paragraphVisits += 1;
+        const authoredId = paraIdOf(node);
+        own.push({
+          paragraphId: authoredId && isValidParaId(authoredId) ? authoredId.toUpperCase() : null,
+          nodeId: node.id,
+          typed: node.kind === 'paragraph',
+        });
+      }
+      for (const child of node.children) collectClaims(child, own);
+      claims = own.length === 0 ? NO_CLAIMS : own;
+      blockClaims.set(node, claims);
+    }
+    for (const claim of claims) into.push(claim);
+    return;
+  }
+  for (const child of node.children) collectClaims(child, into);
+}
+
 /**
  * One walk of a part's paragraphs under the snapshot's own id rules: `normalizeParagraphIdentity`
  * mints an id for a missing, invalid, or later duplicate one, and the first `w:p` to carry an id
  * claims it (a demoted generic `w:p` too, which then has no address). Builds the one map its
  * caller keeps: `byParagraphId`, stable paraId to node id for the first claimant, or
  * `byNodeId`, node id to the stable paraId a snapshot lists it under. Not memoized here.
+ *
+ * When every `w:p` already carries a valid id that no other `w:p` holds, normalizing mints
+ * nothing, so the map comes from the block memos alone. Any id to mint takes the full walk.
  */
 function identityWalk(part: OoxmlPart, direction: WalkDirection): Map<string, string> {
-  const identified = normalizeParagraphIdentity(part);
   paragraphEnumerations += 1;
+  const claims: ParagraphClaim[] = [];
+  collectClaims(part.root, claims);
+  const addresses = new Map<string, string>();
+  const claimed = new Set<string>();
+  for (const claim of claims) {
+    const paragraphId = claim.paragraphId;
+    if (paragraphId === null || claimed.has(paragraphId)) return mintingWalk(part, direction);
+    claimed.add(paragraphId);
+    if (!claim.typed) continue;
+    if (direction === 'byParagraphId') addresses.set(paragraphId, claim.nodeId);
+    else addresses.set(claim.nodeId, paragraphId);
+  }
+  return addresses;
+}
+
+/** `identityWalk` over a part that has ids to mint: normalize, then walk every node. */
+function mintingWalk(part: OoxmlPart, direction: WalkDirection): Map<string, string> {
+  const identified = normalizeParagraphIdentity(part);
   const addresses = new Map<string, string>();
   const claimed = new Set<string>();
   const visit = (node: OoxmlNode): void => {

@@ -1,0 +1,12 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "List numbers, SYMBOL fonts, header page-field detection, and export fonts skipped fields in the first TOC entry.",
+  "after": "These walks skip the open TOC markers, so the first entry's fields count like later entries.",
+  "reason": "Read-only layout and export walks. No operation, shared state, or saved format changes.",
+  "tests": [
+    "packages/core/src/layout/__tests__/toc-open-field-walks.test.ts"
+  ],
+  "changeset": "toc-entry-field-walks",
+  "migration": null
+}

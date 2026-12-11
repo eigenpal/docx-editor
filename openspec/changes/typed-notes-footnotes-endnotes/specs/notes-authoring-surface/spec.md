@@ -14,7 +14,7 @@ The chrome registry SHALL gain an `insert` group with `insert.footnote` and `ins
 - **WHEN** the caret is somewhere a note cannot be inserted — inside a note body, or inside a locked content control
 - **THEN** the control renders disabled and its tooltip is the engine's own `disabledReason`, never a string invented by the adapter
 
-#### Scenario: Keyboard parity with Word
+#### Scenario: Keyboard parity with the expected behavior
 
 - **WHEN** the user presses `Ctrl+Alt+F` (`Cmd+Alt+F` on macOS)
 - **THEN** a footnote is inserted, and `Ctrl+Alt+D` inserts an endnote

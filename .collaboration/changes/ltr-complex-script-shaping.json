@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Left-to-right Brahmic and Southeast Asian text shaped with the Latin script, and eleven of these blocks had no font slot class.",
+  "after": "The font slot table gives these blocks the complex-script slot and their own script, and layout shapes each run with that script. The danda and double danda take the script of the text beside them.",
+  "reason": "The slot table decides measurement, the face that draws text, and how an equation run reads its fonts. It does not change the tree, the operations an edit emits, or the saved XML, so shared state and synchronization are unchanged.",
+  "tests": ["packages/core/src/layout/__tests__/ltr-complex-script-shaping.test.ts"],
+  "changeset": "ltr-complex-script-shaping",
+  "migration": null
+}

@@ -10,6 +10,11 @@
 // docs in `contracts/editor.ts`.
 
 import { forgetEditorCopy, rememberEditorCopy } from './clipboard-editor-copy.ts';
+import {
+  cancelDeferredClipboardWrite,
+  writeClipboardPlainFirst,
+  writeDeferredClipboardHtml,
+} from './clipboard-deferred-write.ts';
 import { hostWindowOf } from './host-realm.ts';
 
 /**
@@ -31,6 +36,13 @@ import { hostWindowOf } from './host-realm.ts';
  * A refused write forgets the previous copy, because the clipboard content is then unknown.
  */
 export function writeClipboardText(text: string, view?: Window): void {
+  // A newer write replaces a large copy whose HTML is still building.
+  cancelDeferredClipboardWrite(view);
+  writePlainText(text, view);
+}
+
+/** `writeClipboardText` without the cancel, for the fallback of an earlier write. */
+function writePlainText(text: string, view?: Window): void {
   if (text === '') {
     forgetEditorCopy(view);
     return;
@@ -64,6 +76,7 @@ export function writeClipboardText(text: string, view?: Window): void {
  */
 export function writeClipboardRich(text: string, html: string | null, view?: Window): void {
   if (text === '' && (html === null || html === '')) return;
+  cancelDeferredClipboardWrite(view);
   // One window for all of it: a clipboard rejects a `ClipboardItem` or `Blob` from another.
   const realm = (view ?? globalThis) as Window & {
     ClipboardItem?: new (items: Record<string, Blob>) => ClipboardItem;
@@ -84,7 +97,8 @@ export function writeClipboardRich(text: string, html: string | null, view?: Win
       });
       void clipboard.write([item]).then(
         () => rememberEditorCopy(view, { text, html }),
-        () => writeClipboardText(text, view)
+        // The fallback belongs to this write: it must not cancel a newer large copy.
+        () => writePlainText(text, view)
       );
       return;
     } catch {
@@ -92,6 +106,28 @@ export function writeClipboardRich(text: string, html: string | null, view?: Win
     }
   }
   writeClipboardText(text, view);
+}
+
+/**
+ * Put the flavours of a copy command on the clipboard: both now, or, for a large copy whose
+ * HTML is still building (`pendingHtml`), the plain text now and both when the HTML is ready.
+ * The plain write runs inside the user gesture, so it lands where a later write is refused.
+ * Same never-throws contract as `writeClipboardRich`.
+ */
+export function writeClipboardFlavours(
+  flavours: {
+    readonly text: string;
+    readonly html: string | null;
+    readonly pendingHtml?: Promise<string | null>;
+  },
+  view?: Window
+): void {
+  if (flavours.pendingHtml && view) {
+    writeClipboardPlainFirst(view, flavours.text);
+    writeDeferredClipboardHtml(view, flavours.text, flavours.pendingHtml, { textWhenNoHtml: true });
+    return;
+  }
+  writeClipboardRich(flavours.text, flavours.html, view);
 }
 
 /**
@@ -108,6 +144,7 @@ export function writeClipboardRich(text: string, html: string | null, view?: Win
  */
 export async function writeTextToClipboard(owner: Node | null, text: string): Promise<void> {
   const view = hostWindowOf(owner);
+  cancelDeferredClipboardWrite(view);
   try {
     await view.navigator.clipboard.writeText(text);
   } catch (error) {

@@ -8,7 +8,7 @@ Several list-related editing and rendering issues:
 
 2. **Multi-select list toggle only removes first item** — selecting an entire list and clicking the list toggle button only removes list styling from the first item. Should remove from all selected items.
 
-3. **List indicator misaligned in table cells** — when a list with hanging indent is inside a table cell, the bullet/number renders at the hanging indent position instead of the left margin. Word keeps the indicator at the left edge.
+3. **List indicator misaligned in table cells** — when a list with hanging indent is inside a table cell, the bullet/number renders at the hanging indent position instead of the left margin. The indicator belongs at the left edge.
 
 4. **Hidden list indicators still shown** — list indicators with `w:vanish` (Hidden font property) in the numbering run properties should not be visible. We render them regardless.
 

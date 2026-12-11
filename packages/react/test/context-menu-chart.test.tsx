@@ -103,6 +103,10 @@ test('Edit chart shows only for a selected chart and asks for the Chart pane', (
   openMenu(view);
   const row = editChartRow(view);
   expect(row?.textContent).toContain('chart.edit');
+  // The menu acts on the chart, so it offers no Paragraph row.
+  expect(
+    view.container.querySelector('.docx-contextmenu [data-slot="paragraph.dialog"]')
+  ).toBeNull();
   act(() => {
     row!.click();
   });

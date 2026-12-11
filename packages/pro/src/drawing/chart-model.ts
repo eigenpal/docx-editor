@@ -198,7 +198,7 @@ export interface ChartLegend {
 export interface ChartModel {
   readonly chartSpace: OoxmlElement;
   readonly date1904: boolean;
-  /** Office chart style number (1..48); 2 when absent. */
+  /** Chart style number (1..48); 2 when absent. */
   readonly style: number;
   readonly roundedCorners: boolean;
   readonly spPr: OoxmlElement | null;
@@ -267,6 +267,24 @@ function childNumber(
   if (raw === undefined || raw.length > 40) return null;
   const value = Number(raw);
   return Number.isFinite(value) && value >= min && value <= max ? value : null;
+}
+
+/**
+ * A chart percentage: a plain integer, or the percentage literal (`150%`) that is the only
+ * form in Strict documents (`ST_GapAmount`, `ST_Overlap`, `ST_BubbleScale`, `ST_HoleSize`,
+ * `ST_SecondPieSize`; ECMA-376 Part 1, 21.2.3.16, 21.2.3.31, 21.2.3.5, 21.2.3.18, 21.2.3.41).
+ */
+function childPercent(
+  parent: OoxmlElement | null | undefined,
+  localName: string,
+  min: number,
+  max: number
+): number | null {
+  const raw = childVal(parent, localName);
+  if (raw === undefined || !/^-?\d{1,4}%$/.test(raw))
+    return childNumber(parent, localName, min, max);
+  const value = Number(raw.slice(0, -1));
+  return value >= min && value <= max ? value : null;
 }
 
 function textOf(element: OoxmlElement | null): string {
@@ -467,22 +485,22 @@ function readPlot(element: OoxmlElement, budget: Budget): ChartPlot | null {
           ? 'clustered'
           : 'standard',
     varyColors: childFlag(element, 'varyColors', kind === 'pie' || kind === 'doughnut'),
-    gapWidth: childNumber(element, 'gapWidth', 0, 500) ?? 150,
-    overlap: childNumber(element, 'overlap', -100, 100) ?? 0,
-    gapDepth: childNumber(element, 'gapDepth', 0, 500) ?? 150,
+    gapWidth: childPercent(element, 'gapWidth', 0, 500) ?? 150,
+    overlap: childPercent(element, 'overlap', -100, 100) ?? 0,
+    gapDepth: childPercent(element, 'gapDepth', 0, 500) ?? 150,
     series,
     axisIds: children(element, 'axId').map(
       (axis) => schemaAttributeValue(axis.attributes, 'val') ?? ''
     ),
     dLbls: child(element, 'dLbls'),
     firstSliceAngle: childNumber(element, 'firstSliceAng', 0, 360) ?? 0,
-    holeSize: childNumber(element, 'holeSize', 1, 90) ?? 50,
+    holeSize: childPercent(element, 'holeSize', 1, 90) ?? 50,
     markers: childFlag(element, 'marker', true),
     scatterStyle: childVal(element, 'scatterStyle') ?? null,
     radarStyle: childVal(element, 'radarStyle') ?? null,
     hiLowLines: child(element, 'hiLowLines'),
     upDownBars: child(element, 'upDownBars'),
-    bubbleScale: childNumber(element, 'bubbleScale', 0, 300) ?? 100,
+    bubbleScale: childPercent(element, 'bubbleScale', 0, 300) ?? 100,
     bubbleArea: childVal(element, 'sizeRepresents') !== 'w',
     ofPie:
       kind === 'ofPie'
@@ -490,7 +508,7 @@ function readPlot(element: OoxmlElement, budget: Budget): ChartPlot | null {
             type: childVal(element, 'ofPieType') === 'bar' ? 'bar' : 'pie',
             splitType: childVal(element, 'splitType') ?? 'auto',
             splitPos: childNumber(element, 'splitPos', -1e300, 1e300),
-            secondSize: childNumber(element, 'secondPieSize', 5, 200) ?? 75,
+            secondSize: childPercent(element, 'secondPieSize', 5, 200) ?? 75,
             serLines: child(element, 'serLines'),
           }
         : null,

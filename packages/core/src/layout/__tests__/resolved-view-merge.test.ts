@@ -297,7 +297,7 @@ describe('a group that cannot be measured is not merged', () => {
   // publish one paragraph's text at another's offsets — worse than the break it removes.
 
   test('a field that straddles the mark keeps the paragraphs apart', () => {
-    // Word writes a TOC this way: `begin` in one paragraph, `end` in a later one. Merged, the
+    // A TOC is often stored this way: `begin` in one paragraph, `end` in a later one. Merged, the
     // field closes across the mark and swallows the whole second paragraph into one atom.
     const straddling =
       '<w:p><w:pPr><w:rPr><w:del w:id="1" w:author="A"/></w:rPr></w:pPr>' +

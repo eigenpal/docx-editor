@@ -26,6 +26,37 @@ export interface CanonicalBinaryDescriptor {
     readonly storageKey: string;
 }
 
+// @internal
+export interface CanonicalClipboardMove {
+    readonly drag?: true;
+    readonly id: string;
+    readonly kind: 'cut' | 'paste';
+}
+
+// @internal
+export interface CanonicalCutLinks {
+    // (undocumented)
+    readonly cut?: CanonicalCutSource;
+    // (undocumented)
+    readonly paste?: CanonicalCutPaste;
+}
+
+// @internal
+export interface CanonicalCutPaste {
+    // (undocumented)
+    readonly cutId: string;
+    // (undocumented)
+    readonly landed: readonly CanonicalLandedParagraph[];
+}
+
+// @internal
+export interface CanonicalCutSource {
+    // (undocumented)
+    readonly cutId: string;
+    // (undocumented)
+    readonly paragraphIds: readonly string[];
+}
+
 // @public
 export interface CanonicalElementNodeDescriptor {
     // (undocumented)
@@ -36,8 +67,31 @@ export interface CanonicalElementNodeDescriptor {
     readonly qname: CanonicalAttributeName;
 }
 
+// @internal
+export interface CanonicalJoinedCut {
+    readonly nodeId: string | null;
+    readonly offset: number;
+    readonly paragraphId: string;
+}
+
+// @internal
+export interface CanonicalLandedParagraph {
+    // (undocumented)
+    readonly offset: number;
+    // (undocumented)
+    readonly paragraphId: string;
+}
+
 // @public
 export type CanonicalNodeDescriptor = CanonicalTextNodeDescriptor | CanonicalElementNodeDescriptor;
+
+// @internal
+export interface CanonicalOldText {
+    readonly length: number;
+    readonly nodeId: string;
+    readonly offset: number;
+    readonly paragraphId: string;
+}
 
 // @public
 export type CanonicalPrimitiveEffect = {
@@ -122,6 +176,16 @@ export interface CanonicalRelationshipRecord {
     readonly type: string;
 }
 
+// @internal
+export interface CanonicalSplitCut {
+    readonly deleted: readonly CanonicalOldText[];
+    readonly joined: readonly CanonicalJoinedCut[];
+    readonly nodeId: string | null;
+    readonly offset: number;
+    readonly paragraphId: string;
+    readonly products: readonly string[];
+}
+
 // @public
 export interface CanonicalTextNodeDescriptor {
     // (undocumented)
@@ -129,6 +193,9 @@ export interface CanonicalTextNodeDescriptor {
     // (undocumented)
     readonly logicalId: string;
 }
+
+// @internal
+export function clipboardMoveOfJournal(journal: CanonicalPrimitiveJournal): CanonicalClipboardMove | undefined;
 
 // @public
 export type CollaborationApplyResult = {
@@ -201,6 +268,9 @@ export interface CreateCollaborationDocumentPortOptions {
     readonly interactive?: boolean;
 }
 
+// @internal
+export function cutLinksOfJournal(journal: CanonicalPrimitiveJournal): CanonicalCutLinks;
+
 // @public
 export type HistoryGroup = symbol;
 
@@ -217,6 +287,9 @@ export function isNewCommentJournal(journal: CanonicalPrimitiveJournal): boolean
 export function mapOffsetAcrossText(offset: number, before: string, after: string): number;
 
 // @internal
+export function noteRestoredText(node: OoxmlElement): void;
+
+// @internal
 export function orderMergedParagraphProperties<T>(children: readonly T[], wmlNameOf: (child: T) => string | undefined): readonly T[];
 
 // @internal
@@ -224,5 +297,8 @@ export function registerUndoHistoryPosition(owner: object, position: UndoHistory
 
 // @public (undocumented)
 export function reportHistoryGroup(group: HistoryGroup | undefined, kind: HistoryCaptureKind, reason?: HistoryCaptureReason): void;
+
+// @internal
+export function splitCutsOfJournal(journal: CanonicalPrimitiveJournal): readonly CanonicalSplitCut[];
 
 ```

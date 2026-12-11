@@ -140,6 +140,17 @@ const WRITES: readonly WriteProbe[] = [
     comparesMarkup: true,
   },
   {
+    // The toggle reads the paragraph's own indent and the level geometry of the list it picks;
+    // both must resolve in the story the caret is in.
+    name: 'toggleList("bullet") on a paragraph with its own indent',
+    paragraphIndex: PROBE.plain,
+    run: (o) => {
+      o.surface.setIndent({ left: 72 });
+      o.surface.toggleList('bullet');
+    },
+    comparesMarkup: true,
+  },
+  {
     // Turning a list OFF, which is the direction the body-only marker read used to make
     // impossible: `listKindOf` answered null outside the body, `turningOff` was always false,
     // and the gesture re-applied the numbering already there while reporting success.

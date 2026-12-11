@@ -1,0 +1,10 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A paragraph with a hanging indent and a negative left indent had no tab stop at that indent. The first tab went to the next custom or automatic stop.",
+  "after": "Such a paragraph has a tab stop at its negative left indent, so the first tab stops there.",
+  "reason": "The change is confined to tab stop resolution in layout. Replicas compute the same layout from the same tree. Shared nodes, operations, and saved XML do not change.",
+  "tests": ["packages/core/src/layout/__tests__/negative-indent-hanging-tab.test.ts"],
+  "changeset": "negative-hanging-indent-tab",
+  "migration": null
+}

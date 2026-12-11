@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 /**
- * TitleBar and sub-components for the Google Docs-style 2-level toolbar.
+ * TitleBar and sub-components for the 2-level toolbar.
  *
  * - TitleBar: two-row layout (row 1: logo + doc name + right actions, row 2: menu bar)
  * - Logo: renders custom logo content left-aligned
@@ -387,7 +387,7 @@ export interface TitleBarProps {
 }
 
 /**
- * TitleBar layout (Google Docs style):
+ * TitleBar layout:
  *
  *   ┌──────────┬────────────────────────────┬──────────────────┐
  *   │          │ Document Name              │                  │

@@ -2,7 +2,7 @@
 
 ### Requirement: An inline drawing occupies its extent in the line
 
-An inline drawing SHALL occupy `wp:extent` in the line, participate in line breaking as an unbreakable item, and align on the text baseline as Word does. `@distL` and `@distR` SHALL apply as horizontal spacing.
+An inline drawing SHALL occupy `wp:extent` in the line, participate in line breaking as an unbreakable item, and align on the text baseline. `@distL` and `@distR` SHALL apply as horizontal spacing.
 
 #### Scenario: Inline image reserves space
 
@@ -54,14 +54,14 @@ An anchored drawing SHALL resolve `wp:positionH` against its `ST_RelFromH` frame
 - **THEN** its frames resolve against the cell
 - **AND** with `@layoutInCell="0"` they resolve against the page or margin as declared only when the document's compatibility mode is 14 or lower or absent, and the object is not positioned against its character or line
 - **AND** such an out-of-cell object with square, tight, through, or top-and-bottom wrapping keeps the position the unpushed table gives it, and every table row whose band touches it moves below it with the rows after it
-- **AND** in compatibility mode 15 or higher `@layoutInCell="0"` is ignored and the object lays out in the cell as for `"1"`, as Word does
+- **AND** in compatibility mode 15 or higher `@layoutInCell="0"` is ignored and the object lays out in the cell as for `"1"`
 - **AND** outside a real table cell (a header, footer, note or text-box story) `@layoutInCell` is ignored
 
 #### Scenario: Header and footer text around their own objects
 
 - **WHEN** a header or footer story contains an anchored drawing with a wrapping mode
 - **THEN** in compatibility mode 15 or higher the story's text wraps around it
-- **AND** in compatibility mode 14 or lower, or with no mode declared, the story's text outside tables runs under it as if it had no wrap, as Word does, while text in a table cell of that story still wraps
+- **AND** in compatibility mode 14 or lower, or with no mode declared, the story's text outside tables runs under it as if it had no wrap, while text in a table cell of that story still wraps
 
 #### Scenario: Unsupported frame falls back visibly
 
@@ -173,7 +173,7 @@ Any format the runtime cannot decode SHALL reserve its declared extent and paint
 #### Scenario: EMF reserves its extent
 
 - **WHEN** a document contains an EMF image
-- **THEN** its declared extent is reserved so surrounding text lays out as it would in Word, and a placeholder is painted
+- **THEN** its declared extent is reserved so surrounding text lays out as authored, and a placeholder is painted
 
 #### Scenario: Placeholder does not claim support
 

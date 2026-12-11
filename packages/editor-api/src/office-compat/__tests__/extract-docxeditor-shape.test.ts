@@ -30,7 +30,7 @@ describe('extractDocxEditorShape', () => {
     expect(result.Font.members.italic).toBeUndefined();
   });
 
-  test('records DocxEditor-prefixed UIDs (never the upstream Word UID)', () => {
+  test('records DocxEditor-prefixed UIDs (never the upstream Office.js UID)', () => {
     const source = `
       export declare namespace DocxEditor {
         class Font {
@@ -71,10 +71,10 @@ describe('extractDocxEditorShape', () => {
   });
 
   test('ignores the manifest-recorded upstream `namespace` field: everything lives under one DocxEditor namespace', () => {
-    // Unlike the upstream Word extractor, DocxEditor's own declarations are
-    // repository-organized — there is no OfficeExtension/Word split to
+    // Unlike the upstream Office.js extractor, DocxEditor's own declarations are
+    // repository-organized — there is no `OfficeExtension`/`Word` split to
     // mirror. A manifest entry's `namespace: "OfficeExtension"` (used only
-    // to locate the symbol in Microsoft's source) must not be required here.
+    // to locate the symbol in the upstream source) must not be required here.
     const manifestWithUpstreamNamespaceHint = {
       ClientObject: { namespace: 'OfficeExtension', members: ['isNullObject'] },
     };

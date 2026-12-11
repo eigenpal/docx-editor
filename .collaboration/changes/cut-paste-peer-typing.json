@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Moving a table by cut and paste could hide text that another participant typed into a cell.",
+  "after": "The original editor links the first matching paste to its last cut. Peer edits follow the copied characters in whole paragraphs. A late insertion before the first copied character can still remain hidden.",
+  "reason": "The cut identifier and paragraph mapping are local. Peers use existing move marks and deletion records. An older editor performing the cut and paste retains its earlier behavior.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-cut-paste-typing.test.ts",
+    "packages/core/src/editor/__tests__/clipboard-cut-link.test.ts",
+    "packages/core/src/store/__tests__/fragment-landing.test.ts"
+  ],
+  "changeset": "cut-paste-peer-typing",
+  "migration": null
+}

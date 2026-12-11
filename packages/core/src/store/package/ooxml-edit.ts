@@ -1,5 +1,6 @@
 import type { FieldResultsMode } from './field-result-mode.ts';
 import { bindConflictingPrefixes } from './edit-namespace-scope.ts';
+import { renewReassignedIds } from './reassigned-node-ids.ts';
 // Atomic canonical-tree edit primitives (typed-ooxml-paragraph-editor task 4.5).
 //
 // The ONLY sanctioned way to mutate an `OoxmlPart`. Every primitive is pure — it returns a
@@ -26,7 +27,11 @@ import {
   type OoxmlNode,
   type OoxmlPart,
 } from './ooxml-tree.ts';
-import { isCanonicalPrimitiveCaptureActive } from './canonical-primitive-capture.ts';
+import {
+  isCanonicalPrimitiveCaptureActive,
+  retiredNode,
+  retireRemovedNode,
+} from './canonical-primitive-capture.ts';
 import {
   captureInsertChildren,
   captureMoveChild,
@@ -43,7 +48,7 @@ export type OoxmlEditResult =
 /**
  * An opt-in relaxation of `ST_Lock` for hosts that protect WHAT a control says, not how it looks.
  *
- * ECMA-376 `contentLocked` forbids editing the control's contents and Word reads formatting as
+ * ECMA-376 `contentLocked` forbids editing the control's contents and formatting reads as
  * part of that, which is the default here. A host that puts protected text in a control (a
  * template placeholder the user must not retype) but lets authors style it sets
  * `allowFormattingInLockedContent`: a run-property write (bold, colour, font, size, highlight …),
@@ -121,8 +126,8 @@ export interface EditOptions {
  * on a five-hundred-page document that doubled the cost of every one. And an insertion aimed
  * at the front edge of a deletion relocates past it only when that deletion is THIS
  * transaction's own: typing over a selection. Backspace, then a keystroke, is two
- * transactions, and there the typed text belongs in FRONT of the struck character, as Word
- * writes it. Adjacency alone cannot tell the two apart; the ids can.
+ * transactions, and there the typed text belongs in FRONT of the struck character, as files
+ * record it. Adjacency alone cannot tell the two apart; the ids can.
  */
 export interface TransactionRevisionIds {
   /** A fresh `@w:id`, from this transaction's one walk of the part. */
@@ -445,6 +450,31 @@ function stealPatchedIndex(oldRoot: OoxmlElement, newRoot: OoxmlElement): void {
 }
 
 /**
+ * `stealPatchedIndex` for a spine rebuild, which replaced one child per ancestor. The
+ * rebuilt ancestors keep their ids and every sibling is the same object under the same
+ * parent id, so only the ancestors' entries and the replaced subtree need work.
+ */
+function stealSpinePatchedIndex(
+  oldRoot: OoxmlElement,
+  newRoot: OoxmlElement,
+  rebuiltAncestors: readonly OoxmlElement[],
+  replaced: OoxmlNode,
+  replacement: OoxmlNode | null
+): void {
+  const mintState = mintStates.get(oldRoot);
+  if (mintState) mintStates.set(newRoot, mintState);
+  const index = partIndexes.get(oldRoot);
+  if (!index) return;
+  partIndexes.delete(oldRoot);
+  for (const ancestor of rebuiltAncestors) index.nodes.set(ancestor.id, ancestor);
+  const parentId = rebuiltAncestors[0]!.id;
+  if (replacement) diffPatch(index, replaced, replacement, parentId);
+  else removeIndexedSubtree(index, replaced, parentId);
+  partIndexes.set(newRoot, index);
+  mintStates.set(newRoot, index.mintState);
+}
+
+/**
  * Carry the index across a root rebuilt OUTSIDE the op executors.
  *
  * Every op executor moves the index with `stealPatchedIndex`, so the mint frontier and the
@@ -569,6 +599,9 @@ function diffPatch(
  * Rebuild the ancestor chain so `nodeId`'s subtree is replaced by `replacement`.
  * `null` removes the node. Every sibling and every unrelated subtree is REUSED by
  * reference, so their identities and contents are untouched by construction.
+ *
+ * Each ancestor finds the replaced child by object identity, and only that spine of the
+ * index is patched (`stealSpinePatchedIndex`), so one op does not cost the width of the body.
  */
 function rebuild(part: OoxmlPart, nodeId: string, replacement: OoxmlNode | null): OoxmlPart | null {
   const path = pathToNode(part.root, nodeId);
@@ -579,6 +612,40 @@ function rebuild(part: OoxmlPart, nodeId: string, replacement: OoxmlNode | null)
     stealPatchedIndex(part.root, replacement as OoxmlElement);
     return Object.freeze({ ...part, root: replacement as OoxmlElement });
   }
+  return rebuildSpine(part, path, replacement) ?? rebuildById(part, path, replacement);
+}
+
+/** The spine rebuild, by identity. Null when ids are not unique: the id walk runs then. */
+function rebuildSpine(
+  part: OoxmlPart,
+  path: readonly OoxmlNode[],
+  replacement: OoxmlNode | null
+): OoxmlPart | null {
+  if (partIndexes.get(part.root)?.uniqueIds !== true) return null;
+  const rebuilt: OoxmlElement[] = [];
+  let current: OoxmlNode | null = replacement;
+  for (let i = path.length - 2; i >= 0; i -= 1) {
+    const parent = path[i] as OoxmlElement;
+    const siblings: readonly OoxmlNode[] = parent.children;
+    const at = siblings.indexOf(path[i + 1]!);
+    if (at < 0) return null;
+    const children = siblings.slice();
+    if (current) children[at] = current;
+    else children.splice(at, 1);
+    current = withChildren(parent, children);
+    rebuilt.push(current);
+  }
+  const root = current as OoxmlElement;
+  stealSpinePatchedIndex(part.root, root, rebuilt, path[path.length - 1]!, replacement);
+  return Object.freeze({ ...part, root });
+}
+
+/** The general rebuild: every child with the path node's id is replaced (or removed). */
+function rebuildById(
+  part: OoxmlPart,
+  path: readonly OoxmlNode[],
+  replacement: OoxmlNode | null
+): OoxmlPart {
   let current: OoxmlNode | null = replacement;
   for (let i = path.length - 2; i >= 0; i -= 1) {
     const parent = path[i] as OoxmlElement;
@@ -615,11 +682,9 @@ function finish(part: OoxmlPart | null, options?: EditOptions): OoxmlEditResult 
 /**
  * Pre-edit membership for journal lowering, restricted to the subtrees the edit introduces.
  *
- * Lowering only ever asks `knownIds.has(...)` for ids inside the incoming subtrees, so
- * probing the cached pre-edit index for exactly those ids costs the size of the edit.
- * Copying every id in the part was O(part) per primitive — the "cost the document" shape
- * the journal work removed elsewhere — and the live index map cannot stand in for the
- * copy because `rebuild` steals and patches it to post-edit membership before capture runs.
+ * Lowering only asks `knownIds.has(...)` for ids inside the incoming subtrees, so probing
+ * the cached pre-edit index for those ids costs the size of the edit, not of the part. The
+ * live index cannot stand in: `rebuild` patches it to post-edit membership before capture.
  */
 function knownIdsIfCapturing(
   part: OoxmlPart,
@@ -637,6 +702,33 @@ function knownIdsIfCapturing(
   // A child kept by identity lowers as no change, so lowering never asks about its subtree.
   for (const node of introduced) if (!kept?.has(node)) walk(node);
   return known;
+}
+
+/** Fresh ids for introduced nodes that reuse a removed node's id for another element. */
+function renewIds(
+  part: OoxmlPart,
+  parentId: string | null,
+  introduced: readonly OoxmlNode[]
+): readonly OoxmlNode[] {
+  return renewReassignedIds(introduced, parentId, {
+    known: (id) => {
+      const node = findNode(part, id);
+      if (node) return { node, parentId: parentNodeOf(part, id)?.id ?? null };
+      return retiredNode(id) ?? null;
+    },
+    allocator: () => createNodeIdAllocator(part),
+  });
+}
+
+/** Note the children an edit removed, for {@link renewIds} in the rest of the transaction. */
+function retireDropped(
+  parentId: string,
+  before: readonly OoxmlNode[],
+  after: readonly OoxmlNode[]
+) {
+  if (!isCanonicalPrimitiveCaptureActive()) return;
+  const staying = new Set(after.map((child) => child.id));
+  for (const child of before) if (!staying.has(child.id)) retireRemovedNode(child, parentId);
 }
 
 /** In-scope declarations at the destination, nearest ancestor wins. */
@@ -669,12 +761,17 @@ export function replaceChildren(
   // introduced ones can need a binding. Enter and Backspace replace the whole body's child
   // list; walking every kept paragraph again made each one cost the size of the document.
   const kept = new Set<OoxmlNode>(target.children);
-  children = children.map((child) =>
-    kept.has(child) ? child : bindConflictingPrefixes(child, scope)
+  children = renewIds(
+    part,
+    nodeId,
+    children.map((child) => (kept.has(child) ? child : bindConflictingPrefixes(child, scope)))
   );
   const knownIds = knownIdsIfCapturing(part, children, kept);
   const result = finish(rebuild(part, nodeId, withChildren(target, children)), options);
-  if (result.ok) captureReplaceChildren(target, children, knownIds);
+  if (result.ok) {
+    captureReplaceChildren(target, children, knownIds);
+    retireDropped(nodeId, target.children, children);
+  }
   return result;
 }
 
@@ -691,7 +788,11 @@ export function insertChildren(
     return { ok: false, issues: [{ code: 'known-node-invariant', path: nodeId, nodeId }] };
   }
   const scope = namespaceScopeAt(part, target);
-  children = children.map((child) => bindConflictingPrefixes(child, scope));
+  children = renewIds(
+    part,
+    nodeId,
+    children.map((child) => bindConflictingPrefixes(child, scope))
+  );
   const at = Math.max(0, Math.min(index, target.children.length));
   const next = [...target.children.slice(0, at), ...children, ...target.children.slice(at)];
   const knownIds = knownIdsIfCapturing(part, children);
@@ -736,6 +837,101 @@ export function moveChild(
   return result;
 }
 
+/**
+ * Move a child before a node of another parent, keeping its identity.
+ *
+ * Journaled as ONE move to the new parent, for the reason in {@link moveChild}. The caller
+ * guarantees that the destination is not inside the child. Prefixes resolve the same way only
+ * when both parents have the same namespace scope, so a move between scopes is refused.
+ */
+export function moveChildToParent(
+  part: OoxmlPart,
+  childId: string,
+  destinationParentId: string,
+  beforeId: string,
+  options?: EditOptions
+): OoxmlEditResult {
+  const source = parentNodeOf(part, childId);
+  if (source?.id === destinationParentId) {
+    return moveChild(part, source.id, childId, beforeId, options);
+  }
+  const destination = findNode(part, destinationParentId);
+  const child = source?.children.find((candidate) => candidate.id === childId);
+  const at =
+    destination && destination.kind !== 'textValue'
+      ? destination.children.findIndex((candidate) => candidate.id === beforeId)
+      : -1;
+  const sameScope = (a: Map<string, string>, b: Map<string, string>) =>
+    a.size === b.size && [...a].every(([prefix, uri]) => b.get(prefix) === uri);
+  if (
+    !source ||
+    !child ||
+    !destination ||
+    destination.kind === 'textValue' ||
+    at < 0 ||
+    !sameScope(namespaceScopeAt(part, source), namespaceScopeAt(part, destination))
+  ) {
+    return {
+      ok: false,
+      issues: [{ code: 'known-node-invariant', path: destinationParentId, nodeId: childId }],
+    };
+  }
+  const unlinked = rebuild(
+    part,
+    source.id,
+    withChildren(
+      source,
+      source.children.filter((candidate) => candidate.id !== childId)
+    )
+  );
+  const target = unlinked ? findNode(unlinked, destinationParentId) : undefined;
+  if (!unlinked || !target || target.kind === 'textValue') {
+    return { ok: false, issues: [{ code: 'known-node-invariant', path: destinationParentId }] };
+  }
+  const next = [...target.children.slice(0, at), child, ...target.children.slice(at)];
+  const result = finish(rebuild(unlinked, target.id, withChildren(target, next)), options);
+  if (result.ok) captureMoveChild(destinationParentId, childId, at);
+  return result;
+}
+
+/**
+ * Move a node under another parent at `index` (clamped, counted without the moved node),
+ * keeping its identity and its whole subtree.
+ *
+ * Journaled as ONE move, for the reason {@link moveChild} gives: a peer's concurrent edit
+ * inside the moved subtree follows it to the new parent. The destination must not lie inside
+ * the moved subtree.
+ */
+export function moveNodeTo(
+  part: OoxmlPart,
+  nodeId: string,
+  destinationParentId: string,
+  index: number,
+  options?: EditOptions
+): OoxmlEditResult {
+  const node = findNode(part, nodeId);
+  const refused: OoxmlEditResult = {
+    ok: false,
+    issues: [{ code: 'known-node-invariant', path: destinationParentId, nodeId }],
+  };
+  if (!node || pathToNode(node, destinationParentId)) return refused;
+  const removed = rebuild(part, nodeId, null);
+  const destination = removed && findNode(removed, destinationParentId);
+  if (!removed || !destination || destination.kind === 'textValue') return refused;
+  // A move journals no binding, so a subtree that would need a new one at the destination
+  // is refused rather than rebound on this replica only.
+  if (bindConflictingPrefixes(node, namespaceScopeAt(removed, destination)) !== node)
+    return refused;
+  const at = Math.max(0, Math.min(index, destination.children.length));
+  const next = [...destination.children.slice(0, at), node, ...destination.children.slice(at)];
+  const result = finish(
+    rebuild(removed, destinationParentId, withChildren(destination, next)),
+    options
+  );
+  if (result.ok) captureMoveChild(destinationParentId, nodeId, at);
+  return result;
+}
+
 /** Replace one node with another, keeping its position among its siblings. */
 export function replaceNode(
   part: OoxmlPart,
@@ -747,14 +943,17 @@ export function replaceNode(
   if (!previous) {
     return { ok: false, issues: [{ code: 'known-node-invariant', path: nodeId, nodeId }] };
   }
-  replacement = bindConflictingPrefixes(
-    replacement,
-    namespaceScopeAt(part, parentNodeOf(part, nodeId))
-  );
+  const holder = parentNodeOf(part, nodeId);
+  replacement = renewIds(part, holder?.id ?? null, [
+    bindConflictingPrefixes(replacement, namespaceScopeAt(part, holder)),
+  ])[0]!;
   const knownIds = knownIdsIfCapturing(part, [replacement]);
   const parent = isCanonicalPrimitiveCaptureActive() ? parentNodeOf(part, nodeId) : null;
   const result = finish(rebuild(part, nodeId, replacement), options);
-  if (result.ok) captureReplaceNode(previous, parent, replacement, knownIds);
+  if (result.ok) {
+    captureReplaceNode(previous, parent, replacement, knownIds);
+    if (parent && previous.id !== replacement.id) retireRemovedNode(previous, parent.id);
+  }
   return result;
 }
 
@@ -768,8 +967,13 @@ export function removeNode(
     return { ok: false, issues: [{ code: 'known-node-invariant', path: nodeId, nodeId }] };
   }
   const parent = isCanonicalPrimitiveCaptureActive() ? parentNodeOf(part, nodeId) : null;
+  // Before the rebuild, which moves the index to the new root: a later read re-walks the part.
+  const removed = parent ? findNode(part, nodeId) : null;
   const result = finish(rebuild(part, nodeId, null), options);
-  if (result.ok && parent) captureRemoveNode(parent, nodeId);
+  if (result.ok && parent) {
+    captureRemoveNode(parent, nodeId);
+    if (removed) retireRemovedNode(removed, parent.id);
+  }
   return result;
 }
 

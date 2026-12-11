@@ -27,7 +27,7 @@ export interface CellParagraphPlacementOptions {
   readonly includeAfter?: boolean;
   /**
    * This paragraph opens its cell. Auto spacing contributes nothing across a cell boundary:
-   * the reference puts its full auto gap BETWEEN two paragraphs inside a cell and nothing at
+   * the full auto gap goes BETWEEN two paragraphs inside a cell and nothing at
    * all across a row boundary. See `.cache/pdf/claude-autospacing/`.
    */
   readonly firstInCell?: boolean;
@@ -38,7 +38,7 @@ export interface CellParagraphPlacementOptions {
   /**
    * The empty `w:p` a cell must end with when its content ends with a `w:tbl`: placed at
    * `top` so it stays addressable, but charged nothing — no spacing, no rules, no line
-   * box. That is how the format's producers draw it.
+   * box. That is how this paragraph lays out.
    */
   readonly collapseHeight?: boolean;
   /** The collapsing paragraph is the cell's only content; its paragraph borders keep its line. */

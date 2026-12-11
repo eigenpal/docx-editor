@@ -13,6 +13,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  */
 import { diffKeys, diffKeysBySeparators, type DiffOp } from './sequence-diff.ts';
 import {
+  alignParagraphMarks,
   coalesceGaps,
   dropSparseMatches,
   replaceWholeParagraphs,
@@ -37,7 +38,15 @@ import {
 } from './emit.ts';
 import { findMoves, movedParagraph, NO_MOVES, type Moves } from './moves.ts';
 import { compareSdt, compareTable } from './table-compare.ts';
-import { type BlockUnit, type ParagraphUnit, type Unit } from './units.ts';
+import {
+  holdsAnchors,
+  isCommentRangeMarker,
+  revisedCommentMarker,
+  wordlessParagraph,
+  type BlockUnit,
+  type ParagraphUnit,
+  type Unit,
+} from './units.ts';
 import { pushAll } from './arrays.ts';
 import { childNamed } from './xml-fragments.ts';
 
@@ -58,6 +67,44 @@ export function compareContainer(
   wholeStory = false
 ): string {
   if (base.length === 0 && revised.length === 0) return '';
+  // References carried out of this container's tables go into its own paragraphs.
+  const state = ctx.state;
+  const outer = state.carriedReferences;
+  state.carriedReferences = '';
+  state.containerDepth++;
+  try {
+    return withCarriedReferences(containerXml(base, revised, ctx, wholeStory), ctx, outer);
+  } finally {
+    state.containerDepth--;
+  }
+}
+
+/**
+ * `out` with the references that no paragraph took yet: in its last paragraph, or for the
+ * container around it when `out` does not end in a paragraph.
+ *
+ * A story's own container can end in a table: a header or footer (`CT_HdrFtr`, ECMA-376 Part 1
+ * 17.10.4 and 17.10.3) is `EG_BlockLevelElts`, one or more. A new paragraph after that table
+ * for the references stays after an accept and after a reject, since a story's last paragraph
+ * mark cannot be removed, so neither document comes back. The compare refuses instead.
+ */
+function withCarriedReferences(out: string, ctx: EmitContext, outer: string): string {
+  const state = ctx.state;
+  const left = state.carriedReferences;
+  state.carriedReferences = outer;
+  if (left === '') return out;
+  if (out.endsWith('</w:p>')) return `${out.slice(0, -'</w:p>'.length)}${left}</w:p>`;
+  if (state.containerDepth > 1) state.carriedReferences += left;
+  else state.unplacedReferences++;
+  return out;
+}
+
+function containerXml(
+  base: readonly Unit[],
+  revised: readonly Unit[],
+  ctx: EmitContext,
+  wholeStory: boolean
+): string {
   // Markers after the last paragraph (a bookmark or permission end, or an element the container
   // does not allow) are not content: the final paragraph mark is the one before them, so they
   // compare on their own after it.
@@ -90,6 +137,7 @@ export function compareContainer(
       else hunk.revised.push(revised[op.b]!);
     }
   }
+  joinAcrossEmptyPairs(steps);
   foldTrailingPair(steps);
   const lastBase = base[base.length - 1];
   const lastRevised = revised[revised.length - 1];
@@ -161,6 +209,67 @@ function contentEnd(units: readonly Unit[]): number {
     end--;
   }
   return end;
+}
+
+/**
+ * A matched pair of paragraphs without words, objects, or markers: empty lines or lone
+ * punctuation. An empty line that holds a bookmark, a comment range, or a section break is not
+ * one: it stays a matched pair, so its markers stay on that line when the changes are accepted.
+ */
+const emptyPair = (step: Step) =>
+  step.kind === 'pair' &&
+  wordlessParagraph(step.base) &&
+  wordlessParagraph(step.revised) &&
+  !holdsAnchors(step.base) &&
+  !holdsAnchors(step.revised);
+
+/** One hunk only deletes and the other only inserts. */
+const oppositeSides = (x: Hunk, y: Hunk) =>
+  (x.revised.length === 0 && y.base.length === 0) ||
+  (x.base.length === 0 && y.revised.length === 0);
+
+/**
+ * Hunks separated only by matched paragraphs without words are one hunk. Empty paragraphs
+ * match each other wherever they are, so they would cut a rewritten passage into small hunks
+ * and interleave its old and new paragraphs. A plain deletion and a plain insertion on either
+ * side of an empty line stay apart: joining them would pair words and paragraph properties
+ * that the two documents do not share. An empty line that holds a bookmark (`w:bookmarkStart`,
+ * CT_Bookmark, ECMA-376 Part 1, 17.13.6.2), a comment range (`w:commentRangeStart`,
+ * CT_MarkupRange, Part 1, 17.13.4.4), or a section break (`w:sectPr`, CT_SectPr, Part 1,
+ * 17.6.18) stops the join: inside a joined hunk, the word diff could match its mark with
+ * another empty line, and accepting the changes would then move the markers to another
+ * paragraph. In the joined hunk, the word diff still matches the empty paragraphs when the
+ * text around them is related. One pass, linear in the steps.
+ * The new text is then one run of inserted content (`w:ins`, CT_RunTrackChange, ECMA-376
+ * Part 1, 17.13.5.18) and inserted paragraph marks (`w:ins` in the mark's `w:rPr`,
+ * CT_TrackChange, Part 1, 17.13.5.20), and the old text one run of deleted content (`w:del`,
+ * Part 1, 17.13.5.14) and deleted paragraph marks (Part 1, 17.13.5.15).
+ */
+function joinAcrossEmptyPairs(steps: Step[]): void {
+  const out: Step[] = [];
+  let i = 0;
+  while (i < steps.length) {
+    const step = steps[i]!;
+    const last = out[out.length - 1];
+    let j = i;
+    while (j < steps.length && emptyPair(steps[j]!)) j++;
+    const next = steps[j];
+    if (last?.kind === 'hunk' && j > i && next?.kind === 'hunk' && !oppositeSides(last, next)) {
+      // The empty pairs and the next hunk join the open hunk.
+      for (const pair of steps.slice(i, j) as Extract<Step, { kind: 'pair' }>[]) {
+        last.base.push(pair.base);
+        last.revised.push(pair.revised);
+      }
+      pushAll(last.base, next.base);
+      pushAll(last.revised, next.revised);
+      i = j + 1;
+      continue;
+    }
+    out.push(step);
+    i++;
+  }
+  steps.length = 0;
+  pushAll(steps, out);
 }
 
 function foldTrailingPair(steps: Step[]): void {
@@ -279,20 +388,26 @@ function emitTokens(
       replaceWholeParagraphs(
         dropSparseMatches(
           coalesceGaps(
-            slideLeft(
-              // Paragraph marks and blocks separate: past the edit limit, each paragraph pair is
-              // diffed on its own when both sides keep the same marks and blocks.
-              diffKeysBySeparators(
-                a.map((token) => token.key),
-                b.map((token) => token.key),
-                (index) => a[index]!.kind !== 'text',
-                (index) => b[index]!.kind !== 'text'
+            alignParagraphMarks(
+              slideLeft(
+                // Paragraph marks and blocks separate: past the edit limit, each paragraph pair
+                // is diffed on its own when both sides keep the same marks and blocks.
+                diffKeysBySeparators(
+                  a.map((token) => token.key),
+                  b.map((token) => token.key),
+                  (index) => a[index]!.kind !== 'text',
+                  (index) => b[index]!.kind !== 'text'
+                ),
+                a
               ),
-              a
+              a,
+              b
             ),
-            a
+            a,
+            b
           ),
           a,
+          b,
           base.length > 1 || revised.length > 1
         ),
         a,
@@ -330,9 +445,12 @@ function emitTokens(
       (revisedUnit && revisedUnit !== baseUnit && mark !== 'del'
         ? revisedUnit.trailingMarkers.join('')
         : '');
+    // References that left a table before this paragraph's mark go into this paragraph.
+    const carried = ctx.state.carriedReferences;
+    ctx.state.carriedReferences = '';
     out += paragraphXml(
       paragraphProperties(mark, baseUnit, revisedUnit, ctx),
-      emitContent(items, ctx) + trailing
+      emitContent(items, ctx) + carried + trailing
     );
     items = [];
     out += deferred;
@@ -516,10 +634,13 @@ function pairBlocks(ops: readonly DiffOp[], a: readonly Token[], b: readonly Tok
 }
 
 /**
- * In a run of changes with deleted content after a deleted block, the deletions up to that
- * block go before the insertions.
- * Inserted text opens a paragraph that a block cannot enter, so a deleted block after it would
- * land behind the deleted text that follows the block in the original.
+ * In a run of changes with a deleted block, inserted paragraphs that end in their own mark go
+ * first, then the deletions up to the last deleted block, then the rest.
+ * Inserted text without its mark opens a paragraph that a block cannot enter, so a deleted
+ * block after it would land behind the deleted text that follows the block in the original.
+ * That open text waits until after the block; whole inserted paragraphs do not need to. A
+ * deleted table keeps its rows as deleted rows (`w:del` in `w:trPr`, CT_TrackChange, ECMA-376
+ * Part 1, 17.13.5.12).
  */
 function deletedBlocksFirst(
   ops: readonly HunkOp[],
@@ -543,14 +664,22 @@ function deletedBlocksFirst(
     dels.forEach((item, k) => {
       if (item.op === 'del' && a[item.a]!.kind === 'block') cut = k;
     });
-    // Insertions can stay first only when they close their own paragraph: inserted text that
-    // runs on into the next paragraph would hold the deleted block back behind that paragraph.
     const lastIns = [...run].reverse().find((item) => item.op === 'ins');
     const closed = lastIns !== undefined && b[lastIns.b]!.kind === 'mark';
-    if (cut < 0 || !lastIns || (cut === dels.length - 1 && closed)) pushAll(out, run);
+    if (cut < 0 || !lastIns || closed) pushAll(out, run);
     else {
       const inss = run.filter((item) => item.op === 'ins');
-      pushAll(out, dels.slice(0, cut + 1), inss, dels.slice(cut + 1));
+      let closedUpTo = 0;
+      inss.forEach((item, k) => {
+        if (b[item.b]!.kind === 'mark') closedUpTo = k + 1;
+      });
+      pushAll(
+        out,
+        inss.slice(0, closedUpTo),
+        dels.slice(0, cut + 1),
+        inss.slice(closedUpTo),
+        dels.slice(cut + 1)
+      );
     }
     i = j;
   }
@@ -631,6 +760,10 @@ function deletedBlock(unit: BlockUnit, ctx: EmitContext): string {
 function insertedBlock(unit: BlockUnit, ctx: EmitContext): string {
   if (unit.kind === 'table') return compareTable(null, unit.node, ctx);
   if (unit.kind === 'sdt') return compareSdt(null, unit.node, ctx);
+  // The revised document's comments are kept, so a range marker of one stays, with its id as
+  // a placeholder that assembly numbers. Without it, the comment's start or end goes missing.
+  if (isCommentRangeMarker(unit.node))
+    return revisedCommentMarker(ctx.revised.serialize(unit.node));
   if (holdsContent(unit)) ctx.state.untracked++;
   return '';
 }

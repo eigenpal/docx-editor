@@ -1,25 +1,30 @@
 import { type ShallowRef } from 'vue';
-import type { Editor, EditorSnapshot, ViewScope } from '@docx-editor.dev/core/contracts/editor';
+import type {
+  ActiveNoteScope,
+  Editor,
+  EditorSnapshot,
+} from '@docx-editor.dev/core/contracts/editor';
 import { useDocxEditor } from './context';
 import { useEditorState } from './useEditorState';
 
-function noteScopeEqual(a: ViewScope | null, b: ViewScope | null): boolean {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  if (a.kind !== b.kind) return false;
-  if (a.kind === 'note' && b.kind === 'note') return a.id === b.id;
-  if (a.kind === 'headerFooter' && b.kind === 'headerFooter') return a.rId === b.rId;
-  return true;
-}
+export type { ActiveNoteScope } from '@docx-editor.dev/core/contracts/editor';
 
-/** @public */
-export function useNoteScopeState(): ShallowRef<Extract<ViewScope, { kind: 'note' }> | null> {
-  const editorRef = useDocxEditor();
-  const select = (_snapshot: EditorSnapshot): Extract<ViewScope, { kind: 'note' }> | null => {
-    const scope = editorRef.value?.getActiveScope();
-    return scope?.kind === 'note' ? scope : null;
-  };
-  return useEditorState(select, noteScopeEqual);
+const selectActiveNote = (snapshot: EditorSnapshot): ActiveNoteScope | null =>
+  snapshot.activeNote ?? null;
+
+/**
+ * Subscribe to the open footnote or endnote and the mark the pages show for it. The value is
+ * `null` while no note is open.
+ *
+ * The value keeps its reference until the open note or its `displayMark` changes. The mark can
+ * change with no edit and no caret move: for example, when notes restart on each page and a
+ * relayout moves the note to another page. It reads `snapshot().activeNote`, so an update never
+ * lays out pending input.
+ *
+ * @public
+ */
+export function useNoteScopeState(): ShallowRef<ActiveNoteScope | null> {
+  return useEditorState(selectActiveNote);
 }
 
 /** @public */
@@ -36,6 +41,7 @@ function authoredNoteNumberingEqual(
   return (
     a.pos === b.pos &&
     a.numFmt === b.numFmt &&
+    a.format === b.format &&
     a.numStart === b.numStart &&
     a.numRestart === b.numRestart
   );
@@ -48,6 +54,7 @@ function notePropertiesSideEqual(
   return (
     a.resolved.pos === b.resolved.pos &&
     a.resolved.numFmt === b.resolved.numFmt &&
+    a.resolved.format === b.resolved.format &&
     a.resolved.numStart === b.resolved.numStart &&
     a.resolved.numRestart === b.resolved.numRestart &&
     authoredNoteNumberingEqual(a.documentAuthored, b.documentAuthored) &&

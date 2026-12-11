@@ -1,11 +1,10 @@
-// A bound control is preserved and refused — from every write, not from one of them.
+// A read-only bound control is preserved and refused — from every write, not from one of them.
 //
-// `w:dataBinding` says the control's content MIRRORS a node in a custom XML part. This engine
-// does not evaluate the binding, so it cannot keep the two sides in step; the only honest answer
-// is to refuse the write and leave both sides as the file wrote them. `setContentControlValue`
-// already answered `bound`. Ordinary typing, formatting and deleting inside the same control did
-// not, so the value could be changed by the path a keystroke takes while the part kept the old
-// one — precisely the silent desync the refusal exists to prevent.
+// `w:dataBinding` says the control's content MIRRORS a node in a custom XML part. A bound plain
+// text, date, list or check box control is two-way: an edit writes its value back to the node
+// (`bound-control-editing.test.ts`). A bound rich text control is not: its formatted content
+// cannot be written back as one value, so every write is refused and both sides stay as the
+// file wrote them. These fixtures bind rich text controls (`w:richText`) for that reason.
 
 import { describe, expect, test } from 'bun:test';
 import {
@@ -65,7 +64,7 @@ function firstParagraph(part: OoxmlPart): OoxmlParagraphNode {
 /** A BLOCK bound control: the paragraph carrying the value sits inside it. */
 function boundBlock(): OoxmlPart {
   return parseDoc(
-    `<w:sdt><w:sdtPr><w:tag w:val="customer"/>${BINDING}<w:text/></w:sdtPr>` +
+    `<w:sdt><w:sdtPr><w:tag w:val="customer"/>${BINDING}<w:richText/></w:sdtPr>` +
       `<w:sdtContent><w:p><w:r><w:t>Acme</w:t></w:r></w:p></w:sdtContent></w:sdt>` +
       `<w:p><w:r><w:t>outside</w:t></w:r></w:p>`
   );
@@ -75,7 +74,7 @@ function boundBlock(): OoxmlPart {
 function boundInline(before = 'a', held = 'Acme', after = 'z'): OoxmlPart {
   return parseDoc(
     `<w:p><w:r><w:t>${before}</w:t></w:r>` +
-      `<w:sdt><w:sdtPr><w:tag w:val="customer"/>${BINDING}<w:text/></w:sdtPr>` +
+      `<w:sdt><w:sdtPr><w:tag w:val="customer"/>${BINDING}<w:richText/></w:sdtPr>` +
       `<w:sdtContent><w:r><w:t>${held}</w:t></w:r></w:sdtContent></w:sdt>` +
       `<w:r><w:t>${after}</w:t></w:r></w:p>`
   );
@@ -235,7 +234,7 @@ describe('a bound control is refused by every mutating path, not just the text o
 // The desync the `bound` refusal prevents is content changing while a control still claims to
 // mirror a part. Removing the control removes the claim: afterwards nothing in the document says
 // the text is a projection of anything, and the custom XML part is exactly as the file wrote it.
-// Refusing removal instead would make a bound control indelible — Word removes it, and a template
+// Refusing removal instead would make a bound control indelible, and a template
 // author who wants their content back would have no way to get it.
 describe('removing a bound control is allowed, and takes the binding with it', () => {
   test('keeping the content leaves the characters and drops the binding', () => {

@@ -341,7 +341,7 @@ describe('the per-lane environment boundary is structurally enforced (task 10.1)
   });
 });
 
-describe('the automation lane is a neutral host port (Office-compatible automation)', () => {
+describe('the automation lane is a neutral host port (Office.js-compatible automation)', () => {
   test('it is declared neutral, in its own directory, at its own subpath', () => {
     const lane = CORE_LANES.automation;
     expect({

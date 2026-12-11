@@ -14,14 +14,17 @@ import type { DocxEditorChildren } from '../../docx-editor-children';
 // takes either form — the slot arm asks `toolbarCommandState`, the command arm asks
 // `Editor.can`/`isActive` directly, and both end at the same authority.
 
-import { useMemo, useCallback } from 'react';
-import type { EditorCommand } from '@docx-editor.dev/core/contracts/editor';
+import { useCallback, useMemo } from 'react';
+import type { EditorCommand, EditorSnapshot } from '@docx-editor.dev/core/contracts/editor';
 import {
   clipboardCommandRefusal,
   hasEditorClipboardCopy,
+  numberingValueRefusal,
   readClipboardForPaste,
   tableChromeIconPaths,
 } from '@docx-editor.dev/core/editor';
+import { localizeDisabledReason } from '@docx-editor.dev/i18n';
+import { useTranslation } from '../../i18n';
 import { useDocxEditor } from '../context';
 import { useEditorCommand } from '../useEditorCommand';
 import { useEditorState } from '../useEditorState';
@@ -85,7 +88,7 @@ export interface ContextMenuCommandProps {
 function defineCommandRow(
   rowId: string,
   command: EditorCommand,
-  defaults: { labelKey: string; shortcutKey: string; paths: readonly string[] }
+  defaults: { labelKey: string; shortcutKey?: string; paths: readonly string[] }
 ) {
   const Part = ({ icon, labelKey, shortcutKey, className, hidden }: ContextMenuCommandProps) => {
     const exec = useRowExec();
@@ -93,11 +96,12 @@ function defineCommandRow(
     const label = useMenuLabel();
     const { isEnabled, disabledReason } = useEditorCommand(command);
     if (hidden) return null;
+    const shortcut = shortcutKey ?? defaults.shortcutKey;
     return (
       <MenuRow
         slot={rowId}
         icon={icon ?? chromeIcon(defaults.paths)}
-        shortcut={label(shortcutKey ?? defaults.shortcutKey)}
+        {...(shortcut ? { shortcut: label(shortcut) } : {})}
         disabled={!isEnabled}
         {...(disabledReason ? { title: disabledReason } : {})}
         onSelect={() => {
@@ -143,6 +147,134 @@ export const ContextMenuSelectAll = defineCommandRow(
     shortcutKey: 'contextMenu.selectAllShortcut',
     paths: SELECT_ALL_PATHS,
   }
+);
+
+/**
+ * Insert a page break (`w:br` with `w:type="page"`: CT_Br, §17.3.3.1; ST_BrType, §17.18.4) at
+ * the selection. In the default set after the comment row; hide it with
+ * `<ContextMenuInsertPageBreak hidden />` inside the menu. @public
+ */
+export const ContextMenuInsertPageBreak = defineCommandRow(
+  'insert.pageBreak',
+  { type: 'insertBreak', kind: 'page' },
+  {
+    labelKey: 'contextMenu.insertPageBreak',
+    shortcutKey: 'contextMenu.insertPageBreakShortcut',
+    paths: chromeControlForSlot('insert.pageBreak')?.paths ?? [],
+  }
+);
+
+/** A selected picture, shape, or chart: the menu acts on it, not on its paragraph. */
+const selectsDrawing = (snapshot: EditorSnapshot): boolean =>
+  snapshot.image !== null || snapshot.chart !== null;
+
+/**
+ * Open the Paragraph dialog for the paragraphs at the selection: alignment, indents, spacing,
+ * and the pagination settings `w:keepNext` (§17.3.1.15), `w:keepLines` (§17.3.1.14), and
+ * `w:pageBreakBefore` (§17.3.1.23). The `paragraph.dialog` slot's probe gives the enabled state.
+ * In the default set after the format painter rows. Hidden while a picture, shape, or chart is
+ * selected. @public
+ */
+export const ContextMenuParagraph = Object.assign(
+  ({ icon, labelKey, className, hidden }: ContextMenuCommandProps) => {
+    const { close } = useContextMenuContext();
+    const label = useMenuLabel();
+    const dialogs = useDialogHost();
+    const { isEnabled, disabledReason } = useEditorCommand('paragraph.dialog');
+    const drawing = useEditorState(selectsDrawing);
+    if (hidden || !dialogs || drawing) return null;
+    return (
+      <MenuRow
+        slot="paragraph.dialog"
+        icon={icon ?? chromeIcon(chromeControlForSlot('paragraph.dialog')?.paths)}
+        disabled={!isEnabled}
+        {...(disabledReason ? { title: disabledReason } : {})}
+        {...(className ? { className } : {})}
+        onSelect={() => {
+          // Focus goes back to the document first, so closing the dialog returns it there.
+          close(true);
+          dialogs.open('paragraph');
+        }}
+      >
+        {label(labelKey ?? 'dialogs.paragraph.menuRow')}
+      </MenuRow>
+    );
+  },
+  { docxRow: 'paragraph.dialog' }
+);
+
+const ORDERED_LIST: EditorCommand = { type: 'toggleList', kind: 'ordered' };
+
+/** Whether the selection is a numbered list, which earns the numbering rows. @internal */
+export function useNumberedListAtSelection(): boolean {
+  return useEditorCommand(ORDERED_LIST).isActive;
+}
+
+/**
+ * Restart the numbered list at the caret at 1: a new `w:num` with a `w:startOverride`
+ * (CT_NumLvl, §17.9.8; §17.9.26). In the default set on a numbered list item. @public
+ */
+export const ContextMenuRestartNumbering = defineCommandRow(
+  'list.restartNumbering',
+  { type: 'restartListNumbering' },
+  {
+    labelKey: 'contextMenu.restartNumbering',
+    paths: chromeControlForSlot('list.numbered')?.paths ?? [],
+  }
+);
+
+/**
+ * Continue the numbered list before the caret's list: the items take its `w:numId`
+ * (§17.9.18). In the default set on a numbered list item. @public
+ */
+export const ContextMenuContinueNumbering = defineCommandRow(
+  'list.continueNumbering',
+  { type: 'continueListNumbering' },
+  {
+    labelKey: 'contextMenu.continueNumbering',
+    paths: chromeControlForSlot('list.numbered')?.paths ?? [],
+  }
+);
+
+const selectSnapshot = (snapshot: EditorSnapshot): EditorSnapshot => snapshot;
+
+/**
+ * Open the Set numbering value dialog for the numbered list item at the caret: restart its
+ * list at a number (`w:startOverride`, §17.9.26), or continue the list before it and advance
+ * to a number. In the default set on a numbered list item. Disabled with the engine's reason
+ * on a heading numbered through its style, on a locked item, and in a mode that refuses it.
+ * @public
+ */
+export const ContextMenuSetNumberingValue = Object.assign(
+  ({ icon, labelKey, className, hidden }: ContextMenuCommandProps) => {
+    const { close } = useContextMenuContext();
+    const label = useMenuLabel();
+    const dialogs = useDialogHost();
+    const editor = useDocxEditor();
+    const { t } = useTranslation();
+    // Asked again on every editor change, as a command row's state is.
+    useEditorState(selectSnapshot);
+    if (hidden || !dialogs) return null;
+    const reason = numberingValueRefusal(editor?.query({ type: 'listNumberingValue' }) ?? null);
+    const disabledReason = reason ? (localizeDisabledReason(reason, t) ?? reason) : null;
+    return (
+      <MenuRow
+        slot="list.setNumberingValue"
+        icon={icon ?? chromeIcon(chromeControlForSlot('list.numbered')?.paths)}
+        disabled={reason !== null}
+        {...(disabledReason ? { title: disabledReason } : {})}
+        {...(className ? { className } : {})}
+        onSelect={() => {
+          // Focus goes back to the document first, so closing the dialog returns it there.
+          close(true);
+          dialogs.open('numberingValue');
+        }}
+      >
+        {label(labelKey ?? 'contextMenu.setNumberingValue')}
+      </MenuRow>
+    );
+  },
+  { docxRow: 'list.setNumberingValue' }
 );
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -289,20 +421,20 @@ ContextMenuPasteWithoutFormatting.docxRow = 'edit.pasteWithoutFormatting' as con
 const FORMAT_PAINTER_PATHS: readonly string[] = chromeControlForSlot('format.painter')?.paths ?? [];
 
 /**
- * Copy the formatting at the selection — the Format Painter's read half.
+ * Copy the formatting at the selection and arm the painter for one application, as one press
+ * of the `format.painter` toolbar slot does: the next selection made with the pointer
+ * receives the formatting, and `Esc` disarms it. "Paste formatting" applies the same capture
+ * explicitly.
  *
- * Stays available in a read-only document, like Copy: it writes nothing.
+ * No shortcut hint: the keyboard chord copies without arming. Stays available in a read-only
+ * document, like Copy, where it copies without arming.
  *
  * @public
  */
 export const ContextMenuCopyFormatting = defineCommandRow(
   'format.copyFormatting',
-  { type: 'copyFormatting' },
-  {
-    labelKey: 'contextMenu.copyFormatting',
-    shortcutKey: 'contextMenu.copyFormattingShortcut',
-    paths: FORMAT_PAINTER_PATHS,
-  }
+  { type: 'copyFormatting', arm: true },
+  { labelKey: 'contextMenu.copyFormatting', paths: FORMAT_PAINTER_PATHS }
 );
 
 /**
@@ -327,35 +459,50 @@ export const ContextMenuPasteFormatting = defineCommandRow(
 // Table context rows — fixed commands, not chrome slots
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * A table row's default label, icon, and treatment. `plural` names the label for a selection
+ * that covers several rows or columns, which the command acts on together.
+ */
+interface TableRowDefaults {
+  readonly labelKey: string;
+  readonly paths: readonly string[];
+  readonly destructive?: boolean;
+  readonly plural?: { readonly labelKey: string; readonly by: 'selectedRows' | 'selectedColumns' };
+  /** The row toggles: it shows a checked state from `Editor.isActive`. */
+  readonly toggle?: true;
+}
+
 /** Props for packaged table context-menu rows. @public */
 export interface ContextMenuTableRowProps extends ContextMenuCommandProps {
   /** When true, the row uses the destructive treatment. */
   destructive?: boolean;
 }
 
-function defineTableCommandRow(
-  rowId: string,
-  command: EditorCommand,
-  defaults: { labelKey: string; paths: readonly string[]; destructive?: boolean }
-) {
+function defineTableCommandRow(rowId: string, command: EditorCommand, defaults: TableRowDefaults) {
+  // Module-level per row, so the selector keeps one identity across renders.
+  const plural = defaults.plural;
+  const selectsSeveral = (snapshot: EditorSnapshot) =>
+    plural !== undefined && (snapshot.table?.[plural.by] ?? 1) > 1;
   const Part = ({ icon, labelKey, className, hidden, destructive }: ContextMenuTableRowProps) => {
     const { close } = useContextMenuContext();
     const label = useMenuLabel();
     const tableVisible = useTableContextMenuVisible();
-    const { isEnabled, disabledReason, execute } = useEditorCommand(command);
+    const { isEnabled, disabledReason, execute, isActive } = useEditorCommand(command);
+    const several = useEditorState(selectsSeveral, (a, b) => a === b);
     if (hidden || !tableVisible) return null;
     return (
       <MenuRow
         slot={rowId}
         icon={icon ?? chromeIcon(defaults.paths)}
         disabled={!isEnabled}
+        {...(defaults.toggle ? { active: isActive } : {})}
         {...(disabledReason ? { title: disabledReason } : {})}
         className={`${(destructive ?? defaults.destructive) ? 'docx-table-chrome__destructive-row' : ''}${className ? ` ${className}` : ''}`}
         onSelect={() => {
           if (execute()) close(true);
         }}
       >
-        {label(labelKey ?? defaults.labelKey)}
+        {label(labelKey ?? (several && plural ? plural.labelKey : defaults.labelKey))}
       </MenuRow>
     );
   };
@@ -367,6 +514,27 @@ export const ContextMenuSelectTable = defineTableCommandRow(
   'table.selectTable',
   { type: 'selectTableRegion', region: 'table' },
   { labelKey: 'table.selectTable', paths: tableChromeIconPaths('select_all') }
+);
+
+/** Select the cells that the selection touches. @public */
+export const ContextMenuSelectCell = defineTableCommandRow(
+  'table.selectCell',
+  { type: 'selectTableRegion', region: 'cell' },
+  { labelKey: 'table.selectCell', paths: tableChromeIconPaths('border_outer') }
+);
+
+/** Select every grid column that the selection touches. @public */
+export const ContextMenuSelectColumn = defineTableCommandRow(
+  'table.selectColumn',
+  { type: 'selectTableRegion', region: 'column' },
+  { labelKey: 'table.selectColumn', paths: tableChromeIconPaths('view_column') }
+);
+
+/** Select every row that the selection touches. @public */
+export const ContextMenuSelectRow = defineTableCommandRow(
+  'table.selectRow',
+  { type: 'selectTableRegion', region: 'row' },
+  { labelKey: 'table.selectRow', paths: tableChromeIconPaths('table_rows') }
 );
 
 /** Insert a row above the current table row. @public */
@@ -383,6 +551,27 @@ export const ContextMenuInsertRowBelow = defineTableCommandRow(
   { labelKey: 'table.insertRowBelow', paths: tableChromeIconPaths('table_rows') }
 );
 
+/** Move the selected rows one step up. Alt+Shift+Up (Control+Shift+Up on macOS) does the same. @public */
+export const ContextMenuMoveRowUp = defineTableCommandRow(
+  'table.moveRowUp',
+  { type: 'moveRow', direction: 'up' },
+  { labelKey: 'table.moveRowUp', paths: tableChromeIconPaths('arrow_upward') }
+);
+
+/** Move the selected rows one step down. Alt+Shift+Down (Control+Shift+Down on macOS) does the same. @public */
+export const ContextMenuMoveRowDown = defineTableCommandRow(
+  'table.moveRowDown',
+  { type: 'moveRow', direction: 'down' },
+  { labelKey: 'table.moveRowDown', paths: tableChromeIconPaths('arrow_downward') }
+);
+
+/** Repeat the selected top rows as header rows on each page; checked while they repeat. @public */
+export const ContextMenuRepeatHeaderRow = defineTableCommandRow(
+  'table.headerRow',
+  { type: 'toggleHeaderRow' },
+  { labelKey: 'table.repeatHeaderRow', paths: tableChromeIconPaths('table_rows'), toggle: true }
+);
+
 /** Insert a column to the left of the current column. @public */
 export const ContextMenuInsertColumnLeft = defineTableCommandRow(
   'table.insertColumnLeft',
@@ -395,6 +584,20 @@ export const ContextMenuInsertColumnRight = defineTableCommandRow(
   'table.insertColumnRight',
   { type: 'insertColumn', where: 'right' },
   { labelKey: 'table.insertColumnRight', paths: tableChromeIconPaths('view_column') }
+);
+
+/** Move the selected columns one step left. @public */
+export const ContextMenuMoveColumnLeft = defineTableCommandRow(
+  'table.moveColumnLeft',
+  { type: 'moveColumn', direction: 'left' },
+  { labelKey: 'table.moveColumnLeft', paths: tableChromeIconPaths('arrow_back') }
+);
+
+/** Move the selected columns one step right. @public */
+export const ContextMenuMoveColumnRight = defineTableCommandRow(
+  'table.moveColumnRight',
+  { type: 'moveColumn', direction: 'right' },
+  { labelKey: 'table.moveColumnRight', paths: tableChromeIconPaths('arrow_forward') }
 );
 
 /** Merge the selected cells into one cell. @public */
@@ -434,23 +637,25 @@ export const ContextMenuSplitCell = Object.assign(
   { docxRow: 'table.splitCell' }
 );
 
-/** Delete the current table row. @public */
+/** Delete the selected table rows: "Delete rows" when the selection covers several. @public */
 export const ContextMenuDeleteTableRow = defineTableCommandRow(
   'table.deleteRow',
   { type: 'deleteRow' },
   {
     labelKey: 'table.deleteRow',
+    plural: { labelKey: 'table.deleteRows', by: 'selectedRows' },
     paths: tableChromeIconPaths('delete_sweep'),
     destructive: true,
   }
 );
 
-/** Delete the current table column. @public */
+/** Delete the selected table columns: "Delete columns" when the selection covers several. @public */
 export const ContextMenuDeleteTableColumn = defineTableCommandRow(
   'table.deleteColumn',
   { type: 'deleteColumn' },
   {
     labelKey: 'table.deleteColumn',
+    plural: { labelKey: 'table.deleteColumns', by: 'selectedColumns' },
     paths: tableChromeIconPaths('view_column'),
     destructive: true,
   }
@@ -563,9 +768,8 @@ const removeToc = (tocId: string | null): EditorCommand => ({
  * Define a row that only exists while the right-click landed on a table of contents.
  *
  * Contextual the same way the table rows are, but keyed on the TOC the OPEN captured
- * rather than on the caret: a generated TOC refuses the caret outright, so a right-click on
- * it leaves the caret where it was, and the pointed-at table of contents is the only thing
- * that can say these rows apply. The row also carries that id into the command, so a document with two
+ * rather than on the caret: a right-click inside a range keeps the range, so the
+ * pointed-at table of contents is the only thing that can say these rows apply. The row also carries that id into the command, so a document with two
  * tables of contents refreshes the one the user pointed at.
  */
 function defineTocCommandRow(
@@ -638,8 +842,13 @@ export const TABLE_CONTEXT_ROWS = [
   ContextMenuSelectTable,
   ContextMenuInsertRowAbove,
   ContextMenuInsertRowBelow,
+  ContextMenuMoveRowUp,
+  ContextMenuMoveRowDown,
+  ContextMenuRepeatHeaderRow,
   ContextMenuInsertColumnLeft,
   ContextMenuInsertColumnRight,
+  ContextMenuMoveColumnLeft,
+  ContextMenuMoveColumnRight,
   ContextMenuDeleteTableRow,
   ContextMenuDeleteTableColumn,
   ContextMenuDeleteTable,

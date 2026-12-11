@@ -24,7 +24,21 @@ export interface ListSwitchReads {
   listLevelStyleOf(numId: string, level: number): string | null;
   /** The abstract definition `numId` counts on, or null when it does not resolve. */
   listAbstractOf(numId: string): string | null;
+  /**
+   * The abstract definition (`w:abstractNum`, §17.9.1) a list button makes for `kind`, or null
+   * when the document holds none yet. Nothing is created.
+   */
+  stockListAbstractOf(kind: ListKind): string | null;
 }
+
+/** The {@link ListSwitchReads} of `reads`, without anything else it carries. */
+export const listSwitchReadsOf = (reads: ListSwitchReads): ListSwitchReads => ({
+  listGeometryOf: reads.listGeometryOf,
+  listLevelKindOf: reads.listLevelKindOf,
+  listLevelStyleOf: reads.listLevelStyleOf,
+  listAbstractOf: reads.listAbstractOf,
+  stockListAbstractOf: reads.stockListAbstractOf,
+});
 
 export interface ListSwitchDeps extends ListSwitchReads {
   /** Paragraph ids in reading order for the active scope. */
@@ -58,9 +72,7 @@ const twips = (points: number): number => Math.round(points * 20);
  * The list item just before the selection, when it draws a list of the same kind, or null.
  *
  * Turning a list back on continues the list above it rather than minting a second definition,
- * so re-bulleting one item in the middle of a list keeps its neighbours' glyph. The list
- * below never counts: reference renderings start a new list for a paragraph above a list
- * item, and above a heading of a heading numbering.
+ * so re-bulleting one item in the middle of a list keeps its neighbours' glyph.
  */
 export function adjacentListMarker(
   deps: Pick<ListSwitchDeps, 'order' | 'markerOf'>,
@@ -72,6 +84,54 @@ export function adjacentListMarker(
   const previous = first > 0 ? order[first - 1] : undefined;
   const marker = previous ? deps.markerOf(previous) : null;
   return marker && kindOf(marker) === kind ? marker : null;
+}
+
+/**
+ * The list item whose list (`w:numId`, §17.9.18) a `kind` toggle continues, or null to start
+ * a new list. The paragraphs join it at the level of the returned record.
+ *
+ * In order:
+ *
+ * 1. The item just above the selection, when it draws `kind` ({@link adjacentListMarker}).
+ * 2. When every paragraph is no list item yet: the item just below the selection, when it
+ *    draws `kind` and is no heading of a heading numbering.
+ * 3. When every paragraph is no list item yet: the nearest earlier item of `kind` on the
+ *    definition the button itself makes, at level 0, when the paragraph before that item is
+ *    not on the same list. Plain paragraphs, tables, breaks, and items of another list
+ *    between them do not count. An item that ends a run of two or more items of its list
+ *    closes that list, so the toggle starts a new one. The paragraph joins at level 0.
+ */
+export function nearbyListMarker(
+  deps: Pick<
+    ListSwitchDeps,
+    'order' | 'markerOf' | 'headingLevel' | 'listAbstractOf' | 'stockListAbstractOf'
+  >,
+  touched: readonly string[],
+  kind: ListKind
+): ListMarkerRecord | null {
+  const above = adjacentListMarker(deps, touched, kind);
+  if (above) return above;
+  if (touched.length === 0 || touched.some((paragraphId) => deps.markerOf(paragraphId))) {
+    return null;
+  }
+  const order = deps.order();
+  const last = order.indexOf(touched[touched.length - 1]!);
+  const next = last >= 0 ? order[last + 1] : undefined;
+  const below = next ? deps.markerOf(next) : null;
+  if (below && kindOf(below) === kind && !deps.headingLevel(below.numId, below.level)) {
+    return below;
+  }
+  const stock = deps.stockListAbstractOf(kind);
+  if (stock === null) return null;
+  for (let index = order.indexOf(touched[0]!) - 1; index >= 0; index -= 1) {
+    const marker = deps.markerOf(order[index]!);
+    if (!marker || kindOf(marker) !== kind) continue;
+    if (deps.listAbstractOf(marker.numId) !== stock) continue;
+    if (marker.level !== 0) return null;
+    const previous = index > 0 ? deps.markerOf(order[index - 1]!) : null;
+    return previous?.numId === marker.numId ? null : marker;
+  }
+  return null;
 }
 
 /**
@@ -178,10 +238,12 @@ export function switchedListNumIds(
   /** The level a paragraph that is no list item takes when it joins the list above. */
   joinLevel: (paragraphId: string) => number = () => 0,
   /** How the selection mixes items and plain paragraphs: {@link mixedListSelection}. */
-  mixed: ReturnType<typeof mixedListSelection> = mixedListSelection(deps, touched)
+  mixed: ReturnType<typeof mixedListSelection> = mixedListSelection(deps, touched),
+  /** The item whose list the selection continues: {@link nearbyListMarker}. */
+  above: ListMarkerRecord | null = nearbyListMarker(deps, touched, kind)
 ): Map<string, string> | null {
-  // A heading of a heading numbering is not a list the selection is in: reference renderings
-  // put a plain paragraph and such a heading on a new list together, the heading keeping its
+  // A heading of a heading numbering is not a list the selection is in: the toggle
+  // puts a plain paragraph and such a heading on a new list together, the heading keeping its
   // style and level. A template list such as List Bullet links its levels to styles too, but
   // those are no headings, and its items keep their list and indents.
   const markers = touched.map((paragraphId) => {
@@ -197,8 +259,7 @@ export function switchedListNumIds(
   // plain paragraph, and its items then join at that paragraph's level. Any other mix starts a
   // stock list of its own: never the list above, nor one an item is on.
   // Only a plain list above takes items along: a heading numbering would turn them into
-  // headings, which no reference rendering showed.
-  const above = adjacentListMarker(deps, touched, kind);
+  // headings, which a list toggle never does.
   if (mixed === 'item-first' || (mixed && above && deps.headingLevel(above.numId, above.level))) {
     return everyItem(deps.ensureListDefinition(kind));
   }
@@ -321,8 +382,8 @@ export interface LinkedStyleReads extends Pick<
 /**
  * The style writes for the paragraphs a toggle puts on a level linked to a paragraph style.
  *
- * Joining a heading numbering puts the paragraph in the heading style the level names, the way
- * reference renderings do, and the style then numbers it. That holds only when the style
+ * Joining a heading numbering puts the paragraph in the heading style the level names,
+ * and the style then numbers it. That holds only when the style
  * numbers on the same definition and level, whichever `w:num` instance names it: a style that
  * numbers elsewhere, or not at all, would leave the paragraph on another list or with no
  * number, so those paragraphs keep their own `w:numPr`. A plain paragraph joins at the level

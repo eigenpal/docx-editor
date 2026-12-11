@@ -17,6 +17,7 @@ import type {
   TableFragmentRecord,
 } from './semantic-records.ts';
 import { addFloatingTableExclusions } from './table-float-exclusion.ts';
+import { withFrameIndent } from './table-float-frame.ts';
 import { readTableFloatPosition, type TableFloatPosition } from './table-float-properties.ts';
 
 const floats = new WeakMap<OoxmlPart, Map<string, TableFloatPosition | null>>();
@@ -68,8 +69,10 @@ export function furnitureTableZones(
   if (!part) return [];
   const zones: ExclusionZone[] = [];
   for (const table of floatingTables(story.fragments)) {
-    const float = floatOf(part, table.tableId);
-    if (!float) continue;
+    const authored = floatOf(part, table.tableId);
+    if (!authored) continue;
+    // Body text wraps around the table's positioning frame (`table-float-frame.ts`).
+    const float = withFrameIndent(authored, table.floatFrameIndentPt ?? 0);
     const box = {
       ...table.box,
       x: story.box.x + table.box.x - contentBox.x,

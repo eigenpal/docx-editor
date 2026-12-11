@@ -1,6 +1,7 @@
 import { fragmentParagraphs } from './line-segments.ts';
 import type { BlockFragmentRecord, PageRecord, SemanticLayout } from './semantic-records.ts';
 import type { TableCellContext } from './semantic-cell-selection.ts';
+import { sameTextboxStories, uprightTextboxStoriesOnPage } from './textbox-story-origins.ts';
 
 type Location = { tableId: string; rowId: string; columnIndex: number };
 type TableSummary = { rows: Set<string>; columns: number };
@@ -12,6 +13,8 @@ const pageContributions = new WeakMap<PageRecord, Contribution>();
 
 /** @internal Both pages have identical paragraph membership in tables, rows, and columns. */
 export function carryPageTableContributions(from: PageRecord, to: PageRecord): void {
+  // A text box story can change while the page's own blocks stay the same.
+  if (!sameTextboxStories(from, to)) return;
   const known = pageContributions.get(from);
   if (known) pageContributions.set(to, known);
 }
@@ -23,6 +26,12 @@ const answers = new WeakMap<SemanticLayout, Map<string, TableCellContext | null>
 
 /** Only for updates that preserve every paragraph's table, row, and column membership. */
 export function carryTableCaretContexts(before: SemanticLayout, after: SemanticLayout): void {
+  // A text box story can change while every page's own blocks stay the same.
+  if (
+    before.pages.length !== after.pages.length ||
+    !before.pages.every((page, index) => sameTextboxStories(page, after.pages[index]!))
+  )
+    return;
   const known = answers.get(before);
   if (known) answers.set(after, new Map(known));
   const summary = layoutSummaries.get(before);
@@ -73,6 +82,7 @@ function contribution(page: PageRecord): Contribution {
   for (const story of [page.header, page.footer]) if (story) visit(story.fragments);
   for (const area of [page.footnotes, page.endnotes])
     if (area) for (const note of area.notes) visit(note.fragments);
+  for (const { story } of uprightTextboxStoriesOnPage(page)) visit(story.fragments);
   pageContributions.set(page, result);
   return result;
 }

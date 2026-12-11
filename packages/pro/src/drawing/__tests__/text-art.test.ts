@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-// WordArt: VML text paths outside a watermark, projected through the installed text art
+// VML text paths (`v:textpath`) outside a watermark, projected through the installed text art
 // renderer, and the typed model it reads them into.
 
 import { describe, expect, test } from 'bun:test';
@@ -48,7 +48,7 @@ function part(run: string): OoxmlPart {
 
 const projected = (run: string): readonly DrawingProjection[] => projectDrawingsInPart(part(run));
 
-function wordArt(
+function textPathShape(
   options: { style?: string; attributes?: string; children?: string; path?: string } = {}
 ): string {
   return (
@@ -71,9 +71,9 @@ function shapeOf(run: string): OoxmlElement {
   throw new Error('no shape');
 }
 
-describe('WordArt', () => {
+describe('VML text path', () => {
   test('a floating text path projects its text, turned and translucent', () => {
-    const [art] = projected(wordArt());
+    const [art] = projected(textPathShape());
     expect(art?.textArt).toEqual({
       text: 'DRAFT',
       fontFamily: 'Calibri',
@@ -109,24 +109,26 @@ describe('WordArt', () => {
 
   test('markup outside the subset is refused rather than approximated', () => {
     const refused = [
-      wordArt({ children: '<v:fill type="gradient" color2="red" angle="45"/>' }),
-      wordArt({ children: '<v:fill type="gradientRadial" color2="red"/>' }),
-      wordArt({ children: '<v:shadow on="t" type="perspective"/>' }),
-      wordArt({ path: '<v:textpath style="font-family:Calibri;v-rotate-letters:t" string="X"/>' }),
-      wordArt({ path: '<v:textpath style="font-family:Calibri" string="two&#10;lines"/>' }),
-      wordArt({ path: '<v:textpath style="font-family:Calibri" string="   "/>' }),
-      wordArt({ children: '<v:fill opacity="2"/>' }),
-      wordArt({ style: FLOATING.replace('rotation:315', 'rotation:x') }),
+      textPathShape({ children: '<v:fill type="gradient" color2="red" angle="45"/>' }),
+      textPathShape({ children: '<v:fill type="gradientRadial" color2="red"/>' }),
+      textPathShape({ children: '<v:shadow on="t" type="perspective"/>' }),
+      textPathShape({
+        path: '<v:textpath style="font-family:Calibri;v-rotate-letters:t" string="X"/>',
+      }),
+      textPathShape({ path: '<v:textpath style="font-family:Calibri" string="two&#10;lines"/>' }),
+      textPathShape({ path: '<v:textpath style="font-family:Calibri" string="   "/>' }),
+      textPathShape({ children: '<v:fill opacity="2"/>' }),
+      textPathShape({ style: FLOATING.replace('rotation:315', 'rotation:x') }),
     ];
     for (const run of refused) expect(projected(run)).toEqual([]);
   });
 
   test('the projection agrees with the watermark reader over the shared subset', () => {
     const runs = [
-      wordArt(),
-      wordArt({ attributes: 'fillcolor="#1F4E79" strokecolor="red" strokeweight="1pt"' }),
-      wordArt({ children: '<v:fill opacity="25%"/><v:stroke weight="2pt" color="navy"/>' }),
-      wordArt({
+      textPathShape(),
+      textPathShape({ attributes: 'fillcolor="#1F4E79" strokecolor="red" strokeweight="1pt"' }),
+      textPathShape({ children: '<v:fill opacity="25%"/><v:stroke weight="2pt" color="navy"/>' }),
+      textPathShape({
         path: '<v:textpath style="font-family:Arial;font-style:italic" string="Copy" trim="t"/>',
       }),
     ];
@@ -139,7 +141,7 @@ describe('WordArt', () => {
 
 describe('the text art model', () => {
   test('fields keep their raw attribute values and source node ids', () => {
-    const shape = shapeOf(wordArt({ children: '<v:fill opacity=".5" color="red"/>' }));
+    const shape = shapeOf(textPathShape({ children: '<v:fill opacity=".5" color="red"/>' }));
     const model = readLegacyTextArtModel(shape)!;
     expect(model.shape).toMatchObject({
       nodeId: shape.id,

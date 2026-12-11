@@ -31,6 +31,7 @@ export { ImageSelectionOverlay, type ImageSelectionOverlayProps } from './ImageS
 export type { ImageOverlayScrollPort } from '@docx-editor.dev/core/editor';
 export {
   normalizeImageBytes,
+  prepareImageBytes,
   emuToPoints,
   pointsToEmu,
   type NormalizedImagePayload,

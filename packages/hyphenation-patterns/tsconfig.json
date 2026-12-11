@@ -1,0 +1,13 @@
+{
+  // API Extractor reads the built declarations in dist/. The package has no TypeScript source.
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true
+  },
+  "include": ["dist/*.d.ts"]
+}

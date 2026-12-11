@@ -1,17 +1,16 @@
 import type { RevisionStyleContext } from './revision-presentation.ts';
 import { reviewAuthorSlotColor } from './revision-presentation.ts';
 import { revisionMarkupColor, type ResolvedRevisionMarkup } from '../contracts/revision-markup.ts';
-// Change bars: the rule Word draws in the margin beside every line a tracked change touches.
+// Change bars: the rule drawn in the margin beside every line a tracked change touches.
 //
-// Measured against Word 16 (PDF export of tracked fixtures under 0.5", 1" and 2" margins,
-// and screen captures at 100% and 200% zoom), Word's bar is:
+// The bar follows these rules (tracked fixtures under 0.5", 1" and 2" margins,
+// at 100% and 200% zoom):
 //
 // - ONE column per page, at half the left margin from the sheet edge. Paragraph indent,
 //   list level, table nesting, multi-column flow and a right-to-left paragraph all leave it
 //   where it is. Only mirrored margins move it to the outside edge, which the layout does
 //   not model, so the left column is the only one painted. A gutter is folded into the
-//   content inset here (Word's own placement with a gutter could not be measured: this
-//   build does not shift the text for one).
+//   content inset here (the placement with a gutter is not verified).
 // - Continuous. A changed line owns its whole pitch — from its own top (the paragraph's
 //   spacing before, on a first line) to the next line's top (the spacing after, on a last
 //   line) — so adjacent changed paragraphs read as one rule with no gap at the boundary.
@@ -19,7 +18,7 @@ import { revisionMarkupColor, type ResolvedRevisionMarkup } from '../contracts/r
 //   markup. Red and heavier in Simple Markup, beside the lines a resolved change touched —
 //   the layout publishes those as change sites, since nothing inline says a thing there.
 //   The kind is still published as a class for a host that wants the colour back.
-// - A toggle. Word swaps Simple and All Markup on a click, in both directions; the bar is
+// - A toggle. A click swaps Simple and All Markup, in both directions; the bar is
 //   the one piece of furniture on the sheet that takes the pointer.
 // - Everywhere. Body, table cells and tracked rows, headers, footers, footnotes, endnotes
 //   and the text of an anchored text box all draw in the same column; a run-property, a
@@ -73,7 +72,7 @@ interface BarRun {
 export interface PageChangeBars {
   readonly mode: ChangeBarsMode;
   readonly color?: string;
-  /** Whether the bars take the pointer as Word's toggle. */
+  /** Whether the bars take the pointer as a toggle. */
   readonly toggle: boolean;
   /** Sheet-relative x of the column, already scaled and snapped to a whole pixel. */
   readonly left: number;
@@ -115,7 +114,7 @@ interface StoryFrame {
   readonly dy: number;
   /**
    * Sheet-relative y no rule may pass. The body's last paragraph box on a page keeps its
-   * spacing after even when that spacing overhangs the content box, and Word stops the rule
+   * spacing after even when that spacing overhangs the content box, and the rule stops
    * at the text; every other story is bounded by the paper.
    */
   readonly limit: number;
@@ -155,7 +154,7 @@ function collectParagraph(
     for (const span of line.spans) {
       if (span.revisions) revisions.push(...span.revisions);
       // A run-property change is a revision with no wrapper: it lives in the run's own
-      // properties, and Word draws the rule for it as for any other change.
+      // properties, and the rule draws for it as for any other change.
       const format = formatRevisionOf(span.props);
       if (format) revisions.push(format);
     }
@@ -194,7 +193,7 @@ function pushLine(
 ): void {
   const line = lines[index]!;
   const last = lines.length - 1;
-  // The line's PITCH, not its box: Word's rule runs from the top of the paragraph's own
+  // The line's PITCH, not its box: the rule runs from the top of the paragraph's own
   // spacing before to the top of whatever comes next, so two changed paragraphs in a row
   // draw one unbroken rule. Line boxes alone left the spacing after as a gap at every
   // paragraph boundary.
@@ -459,7 +458,7 @@ export function renderPageChangeBars(
     bar.style.top = `${run.top * scale}px`;
     bar.style.height = `${(run.bottom - run.top) * scale}px`;
     // Thickness and ink are the stylesheet's, so a host restyles the rule with two tokens
-    // and never fights an inline value. The width does NOT follow the zoom: Word draws a
+    // and never fights an inline value. The width does NOT follow the zoom: the bar is a
     // one-pixel hairline at 100% and at 200% alike, and a scaled 0.75pt rule vanishes at
     // 50% and turns into a slab at 400%.
     bar.style.width = simple
@@ -470,7 +469,7 @@ export function renderPageChangeBars(
       bars.color ??
       (simple ? 'var(--doc-review-change-bar-simple)' : 'var(--doc-review-change-bar)');
     if (bars.toggle) {
-      // Word's toggle: the bar takes the pointer, and the surface swaps the view on a press.
+      // The toggle: the bar takes the pointer, and the surface swaps the view on a press.
       bar.dataset.docxChangeBarToggle = '';
       bar.style.pointerEvents = 'auto';
       bar.style.cursor = 'pointer';

@@ -8,9 +8,11 @@
 
 import { lineSegmentFor, lineSegments } from './line-segments.ts';
 import { paragraphLinesIndex } from './paragraph-lines.ts';
+import { isAutomaticHyphenSpan } from './hyphenation/automatic-hyphen-break.ts';
 import { breakEndsLineBefore } from './semantic-caret-line.ts';
 import type { LineRecord, SemanticLayout, TextMeasurer } from './semantic-records.ts';
 import type { CaretGeometry } from './semantic-interaction.ts';
+import type { StoryTableNeighbour } from './table-vertical-navigation.ts';
 
 interface Position {
   readonly paragraphId: string;
@@ -71,8 +73,9 @@ export function lineEdgeTarget(
   if (!segment) return null;
   // A field cut across lines is one model unit: its edges belong to the lines where the
   // field starts and ends, and the visual rule answers inside it.
+  // An automatic hyphen holds no model text, so the line's end is the end of the text before it.
   const edgeSpan = direction < 0 ? segment.spans[0] : segment.spans.at(-1);
-  if (edgeSpan?.projected) return null;
+  if (edgeSpan?.projected && !isAutomaticHyphenSpan(edgeSpan)) return null;
   let offset = direction < 0 ? segment.start : segment.end;
   if (direction > 0 && offset > segment.start && breakEndsLineBefore(line, offset)) offset -= 1;
   const target = { paragraphId: position.paragraphId, offset };
@@ -142,4 +145,9 @@ export interface MoveCaretOptions {
    * not hold the offset is ignored, and the default line for the offset applies.
    */
   readonly lineId?: string;
+  /**
+   * With `stops`: the paragraph Up or Down enters when it leaves one through a table cell or
+   * into a table, from `storyTableNeighbour`. Without it, Up and Down follow the stop order.
+   */
+  readonly tableNeighbour?: StoryTableNeighbour;
 }

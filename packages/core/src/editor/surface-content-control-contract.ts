@@ -24,6 +24,19 @@ export interface ContentControlOps {
    */
   navigate(direction: 'next' | 'previous'): boolean;
   /**
+   * Tab from inside a control that is not rich text: move to the next or previous control in
+   * document order, wrapping (`content-control-tab.ts`). A rich text target takes the caret at
+   * its start; any other target has its content selected. Returns false when Tab keeps its
+   * ordinary meaning.
+   */
+  tab(direction: 'next' | 'previous'): boolean;
+  /**
+   * Run a control's widget as a press on it does: toggle a check box, or open the list of a
+   * drop-down or combo box, or the calendar of a date control. `kind` is the control's
+   * `controlType`. Honours lock and mode refusals.
+   */
+  activate(controlId: string, kind: string): void;
+  /**
    * Set a control's value through `setContentControlValue`. Honours lock / bound refusals.
    * Returns whether the op committed.
    */

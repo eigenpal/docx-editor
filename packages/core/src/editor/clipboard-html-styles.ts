@@ -1,12 +1,12 @@
 import { clipboardLanguageTag } from './clipboard-html-language.ts';
 import { isOriginalValue } from './clipboard-html-revisions.ts';
 import {
-  WORD_CLASS_PARAGRAPH_STYLES,
-  WORD_UNDERLINE_VALUES,
+  DESKTOP_CLASS_PARAGRAPH_STYLES,
+  DESKTOP_UNDERLINE_VALUES,
   type HtmlUnderlineVal,
-} from './clipboard-html-word-elements.ts';
+} from './clipboard-html-desktop-elements.ts';
 
-/** A bounded absolute CSS length in points. Word clipboard HTML commonly uses `in`.
+/** A bounded absolute CSS length in points. Desktop clipboard HTML commonly uses `in`.
  *  A bare `0` (the one unitless length CSS allows) parses as 0. */
 export function parseCssLengthPt(value: string): number | null {
   const trimmed = value.trim().toLowerCase();
@@ -31,8 +31,8 @@ export function parseCssLengthPt(value: string): number | null {
   }
 }
 
-/** Whether bare image extents use Word's point-based clipboard convention. */
-export function isWordClipboardHtml(html: string): boolean {
+/** Whether bare image extents use the desktop point-based clipboard convention. */
+export function isDesktopClipboardHtml(html: string): boolean {
   return (
     html.includes('urn:schemas-microsoft-com:office') ||
     html.includes('mso-') ||
@@ -43,15 +43,18 @@ export function isWordClipboardHtml(html: string): boolean {
   );
 }
 
-/** A built-in Word style named by Word desktop's clipboard HTML class. */
-export function wordParagraphStyleId(element: Element, wordHtml: boolean): string | undefined {
+/** A built-in style named by a desktop clipboard HTML class. */
+export function desktopParagraphStyleId(
+  element: Element,
+  desktopHtml: boolean
+): string | undefined {
   for (const className of element.classList) {
     const heading = /^MsoHeading([1-9])$/.exec(className);
     if (heading) return `Heading${heading[1]}`;
     const onlineHeading = /^Heading([1-9])$/.exec(className);
     if (onlineHeading) return `Heading${onlineHeading[1]}`;
     // One canonical pair table with the write lane, so the two cannot drift.
-    const paired = WORD_CLASS_PARAGRAPH_STYLES.get(className);
+    const paired = DESKTOP_CLASS_PARAGRAPH_STYLES.get(className);
     if (paired !== undefined) return paired;
   }
   // Heading TAGS map to styles only in word-processor HTML, where the target
@@ -61,27 +64,27 @@ export function wordParagraphStyleId(element: Element, wordHtml: boolean): strin
   // loop above maps in every dialect — and marks a DIRECT `w:outlineLvl` heading
   // `docx-outline`, which must NOT gain a Heading style on the round trip.
   if (element.classList.contains('docx-outline')) return undefined;
-  const headingTag = wordHtml ? /^h([1-6])$/.exec(tagOf(element)) : null;
+  const headingTag = desktopHtml ? /^h([1-6])$/.exec(tagOf(element)) : null;
   return headingTag ? `Heading${headingTag[1]}` : undefined;
 }
 
 /** `left`/`right` are PHYSICAL CSS sides; `start`/`end` follow the paragraph direction. */
 export type HtmlParagraphAlign = 'left' | 'center' | 'right' | 'both' | 'start' | 'end';
 
-/** Cap on `<style>` text scanned for Word class `text-align`. Generous — a
+/** Cap on `<style>` text scanned for class `text-align`. Generous — a
  *  corporate template routinely passes 32 KiB, and skipping only part of a
  *  stylesheet could apply a stale alignment a skipped block overrides. */
-export const WORD_STYLE_TEXT_MAX = 262_144;
-const WORD_STYLE_RULE_MAX = 4_096;
-const WORD_STYLE_SELECTOR_MAX = 256;
-const WORD_STYLE_BLOCK_MAX = 2_048;
-const WORD_STYLE_SELECTOR_LIST_MAX = 8;
+export const DESKTOP_STYLE_TEXT_MAX = 262_144;
+const DESKTOP_STYLE_RULE_MAX = 4_096;
+const DESKTOP_STYLE_SELECTOR_MAX = 256;
+const DESKTOP_STYLE_BLOCK_MAX = 2_048;
+const DESKTOP_STYLE_SELECTOR_LIST_MAX = 8;
 
 // Derived from the shared pair table so the alignment scan covers exactly the
 // classes the style mapping understands (plus MsoNormal, alignment-only).
-const WORD_PARAGRAPH_CLASSES: ReadonlySet<string> = new Set([
+const DESKTOP_PARAGRAPH_CLASSES: ReadonlySet<string> = new Set([
   'MsoNormal',
-  ...WORD_CLASS_PARAGRAPH_STYLES.keys(),
+  ...DESKTOP_CLASS_PARAGRAPH_STYLES.keys(),
   ...Array.from({ length: 9 }, (_, index) => `MsoHeading${index + 1}`),
   ...Array.from({ length: 9 }, (_, index) => `Heading${index + 1}`),
 ]);
@@ -95,7 +98,7 @@ const ALIGN_VALUES: ReadonlyMap<string, HtmlParagraphAlign> = new Map([
   ['justify', 'both'],
 ]);
 
-const WORD_CLASS_SELECTOR = /^\s*(p|li|div)\.([A-Za-z][A-Za-z0-9]{0,31})\s*$/i;
+const DESKTOP_CLASS_SELECTOR = /^\s*(p|li|div)\.([A-Za-z][A-Za-z0-9]{0,31})\s*$/i;
 
 function stripHtmlCommentMarkers(css: string): string {
   let out = '';
@@ -139,13 +142,13 @@ function skipAtRule(text: string, at: number): number | null {
 
 function allowlistedClassesOf(selector: string): readonly string[] | null {
   const parts = selector.split(',');
-  if (parts.length === 0 || parts.length > WORD_STYLE_SELECTOR_LIST_MAX) return null;
+  if (parts.length === 0 || parts.length > DESKTOP_STYLE_SELECTOR_LIST_MAX) return null;
   const classes: string[] = [];
   for (const part of parts) {
-    const match = WORD_CLASS_SELECTOR.exec(part);
+    const match = DESKTOP_CLASS_SELECTOR.exec(part);
     if (!match) return null;
     const className = match[2]!;
-    if (!WORD_PARAGRAPH_CLASSES.has(className)) return null;
+    if (!DESKTOP_PARAGRAPH_CLASSES.has(className)) return null;
     if (!classes.includes(className)) classes.push(className);
   }
   return classes;
@@ -172,22 +175,22 @@ function textAlignOf(block: string): HtmlParagraphAlign | undefined {
 }
 
 /**
- * Bounded scan of Word clipboard `<style>` text: exact `p|li|div.<allowlisted-class>`
+ * Bounded scan of clipboard `<style>` text: exact `p|li|div.<allowlisted-class>`
  * selectors only, `text-align` only. Not a CSS cascade. Oversized or malformed input
  * yields no entries rather than a partial hostile parse.
  */
-function scanWordClassAlignments(css: string): {
+function scanDesktopClassAlignments(css: string): {
   readonly ok: boolean;
   readonly alignments: ReadonlyMap<string, HtmlParagraphAlign>;
 } {
   const out = new Map<string, HtmlParagraphAlign>();
   const failed = () => ({ ok: false, alignments: new Map<string, HtmlParagraphAlign>() });
   if (css.length === 0) return { ok: true, alignments: out };
-  if (css.length > WORD_STYLE_TEXT_MAX) return failed();
+  if (css.length > DESKTOP_STYLE_TEXT_MAX) return failed();
   const text = stripHtmlCommentMarkers(css);
   let i = 0;
   let rules = 0;
-  while (i < text.length && rules < WORD_STYLE_RULE_MAX) {
+  while (i < text.length && rules < DESKTOP_STYLE_RULE_MAX) {
     while (i < text.length && text.charCodeAt(i)! <= 32) i += 1;
     if (i >= text.length) break;
     if (text[i] === '@') {
@@ -204,7 +207,7 @@ function scanWordClassAlignments(css: string): {
     const block = text.slice(brace + 1, close);
     rules += 1;
     i = close + 1;
-    if (selector.length > WORD_STYLE_SELECTOR_MAX || block.length > WORD_STYLE_BLOCK_MAX) {
+    if (selector.length > DESKTOP_STYLE_SELECTOR_MAX || block.length > DESKTOP_STYLE_BLOCK_MAX) {
       return failed();
     }
     if (block.includes('{')) return failed();
@@ -218,17 +221,17 @@ function scanWordClassAlignments(css: string): {
   return { ok: true, alignments: out };
 }
 
-export function wordClassAlignmentsFromStyleText(
+export function desktopClassAlignmentsFromStyleText(
   css: string
 ): ReadonlyMap<string, HtmlParagraphAlign> {
-  return scanWordClassAlignments(css).alignments;
+  return scanDesktopClassAlignments(css).alignments;
 }
 
 /** `textContent` of inert `<style>` elements, capped, never `innerHTML`.
  *  FAIL-CLOSED: if any style element is oversized or malformed, the whole scan
  *  yields nothing — applying half a stylesheet could keep a stale alignment a
  *  skipped later block overrides. The generous cap keeps that case rare. */
-export function wordClassAlignmentsFromDocument(
+export function desktopClassAlignmentsFromDocument(
   doc: Document
 ): ReadonlyMap<string, HtmlParagraphAlign> {
   const out = new Map<string, HtmlParagraphAlign>();
@@ -236,8 +239,8 @@ export function wordClassAlignmentsFromDocument(
   if (styles.length > 16) return new Map();
   for (let index = 0; index < styles.length; index += 1) {
     const raw = styles[index]?.textContent ?? '';
-    if (raw.length > WORD_STYLE_TEXT_MAX) return new Map();
-    const scan = scanWordClassAlignments(raw);
+    if (raw.length > DESKTOP_STYLE_TEXT_MAX) return new Map();
+    const scan = scanDesktopClassAlignments(raw);
     if (!scan.ok) return new Map();
     for (const [className, jc] of scan.alignments) {
       out.set(className, jc);
@@ -246,17 +249,17 @@ export function wordClassAlignmentsFromDocument(
   return out;
 }
 
-/** Word head CSS budget for the structured `@list` scan. Style-heavy corporate
+/** Head CSS budget for the structured `@list` scan. Style-heavy corporate
  *  templates routinely pass 32 KiB, and losing the scan there silently degrades
  *  list fidelity — so this cap is generous and oversized ELEMENTS are skipped,
  *  never the whole scan. */
-export const WORD_LIST_STYLE_TEXT_MAX = 262_144;
+export const DESKTOP_LIST_STYLE_TEXT_MAX = 262_144;
 
 /** Concatenated `textContent` of inert `<style>` elements. An element past the
  *  budget is SKIPPED (the rest still contribute); the total stays under the cap. */
-export function wordStyleTextFromDocument(
+export function desktopStyleTextFromDocument(
   doc: Document,
-  maxTotal = WORD_LIST_STYLE_TEXT_MAX
+  maxTotal = DESKTOP_LIST_STYLE_TEXT_MAX
 ): string {
   const styles = doc.getElementsByTagName('style');
   let total = '';
@@ -269,10 +272,10 @@ export function wordStyleTextFromDocument(
 }
 
 /**
- * Stylesheet class `text-align`, then the HTML `align` attribute Word still emits.
+ * Stylesheet class `text-align`, then the HTML `align` attribute desktop clipboards still emit.
  * Inline CSS wins afterwards in `applyParaCss`.
  */
-export function applyWordParagraphAlignment(
+export function applyDesktopParagraphAlignment(
   para: HtmlParaProps,
   element: Element,
   classAlignments: ReadonlyMap<string, HtmlParagraphAlign>
@@ -289,19 +292,19 @@ export function applyWordParagraphAlignment(
   else if (align === 'justify') para.jc = 'both';
 }
 
-/** An image extent in CSS pixels, including Word's bare-point convention. */
+/** An image extent in CSS pixels, including the desktop bare-point convention. */
 export function imageDimensionPx(
   element: Element,
   style: ReadonlyMap<string, string>,
   axis: 'width' | 'height',
-  wordHtml: boolean
+  desktopHtml: boolean
 ): number | null {
   const pt = parseCssLengthPt(style.get(axis) ?? '');
   if (pt !== null && pt > 0) return pt / 0.75;
   const attr = element.getAttribute(axis)?.trim() ?? '';
   if (!/^[1-9]\d{0,4}$/.test(attr)) return null;
   const value = Number.parseInt(attr, 10);
-  return wordHtml ? value / 0.75 : value;
+  return desktopHtml ? value / 0.75 : value;
 }
 
 export function isElement(node: Node): node is Element {
@@ -336,7 +339,7 @@ export interface HtmlRunProps {
   charSpacingTwentieths?: number;
   /** Generic HTML language. The XML emitter selects its script slot. */
   lang?: string;
-  /** Explicit Word ANSI, East Asian, and bidirectional language slots. */
+  /** Explicit ANSI, East Asian, and bidirectional language slots. */
   langVal?: string;
   langEastAsia?: string;
   langBidi?: string;
@@ -401,7 +404,7 @@ const NAMED_COLORS = new Map(
 );
 
 /**
- * CSS / `mso-highlight` names → `ST_HighlightColor`. Word's highlighter writes
+ * CSS / `mso-highlight` names → `ST_HighlightColor`. A desktop highlighter writes
  * `background:yellow;mso-highlight:yellow` and the CSS1 aliases aqua/fuchsia/lime/olive.
  */
 const HIGHLIGHT_ALIASES: ReadonlyMap<string, string> = new Map([
@@ -432,7 +435,7 @@ const HIGHLIGHT_ALIASES: ReadonlyMap<string, string> = new Map([
 const UNSAFE_BACKGROUND = /url\s*\(|image\s*\(|image-set\s*\(|element\s*\(|cross-fade\s*\(/i;
 /** Lowercase `text-underline` token → canonical ST_Underline emission value. */
 const UNDERLINE_VALUES = new Map<string, HtmlUnderlineVal>(
-  WORD_UNDERLINE_VALUES.map((value) => [value.toLowerCase(), value])
+  DESKTOP_UNDERLINE_VALUES.map((value) => [value.toLowerCase(), value])
 );
 
 // The paste walk parses many elements' styles several times (flow gate, paragraph
@@ -496,7 +499,7 @@ export function highlightNameOf(value: string | undefined): string | undefined {
 
 /**
  * A solid colour from `background` / `background-color`. Named highlighter colours
- * remain shading. Only `mso-highlight` carries Word highlighter semantics.
+ * remain shading. Only `mso-highlight` carries highlighter semantics.
  * `url()`, images, and any shorthand that is not wholly a colour are refused.
  */
 export function solidBackground(value: string | undefined): string | null {
@@ -566,7 +569,7 @@ function tabStopsOf(value: string | undefined): readonly HtmlTabStop[] | undefin
       val = raw as HtmlTabAlignment;
       continue;
     }
-    // Word writes `list` on list paragraphs; it behaves as a left tab.
+    // Desktop clipboards write `list` on list paragraphs; it behaves as a left tab.
     if (raw === 'list') {
       val = 'left';
       continue;
@@ -648,7 +651,7 @@ function paragraphBorderOf(
   }
   if (suppressed) return 'suppressed';
   if (val === undefined) return undefined;
-  // A visible style with no width takes Word's default hairline.
+  // A visible style with no width takes the default hairline.
   if (points === undefined) return { val, szEighthPoints: 4, color: color ?? '000000' };
   if (points <= 0) return 'suppressed';
   return {
@@ -658,7 +661,7 @@ function paragraphBorderOf(
   };
 }
 
-/** True for the literal marker span Word emits beside `mso-list` paragraphs.
+/** True for the literal marker span emitted beside `mso-list` paragraphs.
  *  Scans the RAW attribute: a crafted duplicate `mso-list` declaration must not
  *  hide the Ignore token behind last-declaration-wins parsing. */
 export function isMsoListIgnoreMarker(element: Element): boolean {
@@ -788,7 +791,7 @@ export function applyParaCss(para: HtmlParaProps, style: ReadonlyMap<string, str
   } else if (align === 'center') para.jc = 'center';
   else if (align === 'justify') para.jc = 'both';
   if (style.get('direction')?.trim().toLowerCase() === 'rtl') para.bidi = true;
-  // Classic Word paragraphs carry the `margin` SHORTHAND ('margin:0in;
+  // Classic desktop paragraphs carry the `margin` SHORTHAND ('margin:0in;
   // margin-bottom:.0001pt'); expand it, then let the longhands override.
   const shorthand: Record<'top' | 'right' | 'bottom' | 'left', number | null> = {
     top: null,
@@ -816,7 +819,7 @@ export function applyParaCss(para: HtmlParaProps, style: ReadonlyMap<string, str
     }
   }
   // A zero LEFT margin stays unset only on numbered paragraphs: there,
-  // `margin-left:0` is Word's reset that must not override the numbering
+  // `margin-left:0` is a reset that must not override the numbering
   // level's indent. Everywhere else an explicit zero is real — it cancels a
   // style indent, and dropping it would let the style indent reappear on paste.
   const marginLeftPt = parseCssLengthPt(style.get('margin-left') ?? '') ?? shorthand.left;
@@ -853,7 +856,7 @@ export function applyParaCss(para: HtmlParaProps, style: ReadonlyMap<string, str
   const lineHeightPt = parseCssLengthPt(lineHeight);
   if (lineHeightPt !== null && lineHeightPt > 0) {
     para.lineTwentieths = clamp(Math.round(lineHeightPt * 20), 24, 31_680);
-    // Word only writes the rule for `exactly`; a bare absolute line-height is at-least.
+    // The rule is written only for `exactly`; a bare absolute line-height is at-least.
     para.lineRule = lineRule === 'exactly' ? 'exact' : 'atLeast';
   } else if (/^\d+(\.\d+)?$/.test(lineHeight) && Number.parseFloat(lineHeight) > 0) {
     para.lineTwentieths = clamp(Math.round(240 * Number.parseFloat(lineHeight)), 24, 9600);
@@ -883,9 +886,9 @@ export function applyParaCss(para: HtmlParaProps, style: ReadonlyMap<string, str
   if (shading) para.shdFill = shading;
   const tabs = tabStopsOf(style.get('tab-stops'));
   if (tabs !== undefined) para.tabs = tabs;
-  // Word writes only the shorthand when all four edges match. An explicit
+  // Desktop clipboards write only the shorthand when all four edges match. An explicit
   // `border-<edge>:none` SUPPRESSES the edge instead of falling back to it.
-  // The fallback collapses per PARSE, not per string: Word's mso-border-alt
+  // The fallback collapses per PARSE, not per string: the mso-border-alt
   // vocabulary (thick-thin-*, wave, triple) is mostly outside the parser, and an
   // unparseable alt must not shadow the parseable CSS shorthand beside it.
   const commonBorder =

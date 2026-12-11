@@ -28,7 +28,7 @@ function attributeValue(node: OoxmlElement, localName: string): string | undefin
  *   - With neither, including no element at all, the look is `04A0`: header row, first
  *     column and row banding.
  *
- * Measured against reference renders in compatibility modes 12, 14 and 15 with a style
+ * Checked in compatibility modes 12, 14 and 15 with a style
  * that shades every condition differently.
  */
 export interface TableLook {
@@ -153,7 +153,7 @@ export function headerBlockRowCount(
  * Which of the style's conditional formats apply to one cell, weakest first.
  *
  * Everything is derived from the look and the cell's place in the grid. A `w:cnfStyle`
- * (17.4.7, 17.4.8) is a record the producer wrote of the conditions it applied; it can be
+ * (17.4.7, 17.4.8) is a saved record of the conditions applied at save time; it can be
  * stale after an edit and is not read. Structural conditions key on the GRID COLUMN the
  * cell occupies, so a `gridSpan` or a `w:gridBefore` earlier in the row cannot shift them.
  */

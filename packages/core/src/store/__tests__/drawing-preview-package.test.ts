@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createDrawingPreviewPackage, inspectDrawingSupport, readOoxmlPackage } from '../index.ts';
-import { smartArtDocx } from './smartart-fixture.ts';
+import { diagramDocx } from './diagram-fixture.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -67,9 +67,9 @@ function open(bytes: Uint8Array) {
   return read.package;
 }
 
-test('a SmartArt diagram travels with its diagram parts and theme, and renders again', () => {
+test('a DrawingML diagram travels with its diagram parts and theme, and renders again', () => {
   const pkg = open(
-    smartArtDocx({ shapes: [{ preset: 'rect', off: [1000, 2000], ext: [3000, 4000] }] })
+    diagramDocx({ shapes: [{ preset: 'rect', off: [1000, 2000], ext: [3000, 4000] }] })
   );
   const entry = inspectDrawingSupport(pkg).entries[0]!;
   const result = createDrawingPreviewPackage(pkg, entry);

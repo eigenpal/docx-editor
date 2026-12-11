@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "A first double-click in a note missed the word. A right-click missed its field. Undo could lose the edit from view.",
+  "after": "Double-click selects the word. Right-click opens the field menu. Undo keeps the restored edit or body position in view.",
+  "reason": "Pointer handling and scrolling use each editor's local state. Field updates and undo use the existing shared operations.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-note-field-press-undo-view.test.ts",
+    "packages/core/src/editor/__tests__/history-reveal-story.test.ts",
+    "packages/core/src/editor/__tests__/note-text-presses.test.ts"
+  ],
+  "changeset": "note-presses-story-undo-view",
+  "migration": null
+}

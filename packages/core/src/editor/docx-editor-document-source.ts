@@ -1,16 +1,18 @@
 // What `createDocxEditor` and `load` accept as a document, turned into bytes or a reason.
 
 import type { DocumentSource } from '@docx-editor.dev/core/contracts/editor';
-import { blankDocumentBytes } from './blank-document.ts';
+import { blankDocumentBytes } from '../store/package/blank-document.ts';
 
 export function normalizeSource(source: DocumentSource): Uint8Array | null {
-  // `'blank'` is Word's blank template, minted here rather than by every host: omitting
+  // `'blank'` is the standard blank template, minted here rather than by every host: omitting
   // the document is NOT a way to ask for an empty one, and the engine should not make
   // hosts discover that the hard way. Fresh bytes per call, so two editors opened blank
   // never alias one buffer.
   if (source === 'blank') return blankDocumentBytes();
-  if (source instanceof Uint8Array) return source;
-  if (source instanceof ArrayBuffer) return new Uint8Array(source);
+  // A zero-byte file holds no document at all, so it opens as a new blank document.
+  if (source instanceof Uint8Array) return source.byteLength === 0 ? blankDocumentBytes() : source;
+  if (source instanceof ArrayBuffer)
+    return source.byteLength === 0 ? blankDocumentBytes() : new Uint8Array(source);
   // Any OTHER string is a mistake worth naming. Falling through to the handle branch below
   // would answer a `document="/report.docx"` or a `'Blank'` typo with "a DocumentHandle
   // cannot be re-loaded", which names a type the caller never mentioned.

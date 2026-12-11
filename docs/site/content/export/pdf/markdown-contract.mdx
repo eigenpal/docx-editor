@@ -58,7 +58,7 @@ Matching settings do not guarantee identical pagination. Missing glyphs, fallbac
 | Open refusal | `DocumentOpenError` | `PdfDocumentOpenError` |
 | Font discovery | Packaged and embedded sources | Installed, packaged, and embedded sources |
 | Optional ligatures | Off | On unless `documentLigatures` is `false` |
-| Unsupported content | Warnings for omissions | Strict refusal by default; `fidelityPolicy: 'best-effort'` |
+| Unsupported content | Warnings for omissions | Diagnostics by default; refusal with `fidelityPolicy: 'strict'` |
 | Comments | Structured review data | Native PDF annotations, unless `comments` is `false` |
 | Charts | Saved fallback picture | Drawn by the drawing module, or the saved fallback |
 | Reuse | Export sessions and detached layouts | Font-backed export sessions only |

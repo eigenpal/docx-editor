@@ -73,7 +73,7 @@ export interface TextMeasurer {
    */
   syntheticBold?(style: ResolvedRunStyle): boolean;
   /**
-   * Optional `OS/2` strikeout stroke for the resolved face, at the drawn size. Word paints
+   * Optional `OS/2` strikeout stroke for the resolved face, at the drawn size. Layout paints
    * `w:separator` as a strikeout, so the note rule reads its thickness and offset here rather
    * than assuming one face's numbers. Undefined keeps the caller's own default.
    */

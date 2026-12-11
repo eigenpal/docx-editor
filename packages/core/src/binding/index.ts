@@ -46,6 +46,12 @@ export type {
   ChartLanes,
   DuplicateChartInput,
 } from '../store/store/tree-package-charts.ts';
+export type {
+  EmbeddedObjectLanes,
+  EmbeddedObjectReplacement,
+  TrackedPictureReplacement,
+} from '../store/store/tree-package-embedded-objects.ts';
+export type { ImageTransactOptions } from '../store/store/tree-package-images.ts';
 export {
   mountTreeSurface,
   type TreeSurface,

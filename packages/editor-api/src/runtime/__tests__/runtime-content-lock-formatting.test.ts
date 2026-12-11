@@ -4,8 +4,8 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/editor-a
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // A browser runtime runs over the editor's own store, so it meets the host's
-// `contentLockPolicy`. Without the option a font write inside a `cannotEdit` control refuses, as
-// in Word. With it the write applies, and a text write still refuses.
+// `contentLockPolicy`. Without the option a font write inside a `cannotEdit` control refuses.
+// With it the write applies, and a text write still refuses.
 
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 if (!GlobalRegistrator.isRegistered) GlobalRegistrator.register();

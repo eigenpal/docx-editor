@@ -13,8 +13,10 @@ import {
 } from './bidi-directives.ts';
 import { PICTURE_CHAR } from './line-picture-alignment.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
-import { isCollapsibleLineEndWhitespace } from './line-end-whitespace.ts';
+import { isLineEndSpaceSpan } from './line-end-whitespace.ts';
 import { itemizeScriptFontSlots } from './script-itemization.ts';
+import { hasComplexScriptText } from '../store/package/font-slot-classes.ts';
+import { splitPiecesByScript } from './script-piece-split.ts';
 import { runBorderGapBeside, runBorderGapBetween } from './run-border-advance.ts';
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
 import { measureDisplayText } from './run-style.ts';
@@ -132,13 +134,16 @@ export function bidiPieces(
   const isPicture = (piece: FieldAwarePiece | undefined) =>
     piece?.inlineDrawing !== undefined && piece.text === PICTURE_CHAR;
   const text = pieces.map((piece) => piece.text).join('');
+  // A left-to-right paragraph takes no bidi resolution. Its pieces split where the script
+  // changes, and the shaper reads each piece's script from its text (Devanagari, Tamil,
+  // Telugu, Khmer, Myanmar and others shape with their own rules, never as Latin).
   if (
     !rtl &&
     !RIGHT_TO_LEFT_LETTER.test(text) &&
     !hasRtlBidiDirective(pieces) &&
     !pieces.some((piece) => !isPicture(piece) && runIsRtl(piece.props))
   )
-    return pieces;
+    return hasComplexScriptText(text) ? splitPiecesByScript(pieces) : pieces;
   const resolvable = pieces.map((piece, index): FieldAwarePiece => {
     // Numeric fields and note marks occupy one model character regardless of display width.
     // Resolve one digit with the same bidi class, then restore the complete atom unchanged.
@@ -637,7 +642,7 @@ function bidiOrder(
     index < end;
     index++
   ) {
-    if (spacesKeepLevel && isCollapsibleLineEndWhitespace(spans[index]!.text)) continue;
+    if (spacesKeepLevel && isLineEndSpaceSpan(spans[index]!)) continue;
     levels[index] =
       spacesKeepLevel && index > start && breakAfterSpaces(spans, index)
         ? levels[index - 1]!
@@ -657,7 +662,7 @@ function breakAfterSpaces(spans: readonly StyleSpanRecord[], index: number): boo
     (spans[before]!.text === '\n' || spans[before]!.text === PAGE_BREAK_CHAR)
   )
     before--;
-  return before < index && isCollapsibleLineEndWhitespace(spans[before]!.text);
+  return before < index && isLineEndSpaceSpan(spans[before]!);
 }
 
 /** UAX #9 L2 over `levels[start, end)`: the source indices in visual (left-to-right) order. */
@@ -723,7 +728,7 @@ export function reorderBidiSpans(
       // A break after the spaces stays beside them, so the caret before it does too.
       if (index >= trailing && breakAfterSpaces(spans, index)) return directionAt(index - 1);
       return index >= trailing &&
-        !isCollapsibleLineEndWhitespace(spans[index]!.text) &&
+        !isLineEndSpaceSpan(spans[index]!) &&
         // An ignored page break is absent: it keeps the direction of the text beside it.
         !(pageBreaksIgnored && spans[index]!.text === PAGE_BREAK_CHAR)
         ? paragraphRtl
@@ -737,7 +742,7 @@ export function reorderBidiSpans(
       groups.push({ start, end, rtl: direction });
       start = end;
     }
-    // Word places direction groups in paragraph order, then resolves each group's
+    // Layout places direction groups in paragraph order, then resolves each group's
     // internal Unicode order. A numeric LTR group remains intact beside an RTL run.
     if (paragraphRtl) groups.reverse();
     for (const group of groups) {

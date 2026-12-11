@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 /**
- * EditorToolbar — Google Docs-style 2-level compound component.
+ * EditorToolbar — 2-level compound component.
  *
  * Usage:
  *   <EditorToolbar {...toolbarProps}>

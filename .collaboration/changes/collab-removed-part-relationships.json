@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "A participant who added a relationship to a header or footer part while another participant removed that part left the relationship in shared state. Every replica showed it, and each saved copy held a Relationships part for the removed part. A new part that took the removed part's name later showed the stale relationship.",
+  "after": "Package read rule: a relationship, and a Relationships part, whose source part has a deleted entry in the parts map, no live part or binary under that name, and no part the view shows from its root under that name, is not shown. Write: a putXmlPart effect for a name with such a deleted entry first deletes the relationships that still name it, with the existing deleteRelationship write. An undo that restores the part through Yjs shows the relationships again.",
+  "reason": "The read rule writes nothing and reads only the parts map's deleted entries and the relationship records, which every replica holds alike, so every replica of this release shows one package. The write uses the existing relationship deletion only, which released participants apply as before. A released participant in the same room still shows the stale relationship of a removed part and saves it in its copies. Its edits stay valid shared updates, which this release reads with the new rule.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-removed-part-relationships.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-header-footer-part-removal.test.ts"
+  ],
+  "changeset": "collab-removed-part-relationships",
+  "migration": null
+}

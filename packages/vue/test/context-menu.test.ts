@@ -139,9 +139,11 @@ describe('DocxEditorContextMenu', () => {
         'edit.pasteWithoutFormatting',
         'format.copyFormatting',
         'format.pasteFormatting',
+        'paragraph.dialog',
         'edit.delete',
         'edit.selectAll',
         'text.link',
+        'insert.pageBreak',
       ]);
     } finally {
       mounted.unmount();
@@ -211,6 +213,20 @@ describe('DocxEditorContextMenu', () => {
       const row = mounted.container.querySelector<HTMLElement>('[data-slot="edit.paste"]')!;
       expect(row.getAttribute('aria-disabled')).toBe('true');
       expect(row.getAttribute('title')).toBe('Read permission denied.');
+      // WAI-ARIA 1.2: `aria-labelledby` names the row by its label (and shortcut), so the
+      // screen-reader copy of the reason in the row content is the description only.
+      const textOf = (ids: string | null) =>
+        (ids ?? '')
+          .split(' ')
+          .filter(Boolean)
+          .map((id) => document.getElementById(id)?.textContent ?? '')
+          .join(' ');
+      const name = textOf(row.getAttribute('aria-labelledby'));
+      expect(name.startsWith(row.querySelector('.docx-menubar__item-label')!.textContent!)).toBe(
+        true
+      );
+      expect(name).not.toContain('Read permission denied.');
+      expect(textOf(row.getAttribute('aria-describedby'))).toBe('Read permission denied.');
     } finally {
       mounted.unmount();
     }
@@ -294,4 +310,70 @@ test('Vue TOC context rows include Remove, and selecting it removes the TOC', as
   } finally {
     host.unmount();
   }
+});
+
+describe('Insert page break row (Vue)', () => {
+  test('writes a page break at the caret, closes, and undoes in one step', async () => {
+    const mounted = mountMenu();
+    try {
+      await flush();
+      const editor = mounted.editor();
+      const paragraphId = editor.surface!.session.paragraphIds()[0]!;
+      editor.surface!.setSelection({
+        anchor: { paragraphId, offset: 2 },
+        head: { paragraphId, offset: 2 },
+      });
+      await openMenu(mounted.container);
+      const row = panel(mounted.container)!.querySelector<HTMLElement>(
+        '[data-slot="insert.pageBreak"]'
+      )!;
+      expect(row.textContent).toContain('contextMenu.insertPageBreak');
+      expect(row.getAttribute('aria-disabled')).not.toBe('true');
+      row.click();
+      await flush();
+      expect(panel(mounted.container)).toBeNull();
+      // The break goes in a paragraph of its own, between the text before and after the caret.
+      expect(editor.surface!.session.paragraphIds().length).toBe(3);
+      editor.exec({ type: 'undo' });
+      await flush();
+      expect(editor.surface!.session.paragraphIds().length).toBe(1);
+    } finally {
+      mounted.unmount();
+    }
+  });
+
+  test('a host hides the row in place', async () => {
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const app = createApp({
+      render: () =>
+        h(
+          DocxEditorRoot,
+          { document: SOURCE },
+          {
+            default: () =>
+              h(DocxEditorViewport, null, {
+                default: () => [
+                  h(DocxEditorContent),
+                  h(
+                    DocxEditorContextMenu,
+                    { t },
+                    { default: () => [h(DocxEditorContextMenu.InsertPageBreak, { hidden: true })] }
+                  ),
+                ],
+              }),
+          }
+        ),
+    });
+    app.mount(container);
+    try {
+      await flush();
+      await openMenu(container);
+      expect(rows(container).map((row) => row.dataset.slot)).not.toContain('insert.pageBreak');
+      expect(rows(container).map((row) => row.dataset.slot)).toContain('edit.cut');
+    } finally {
+      app.unmount();
+      container.remove();
+    }
+  });
 });

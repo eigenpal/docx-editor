@@ -7,7 +7,7 @@ Date: 2026-07-31. Branch: `docx-editor-v2`.
 The v2 engine reads section geometry (`readSectionProperties` →
 `geometryOfSection` → layout) but has no write path. This change adds one, and
 wires it into chrome: draggable ruler margins and a Page Setup dialog
-(File > Page setup in the Google-Docs reference screenshots). Opening files
+(File > Page setup in the design screenshots). Opening files
 with landscape pages already paginates correctly (layout uses `pgSz@w/@h`
 directly); the read-side gap is only that `landscape` is derived solely from
 `w:orient`, so a file storing swapped dimensions without the attribute reports
@@ -19,9 +19,9 @@ portrait.
    least one required): `pageWidthTwips`, `pageHeightTwips`, `orientation`,
    `marginTopTwips/RightTwips/BottomTwips/LeftTwips`. It applies to EVERY
    `w:sectPr` in the part — mid-body sections included — because the dialog
-   and the ruler mean "this document" (Word's "Apply to: Whole document").
+   and the ruler mean "this document" ("Apply to: Whole document").
    Updating only the body-level section left a multi-section file saying
-   "portrait, …, landscape", which Word renders as mixed orientation (found
+   "portrait, …, landscape", which renders as mixed orientation (found
    live on the demo document, which carries five sections). A document with
    no section at all gets a body-level one minted as the body's last child.
    No paragraph id, unlike every existing op. Validation mirrors the read-side
@@ -34,7 +34,7 @@ portrait.
    the op carries into `pgSz`/`pgMar`, preserving `header`/`footer`/`gutter`
    and unknown attributes and every sibling child (`cols`, `titlePg`,
    `headerReference`, ...). `orient="landscape"` is written when landscape;
-   the attribute is removed for portrait (Word's own shape). Impact:
+   the attribute is removed for portrait (the saved-file shape). Impact:
    `flow-structural` with empty dirty set — the layout session context string
    already includes geometry, so checkpoints and caches invalidate; undo
    snapshots the whole part, so history is free.
@@ -83,7 +83,7 @@ and paginates each against its own geometry (next-page boundaries start a new
 sheet; `continuous` with an unchanged geometry shares one; sheets of mixed
 sizes stack cumulatively and centre against the widest). Reads
 (`getPageSetup`, `snapshot().pageSetup`, rulers) follow the CARET's section.
-Writes take Word's "Apply to": `scope: 'section'` anchors the op to the
+Writes take an "Apply to" scope: `scope: 'section'` anchors the op to the
 selection's governing section; ruler drags are always this-section. An
 orientation change without explicit dimensions swaps each written section's
 own dimensions. `insertBreak` kind `section` splits at the caret and mints a

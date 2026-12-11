@@ -3,6 +3,7 @@ import type { LineRecord, SemanticLayout } from './semantic-records.ts';
 import { paragraphFragmentsOf } from './semantic-records.ts';
 import { paragraphLinesFor, type PlacedLine } from './paragraph-lines.ts';
 import { PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
+import { isGraphemeBoundary } from './grapheme.ts';
 
 /**
  * Whether a LATER line of the same paragraph starts at this offset, and so owns it.
@@ -166,6 +167,8 @@ export function laterLineWithDrawingAt(
  * True when `offset` sits strictly inside a span that is not a 1:1 model↔paint mapping
  * (projected PAGE digits, leaders) — those interiors are not navigable caret stops.
  * Tabs keep a 1:1 `\t` range; their wide box is still only two stops (before/after).
+ * Nor is the inside of one grapheme: a caret between the halves of a surrogate pair or within
+ * an emoji sequence splits a character the reader sees as one.
  */
 export function isNonNavigableInterior(
   line: LineRecord,
@@ -176,6 +179,7 @@ export function isNonNavigableInterior(
     if (offset <= span.range.start || offset >= span.range.end) continue;
     if (span.projected) return true;
     if (span.text.length !== span.range.end - span.range.start) return true;
+    if (!isGraphemeBoundary(span.text, offset - span.range.start)) return true;
   }
   return false;
 }

@@ -1,7 +1,7 @@
 // How far back a float's wrap band reaches.
 //
 // A picture pinned to the top of the margin sits where it sits whatever the text does, so
-// Word wraps EVERY line it crosses on the page — including the lines of paragraphs that come
+// layout wraps EVERY line it crosses on the page — including the lines of paragraphs that come
 // before its anchor, and the lines of its own paragraph that come before the anchor
 // character. A picture positioned relative to its paragraph cannot: reaching back would move
 // the paragraph that positions it.

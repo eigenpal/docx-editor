@@ -1,5 +1,9 @@
 import { defineComponent, ref, watch, type CSSProperties, type PropType, type VNode } from 'vue';
-import { hostDocumentOf, listenForOutsidePress } from '@docx-editor.dev/core/editor';
+import {
+  isComposingKeyEvent,
+  hostDocumentOf,
+  listenForOutsidePress,
+} from '@docx-editor.dev/core/editor';
 import type { DocxEditorChildren } from '../docx-editor-children';
 import { useStableDocxId } from '../lib/stable-id';
 import { useTranslation } from '../i18n';
@@ -341,7 +345,7 @@ const ContentControlRoot = defineComponent({
       (open, _, onCleanup) => {
         if (!open) return;
         const onKeyDown = (event: KeyboardEvent): void => {
-          if (event.key !== 'Escape') return;
+          if (event.key !== 'Escape' || isComposingKeyEvent(event)) return;
           event.preventDefault();
           chrome.closeInspector();
         };

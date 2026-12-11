@@ -49,7 +49,7 @@ const UPRIGHT = anchor({
   uri: SHAPE_URI,
 });
 
-/** A shape with a VML fallback copy, as DOCX producers write it. */
+/** A shape with a VML fallback copy, as files usually carry it. */
 const WITH_FALLBACK = anchor({
   id: 13,
   name: 'With fallback',

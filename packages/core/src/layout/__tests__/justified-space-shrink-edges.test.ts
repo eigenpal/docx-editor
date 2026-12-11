@@ -1,0 +1,75 @@
+import { expect, test } from 'bun:test';
+import { layoutContext, load } from './anchored-drawing-test-fixtures.ts';
+import { layoutSemanticDocument } from '../semantic-layout.ts';
+import { linesOf, type LineRecord, type TextMeasurer } from '../semantic-records.ts';
+
+// A justified line (`w:jc` `both`, CT_Jc, ECMA-376 Part 1 §17.3.1.13) in a modern mode keeps
+// the word that overflows it when its spaces can give up a quarter of their advance. The
+// spaces before the line's first character, and a space directly before or after an inline
+// object (`w:drawing`, CT_Drawing, §17.3.3.9), keep their advance: they lend nothing.
+
+// A letter is 10pt and a space 4pt, so each lending space gives up at most 1pt.
+const measurer: TextMeasurer = {
+  measure(text, style) {
+    let width = 0;
+    for (const c of text) width += c === ' ' ? 4 + (style.shaping?.wordSpacingPt ?? 0) : 10;
+    return width;
+  },
+  lineMetrics: () => ({ height: 14, baseline: 11 }),
+};
+
+const NS =
+  'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" ' +
+  'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
+  'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
+  'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" ' +
+  'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+const PIC = 'http://schemas.openxmlformats.org/drawingml/2006/picture';
+/** A 30pt square inline picture. */
+const picture =
+  '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">' +
+  '<wp:extent cx="381000" cy="381000"/><wp:docPr id="1" name="pic"/>' +
+  `<a:graphic><a:graphicData uri="${PIC}"><pic:pic><pic:nvPicPr><pic:cNvPr id="1" name=""/>` +
+  '<pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/>' +
+  '</a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:ext cx="381000" cy="381000"/></a:xfrm>' +
+  '<a:prstGeom prst="rect"/></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline>' +
+  '</w:drawing></w:r>';
+const run = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+
+function firstLine(runs: string, width: number, compatibilityMode = 15): LineRecord {
+  const part = load(
+    `<w:document ${NS}><w:body><w:p><w:pPr><w:jc w:val="both"/></w:pPr>${runs}</w:p>` +
+      `<w:sectPr><w:pgSz w:w="${(width + 50) * 20}" w:h="6000"/>` +
+      '<w:pgMar w:left="500" w:right="500" w:top="500" w:bottom="500"/></w:sectPr></w:body></w:document>'
+  );
+  const result = layoutSemanticDocument(part, 1, {
+    measurer,
+    compatibilityMode,
+    inlineDrawingLayout: layoutContext(part),
+  });
+  return linesOf(result)[0]!;
+}
+const text = (line: LineRecord) => line.spans.map((span) => span.text).join('');
+const startOf = (line: LineRecord, word: string) =>
+  line.spans.find((span) => span.text.startsWith(word))!.box.x;
+
+test('a space before the first character of a line lends nothing', () => {
+  // " aa bb cc dd ee" is 120pt. Its four inner spaces lend 4pt; the opening space lends none.
+  const leading = run(' ') + run('aa bb cc dd ee ff gg');
+  expect(text(firstLine(leading, 116.5)).trimEnd()).toBe(' aa bb cc dd ee');
+  expect(text(firstLine(leading, 115.5)).trimEnd()).toBe(' aa bb cc dd');
+  // Without the opening space the same four spaces keep the word at the same shortfall.
+  expect(text(firstLine(run('aa bb cc dd ee ff gg'), 112.5)).trimEnd()).toBe('aa bb cc dd ee');
+});
+
+test('a line with an inline picture shrinks its spaces, except the two beside the picture', () => {
+  // "aa bb [picture] cc dd ee" is 150pt with five spaces. Three of them lend 3pt.
+  const runs = run('aa bb ') + picture + run(' cc dd ee ff gg');
+  const kept = firstLine(runs, 147.5);
+  expect(text(kept).trimEnd()).toBe('aa bb  cc dd ee');
+  // The spaces beside the picture keep their 4pt; the others give up 2.5pt between them.
+  expect(startOf(kept, 'cc') - startOf(kept, 'bb')).toBeCloseTo(20 + 4 + 30 + 4, 6);
+  expect(startOf(kept, 'ee') - startOf(kept, 'cc')).toBeCloseTo(48 - (2.5 * 2) / 3, 6);
+  // 3.5pt is more than the three lending spaces give, though five spaces could.
+  expect(text(firstLine(runs, 146.5)).trimEnd()).toBe('aa bb  cc dd');
+});

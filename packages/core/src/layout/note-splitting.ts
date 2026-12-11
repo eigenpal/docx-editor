@@ -21,8 +21,8 @@ export interface NoteSplitReasons {
  *
  * `w:widowControl` (§17.3.1.44) governs a note paragraph exactly as it governs a body one:
  * never one line alone on either side of the break. A three-line endnote with room for two
- * therefore moves whole, which is what the reference does: a corpus document once kept two of
- * its lines and stranded the third, and the reference opens the area on the next page instead.
+ * therefore moves whole: a corpus document once kept two of
+ * its lines and stranded the third, where the area must open on the next page instead.
  *
  * `canRetreat` is the fail-open switch. Retreating is only safe when the next page offers
  * more room than this one; when the note already has the full column, a paragraph that
@@ -86,7 +86,10 @@ function splitParagraphFragmentByBottom(
   const tailLast = tailLines[tailLines.length - 1]!;
   const tailTop = tailLines[0]!.box.y;
   const tailBottom = tailLast.box.y + tailLast.box.height;
-  const tailBorders = fragment.borders?.filter((stroke) => stroke.side !== 'top');
+  // A `w:between` rule opens the paragraph like a top rule (`groupOpeningEdge`): the head keeps it.
+  const tailBorders = fragment.borders?.filter(
+    (stroke) => stroke.side !== 'top' && stroke.side !== 'between'
+  );
   const tail: ParagraphFragmentRecord = {
     ...fragment,
     id: `${fragment.paragraphId}#f${fragment.fragmentIndex + 1}`,
@@ -109,11 +112,17 @@ function splitParagraphFragmentByBottom(
     ...(fragment.bottomBorder ? { bottomBorder: fragment.bottomBorder } : {}),
     ...(fragment.shadingBox
       ? {
+          // The tail keeps the fill's own bottom: the bottom rule, or the space after when
+          // the fill runs on into the next paragraph of its group (`paragraphFillBox`).
           shadingBox: {
             x: fragment.shadingBox.x,
             y: tailTop,
             width: fragment.shadingBox.width,
-            height: Math.max(0, tailBottom - tailTop),
+            height: Math.max(
+              0,
+              tailBottom - tailTop,
+              fragment.shadingBox.y + fragment.shadingBox.height - tailTop
+            ),
           },
         }
       : {}),

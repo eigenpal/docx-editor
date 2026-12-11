@@ -17,6 +17,8 @@ import { unloadableSourceReason } from './docx-editor-support.ts';
 const REASONS: Readonly<Record<DocumentOpenDiagnosticCode, DocumentOpenFailureReason>> = {
   'open.zip-corrupt': 'damaged',
   'open.zip-invalid-entry-name': 'damaged',
+  'open.legacy-binary-format': 'legacy-format',
+  'open.password-protected': 'password-protected',
   'open.xml-malformed': 'damaged',
   'open.content-types-invalid': 'damaged',
   'open.relationships-invalid': 'damaged',
@@ -38,6 +40,14 @@ const REASONS: Readonly<Record<DocumentOpenDiagnosticCode, DocumentOpenFailureRe
 /** The refusal a person sees for one open code. Frozen, and a new object for each call. */
 export function documentOpenFailure(code: DocumentOpenDiagnosticCode): DocumentOpenFailure {
   return Object.freeze({ code, reason: REASONS[code] ?? 'unknown' });
+}
+
+/** The refusal a person sees for a refused package read or session open. */
+export function refusedOpenFailure(refused: {
+  readonly reason: string;
+  readonly limit?: string;
+}): DocumentOpenFailure {
+  return documentOpenFailure(openDiagnosticCode(refused.reason, refused.limit));
 }
 
 /** The facade's refused-open state. */

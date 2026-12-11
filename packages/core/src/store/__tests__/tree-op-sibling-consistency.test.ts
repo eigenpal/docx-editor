@@ -1,4 +1,4 @@
-// What Word keeps in step when an edit lands.
+// What stays in step when an edit lands.
 //
 // Every case here is one edit that writes one place in the tree and must NOT leave a sibling
 // place stale or deleted: a `w:pPr` rewrite that erases the section mark it cannot express, a
@@ -118,7 +118,7 @@ describe('a paragraph property write keeps what it cannot express', () => {
       op: 'setParagraphProperties',
       paragraphId: id!,
       // Toolbar order: centre first, then indent. `w:ind` precedes `w:jc` in CT_PPr
-      // (17.3.1.26), and Word refuses to open a `w:pPr` whose children are out of sequence.
+      // (17.3.1.26), and a `w:pPr` whose children are out of sequence makes the file invalid.
       properties: [
         { localName: 'jc', attributes: { val: 'center' } },
         { localName: 'ind', attributes: { left: '720' } },
@@ -154,7 +154,7 @@ describe('a run property write keeps what it cannot express', () => {
       properties: [{ localName: 'i' }, { localName: 'b' }],
     });
     const xml = xmlOf(next);
-    // `w:rStyle` is a character style — Word never drops one because Bold was pressed.
+    // `w:rStyle` is a character style — the editor never drops one because Bold was pressed.
     expect(xml).toContain('<w:rStyle w:val="Emphasis"/>');
     expect(xml).toContain('<w:lang w:val="fr-FR"/>');
     expect(xml).toContain('<w:b/>');
@@ -278,10 +278,10 @@ describe('a join keeps the section boundary the deleted mark carried', () => {
 });
 
 describe('ops write the ONE w:pPr a paragraph already has', () => {
-  // Word writes the paragraph mark before `w:sectPr` (CT_PPr, 17.3.1.26). That shape used
+  // Files put the paragraph mark before `w:sectPr` (CT_PPr, 17.3.1.26). That shape used
   // to demote `w:pPr` to a generic node on read; the shape rule now matches the schema, so
   // it reads TYPED. Either way every op has to write THAT element: minting a second
-  // `w:pPr` produces a `w:p` Word refuses to open, so these stay kind-agnostic.
+  // `w:pPr` produces an invalid `w:p`, so these stay kind-agnostic.
   const DEMOTED =
     '<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="3"/></w:numPr>' +
     `<w:rPr><w:sz w:val="40"/></w:rPr>${SECTION}</w:pPr>` +

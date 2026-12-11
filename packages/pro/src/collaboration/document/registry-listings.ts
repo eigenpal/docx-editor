@@ -13,6 +13,50 @@ export interface ChildListings {
   readonly childrenSnapshot: Map<LogicalId, readonly LogicalId[]>;
 }
 
+/**
+ * The parents a registry listed each id under before Yjs delivered the events of that write.
+ * Listings learn of those insertions only from the events, so an unlink reads both, and no
+ * other child array can hold the id. Scanning every record for each tombstoned node made a
+ * whole-document delete cost the size of the document per node.
+ *
+ * The notes clear after ALL queued transactions, not after one event batch: a transaction
+ * opened during another one's cleanup delivers its events later, and its notes must survive
+ * the earlier batch.
+ */
+export class PendingListings {
+  private readonly parents = new Map<LogicalId, Set<LogicalId>>();
+  private readonly clearAll = () => this.clear();
+  private doc: Y.Doc | null = null;
+
+  attach(doc: Y.Doc): void {
+    this.doc = doc;
+    doc.on('afterAllTransactions', this.clearAll);
+  }
+
+  detach(): void {
+    this.doc?.off('afterAllTransactions', this.clearAll);
+    this.doc = null;
+  }
+
+  note(childId: LogicalId, parentId: LogicalId): void {
+    const listed = this.parents.get(childId);
+    if (listed) listed.add(parentId);
+    else this.parents.set(childId, new Set([parentId]));
+  }
+
+  /** The parents `listings` names for `childId`, plus the ones noted since the last events. */
+  parentsOf(listings: ReadonlyMap<LogicalId, ReadonlySet<LogicalId>>, childId: LogicalId) {
+    const all = new Set(listings.get(childId) ?? []);
+    for (const parentId of this.parents.get(childId) ?? []) all.add(parentId);
+    return all;
+  }
+
+  /** Every queued event arrived, so `listings` now holds every noted insertion. */
+  clear(): void {
+    this.parents.clear();
+  }
+}
+
 export function addListing(index: ChildListings, childId: LogicalId, parentId: LogicalId): void {
   const listed = index.listings.get(childId) ?? new Set<LogicalId>();
   listed.add(parentId);

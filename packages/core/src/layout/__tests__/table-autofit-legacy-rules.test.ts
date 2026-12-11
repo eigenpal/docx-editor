@@ -1,4 +1,4 @@
-// Column widths of two table shapes, from reference renders of synthetic controls:
+// Column widths of two table shapes, measured on synthetic controls:
 //
 // - An automatic-width AutoFit table (17.4.52, 17.4.63) before mode 15 sizes each column as its
 //   content plus the larger of each cell margin and half its simple side rule. The rule width is

@@ -142,7 +142,7 @@ function tableProperties(nextId: () => string, wml: WmlFreshNamespaceContext): O
     attribute('w', '0', wml),
     attribute('type', 'auto', wml),
   ]);
-  // Word's own default for a new table: banding off, first row and first column
+  // The standard default for a new table: banding off, first row and first column
   // emphasised if a style is later applied.
   const look = fresh('tblLook', nextId, wml, [
     attribute('val', '04A0', wml),
@@ -381,8 +381,8 @@ export function applyInsertTable(
     : undefined;
   const built = buildTable(op, w14Prefix, usedParagraphIds, nextId, wml, marked);
 
-  // Two `w:tbl` siblings are ONE table when Word reopens the file. An empty paragraph
-  // between them is the separator Word itself authors, and it has to be minted here
+  // Two adjacent `w:tbl` siblings become ONE table when the file reopens. An empty paragraph
+  // between them is the usual separator, and it has to be minted here
   // rather than left to a later normalization pass: by then the tables have merged.
   const previous = index > 0 ? parent.children[index - 1] : undefined;
   let separator =
@@ -405,7 +405,7 @@ export function applyInsertTable(
     deleted: [],
     dependencyKeys: TEXT_DEPS,
     impact: 'flow-structural',
-    // Word leaves the caret in the first cell, which is also where typing continues the
+    // The caret goes to the first cell, which is also where typing continues the
     // gesture the user just made.
     caret: { paragraphId: built.paragraphIds[0]! },
   };

@@ -1,6 +1,6 @@
 import type { StyleSpanRecord } from '@docx-editor.dev/core/layout';
 
-/** Paint Word's fixed-size checkbox after run text, so text mounting cannot erase its hit area. */
+/** Paint the fixed-size checkbox after run text, so text mounting cannot erase its hit area. */
 export function paintLegacyCheckbox(
   element: HTMLElement,
   span: StyleSpanRecord,

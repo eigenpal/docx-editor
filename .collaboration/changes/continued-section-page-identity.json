@@ -1,0 +1,13 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Each layout pass of a document with a continuous section published new records for every page after the first continued sheet.",
+  "after": "A layout pass keeps the previous record of each page that did not change, for local and remote edits alike.",
+  "reason": "Page record identity is local to each editor's layout. Operations, shared state, and the laid-out pages are unchanged.",
+  "tests": [
+    "packages/core/src/layout/__tests__/continued-section-page-identity.test.ts",
+    "packages/pro/src/collaboration/__tests__/document-continuous-section-page-identity.test.ts"
+  ],
+  "changeset": "continued-section-page-identity",
+  "migration": null
+}

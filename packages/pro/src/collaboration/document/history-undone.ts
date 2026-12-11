@@ -303,7 +303,13 @@ export function stepHistory(
             ),
           eitherKeeps(
             eitherKeeps(
-              undoKeeps(registry.doc, registry.schema.nodes, popped),
+              undoKeeps(
+                registry.doc,
+                registry.schema.nodes,
+                popped,
+                (identity) => registry.inline.follow.holdersOf(identity),
+                (id) => registry.listingParents(id as LogicalId).length > 0
+              ),
               undoKeepsProperties(registry.doc, registry.schema.nodes, popped)
             ),
             eitherKeeps(
@@ -552,7 +558,11 @@ function copiesOf(
         continue;
       }
       if (item?.deleted || (item && !marks.origin('restore', run.client, clock))) {
-        const spans = identitySpans(marks, run.client, clock, end);
+        // A copy names only its own item, also when a redo wrote it again: the restore mark
+        // of such a copy leads to the character it copies, which this undo puts back.
+        const spans = marks.origin('move', run.client, clock)
+          ? [{ client: run.client, from: clock, to: end }]
+          : identitySpans(marks, run.client, clock, end);
         // A peer can copy typed text this undo removes at the same time, as a join of its
         // paragraph does. The copy reaches this replica later, so the undo records every
         // character it wrote and removes, and that copy stays hidden too. A copy the step

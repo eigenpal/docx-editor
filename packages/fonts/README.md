@@ -10,19 +10,33 @@
 
 # @docx-editor.dev/fonts
 
-Load open-licensed substitutes for common document fonts. The docx-editor engine uses these fonts to measure and render text.
+Exact line and page breaks require the font files your document uses. Start with `packagedFonts()` and `googleFonts()`. Add `customFonts()` for licensed families. See the [recommended font setup](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
 
-| Document font   | Substitute        | License           |
-| --------------- | ----------------- | ----------------- |
-| Calibri         | Carlito           | SIL OFL           |
-| Cambria         | Caladea           | SIL OFL           |
-| Times New Roman | Liberation Serif  | SIL OFL           |
-| Arial           | Liberation Sans   | SIL OFL           |
-| Courier New     | Liberation Mono   | SIL OFL           |
-| Century Gothic  | TeX Gyre Adventor | GUST Font License |
-| Segoe UI        | Selawik           | SIL OFL           |
+<!-- font-substitutions:start — generated, edit packages/core/src/layout/font-substitution-table.ts -->
 
-Helvetica shares Arial's advance widths, so `packagedFonts()` also serves Helvetica with Liberation Sans. The first five substitutes target matching advance widths for the glyphs they cover. TeX Gyre Adventor is slightly narrower than Century Gothic; the measured difference stays within 1% in `bun run check:font-width-fidelity`. Selawik matches Segoe UI's advance widths and takes Segoe UI's line height. Selawik has no italic faces, so italic Segoe UI text uses the upright faces, slanted. Kerning and glyph differences can still change line breaks. For the original glyphs, supply licensed font bytes through `loadFonts()` from `@docx-editor.dev/core/editor`.
+| Document font    | `packagedFonts()`                    | `googleFonts()`                  |
+| ---------------- | ------------------------------------ | -------------------------------- |
+| Calibri          | Carlito (same widths)                | Carlito (same widths)            |
+| Cambria          | Caladea (same widths)                | Packaged face                    |
+| Times New Roman  | Liberation Serif (same widths)       | Tinos (same widths)              |
+| Arial, Helvetica | Liberation Sans (same widths)        | Arimo (same widths)              |
+| Courier New      | Liberation Mono (same widths)        | Cousine (same widths)            |
+| Century Gothic   | TeX Gyre Adventor (widths within 1%) | Packaged face                    |
+| Segoe UI         | Selawik (same widths)                | Packaged face                    |
+| Georgia          | Liberation Serif (different widths)  | Gelasio (same widths)            |
+| Consolas         | —                                    | Anonymous Pro (widths within 1%) |
+| Lucida Console   | —                                    | Cousine (widths within 1%)       |
+| Calibri Light    | Carlito (similar widths)             | Carlito (similar widths)         |
+| Corbel           | Carlito (similar widths)             | Carlito (similar widths)         |
+| Constantia       | —                                    | PT Serif (similar widths)        |
+| Verdana          | Liberation Sans (different widths)   | —                                |
+| Cambria Math     | Noto Sans Math (different widths)    | —                                |
+
+<!-- font-substitutions:end -->
+
+Same widths means that the substitute has the advance widths of the original font for the characters it covers, so lines break at the same places. Widths within 1% means that text stays within 1% of the original width. A face of similar widths has the design class of the original and closer widths than the generic fallback face; the font notice still reports it. A dash means that the fallback face of the font's class draws the text. Kerning and glyph differences can still change line breaks. For the original glyphs, supply licensed font bytes through `customFonts()` from `@docx-editor.dev/core/editor`.
+
+The package ships Caladea 1.002, which keeps the advance widths and line height of Cambria. Later Caladea releases, including the Google Fonts build, change them. TeX Gyre Adventor is slightly narrower than Century Gothic; the measured difference stays within 1% in `bun run --filter '@docx-editor.dev/fonts' width:check`. Selawik takes Segoe UI's line height. Selawik has no italic faces, so italic Segoe UI text uses the upright faces, slanted.
 
 ## Fallback faces
 
@@ -31,7 +45,6 @@ A document can name a font that no source supplies, or use a character that its 
 | Text | Fallback face |
 | --- | --- |
 | A missing family with a serif, sans-serif, or monospaced name | Liberation Serif, Liberation Sans, or Liberation Mono |
-| Georgia, Verdana | Liberation Serif, Liberation Sans |
 | Cambria Math, mathematical operators and letters | Noto Sans Math |
 | Symbols, a missing symbol family | Noto Sans Symbols 2 |
 | Arabic | Noto Sans Arabic |
@@ -70,24 +83,17 @@ npm install @docx-editor.dev/fonts @docx-editor.dev/core
 
 ## Load fonts
 
-Use `packagedFonts()` to load document fonts on demand. In React, `useFonts()` keeps the resolver identity stable so rerenders do not rebuild the editor.
+Use `packagedFonts()` with `googleFonts()` to load document fonts on demand. See the [React and Vue setup examples](https://www.docx-editor.dev/docs/2.x/guides/fonts#recommended-setup).
 
 ```tsx
 import { packagedFonts } from '@docx-editor.dev/fonts';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 import { DocxEditor, useFonts } from '@docx-editor.dev/react';
 
 function Editor({ bytes }: { bytes: Uint8Array }) {
-  const fonts = useFonts(packagedFonts());
+  const fonts = useFonts(packagedFonts(), googleFonts());
   return <DocxEditor document={bytes} fonts={fonts} />;
 }
-```
-
-To add Google Fonts, import its resolver and pass it after `packagedFonts()`:
-
-```ts
-import { googleFonts } from '@docx-editor.dev/fonts/google';
-
-const fonts = useFonts(packagedFonts(), googleFonts());
 ```
 
 Call `useFonts()` inside a component.
@@ -100,7 +106,7 @@ Set `loading` on either resolver to choose how the faces of each family load:
 | `'eager'` | The text switches to its own fonts when every face of its families arrives. |
 | `'lazy'` | Each face loads when the text first uses it. |
 
-To load all 20 faces of the five default families before opening a document, use `defaultFonts()`. This loads 7.4 MB and avoids repagination when fonts arrive:
+To load all 20 faces of the five default families before opening a document, use `defaultFonts()`. This loads 7.3 MB and avoids repagination when fonts arrive:
 
 ```ts
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
@@ -111,6 +117,22 @@ const editor = createDocxEditor({ document: bytes, fonts });
 ```
 
 ## Relocate packaged fonts in Node or Bun
+
+On Node.js, `fetch` cannot read `file:` URLs, so every packaged face fails with `fetch failed`. Pass a file fetcher:
+
+```ts
+import { createPackagedFileFetch } from '@docx-editor.dev/core/export';
+import { FONT_ASSET_ROOT, packagedFonts } from '@docx-editor.dev/fonts';
+
+const fonts = packagedFonts({
+  fetcher: createPackagedFileFetch({
+    trustedRoot: new URL('./', FONT_ASSET_ROOT),
+    maxBytes: 16 * 1024 * 1024,
+  }),
+});
+```
+
+`defaultFonts()` and `loadDefaultFonts()` accept the same `fetcher` option. `createPackagedFileFetch` reads any directory in `trustedRoot`, so the same helper reads your own font files. For the editor and PDF conversion with the same fonts, see [Configure fonts](https://www.docx-editor.dev/docs/2.x/recipes/configure-fonts).
 
 For a single-file executable, copy the contents of the fonts package's `assets/` directory into a dedicated directory. Set `DOCX_EDITOR_FONT_ASSET_ROOT` before starting the process:
 
@@ -158,11 +180,30 @@ function Editor({ bytes }: { bytes: Uint8Array }) {
 }
 ```
 
-`customFonts()` loads all configured faces when the editor resolves its fonts. Creating the resolver does not fetch files. It skips faces supplied by earlier sources, matching the family name without case sensitivity and matching weight and style.
+`customFonts()` downloads only the configured faces that the document's text uses. Creating the resolver does not fetch files. When text starts to use another face, such as bold text or a newly picked family, that face downloads then. The resolver skips faces supplied by earlier sources, matching the family name without case sensitivity and matching weight and style.
 
-Loaded fonts appear in the picker, including in blank documents. Select a font to apply it to document text.
+Every configured family appears in the picker before any download, including in blank documents. Select a font to apply it to document text.
 
 The helper uses `loadFonts` for validation and caching. `onFailure` receives each failed face and defaults to `console.warn`. Cancellation does not trigger `onFailure`. Core registers the supplied bytes under private names, without changing fonts elsewhere in your app.
+
+To draw a document font in one of your families, pass `substitute`. Each value names a family in `sources`. A family name alone means the same widths. Mark any other substitute `match: 'similar'`, so that the font notice reports the family:
+
+```ts
+const acmeSansFaces = [
+  { url: '/fonts/AcmeSans-Regular.ttf', family: 'Acme Sans', weight: 400, style: 'normal' },
+  { url: '/fonts/AcmeSans-Bold.ttf', family: 'Acme Sans', weight: 700, style: 'normal' },
+] as const;
+
+customFonts({
+  sources: acmeSansFaces,
+  substitute: {
+    'Acme Sans Legacy': 'Acme Sans',
+    Corbel: { family: 'Acme Sans', match: 'similar' },
+  },
+});
+```
+
+Because `customFonts()` comes first, its substitutes replace the built-in substitutes of `packagedFonts()` and `googleFonts()`.
 
 `loadFonts()` from Core remains the lower-level eager loader. It starts loading every listed source when called and returns validated bytes with a typed `failures` list.
 
@@ -209,17 +250,56 @@ A document that uses Calibri loads Carlito, its metric-compatible substitute. Th
 
 Resolution checks these sources in order:
 
-1. Your `substitute` mappings, merged over the built-in substitutions.
-2. Packaged assets for Century Gothic, which needs no third-party request.
+1. Your `substitute` mappings, merged over the built-in substitutions. A value is a catalog family, `{ family, match }`, or `null` to stop this source from loading its built-in substitute.
+2. Packaged assets for Cambria, Century Gothic, and Segoe UI, which need no third-party request.
 3. A direct match in the Google Fonts catalog.
 
 If no source matches, the editor keeps its fallback measurement. It does not infer width-compatible substitutes from the document's PANOSE font classification. Supply your own font bytes when you need a specific face.
 
 Google Fonts requests disclose the requested families to the content delivery network. Use `packagedFonts()` for packaged assets, or restrict remote requests with `googleFonts({ allow: ['Tinos', 'Lato'] })`. When composed after another resolver, Google Fonts skips families whose faces are already loaded. A partially loaded family still requires its remaining faces.
 
+## Serve Google Fonts from your own server
+
+To keep every font request on your own origin, pass a `source`. The resolver then requests `/fonts/<key>` and never the public CDN:
+
+```ts
+const fonts = useFonts(packagedFonts(), googleFonts({ source: '/fonts' }));
+```
+
+The key is the file's SHA-256 digest and its extension. `googleFontFiles()` lists every catalog file with its key, size, and hash. The resolver checks the size and digest of each file before it caches the bytes, and reports a wrong file with the code `hashMismatch`.
+
+To fill a directory with the catalog files, run the `docx-editor-fonts` command, then serve the directory as static files:
+
+```sh
+npx -p @docx-editor.dev/fonts docx-editor-fonts mirror public/fonts
+```
+
+The `-p` flag runs the command from this package. In a project that depends on the package, you can also run `docx-editor-fonts mirror public/fonts` from a `package.json` script. The command checks each file's digest, writes atomically, and skips valid files. Add `--families Carlito,Tinos` to mirror fewer families, `--cjk` to include the Chinese, Japanese, and Korean faces, and `--check` in CI to find a mirror that is older than the package. `mirrorFonts()` and `directoryFontStore()` from `@docx-editor.dev/fonts/server/node` do the same from code.
+
+To serve the files from a route of your own app instead, use `createFontHandler()` from `@docx-editor.dev/fonts/server`. It is a Web-standard request handler for Node.js, Bun, Deno, and edge runtimes. It downloads each file once from its pinned upstream URL, verifies it, and stores it. It does no authentication, so check the session first. This Next.js route at `app/api/fonts/[key]/route.ts` matches `googleFonts({ source: '/api/fonts' })`:
+
+```ts
+import { createFontHandler } from '@docx-editor.dev/fonts/server';
+import { directoryFontStore } from '@docx-editor.dev/fonts/server/node';
+import { auth } from '@/auth';
+
+export const runtime = 'nodejs';
+
+const fonts = createFontHandler({ store: directoryFontStore('/var/cache/fonts') });
+
+export async function GET(request: Request): Promise<Response> {
+  if (!(await auth())) return new Response(null, { status: 401 });
+  return fonts(request);
+}
+
+export const HEAD = GET;
+```
+
+`directoryFontStore()` streams verified files from disk. The default memory store holds every served file after its first request: up to 98 MB for the whole catalog. For a font server on another origin, pass `cors: { origins: ['https://app.example.com'] }` and add `export const OPTIONS = (request: Request) => fonts(request);`, so that preflights reach the handler before the session check. The [fonts guide](https://www.docx-editor.dev/docs/2.x/guides/fonts) describes CORS, events, and limits.
+
 ## Maintain the catalog
 
-The generated catalog pins each face to an immutable `google/fonts` commit and a `sha256:` hash. Family names are lookup keys, never URL fragments. The catalog requires regular, bold, italic, and bold-italic static faces that pass validation. When upstream provides only variable fonts, the catalog can pin an earlier commit with static files. The shaper does not support variable font axes.
+The generated catalog pins each face to an immutable `google/fonts` commit and a `sha256:` hash. Family names are lookup keys, never URL fragments. The catalog requires regular, bold, italic, and bold-italic static faces that pass validation. When upstream provides only variable fonts, the catalog can pin an earlier commit with static files. The catalog holds static faces only.
 
 Run these commands from `packages/fonts`:
 
@@ -231,12 +311,16 @@ bun run google:catalog
 bun run google:verify
 ```
 
-From the repository root, run `bun run check:google-catalog` to check the committed catalog offline. CI runs the same check. `bun run check:font-width-fidelity` compares synthetic text measurements with font subsets embedded in reference PDF exports.
+From the repository root, run `bun run check:google-catalog` to check the committed catalog offline. CI runs the same check. `bun run --filter '@docx-editor.dev/fonts' width:check` compares synthetic text measurements with font subsets embedded in reference PDF exports.
 
 ## Licenses
 
-The packaged fonts include license texts in `licenses/`. Carlito, Caladea, Liberation, Selawik, and the Noto fonts use the SIL Open Font License. TeX Gyre Adventor uses the GUST Font License. Twemoji Mozilla uses the Apache License 2.0 for code and CC BY 4.0 for emoji artwork. The package code uses Apache-2.0.
+The packaged fonts include license texts in `licenses/`. Carlito, Liberation, Selawik, and the Noto fonts use the SIL Open Font License. Caladea uses the Apache License 2.0. TeX Gyre Adventor uses the GUST Font License. Twemoji Mozilla uses the Apache License 2.0 for code and CC BY 4.0 for emoji artwork. The package code uses Apache-2.0.
 
-Noto Emoji and Noto Sans Arabic are static instances generated with FontTools `instantiateVariableFont` at weight 400. The Arabic instance also uses width 100. The other fallback faces are unchanged upstream binaries. `assets/sources.json` records source URLs and SHA-256 hashes.
+Noto Emoji and Noto Sans Arabic are static instances generated with FontTools `instantiateVariableFont` at weight 400. The Arabic instance also uses width 100.
+
+Twemoji Mozilla is the v0.7.0 release with added ligatures, and its artwork is unchanged. The release draws an emoji sequence that contains U+FE0F from one `ccmp` ligature that includes U+FE0F, for example a keycap such as 1️⃣ or a ZWJ sequence such as 🏳️‍🌈. Chrome does not form those ligatures, so the sequence draws as its separate component glyphs, and a keycap draws blank. For each ligature that contains U+FE0F, the packaged face adds the same ligature without U+FE0F, mapped to the same glyph. `scripts/derive-twemoji-mozilla.py` makes this change with FontTools 4.69 and reproduces the packaged file. This is a change to the material under CC BY 4.0.
+
+The other fallback faces are unchanged upstream binaries. `assets/sources.json` records source URLs and SHA-256 hashes.
 
 The GUST Font License incorporates the LaTeX Project Public License 1.3c or any later version. It also requests that you rename modified fonts. Both texts ship in `licenses/`. The package identifies this license as `LicenseRef-GUST-Font-License` because GUST has no SPDX identifier.

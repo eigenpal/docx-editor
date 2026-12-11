@@ -17,7 +17,7 @@ const NO_PARAGRAPHS: ReadonlyMap<string, boolean> = new Map();
 const properties = (n: OoxmlNode) =>
   n.kind !== 'textValue' && n.namespaceUri === WML_NAMESPACE_URI && n.localName === 'pPr';
 
-/** Word joins a paragraph before a table into its first cell's first paragraph. */
+/** Resolution joins a paragraph before a table into its first cell's first paragraph. */
 export function tableParagraphMergeTarget(
   table: OoxmlNode,
   removed?: ReadonlySet<string>

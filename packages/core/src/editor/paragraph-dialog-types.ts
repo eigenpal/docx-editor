@@ -77,7 +77,7 @@ export interface ParagraphFormatRead {
  */
 export interface ParagraphFormatUpdate {
   readonly alignment?: 'left' | 'center' | 'right' | 'justify';
-  /** Word's Direction. `ltr` overrides a right-to-left style with `w:bidi w:val="0"`. */
+  /** Paragraph direction. `ltr` overrides a right-to-left style with `w:bidi w:val="0"`. */
   readonly direction?: 'ltr' | 'rtl';
   readonly spaceBeforePt?: number | null;
   readonly spaceAfterPt?: number | null;

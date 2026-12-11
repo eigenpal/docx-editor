@@ -82,6 +82,23 @@ function touchesBookmarks(part: OoxmlPart, paragraphId: string): boolean {
 }
 
 /**
+ * Whether a bookmark marker sits after `start` and at or before `end`. A replacement that
+ * deletes such a range first moves the marker to `start`, in front of the new text. An
+ * insertion first would leave the marker after the new text.
+ */
+export function bookmarkMarkerWithin(
+  part: OoxmlPart,
+  paragraphId: string,
+  start: number,
+  end: number
+): boolean {
+  if (!touchesBookmarks(part, paragraphId)) return false;
+  return paragraphMarkers(part, paragraphId).some(
+    (marker) => marker.offset > start && marker.offset <= end
+  );
+}
+
+/**
  * Move the markers that sat at `offset` (`atOffset`, read before the edit) back in front of
  * text inserted there.
  */
@@ -173,9 +190,14 @@ export function withBookmarkEditRules(
     op.op === 'insertHardBreak' ||
     op.op === 'insertPageBreak' ||
     op.op === 'insertDrawing' ||
+    op.op === 'insertEmbeddedObject' ||
     op.op === 'insertFragment'
   ) {
     if (!touchesBookmarks(part, op.paragraphId)) return apply();
+    // An anchored insert names its place: right after its anchor, before any marker that
+    // follows it, so a copy stays inside the bookmark that held the original.
+    if ((op.op === 'insertDrawing' || op.op === 'insertEmbeddedObject') && op.afterNodeId)
+      return apply();
     // Read BEFORE applying: the op moves the node index to its new tree, and a lookup in the
     // old one afterwards indexed the whole part again, on every keystroke.
     const atOffset = paragraphMarkers(part, op.paragraphId).filter(

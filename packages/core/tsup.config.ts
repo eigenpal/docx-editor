@@ -151,6 +151,10 @@ const shared = {
   // for every consumer that compiles core's sources. It has no comment saying so
   // because core-lane-graph.test.ts reads that file with a plain JSON.parse.
   esbuildOptions(options) {
+    // Break minified output into lines of at most 500 characters. When an error escapes to the
+    // top level, Node prints the source line of the throwing frame before the stack. Without a
+    // limit, that line is a whole chunk. `scripts/__tests__/bundle-line-breaks.test.ts` checks it.
+    options.lineLimit = 500;
     options.alias = {
       '@docx-editor.dev/core': resolve(here, 'src/index.ts'),
       '@docx-editor.dev/core/automation': resolve(here, 'src/automation/index.ts'),

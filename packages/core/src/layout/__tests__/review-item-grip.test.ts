@@ -139,7 +139,7 @@ describe('ordering items that cover one position', () => {
   });
 
   test('two changes on ONE identical span order innermost first', () => {
-    // `w:ins` wrapping `w:del`: identical ranges, so grip, width and kind all tie. Word reads
+    // `w:ins` wrapping `w:del`: identical ranges, so grip, width and kind all tie. Review reads
     // the innermost as the operative change, and it is the one striking the text on the page.
     const wrapper = nested('wrapper', 0, range(30, 36));
     const inner = nested('inner', 1, range(30, 36));

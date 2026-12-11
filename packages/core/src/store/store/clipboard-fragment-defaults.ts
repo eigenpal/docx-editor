@@ -54,7 +54,7 @@ export function walkAll(nodes: readonly OoxmlNode[], visit: (node: OoxmlNode) =>
  */
 export function nodeSignature(node: OoxmlNode): string {
   if (node.kind === 'textValue') return `T(${node.value})`;
-  // `w:rsid*` CHILD elements are revision-save noise too (Word writes `<w:rsid w:val>`
+  // `w:rsid*` CHILD elements are revision-save noise too (files carry `<w:rsid w:val>`
   // under every style); folding them into the fingerprint made identical styles from
   // separately edited documents never match, so every paste imported a "(pasted)" copy.
   if (node.namespaceUri === WML_NAMESPACE_URI && node.localName.startsWith('rsid')) {
@@ -414,7 +414,7 @@ export function materializeDefaults(
     const existing = propertyContainerOf(element, localName);
     if (existing) {
       // SCHEMA POSITION, not prepend: CT_PPrBase/CT_RPr are sequences, and a `w:spacing`
-      // emitted before `w:pStyle` is markup Word refuses. Each addition lands before the
+      // emitted before `w:pStyle` is schema-invalid markup. Each addition lands before the
       // first existing child whose canonical order is greater.
       const order = localName === 'rPr' ? RPR_CHILD_ORDER : PPR_CHILD_ORDER;
       const children = [...existing.children];

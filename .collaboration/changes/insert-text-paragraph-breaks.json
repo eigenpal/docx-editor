@@ -1,0 +1,13 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "exec insertText wrote a line feed or carriage return into run text with one insertText operation, and peers replicated that text.",
+  "after": "exec insertText and surface type() with a paragraph break send the insertText, setRunProperties, and splitParagraphMany operations that a typed plain-text insert sends. Text with a character that XML 1.0 does not allow is refused before any operation.",
+  "reason": "The writer uses existing operations in their existing shape. It adds no shared field and does not change how peers read updates; released readers apply the new writes unchanged, and an older writer's text still reads as before.",
+  "tests": [
+    "packages/pro/src/collaboration/__tests__/document-insert-text-paragraph-breaks.test.ts",
+    "packages/core/src/editor/__tests__/insert-text-paragraph-breaks.test.ts"
+  ],
+  "changeset": "insert-text-paragraph-breaks",
+  "migration": null
+}

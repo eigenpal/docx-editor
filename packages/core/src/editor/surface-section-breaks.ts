@@ -39,6 +39,20 @@ export const TABLE_CELL_BREAK_REFUSAL = 'a section break cannot be inserted insi
 export const LOCKED_SECTION_BREAK_REFUSAL =
   'a section break cannot change a section that a locked or linked content control holds';
 
+/**
+ * A page break outside the body. Only the body paginates: a header is laid out once per variant
+ * and a note flows inside the note area, so the break there is markup nothing reads.
+ */
+export const PAGE_BREAK_SCOPE_REFUSAL =
+  'a page break can only be inserted in the editable document body';
+
+/**
+ * A page break in a table cell below the first row, in suggesting mode. The break splits the
+ * table there, and a split table has no tracked form (ECMA-376 Part 1 §17.13.5).
+ */
+export const TRACKED_TABLE_PAGE_BREAK_REFUSAL =
+  'a page break below the first table row splits the table, which cannot be suggested; turn off suggesting to insert it';
+
 /** The store's other lock pair: the mark itself, in content a control holds. */
 export const LOCKED_CONTENT_BREAK_REFUSAL =
   'a section break cannot be inserted in locked or linked content';
@@ -206,7 +220,7 @@ export interface SectionBreakGateInput {
  */
 export function sectionBreakGate(input: SectionBreakGateInput): string | null {
   const { breakType, suggesting } = input;
-  // In a table cell a section cannot end at all: Word never writes one there, and the read
+  // In a table cell a section cannot end at all: valid files never carry one there, and the read
   // side would ignore it. Refused whatever the mode, from the two selections that say so
   // without ordering anything. A RECTANGLE is the table gesture, and leaving it out left both
   // rows enabled and always failing. A caret answers for itself. A plain RANGE that starts in

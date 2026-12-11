@@ -1,9 +1,9 @@
-# Tasks: Paste from Google Docs
+# Tasks: Paste from browser-based word processors
 
 ## Investigation
 
-- [ ] Test current paste behavior: copy formatted text from Google Docs → paste into editor
-- [ ] Inspect clipboard HTML from Google Docs (check inline styles on `<p>`, `<td>`)
+- [ ] Test current paste behavior: copy formatted text from a browser-based word processor → paste into editor
+- [ ] Inspect clipboard HTML from the source (check inline styles on `<p>`, `<td>`)
 - [ ] Identify paste handling entry point in our ProseMirror setup
 - [ ] Check if `transformPastedHTML` hook is already used
 
@@ -31,7 +31,7 @@
 
 - [ ] Detect heading-like paragraphs by font-size + font-weight
 - [ ] Convert matching `<p>` elements to `<h1>`-`<h6>` tags before PM parsing
-- [ ] Map Google Docs font sizes to heading levels
+- [ ] Map source font sizes to heading levels
 - [ ] Test with all heading levels (H1-H6)
 
 ## Table cell styles
@@ -44,7 +44,7 @@
 
 ## Testing
 
-- [ ] E2E test: paste centered text from Google Docs
+- [ ] E2E test: paste centered text from a browser-based word processor
 - [ ] E2E test: paste text with 1.5x line spacing
 - [ ] E2E test: paste indented paragraph
 - [ ] E2E test: paste H1/H3 headings
