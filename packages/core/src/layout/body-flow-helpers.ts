@@ -178,6 +178,23 @@ export function opensWithPageBreak(
   );
 }
 
+/**
+ * The space before the text after leading break lines, collapsed with the space after above
+ * (`w:spacing`, §17.3.1.33). Modern modes give the text after a page break (`w:br`, §17.3.3.1)
+ * no space before (`leadingPageBreakTextKeepsSpaceBefore`); the text after a column break
+ * keeps it in every mode.
+ */
+export function textBeforeAfterLeadingBreak(
+  first: PendingLine,
+  collapsedBefore: number,
+  compatibilityMode: number | undefined
+): number {
+  return holdsOnlyColumnBreak(first) ||
+    hasCompatibilityRule(compatibilityMode, 'leadingPageBreakTextKeepsSpaceBefore')
+    ? collapsedBefore
+    : 0;
+}
+
 /** Whether a line holds nothing but the column break that ends it. */
 export const holdsOnlyColumnBreak = (line: PendingLine): boolean =>
   line.columnBreakAfter === true &&

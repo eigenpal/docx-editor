@@ -107,6 +107,7 @@ import {
   atKeptBreakY,
   holdsOnlyColumnBreak,
   opensWithPageBreak,
+  textBeforeAfterLeadingBreak,
   sectionMarkHoldsNothing,
   paragraphPaintsNothing,
 } from './body-flow-helpers.ts';
@@ -2276,17 +2277,12 @@ function* layoutBlocksPass(
       cursorY === 0 &&
       !regionHasFragments() &&
       !ownTableKeepsTop(options.compatibilityMode, pageExclusionZones(), paragraphId);
-    // Lines holding only a leading page break take no space before and draw no rule. Both
-    // open the text after the breaks, on its own sheet.
+    // Leading break lines take no space before and draw no rule; the text after them opens.
     let breakLinesOnly = !frame && leadingBreak();
-    // Collapsed with the space after above: the text keeps what it would get. Modern modes
-    // give that text no space before (`leadingPageBreakTextKeepsSpaceBefore`).
     const collapsedBefore = collapsedSpaceBefore(spacing.before, previousSpaceAfter);
-    const textBefore =
-      breakLinesOnly &&
-      hasCompatibilityRule(options.compatibilityMode, 'leadingPageBreakTextKeepsSpaceBefore')
-        ? collapsedBefore
-        : 0;
+    const textBefore = breakLinesOnly
+      ? textBeforeAfterLeadingBreak(lines[0]!, collapsedBefore, options.compatibilityMode)
+      : 0;
     const appliedBefore = breakLinesOnly
       ? 0
       : appliedSpaceBefore(

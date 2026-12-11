@@ -140,6 +140,28 @@ describe('a bordered paragraph that opens with a page break', () => {
     expect(textTop(above + spacedBreak('w:before="360" w:after="0"'), 11, 15)).toBe(0);
   });
 
+  test('keeps the space before of the text after a leading column break in every mode', () => {
+    const columns = (body: string, mode: number) => {
+      const twoColumns = sect.replace(
+        '</w:sectPr>',
+        '<w:cols w:num="2" w:space="200"/></w:sectPr>'
+      );
+      const result = readOoxmlPart(
+        `<w:document xmlns:w="${W}"><w:body>${body}${twoColumns}</w:body></w:document>`,
+        { name: '/word/document.xml', contentType: 'app/xml' }
+      );
+      if (!result.ok) throw new Error(result.reason);
+      const fragments = fragmentsAt(lay(result.part, mode), 2);
+      return fragments[fragments.length - 1]!.fragment.lines[0]!.box.y;
+    };
+    const columnBreak =
+      '<w:p><w:pPr><w:spacing w:before="240" w:after="0" w:line="280" w:lineRule="exact"/></w:pPr>' +
+      '<w:r><w:br w:type="column"/></w:r><w:r><w:t>after</w:t></w:r></w:p>';
+    const body = fill(2) + columnBreak;
+    expect(columns(body, 14)).toBe(12);
+    expect(columns(body, 15)).toBe(12);
+  });
+
   test('moves an automatic space before, collapsed the same way', () => {
     const auto = spacedBreak('w:before="100" w:beforeAutospacing="1" w:after="0"');
     expect(textTop(fill(12) + auto, 12)).toBe(14);
