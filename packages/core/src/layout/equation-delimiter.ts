@@ -63,9 +63,9 @@ const GROWING_CHARACTERS: ReadonlySet<string> = new Set([
 
 /**
  * Stretch `fence` so that its ink spans from `bottom` to `top`, heights above its baseline.
- * The character keeps its own size when its ink is already as tall.
+ * The character keeps its own size when its ink is already as tall. @internal
  */
-function grown(
+export function growToInk(
   fence: EquationTextGeometry,
   top: number,
   bottom: number,
@@ -110,7 +110,7 @@ export function layoutDelimiter(
     if (!value) return null;
     const drawn = fence(value);
     return expression.grow && GROWING_CHARACTERS.has(value)
-      ? grown(drawn, top, bottom, measurer)
+      ? growToInk(drawn, top, bottom, measurer)
       : drawn;
   };
   // Drawing order: the opening character, each argument after its separator, the closing one.

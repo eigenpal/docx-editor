@@ -19,6 +19,7 @@ import {
   type EquationStretch,
 } from './equation-delimiter.ts';
 import { layoutMatrix, type EquationMatrixGeometry } from './equation-matrix.ts';
+import { layoutRadical } from './equation-radical.ts';
 import {
   equationAtomSpaces,
   equationTextAtoms,
@@ -652,33 +653,18 @@ function layoutExpression(
       );
     }
     case 'radical': {
-      const resolved = scaledStyle(style, scale, cache);
-      const radicand = layoutExpression(expression.radicand, measurer, style, scale, cache);
       const control = controlFace(expression, style, cache);
-      const sign = textGeometry('text', '√', measurer, control.style, scale, control.cache);
-      const degree = expression.degree
-        ? layoutExpression(expression.degree, measurer, style, scale * 0.55, cache)
-        : undefined;
-      const barThickness = Math.max(0.55, resolved.fontSizePt * 0.05);
-      const barGap = Math.max(0.35, resolved.fontSizePt * 0.035);
-      const radicandY = barThickness + barGap;
-      const signX = degree ? Math.max(0, degree.box.width * 0.65) : 0;
-      const radicandX = signX + sign.box.width;
-      const baseline = radicandY + radicand.baseline;
-      const height = Math.max(
-        radicandY + radicand.box.height,
-        baseline + (sign.box.height - sign.baseline)
+      return layoutRadical(
+        textGeometry('text', '√', measurer, control.style, scale, control.cache),
+        layoutExpression(expression.radicand, measurer, style, scale, cache),
+        expression.degree
+          ? layoutExpression(expression.degree, measurer, style, scale * 0.55, cache)
+          : undefined,
+        structureSizePt(expression, scale, cache),
+        cache.display,
+        ruleColor(expression),
+        measurer
       );
-      return Object.freeze({
-        kind: 'radical',
-        sign: shifted(sign, signX, baseline - sign.baseline),
-        radicand: shifted(radicand, radicandX, radicandY),
-        ...(degree ? { degree: shifted(degree, 0, 0) } : {}),
-        bar: box(radicandX, 0, radicand.box.width, barThickness),
-        box: box(0, 0, radicandX + radicand.box.width, height),
-        baseline,
-        ...ruleColor(expression),
-      });
     }
     case 'bar': {
       const body = layoutExpression(expression.body, measurer, style, scale, cache);
