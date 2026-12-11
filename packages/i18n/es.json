@@ -1312,7 +1312,8 @@
       "stalled": "Los últimos cambios no han llegado. Vuelva a unirse para cargar el documento compartido.",
       "offlinePaused": "Sin conexión. La edición se reanudará cuando vuelva la conexión.",
       "upgradeRequired": "Esta aplicación y el documento compartido usan versiones de colaboración distintas. Guarde una copia y contacte con su administrador.",
-      "newRoomRequired": "Este documento compartido no puede continuar. Guarde una copia y vuelva a compartirla."
+      "newRoomRequired": "Este documento compartido no puede continuar. Guarde una copia y vuelva a compartirla.",
+      "upgrading": null
     }
   },
   "review": {

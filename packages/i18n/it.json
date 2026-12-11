@@ -1324,7 +1324,8 @@
       "outOfSync": "Questa copia non è sincronizzata con il documento condiviso.",
       "upgradeRequired": "Questa app e il documento condiviso usano versioni diverse della collaborazione. Salva una copia e contatta l’amministratore.",
       "newRoomRequired": "Questo documento condiviso non può continuare. Salva una copia e condividila di nuovo.",
-      "rejoin": "Riconnettiti"
+      "rejoin": "Riconnettiti",
+      "upgrading": null
     }
   },
   "review": {

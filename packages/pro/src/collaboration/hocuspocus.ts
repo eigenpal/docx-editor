@@ -16,6 +16,7 @@ import { Awareness } from 'y-protocols/awareness';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import {
   isCollaborationFailureCode,
+  type CollaborationFailureCode,
   type CollaborationIdentity,
 } from '@docx-editor.dev/core/collaboration';
 import {
@@ -27,9 +28,42 @@ import { validateRoomId } from './room-id.ts';
 import { CollaborationSchemaError } from './errors.ts';
 import { withCollaborationFormatParameter } from './format-parameter.ts';
 import { HOCUSPOCUS_PROVIDER_FOR_TESTS } from './hocuspocus-test-provider.ts';
+import { drainIdOf, drainedMessage, isUpgradeCode, isUpgradeWait } from './room-upgrade.ts';
 import type { CollaborationBootstrap } from './types.ts';
 
 export { createCollaborationRoomId, validateRoomId } from './room-id.ts';
+
+/**
+ * How long a client waits before it asks a server again that answered with an upgrade wait.
+ * The server keeps the socket open after such an answer, so the provider does not ask again
+ * by itself.
+ */
+const UPGRADE_RETRY_MS = [500, 1000, 2000, 5000] as const;
+
+/** A closed socket needs this long before the provider opens the next one. */
+const SOCKET_CLOSE_MS = 50;
+
+/**
+ * Ask the server again after the wait for this attempt, on a new socket. The server can
+ * still hold messages of the refused request on the open socket, and it would read them
+ * before the generation that the next request names. A new socket starts without them.
+ */
+function retryAfterUpgradeWait(
+  provider: OwnedHocuspocusProvider,
+  attempt: number,
+  track: (timer: ReturnType<typeof setTimeout>) => void
+): void {
+  const wait = UPGRADE_RETRY_MS[Math.min(attempt, UPGRADE_RETRY_MS.length - 1)]!;
+  track(
+    setTimeout(() => {
+      provider.disconnect?.();
+      track(setTimeout(() => void provider.connect?.(), SOCKET_CLOSE_MS));
+    }, wait)
+  );
+}
+
+/** How long a client that drained admits no edit when no server accepts it again. */
+const UPGRADE_HOLD_MS = 60_000;
 
 /** Wait this long for the server's initial sync before the join gives up. */
 const DEFAULT_SYNCED_TIMEOUT_MS = 30_000;
@@ -80,6 +114,12 @@ interface OwnedHocuspocusProvider {
   off(event: string, fn: (...args: never[]) => void): unknown;
   /** Send a stateless message; on `open` it arrives before the provider's first sync. */
   sendStateless?(payload: string): void;
+  /** Whether the server has not acknowledged every local update yet. */
+  readonly hasUnsyncedChanges?: boolean;
+  /** Close the socket. The provider opens no new one until `connect`. */
+  disconnect?(): void;
+  /** Open a socket, which sends the generation and the token and starts the sync. */
+  connect?(): unknown;
   destroy(): void;
 }
 
@@ -132,8 +172,11 @@ function waitForSynced(
       resolve();
       return;
     }
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let attempts = 0;
     const cleanup = (): void => {
       clearTimeout(timer);
+      if (retry !== null) clearTimeout(retry);
       provider.off('synced', onSynced);
       provider.off('authenticationFailed', onAuthenticationFailed);
       signal?.removeEventListener('abort', onAbort);
@@ -146,7 +189,17 @@ function waitForSynced(
       cleanup();
       resolve();
     };
+    // The deployment has not reached the room's server yet. The provider tries again, so the
+    // join waits for it, and reports this code when the wait ends first.
+    let upgradeWait: CollaborationFailureCode | null = null;
     const onAuthenticationFailed = (event: { readonly reason: string }): void => {
+      if (isUpgradeCode(event.reason) && isUpgradeWait(event.reason)) {
+        upgradeWait = event.reason;
+        if (retry !== null) clearTimeout(retry);
+        retryAfterUpgradeWait(provider, attempts, (timer) => (retry = timer));
+        attempts += 1;
+        return;
+      }
       cleanup();
       reject(
         new CollaborationSchemaError(
@@ -157,7 +210,7 @@ function waitForSynced(
     };
     const timer = setTimeout(() => {
       cleanup();
-      reject(new CollaborationSchemaError('initialization-timeout'));
+      reject(new CollaborationSchemaError(upgradeWait ?? 'initialization-timeout'));
     }, timeoutMs);
     provider.on('synced', onSynced);
     provider.on('authenticationFailed', onAuthenticationFailed);
@@ -165,7 +218,7 @@ function waitForSynced(
   });
 }
 
-type TransportEventName = 'status' | 'authenticationFailed' | 'close';
+type TransportEventName = 'status' | 'authenticationFailed' | 'close' | 'stateless' | 'synced';
 type TransportListeners = { readonly [Name in TransportEventName]: (event: never) => void };
 
 interface RecordedTransportEvents {
@@ -178,7 +231,13 @@ interface RecordedTransportEvents {
 /** Record the provider's transport events until the session can take them. */
 function recordTransportEvents(provider: OwnedHocuspocusProvider): RecordedTransportEvents {
   const recorded: { readonly name: TransportEventName; readonly event: unknown }[] = [];
-  const names: readonly TransportEventName[] = ['status', 'authenticationFailed', 'close'];
+  const names: readonly TransportEventName[] = [
+    'status',
+    'authenticationFailed',
+    'close',
+    'stateless',
+    'synced',
+  ];
   const recorders = names.map((name) => {
     const record = (event: unknown): void => {
       recorded.push({ name, event });
@@ -279,17 +338,80 @@ export async function createHocuspocusCollaboration(
   const connectedHandle = handle;
 
   const session = connectedHandle.session;
+  // A room upgrade is under way: the server asked for a drain, or a server refused this
+  // client until the deployment completes. The session admits no edit meanwhile, because the
+  // next server can be of a later format, which cannot merge an edit made now. The hold ends
+  // when a server syncs this replica again.
+  let upgradeHold: CollaborationFailureCode | null = null;
+  let holdTimer: ReturnType<typeof setTimeout> | null = null;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let retries = 0;
+  let connected = true;
+  const releaseHold = (): void => {
+    if (holdTimer !== null) clearTimeout(holdTimer);
+    holdTimer = null;
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = null;
+    retries = 0;
+    if (upgradeHold === null) return;
+    upgradeHold = null;
+    if (connected) session.setTransportStatus('ready');
+    else {
+      session.setTransportStatus(
+        'disconnected',
+        'transport-disconnected',
+        'websocket disconnected'
+      );
+    }
+  };
+  const holdForUpgrade = (code: CollaborationFailureCode, expires: boolean): void => {
+    upgradeHold = code;
+    session.setTransportStatus('disconnected', code, 'room upgrade in progress');
+    if (holdTimer !== null) clearTimeout(holdTimer);
+    // A server that asked for a drain and then never returns must not stop editing for good.
+    holdTimer = expires ? setTimeout(releaseHold, UPGRADE_HOLD_MS) : null;
+  };
   const onStatus = (event: { readonly status: string }): void => {
+    connected = event.status === 'connected';
+    // The socket is open, but no server accepted this replica yet. `synced` ends the hold.
+    if (upgradeHold !== null) return;
     session.setTransportStatus(
-      event.status === 'connected' ? 'ready' : 'disconnected',
-      event.status === 'connected' ? undefined : 'transport-disconnected',
-      event.status === 'connected' ? undefined : 'websocket disconnected'
+      connected ? 'ready' : 'disconnected',
+      connected ? undefined : 'transport-disconnected',
+      connected ? undefined : 'websocket disconnected'
     );
   };
+  const onSynced = (): void => {
+    if (upgradeHold !== null) releaseHold();
+  };
+  // The server stops soon. Stop editing, and answer when the server holds every local edit,
+  // so the room that the next server loads lacks none of them.
+  const onStateless = (event: { readonly payload: string }): void => {
+    const drainId = drainIdOf(event.payload);
+    if (drainId === null) return;
+    holdForUpgrade('room-upgrade-pending', true);
+    const answer = (): void => {
+      if (connectedProvider.hasUnsyncedChanges === true) return;
+      connectedProvider.off('unsyncedChanges', answer);
+      connectedProvider.sendStateless?.(drainedMessage(drainId));
+    };
+    connectedProvider.on('unsyncedChanges', answer);
+    answer();
+  };
+  connectedProvider.on('stateless', onStateless);
+  connectedProvider.on('synced', onSynced);
   connectedProvider.on('status', onStatus);
   // A token the server later rejects (an expired JWT on reconnect) stops replication for
   // good: surface it as a terminal session error rather than a silent stall.
   const onAuthenticationFailed = (event: { readonly reason: string }): void => {
+    // The deployment has not reached this server yet. The provider tries again.
+    if (isUpgradeCode(event.reason) && isUpgradeWait(event.reason)) {
+      holdForUpgrade(event.reason, false);
+      if (retryTimer !== null) clearTimeout(retryTimer);
+      retryAfterUpgradeWait(connectedProvider, retries, (timer) => (retryTimer = timer));
+      retries += 1;
+      return;
+    }
     // The server's reason travels as the detail, as it does on the join path, so a host can
     // tell a retired room from an expired credential.
     session.setTransportStatus(
@@ -316,6 +438,9 @@ export async function createHocuspocusCollaboration(
     status: onStatus,
     authenticationFailed: onAuthenticationFailed,
     close: onClose,
+    stateless: onStateless,
+    // The join waited for this sync, and no hold exists yet.
+    synced: () => {},
   });
 
   let destroyed = false;
@@ -330,6 +455,10 @@ export async function createHocuspocusCollaboration(
       connectedProvider.off('status', onStatus);
       connectedProvider.off('authenticationFailed', onAuthenticationFailed);
       connectedProvider.off('close', onClose);
+      connectedProvider.off('stateless', onStateless);
+      connectedProvider.off('synced', onSynced);
+      if (holdTimer !== null) clearTimeout(holdTimer);
+      if (retryTimer !== null) clearTimeout(retryTimer);
       connectedHandle.destroy();
       if (!generationChanged) connectedProvider.destroy();
       awareness.destroy();

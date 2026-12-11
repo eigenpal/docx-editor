@@ -282,6 +282,12 @@ const COLLABORATION_HINTS: Readonly<Record<CollaborationDiagnosticCode, string>>
   'collab.collaboration-format-mismatch': COLLAB_FORMAT,
   'collab.protocol-version-mismatch': COLLAB_FORMAT,
   'collab.schema-version-mismatch': COLLAB_FORMAT,
+  'collab.collaboration-client-outdated':
+    'This app version is older than the room server. Load the current app version, then join again.',
+  'collab.collaboration-server-outdated':
+    'This app version is newer than the room server. Wait: the provider retries until the deployment reaches the server.',
+  'collab.room-upgrade-pending':
+    'Another server still holds the room in an earlier format. Wait: the provider retries until that server stops.',
   'collab.blob-digest-mismatch': COLLAB_ROOM,
   'collab.concurrent-seed': COLLAB_ROOM,
   'collab.port-already-attached': COLLAB_ROOM,

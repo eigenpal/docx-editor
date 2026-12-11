@@ -1361,7 +1361,8 @@
       "stalled": "Son değişiklikler gelmedi. Paylaşılan belgeyi yüklemek için yeniden katılın.",
       "offlinePaused": "Çevrimdışı. Bağlantı geri geldiğinde düzenleme devam eder.",
       "upgradeRequired": "Bu uygulama ile paylaşılan belge farklı ortak çalışma sürümleri kullanıyor. Bir kopya kaydedin ve yöneticinizle iletişime geçin.",
-      "newRoomRequired": "Bu paylaşılan belge devam edemiyor. Bir kopyasını kaydedip yeniden paylaşın."
+      "newRoomRequired": "Bu paylaşılan belge devam edemiyor. Bir kopyasını kaydedip yeniden paylaşın.",
+      "upgrading": null
     }
   },
   "textFormField": {
