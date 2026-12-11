@@ -1362,7 +1362,7 @@
       "offlinePaused": "已离线。连接恢复后可继续编辑。",
       "upgradeRequired": "此应用与共享文档使用的协作版本不同。请保存副本并联系管理员。",
       "newRoomRequired": "此共享文档无法继续。请保存副本并重新共享。",
-      "upgrading": null
+      "upgrading": "共享文档正在更新。编辑即将恢复。"
     }
   },
   "textFormField": {

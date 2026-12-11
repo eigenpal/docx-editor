@@ -1325,7 +1325,7 @@
       "upgradeRequired": "Questa app e il documento condiviso usano versioni diverse della collaborazione. Salva una copia e contatta l’amministratore.",
       "newRoomRequired": "Questo documento condiviso non può continuare. Salva una copia e condividila di nuovo.",
       "rejoin": "Riconnettiti",
-      "upgrading": null
+      "upgrading": "Il documento condiviso è in fase di aggiornamento. La modifica riprenderà a breve."
     }
   },
   "review": {

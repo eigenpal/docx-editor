@@ -1362,7 +1362,7 @@
       "offlinePaused": "Offline. Edycja zostanie wznowiona po przywróceniu połączenia.",
       "upgradeRequired": "Ta aplikacja i udostępniony dokument używają różnych wersji współpracy. Zapisz kopię i skontaktuj się z administratorem.",
       "newRoomRequired": "Ten udostępniony dokument nie może być dalej edytowany. Zapisz kopię i udostępnij ją ponownie.",
-      "upgrading": null
+      "upgrading": "Udostępniony dokument jest aktualizowany. Edycja zostanie wkrótce wznowiona."
     }
   },
   "textFormField": {
