@@ -1,0 +1,14 @@
+{
+  "impact": "compatible",
+  "fields": [],
+  "before": "The overlap checks for content control spans were private functions in the content control store op module.",
+  "after": "The same checks are in their own module. Behavior does not change.",
+  "reason": "This moves code without a change to operations, shared fields, snapshots, or protocol messages.",
+  "tests": [
+    "packages/core/src/store/__tests__/content-control-inline-locks.test.ts",
+    "packages/core/src/store/__tests__/content-control-restricted-edges.test.ts",
+    "packages/core/src/store/__tests__/emptied-control-keeps-markers.test.ts"
+  ],
+  "changeset": "content-control-span-overlap-module",
+  "migration": null
+}
