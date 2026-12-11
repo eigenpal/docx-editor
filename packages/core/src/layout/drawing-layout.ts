@@ -175,11 +175,11 @@ export function inlineDrawingVerticalLayout(
   const extentTopY = boxTopY + measure.turnedInset;
   const drawingBottom = boxTopY + height + measure.effectB;
   const baseline = Math.max(textBaseline, drawingBottom + runPositionPt);
-  // A drawing raised by its run's `w:position` can move the baseline.
-  // Its line still holds the text descent.
-  const textBottom = runPositionPt ? textLineHeight + baseline - textBaseline : textLineHeight;
-  // The top effect extent is part of the line, as the bottom one is.
-  const lineHeight = Math.max(textBottom, drawingBottom + measure.distB);
+  // A drawing raised by its run's `w:position` (CT_SignedHpsMeasure, ECMA-376 Part 1,
+  // 17.3.2.24) can move the baseline. The drawing then stands on that baseline as an
+  // unraised one does: its run adds no text descent below it. Text on the same line keeps
+  // its own descent (`inline-object-line-descent`).
+  const lineHeight = Math.max(textLineHeight, drawingBottom + measure.distB);
   return Object.freeze({ extentTopY, lineHeight, baseline });
 }
 
