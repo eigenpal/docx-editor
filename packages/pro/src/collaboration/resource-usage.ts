@@ -21,6 +21,7 @@ import { NODE_DELETED_FIELD, isNodeMap } from './document/schema.ts';
 import { INLINE_FIELD } from './document/paragraph-text.ts';
 import { MAX_SHARED_BLOB_BYTES, SHARED_BLOBS_KEY, SharedBlobStore } from './shared-blob-store.ts';
 import { rawRelationshipCount } from './resource-pressure.ts';
+import { totalNodeCount } from './document/opaque-parts.ts';
 
 /**
  * One reading of a room's replicated size against this replica's hard limits.
@@ -97,7 +98,7 @@ export function resourceUsageOf(
   blobs: SharedBlobStore
 ): CollaborationResourceUsage {
   return Object.freeze({
-    nodes: registry.nodeCount(),
+    nodes: totalNodeCount(registry),
     tombstonedNodes: tombstoneCount(registry),
     maxNodes: registry.limits.maxNodes,
     relationships: rawRelationshipCount(registry),

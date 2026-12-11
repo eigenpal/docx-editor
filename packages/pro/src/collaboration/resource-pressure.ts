@@ -22,6 +22,7 @@ import type {
 } from '@docx-editor.dev/core/collaboration';
 import type { DocumentRegistry } from './document/index.ts';
 import { MAX_SHARED_BLOB_BYTES, type SharedBlobStore } from './shared-blob-store.ts';
+import { totalNodeCount } from './document/opaque-parts.ts';
 
 /**
  * A cap whose crossing ends a room.
@@ -94,7 +95,7 @@ export function rawRelationshipCount(registry: DocumentRegistry): number {
 
 /** The node level. `nodeCount` is maintained, so this costs no walk. */
 function nodeLevel(registry: DocumentRegistry): ResourceLevel {
-  const used = registry.nodeCount();
+  const used = totalNodeCount(registry);
   return { limit: 'nodes', code: 'too-many-nodes', used, max: registry.limits.maxNodes };
 }
 

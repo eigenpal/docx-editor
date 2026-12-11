@@ -12,7 +12,7 @@ import {
   type OoxmlPart,
 } from '@docx-editor.dev/core/store';
 import { withChildren } from './node-shapes.ts';
-import { idOf, type LogicalId } from './identity.ts';
+import { asLogicalId, idOf, type LogicalId } from './identity.ts';
 import { awaitingUpdates } from './yjs-items.ts';
 import { rejectDangerousKey } from './limits.ts';
 import {
@@ -28,6 +28,7 @@ import {
 import type { DocumentRegistry } from './registry.ts';
 import type { BlobBytesStore } from './seed.ts';
 import { projectRelsParts } from './materialize-rels.ts';
+import { opaquePartReaderOf } from './opaque-parts.ts';
 import {
   customXmlDirectoryChanged,
   customXmlPropsOverrides,
@@ -82,7 +83,9 @@ export {
   replaceChildRange,
 } from './materialize-freeze.ts';
 
-export type MaterializeFailureCode = 'missing-blob' | 'missing-root' | 'invalid-relationships';
+/** `too-many-nodes`: parts kept as one value make more nodes than `maxNodes` (`opaque-parts.ts`). */
+export type MaterializeFailureCode =
+  'missing-blob' | 'missing-root' | 'invalid-relationships' | 'too-many-nodes';
 
 export type MaterializeResult =
   | { readonly ok: true; readonly package: OoxmlPackage; readonly issues: readonly RepairIssue[] }
@@ -379,6 +382,9 @@ export class PackageMaterializer {
       for (const [name, part] of phaseParts) built.set(name, part);
     }
     for (const entry of all) parts.set(entry.name, built.get(entry.name)!);
+    const opaque = opaquePartReaderOf(this.registry).addTo(this.registry, parts);
+    for (const name of opaque.unreadable) this.push('unreadable-part', asLogicalId(name));
+    if (opaque.overBudget) return { ok: false, code: 'too-many-nodes', issues: [...this.issues] };
     projectRelsParts(
       parts,
       this.packageCache.groupedByOwner(this.customXmlRels),

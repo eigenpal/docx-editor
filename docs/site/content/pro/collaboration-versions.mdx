@@ -330,6 +330,8 @@ When one participant suggests deleting text while another participant types, for
 
 When one participant suggests deleting text that holds a whole inline content control (`w:sdt`) while another participant suggests text inside the control, the control stays one element with its ID. The deletion then covers the content of the control around the suggested text, so a reject restores the control and an accept keeps it with the suggested text. Format `docx-collaboration:1.5.5.1` participants save three copies of the control with one ID.
 
+A room keeps the theme, the font table, the web settings, and the styles part with effects as one value each, because no live edit changes them. A room is 11% to 45% smaller, depending on these parts. A whole-document replacement (`replaceDocument`) or a document refresh that changes one of these parts writes the whole part, and the last write wins. The shared schema version stays at 6 and includes this storage.
+
 The canonical model version increases to 2, because participants read the same shared text as different document content. Format `docx-collaboration:1.5.5.1` participants and format `docx-collaboration:1.6.6.2` participants refuse each other's rooms.
 
 Export each saved room with your current release. Check the paragraph order in the export before you reseed the room. Change the browser storage key, and upgrade clients, servers, export workers, and agents together.

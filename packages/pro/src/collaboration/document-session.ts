@@ -63,6 +63,11 @@ import { EditWait } from './document-edit-wait.ts';
 import { resourceUsageOf, type CollaborationResourceUsage } from './resource-usage.ts';
 import { PressureWatches, limitFailure, type PressureArgs } from './resource-pressure.ts';
 import {
+  opaquePartWrites,
+  splitOpaquePartEffects,
+  writeOpaqueParts,
+} from './document-opaque-journal.ts';
+import {
   AWARENESS_FIELD,
   MAX_AWARENESS_STATES,
   MAX_IDENTITY_LENGTH,
@@ -566,7 +571,12 @@ class DocumentSession implements DocumentCollaborationSession {
     // Custom ports and headless stores can publish without the editor's operation gate.
     // Enforce admission here too, before minting identities or publishing document/blob data.
     if (!this.canWriteSharedState()) return;
-    const translated = this.identityMap.translate(journal);
+    // Parts kept as one value are written whole, from the editor's package after the edit.
+    const whole = this.identityMap.translate(journal);
+    const split = splitOpaquePartEffects(this.registry, whole);
+    const opaque = split ? opaquePartWrites(this.port, this.registry, split.parts) : null;
+    if (opaque && !('ok' in opaque)) return this.refuseLocalJournal(opaque);
+    const translated = split?.journal ?? whole;
     const memberRefusal = prepareMemberRootJournal(this.materializer, translated, () =>
       awaitingUpdates(this.ydoc)
     );
@@ -628,6 +638,7 @@ class DocumentSession implements DocumentCollaborationSession {
           if (published !== null) return published;
         }
         const result = applyPrimitiveJournal(this.registry, edit, projected.plan, projected.typed);
+        if (result.ok && opaque) writeOpaqueParts(this.registry, opaque.entries);
         if (!result.ok) {
           transient = result.transient === true;
           return {
@@ -647,7 +658,9 @@ class DocumentSession implements DocumentCollaborationSession {
       // Shared state can show this edit differently from the tree the editor computed: an ID
       // another paragraph also holds, text that follows a move. Take what shared state shows.
       // Typing only splices text, which renames nothing; any other edit can.
+      // A part written whole reads back with its own IDs and bindings: the editor takes it.
       const drift =
+        opaque !== null ||
         this.registry.inline.takeDrift() ||
         (journal.effects.some((effect) => effect.kind !== 'spliceText') &&
           viewRenamesPlan(this.registry, projected.plan));
