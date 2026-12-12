@@ -516,17 +516,29 @@ describe('header and footer paragraphs that keep their place', () => {
     }
   });
 
-  test('an empty paragraph in a header table cell keeps the cell rule', () => {
-    const story = layStory(
-      table(cell(paragraph(full(0, { width: 234 }))), cell(paragraph(run('Cell')))) +
-        paragraph(run('Last'))
+  for (const kind of ['hdr', 'ftr'] as const) {
+    test.each([
+      [0, '', 0],
+      [4, '', 44],
+      [0, 'Text', 40],
+    ] as const)(
+      `a %i pt offset and "%s" in a ${kind} cell place the first line at %i pt`,
+      (offset, text, top) => {
+        const story = layStory(
+          table(
+            cell(paragraph(full(offset, { width: 234 }) + run(text))),
+            cell(paragraph(run('Cell')))
+          ) + paragraph(run('Last')),
+          { kind }
+        );
+        const row = story.fragments[0]!;
+        if (row.kind !== 'table') throw new Error('expected a table');
+        const first = row.rows[0]!.cells[0]!.blocks[0]!;
+        if (first.kind !== 'paragraph') throw new Error('expected a cell paragraph');
+        expect(pt(first.lines[0]!.box.y - first.box.y)).toBe(top);
+      }
     );
-    const row = story.fragments[0]!;
-    if (row.kind !== 'table') throw new Error('expected a table');
-    const first = row.rows[0]!.cells[0]!.blocks[0]!;
-    if (first.kind !== 'paragraph') throw new Error('expected a cell paragraph');
-    expect(pt(first.lines[0]!.box.y - first.box.y)).toBe(0);
-  });
+  }
 
   test.each(['line', 'margin'] as const)(
     'an empty paragraph keeps its place when the %s positions its object',
@@ -700,7 +712,7 @@ describe('the break identity of a header or footer paragraph with its own object
     } as unknown as BodyAnchorFrameBase;
     return storyParagraphAnchorFlow(
       { anchorFrameBase: () => frame, inlineDrawingLayout: layoutContext(read.part, NAME) },
-      cellAnchorScope(options.inTableCell, { anchorsWrapText: options.wraps ?? true }),
+      cellAnchorScope(options.inTableCell, { headerFooterAnchorsWrapText: options.wraps ?? true }),
       read.part.root.children[0]!,
       options.spaceAbove ?? 0
     );

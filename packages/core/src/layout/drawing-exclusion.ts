@@ -176,7 +176,7 @@ export interface ExclusionZone {
   readonly input: WrapExclusionInput;
   /** A header or footer paragraph's own object, carved where it is (`story-own-anchors.ts`). */
   readonly storyPlaced?: true;
-  /** A cell paragraph's own square resolved at its saved vertical offset. */
+  /** A square that the cell paragraph mark must clear when no space remains beside it. */
   readonly cellPlaced?: true;
   /** The table cell that lays the object out (`AnchoredDrawingRecord.cellSpan`). */
   readonly cellSpan?: { readonly left: number; readonly right: number };
@@ -541,6 +541,12 @@ export function synthesizeParagraphWrapExclusionZones(options: {
       offset !== null && vertical?.relativeFrom === 'margin'
         ? offset - (options.cellAnchorScope?.contentAbove ?? 0)
         : offset;
+    // In w:hdr and w:ftr (CT_HdrFtr, ECMA-376 Part 1, §§17.10.4 and 17.10.3),
+    // a zero paragraph offset leaves the empty cell mark at the anchor. Text still wraps.
+    const keepMark =
+      options.cellAnchorScope?.headerFooterCell &&
+      vertical?.relativeFrom === 'paragraph' &&
+      offset === 0;
     const anchorY = options.frameBase
       ? resolved.y
       : (ownTop ?? options.paragraphStartY + (cellOffset ?? lineTop));
@@ -575,7 +581,7 @@ export function synthesizeParagraphWrapExclusionZones(options: {
         allowOverlap: atom.projection.anchor?.allowOverlap ?? true,
         columnIndex: 0,
         y: anchorY,
-        ...(cellOffset !== null ? { cellPlaced: true as const } : {}),
+        ...(cellOffset !== null && !keepMark ? { cellPlaced: true as const } : {}),
         ...storyOwnBand(input, verticalBandOfExclusion(input), ownTop !== null && storyOwn),
       })
     );

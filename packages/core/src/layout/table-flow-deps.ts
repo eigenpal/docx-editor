@@ -77,8 +77,8 @@ export interface TableFlowDeps {
    */
   readonly defaultTabStopPt?: number;
   readonly compatibilityMode?: number;
-  /** False in a header or footer before mode 15; see `CellAnchorScope.anchorsWrapText`. */
-  readonly anchorsWrapText?: boolean;
+  /** Only set in a header or footer. Before mode 15, only its table cells wrap text. */
+  readonly headerFooterAnchorsWrapText?: boolean;
   readonly outOfCellFloatParagraphs?: ReadonlySet<string>; // see table-out-of-cell-floats.ts
   /** Story boxes start their first table at traversal depth one. */
   readonly tableNestingOffset?: 1;

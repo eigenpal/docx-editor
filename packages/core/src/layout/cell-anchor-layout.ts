@@ -18,6 +18,8 @@ import type { LayoutBox } from './semantic-records.ts';
 export interface CellAnchorScope {
   /** A real table cell, as opposed to a story box that reuses cell flow. */
   readonly inTableCell: boolean;
+  /** The table belongs to a header or footer. */
+  readonly headerFooterCell?: true;
   /** Distance from the cell content top to this paragraph at line breaking time, in points. */
   readonly contentAbove?: number;
   readonly compatibilityMode: number | undefined;
@@ -51,7 +53,7 @@ export function cellAnchorScope(
   inTableCell: boolean | undefined,
   story: {
     readonly compatibilityMode?: number;
-    readonly anchorsWrapText?: boolean;
+    readonly headerFooterAnchorsWrapText?: boolean;
     readonly outOfCellFloatParagraphs?: ReadonlySet<string>;
   },
   paragraphId?: string,
@@ -61,7 +63,10 @@ export function cellAnchorScope(
     inTableCell: inTableCell === true,
     ...(contentAbove ? { contentAbove } : {}),
     compatibilityMode: story.compatibilityMode,
-    anchorsWrapText: story.anchorsWrapText !== false || inTableCell === true,
+    ...(inTableCell && story.headerFooterAnchorsWrapText !== undefined
+      ? { headerFooterCell: true as const }
+      : {}),
+    anchorsWrapText: story.headerFooterAnchorsWrapText !== false || inTableCell === true,
     rowsClearOutOfCellFloats:
       paragraphId !== undefined && rowsClearOutOfCellFloats(story, paragraphId),
   });
