@@ -45,10 +45,11 @@ test('body text keeps the authored indent from the rounded margin', async () => 
   expect(xs.map((x) => Number(x.toFixed(4)))).toEqual([72.08, 72.08, 72.08, 64.08, 59.08, 59.08]);
 });
 
-function cell(text: string, properties = ''): string {
+function cell(text: string, properties = '', indent = ''): string {
+  const paragraph = indent ? `<w:pPr><w:ind ${indent}/></w:pPr>` : '';
   return (
     `<w:tc><w:tcPr><w:tcW w:w="2880" w:type="dxa"/>${properties}</w:tcPr>` +
-    `<w:p><w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`
+    `<w:p>${paragraph}<w:r><w:t>${text}</w:t></w:r></w:p></w:tc>`
   );
 }
 
@@ -63,6 +64,22 @@ async function cellPositions(cells: string, margin = 720): Promise<number[]> {
   expect(result.diagnostics).toEqual([]);
   return glyphPositions(result.bytes);
 }
+
+test('left and first-line indents keep their distance from the rounded cell margin', async () => {
+  const cells = cell('A', '', 'w:left="160"') + cell('B', '', 'w:firstLine="160"');
+  const xs = await cellPositions(cells);
+  expect(xs[0]).toBeCloseTo(41.28 + 8, 4);
+  expect(xs[1]).toBeCloseTo(185.28 + 8, 4);
+  const shifted = await cellPositions(cells, 721);
+  expect(shifted[0]).toBeCloseTo(41.52 + 8, 4);
+  expect(shifted[1]).toBeCloseTo(185.52 + 8, 4);
+});
+
+test('a hanging indent can start before the rounded cell margin', async () => {
+  const xs = await cellPositions(cell('A', '', 'w:left="120" w:hanging="220"') + cell('B'));
+  expect(xs[0]).toBeCloseTo(41.28 - 5, 4);
+  expect(xs[1]).toBeCloseTo(185.28, 4);
+});
 
 test('fractional half units in adjacent cells round toward the cell edge', async () => {
   const xs = await cellPositions(cell('AB') + cell('C'));
