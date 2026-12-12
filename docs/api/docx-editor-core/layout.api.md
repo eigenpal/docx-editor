@@ -438,6 +438,7 @@ export interface CjkTypographySettings {
     // @internal
     readonly balancedWidths?: true;
     readonly before: Readonly<Record<string, string>>;
+    readonly breakAfterInitialHyphen?: true;
     readonly compression: 'doNotCompress' | 'compressPunctuation' | 'compressPunctuationAndJapaneseKana';
     // @internal
     readonly eastAsianSpacing?: false;
@@ -4957,6 +4958,14 @@ export function spansInCells(layout: SemanticLayout, cellIds: readonly string[])
 // @public
 export function spansInSelection(layout: SemanticLayout, selection: SemanticSelection,
 order: readonly string[]): StyleSpanRecord[];
+
+// @internal
+export function standInCheckboxMetrics(substitution: FontSubstitution | null): {
+    readonly advance: number;
+    readonly codePoints: readonly number[];
+    readonly nativeAdvance: number;
+    readonly unitsPerEm: number;
+} | undefined;
 
 // @public
 export function standInFontResolver(read: FallbackFaceReader): FallbackFontResolver;

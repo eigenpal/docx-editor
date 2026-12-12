@@ -2,4 +2,4 @@
 '@docx-editor.dev/core': patch
 ---
 
-Text and caret positions keep the font's placeholder width when a legacy symbol has no replacement glyph.
+A missing legacy symbol keeps its placeholder width without changing the font of nearby characters. The editor preserves checkbox widths when it uses the bundled symbol fallback.

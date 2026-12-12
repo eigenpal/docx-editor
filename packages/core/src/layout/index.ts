@@ -669,6 +669,7 @@ export {
   isScriptFallbackFace,
   reportsSubstitution,
   namedSubstituteFamily,
+  standInCheckboxMetrics,
   standInLineBox,
   type FallbackLineBox,
 } from './font-fallback-rules.ts';

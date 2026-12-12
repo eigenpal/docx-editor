@@ -17,6 +17,7 @@ import {
   depthBelowGlyphs,
   noteSeparatorRuleBox,
   glyphSizeFactorOf,
+  standInCheckboxMetrics,
   styleForFontSlot,
   SYNTHETIC_BOLD_ADVANCE_EM,
   type BlockFragmentRecord,
@@ -357,20 +358,24 @@ export class TextWriter {
     let stroked = false;
     let activeSize = size;
     let activeFace = face;
-    let activeIdentity = shaped.font.identity;
+    let activeIdentity = shaped.font;
     for (const cluster of ordered
       ? clusters
       : [...clusters].sort((a, b) => a.glyphStart - b.glyphStart)) {
       const identity = shaped.fonts?.[cluster.fontSpan];
-      if (identity && identity.identity !== activeIdentity) {
+      if (identity && identity !== activeIdentity) {
         const clusterFace = this.embeddedFace(identity, visit, page);
         if (!clusterFace) return '';
-        activeFace = clusterFace;
-        activeIdentity = identity.identity;
-        batch.flush();
-        if (!activeFace.colorLayers) {
-          out.push(`/${activeFace.name} ${n(activeSize)} Tf`);
-          selected = { face: activeFace, size: activeSize };
+        activeIdentity = identity;
+        // Two requests for the same bytes can carry different selection
+        // metrics. Switch only when the resolved PDF resource changes.
+        if (clusterFace !== activeFace) {
+          activeFace = clusterFace;
+          batch.flush();
+          if (!activeFace.colorLayers) {
+            out.push(`/${activeFace.name} ${n(activeSize)} Tf`);
+            selected = { face: activeFace, size: activeSize };
+          }
         }
       }
       const text = shaped.run.text.slice(cluster.textStart, cluster.textEnd);
@@ -947,7 +952,10 @@ export class TextWriter {
     // ECMA-376 Part 1 §17.3.2.26) and a fallback with a different line box.
     // Only the shaped run knows which box it used.
     const box = font.substitution?.lineMetrics;
-    const key = box ? `${font.identity}:${box.baselineEm}:${box.heightEm}` : font.identity;
+    const variant = standInCheckboxMetrics(font.substitution) ? ':boxes' : '';
+    const key = box
+      ? `${font.identity}:${box.baselineEm}:${box.heightEm}${variant}`
+      : font.identity;
     const instanceKey = `${key}@${font.request.weight}`;
     let face = this.faces.get(this.variableFaces.has(font.identity) ? instanceKey : key);
     try {
@@ -957,7 +965,7 @@ export class TextWriter {
         const admitted = this.session.admittedFontFace(font.request);
         if (!admitted || admitted.identity !== font.identity)
           return report('font-identity', 'The shaped face does not match the admitted font');
-        face = new EmbeddedFace(this.doc, admitted, this.faces.size + 1, box);
+        face = new EmbeddedFace(this.doc, admitted, this.faces.size + 1, font.substitution);
         if (face.variable) this.variableFaces.add(font.identity);
         this.faces.set(face.variable ? instanceKey : key, face);
       }

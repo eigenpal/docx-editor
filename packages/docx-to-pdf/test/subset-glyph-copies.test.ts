@@ -25,6 +25,7 @@ import { Work } from '../src/context.ts';
 import { EmbeddedFace } from '../src/fonts.ts';
 import { exportPdf } from '../src/index.ts';
 import { docx } from './fixture.ts';
+import { glyphPositions } from './glyph-positions.ts';
 
 test.each(['direct', 'fallback'])(
   'a fallback and its own face keep separate line boxes with the %s request first',
@@ -32,7 +33,7 @@ test.each(['direct', 'fallback'])(
     const fallback = GLYPH_FALLBACK_FAMILIES[0]!;
     const box = standInLineBox(fallback, SYMBOL_STAND_IN_FAMILY)!;
     const run = (family: string) =>
-      `<w:p><w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/></w:rPr><w:t>☐</w:t></w:r></w:p>`;
+      `<w:p><w:r><w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/></w:rPr><w:t>☐☑☒★</w:t></w:r></w:p>`;
     const names = [SYMBOL_STAND_IN_FAMILY, fallback, fallback];
     if (order === 'fallback') names.reverse();
     const result = await exportPdf(docx(names.map(run).join('')), {
@@ -58,19 +59,31 @@ test.each(['direct', 'fallback'])(
         {
           ascent: subset.ascent,
           descent: subset.descent,
-          advance: subset.getGlyph(1).advanceWidth,
+          advances: [1, 2, 3, 4].map((id) => subset.getGlyph(id).advanceWidth),
           em: subset.unitsPerEm,
         },
       ];
     });
     expect(boxes).toHaveLength(2);
     const [own, substitute] = order === 'fallback' ? boxes.reverse() : boxes;
-    expect(substitute!.advance).toBe(own!.advance);
+    expect(own!.advances).toEqual([821, 821, 821, 960]);
+    expect(substitute!.advances).toEqual([861, 861, 861, 960]);
     expect(substitute!.ascent).toBe(Math.round(box.baselineEm * substitute!.em));
     expect(substitute!.descent).toBe(-Math.round((box.heightEm - box.baselineEm) * substitute!.em));
     expect(substitute!.descent).not.toBe(own!.descent);
   }
 );
+
+test('ballot box advances agree with the positions of following glyphs in the PDF', async () => {
+  const face = GLYPH_FALLBACK_FAMILIES[0]!;
+  const body =
+    `<w:p><w:r><w:rPr><w:rFonts w:ascii="${face}" w:hAnsi="${face}"/>` +
+    '<w:sz w:val="24"/></w:rPr><w:t>☐☑☒★</w:t></w:r></w:p>';
+  const result = await exportPdf(docx(body), { useSystemFonts: false });
+  const ink = await glyphPositions(result.bytes, true);
+  expect(ink).toHaveLength(4);
+  for (let i = 1; i < ink.length; i++) expect(ink[i]! - ink[i - 1]!).toBeCloseTo(12 * 0.861, 2);
+});
 
 // A glyph that extracts as two different texts is listed twice in the subset. Noto Sans
 // Arabic has short `loca` offsets, which address 131070 bytes of `glyf`; the face's own

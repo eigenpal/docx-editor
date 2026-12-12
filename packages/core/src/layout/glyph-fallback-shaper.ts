@@ -223,7 +223,7 @@ export function withGlyphFallbacks(
         fontsFor(input),
         smallCaps
       );
-      if (mixed) return mixed;
+      if (mixed) return mixed.glyphs.some((glyph) => glyph.id === 0) ? report(input, mixed) : mixed;
     }
     // A covered run never moves whole to a fallback face for its emoji.
     if (!missing) return primary;

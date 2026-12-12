@@ -7,7 +7,11 @@ import { createHash } from 'node:crypto';
 import { create as openFont, type FontkitFont } from 'fontkit';
 import { PDFDocument, PDFName, PDFString, type PDFRef } from 'pdf-lib';
 import type { ExportAdmittedFontFace } from '@docx-editor.dev/core/export';
-import { type FallbackLineBox, mapSymbolPuaText } from '@docx-editor.dev/core/layout';
+import {
+  type FallbackLineBox,
+  mapSymbolPuaText,
+  standInCheckboxMetrics,
+} from '@docx-editor.dev/core/layout';
 import { fontEmbeddingDecision } from './pdf-font-embedding.ts';
 import { strikeMetrics } from './font-metrics.ts';
 import { outlineFace } from './color-glyphs.ts';
@@ -55,7 +59,7 @@ function subsetTag(bytes: Uint8Array, name: string, used: Set<string>): string {
  * ECMA-376 Part 1 §17.3.2.26 w:rFonts (CT_Fonts) selects the face for
  * w:t (CT_Text, §17.3.3.31). If a substitute preserves its line box, use
  * that box for text selection in the exported subset and its descriptor.
- * Keep the original outlines, advances and the shared source bytes intact.
+ * This changes the vertical metrics alone. The source bytes stay intact.
  */
 function subsetLineBox(unitsPerEm: number, box: FallbackLineBox) {
   const ascent = Math.round(box.baselineEm * unitsPerEm);
@@ -64,6 +68,35 @@ function subsetLineBox(unitsPerEm: number, box: FallbackLineBox) {
   if (!(ascent >= 0 && ascent <= 32767 && descent <= 0 && descent >= -32768 && ascent > descent))
     return undefined;
   return { ascent, descent, lineGap: 0 };
+}
+
+/**
+ * Read the same w:t advances as layout (CT_Text, ECMA-376 Part 1
+ * §17.3.3.31). Both the PDF widths and the subset's horizontal metrics
+ * use this view. Never modify the original glyphs or their outlines.
+ */
+function withCheckboxWidths(
+  face: EmbeddedFace['font'],
+  substitution: ExportAdmittedFontFace['substitution']
+): EmbeddedFace['font'] {
+  const boxes = standInCheckboxMetrics(substitution);
+  if (!boxes || face.unitsPerEm !== boxes.unitsPerEm) return face;
+  const ids = new Set<number>();
+  for (const code of boxes.codePoints) {
+    const glyph = face.glyphForCodePoint(code);
+    if (glyph?.id > 0 && glyph.advanceWidth === boxes.nativeAdvance) ids.add(glyph.id);
+  }
+  if (!ids.size) return face;
+  return Object.create(face, {
+    getGlyph: {
+      value(id: number) {
+        const glyph = face.getGlyph(id);
+        return ids.has(id)
+          ? Object.create(glyph, { advanceWidth: { value: boxes.advance } })
+          : glyph;
+      },
+    },
+  });
 }
 
 /** One admitted face. Two-byte character codes are CIDs. Each CID selects one subset glyph. */
@@ -111,7 +144,7 @@ export class EmbeddedFace {
     readonly doc: PDFDocument,
     admitted: ExportAdmittedFontFace,
     index: number,
-    box?: FallbackLineBox
+    substitution = admitted.substitution
   ) {
     const gate = fontEmbeddingDecision(admitted);
     if (gate.kind === 'refuse') throw new Error(gate.reason);
@@ -140,6 +173,8 @@ export class EmbeddedFace {
       font = instance;
       this.variable = true;
     } else this.variable = false;
+    const box = substitution?.lineMetrics;
+    font = withCheckboxWidths(font, substitution);
     this.font = font;
     this.glyphCount = font.numGlyphs;
     this.colorLayers = Boolean(font.COLR && font.CPAL);
