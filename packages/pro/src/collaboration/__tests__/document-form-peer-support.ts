@@ -1,0 +1,383 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+import { COMPAT_SETTING_URI } from '../../../../core/src/layout/compatibility/compatibility-profile.ts';
+import { expect } from 'bun:test';
+import { unzipSync, zipSync } from 'fflate';
+import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
+import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { caretAt, type TableFragmentRecord } from '@docx-editor.dev/core/layout';
+import { collaborationModule } from '../collaboration-module.ts';
+import { createPeerHarness, zipDocument, W, REL, R } from './document-peer-support.ts';
+import { packageFingerprint, saveReopenDigest } from './document-support.ts';
+
+interface FormOptions {
+  checkTable?: (table: TableFragmentRecord) => void;
+  centered?: boolean;
+  clippedSpaces?: boolean;
+  dotted?: boolean;
+  decimal?: boolean;
+  checkbox?: boolean;
+  pictures?:
+    'edge' | 'frame' | 'square' | 'cell' | 'cellMargin' | 'above' | 'cellTop' | 'rule' | 'beside';
+  fontTable?: boolean;
+  hyphenate?: boolean;
+  footer?: string;
+  footnotes?: string;
+  balanced?: boolean;
+  reference?: boolean;
+}
+
+export async function checkPeers(
+  body: string,
+  mode: number,
+  labels: string[][],
+  {
+    pictures,
+    fontTable,
+    hyphenate,
+    footer,
+    footnotes,
+    balanced,
+    reference,
+    checkbox,
+    checkTable,
+    centered,
+    clippedSpaces,
+    dotted,
+    decimal,
+  }: FormOptions = {}
+) {
+  const harness = createPeerHarness('form-pagination-' + mode, { offlineEditing: true });
+  const parts = ['settings'];
+  if (pictures || fontTable) parts.push('styles');
+  if (fontTable) parts.push('fontTable');
+  if (footer) parts.push('footer');
+  if (footnotes) parts.push('footnotes');
+  const source = zipDocument(body, {
+    overrides:
+      parts
+        .map(
+          (name) =>
+            `<Override PartName="/word/${name}.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.${name}+xml"/>`
+        )
+        .join('') + (pictures ? '<Default Extension="png" ContentType="image/png"/>' : ''),
+    documentRels:
+      `<Relationships xmlns="${REL}">` +
+      parts
+        .map((name) => `<Relationship Id="${name}" Type="${R}/${name}" Target="${name}.xml"/>`)
+        .join('') +
+      (pictures ? `<Relationship Id="pic" Type="${R}/image" Target="media/image.png"/>` : '') +
+      '</Relationships>',
+    extraXml: {
+      ...(footer ? { 'word/footer.xml': footer } : {}),
+      ...(footnotes ? { 'word/footnotes.xml': footnotes } : {}),
+      ...(fontTable
+        ? {
+            'word/styles.xml': `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Document Face" w:hAnsi="Document Face"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`,
+            'word/fontTable.xml': `<w:fonts xmlns:w="${W}"><w:font w:name="Unlisted"><w:family w:val="modern"/><w:pitch w:val="variable"/></w:font></w:fonts>`,
+          }
+        : {}),
+      ...(pictures
+        ? {
+            'word/styles.xml': `<w:styles xmlns:w="${W}"><w:style w:type="character" w:styleId="Hide"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>`,
+          }
+        : {}),
+      'word/settings.xml': `<w:settings xmlns:w="${W}">${hyphenate ? '<w:autoHyphenation/>' : ''}<w:compat>${balanced ? '<w:balanceSingleByteDoubleByteWidth/>' : ''}${mode === 11 ? '<w:splitPgBreakAndParaMark/>' : ''}<w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="${mode}"/></w:compat></w:settings>`,
+    },
+  });
+  const peers = await harness.pair(
+    pictures
+      ? zipSync({
+          ...unzipSync(source),
+          'word/media/image.png': Uint8Array.from(
+            atob(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII='
+            ),
+            (c) => c.charCodeAt(0)
+          ),
+        })
+      : source
+  );
+  const hosts = [document.createElement('div'), document.createElement('div')];
+  const editors = [peers.alice, peers.bob].map((peer, index) => {
+    peer.detach();
+    return createDocxEditor({
+      fonts: [],
+      container: hosts[index]!,
+      document: peer.room.document,
+      modules: [collaborationModule({ session: peer.room.session })],
+    });
+  });
+  type Editor = ReturnType<typeof createDocxEditor>;
+  const [alice, bob] = editors as [Editor, Editor];
+  const sync = () => {
+    for (const peer of [peers.alice, peers.bob]) peer.room.session.flushPendingJournals();
+  };
+  type Page = ReturnType<NonNullable<Editor['surface']>['layout']>['pages'][number];
+  const blocks = (page: Page) =>
+    page.fragments.flatMap((f) =>
+      f.kind === 'table'
+        ? [f, ...f.rows.flatMap((row) => row.cells.flatMap((cell) => cell.blocks))]
+        : [f]
+    );
+  const geometry = (editor: Editor) =>
+    editor
+      .surface!.layout()
+      .pages.map((page) => [
+        page.contentBox,
+        page.footnotes?.notes.map((note) => [note.noteId, note.fragments.map((f) => f.box)]),
+        page.footer?.fragments.map((f) =>
+          f.kind === 'paragraph' ? f.lines.map((l) => l.spans.map((s) => [s.text, s.box])) : f.box
+        ),
+        page.anchoredDrawings?.map((d) => [d.x, d.y]),
+        blocks(page).map((fragment) =>
+          fragment.kind === 'paragraph'
+            ? fragment.lines.map((line) => [
+                line.box,
+                line.baseline,
+                line.drawings?.map((d) => [d.x, d.y]),
+                line.spans.map((span) => span.text).join(''),
+              ])
+            : fragment.box
+        ),
+      ]);
+  const converge = async () => {
+    sync();
+    const left = alice.surface!.session.currentPackage();
+    const right = bob.surface!.session.currentPackage();
+    expect(packageFingerprint(left)).toBe(packageFingerprint(right));
+    expect(saveReopenDigest(left)).toEqual(saveReopenDigest(right));
+    expect(geometry(alice)).toEqual(geometry(bob));
+    const cold = createDocxEditor({
+      fonts: [],
+      container: document.createElement('div'),
+      document: await alice.save(),
+    });
+    try {
+      expect(geometry(cold)).toEqual(geometry(alice));
+      if (checkTable) {
+        for (const editor of [alice, bob, cold]) {
+          const table = editor
+            .surface!.layout()
+            .pages[0]!.fragments.find((f) => f.kind === 'table');
+          if (!table) throw new Error('Missing first-page table');
+          checkTable(table);
+        }
+      }
+    } finally {
+      cold.destroy();
+    }
+  };
+  try {
+    await converge();
+    if (checkbox) {
+      const box = (host: HTMLElement) => host.querySelector('[data-docx-form-checkbox]');
+      const checked = () => hosts.map((host) => box(host)?.getAttribute('aria-checked'));
+      expect(checked()).toEqual(['false', 'false']);
+      box(hosts[0]!)!.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          button: 0,
+          pointerId: 1,
+          pointerType: 'mouse',
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      await converge();
+      expect(checked()).toEqual(['true', 'true']);
+      expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+      await converge();
+      expect(checked()).toEqual(['false', 'false']);
+      expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+      await converge();
+      expect(checked()).toEqual(['true', 'true']);
+    }
+    let pages = alice.surface!.layout().pages;
+    if (balanced) {
+      const first = pages[0]!.footer?.fragments[0];
+      if (first?.kind !== 'paragraph') throw Error('Missing footer');
+      const spans = first.lines[0]!.spans;
+      expect(spans.map((span) => span.text).join('')).toBe('Page 1 of 1');
+      expect(
+        spans.filter((span) => span.text === ' ' && span.style.characterSpacingPt !== 0)
+      ).toHaveLength(2);
+    } else if (footer) {
+      // A 240 pt line holds the 39 letters and one digit. With two digits
+      // the footer takes a second line, leaving space for nine body lines.
+      expect(pages).toHaveLength(11);
+      expect(pages[0]!.contentBox.height).toBe(132);
+      const paragraphs = pages[0]!.fragments.filter((f) => f.kind === 'paragraph');
+      alice.surface!.setSelection({
+        anchor: { paragraphId: paragraphs[1]!.paragraphId, offset: 0 },
+        head: { paragraphId: paragraphs[6]!.paragraphId, offset: 0 },
+      });
+      expect(alice.exec({ type: 'deleteText' }).ok).toBe(true);
+      await converge();
+      expect(alice.surface!.layout().pages).toHaveLength(9);
+      expect(alice.surface!.layout().pages[0]!.contentBox.height).toBe(145);
+      expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+      await converge();
+      expect(alice.surface!.layout().pages).toHaveLength(pages.length);
+      expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+      await converge();
+      pages = alice.surface!.layout().pages;
+      expect(pages).toHaveLength(9);
+    } else expect(pages).toHaveLength(labels.length);
+    if (reference) {
+      const last = pages[0]!.fragments.at(-1)!;
+      expect(
+        last.kind === 'paragraph' && last.lines.flatMap((l) => l.spans.map((s) => s.text)).join('')
+      ).toBe('After ');
+    }
+    if (footnotes) {
+      expect(pages).toHaveLength(2);
+      expect(pages[0]!.footnotes?.notes ?? []).toHaveLength(0);
+      expect(pages[1]!.footnotes?.notes.map((note) => note.noteId)).toEqual([1]);
+      const table = pages[1]!.fragments.find((f) => f.kind === 'table')!;
+      expect(table.rows[0]!.isContinuation).not.toBe(true);
+    }
+    if (clippedSpaces) {
+      const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;
+      const field = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (field.kind !== 'paragraph') throw new Error('Missing label');
+      const first = field.lines[0]!;
+      const edge = first.box.x + first.box.width;
+      const word = first.spans.find((span) => span.text.trim() === 'name')!;
+      for (const span of first.spans.slice(first.spans.indexOf(word) + 1)) {
+        expect(span.box.x).toBeCloseTo(edge, 2);
+        expect(span.box.width).toBe(0);
+      }
+    }
+    if (dotted) {
+      const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;
+      const cell = table.rows[0]!.cells[0]!;
+      const field = cell.blocks[0]!;
+      if (field.kind !== 'paragraph') throw new Error('Missing label');
+      expect(field.lines[0]!.box.x - cell.box.x).toBe(0.5);
+      expect(field.lines[0]!.box.width).toBe(72);
+      expect(field.lines).toHaveLength(1);
+    }
+    if (decimal) {
+      const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;
+      const field = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (field.kind !== 'paragraph') throw new Error('Missing number');
+      expect(
+        field.lines.map((l) =>
+          l.spans
+            .map((s) => s.text)
+            .join('')
+            .trim()
+        )
+      ).toEqual(['Code', '.136']);
+    }
+    if (pictures === 'edge') {
+      const [, picture, after] = pages[0]!.fragments.filter((f) => f.kind === 'paragraph');
+      expect(picture!.lines).toHaveLength(2);
+      expect(picture!.lines[0]!.drawings).toHaveLength(1);
+      expect(picture!.lines[1]!.spans.map((span) => span.text).join('')).toBe('\t\t');
+      expect(after!.box.y).toBeCloseTo(picture!.box.y + picture!.box.height, 2);
+    } else if (pictures === 'above') {
+      const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;
+      const [, mark, after] = pages[0]!.fragments.filter((f) => f.kind === 'paragraph');
+      expect(pages[0]!.anchoredDrawings![0]!.y).toBeCloseTo(15, 2);
+      expect(mark!.lines[0]!.box.y).toBeCloseTo(table.box.y + table.box.height + 3, 2);
+      expect(after!.box.y).toBeCloseTo(mark!.box.y + mark!.box.height, 2);
+    } else if (pictures === 'beside') {
+      const table = pages[0]!.fragments.find((f) => f.kind === 'table');
+      const after = pages[0]!.fragments.find(
+        (f) =>
+          f.kind === 'paragraph' && f.lines.some((l) => l.spans.some((s) => s.text === 'After'))
+      );
+      if (!table || after?.kind !== 'paragraph') throw new Error('Missing block');
+      expect(after.box.y).toBeLessThan(table.box.y + table.box.height);
+      expect(pages[0]!.anchoredDrawings).toHaveLength(1);
+    } else if (pictures === 'rule') {
+      const images = pages[0]!.fragments.flatMap((f) =>
+        f.kind === 'paragraph' ? f.lines.flatMap((l) => l.drawings ?? []) : []
+      );
+      expect(images).toHaveLength(1);
+      expect(images[0]!.x).toBeCloseTo((pages[0]!.contentBox.width - 100) / 2, 2);
+    } else if (pictures === 'cellTop') {
+      const paragraphs = blocks(pages[0]!).flatMap((f) => (f.kind === 'paragraph' ? f.lines : []));
+      const span = (label: string) =>
+        paragraphs.flatMap((line) => line.spans).find((s) => s.text === label)!;
+      expect(span('Label').box.x).toBeGreaterThanOrEqual(22);
+      expect(span('After').box.y).toBeGreaterThanOrEqual(60);
+    } else if (pictures === 'cell' || pictures === 'cellMargin') {
+      if (pictures === 'cellMargin') {
+        const after = pages[0]!.fragments.find((f) => f.kind === 'paragraph');
+        expect(after?.box.y).toBeGreaterThan(34);
+      }
+      expect(pages[0]!.anchoredDrawings).toHaveLength(1);
+      expect(pages[0]!.anchoredDrawings![0]!.y).toBeCloseTo(14, 2);
+    } else if (pictures) {
+      expect(pages[0]!.anchoredDrawings).toHaveLength(2);
+      if (pictures === 'square')
+        expect(pages[0]!.anchoredDrawings!.map((d) => d.x).sort((a, b) => a - b)).toEqual([2, 24]);
+      else
+        expect(
+          pages[0]!.fragments.some(
+            (f) => f.kind === 'paragraph' && f.lines.some((l) => l.drawings?.length)
+          )
+        ).toBe(true);
+    } else if (centered) {
+      const table = pages[0]!.fragments.find((f) => f.kind === 'table');
+      expect(table?.box.y).toBeCloseTo((145 - 20) / 2);
+    } else if (!footer) expect(pages[0]!.fragments.some((f) => f.kind === 'table')).toBe(true);
+    if (hyphenate) {
+      expect(
+        blocks(pages[0]!).some(
+          (f) =>
+            f.kind === 'paragraph' && f.lines.some((line) => line.spans.at(-1)?.optionalHyphenBreak)
+        )
+      ).toBe(true);
+    }
+    for (const [index, names] of labels.entries())
+      for (const text of names) {
+        const fragment = blocks(pages[index]!).find(
+          (f) => f.kind === 'paragraph' && f.lines.some((l) => l.spans.some((s) => s.text === text))
+        );
+        if (fragment?.kind !== 'paragraph') throw Error('Missing ' + text);
+        const paragraphId = fragment.paragraphId;
+        const select = (editor: Editor, offset: number, end = offset) =>
+          editor.surface!.setSelection({
+            anchor: { paragraphId, offset },
+            head: { paragraphId, offset: end },
+          });
+        select(alice, 1, 3);
+        applyAwarenessUpdate(
+          peers.bob.awareness,
+          encodeAwarenessUpdate(peers.alice.awareness, [peers.alice.ydoc.clientID]),
+          'test'
+        );
+        const remote = peers.bob.room.session.remoteSelections()[0]!;
+        for (const side of ['anchor', 'head'] as const) {
+          const local = caretAt(alice.surface!.layout(), alice.surface!.state().selection[side]);
+          expect(local).toBeTruthy();
+          expect(
+            caretAt(bob.surface!.layout(), {
+              paragraphId: remote[side].nodeId,
+              offset: remote[side].offset,
+            })
+          ).toEqual(local);
+        }
+        peers.pause();
+        select(bob, 2);
+        expect(alice.exec({ type: 'deleteText' }).ok).toBe(true);
+        expect(bob.exec({ type: 'insertText', text: 'Z' }).ok).toBe(true);
+        sync();
+        peers.resume();
+        await converge();
+        expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+        await converge();
+        expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+        await converge();
+      }
+  } finally {
+    editors.forEach((e) => e.destroy());
+    harness.cleanup();
+  }
+}
