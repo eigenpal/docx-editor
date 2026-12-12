@@ -6,21 +6,21 @@ import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { shareRowFacts } from './table-row-facts.ts';
 import {
   carryPartialSimpleSideGrid,
+  dottedSideRule,
+  simpleSideRule,
   hasPartialSimpleSideGrid,
   mixedSimpleSideGridLeadPt,
 } from './table-partial-side-grid.ts';
 import { carryWidenedCellContentInsets } from './cell-content-insets-memo.ts';
 
-const SIMPLE_SIDE_STYLES = ['single', 'thick'];
-
 /** True when the edge is a rule of a style other than the simple ones. */
 function compoundSideRule(edge: TableBorderSide): boolean {
-  return edge.state === 'edge' && !SIMPLE_SIDE_STYLES.includes(edge.style);
+  return edge.state === 'edge' && !simpleSideRule(edge);
 }
 
 /** The width of a simple, visible side rule; else `undefined`. */
 function simpleSideRuleWidth(edge: TableBorderSide): number | undefined {
-  return edge.state === 'edge' && SIMPLE_SIDE_STYLES.includes(edge.style) && edge.widthPt > 0
+  return edge.state === 'edge' && simpleSideRule(edge) && edge.widthPt > 0
     ? edge.widthPt
     : undefined;
 }
@@ -57,8 +57,8 @@ function sharesSideRuleGridLine(
   const { left, right } = cell.contentBorders ?? cell.borders;
   // Modern admission does not extend the simple-rule controls to an opposite compound rule.
   if (simpleSidesOnly && (compoundSideRule(left) || compoundSideRule(right))) return false;
-  const leftRule = left.state === 'edge' && SIMPLE_SIDE_STYLES.includes(left.style);
-  const rightRule = right.state === 'edge' && SIMPLE_SIDE_STYLES.includes(right.style);
+  const leftRule = left.state === 'edge' && simpleSideRule(left);
+  const rightRule = right.state === 'edge' && simpleSideRule(right);
   if (!leftRule && !rightRule) return false;
   if (leftRule && rightRule && left.widthPt !== right.widthPt) {
     if (!unequalSides) return false;
@@ -418,17 +418,29 @@ export function modernPercentRulePt(
 }
 
 /**
- * Room outside the first and last grid lines of an incomplete frame. In mode 15,
+ * Room outside the first and last grid lines of a fitted frame. In mode 15,
  * w:tblBorders (CT_TblBorders, ECMA-376 Part 1 §17.4.38) and w:tcBorders
  * (CT_TcBorders, §17.4.66) contribute half of each resolved outer rule, including
  * w:end (CT_Border, §§17.4.12 and 17.4.13) when the first row has a trailing rule.
- * A uniform grid already accounts for its frame in autoWidthOuterRulePt.
+ * For a dotted frame, test the saved w:tblGrid (CT_TblGrid, §17.4.48)
+ * against the space between stroke centers before fitting w:tcW preferences
+ * (CT_TblWidth, §17.4.71). Solid uniform grids use autoWidthOuterRulePt.
  */
 export function autoGridFramePt(
   rows: readonly SemanticTableRow[],
   columns: number
 ): number | undefined {
-  if (uniformSimpleSideRuleWidth(rows, columns) !== undefined) return undefined;
+  const uniform = uniformSimpleSideRuleWidth(rows, columns);
+  if (uniform !== undefined) {
+    const first = rows[0]?.cells[0];
+    const last = rows[0]?.cells.at(-1);
+    return first &&
+      last &&
+      dottedSideRule((first.contentBorders ?? first.borders).left) &&
+      dottedSideRule((last.contentBorders ?? last.borders).right)
+      ? uniform
+      : undefined;
+  }
   if (!hasPartialSimpleSideGrid(rows, columns)) return 0;
   const lead = firstOuterRulePt(rows, 'left', columns);
   return lead > 0 ? (lead + firstOuterRulePt(rows, 'right', columns)) / 2 : 0;

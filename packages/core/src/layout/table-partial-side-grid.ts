@@ -1,4 +1,21 @@
 import type { SemanticTableRow } from './semantic-table.ts';
+import type { TableBorderSide } from './table-borders.ts';
+
+type VisibleSide = Extract<TableBorderSide, { state: 'edge' }>;
+
+/**
+ * Dotted and dot-dash borders center the stroke on the grid line.
+ * w:start and w:end (CT_Border, ECMA-376 Part 1
+ * §§17.4.33, 17.4.36, 17.4.12 and 17.4.13) use w:val (ST_Border, §17.18.2).
+ * The reader groups dotDash with dashed strokes and retains the pattern in line.
+ */
+export function dottedSideRule(side: TableBorderSide): boolean {
+  return side.state === 'edge' && (side.style === 'dotted' || side.line === 'dotDash');
+}
+
+export function simpleSideRule(side: VisibleSide): boolean {
+  return side.style === 'single' || side.style === 'thick' || dottedSideRule(side);
+}
 
 const cache = new WeakMap<readonly SemanticTableRow[], { columns: number; value: boolean }>();
 const mixedCache = new WeakMap<
@@ -33,7 +50,7 @@ export function hasPartialSimpleSideGrid(
             continue;
           }
           if (
-            (side.style !== 'single' && side.style !== 'thick') ||
+            !simpleSideRule(side) ||
             side.widthPt <= 0 ||
             (width !== undefined && side.widthPt !== width)
           )
@@ -86,12 +103,7 @@ export function mixedSimpleSideGridLeadPt(
         if (cell.vMergeContinue) continue;
         const borders = cell.contentBorders ?? cell.borders;
         for (const side of [borders.left, borders.right]) {
-          if (
-            side.state !== 'edge' ||
-            (side.style !== 'single' && side.style !== 'thick') ||
-            side.widthPt <= 0
-          )
-            return undefined;
+          if (side.state !== 'edge' || !simpleSideRule(side) || side.widthPt <= 0) return undefined;
           if (first === undefined) first = side.widthPt;
           else if (side.widthPt !== first) mixed = true;
         }

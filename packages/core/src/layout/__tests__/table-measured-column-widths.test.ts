@@ -340,3 +340,20 @@ test('a stretching width stretches each column from its stated width or its mini
   expect(stretch('  6,746,091 ', 15)[1]).toBeCloseTo(share(word), 1);
   expect(stretch('6,746,091 ', 14)[1]).toBeCloseTo(share(word), 1);
 });
+
+test('an indented automatic grid fits between the centers of dotted side borders', () => {
+  const border = (side: string) => `<w:${side} w:val="dotted" w:sz="4"/>`;
+  const properties =
+    '<w:tblW w:type="auto" w:w="0"/><w:tblInd w:type="dxa" w:w="360"/>' +
+    `<w:tblBorders>${border('left')}${border('right')}${border('insideV')}</w:tblBorders>`;
+  const first = cell(dxa(4400));
+  const span = cell(dxa(4068) + '<w:gridSpan w:val="2"/>');
+  const body =
+    `<w:tr>${first}${span}</w:tr>` + `<w:tr>${first}${cell(dxa(1860))}${cell(dxa(2208))}</w:tr>`;
+  const grid = [4240, 1810, 2220];
+  expect(widths(rows(grid, properties, body))).toEqual([
+    [212, 201.5],
+    [212, 90.5, 111],
+  ]);
+  expect(widths(rows([4240, 1810, 2200], properties, body))[0]![0]).not.toBe(212);
+});

@@ -417,6 +417,18 @@ test('two editors toggle a checkbox with a trailing blank marker and edit its la
   await checkPeers(form, 15, [['Label']], { checkbox: true });
 });
 
+test('both editors keep a dotted border outside the last character', async () => {
+  const form =
+    p('Label') +
+    '<w:tbl><w:tblPr><w:tblW w:w="1460" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblBorders><w:left w:val="dotted" w:sz="8"/><w:right w:val="dotted" w:sz="8"/></w:tblBorders>' +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="0"/><w:right w:type="dxa" w:w="0"/></w:tblCellMar></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="1460"/></w:tblGrid><w:tr><w:tc>' +
+    p('First name') +
+    `</w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Label', 'After']], { dotted: true });
+});
+
 test('two editors keep fitted columns and partial borders through edits and reopen', async () => {
   const cell = (label: string, width: number, properties = '') =>
     `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="${width}"/>${properties}</w:tcPr>${p(label)}</w:tc>`;
@@ -437,6 +449,7 @@ test('two editors keep fitted columns and partial borders through edits and reop
 });
 
 interface FormOptions {
+  dotted?: boolean;
   decimal?: boolean;
   checkbox?: boolean;
   pictures?: 'frame' | 'square' | 'cell' | 'cellMargin' | 'above' | 'cellTop' | 'rule' | 'beside';
@@ -459,6 +472,7 @@ async function checkPeers(
     balanced,
     reference,
     checkbox,
+    dotted,
     decimal,
   }: FormOptions = {}
 ) {
@@ -631,6 +645,15 @@ async function checkPeers(
       expect(
         last.kind === 'paragraph' && last.lines.flatMap((l) => l.spans.map((s) => s.text)).join('')
       ).toBe('After ');
+    }
+    if (dotted) {
+      const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;
+      const cell = table.rows[0]!.cells[0]!;
+      const field = cell.blocks[0]!;
+      if (field.kind !== 'paragraph') throw new Error('Missing label');
+      expect(field.lines[0]!.box.x - cell.box.x).toBe(0.5);
+      expect(field.lines[0]!.box.width).toBe(72);
+      expect(field.lines).toHaveLength(1);
     }
     if (decimal) {
       const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;

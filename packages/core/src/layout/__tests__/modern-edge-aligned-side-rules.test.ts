@@ -559,3 +559,16 @@ test.each([false, true])(
     expect(withDouble.outerRuleOffsetPt).toBe(1.5);
   }
 );
+
+for (const style of ['dotted', 'dotDash']) {
+  test(`a ${style} side rule leaves room for the last character and keeps its stroke pattern`, () => {
+    const { part } = source({ cols: [1460], sz: 8, style, margin: 0, text: 'ABCDEF GHIJK' });
+    const layout15 = layout(part, 15);
+    const { left, right, lines, cell } = contentEdges(layout15);
+    expect({ left, right, lines }).toEqual({ left: 0.5, right: 0.5, lines: 1 });
+    expect(cell.box.x).toBe(0.5);
+    const stroke = cell.borders!.strokes!.find((s) => s.side === 'left')!;
+    expect(stroke.cssStyle).toBe(style === 'dotted' ? 'dotted' : 'dashed');
+    expect(stroke.x + cell.box.x).toBe(0);
+  });
+}
