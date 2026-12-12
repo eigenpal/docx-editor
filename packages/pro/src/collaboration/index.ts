@@ -53,19 +53,30 @@ export {
 } from './room-migration.ts';
 export {
   collaborationServerExtension,
+  type CollaborationBackfillResult,
+  type CollaborationDrainResult,
   type CollaborationRoomExport,
+  type CollaborationRoomHolder,
+  type CollaborationRoomSaveCondition,
   type CollaborationRoomStorage,
   type CollaborationRoomUpgradeRefusal,
   type CollaborationServerConnection,
   type CollaborationServerEvent,
   type CollaborationServerExtension,
+  type CollaborationServerInstance,
   type CollaborationServerLoad,
   type CollaborationServerOptions,
+  type CollaborationServerSocket,
   type CollaborationServerStore,
   type CreateCollaborationRoomRequest,
   type StoredCollaborationRoom,
 } from './collaboration-server.ts';
 export { COLLABORATION_FORMAT_PARAMETER } from './format-parameter.ts';
+export {
+  COLLABORATION_UPGRADE_PARAMETER,
+  collaborationUpgradeActionOf,
+  type CollaborationUpgradeAction,
+} from './room-upgrade.ts';
 export {
   readCollaborationResourceUsage,
   type CollaborationResourceUsage,

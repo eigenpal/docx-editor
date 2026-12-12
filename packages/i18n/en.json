@@ -1322,6 +1322,8 @@
       "stalled": "The latest changes have not arrived. Rejoin to load the shared document.",
       "editRefused": "Your last change could not be shared, so it was undone.",
       "outOfSync": "This copy is out of sync with the shared document.",
+      "upgrading": "Editing paused for an update. Keep this tab open to reconnect automatically.",
+      "reloadRequired": "Save a copy of any unsent changes, then reload this tab to continue editing.",
       "upgradeRequired": "This app and the shared document use different collaboration versions. Save a copy and contact your administrator.",
       "newRoomRequired": "This shared document cannot continue. Save a copy and share it again.",
       "rejoin": "Rejoin"

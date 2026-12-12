@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { COLLABORATION_FORMAT_VERSION } from './document-format.ts';
+import { COLLABORATION_UPGRADE_PARAMETER, UPGRADE_PROTOCOL_VERSION } from './room-upgrade.ts';
 
 /**
  * The query parameter in which a Hocuspocus client names its collaboration format.
@@ -26,7 +27,7 @@ export const COLLABORATION_FORMAT_PARAMETER = 'collaborationFormat';
  *
  * A URL that does not parse is returned as it is: the provider reports it.
  */
-export function withCollaborationFormatParameter(url: string): string {
+export function withCollaborationFormatParameter(url: string, replica?: string): string {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -37,5 +38,8 @@ export function withCollaborationFormatParameter(url: string): string {
   while (path.endsWith('/')) path = path.slice(0, -1);
   parsed.pathname = path;
   parsed.searchParams.set(COLLABORATION_FORMAT_PARAMETER, COLLABORATION_FORMAT_VERSION);
+  // The server then names the older side of a format mismatch (`room-upgrade.ts`).
+  parsed.searchParams.set(COLLABORATION_UPGRADE_PARAMETER, String(UPGRADE_PROTOCOL_VERSION));
+  if (replica) parsed.searchParams.set('collaborationReplica', replica);
   return parsed.toString();
 }

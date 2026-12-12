@@ -282,6 +282,12 @@ const COLLABORATION_HINTS: Readonly<Record<CollaborationDiagnosticCode, string>>
   'collab.collaboration-format-mismatch': COLLAB_FORMAT,
   'collab.protocol-version-mismatch': COLLAB_FORMAT,
   'collab.schema-version-mismatch': COLLAB_FORMAT,
+  'collab.collaboration-client-outdated':
+    'The room server uses a newer format. Save unsent edits before refreshing. If this repeats, check cached web assets.',
+  'collab.collaboration-server-outdated':
+    'The room server uses an older format. The provider retries. Check that all room servers use the updated build.',
+  'collab.room-upgrade-pending':
+    'The room is draining, recovering, or waiting for ownership. Keep the editor open. Check server leases if this persists.',
   'collab.blob-digest-mismatch': COLLAB_ROOM,
   'collab.concurrent-seed': COLLAB_ROOM,
   'collab.port-already-attached': COLLAB_ROOM,

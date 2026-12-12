@@ -1361,7 +1361,9 @@
       "stalled": "Die neuesten Änderungen sind nicht angekommen. Treten Sie erneut bei, um das gemeinsame Dokument zu laden.",
       "offlinePaused": "Offline. Die Bearbeitung ist wieder möglich, sobald die Verbindung besteht.",
       "upgradeRequired": "Diese App und das gemeinsame Dokument verwenden unterschiedliche Versionen der Zusammenarbeit. Speichern Sie eine Kopie und wenden Sie sich an Ihre Administration.",
-      "newRoomRequired": "Dieses gemeinsame Dokument kann nicht fortgesetzt werden. Speichern Sie eine Kopie und teilen Sie sie erneut."
+      "newRoomRequired": "Dieses gemeinsame Dokument kann nicht fortgesetzt werden. Speichern Sie eine Kopie und teilen Sie sie erneut.",
+      "upgrading": "Bearbeitung während der Aktualisierung pausiert. Lassen Sie diesen Tab für die automatische Verbindung geöffnet.",
+      "reloadRequired": "Speichern Sie eine Kopie mit nicht gesendeten Änderungen. Laden Sie dann diesen Tab neu."
     }
   },
   "textFormField": {

@@ -474,7 +474,10 @@ export async function migrationContentsOf(docx: Uint8Array): Promise<MigrationCo
           index,
           text: textOf(node),
           formatting: formattingOf(node),
-          shown: node.kind === 'paragraph',
+          // Only a WordprocessingML paragraph (ECMA-376 §17.3.1.22 `w:p`, `CT_P`) has an
+          // editable shape. A DrawingML text paragraph (§21.1.2.2.6 `a:p`,
+          // `CT_TextParagraph`), such as a chart title, is kept as is and is never hidden.
+          shown: node.kind === 'paragraph' || node.namespaceUri !== WML,
         });
         return;
       }
