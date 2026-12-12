@@ -66,9 +66,12 @@ describe('trailing tabs whose next default stop lies past the edge', () => {
     }
   });
 
-  test('a custom left stop past the cell edge still takes a single tab on its line', () => {
+  test('a custom left stop past the cell edge takes a single tab on its line before mode 15', () => {
     const paragraph = `<w:p><w:pPr><w:tabs><w:tab w:val="left" w:pos="4200" w:leader="underscore"/></w:tabs></w:pPr>${run('Field:')}${tabs(1)}</w:p>`;
-    for (const mode of MODES) expect(lineTexts(cell(paragraph), mode)).toEqual(['Field:\t']);
+    for (const mode of MODES)
+      expect(lineTexts(cell(paragraph), mode)).toEqual(
+        mode !== undefined && mode >= 15 ? ['Field:', '\t'] : ['Field:\t']
+      );
   });
 });
 

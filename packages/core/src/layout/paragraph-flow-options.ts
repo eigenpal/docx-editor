@@ -37,8 +37,8 @@ export interface ParagraphFlowOptions {
    */
   readonly edgeStopKeepsTrailingTabs?: boolean;
   /**
-   * A tab after content whose next stop is a custom left stop past the margin opens the next
-   * line. Table cells and lines beside a wrapped object ignore it.
+   * A tab after content whose next stop is a custom left stop past the margin, or past the text
+   * edge of its table cell, opens the next line. Lines beside a wrapped object ignore it.
    */
   readonly customStopPastMarginOpensLine?: boolean;
   /** An inline object opening its line stays on it beside a float, however wide. */

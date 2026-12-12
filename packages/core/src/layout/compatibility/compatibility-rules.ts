@@ -199,7 +199,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.3.3.32 tab'
   ),
   customStopPastMarginOpensLine: modern(
-    'Outside a table cell and away from wrapped objects, a tab after content whose next stop is a custom left stop past the margin opens the next line and reaches its first stop there. A stop up to the margin takes the tab on its line. In legacy modes the tab stays on its line',
+    'Away from wrapped objects, a tab after content whose next stop is a custom left stop past the margin, or past the text edge of its table cell, opens the next line and reaches its first stop there. A stop up to that edge takes the tab on its line. In legacy modes the tab stays on its line',
     'ECMA-376 Part 1 §17.3.3.32 tab'
   ),
   oversizedRowKeepGroupReleases: legacy(
