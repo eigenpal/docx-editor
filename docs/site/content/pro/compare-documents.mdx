@@ -75,7 +75,7 @@ async function createRedline(original: Uint8Array, revisedBase64: string) {
 }
 ```
 
-For Office.js option details, see [Compare two documents](/docs/2.x/editor-api/revisions#compare-two-documents).
+For details about the automation options, see [Compare two documents](/docs/2.x/editor-api/revisions#compare-two-documents).
 
 ## Configure comparison
 
@@ -112,7 +112,7 @@ The comparison records the differences between the markup with its changes accep
 
 Accepting every change gives your clean text. Rejecting only your changes restores their markup. `revisionCount` counts only changes the comparison adds. A count of zero can mean the document still contains the original revisions.
 
-Use a distinct `authorName` to review the reply separately in Word. Filter the markup to show only that author before you select **Reject All Changes Shown**. If you reuse an earlier author’s name, Word groups both rounds under that name.
+Use a distinct `authorName` to review the reply separately. Filter the markup to show only that author before you select **Reject All Changes Shown**. If you reuse an earlier author’s name, the reviewer filter includes both rounds.
 
 The comparison cannot preserve moves or tracked changes inside text boxes. It also cannot preserve changes to numbering, table, cell, or section properties. Formatting that both versions change cannot be kept either, because one formatting record holds one change. This applies with and without `detectFormatChanges`. In these cases, and when the comparison cannot prove that the result keeps their changes, it refuses with `unsupportedContent` and the `originalRevisions` reason. Compare without the option to get a redline of the accepted markup.
 
@@ -150,7 +150,7 @@ To always compare on the main thread, pass `compareWorker: false`. To replace th
 
 ## Limits
 
-Comparison treats existing revisions in both files as accepted, unless you set `keepOriginalRevisions`, which keeps the original's revisions. The revised file's revisions always count as accepted. `Document.compareFromBase64` follows the Office.js options, which have no such setting, so it always accepts the original's revisions. A lightly edited paragraph retains its shared words. A rewritten passage groups the new paragraphs before the old ones.
+Comparison treats existing revisions in both files as accepted, unless you set `keepOriginalRevisions`, which keeps the original's revisions. The revised file's revisions always count as accepted. `Document.compareFromBase64` always accepts the original's revisions because it does not support `keepOriginalRevisions`. A lightly edited paragraph retains its shared words. A rewritten passage groups the new paragraphs before the old ones.
 
 Accept all gives the revised text. Reject all restores the original text. Style definitions, content control properties, and comments can survive rejection. In the editor, use undo to restore the complete original.
 
