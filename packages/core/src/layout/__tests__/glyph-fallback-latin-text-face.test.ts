@@ -17,7 +17,11 @@ import {
 import { createShapingEnvironment, type ShapeInput } from '../shaped-run.ts';
 import type { LayoutShapingOptions } from '../shaped-measurer.ts';
 import { withGlyphFallbacks } from '../glyph-fallback-shaper.ts';
-import { GLYPH_FALLBACK_FAMILIES } from '../font-fallback-rules.ts';
+import {
+  GLYPH_FALLBACK_FAMILIES,
+  TEXT_GLYPH_FALLBACK_RANGE,
+  takesTextGlyphFallbackFirst,
+} from '../font-fallback-rules.ts';
 
 await initializeHarfBuzz();
 const face = (path: string) => new Uint8Array(readFileSync(new URL(path, import.meta.url)));
@@ -29,6 +33,7 @@ const faces: Record<string, Uint8Array> = {
   'Noto Sans Math': asset('NotoSansMath-Regular.ttf'),
   'Noto Sans Arabic': asset('NotoSansArabic-Regular.ttf'),
   'Times New Roman': asset('LiberationSerif-Regular.ttf'),
+  'Twemoji Mozilla': asset('TwemojiMozilla.ttf'),
 };
 const request = (family: string) => ({ family, weight: 400, style: 'normal' as const });
 const fonts = createFontResourceSnapshot({
@@ -87,6 +92,7 @@ test('the chain still holds the symbol, math, and Arabic faces before the text f
     'Noto Sans Math',
     'Noto Sans Arabic',
     'Times New Roman',
+    'Twemoji Mozilla',
   ]);
 });
 
@@ -103,12 +109,72 @@ test('in a heading line of East Asian text the digits take the text face as well
   expect(familiesOf(run)).toEqual(['Times New Roman', 'Subset']);
 });
 
-test('a symbol that the face lacks still draws in the symbol face', () => {
-  const run = shape('☐', 'Latn');
-  expect(familiesOf(run)).toEqual(['Noto Sans Symbols 2']);
+test('Latin-1, Latin Extended, and spacing modifier letters draw in the text face', () => {
+  for (const sample of ['éüß', 'āłőčşœ', 'șțǎ', 'ẞẁạ', 'ˆˇ']) {
+    const run = shape(sample, 'Latn');
+    expect(run.glyphs.every((glyph) => glyph.id !== 0)).toBe(true);
+    expect(familiesOf(run)).toEqual(['Times New Roman']);
+  }
 });
 
-test('a mathematical operator outside Latin-1 keeps the order of the chain', () => {
-  const run = shape('∑', 'Latn');
-  expect(familiesOf(run)[0]).not.toBe('Times New Roman');
+test('decomposed letters with combining marks stay together in the text face', () => {
+  for (const sample of ['e\u0301', 'a\u0308']) {
+    const run = shape(sample, 'Latn');
+    expect(run.glyphs.every((glyph) => glyph.id !== 0)).toBe(true);
+    expect(familiesOf(run)).toEqual(['Times New Roman']);
+  }
+});
+
+test('Greek and Cyrillic prose letters draw in the text face, not the math face', () => {
+  for (const [sample, script] of [
+    ['αβμσΩΔά', 'Grek'],
+    ['αβμ', 'Latn'],
+    ['жЯеё', 'Cyrl'],
+  ] as const) {
+    const run = shape(sample, script);
+    expect(run.glyphs.every((glyph) => glyph.id !== 0)).toBe(true);
+    expect(familiesOf(run)).toEqual(['Times New Roman']);
+  }
+});
+
+test('typographic punctuation, Euro, and plain trademark draw in the text face', () => {
+  for (const [sample, script] of [
+    ['–—‘’“”…•‹›', 'Latn'],
+    ['“”', 'Hani'],
+    ['€™', 'Latn'],
+  ] as const) {
+    const run = shape(sample, script);
+    expect(run.glyphs.every((glyph) => glyph.id !== 0)).toBe(true);
+    expect(familiesOf(run)).toEqual(['Times New Roman']);
+  }
+  // Emoji variation selector still takes the color face.
+  expect(familiesOf(shape('™\uFE0F', 'Latn'))).toEqual(['Twemoji Mozilla']);
+});
+
+test('a symbol that the face lacks still draws in the symbol face', () => {
+  for (const symbol of ['☐', '▶', '✔']) {
+    const run = shape(symbol, 'Latn');
+    expect(familiesOf(run)).toEqual(['Noto Sans Symbols 2']);
+  }
+});
+
+test('a mathematical operator or Greek math variant keeps the order of the chain', () => {
+  for (const math of ['∑', '≤', '→', '↔', 'ϕ', 'ϵ']) {
+    const run = shape(math, 'Latn');
+    expect(familiesOf(run)[0]).not.toBe('Times New Roman');
+  }
+});
+
+test('the paint unicode-range and shaper predicate agree on every BMP code point', () => {
+  const ranges = TEXT_GLYPH_FALLBACK_RANGE.split(',').map((part) => {
+    const match = /^U\+([0-9A-F]+)(?:-([0-9A-F]+))?$/i.exec(part.trim());
+    if (!match) throw new Error(`Invalid unicode-range entry: ${part}`);
+    const lo = Number.parseInt(match[1]!, 16);
+    const hi = match[2] ? Number.parseInt(match[2], 16) : lo;
+    return [lo, hi] as const;
+  });
+  for (let cp = 0; cp <= 0x2fff; cp += 1) {
+    const inCss = ranges.some(([lo, hi]) => cp >= lo && cp <= hi);
+    expect(takesTextGlyphFallbackFirst(String.fromCodePoint(cp))).toBe(inCss);
+  }
 });
