@@ -9,18 +9,21 @@
 //
 // --earlier  a directory with the `.tgz` files of core and pro of the earlier format
 // --later    the same for the later format
-// --only     run one scenario: drain, clients-first, overlap, cold-rooms, crash, or
+// --only     run one scenario: drain, clients-first, overlap, cold-rooms, crash, missing-peer, or
 //            same-format, for two builds of one format
+// --next     optional third package directory, adds the successive-upgrades scenario
+// --installed  use isolated installations from the compatibility matrix instead of tarballs
 // --keep     keep the working directory and print where it is
 //
 // Each participant types tokens such as `a17;` and records each one that its session
 // admitted. A scenario passes when the upgraded room holds every admitted token.
 
 import { spawn, spawnSync } from 'node:child_process';
+import { DatabaseSync } from 'node:sqlite';
 import { createServer } from 'node:net';
 import {
-  cpSync,
   existsSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -58,31 +61,56 @@ function install(work, label, tarballs) {
   const directory = path.join(work, label);
   mkdirSync(directory);
   writeFileSync(path.join(directory, 'package.json'), '{"private":true,"type":"module"}\n');
-  const packed = readdirSync(tarballs)
-    .filter((name) => name.endsWith('.tgz'))
-    .map((name) => path.join(tarballs, name));
-  if (packed.length < 2) throw new Error(`${tarballs} needs the core and pro tarballs`);
-  const result = spawnSync(
-    'npm',
-    [
-      'install',
-      '--ignore-scripts',
-      '--no-audit',
-      '--no-fund',
-      '--legacy-peer-deps',
-      ...packed,
-      'yjs@^13.6.32',
-      'y-protocols@^1.0.7',
-      '@hocuspocus/server@4.9.0',
-      '@hocuspocus/provider@4.9.0',
-      'fflate@^0.8.2',
-    ],
-    { cwd: directory, stdio: ['ignore', 'ignore', 'inherit'] }
-  );
-  if (result.status !== 0) throw new Error(`npm install failed in ${directory}`);
+  if (process.argv.includes('--installed')) {
+    // Keep the matrix's verified SDK and Yjs installations intact. Add only missing transport packages.
+    for (const file of ['package.json', 'package-lock.json'])
+      cpSync(path.join(here, 'transport', file), path.join(directory, file));
+    const result = spawnSync(
+      'npm',
+      ['ci', '--legacy-peer-deps', '--ignore-scripts', '--no-audit', '--no-fund'],
+      { cwd: directory, stdio: ['ignore', 'ignore', 'inherit'] }
+    );
+    if (result.status !== 0) throw new Error('Cannot install the room test transport');
+    const modules = path.join(directory, 'node_modules');
+    for (const name of readdirSync(modules))
+      if (existsSync(path.join(tarballs, 'node_modules', name)))
+        rmSync(path.join(modules, name), { recursive: true, force: true });
+    cpSync(path.join(tarballs, 'node_modules'), modules, {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+  } else {
+    const packed = readdirSync(tarballs)
+      .filter((name) => name.endsWith('.tgz'))
+      .map((name) => path.join(tarballs, name));
+    if (packed.length < 2) throw new Error(`${tarballs} needs the core and pro tarballs`);
+    const result = spawnSync(
+      'npm',
+      [
+        'install',
+        '--ignore-scripts',
+        '--no-audit',
+        '--no-fund',
+        '--legacy-peer-deps',
+        ...packed,
+        'yjs@^13.6.32',
+        'y-protocols@^1.0.7',
+        '@hocuspocus/server@4.9.0',
+        '@hocuspocus/provider@4.9.0',
+        'fflate@^0.8.2',
+      ],
+      { cwd: directory, stdio: ['ignore', 'ignore', 'inherit'] }
+    );
+    if (result.status !== 0) throw new Error(`npm install failed in ${directory}`);
+  }
   for (const script of ['server.mjs', 'client.mjs']) {
     cpSync(path.join(here, script), path.join(directory, script));
   }
+  for (const script of ['sqlite-rooms.ts', 'recover-rooms.ts'])
+    cpSync(
+      path.join(root, 'examples/collaboration-hocuspocus/server', script),
+      path.join(directory, script)
+    );
   return directory;
 }
 
@@ -149,7 +177,9 @@ function start(directory, script, args, label) {
           if (exitCode !== undefined) {
             clearTimeout(timer);
             waiters.splice(waiters.indexOf(check), 1);
-            reject(new Error(`${label}: exited with ${exitCode} before ${what}\n${errors.slice(-800)}`));
+            reject(
+              new Error(`${label}: exited with ${exitCode} before ${what}\n${errors.slice(-800)}`)
+            );
           }
         };
         waiters.push(check);
@@ -165,11 +195,31 @@ function start(directory, script, args, label) {
 
 const running = new Set();
 
-async function startServer(directory, port, rooms, id, holdMs = 3000) {
+async function startServer(
+  directory,
+  port,
+  rooms,
+  id,
+  holdMs = 3000,
+  previous,
+  recoveryMs = 90000
+) {
   const server = start(
     directory,
     'server.mjs',
-    ['--port', String(port), '--rooms', rooms, '--id', id, '--hold-ms', String(holdMs)],
+    [
+      '--port',
+      String(port),
+      '--rooms',
+      rooms,
+      '--id',
+      id,
+      '--hold-ms',
+      String(holdMs),
+      '--recovery-ms',
+      String(recoveryMs),
+      ...(previous ? ['--previous-server', path.join(previous, 'server.mjs')] : []),
+    ],
     `server ${id}`
   );
   await server.line((line) => line.listening === port, 'the server to listen');
@@ -218,10 +268,25 @@ async function readRoom(directory, port, room) {
   return line.text;
 }
 
+function inDatabase(rooms, run) {
+  const db = new DatabaseSync(path.join(rooms, 'rooms.sqlite'));
+  try {
+    db.exec('PRAGMA busy_timeout=5000');
+    return run(db);
+  } finally {
+    db.close();
+  }
+}
+
 /** Wait until storage holds the room with an export. */
 async function stored(rooms, room) {
   const deadline = Date.now() + 15_000;
-  while (!existsSync(path.join(rooms, `${room}.digest`))) {
+  while (
+    !inDatabase(
+      rooms,
+      (db) => db.prepare('SELECT digest FROM rooms WHERE name=?').get(room)?.digest
+    )
+  ) {
     if (Date.now() > deadline) throw new Error(`${room} was not stored`);
     await sleep(50);
   }
@@ -283,7 +348,13 @@ const scenarios = {
     expectTokens(text, bob2End.typed, 'bob after the upgrade');
     expect(second.events('room-upgraded').length === 1, 'the room did not upgrade once');
     expect(second.events('room-upgrade-refused').length === 0, 'an upgrade was refused');
-    expect(existsSync(path.join(rooms, `${room}.previous`)), 'the earlier state was not kept');
+    expect(
+      inDatabase(
+        rooms,
+        (db) => db.prepare('SELECT previous FROM rooms WHERE name=?').get(room)?.previous
+      ),
+      'the earlier state was not kept'
+    );
 
     // An earlier server that comes back cannot serve or replace the upgraded room.
     const stalePort = await freePort();
@@ -321,7 +392,10 @@ const scenarios = {
 
     const early = startClient(later, port, room, 'early', 'join', ['--prefix', 'e']);
     await sleep(1500);
-    expect(!early.lines.some((line) => line.joined || line.joinFailed), 'the later page did not wait');
+    expect(
+      !early.lines.some((line) => line.joined || line.joinFailed),
+      'the later page did not wait'
+    );
     await stop(first);
     const second = await startServer(later, port, rooms, 'later-1');
     await early.line((line) => line.joined, 'the waiting page to join by itself');
@@ -397,16 +471,15 @@ const scenarios = {
     }
     await stop(first);
     // As rooms stored before the server kept exports: the state alone.
-    for (const room of names) {
-      rmSync(path.join(rooms, `${room}.docx`));
-      rmSync(path.join(rooms, `${room}.digest`));
-    }
-
+    inDatabase(rooms, (db) => db.exec('UPDATE rooms SET docx=NULL,digest=NULL'));
     // Without the backfill, a later server must refuse these rooms.
     const copy = path.join(work, 'rooms-cold-no-backfill');
     cpSync(rooms, copy, { recursive: true });
     const refusing = await startServer(later, port, copy, 'later-no-backfill');
-    const refusedReader = startClient(later, port, names[0], 'reader', 'read', ['--timeout', '4000']);
+    const refusedReader = startClient(later, port, names[0], 'reader', 'read', [
+      '--timeout',
+      '4000',
+    ]);
     await refusedReader.exited;
     expect(
       refusing.events('room-upgrade-refused').some((event) => event.reason === 'no-export'),
@@ -430,10 +503,48 @@ const scenarios = {
     return { rooms: names.length, before: typed.flat().length };
   },
 
-  /**
-   * A crash. The earlier server dies without a drain, and its hold stays in storage. The
-   * later server waits until the hold ends, then upgrades the last stored room.
-   */
+  // A lost browser cannot prevent another room from completing its upgrade.
+  async 'missing-peer'({ earlier, later, work }) {
+    const rooms = path.join(work, 'rooms-missing');
+    mkdirSync(rooms);
+    const port = await freePort();
+    const first = await startServer(earlier, port, rooms, 'bridge');
+    const live = roomName('returning');
+    const blocked = roomName('missing');
+    const alice = startClient(earlier, port, live, 'alice', 'create', ['--prefix', 'a']);
+    const bob = startClient(earlier, port, blocked, 'bob', 'create', ['--prefix', 'b']);
+    for (const peer of [alice, bob])
+      await peer.line((line) => line.typedCount >= 20, 'both rooms open');
+    first.kill('SIGKILL');
+    await first.exited;
+    bob.kill('SIGKILL');
+    await bob.exited;
+    const prior = inDatabase(
+      rooms,
+      (db) => db.prepare('SELECT hash FROM rooms WHERE name=?').get(blocked)?.hash
+    );
+    const second = await startServer(later, port, rooms, 'replacement', 3000, earlier, 12000);
+    expect(
+      second.lines.some((line) => line.blocked === 1),
+      'wrong number of blocked rooms'
+    );
+    const edits = (await tokensOf(alice)).typed;
+    expectTokens(await readRoom(later, port, live), edits, 'unaffected room');
+    const reader = startClient(later, port, blocked, 'reader', 'read', ['--timeout', '3000']);
+    expect((await reader.exited) !== 0, 'missing peer did not prevent an upgrade');
+    expect(
+      inDatabase(
+        rooms,
+        (db) => db.prepare('SELECT hash FROM rooms WHERE name=?').get(blocked)?.hash
+      ) === prior,
+      'blocked state changed'
+    );
+    expect(second.events('room-upgraded').length === 1, 'unexpected room upgrade');
+    await stop(second);
+    return { recovered: edits.length, blocked: 1 };
+  },
+
+  // Both clients keep editing while the previous server is down.
   async crash({ earlier, later, work }) {
     const rooms = path.join(work, 'rooms-crash');
     mkdirSync(rooms);
@@ -442,27 +553,37 @@ const scenarios = {
     const first = await startServer(earlier, port, rooms, 'earlier-1', 3000);
     const alice = startClient(earlier, port, room, 'alice', 'create', ['--prefix', 'a']);
     await alice.line((line) => line.typedCount >= 40, 'alice to type');
+    const bob = startClient(earlier, port, room, 'bob', 'join', ['--prefix', 'b']);
+    await bob.line((line) => line.typedCount >= 20, 'bob to type');
     first.kill('SIGKILL');
     await first.exited;
-    const second = await startServer(later, port, rooms, 'later-1', 3000);
-    const aliceEnd = await tokensOf(alice);
-    expect((await alice.exited) === 42, 'alice did not reload');
-    const alice2 = startClient(later, port, room, 'alice', 'join', ['--prefix', 'c']);
-    await alice2.line((line) => line.joined, 'alice to join after the hold ended');
-    expect(second.events('room-upgrade-deferred').length > 0, 'the later server did not wait');
-    alice2.kill();
-    await tokensOf(alice2);
-    const text = await readRoom(later, port, room);
-    const lost = aliceEnd.typed.filter((token) => !text.includes(token));
-    // Only what the dead server had not stored can be missing: the tail, never the middle.
-    const firstLost = lost.length ? aliceEnd.typed.indexOf(lost[0]) : aliceEnd.typed.length;
-    expect(
-      lost.length === aliceEnd.typed.length - firstLost,
-      'tokens are missing from the middle of what the server stored'
+    const peers = [alice, bob];
+    await Promise.all(
+      peers.map((peer) => {
+        const count = peer.lines.filter((line) => line.typedCount).at(-1).typedCount;
+        return peer.line((line) => line.typedCount >= count + 20, 'offline edits');
+      })
     );
-    expect(firstLost > 0, 'the stored room holds none of the tokens');
-    await stop(second);
-    return { before: aliceEnd.typed.length, lostWithTheCrash: lost.length };
+    const second = await startServer(later, port, rooms, 'later', 3000, earlier);
+    const tokens = (await Promise.all(peers.map(tokensOf))).flatMap((end) => end.typed);
+    for (const peer of peers) expect((await peer.exited) === 42, 'missing reload');
+    expect(
+      second.events('rooms-drained').some((e) => e.asked === 2 && e.answered === 2),
+      'incomplete drain'
+    );
+    let lost = 0;
+    for (const server of [second, null]) {
+      const live = server ?? (await startServer(later, port, rooms, 'reopen'));
+      const text = await readRoom(later, port, room);
+      lost += tokens.filter((token) => !text.includes(token)).length;
+      expectTokens(text, tokens, 'crash');
+      expect(
+        tokens.every((token) => text.indexOf(token) === text.lastIndexOf(token)),
+        'duplicate token'
+      );
+      await stop(live);
+    }
+    return { before: tokens.length, lostWithTheCrash: lost };
   },
 };
 
@@ -472,24 +593,26 @@ const scenarios = {
  */
 const sameFormat = {
   /**
-   * One room, one participant of each build. The server changes from the build without the
-   * protocol to the build with it, and back. Nobody reloads, and no token is lost.
+   * One participant runs each build. The server upgrades and rolls back. Nobody reloads, and no token is lost.
    */
   async 'same-format'({ earlier, later, work }) {
     const rooms = path.join(work, 'rooms-same-format');
     mkdirSync(rooms);
     const port = await freePort();
     const room = roomName('same-format');
-    const typedBy = (client) => client.lines.filter((line) => line.typedCount).at(-1)?.typedCount ?? 0;
+    const typedBy = (client) =>
+      client.lines.filter((line) => line.typedCount).at(-1)?.typedCount ?? 0;
     const more = async (client, count, what) => {
       const from = typedBy(client);
       await client.line((line) => line.typedCount >= from + count, what);
     };
-    let server = await startServer(earlier, port, rooms, 'without-protocol-1');
+    let server = await startServer(earlier, port, rooms, 'earlier-1');
+    const expectedReplies =
+      server.lines.find((line) => line.listening).drains === 'function' ? 2 : 1;
     const plain = startClient(earlier, port, room, 'plain', 'create', ['--prefix', 'p']);
-    await plain.line((line) => line.joined, 'the participant without the protocol to create');
+    await plain.line((line) => line.joined, 'the earlier participant to create');
     const capable = startClient(later, port, room, 'capable', 'join', ['--prefix', 'q']);
-    await capable.line((line) => line.joined, 'the participant with the protocol to join');
+    await capable.line((line) => line.joined, 'the later participant to join');
     await more(plain, 20, 'typing on the first server');
     await more(capable, 20, 'typing on the first server');
     // A participant types offline too, so wait until each one is with the next server.
@@ -507,14 +630,17 @@ const sameFormat = {
       );
       return next;
     };
-    server = await swap(later, 'with-protocol');
-    await more(plain, 20, 'typing after the server gained the protocol');
-    await more(capable, 20, 'typing after the server gained the protocol');
+    server = await swap(later, 'later');
+    await more(plain, 20, 'typing after the server upgrade');
+    await more(capable, 20, 'typing after the server upgrade');
     const withProtocol = server;
-    server = await swap(earlier, 'without-protocol-2');
-    // Only the participant that holds the protocol is asked, and it answers.
+    server = await swap(earlier, 'earlier-2');
+    // Every participant that supports the protocol must answer.
     const drained = withProtocol.events('rooms-drained').at(-1);
-    expect(drained?.asked === 1 && drained.answered === 1, `drain: ${JSON.stringify(drained)}`);
+    expect(
+      drained?.asked === expectedReplies && drained.answered === expectedReplies,
+      `drain: ${JSON.stringify(drained)}`
+    );
     await more(plain, 20, 'typing after the rollback');
     await more(capable, 20, 'typing after the rollback');
     plain.kill();
@@ -522,12 +648,70 @@ const sameFormat = {
     const [plainEnd, capableEnd] = await Promise.all([tokensOf(plain), tokensOf(capable)]);
     expect((await plain.exited) === 0 && (await capable.exited) === 0, 'a participant reloaded');
     const text = await readRoom(earlier, port, room);
-    expectTokens(text, plainEnd.typed, 'the participant without the protocol');
-    expectTokens(text, capableEnd.typed, 'the participant with the protocol');
+    expectTokens(text, plainEnd.typed, 'the earlier participant');
+    expectTokens(text, capableEnd.typed, 'the later participant');
     await stop(server);
     return { plain: plainEnd.typed.length, capable: capableEnd.typed.length };
   },
 };
+
+// Exercise two consecutive format changes on the same storage and room IDs.
+// Pass a third packed build with --next. Never override a version in the running SDK.
+const nextTarballs = option('--next');
+if (nextTarballs)
+  scenarios['successive-upgrades'] = async ({ earlier, later, work }) => {
+    const next = install(work, 'next', path.resolve(nextTarballs));
+    const rooms = path.join(work, 'successive');
+    mkdirSync(rooms);
+    const port = await freePort();
+    const names = ['legal', 'finance', 'support'].map(roomName);
+    const history = names.map(() => []);
+    let prior;
+    for (const [index, build] of [earlier, later, next].entries()) {
+      const server = await startServer(build, port, rooms, 'deployment-' + index);
+      const clients = names.map((name, i) =>
+        startClient(build, port, name, 'author', index ? 'join' : 'create', [
+          '--prefix',
+          String.fromCharCode(97 + index * 3 + i),
+        ])
+      );
+      await Promise.all(
+        clients.map((client) => client.line((line) => line.typedCount >= 20, 'all authors to type'))
+      );
+      if (index) {
+        const events = server.events('room-upgraded');
+        expect(
+          events.length === names.length && events.every((e) => e.from === prior && e.to !== prior),
+          'expected one forward migration per room'
+        );
+      }
+      prior = server.lines.find((line) => line.listening).format;
+      for (const client of clients) client.kill();
+      for (const [i, client] of clients.entries())
+        history[i].push(...(await tokensOf(client)).typed);
+      await stop(server);
+    }
+    const reopened = await startServer(next, port, rooms, 'reopened');
+    for (const [i, name] of names.entries()) {
+      const text = await readRoom(next, port, name);
+      expectTokens(text, history[i], name);
+      expect(
+        history[i].every((token) => text.indexOf(token) === text.lastIndexOf(token)),
+        'duplicate edit'
+      );
+      for (const [j, other] of history.entries())
+        if (i !== j)
+          expect(!other.some((token) => text.includes(token)), 'edits leaked across rooms');
+    }
+    expect(reopened.events('room-upgraded').length === 0, 'repeat migration after restart');
+    await stop(reopened);
+    return {
+      rooms: names.length,
+      upgrades: names.length * 2,
+      edits: history.flat().length,
+      format: prior,
+    };
+  };
 
 const earlierTarballs = option('--earlier');
 const laterTarballs = option('--later');
@@ -536,6 +720,7 @@ if (!earlierTarballs || !laterTarballs) {
   process.exit(2);
 }
 const work = mkdtempSync(path.join(tmpdir(), 'collaboration-hands-off-'));
+const evidence = {};
 let failed = 0;
 try {
   console.log(`Hands-off upgrade check in ${work}`);
@@ -545,11 +730,13 @@ try {
     later: install(work, 'later', path.resolve(laterTarballs)),
   };
   const only = option('--only');
-  const selected = only && sameFormat[only] ? sameFormat : scenarios;
+  const selected = only && Object.hasOwn(sameFormat, only) ? sameFormat : scenarios;
+  if (only && !Object.hasOwn(selected, only)) throw new Error('Unknown scenario: ' + only);
   for (const [name, scenario] of Object.entries(selected)) {
     if (only && only !== name) continue;
     try {
       const result = await scenario(context);
+      evidence[name] = result;
       console.log(`pass  ${name}  ${JSON.stringify(result)}`);
     } catch (error) {
       failed += 1;
@@ -559,6 +746,8 @@ try {
       await Promise.all([...running].map((child) => child.exited));
     }
   }
+  if (!failed && process.argv.includes('--installed'))
+    console.log('ROOM_RESULTS ' + JSON.stringify(evidence));
   console.log(failed === 0 ? '\nHands-off upgrade check passed' : `\n${failed} scenarios failed`);
 } finally {
   if (process.argv.includes('--keep')) console.log(`Kept ${work}`);

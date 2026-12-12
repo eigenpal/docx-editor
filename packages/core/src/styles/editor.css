@@ -4815,6 +4815,7 @@ a.docx-hyperlink:focus-visible {
 }
 
 .docx-collaboration-status[data-collaboration-status='outOfSync'],
+.docx-collaboration-status[data-collaboration-status='reloadRequired'],
 .docx-collaboration-status[data-collaboration-status='upgradeRequired'],
 .docx-collaboration-status[data-collaboration-status='newRoomRequired'],
 .docx-collaboration-status[data-collaboration-status='stalled'],

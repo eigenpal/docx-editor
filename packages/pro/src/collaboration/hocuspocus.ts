@@ -40,29 +40,33 @@ export { createCollaborationRoomId, validateRoomId } from './room-id.ts';
  */
 const UPGRADE_RETRY_MS = [500, 1000, 2000, 5000] as const;
 
-/** A closed socket needs this long before the provider opens the next one. */
-const SOCKET_CLOSE_MS = 50;
-
 /**
- * Ask the server again after the wait for this attempt, on a new socket. The server can
- * still hold messages of the refused request on the open socket, and it would read them
- * before the generation that the next request names. A new socket starts without them.
+ * Hocuspocus ignores connect() until it finishes closing the previous socket.
+ * A fixed delay can strand the provider with automatic reconnection disabled.
+ * Wait for the real status transition and cancel the listener with the session.
  */
-function retryAfterUpgradeWait(
-  provider: OwnedHocuspocusProvider,
-  attempt: number,
-  track: (timer: ReturnType<typeof setTimeout>) => void
-): void {
+function retryAfterUpgradeWait(provider: OwnedHocuspocusProvider, attempt: number): () => void {
   const wait = UPGRADE_RETRY_MS[Math.min(attempt, UPGRADE_RETRY_MS.length - 1)]!;
-  track(
-    setTimeout(() => {
-      provider.disconnect?.();
-      track(setTimeout(() => void provider.connect?.(), SOCKET_CLOSE_MS));
-    }, wait)
-  );
+  const onStatus = ({ status }: { status: string }) => {
+    if (status !== 'disconnected') return;
+    provider.off('status', onStatus);
+    timer = setTimeout(() => void provider.connect?.(), 0);
+  };
+  let timer = setTimeout(() => {
+    if (provider.configuration?.websocketProvider?.status === 'disconnected') {
+      void provider.connect?.();
+      return;
+    }
+    provider.on('status', onStatus);
+    provider.disconnect?.();
+  }, wait);
+  return () => {
+    clearTimeout(timer);
+    provider.off('status', onStatus);
+  };
 }
 
-/** How long a client that drained admits no edit when no server accepts it again. */
+/** Retry a stalled drain on a fresh socket. Time alone never authorizes editing. */
 const UPGRADE_HOLD_MS = 60_000;
 
 /** Wait this long for the server's initial sync before the join gives up. */
@@ -110,6 +114,7 @@ export interface HocuspocusCollaborationRoom extends DocumentCollaborationHandle
 /** The provider surface this factory owns. Kept minimal so tests can inject a fake. */
 interface OwnedHocuspocusProvider {
   readonly isSynced: boolean;
+  readonly configuration?: { readonly websocketProvider?: { readonly status: string } };
   on(event: string, fn: (...args: never[]) => void): unknown;
   off(event: string, fn: (...args: never[]) => void): unknown;
   /** Send a stateless message; on `open` it arrives before the provider's first sync. */
@@ -172,11 +177,11 @@ function waitForSynced(
       resolve();
       return;
     }
-    let retry: ReturnType<typeof setTimeout> | null = null;
+    let retry: (() => void) | null = null;
     let attempts = 0;
     const cleanup = (): void => {
       clearTimeout(timer);
-      if (retry !== null) clearTimeout(retry);
+      retry?.();
       provider.off('synced', onSynced);
       provider.off('authenticationFailed', onAuthenticationFailed);
       signal?.removeEventListener('abort', onAbort);
@@ -195,8 +200,8 @@ function waitForSynced(
     const onAuthenticationFailed = (event: { readonly reason: string }): void => {
       if (isUpgradeCode(event.reason) && isUpgradeWait(event.reason)) {
         upgradeWait = event.reason;
-        if (retry !== null) clearTimeout(retry);
-        retryAfterUpgradeWait(provider, attempts, (timer) => (retry = timer));
+        retry?.();
+        retry = retryAfterUpgradeWait(provider, attempts);
         attempts += 1;
         return;
       }
@@ -279,7 +284,7 @@ export async function createHocuspocusCollaboration(
   const connectProvider = (): OwnedHocuspocusProvider => {
     const created = providerFactory({
       // The server can refuse a client of another format in `onAuthenticate`, before any sync.
-      url: withCollaborationFormatParameter(options.url),
+      url: withCollaborationFormatParameter(options.url, globalThis.crypto.randomUUID()),
       name: roomId,
       document: ydoc,
       awareness,
@@ -344,35 +349,44 @@ export async function createHocuspocusCollaboration(
   // when a server syncs this replica again.
   let upgradeHold: CollaborationFailureCode | null = null;
   let holdTimer: ReturnType<typeof setTimeout> | null = null;
-  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let cancelRetry: (() => void) | null = null;
   let retries = 0;
   let connected = true;
-  const releaseHold = (): void => {
+  let drainedSocket = false;
+  let pendingAnswer: (() => void) | null = null;
+  const cancelAnswer = (): void => {
+    if (pendingAnswer) connectedProvider.off('unsyncedChanges', pendingAnswer);
+    pendingAnswer = null;
+  };
+  const clearUpgrade = (): void => {
     if (holdTimer !== null) clearTimeout(holdTimer);
     holdTimer = null;
-    if (retryTimer !== null) clearTimeout(retryTimer);
-    retryTimer = null;
+    cancelRetry?.();
+    cancelRetry = null;
     retries = 0;
-    if (upgradeHold === null) return;
+    cancelAnswer();
+    drainedSocket = false;
     upgradeHold = null;
-    if (connected) session.setTransportStatus('ready');
-    else {
-      session.setTransportStatus(
-        'disconnected',
-        'transport-disconnected',
-        'websocket disconnected'
-      );
-    }
+  };
+  const releaseHold = (): void => {
+    if (upgradeHold === null) return;
+    clearUpgrade();
+    session.setTransportStatus('ready');
   };
   const holdForUpgrade = (code: CollaborationFailureCode, expires: boolean): void => {
     upgradeHold = code;
     session.setTransportStatus('disconnected', code, 'room upgrade in progress');
     if (holdTimer !== null) clearTimeout(holdTimer);
-    // A server that asked for a drain and then never returns must not stop editing for good.
-    holdTimer = expires ? setTimeout(releaseHold, UPGRADE_HOLD_MS) : null;
+    holdTimer = expires
+      ? setTimeout(() => {
+          cancelRetry?.();
+          cancelRetry = retryAfterUpgradeWait(connectedProvider, 0);
+        }, UPGRADE_HOLD_MS)
+      : null;
   };
   const onStatus = (event: { readonly status: string }): void => {
     connected = event.status === 'connected';
+    if (!connected) drainedSocket = false;
     // The socket is open, but no server accepted this replica yet. `synced` ends the hold.
     if (upgradeHold !== null) return;
     session.setTransportStatus(
@@ -381,20 +395,37 @@ export async function createHocuspocusCollaboration(
       connected ? undefined : 'websocket disconnected'
     );
   };
+  let recoveryProbe = false;
+  const confirmRecovery = () => {
+    recoveryProbe = false;
+    connectedProvider.sendStateless?.('docx-replica-synced');
+  };
   const onSynced = (): void => {
-    if (upgradeHold !== null) releaseHold();
+    if (recoveryProbe) confirmRecovery();
+    // An acknowledgement on the draining socket can also emit synced.
+    if (connected && !drainedSocket && upgradeHold !== null) releaseHold();
   };
   // The server stops soon. Stop editing, and answer when the server holds every local edit,
   // so the room that the next server loads lacks none of them.
   const onStateless = (event: { readonly payload: string }): void => {
+    // A replacement server in the original format waits for returning replicas
+    // to exchange their changes before it starts a drain.
+    if (event.payload === 'docx-replica-probe') {
+      if (connectedProvider.isSynced) confirmRecovery();
+      else recoveryProbe = true;
+      return;
+    }
     const drainId = drainIdOf(event.payload);
     if (drainId === null) return;
+    clearUpgrade();
+    drainedSocket = true;
     holdForUpgrade('room-upgrade-pending', true);
     const answer = (): void => {
       if (connectedProvider.hasUnsyncedChanges === true) return;
-      connectedProvider.off('unsyncedChanges', answer);
+      cancelAnswer();
       connectedProvider.sendStateless?.(drainedMessage(drainId));
     };
+    pendingAnswer = answer;
     connectedProvider.on('unsyncedChanges', answer);
     answer();
   };
@@ -407,11 +438,12 @@ export async function createHocuspocusCollaboration(
     // The deployment has not reached this server yet. The provider tries again.
     if (isUpgradeCode(event.reason) && isUpgradeWait(event.reason)) {
       holdForUpgrade(event.reason, false);
-      if (retryTimer !== null) clearTimeout(retryTimer);
-      retryAfterUpgradeWait(connectedProvider, retries, (timer) => (retryTimer = timer));
+      cancelRetry?.();
+      cancelRetry = retryAfterUpgradeWait(connectedProvider, retries);
       retries += 1;
       return;
     }
+    clearUpgrade();
     // The server's reason travels as the detail, as it does on the join path, so a host can
     // tell a retired room from an expired credential.
     session.setTransportStatus(
@@ -428,7 +460,15 @@ export async function createHocuspocusCollaboration(
   const onClose = (event: {
     readonly event?: { readonly code?: number; readonly reason?: string };
   }) => {
-    if (generationChanged || !event.event || !isRoomGenerationClose(event.event)) return;
+    recoveryProbe = false;
+    drainedSocket = false;
+    if (generationChanged || !event.event) return;
+    if (event.event.code === 4410 && event.event.reason === 'room-upgrade-pending') {
+      holdForUpgrade('room-upgrade-pending', true);
+      return;
+    }
+    if (!isRoomGenerationClose(event.event)) return;
+    clearUpgrade();
     generationChanged = true;
     session.setTransportStatus('error', 'room-generation-changed');
     connectedProvider.destroy();
@@ -439,8 +479,8 @@ export async function createHocuspocusCollaboration(
     authenticationFailed: onAuthenticationFailed,
     close: onClose,
     stateless: onStateless,
-    // The join waited for this sync, and no hold exists yet.
-    synced: () => {},
+    // A successful retry ends any earlier wait recorded during bootstrap.
+    synced: onSynced,
   });
 
   let destroyed = false;
@@ -457,8 +497,7 @@ export async function createHocuspocusCollaboration(
       connectedProvider.off('close', onClose);
       connectedProvider.off('stateless', onStateless);
       connectedProvider.off('synced', onSynced);
-      if (holdTimer !== null) clearTimeout(holdTimer);
-      if (retryTimer !== null) clearTimeout(retryTimer);
+      clearUpgrade();
       connectedHandle.destroy();
       if (!generationChanged) connectedProvider.destroy();
       awareness.destroy();

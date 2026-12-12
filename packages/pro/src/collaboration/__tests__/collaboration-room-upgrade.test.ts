@@ -9,6 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // refused client learns which side is older, a server drains its clients before it stops, a
 // later server does not upgrade a room that another server holds, an earlier server cannot
 // store over an upgraded room, and each stored room gets the export that an upgrade needs.
+import { formatDiagnostic } from '../room-upgrade.ts';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 const registered = !GlobalRegistrator.isRegistered;
 if (registered) GlobalRegistrator.register();
@@ -82,10 +83,14 @@ function memoryStorage() {
         const held = stored ? await sha256Hex(stored.state) : null;
         if (held !== condition.replaces) return false;
       }
+      if (condition?.serverId && holders.get(name)?.serverId !== condition.serverId) return false;
       rooms.set(name, { state: room.state, export: room.export ?? stored?.export ?? null });
       return true;
     },
-    hold: (name, holder) => {
+    hold: (name, holder, owner) => {
+      const current = holders.get(name);
+      const active = current && current.until > Date.now() ? current.serverId : null;
+      if (owner !== active) return false;
       if (holder) holders.set(name, holder);
       else holders.delete(name);
     },
@@ -371,6 +376,7 @@ test('a later server waits for the server that holds a room, then upgrades it', 
     const joining = desk.join(server.url, roomId, 'Carol');
     setTimeout(() => memory.holders.delete(roomId), 400);
     const carol = await joining;
+    expect(carol.room.session.status()).toBe('ready');
     expect(await bodyXml(carol.editor)).toContain('EARLIER');
     expect(server.events.map((event) => event.type)).toContain('room-upgraded');
     expect(collaborationMigrationNeed(memory.rooms.get(roomId)!.state)).toBe('current');
@@ -498,3 +504,77 @@ test('each stored room without a current export gets one when a server starts', 
     await server.stop();
   }
 }, 30_000);
+
+test('concurrent drains count each requested socket once in its own room', async () => {
+  const extension = collaborationServerExtension();
+  const document = new Y.Doc();
+  let id = '';
+  const room = Object.assign(document, {
+    broadcastStateless(message: string) {
+      id = JSON.parse(message).id;
+    },
+  });
+  await extension.onConfigure({ instance: { documents: new Map([['a', room]]) } });
+  for (const socketId of ['alice', 'bob']) {
+    await extension.connected({
+      documentName: 'a',
+      socketId,
+      requestParameters: new URLSearchParams('collaborationUpgrade=1'),
+    });
+  }
+  const first = extension.drain({ timeoutMs: 100 });
+  const second = extension.drain({ timeoutMs: 100 });
+  const reply = (documentName: string, socketId: string) =>
+    extension.onStateless({
+      documentName,
+      connection: { socketId },
+      payload: JSON.stringify({ type: 'docx-room-drained', id }),
+    });
+  await reply('a', 'alice');
+  await reply('a', 'alice');
+  await reply('b', 'bob');
+  await reply('a', 'unknown');
+  for (const result of await Promise.all([first, second])) {
+    expect(result).toEqual({ rooms: 1, asked: 2, answered: 1 });
+  }
+  document.destroy();
+});
+
+test('only one server can claim an empty room and a stale release cannot clear its successor', async () => {
+  const memory = memoryStorage();
+  const name = createCollaborationRoomId();
+  const a = collaborationServerExtension({ storage: memory.storage, serverId: 'a' });
+  const b = collaborationServerExtension({ storage: memory.storage, serverId: 'b' });
+  const document = new Y.Doc();
+  const other = new Y.Doc();
+  try {
+    await a.onLoadDocument({ context: {}, documentName: name, document });
+    await expect(
+      b.onLoadDocument({ context: {}, documentName: name, document: other })
+    ).rejects.toMatchObject({ reason: 'room-upgrade-pending' });
+    memory.holders.set(name, {
+      serverId: 'b',
+      format: COLLABORATION_FORMAT_VERSION,
+      until: Date.now() + 60000,
+    });
+    await a.afterUnloadDocument({ documentName: name });
+    expect(memory.holders.get(name)?.serverId).toBe('b');
+  } finally {
+    await a.onDestroy();
+    await b.onDestroy();
+    document.destroy();
+    other.destroy();
+  }
+});
+
+test('server diagnostics name both formats and keep malformed input private', () => {
+  const server = 'docx-collaboration:1.6.6.2';
+  const client = 'docx-collaboration:1.5.5.1';
+  const message = formatDiagnostic(client, server, 'collaboration-client-outdated');
+  expect(message).toContain(client);
+  expect(message).toContain(server);
+  expect(message).toContain('refresh');
+  const invalid = formatDiagnostic('token=secret\n', server, 'collaboration-format-mismatch');
+  expect(invalid).toContain('missing or invalid');
+  expect(invalid).not.toContain('secret');
+});

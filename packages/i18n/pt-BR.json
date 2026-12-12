@@ -1362,7 +1362,8 @@
       "offlinePaused": "Offline. A edição será retomada quando a conexão voltar.",
       "upgradeRequired": "Este aplicativo e o documento compartilhado usam versões de colaboração diferentes. Salve uma cópia e fale com o administrador.",
       "newRoomRequired": "Este documento compartilhado não pode continuar. Salve uma cópia e compartilhe-a novamente.",
-      "upgrading": "O documento compartilhado está sendo atualizado. A edição será retomada em breve."
+      "upgrading": "Edição pausada para atualização. Mantenha esta guia aberta para se reconectar automaticamente.",
+      "reloadRequired": "Salve uma cópia das alterações não enviadas e recarregue esta guia para continuar."
     }
   },
   "textFormField": {

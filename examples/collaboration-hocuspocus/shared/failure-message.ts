@@ -10,11 +10,51 @@ export interface DemoFailureMessage {
   readonly retry?: boolean;
 }
 
+// An older server might report only that the formats differ. Preserve the
+// original editor on these failures, even when the older side is unknown.
+export function versionMismatch(code: string | undefined) {
+  return (
+    code === 'collaboration-client-outdated' ||
+    code === 'collaboration-format-mismatch' ||
+    code === 'protocol-version-mismatch' ||
+    code === 'schema-version-mismatch'
+  );
+}
+
+export function serverAddress(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'ws:' || url.protocol === 'wss:') return url.origin;
+  } catch {
+    // Do not display raw malformed connection strings.
+  }
+  return 'the configured room server';
+}
+
 /** English copy for this demo's recovery screen, shared with its admission tests. */
 export function failureMessage(
   failure: CollaborationFailure,
   connection: { readonly serverUrl: string; readonly serverCommand: string }
 ): DemoFailureMessage {
+  if (failure.code === 'collaboration-client-outdated') {
+    return {
+      title: 'This tab uses an older collaboration version than the room',
+      body: 'Save a copy of any unsent changes. Reload to update this tab and rejoin the same room.',
+    };
+  }
+  if (failure.code === 'collaboration-server-outdated')
+    return {
+      title: 'The room server uses an older collaboration version than this tab',
+      body: 'Wait for the server update, then try again. You do not need to refresh this tab.',
+      retry: true,
+    };
+  if (failure.code === 'room-upgrade-pending') {
+    return {
+      title: 'The room is updating',
+      body: 'The update is taking longer than expected. Try connecting again.',
+      retry: true,
+    };
+  }
   if (
     failure.code === 'collaboration-format-mismatch' ||
     failure.code === 'protocol-version-mismatch' ||
@@ -38,7 +78,9 @@ export function failureMessage(
   if (failure.code === 'initialization-timeout') {
     return {
       title: t('collaborationDemo.serverRecovery.timeoutTitle'),
-      body: t('collaborationDemo.serverRecovery.timeoutBody', { serverUrl: connection.serverUrl }),
+      body: t('collaborationDemo.serverRecovery.timeoutBody', {
+        serverUrl: serverAddress(connection.serverUrl),
+      }),
       command: connection.serverCommand,
       retry: true,
     };

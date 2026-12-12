@@ -366,6 +366,10 @@ jobs:
           else
             bun run collaboration:check --base "$BASE_SHA" --target "$TARGET_BRANCH"
           fi
+      - name: Check collaboration storage and recovery
+        run: |
+          node examples/collaboration-hocuspocus/server/check-storage.ts
+          bun test ./examples/collaboration-hocuspocus/server/sqlite-rooms.test.ts
       - name: Pack collaboration candidate
         run: node scripts/collaboration/cli.mjs pack
       - name: Upload collaboration candidate and build

@@ -1362,7 +1362,8 @@
       "offlinePaused": "Hors ligne. La modification reprendra au retour de la connexion.",
       "upgradeRequired": "Cette application et le document partagé utilisent des versions de collaboration différentes. Enregistrez une copie et contactez votre administrateur.",
       "newRoomRequired": "Ce document partagé ne peut pas continuer. Enregistrez une copie et partagez-la de nouveau.",
-      "upgrading": "Le document partagé est en cours de mise à jour. La modification reprendra sous peu."
+      "upgrading": "Modification en pause pendant la mise à jour. Gardez cet onglet ouvert pour vous reconnecter automatiquement.",
+      "reloadRequired": "Enregistrez une copie des modifications non envoyées, puis actualisez cet onglet pour continuer."
     }
   },
   "textFormField": {

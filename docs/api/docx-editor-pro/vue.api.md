@@ -136,7 +136,7 @@ export interface CollaborationModuleOptions extends ProLicenseOptions {
 }
 
 // @public
-export type CollaborationNoticeKind = 'connecting' | 'offline' | 'offlinePaused' | 'syncing' | 'waiting' | 'stalled' | 'editRefused' | 'outOfSync' | 'upgrading' | 'upgradeRequired' | 'newRoomRequired';
+export type CollaborationNoticeKind = 'connecting' | 'offline' | 'offlinePaused' | 'syncing' | 'waiting' | 'stalled' | 'editRefused' | 'outOfSync' | 'upgrading' | 'reloadRequired' | 'upgradeRequired' | 'newRoomRequired';
 
 // @public
 export interface CollaborationParticipant extends CollaborationIdentity {
