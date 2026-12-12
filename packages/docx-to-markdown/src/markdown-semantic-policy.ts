@@ -146,6 +146,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     trailingSpacing: 'layout-only',
     effectDepth: 'layout-only',
     effectRise: 'layout-only',
+    markerDrop: 'layout-only',
     hangingMarkBlank: 'layout-only',
     characterFillBand: 'layout-only',
     deletedRanges: 'layout-only',
