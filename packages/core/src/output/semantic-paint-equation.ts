@@ -222,6 +222,8 @@ function paintNode(
       if (node.kind === 'fallback') {
         // A text fallback is an unsupported element whose slot takes its own presses.
         element.style.pointerEvents = 'auto';
+        // The line height for a host component that replaces the text (`PAINTED_TEXT_CSS`).
+        element.style.setProperty('--docx-eq-height', `${node.box.height * scale}px`);
         const fallback = document.createElement('span');
         fallback.textContent = node.text;
         element.textContent = '';

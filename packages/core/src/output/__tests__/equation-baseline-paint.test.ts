@@ -84,7 +84,7 @@ function textNodes(node: EquationGeometry): EquationTextGeometry[] {
 
 test('the painted-text stylesheet places equation text baselines with a zero-width strut', () => {
   expect(PAINTED_TEXT_CSS).toContain('.docx-equation-text::before');
-  expect(PAINTED_TEXT_CSS).toContain('.docx-equation-fallback::before');
+  expect(PAINTED_TEXT_CSS).toContain('.docx-equation-fallback:not([data-docx-customized])::before');
   expect(PAINTED_TEXT_CSS).toContain('var(--docx-eq-baseline, 0px)');
 });
 
@@ -124,5 +124,24 @@ test('a spaced multi-atom text run sets line-height 0 and --docx-eq-baseline', (
   expect(Number.parseFloat(span.style.getPropertyValue('--docx-eq-baseline'))).toBeCloseTo(
     first.baseline * scale,
     5
+  );
+});
+
+test('a host component in place of a fallback keeps the line height of the box, without the strut', () => {
+  const scale = 1.5;
+  const { container, geometry } = paint(
+    '<w:p><m:oMath><m:unsupported><m:r><m:t>u</m:t></m:r></m:unsupported></m:oMath></w:p>',
+    scale
+  );
+  const node = textNodes(geometry)[0]!;
+  const element = container.querySelector<HTMLElement>('.docx-equation-fallback')!;
+  expect(Number.parseFloat(element.style.getPropertyValue('--docx-eq-height'))).toBeCloseTo(
+    node.box.height * scale,
+    5
+  );
+  // The strut would push a block-level component one line below the box.
+  expect(PAINTED_TEXT_CSS).not.toContain('.docx-equation-fallback::before');
+  expect(PAINTED_TEXT_CSS).toContain(
+    '.docx-equation-fallback[data-docx-customized] { line-height: var(--docx-eq-height) !important; }'
   );
 });
