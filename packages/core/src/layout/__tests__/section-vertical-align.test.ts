@@ -157,6 +157,48 @@ describe('section vertical alignment', () => {
     );
   });
 
+  const pageBreak = `<w:r>${SIZE}<w:br w:type="page"/></w:r>`;
+  const broken = (prefix: string, suffix: string, properties = '') =>
+    `<w:p><w:pPr>${properties}${SIZE}</w:pPr>${prefix}${pageBreak}${suffix}</w:p>`;
+
+  test('centers the visible lines before a break that starts the next paragraph', () => {
+    for (const compatibilityMode of [14, 15]) {
+      const body = p('One') + broken('', run('Two'));
+      const centered = layout(body + sectPr('center'), { compatibilityMode });
+      expect(centered.pages).toHaveLength(2);
+      expect(tops(centered)).toEqual([73, 87]);
+      expect(tops(centered, 1)).toEqual([73]);
+      const mark = centered.pages[0]!.fragments[1]!;
+      if (mark.kind !== 'paragraph') throw new Error('missing break');
+      const paragraphId = mark.paragraphId;
+      expect(caretAt(centered, { paragraphId, offset: 0 }, measurer)?.pageIndex).toBe(0);
+      expect(caretAt(centered, { paragraphId, offset: 1 }, measurer)?.pageIndex).toBe(1);
+    }
+  });
+
+  test('counts a separate break paragraph and a line with text before the break', () => {
+    expect(tops(layout(p('One') + broken('', '') + p('Two') + sectPr('center')))).toEqual([66, 80]);
+    expect(tops(layout(p('One') + broken(run('Before'), run('After')) + sectPr('center')))).toEqual(
+      [66, 80]
+    );
+    expect(tops(layout(p('One') + broken('', run('Two')) + sectPr('bottom')))).toEqual([132, 146]);
+  });
+
+  test('keeps a visible background on the break line in the centered area', () => {
+    const shaded = broken('', run('After'), '<w:shd w:val="clear" w:fill="EEF2FC"/>');
+    expect(tops(layout(p('One') + shaded + sectPr('center')))).toEqual([66, 80]);
+  });
+
+  test('refreshes centering as text appears and disappears before the page break', () => {
+    const session = createLayoutSession();
+    for (const [revision, before] of ['', run('Before'), ''].entries()) {
+      const body = p('One') + broken(before, run('After')) + sectPr('center');
+      const warm = layoutSemanticDocument(part(body), revision, { measurer, geometry, session });
+      expect(warm.pages).toEqual(layout(body).pages);
+      expect(tops(warm)[0]).toBe(before ? 66 : 73);
+    }
+  });
+
   test('the caret follows the moved text', () => {
     const body = p('alpha') + p('bravo');
     const top = layout(body + sectPr());

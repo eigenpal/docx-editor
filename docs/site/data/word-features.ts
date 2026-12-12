@@ -966,7 +966,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Supported sections align body text at the center or bottom, or distribute space between paragraphs. Pages with multiple sections, columns, notes, or floating content stay top-aligned. Justified pages with tables also stay top-aligned.',
+      'Sections can center text, align it to the bottom, or distribute paragraphs vertically on pages without tables. Centering ignores a leading page break when the paragraph continues. Pages with multiple sections, columns, notes, or floating content stay top-aligned.',
   },
   {
     id: 'layout.background',

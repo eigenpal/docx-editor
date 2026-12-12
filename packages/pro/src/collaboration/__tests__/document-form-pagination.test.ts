@@ -87,6 +87,17 @@ test('both editors keep the gap above a section mark at a table edge', async () 
   await checkPeers(form, 15, [['Cell'], ['After']]);
 });
 
+test('two editors center the table above a paragraph with a leading page break', async () => {
+  const form =
+    '<w:tbl><w:tblPr><w:tblW w:w="4800" w:type="dxa"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:val="400" w:hRule="exact"/></w:trPr>' +
+    `<w:tc>${p('Cell')}</w:tc></w:tr></w:tbl>` +
+    p('After').replace('<w:t>', '<w:br w:type="page"/><w:t>') +
+    `<w:sectPr>${page}<w:vAlign w:val="center"/></w:sectPr>`;
+  await checkPeers(form, 14, [['Cell'], ['After']], { centered: true });
+});
+
 test('two editors keep table cells and kept paragraphs aligned after edits', async () => {
   const rule = (side: string) => `<w:${side} w:val="single" w:sz="8"/>`;
   const cell = (text: string) =>
@@ -515,6 +526,7 @@ test('two editors keep fitted columns and partial borders through edits and reop
 });
 
 interface FormOptions {
+  centered?: boolean;
   clippedSpaces?: boolean;
   dotted?: boolean;
   decimal?: boolean;
@@ -542,6 +554,7 @@ async function checkPeers(
     balanced,
     reference,
     checkbox,
+    centered,
     clippedSpaces,
     dotted,
     decimal,
@@ -811,6 +824,9 @@ async function checkPeers(
             (f) => f.kind === 'paragraph' && f.lines.some((l) => l.drawings?.length)
           )
         ).toBe(true);
+    } else if (centered) {
+      const table = pages[0]!.fragments.find((f) => f.kind === 'table');
+      expect(table?.box.y).toBeCloseTo((145 - 20) / 2);
     } else if (!footer) expect(pages[0]!.fragments.some((f) => f.kind === 'table')).toBe(true);
     if (hyphenate) {
       expect(

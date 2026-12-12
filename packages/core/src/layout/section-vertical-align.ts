@@ -194,8 +194,30 @@ function withBody(
 }
 
 /**
- * How far each fragment moves, or `null` when nothing moves. Silent marks and the final empty
- * paragraph that carries the section break take no room; each moves with the fragment before it.
+ * A leading page break (w:br, CT_Br, ECMA-376 Part 1 §17.3.3.1) leaves a
+ * caret stop on the preceding page. When the paragraph continues, that stop
+ * takes no space in the centered body (w:vAlign, CT_VerticalJc, §17.6.23).
+ * A separate break paragraph has its own paragraph end and keeps its line.
+ */
+function isLeadingPageBreak(fragment: ParagraphFragmentRecord): boolean {
+  const [line] = fragment.lines;
+  return (
+    !fragment.paragraphEnd &&
+    !fragment.marker &&
+    !fragment.shading &&
+    !fragment.borders?.length &&
+    !fragment.bottomBorder &&
+    fragment.lines.length === 1 &&
+    line?.breakAfter === 'page' &&
+    !line.drawings?.length &&
+    line.spans.length === 1 &&
+    line.spans[0]!.text === '\f'
+  );
+}
+
+/**
+ * How far each fragment moves, or `null` when nothing moves. Marks excluded
+ * from the measured height move with the preceding fragment.
  */
 function bodyOffsets(
   fragments: readonly BlockFragmentRecord[],
@@ -214,8 +236,8 @@ function bodyOffsets(
       (index === last &&
         fragment.kind === 'paragraph' &&
         fragment.fragmentIndex === 0 &&
-        carriers.has(fragment.paragraphId) &&
-        isEmptyParagraph(fragment));
+        ((carriers.has(fragment.paragraphId) && isEmptyParagraph(fragment)) ||
+          (alignment === 'center' && isLeadingPageBreak(fragment))));
     measured.push(!excluded);
     if (excluded) continue;
     count += 1;
