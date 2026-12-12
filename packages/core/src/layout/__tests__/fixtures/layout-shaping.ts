@@ -26,6 +26,7 @@ const regularBytes = fixture('DejaVuSans.ttf');
 const boldBytes = fixture('DejaVuSans-Bold.ttf');
 
 export const regularFaceBytes = () => regularBytes.slice();
+export const boldFaceBytes = () => boldBytes.slice();
 
 export const createHarfBuzzLayoutOptions = (
   overrides: Partial<Pick<LayoutOptions, 'pageWidth' | 'pageHeight' | 'margin'>> = {}

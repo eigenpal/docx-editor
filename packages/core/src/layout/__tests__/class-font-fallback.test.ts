@@ -509,3 +509,82 @@ test('the Latin default precedes only the built-in generic text fallback', async
   const neutral = documentFontSubstitutionPlan(unspecified, [family]);
   expect(neutral.preferDocumentDefault?.has('unlisted')).toBe(false);
 });
+
+test('a missing display face prefers the supplied base family and reports different widths', async () => {
+  const family = 'Example DISPLAY';
+  const document = documentWith(family);
+  const plan = documentFontSubstitutionPlan(document, [family]);
+  const base = FACES.map(([w, s]) => source('Example', w, s));
+  const generic = await standInFontResolver(async (names) =>
+    [...names].flatMap((name) => FACES.map(([w, s]) => source(name, w, s)))
+  )({ families: [family], defaultFamily: 'Text Face' });
+  for (const host of [[], generic.substitutions]) {
+    const fonts = applyDocumentFontSubstitutions(
+      composeFontConfiguration({
+        sources: [...base, ...generic.sources],
+        substitutions: host,
+      }),
+      plan
+    );
+    const replacements = fonts.substitutions?.filter((s) => s.from.family === family);
+    expect(replacements).toHaveLength(4);
+    for (const sub of replacements!) {
+      expect(sub.to).toEqual({ ...sub.from, family: 'Example' });
+      expect(sub.match).toBe('coverage');
+    }
+    const snapshot = { resolve: () => ({}) } as never;
+    expect(admittedDocumentSubstitutions(fonts, plan, snapshot, host).has('example display')).toBe(
+      true
+    );
+  }
+});
+
+test('direct faces, named alternatives, and explicit host mappings precede display fallback', () => {
+  const family = 'Example Display';
+  const document = documentWith(family);
+  const regular = source(family, 400, 'normal');
+  const base = source('Example', 400, 'normal');
+  const custom = source('Chosen', 400, 'normal');
+  const explicit = { from: regular.request, to: custom.request };
+  const mapped = (
+    sources: FontSource[],
+    substitutions: FontSourceSubstitution[] = [],
+    view = document
+  ) =>
+    applyDocumentFontSubstitutions(
+      composeFontConfiguration({ sources, substitutions }),
+      documentFontSubstitutionPlan(view, [family])
+    ).substitutions?.find(
+      (s) => s.from.family === family && s.from.weight === 400 && s.from.style === 'normal'
+    );
+  expect(mapped([base, regular])).toBeUndefined();
+  expect(mapped([base, custom], [explicit])).toEqual(explicit);
+  const alternate = documentWith(
+    family,
+    '<w:font w:name="Example Display"><w:altName w:val="Chosen"/></w:font>'
+  );
+  expect(mapped([base, custom], [], alternate)?.to).toEqual(custom.request);
+  expect(mapped([base])?.to).toEqual(base.request);
+  expect(mapped([custom])).toBeUndefined();
+});
+
+test('display fallback respects an unavailable face and requires a complete suffix', () => {
+  const base = source('Example', 400, 'normal');
+  const fonts = composeFontConfiguration({ sources: [base] });
+  const resolve = (family: string) => {
+    const from = { family, weight: 400, style: 'normal' as const };
+    const plan = documentFontSubstitutionPlan(documentWith(family), [family]);
+    const replacements = applyDocumentFontSubstitutions(fonts, plan, plan.fallbacks, [
+      from,
+    ]).substitutions;
+    expect(
+      replacements?.some(
+        (s) => s.from.family === family && s.from.weight === 400 && s.from.style === 'normal'
+      )
+    ).not.toBe(true);
+    return replacements?.find((s) => s.from.family === family && s.from.weight === 700)?.to;
+  };
+  expect(resolve('Example Display')).toEqual(base.request);
+  expect(resolve('Example Display Text')).toBeUndefined();
+  expect(resolve('ExampleDisplay')).toBeUndefined();
+});

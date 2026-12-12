@@ -12,6 +12,7 @@ import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awarene
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import {
   caretAt,
+  type FontConfiguration,
   type PageRecord,
   type TableFragmentRecord,
   type TextMeasurer,
@@ -21,6 +22,7 @@ import { createPeerHarness, zipDocument, W, REL, R } from './document-peer-suppo
 import { packageFingerprint, saveReopenDigest } from './document-support.ts';
 
 interface FormOptions {
+  fonts?: FontConfiguration;
   measurer?: TextMeasurer;
   checkTable?: (table: TableFragmentRecord, page: PageRecord) => void;
   centered?: boolean;
@@ -56,6 +58,7 @@ export async function checkPeers(
     reference,
     checkbox,
     checkTable,
+    fonts,
     measurer,
     centered,
     clippedSpaces,
@@ -172,6 +175,7 @@ export async function checkPeers(
       document: await alice.save(),
     });
     try {
+      if (fonts) await cold.setFonts(fonts);
       if (measurer) updateSurfaceMeasurement(cold.surface!, { measurer });
       expect(geometry(cold)).toEqual(geometry(alice));
       if (checkTable) {
@@ -187,6 +191,7 @@ export async function checkPeers(
     }
   };
   try {
+    if (fonts) await Promise.all(editors.map((editor) => editor.setFonts(fonts)));
     if (hyphenate) {
       for (const editor of editors) editor.surface!.layout();
       await hyphenationPatternsLoading();

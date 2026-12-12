@@ -52,6 +52,16 @@ export interface DocumentFontSubstitutionPlan {
 }
 
 /**
+ * ECMA-376 Part 1, 17.3.2.26, w:rFonts (CT_Fonts) selects the requested
+ * face. For a missing display variant, try the base family already loaded
+ * by the host. This fallback does not request font data or promise equal widths.
+ */
+function displayBase(key: string): string | undefined {
+  const suffix = ' display';
+  return key.endsWith(suffix) ? key.slice(0, -suffix.length).trimEnd() : undefined;
+}
+
+/**
  * Report admitted document substitutions without reporting generic host metric twins, and the
  * host substitutions to a face of only similar widths.
  */
@@ -80,7 +90,11 @@ export function admittedDocumentSubstitutions(
   for (const substitution of configuration.substitutions ?? []) {
     const key = substitution.from.family.trim().toLowerCase();
     const target = substitution.to.family.trim().toLowerCase();
-    const documentTarget = [plan.alternates.get(key), plan.fallbacks.get(key)].some((candidate) => {
+    const documentTarget = [
+      plan.alternates.get(key),
+      displayBase(key),
+      plan.fallbacks.get(key),
+    ].some((candidate) => {
       const planned = candidate?.trim().toLowerCase();
       // A family planned onto itself (Calibri, the slot default) is the host's own metric
       // twin, not a document substitution.
@@ -380,7 +394,8 @@ export function applyDocumentFontSubstitutions(
   for (const family of plan.families) {
     const key = family.trim().toLowerCase();
     const alternate = plan.alternates.get(key);
-    const fallback = fallbackFamilies.get(key);
+    const classFallback = fallbackFamilies.get(key);
+    const base = displayBase(key);
     // A localized East Asian name (`メイリオ`) is its English family (`Meiryo`), so a face the
     // host supplies under that name comes before any other candidate.
     const english = englishFamily(family);
@@ -413,12 +428,19 @@ export function applyDocumentFontSubstitutions(
             standIns.add(fontRequestKey(from));
           continue;
         }
+        const related =
+          base && !unavailable.has(fontRequestKey(from))
+            ? served.ownNearestFace(base, from)
+            : undefined;
         if (servingName === undefined) {
-          // Nothing serves the family: its English name, its font table alternate, then its
-          // class fallback, each directly or through the host's substitute for that name.
+          // Explicit names take precedence over the base family and class fallback.
+          const fallback = related ? base : classFallback;
           for (const candidate of [english, alternate, fallback]) {
             if (!candidate || candidate.trim().toLowerCase() === key) continue;
-            const supplied = supply({ family: candidate, weight, style });
+            const supplied =
+              candidate === fallback && related
+                ? related
+                : supply({ family: candidate, weight, style });
             if (supplied) {
               // A fallback face states how closely it keeps the family's widths.
               push(
@@ -444,8 +466,17 @@ export function applyDocumentFontSubstitutions(
           continue;
         }
         const current = hostSubstitutions.get(fontRequestKey(from));
-        if (current && isGenericText(current) && fallback && plan.preferDocumentDefault?.has(key)) {
-          const request = { family: fallback, weight, style };
+        if (current && isGenericText(current) && related) {
+          push({ ...related, match: 'coverage' });
+          continue;
+        }
+        if (
+          current &&
+          isGenericText(current) &&
+          classFallback &&
+          plan.preferDocumentDefault?.has(key)
+        ) {
+          const request = { family: classFallback, weight, style };
           const mapped = hostSubstitutions.get(fontRequestKey(request));
           const supplied = supply(request);
           if (supplied && !(mapped && isGenericText(mapped))) {
