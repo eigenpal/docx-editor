@@ -1,6 +1,6 @@
 // Break analysis for a paragraph without East Asian text whose word boundaries need the
-// paragraph text (`paragraph-word-cuts.ts`): a run that opens with a dash, or a space that
-// joins a no-break space.
+// paragraph text (`paragraph-word-cuts.ts`). This includes a run that opens with a dash,
+// a split decimal number, or a space that joins a no-break space.
 //
 // It is the ordinary per-piece analysis with those boundaries. Seams keep
 // `lineOpenDecisionAt`, so fields, pictures, punctuation, no-break spaces, and combining
@@ -20,7 +20,13 @@ export function paragraphWordBreaks(
   return {
     boundaries: (piece) => cuts.boundaries(piece),
     decision(piece, offset, lastEmitted, candidate) {
-      const decision = lineOpenDecisionAt(lastEmitted, candidate, offset > 0, spaceHoldsMarks);
+      const splitDecimal = candidate === '.' && cuts.decimalAt(piece, offset);
+      const decision = lineOpenDecisionAt(
+        lastEmitted,
+        candidate,
+        offset > 0,
+        spaceHoldsMarks && !splitDecimal
+      );
       // Only an opportunity closes: a seam that no cut may take stays `forbidden`.
       return decision === 'opens' && cuts.joined(piece, offset) ? 'continues' : decision;
     },
@@ -41,5 +47,6 @@ export function looseMarkWordCuts(): ParagraphWordCuts {
   return {
     boundaries: (piece) => wordBoundaries(piece.text, !isLayoutOwnedPiece(piece)),
     joined: () => false,
+    decimalAt: () => false,
   };
 }

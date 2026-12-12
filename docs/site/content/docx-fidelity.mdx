@@ -70,6 +70,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 <FeatureMatrix category="paragraphs" />
 
 - When you show formatting marks, a square in the margin identifies paragraphs with pagination settings.
+- A space can end a line before a number that starts with a period, such as `.136`. The period stays with its digits across formatting changes.
 - `w:keepNext` paragraphs form one group, of any length. To continue a group after a table, set `w:keepNext` on the first paragraph in its final row’s first cell. Explicit page breaks and section boundaries end the group.
 - A group that cannot fit its page leaves it, also when the group is taller than a page. Paragraphs with `w:keepLines`, or with too few lines to split, move whole. A group taller than its column stays in place with columns, beside floating content, or after it before mode 15.
 - In left-to-right text, an opening word wraps within the space after one leading left tab, without a blank line. With more leading tabs, the last tab moves to the next line with a word that overflows after it.

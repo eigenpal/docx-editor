@@ -173,26 +173,22 @@ const opensLeader = (text: string, at: number): boolean => {
   return next === text[at] || next === '.' || next === '\u2026';
 };
 
+/**
+ * In literal w:t text (CT_Text, ECMA-376 Part 1 §17.3.3.31), a period followed
+ * by an ASCII digit starts a number after a space. The space can end a line.
+ * This is a layout rule. The text element itself defines no line breaks.
+ */
+export function startsDecimal(mark: string | undefined, digit: string | undefined): boolean {
+  return mark === '.' && digit !== undefined && digit >= '0' && digit <= '9';
+}
+
 /** Whether the space that ends `candidate` holds to a mark at `text[at]` (LB13 above). */
 export const spaceHoldsToMark = (candidate: string, text: string, at: number): boolean =>
   GLUED_AFTER_SPACE.has(text[at] ?? '') &&
   !opensLeader(text, at) &&
+  !startsDecimal(text[at], text[at + 1]) &&
   !candidate.endsWith('\t') &&
   ENDS_WITH_BREAKING_SPACE.test(candidate);
-
-/**
- * {@link spaceHoldsToMark} at `at`, or at the start of `next` when `at` ends `text`. Under the
- * compatibility rule `spaceBreaksBeforeClosingMark` no space holds.
- */
-export const spaceHoldsAcross = (
-  candidate: string,
-  text: string,
-  at: number,
-  next = '',
-  policy?: { readonly settings?: { readonly spaceBreaksBeforeClosingMark?: true } }
-) =>
-  policy?.settings?.spaceBreaksBeforeClosingMark !== true &&
-  (at < text.length ? spaceHoldsToMark(candidate, text, at) : spaceHoldsToMark(candidate, next, 0));
 
 /** Every kinsoku member and every ideographic range sits at or above this code unit. */
 const FIRST_IDEOGRAPHIC_UNIT = 0x2e80;

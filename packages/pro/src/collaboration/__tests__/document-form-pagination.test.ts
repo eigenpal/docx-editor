@@ -208,6 +208,17 @@ test('two editors preserve nonbreaking spaces before punctuation in a justified 
   await checkPeers(form, 15, [['Budget\u00a0?', 'After']]);
 });
 
+test('both editors keep a leading decimal point with its digits after wrapping', async () => {
+  const form =
+    p('Label') +
+    '<w:tbl><w:tblPr><w:tblW w:w="900" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="900"/></w:tblGrid><w:tr><w:tc><w:p>' +
+    '<w:r><w:t xml:space="preserve">Code </w:t></w:r><w:r><w:t>.</w:t></w:r>' +
+    '<w:r><w:rPr><w:b/></w:rPr><w:t>136</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+    `${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Label', 'After']], { decimal: true });
+});
+
 test('two editors preserve punctuation across matching runs during edits', async () => {
   const run = (text: string) => `<w:r><w:rPr><w:kern w:val="2"/></w:rPr><w:t>${text}</w:t></w:r>`;
   const label = '<w:p>' + run('COST') + run(', total') + '</w:p>';
@@ -426,6 +437,7 @@ test('two editors keep fitted columns and partial borders through edits and reop
 });
 
 interface FormOptions {
+  decimal?: boolean;
   checkbox?: boolean;
   pictures?: 'frame' | 'square' | 'cell' | 'cellMargin' | 'above' | 'cellTop' | 'rule' | 'beside';
   fontTable?: boolean;
@@ -439,7 +451,16 @@ async function checkPeers(
   body: string,
   mode: number,
   labels: string[][],
-  { pictures, fontTable, hyphenate, footer, balanced, reference, checkbox }: FormOptions = {}
+  {
+    pictures,
+    fontTable,
+    hyphenate,
+    footer,
+    balanced,
+    reference,
+    checkbox,
+    decimal,
+  }: FormOptions = {}
 ) {
   const harness = createPeerHarness('form-pagination-' + mode, { offlineEditing: true });
   const parts = ['settings'];
@@ -610,6 +631,19 @@ async function checkPeers(
       expect(
         last.kind === 'paragraph' && last.lines.flatMap((l) => l.spans.map((s) => s.text)).join('')
       ).toBe('After ');
+    }
+    if (decimal) {
+      const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;
+      const field = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (field.kind !== 'paragraph') throw new Error('Missing number');
+      expect(
+        field.lines.map((l) =>
+          l.spans
+            .map((s) => s.text)
+            .join('')
+            .trim()
+        )
+      ).toEqual(['Code', '.136']);
     }
     if (pictures === 'above') {
       const table = pages[0]!.fragments.find((f) => f.kind === 'table')!;

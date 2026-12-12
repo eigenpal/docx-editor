@@ -343,7 +343,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply left, center, right, justified, or distributed alignment, and center runs of mixed sizes vertically on a line. Justified lines can fit punctuation across runs and keep natural final-line spacing. Distributed paragraphs stretch spaces and characters, and compatibility settings affect spacing near tabs, breaks, objects, and East Asian text.',
+      'Apply left, center, right, justified, or distributed alignment, and center runs of mixed sizes vertically on a line. Justified lines fit punctuation across runs, keep natural final-line spacing, and let numbers like .136 start a line. Distributed paragraphs stretch spaces and characters, and compatibility settings affect spacing near tabs, breaks, objects, and East Asian text.',
   },
   {
     id: 'paragraphs.east-asian-typography',

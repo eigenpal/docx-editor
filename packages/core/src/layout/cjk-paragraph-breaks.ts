@@ -173,8 +173,7 @@ export function cjkParagraphBreaks(
 ): CjkParagraphBreaks | null {
   const joinsNoBreakSpaces = policy.settings?.noBreakSpaceJoinsSpaces === true;
   if (!usesEastAsianParagraphBreaks(pieces, policy) && !hasLegacyHyphenText(pieces, policy)) {
-    // A run that opens with a dash needs the text before it; any other paragraph without
-    // East Asian text has no paragraph-wide analysis.
+    // Use paragraph text only when a break depends on a neighboring run or space.
     const holdsMarks = policy.settings?.spaceBreaksBeforeClosingMark !== true;
     const cuts =
       paragraphWordCuts(pieces, undefined, joinsNoBreakSpaces) ??

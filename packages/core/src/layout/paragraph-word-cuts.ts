@@ -10,7 +10,13 @@
 // Nor can it see that a space in one run touches a no-break space in the next. With
 // `joinNoBreakSpaces`, a space beside U+00A0 offers no cut (`no-break-space-joins.ts`).
 
-import { BREAK_AFTER_DASH, STARTS_WITH_BREAKING_SPACE, wordBoundaries } from './cjk-line-break.ts';
+import {
+  BREAK_AFTER_DASH,
+  STARTS_WITH_BREAKING_SPACE,
+  spaceHoldsToMark,
+  startsDecimal,
+  wordBoundaries,
+} from './cjk-line-break.ts';
 import type { CjkParagraphTypography } from './cjk-typography.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
 import { NO_BREAK_SPACE, pieceJoins } from './no-break-space-joins.ts';
@@ -67,12 +73,14 @@ export interface ParagraphWordCuts {
    * a justified line stretches or shrinks it; only the line-break opportunity goes.
    */
   joined(piece: FieldAwarePiece, offset: number): boolean;
+  /** The period and its first digit may be in separate w:r runs (CT_R, ECMA-376 Part 1 §17.3.2.25). */
+  decimalAt(piece: FieldAwarePiece, offset: number): boolean;
 }
 
 /**
  * Each piece's boundaries over the paragraph text, or null when per-piece `wordBoundaries`
- * already give every cut: no plain-text run after the first opens with a dash, and no space
- * joins a no-break space. `skip` drops pieces that add no text, such as hidden runs, as they
+ * already give every cut. A dash at a run start, a split decimal, or joined spaces
+ * need the neighboring text. `skip` drops pieces that add no text, such as hidden runs, as they
  * add no width. `joinNoBreakSpaces` is the compatibility rule `noBreakSpaceJoinsSpaces`.
  */
 export function paragraphWordCuts(
@@ -80,18 +88,26 @@ export function paragraphWordCuts(
   skip: (piece: FieldAwarePiece) => boolean = () => false,
   joinNoBreakSpaces = false
 ): ParagraphWordCuts | null {
-  const runOpensWithDash = pieces.some(
-    (piece, index) =>
-      index > 0 && !skip(piece) && isParagraphText(piece) && BREAK_AFTER_DASH.has(piece.text[0]!)
-  );
+  let previous: string | undefined;
+  const needsNeighbors = pieces.some((piece, index) => {
+    if (skip(piece) || !piece.text) return false;
+    if (!isParagraphText(piece)) {
+      previous = undefined;
+      return false;
+    }
+    const first = piece.text[0]!;
+    if (index && (BREAK_AFTER_DASH.has(first) || startsDecimal(previous, first))) return true;
+    previous = piece.text.at(-1);
+    return false;
+  });
   // A no-break space is rare, so most paragraphs skip the paragraph text here.
   const mayJoin =
     joinNoBreakSpaces &&
     pieces.some((piece) => !skip(piece) && piece.text.includes(NO_BREAK_SPACE));
-  if (!runOpensWithDash && !mayJoin) return null;
+  if (!needsNeighbors && !mayJoin) return null;
   const { text, starts } = paragraphBreakText(pieces, skip);
   const joins = mayJoin ? pieceJoins(pieces, skip) : null;
-  if (!runOpensWithDash && !joins) return null;
+  if (!needsNeighbors && !joins) return null;
   let paragraphCuts: readonly number[] | undefined;
   const boundaries = new Map<FieldAwarePiece, readonly number[]>();
   const boundariesOf = (piece: FieldAwarePiece): readonly number[] => {
@@ -121,7 +137,35 @@ export function paragraphWordCuts(
       return found;
     },
     joined: (piece, offset) => joins?.at(piece, offset) === true,
+    decimalAt(piece, offset) {
+      if (!isParagraphText(piece)) return false;
+      const at = starts.get(piece)! + offset;
+      return startsDecimal(text[at], text[at + 1]);
+    },
   };
+}
+
+/**
+ * A joined space or one held to a closing mark counts toward the minimum width
+ * under w:tblLayout (CT_TblLayoutType, ECMA-376 Part 1 §17.4.52). Look through a
+ * run boundary before treating a period as a closing mark.
+ */
+export function holdsSpace(
+  cuts: ParagraphWordCuts | null,
+  pieces: readonly FieldAwarePiece[],
+  index: number,
+  candidate: string,
+  at: number,
+  typography: CjkParagraphTypography
+): boolean {
+  const piece = pieces[index]!;
+  if (cuts?.joined(piece, at)) return true;
+  if (typography.settings?.spaceBreaksBeforeClosingMark) return false;
+  const held =
+    at < piece.text.length
+      ? spaceHoldsToMark(candidate, piece.text, at)
+      : spaceHoldsToMark(candidate, pieces[index + 1]?.text ?? '', 0);
+  return held && !cuts?.decimalAt(piece, at);
 }
 
 /**
