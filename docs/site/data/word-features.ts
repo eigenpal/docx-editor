@@ -562,7 +562,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Both adapters let you edit cell borders and fill. Diagonal borders display, but you cannot edit or copy them through HTML. With cell spacing, outer borders frame the table, each cell draws its own borders, and table shading fills the gaps.',
+      'Edit cell borders and fill in both adapters. Diagonal borders display, but you cannot edit or copy them through HTML. Clearing row borders preserves the shared grid, while spaced cells keep separate borders and show table shading between cells.',
   },
   {
     id: 'tables.merge',

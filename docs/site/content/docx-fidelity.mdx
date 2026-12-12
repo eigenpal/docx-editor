@@ -198,6 +198,7 @@ The compatibility mode in `w:compat` changes clipping, page counts, table placem
 | Table indent of a floating table | No effect. | Left-to-right tables only. The indent widens the positioning frame: the table and the text beside it move by it. |
 | `w:doNotBreakWrappedTables` | No effect. | Floating tables never break. A table past the bottom page edge moves up to end there. |
 | Percentage-width tables | A percentage excludes the outer side rules. | Top-level tables measure against the text column plus outer cell margins, and align content with the text edge. |
+| Rows that clear side borders | Keep the table grid. | With shared borders, clearing side borders on one row preserves the alignment of the other rows. |
 | Right-to-left table | Moves left by half the mean width of its outer side rules. | No shift. |
 | First-line indent in AutoFit minimum | Included. | Excluded. A word too wide for the indented first line breaks there. |
 | Fixed tables, left-aligned, top-level | Keep their geometry. | First-cell content aligns with the table indent. |

@@ -53,6 +53,38 @@ function read(xml = fixture(), mode: number | undefined = 11, depth = 0, width =
 }
 
 describe('explicit legacy full-width content alignment', () => {
+  test('removing side borders on selected rows keeps an automatic table on the same grid', () => {
+    const pr =
+      '<w:tblW w:type="auto" w:w="0"/><w:tblInd w:type="dxa" w:w="108"/>' +
+      '<w:tblBorders><w:left w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/></w:tblBorders>';
+    const cells = row
+      .replace('w:type="pct" w:w="1000"', 'w:type="dxa" w:w="910"')
+      .replace('w:type="pct" w:w="3500"', 'w:type="dxa" w:w="3306"');
+    const withRule = (xml: string) => {
+      const exception = `<w:tblPrEx><w:tblBorders>${xml}</w:tblBorders></w:tblPrEx>`;
+      return fixture(pr, grid, cells + cells.replace('<w:tr>', '<w:tr>' + exception));
+    };
+    const plain = read(fixture(pr, grid, cells + cells), 14);
+    const cleared = withRule(
+      '<w:top w:val="single" w:sz="12"/><w:start w:val="nil"/><w:end w:val="none"/>' +
+        '<w:insideV w:val="none"/>'
+    );
+    const table = read(cleared, 14);
+    expect(table.legacyContentAlignment).toBe(true);
+    expect(table.columnWidthsPt).toEqual(plain.columnWidthsPt);
+    expect(tableOriginX(table, 200)).toBeCloseTo(0, 6);
+    expect(read(cleared, 15).legacyContentAlignment).toBeUndefined();
+    for (const other of [
+      '<w:start w:val="single" w:sz="16"/>',
+      '<w:insideV w:val="single" w:sz="16"/>',
+      '<w:left/>',
+      '<foreign:left w:val="nil"/>',
+      '<w:left foreign:val="none"/>',
+    ]) {
+      expect(read(withRule(other), 14).legacyContentAlignment).toBeUndefined();
+    }
+  });
+
   test('table-level geometry survives copied row margins and borders in an automatic table', () => {
     const automatic = properties.replace('type="pct" w:w="5000"', 'type="auto" w:w="0"');
     const borders = '<w:tblBorders><w:left w:val="single" w:sz="4"/></w:tblBorders>';

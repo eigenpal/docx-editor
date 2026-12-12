@@ -50,6 +50,27 @@ function repeatsTableProperty(property: OoxmlElement, tableProperties?: OoxmlNod
 }
 
 /**
+ * ECMA-376 Part 1 §17.4.60 w:tblPrEx (CT_TblPrEx) can override w:tblBorders
+ * (§17.4.39, CT_TblBorders) for one row. Horizontal rules and cleared vertical
+ * rules (CT_Border, §§17.4.36, 17.4.13, 17.4.24, ST_Border §17.18.2)
+ * add no width to a shared grid. The table still places the other rows.
+ */
+function addsNoSideRule(property: OoxmlElement): boolean {
+  if (property.localName !== 'tblBorders' || property.namespaceUri !== WML_NAMESPACE_URI)
+    return false;
+  return property.children.every((side) => {
+    if (side.kind === 'textValue') return true;
+    if (side.namespaceUri !== WML_NAMESPACE_URI) return false;
+    if (['top', 'bottom', 'insideH'].includes(side.localName)) return true;
+    if (!['start', 'end', 'left', 'right', 'insideV'].includes(side.localName)) return false;
+    const value = side.attributes.find(
+      (attr) => attr.namespaceUri === WML_NAMESPACE_URI && attr.localName === 'val'
+    )?.value;
+    return value === 'none' || value === 'nil';
+  });
+}
+
+/**
  * Row exceptions or grid offsets whose geometry the structure reader does not resolve.
  * An exception that repeats the table's own property changes nothing, and a property
  * revision record keeps only an earlier state, so neither counts.
@@ -63,7 +84,8 @@ export function hasUnsupportedRowGeometry(
   {
     allowGridSkips = false,
     placedRows = false,
-  }: { allowGridSkips?: boolean; placedRows?: boolean } = {}
+    sharedGrid = false,
+  }: { allowGridSkips?: boolean; placedRows?: boolean; sharedGrid?: boolean } = {}
 ): boolean {
   const tableProperties = table.children.find(
     (child) =>
@@ -93,6 +115,7 @@ export function hasUnsupportedRowGeometry(
         (child) =>
           child.kind !== 'textValue' &&
           !(placedRows && PLACED_EXCEPTIONS.has(child.localName)) &&
+          !(sharedGrid && node.namespaceUri === WML_NAMESPACE_URI && addsNoSideRule(child)) &&
           !repeatsTableProperty(child, tableProperties) &&
           (['tblW', 'jc', 'tblCellSpacing', 'tblInd', 'tblBorders', 'tblLayout'].includes(
             child.localName

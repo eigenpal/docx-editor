@@ -178,6 +178,29 @@ test('both editors wrap a second column around a table anchored in the first col
   });
 });
 
+test('both editors preserve column positions when a row clears the table borders', async () => {
+  const row = (text: string, rules = '') =>
+    `<w:tr>${rules}<w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr>${p(text)}</w:tc>` +
+    `<w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr>${p('Value')}</w:tc></w:tr>`;
+  const form =
+    '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:tblInd w:type="dxa" w:w="108"/>' +
+    '<w:tblBorders><w:left w:val="single" w:sz="4"/><w:right w:val="single" w:sz="4"/></w:tblBorders>' +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="108"/><w:right w:type="dxa" w:w="108"/></w:tblCellMar>' +
+    '</w:tblPr><w:tblGrid><w:gridCol w:w="2400"/><w:gridCol w:w="2400"/></w:tblGrid>' +
+    row('First') +
+    row(
+      'Last',
+      '<w:tblPrEx><w:tblBorders><w:left w:val="none"/><w:right w:val="nil"/></w:tblBorders></w:tblPrEx>'
+    ) +
+    `</w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 14, [['First', 'Last']], {
+    checkTable(table) {
+      expect(table.box.x).toBeCloseTo(0, 4);
+      for (const row of table.rows) expect(row.cells[1]!.box.x).toBeCloseTo(120, 4);
+    },
+  });
+});
+
 test('both editors keep the fitted percentage columns under a spanning cell', async () => {
   const form =
     '<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
