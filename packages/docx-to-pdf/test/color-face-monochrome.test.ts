@@ -176,7 +176,7 @@ test('a color glyph fills its palette layers, and index 0xFFFF takes the text co
   expect(colorDiagnostics(pdf)).toEqual([]);
   expect(pdf.content).toMatch(/1 0 0 rg [\d.\- mlch]+ f/);
   expect(pdf.content).toMatch(/0 0\.690196 0\.313725 rg [\d.\- mlch]+ f/);
-  // The color glyph's character rides the face's own invisible space, so a run in a color
+  // The color glyph's character rides the face's own invisible glyph, so a run in a color
   // face alone still extracts in full.
   expect(pdf.content).toContain('3 Tr');
   expect(await extractedText(pdf.result.bytes)).toContain('aXa');
@@ -191,12 +191,13 @@ test('text in a color face extracts beside text in another face', async () => {
   );
 });
 
-test('a run that paints only color glyphs embeds no outline of the color face', async () => {
+test('a color glyph uses one invisible carrier with an outline for extraction', async () => {
   const pdf = await exported(run('Done ', ARIAL) + run('X', FAMILY));
   expect(colorDiagnostics(pdf)).toEqual([]);
-  // The color face lends only its space to carry `X`; glyph 0 is the subset's .notdef.
+  // PDFium skips a space with an empty ink box. The carrier has ink but never paints.
+  expect(pdf.content).toContain('3 Tr');
   const subsets = pdf.embedded.map((glyphs) => glyphs.slice(1).filter((c) => c > 0).length);
-  expect(subsets.sort()).toEqual([0, 4]);
+  expect(subsets.sort()).toEqual([1, 4]);
   expect(await extractedText(pdf.result.bytes)).toContain('Done X');
 });
 

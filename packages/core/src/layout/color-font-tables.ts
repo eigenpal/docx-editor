@@ -1,4 +1,4 @@
-import type { ResolvedFont } from './font-resource.ts';
+import { fontTableBytes, type ResolvedFont } from './font-resource.ts';
 
 const colorFaces = new WeakMap<ResolvedFont, boolean>();
 
@@ -10,7 +10,7 @@ const colorFaces = new WeakMap<ResolvedFont, boolean>();
 export function hasColorGlyphTables(font: ResolvedFont): boolean {
   let known = colorFaces.get(font);
   if (known === undefined) {
-    known = directoryHasColorTable(font.bytes, font.faceIndex);
+    known = directoryHasColorTable(fontTableBytes(font), font.faceIndex);
     colorFaces.set(font, known);
   }
   return known;

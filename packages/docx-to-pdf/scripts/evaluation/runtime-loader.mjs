@@ -52,6 +52,7 @@ const compilerIdentity = JSON.stringify([
   process.platform,
   compilerOptions,
 ]);
+const compilerHash = createHash('sha256').update(compilerIdentity);
 const marker = '.docx-editor-typescript-cache-v1';
 const namespacePattern = /^compile-[a-f0-9]{64}$/;
 let cacheWarningEmitted = false;
@@ -147,9 +148,11 @@ function warnCache(message) {
 }
 
 function compile(fileName, source) {
-  const key = digest(JSON.stringify([compilerIdentity, fileName, source]));
-  // Replace changed versions of the same file instead of retaining its complete edit history.
+  // A fixed-length digest separates the path from the source. Hash the source
+  // directly instead of copying and JSON-escaping every module on a cache hit.
   const file = digest(fileName);
+  const key = compilerHash.copy().update(file).update(source).digest('hex');
+  // Replace changed versions of the same file instead of retaining its complete edit history.
   const path = cacheDirectory && resolve(cacheDirectory, `${file}.json`);
   if (path) {
     try {

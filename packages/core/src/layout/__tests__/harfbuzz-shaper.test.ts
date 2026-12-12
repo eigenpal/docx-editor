@@ -549,6 +549,26 @@ describe('HarfBuzz production shaper', () => {
     ).toThrow(expect.objectContaining<HarfBuzzShapingError>({ code: 'glyphOverLimit' }));
   });
 
+  test('keeps the validated shape input and cache key consistent across callbacks', () => {
+    const request = { ...input('office') };
+    const shaper = createHarfBuzzTextShaper({
+      instrumentation: {
+        onShapeCall: () => {
+          request.bidiLevel = 1;
+          request.fontSizeHalfPoints = 48;
+        },
+      },
+    });
+    try {
+      const run = shaper.shape(request);
+      expect(run.bidiLevel).toBe(0);
+      expect(shaper.shape(input('office'))).toBe(run);
+      expect(run.glyphs).toEqual(shaper.shape({ ...input('office'), bidiLevel: 2 }).glyphs);
+    } finally {
+      shaper.dispose();
+    }
+  });
+
   test('rejects a million-glyph candidate from conservative run bytes before HarfBuzz allocates', () => {
     let shapeCalls = 0;
     const bounded = createHarfBuzzTextShaper({
@@ -805,4 +825,35 @@ describe('HarfBuzz production shaper', () => {
       expect.objectContaining<HarfBuzzShapingError>({ code: 'disposed' })
     );
   });
+});
+
+test('native runs match validated runs and freeze every cached glyph and cluster', () => {
+  const shaper = createHarfBuzzTextShaper();
+  try {
+    for (const request of [
+      input(''),
+      input('office'),
+      input('x\u0301'),
+      input('אבג', regular, { direction: 'rtl', script: 'Hebr' }),
+    ]) {
+      const run = shaper.shape(request);
+      expect(run).toEqual(createShapedRun(run, request.environment));
+      const records = [
+        run,
+        run.metrics,
+        run.glyphs,
+        run.clusters,
+        run.fontSpans,
+        run.exactAdvancesX,
+        ...run.fontSpans,
+        ...run.glyphs,
+        ...run.glyphs.map((g) => g.outline),
+        ...run.clusters,
+        ...run.clusters.map((c) => c.caretEdges),
+      ];
+      expect(records.every(Object.isFrozen)).toBe(true);
+    }
+  } finally {
+    shaper.dispose();
+  }
 });

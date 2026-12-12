@@ -72,23 +72,33 @@ export const GLYPH_FALLBACK_FAMILIES: readonly string[] = Object.freeze([
 ]);
 
 /**
- * The text face of {@link GLYPH_FALLBACK_FAMILIES}. A Latin letter, digit, or punctuation mark
- * that the run's own face lacks draws in it, ahead of the symbol, math, and Arabic faces before
- * it in the list.
+ * The text face of {@link GLYPH_FALLBACK_FAMILIES}. Latin, Greek, and Cyrillic text, combining
+ * marks, typographic spaces, and text punctuation or signs that the run's own face lacks draw
+ * in it, ahead of the symbol, math, and Arabic faces before it in the list.
  *
- * Those faces map the Basic Latin and Latin-1 characters as well: Noto Sans Symbols 2 draws a
- * digit 1.1 em wide, and Noto Sans Math and Noto Sans Arabic draw sans-serif digits. An
- * embedded font subset (`w:embedTrueTypeFonts` with `w:saveSubsetFonts`) holds only the
- * characters that the document text uses, so list numbers are often missing from it. A missing
- * Latin letter, digit, or punctuation mark belongs in a text face, not in the symbol face.
+ * Those faces map many prose characters as well: Noto Sans Symbols 2 maps Basic Latin, Latin-1,
+ * Latin Extended, curly quotes, dashes, ellipsis, and Euro (with 1.1 em digits and 0.17 em
+ * single quotes), and Noto Sans Math maps Greek, Cyrillic, combining marks, and narrow spaces.
+ * An embedded font subset (`w:embedTrueTypeFonts` with `w:saveSubsetFonts`) holds only the
+ * characters that the document text uses, so list numbers and other text characters are often
+ * missing from it. A missing text character belongs in a text face, not in a symbol or math face.
  */
 export const TEXT_GLYPH_FALLBACK_FAMILY = 'Times New Roman';
 
-/** The characters that {@link TEXT_GLYPH_FALLBACK_FAMILY} draws first: printable Basic Latin and Latin-1. */
-export const TEXT_GLYPH_FALLBACK_RANGE = 'U+20-7E, U+A0-FF';
+/**
+ * The characters that {@link TEXT_GLYPH_FALLBACK_FAMILY} draws first: printable Basic Latin and
+ * Latin-1, Latin Extended, spacing modifiers, combining diacritical marks, Greek prose letters
+ * (leaving mathematical Greek variants U+03D0-03FF to the math face), Cyrillic, typographic
+ * spaces (excluding joiners and bidi controls U+200B-200F), dashes and curly quotes, ellipsis,
+ * Euro, and plain trademark.
+ */
+export const TEXT_GLYPH_FALLBACK_RANGE =
+  'U+20-7E, U+A0-3CF, U+400-52F, U+1E00-1FFF, U+2000-200A, U+2010, U+2013-2015, U+2018-2022, U+2026, U+202F, U+2039-203A, U+20AC, U+2122';
 
-const TEXT_GLYPH_FALLBACK_CHARACTERS = /^[\u0020-\u007E\u00A0-\u00FF]+$/u;
-const TEXT_GLYPH_FALLBACK_CHARACTER = /[\u0020-\u007E\u00A0-\u00FF]/u;
+const TEXT_GLYPH_FALLBACK_CHARACTERS =
+  /^[\u0020-\u007E\u00A0-\u03CF\u0400-\u052F\u1E00-\u1FFF\u2000-\u200A\u2010\u2013-\u2015\u2018-\u2022\u2026\u202F\u2039\u203A\u20AC\u2122]+$/u;
+const TEXT_GLYPH_FALLBACK_CHARACTER =
+  /[\u0020-\u007E\u00A0-\u03CF\u0400-\u052F\u1E00-\u1FFF\u2000-\u200A\u2010\u2013-\u2015\u2018-\u2022\u2026\u202F\u2039\u203A\u20AC\u2122]/u;
 
 /** Whether every character of `text` is one that {@link TEXT_GLYPH_FALLBACK_FAMILY} draws first. */
 export function takesTextGlyphFallbackFirst(text: string): boolean {

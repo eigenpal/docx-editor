@@ -380,6 +380,10 @@ function withFontResolution(
   return Object.freeze({ ...result, fontResolution, warnings: Object.freeze(warnings) });
 }
 
+// A substitution warning must never suppress a later coverage error in the same worker.
+let warnedAboutSubstitution = false;
+let reportedMissingFamily = false;
+
 /** Open a reusable export session with packaged fonts and HarfBuzz shaping by default. @public */
 export async function openDocumentForExport(
   source: ExportDocumentSource,
@@ -428,6 +432,46 @@ export async function openDocumentForExport(
       fontShaping,
       onFontResolution: options.onFontResolution,
     });
+    // ECMA-376 §17.3.2.26 w:rFonts (CT_Fonts) names run fonts. Substitutes can change layout.
+    if (
+      opened.ok &&
+      (!warnedAboutSubstitution || !reportedMissingFamily) &&
+      !callerFonts.some(Boolean) &&
+      !missingFonts.some(Boolean)
+    ) {
+      const { families, requestedFamilies, defaultFamily } = opened.session.fontResolution;
+      // Core checks the default family even when every run names another font.
+      // A compatible substitute for that extra entry alone needs no setup warning.
+      const includeDefault =
+        requestedFamilies.length === 0 ||
+        requestedFamilies.some((name) => name.toLowerCase() === defaultFamily.toLowerCase());
+      // Script fallbacks can cover a family even when its original faces are unavailable.
+      const unresolved = families.some(
+        (family) => family.coverage === 'none' && !fontSubstitutionNotice(family)?.scriptFallback
+      );
+      const help =
+        'Markdown page references may change. Check result.fontResolution. ' +
+        'Pass local fonts in `fonts`. For online fallback, use `fallbackFonts: googleFonts()` from @docx-editor.dev/fonts/google.';
+      if (unresolved && !reportedMissingFamily) {
+        reportedMissingFamily = true;
+        console.error('[docx-to-markdown] A requested font family is unavailable. ' + help);
+      } else if (
+        !unresolved &&
+        !warnedAboutSubstitution &&
+        families.some(
+          (family) =>
+            family.coverage !== 'complete' ||
+            ((includeDefault || family.family !== defaultFamily) &&
+              family.faces.some((face) => face.via === 'substitution'))
+        )
+      ) {
+        warnedAboutSubstitution = true;
+        console.warn(
+          '[docx-to-markdown] The default fonts do not match every requested family and style. ' +
+            help
+        );
+      }
+    }
     return markdownFontBackedOpenResult(opened);
   }
   if (callerFonts.length > 0 || missingFonts.length > 0) {

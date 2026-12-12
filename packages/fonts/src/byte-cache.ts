@@ -191,7 +191,12 @@ async function startFetch(
   if (!response.ok) {
     throw new FontFileError('loadFailed', `HTTP ${response.status}`, response.status);
   }
-  const bytes = new Uint8Array(await response.arrayBuffer());
+  // Use the byte view directly for w:rFonts (CT_Fonts, ECMA-376 Part 1 §17.3.2.26).
+  // Older fetch implementations expose only arrayBuffer().
+  const bytes =
+    typeof response.bytes === 'function'
+      ? await response.bytes()
+      : new Uint8Array(await response.arrayBuffer());
   // The cheap check first, so an error page served with 200 costs no digest.
   if (bytes.byteLength !== file.byteLength) {
     throw new FontFileError(

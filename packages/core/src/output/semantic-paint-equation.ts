@@ -157,7 +157,8 @@ function paintTextRun(
     applyFace(element, first.runStyle);
   }
   element.style.fontSize = `${first.fontSizePt * scale}px`;
-  element.style.lineHeight = `${first.box.height * scale}px`;
+  element.style.lineHeight = '0';
+  element.style.setProperty('--docx-eq-baseline', `${first.baseline * scale}px`);
   element.style.whiteSpace = 'pre';
   element.append(document.createTextNode(first.text));
   let end = first.box.x + first.box.width;
@@ -210,7 +211,8 @@ function paintNode(
         applyFace(element, node.runStyle);
       }
       element.style.fontSize = `${node.fontSizePt * scale}px`;
-      element.style.lineHeight = `${node.box.height * scale}px`;
+      element.style.lineHeight = '0';
+      element.style.setProperty('--docx-eq-baseline', `${node.baseline * scale}px`);
       element.style.whiteSpace = 'pre';
       if (node.kind === 'text' && node.stretch) {
         // A grown delimiter character keeps its font box and scales its glyph vertically.
@@ -220,6 +222,8 @@ function paintNode(
       if (node.kind === 'fallback') {
         // A text fallback is an unsupported element whose slot takes its own presses.
         element.style.pointerEvents = 'auto';
+        // The line height for a host component that replaces the text (`PAINTED_TEXT_CSS`).
+        element.style.setProperty('--docx-eq-height', `${node.box.height * scale}px`);
         const fallback = document.createElement('span');
         fallback.textContent = node.text;
         element.textContent = '';

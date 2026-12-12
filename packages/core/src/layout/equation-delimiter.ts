@@ -106,27 +106,52 @@ export function layoutDelimiter(
   const half = Math.max(inkAscent - axis, inkDescent + axis);
   const [top, bottom] =
     expression.shape === 'match' ? [inkAscent, -inkDescent] : [axis + half, axis - half];
-  const character = (value: string) => {
+  const character = (
+    value: string
+  ): { readonly node: EquationTextGeometry; readonly rise: number } | null => {
     if (!value) return null;
     const drawn = fence(value);
-    return expression.grow && GROWING_CHARACTERS.has(value)
-      ? growToInk(drawn, top, bottom, measurer)
-      : drawn;
+    if (!expression.grow || !GROWING_CHARACTERS.has(value)) return { node: drawn, rise: 0 };
+    const grown = growToInk(drawn, top, bottom, measurer);
+    if (grown.stretch) return { node: grown, rise: 0 };
+    const ink = equationInk(grown, measurer);
+    if (ink.fromFontBox || (top <= ink.ascent && -bottom <= ink.descent)) {
+      return { node: grown, rise: 0 };
+    }
+    // The glyph is already tall enough for `[bottom, top]`, so shift it vertically to split
+    // the extra ink evenly above and below (`m:d`, CT_D, ISO/IEC 29500-1 22.1.2.24; `m:shp`,
+    // CT_Shp, ST_Shp, 22.1.2.97).
+    const rise = (top + bottom) / 2 - (ink.ascent - ink.descent) / 2;
+    return { node: grown, rise };
   };
   // Drawing order: the opening character, each argument after its separator, the closing one.
-  const parts: { readonly node: EquationGeometry; readonly fence: boolean }[] = [];
-  const push = (node: EquationGeometry | null, isFence: boolean) => {
-    if (node) parts.push({ node, fence: isFence });
+  const parts: {
+    readonly node: EquationGeometry;
+    readonly fence: boolean;
+    readonly rise: number;
+  }[] = [];
+  const push = (
+    part: { readonly node: EquationGeometry; readonly rise: number } | null,
+    isFence: boolean
+  ) => {
+    if (part) parts.push({ ...part, fence: isFence });
   };
   push(character(expression.opening), true);
   items.forEach((item, index) => {
     if (index > 0) push(character(expression.separator), true);
-    push(item, false);
+    push({ node: item, rise: 0 }, false);
   });
   push(character(expression.closing), true);
   let ascent = 0;
   let descent = 0;
-  for (const { node, fence: isFence } of parts) {
+  for (const { node, fence: isFence, rise } of parts) {
+    if (rise !== 0) {
+      // A shifted fence claims its ink, not the empty font box shifted past it.
+      const ink = equationInk(node, measurer);
+      ascent = Math.max(ascent, rise + ink.ascent);
+      descent = Math.max(descent, ink.descent - rise);
+      continue;
+    }
     ascent = Math.max(ascent, node.baseline);
     descent = Math.max(descent, node.box.height - node.baseline);
     if (isFence) {
@@ -139,8 +164,8 @@ export function layoutDelimiter(
   let x = 0;
   const fences: EquationTextGeometry[] = [];
   const placed: EquationGeometry[] = [];
-  for (const { node, fence: isFence } of parts) {
-    const moved = shifted(node, x, ascent - node.baseline);
+  for (const { node, fence: isFence, rise } of parts) {
+    const moved = shifted(node, x, ascent - rise - node.baseline);
     if (isFence) fences.push(moved as EquationTextGeometry);
     else placed.push(moved);
     x += node.box.width;

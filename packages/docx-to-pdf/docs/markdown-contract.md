@@ -82,16 +82,17 @@ Handle notices using each format's public fields. Do not treat a PDF `pageIndex`
 
 Open through PDF when you need both formats from one font-backed layout. Markdown-opened sessions use different font and ligature settings. PDF accepts these sessions, but strict conversion can refuse missing font identities or unshaped text.
 
-This example uses the PDF opener for both outputs:
+Both formats use the same installed and packaged fonts. The example also enables network requests for missing faces. Omit `fallbackFonts` for offline conversion.
 
 ```ts
 import { readFile } from 'node:fs/promises';
 import { openDocumentForExport, exportPdfFrom } from '@docx-editor.dev/docx-to-pdf';
 import { exportMarkdownFrom } from '@docx-editor.dev/docx-to-markdown';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 
 const opened = await openDocumentForExport(await readFile('document.docx'), {
   displayMode: 'proposed',
-  useSystemFonts: false,
+  fallbackFonts: googleFonts(),
 });
 if (!opened.ok) throw new Error(opened.reason);
 

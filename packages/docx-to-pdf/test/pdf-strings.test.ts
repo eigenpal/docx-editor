@@ -26,6 +26,28 @@ async function savedText(body: string, extras?: Record<string, string>): Promise
   return Buffer.from(result.bytes).toString('latin1');
 }
 
+// Python extractors can ignore an embedded encoding CMap even when it maps
+// each code to itself. Check the saved Type0 dictionaries for both font kinds.
+test('TrueType and CFF fonts use the predefined horizontal identity encoding', async () => {
+  const text = await savedText(
+    ['Arial', 'Century Gothic']
+      .map((family) =>
+        paragraph(
+          'Hello world 123 café',
+          `<w:rPr><w:rFonts w:ascii="${family}" w:hAnsi="${family}"/></w:rPr>`
+        )
+      )
+      .join('')
+  );
+  expect(text).toContain('/Subtype /CIDFontType2');
+  expect(text).toContain('/Subtype /CIDFontType0');
+  const fonts = text.match(/\/Subtype \/Type0\b/g) ?? [];
+  expect(fonts.length).toBeGreaterThanOrEqual(2);
+  expect(text.match(/\/Encoding \/Identity-H\b/g)).toHaveLength(fonts.length);
+  expect(text.match(/\/ToUnicode \d+ 0 R/g)).toHaveLength(fonts.length);
+  expect(text).not.toContain('/Type /CMap');
+});
+
 // `Registry` and `Ordering` are byte strings the consumer compares as bytes. Written as
 // UTF-16BE text strings behind a BOM they still decode in pdf.js, and a byte-comparing consumer
 // cannot match the CIDFont to its CMap. The same holds for a link's `URI`.

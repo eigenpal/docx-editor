@@ -26,13 +26,35 @@ describe('the glyph fallback faces that a host loads on demand', () => {
     expect(glyphFallbackFamiliesFor('𝑥', none)).toEqual(text);
   });
 
-  test('Latin punctuation alone asks for the text face that draws it first', () => {
-    // The shaper and the painter take the text face first for printable Basic Latin and
-    // Latin-1, so a missing full stop or comma must load it, not only the symbol faces.
-    for (const character of ['.', ',', '(', '§', '©']) {
+  test('text punctuation and signs alone ask for the text face that draws them first', () => {
+    // The shaper and the painter take the text face first for Latin, Greek, Cyrillic, and
+    // typographic text punctuation, so missing punctuation or signs must load it, not only
+    // the symbol faces.
+    for (const character of [
+      '.',
+      ',',
+      '(',
+      '§',
+      '©',
+      '–',
+      '—',
+      '‘',
+      '’',
+      '“',
+      '”',
+      '…',
+      '•',
+      '‹',
+      '›',
+      '\u202F',
+      '€',
+      '™',
+    ]) {
       expect(glyphFallbackFamiliesFor(character, none)).toContain('Times New Roman');
     }
-    expect(glyphFallbackFamiliesFor('☐', none)).not.toContain('Times New Roman');
+    for (const symbol of ['☐', '▶', '✔']) {
+      expect(glyphFallbackFamiliesFor(symbol, none)).not.toContain('Times New Roman');
+    }
   });
 
   test('emoji presentation asks for the color faces, not the East Asian faces', () => {

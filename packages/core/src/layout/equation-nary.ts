@@ -158,7 +158,7 @@ export function layoutNary(
     ? grownOperator(expression.operator, parts, metrics.axis, measurer)
     : null;
   if (grown) return placeGrown(grown, parts, metrics, beside, measurer);
-  return beside ? placeBeside(parts, metrics, measurer) : placeStacked(parts, metrics);
+  return beside ? placeBeside(parts, metrics, measurer) : placeStacked(parts, metrics, measurer);
 }
 
 /**
@@ -236,6 +236,41 @@ function assemble(
   });
 }
 
+/** Stacked limits centred over and under an operator whose ink spans `[inkBottom, inkTop]`. */
+function stackedLimitPlacement(
+  operatorWidth: number,
+  inkTop: number,
+  inkBottom: number,
+  lower: EquationGeometry | undefined,
+  upper: EquationGeometry | undefined,
+  lowerInk: ReturnType<typeof equationInk> | null,
+  upperInk: ReturnType<typeof equationInk> | null,
+  em: number
+) {
+  // The limits keep a gap from the ink, and their baselines keep a least distance from it.
+  const upperRise =
+    inkTop +
+    Math.max(
+      UPPER_LIMIT_BASELINE_RISE_MIN * em,
+      UPPER_LIMIT_GAP_MIN * em + (upperInk?.descent ?? 0)
+    );
+  const lowerRise =
+    inkBottom -
+    Math.max(
+      LOWER_LIMIT_BASELINE_DROP_MIN * em,
+      LOWER_LIMIT_GAP_MIN * em + (lowerInk?.ascent ?? 0)
+    );
+  const width = Math.max(operatorWidth, lower?.box.width ?? 0, upper?.box.width ?? 0);
+  return {
+    width,
+    operatorX: (width - operatorWidth) / 2,
+    lowerX: (width - (lower?.box.width ?? 0)) / 2,
+    upperX: (width - (upper?.box.width ?? 0)) / 2,
+    lowerRise,
+    upperRise,
+  };
+}
+
 function placeGrown(
   operator: EquationTextGeometry,
   parts: NaryParts,
@@ -277,23 +312,16 @@ function placeGrown(
         ? scriptX + Math.max(lower?.box.width ?? 0, upper?.box.width ?? 0)
         : operator.box.width;
   } else {
-    // The limits keep a gap from the ink, and their baselines keep a least distance from it.
-    upperRise =
-      inkTop +
-      Math.max(
-        UPPER_LIMIT_BASELINE_RISE_MIN * em,
-        UPPER_LIMIT_GAP_MIN * em + (upperInk?.descent ?? 0)
-      );
-    lowerRise =
-      inkBottom -
-      Math.max(
-        LOWER_LIMIT_BASELINE_DROP_MIN * em,
-        LOWER_LIMIT_GAP_MIN * em + (lowerInk?.ascent ?? 0)
-      );
-    width = Math.max(operator.box.width, lower?.box.width ?? 0, upper?.box.width ?? 0);
-    operatorX = (width - operator.box.width) / 2;
-    lowerX = (width - (lower?.box.width ?? 0)) / 2;
-    upperX = (width - (upper?.box.width ?? 0)) / 2;
+    ({ width, operatorX, lowerX, upperX, lowerRise, upperRise } = stackedLimitPlacement(
+      operator.box.width,
+      inkTop,
+      inkBottom,
+      lower,
+      upper,
+      lowerInk,
+      upperInk,
+      em
+    ));
   }
   const slots = {
     operator: { node: operator, x: operatorX, rise },
@@ -334,10 +362,44 @@ function placeBeside(
   });
 }
 
-/** Limits below and above an operator at its own size, with fixed gaps between font boxes. */
-function placeStacked(parts: NaryParts, metrics: NaryMetrics): EquationNaryGeometry {
+/**
+ * Limits below and above an operator at its own size (`m:nary`, CT_Nary, ISO/IEC 29500-1
+ * 22.1.2.70; `m:limLoc`, CT_LimLoc, ST_LimLoc, 22.1.2.53). Uses ink clearances when the
+ * measurer reports glyph ink, and falls back to non-overlapping font boxes otherwise.
+ */
+function placeStacked(
+  parts: NaryParts,
+  metrics: NaryMetrics,
+  measurer: TextMeasurer
+): EquationNaryGeometry {
   const { operator, body, lower, upper } = parts;
-  const { gap } = metrics;
+  const { em, gap } = metrics;
+  const opInk = equationInk(operator, measurer);
+  if (!opInk.fromFontBox) {
+    const rise = metrics.axis - (opInk.ascent - opInk.descent) / 2;
+    const inkTop = rise + opInk.ascent;
+    const inkBottom = rise - opInk.descent;
+    const lowerInk = lower ? equationInk(lower, measurer) : null;
+    const upperInk = upper ? equationInk(upper, measurer) : null;
+    const { width, operatorX, lowerX, upperX, lowerRise, upperRise } = stackedLimitPlacement(
+      operator.box.width,
+      inkTop,
+      inkBottom,
+      lower,
+      upper,
+      lowerInk,
+      upperInk,
+      em
+    );
+    const slots = {
+      operator: { node: operator, x: operatorX, rise },
+      body: { node: body, x: width + gap, rise: 0 },
+      ...(lower ? { lower: { node: lower, x: lowerX, rise: lowerRise } } : {}),
+      ...(upper ? { upper: { node: upper, x: upperX, rise: upperRise } } : {}),
+    };
+    const { operator: _operator, ...others } = slots;
+    return assemble(Object.values(others), inkTop, inkBottom, width + gap + body.box.width, slots);
+  }
   const operatorWidth = Math.max(operator.box.width, lower?.box.width ?? 0, upper?.box.width ?? 0);
   const upperHeight = upper ? upper.box.height + gap : 0;
   const operatorY = upperHeight;

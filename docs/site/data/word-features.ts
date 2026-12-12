@@ -88,7 +88,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'none',
     tier: 'community',
     notes:
-      'Export the document as Markdown with a configured menu.exporters.markdown handler. Missing handlers show a setup error; export keeps the source document unchanged.',
+      'Export the document as Markdown with a configured menu.exporters.markdown handler. Missing handlers show a setup error. Standalone Markdown conversion uses packaged fonts and can change page breaks.',
     docsLink: '/docs/2.x/guides/export',
   },
   {
@@ -100,7 +100,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'none',
     tier: 'premium',
     notes:
-      'Export PDF on Node.js with a configured menu.exporters.pdf handler and the EigenPal Pro License. Export supports review markup and comments, with font and drawing limits; empty shape geometry adds no paint. Missing handlers show a setup error.',
+      'Export PDF on Node.js with a configured menu.exporters.pdf handler and the EigenPal Pro License. PDF conversion supports review markup and checks system fonts before packaged substitutes. Missing handlers show a setup error.',
     docsLink: '/docs/2.x/guides/export',
   },
   {
@@ -249,7 +249,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit Arabic, Hebrew, Persian, and Urdu text with mixed-direction paragraphs, lists, tables, and columns. Arabic letters join across supported formatting changes, but kerning across those changes remains unsupported. Some characters have no separate caret position.',
+      'Edit Arabic, Hebrew, Persian, and Urdu text with mixed-direction paragraphs, lists, tables, and columns. Arabic letters join across formatting changes without kerning, and some characters share a caret position. PDF readers can extract mixed-direction text in different orders.',
     docsLink: '/docs/2.x/guides/right-to-left',
   },
   {

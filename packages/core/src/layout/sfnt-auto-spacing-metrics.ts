@@ -1,4 +1,4 @@
-import type { ResolvedFont } from './font-resource.ts';
+import { fontTableBytes, type ResolvedFont } from './font-resource.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 import { reverseGapStyleEligible } from './authored-average-widths.ts';
 const MAX_TABLE_RECORDS = 4096;
@@ -107,7 +107,7 @@ export function createResolvedCjkAutoSpacingGapMetric(
       return;
     let metrics = cache.get(resolved);
     if (metrics === undefined) {
-      metrics = readMetrics(resolved.bytes, resolved.faceIndex) ?? null;
+      metrics = readMetrics(fontTableBytes(resolved), resolved.faceIndex) ?? null;
       cache.set(resolved, metrics);
     }
     if (!metrics) return;

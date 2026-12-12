@@ -9,6 +9,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import type { FontSource } from '../../contracts/editor.ts';
+import { TEXT_GLYPH_FALLBACK_RANGE } from '../../layout/font-fallback-rules.ts';
 import {
   registerEmbeddedFontFaces,
   type FontFaceLike,
@@ -99,7 +100,11 @@ describe('registerEmbeddedFontFaces', () => {
     const ranged = env.added.filter((face) => face.family === text);
     expect(
       ranged.map((face) => (face.descriptors as { unicodeRange?: string }).unicodeRange)
-    ).toEqual(['U+20-7E, U+A0-FF', 'U+20-7E, U+A0-FF']);
+    ).toEqual([TEXT_GLYPH_FALLBACK_RANGE, TEXT_GLYPH_FALLBACK_RANGE]);
+    expect(TEXT_GLYPH_FALLBACK_RANGE).toContain('U+A0-3CF');
+    expect(TEXT_GLYPH_FALLBACK_RANGE).toContain('U+400-52F');
+    expect(TEXT_GLYPH_FALLBACK_RANGE).toContain('U+2018-2022');
+    expect(TEXT_GLYPH_FALLBACK_RANGE).toContain('U+20AC');
     // The family's own alias keeps every character.
     expect(
       env.added

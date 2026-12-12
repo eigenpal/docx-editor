@@ -1,3 +1,7 @@
+import {
+  createEastAsianLanguageFontScanner,
+  eastAsianLanguageFontFamilies,
+} from '../east-asian-font-families.ts';
 import { expect, test } from 'bun:test';
 import { readOoxmlPart } from '../../store/package/ooxml-tree.ts';
 import { createFontFamilyTreeCache, fontScanChildren } from '../font-family-tree-cache.ts';
@@ -63,4 +67,19 @@ test('small subtrees keep no entry but still answer after an edit elsewhere', ()
   expect(scan([edited], { key: 'theme' })).toEqual(['Gill Sans']);
   // The edited paragraph and its root, not the 200 unchanged paragraphs.
   expect(inspected).toBeLessThanOrEqual(6);
+});
+
+test('one-shot font discovery keeps the live order across stories and nested cells', () => {
+  const paragraph = (face: string) =>
+    `<w:p><w:r><w:rPr><w:rFonts w:eastAsia="${face}"/></w:rPr><w:t>東京</w:t></w:r></w:p>`;
+  const table = (content: string) =>
+    `<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>${content}</w:tc></w:tr></w:tbl>`;
+  const roots = [
+    root(paragraph('First') + table(paragraph('Cell') + table(paragraph('Nested')))),
+    root(paragraph('Last')),
+  ];
+  const theme = { major: null, minor: null };
+  const live = createEastAsianLanguageFontScanner()(roots, null, theme);
+  expect(live).toEqual(['Last', 'Nested', 'Cell', 'First']);
+  expect(eastAsianLanguageFontFamilies(roots, null, theme)).toEqual(live);
 });
