@@ -12,7 +12,6 @@
 import { WML_NAMESPACE_URI, type OoxmlElement } from '../store/package/ooxml-tree.ts';
 import type { ExclusionZone } from './drawing-exclusion.ts';
 import type { BlockFragmentRecord, TableFragmentRecord } from './semantic-records.ts';
-import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import type { RevisionAuthorFilter, RevisionDisplayMode } from './revision-projection.ts';
 import { readTableStructure, type TableAnchorFrames } from './semantic-table.ts';
 import type { StyleCascadeTable } from './style-cascade.ts';
@@ -25,6 +24,7 @@ export interface FloatingStoryTable {
   readonly table: OoxmlElement;
   /** The position, with the table indent its positioning frame holds (`table-float-frame.ts`). */
   readonly float: TableFloatPosition;
+  readonly outerRuleOffsetPt?: number;
   /** The next block that stays in flow, which a `text` anchor measures from. */
   readonly nextBlockId: string | null;
 }
@@ -79,19 +79,6 @@ export function splitFloatingStoryTables(
   const floatOf = (block: OoxmlElement) =>
     block.kind === 'table' ? readTableFloatPosition(tableProperties(block)) : undefined;
   const mode = reads.inputs?.compatibilityMode;
-  // Only a mode with the frame rule reads the structure for the indent.
-  const framedFloat = (block: OoxmlElement) =>
-    hasCompatibilityRule(mode, 'floatingTableIndentFrame')
-      ? readTableStructure(
-          block,
-          Math.max(1, reads.contentWidth),
-          0,
-          reads.styleCascade,
-          reads.displayMode,
-          reads.inputs?.revisionAuthorFilter,
-          mode
-        )?.float
-      : undefined;
   const floating: FloatingStoryTable[] = [];
   const flowBlocks: OoxmlElement[] = [];
   blocks.forEach((block, index) => {
@@ -103,9 +90,21 @@ export function splitFloatingStoryTables(
     // Floating tables of a header or a footer do not stack: each keeps its own place, so
     // each takes its own indent.
     const next = blocks.slice(index + 1).find((candidate) => !floatOf(candidate));
+    // A w:tblpPr frame (CT_TblPPr, ECMA-376 Part 1 §17.4.57) includes
+    // its outer rules in mode 15 and the table indent in earlier modes.
+    const structure = readTableStructure(
+      block,
+      Math.max(1, reads.contentWidth),
+      0,
+      reads.styleCascade,
+      reads.displayMode,
+      reads.inputs?.revisionAuthorFilter,
+      mode
+    );
     floating.push({
       table: block,
-      float: framedFloat(block) ?? float,
+      float: structure?.float ?? float,
+      outerRuleOffsetPt: structure?.outerRuleOffsetPt,
       nextBlockId: next?.id ?? null,
     });
   });
@@ -222,7 +221,12 @@ export function placeFloatingStoryTables(
       },
       page: { top: -frames.storyTop, height: frames.pageHeight },
     };
-    const x = tableFloatOriginX(entry.float, measured.box.width, horizontal);
+    const x = tableFloatOriginX(
+      entry.float,
+      measured.box.width,
+      horizontal,
+      entry.outerRuleOffsetPt
+    );
     const framed = entry.float.vertAnchor !== 'text';
     pageFramed ||= framed;
     // A page- or margin-framed table never passes the sheet's bottom edge: it moves up onto it.

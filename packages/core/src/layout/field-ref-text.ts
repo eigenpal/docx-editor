@@ -4,6 +4,7 @@
 // its line budget. Every walk here is node/depth/character capped — the inputs are
 // attacker-controlled OOXML.
 
+import { fldCharType } from '../store/package/field-nodes.ts';
 import { visibleHyphenText } from '../store/package/hyphen-text.ts';
 import {
   hardBreakKind,
@@ -19,6 +20,7 @@ import {
 import {
   consumeScanNode,
   createScanBudget,
+  normalizeFieldInstruction,
   MAX_STORY_FIELD_SCAN_DEPTH,
 } from './field-instruction.ts';
 
@@ -84,6 +86,14 @@ export function bookmarkRangeText(paragraph: OoxmlElement, name: string): string
   const cached = memo?.get(name);
   if (cached !== undefined) return cached;
 
+  // A REF (§17.16.5.51) can point into a FORMTEXT field (§17.16.5.22).
+  // Within w:bookmarkStart (CT_Bookmark, ECMA-376 Part 1 §17.13.6.2),
+  // w:instrText (CT_Text, §17.16.23) and w:fldChar (CT_FldChar, §17.16.18)
+  // delimit its result. Each single en space in its own w:t (CT_Text,
+  // §17.3.3.31) projects as a regular space in the reference. Preserve
+  // longer text, including groups of en spaces, and the editable source.
+  let formCode = false;
+  let formResult = false;
   let collecting = false;
   let done = false;
   let endId: string | undefined;
@@ -120,9 +130,20 @@ export function bookmarkRangeText(paragraph: OoxmlElement, name: string): string
       if (!collecting || deleted) return;
       for (const grand of node.children) {
         if (done || !consumeScanNode(budget)) return;
-        if (grand.kind === 'text') {
+        if (grand.kind === 'instrText') {
+          const code = grand.children[0];
+          formCode =
+            grand.children.length === 1 &&
+            code?.kind === 'textValue' &&
+            normalizeFieldInstruction(code.value) === 'FORMTEXT';
+        } else if (grand.kind === 'text') {
           for (const value of grand.children) {
-            if (value.kind === 'textValue') append(value.value);
+            if (value.kind === 'textValue')
+              append(
+                formResult && grand.children.length === 1 && value.value === '\u2002'
+                  ? ' '
+                  : value.value
+              );
           }
         } else if (grand.kind === 'tab') {
           append('\t');
@@ -130,6 +151,11 @@ export function bookmarkRangeText(paragraph: OoxmlElement, name: string): string
           // A line break stays a line break in the result. A page break does not join it.
           append('\n');
         } else {
+          const delimiter = fldCharType(grand);
+          if (delimiter) {
+            formResult = delimiter === 'separate' && formCode;
+            formCode = false;
+          }
           // A REF result is read as one string, where an optional hyphen shows nothing.
           const hyphen = visibleHyphenText(grand);
           if (hyphen) append(hyphen);

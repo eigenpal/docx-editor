@@ -189,6 +189,22 @@ describe('an empty section mark directly after a table', () => {
     }
   });
 
+  test('a bare mark that anchors a floating table adds no line below the table', () => {
+    const floating = table
+      .replaceAll('2000', '3600')
+      .replace(
+        '<w:tblPr>',
+        '<w:tblPr><w:tblpPr w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="100"/>'
+      );
+    const part = load(floating + mark() + paragraph('two') + sect('continuous'));
+    const layout = lay(part, 15);
+    expect(layout.pages[0]!.fragments.some((f) => f.kind === 'table')).toBe(true);
+    // Five points above the table and one 14 pt row.
+    expect(lineTop(layout, 'two')).toBeCloseTo(19, 0);
+    expect(lineTop(layout, 'two')).toBe(twoTop(part, 14));
+    expect(paragraphs(layout).filter((f) => f.outOfFlow)).toHaveLength(1);
+  });
+
   test('keeps its line after a table positioned against the page', () => {
     const positioned = table.replace(
       '<w:tblPr>',

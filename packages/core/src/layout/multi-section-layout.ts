@@ -1,4 +1,5 @@
 import { sectionProgress } from './section-progress.ts';
+import { pageCountToken, withFurniturePageCount } from './furniture-page-count.ts';
 import { characterHeaderPageToken } from './character-header-pages.ts';
 // Per-section incremental layout for multi-section documents.
 //
@@ -42,6 +43,12 @@ import {
 } from './section-properties.ts';
 import { pageBordersFingerprint } from './page-borders.ts';
 import { sectionMarksJoiningBreakSheet } from './section-mark-break.ts';
+import {
+  contentInsetsOf,
+  hostedFloatsCoverText as floatsCoverText,
+  hostedLeadingFloats,
+  samePageSize,
+} from './continuous-section-sheet.ts';
 import type { LayoutBox, PageGeometry, PageRecord, SemanticLayout } from './semantic-records.ts';
 import type { PageFurniture, SemanticLayoutOptions } from './semantic-layout.ts';
 import {
@@ -111,9 +118,11 @@ export type LayoutSectionFn = (
     readonly furniturePageNumberStart?: number;
     readonly balanceColumns?: boolean;
     readonly sectionMarkCollapses?: boolean;
+    readonly trailingHostFloats?: number;
     readonly markJoinsBreakSheet?: boolean;
     readonly continuedPageInsets?: PageContentInsets;
     readonly continuedPageFurniture?: ContinuedPageHost;
+    readonly titlePageIndex?: 1;
     readonly bodyPageNumberFormat?: string;
   }
 ) => SectionLayoutResult;
@@ -146,7 +155,7 @@ function furnitureStoryEntries(
  */
 function furnitureGeometryFingerprint(furniture: PageFurniture | undefined): string {
   if (!furniture) return '';
-  return `hf:${furniture.titlePage ? 1 : 0}${furniture.evenAndOddHeaders ? 1 : 0};h:${furnitureStoryEntries(furniture.headers, false, 'h')};f:${furnitureStoryEntries(furniture.footers, false, 'f')};cs:${characterHeaderPageToken(furniture)}`;
+  return `${pageCountToken(furniture)}hf:${furniture.titlePage ? 1 : 0}${furniture.evenAndOddHeaders ? 1 : 0};h:${furnitureStoryEntries(furniture.headers, false, 'h')};f:${furnitureStoryEntries(furniture.footers, false, 'f')};cs:${characterHeaderPageToken(furniture)}`;
 }
 
 /**
@@ -156,7 +165,7 @@ function furnitureGeometryFingerprint(furniture: PageFurniture | undefined): str
  */
 export function furnitureFingerprint(furniture: PageFurniture | undefined): string {
   if (!furniture) return '';
-  return `hf:${furniture.titlePage ? 1 : 0}${furniture.evenAndOddHeaders ? 1 : 0};h:${furnitureStoryEntries(furniture.headers, true, 'h')};f:${furnitureStoryEntries(furniture.footers, true, 'f')};cs:${characterHeaderPageToken(furniture)}`;
+  return `${pageCountToken(furniture)}hf:${furniture.titlePage ? 1 : 0}${furniture.evenAndOddHeaders ? 1 : 0};h:${furnitureStoryEntries(furniture.headers, true, 'h')};f:${furnitureStoryEntries(furniture.footers, true, 'f')};cs:${characterHeaderPageToken(furniture)}`;
 }
 
 export function furnitureForSection(
@@ -164,8 +173,10 @@ export function furnitureForSection(
   sectionIndex: number,
   sectionCount: number
 ): PageFurniture | undefined {
-  if (options.sectionFurniture) return options.sectionFurniture[sectionIndex];
-  if (sectionIndex === sectionCount - 1) return options.furniture;
+  const count = options.furniturePageCount;
+  if (options.sectionFurniture)
+    return withFurniturePageCount(options.sectionFurniture[sectionIndex], count);
+  if (sectionIndex === sectionCount - 1) return withFurniturePageCount(options.furniture, count);
   return undefined;
 }
 
@@ -299,32 +310,6 @@ export function emptySectionNeedsBlankPage(
   breakType: DocumentSection['properties']['breakType']
 ): boolean {
   return breakType !== 'continuous';
-}
-
-/**
- * Whether two sections could occupy one sheet: identical page box (size / orientation).
- *
- * A sheet has ONE size. Layout honours `continuous` by continuing the column on the current
- * page; a continuous break that also changes paper size or orientation starts a new page.
- * Mid-page margin / header-distance changes stay on the sheet: the continued section takes
- * its own side margins below the resumed cursor (`continued-section-origin.ts`), and the host
- * sheet keeps its furniture.
- */
-function samePageSize(a: PageGeometry, b: PageGeometry): boolean {
-  return a.width === b.width && a.height === b.height;
-}
-
-/** One sheet's content box, as the insets a section pass flows against. */
-function contentInsetsOf(page: PageRecord): PageContentInsets {
-  const top = page.contentBox.y - page.box.y;
-  const left = page.contentBox.x - page.box.x;
-  return {
-    top,
-    bottom: page.box.height - top - page.contentBox.height,
-    height: page.contentBox.height,
-    left,
-    right: page.box.width - left - page.contentBox.width,
-  };
 }
 
 /**
@@ -527,9 +512,15 @@ export function* layoutMultiSectionDocumentSteps(
       samePageSize(geometries[index - 1]!, geometries[index]!)
   );
 
+  const hosted = [...hostedLeadingFloats(blocks, sections, geometries)];
+
   for (let sectionIndex = 0; sectionIndex < sections.length; sectionIndex += 1) {
     const section = sections[sectionIndex]!;
-    const slice = blocks.slice(section.blockStart, section.blockEndExclusive);
+    let trailingHostFloats = hosted[sectionIndex]!;
+    let slice = blocks.slice(
+      section.blockStart + (sectionIndex > 0 ? hosted[sectionIndex - 1]! : 0),
+      section.blockEndExclusive + trailingHostFloats
+    );
     const geometry = geometries[sectionIndex]!;
     const furniture = furnitureForSection(options, sectionIndex, sections.length);
     const prevSpan = multi?.spans[sectionIndex];
@@ -653,11 +644,11 @@ export function* layoutMultiSectionDocumentSteps(
         })
       : undefined;
     const replayed = roundInputs && replayedSectionRound<SectionLayoutResult>(roundInputs);
-    const laid: SectionLayoutResult =
-      replayed ??
-      (yield* sectionProgress(
+    const layOut = (titlePageIndex?: 1) =>
+      sectionProgress(
         layoutSectionSteps(slice, revision, {
           ...rest,
+          ...(titlePageIndex ? { titlePageIndex } : {}),
           ...(sectionReserves ? { pageBottomReserves: sectionReserves } : {}),
           retainKeys,
           geometry,
@@ -671,6 +662,7 @@ export function* layoutMultiSectionDocumentSteps(
           // The empty paragraph that carries this section's mark takes no flow height when the
           // next section is continuous: the next section starts where the content ended.
           ...(endsContinuous ? { sectionMarkCollapses: true } : {}),
+          ...(trailingHostFloats ? { trailingHostFloats } : {}),
           ...(markJoinsBreakSheet ? { markJoinsBreakSheet } : {}),
           lineCounterStart: lineCounter,
           // A continued section's local page 0 IS the host sheet, so its document page index
@@ -696,14 +688,37 @@ export function* layoutMultiSectionDocumentSteps(
         continues ? (section.properties.pageNumbering?.start ?? nextDisplayed - 1) : progressStart,
         section.properties.pageNumbering?.fmt,
         revision
-      ));
-    if (roundInputs && !replayed) rememberSectionRound(roundInputs, laid);
+      );
+    let laid: SectionLayoutResult = replayed ?? (yield* layOut());
+    // Floats that cover text leave the sheet, to open the next one with the next section.
+    const floatsLeave: boolean = floatsCoverText(
+      laid,
+      slice,
+      trailingHostFloats,
+      continuedPageFurniture
+    );
+    if (floatsLeave) {
+      slice = slice.slice(0, -trailingHostFloats);
+      trailingHostFloats = hosted[sectionIndex] = 0;
+      laid = yield* layOut();
+    }
+    // A continued section that puts nothing on its host sheet starts on its next sheet, so that
+    // sheet is its first page and shows the `first` variant (`w:titlePg`, 17.10.6).
+    if (
+      !replayed &&
+      continues &&
+      furniture?.titlePage &&
+      laid.pages.length > 1 &&
+      laid.pages[0]!.fragments.length === 0
+    )
+      laid = yield* layOut(1);
+    if (roundInputs && !replayed && !floatsLeave) rememberSectionRound(roundInputs, laid);
     sectionShells.push({ startIndex, at: laid.overflowShellAt });
     sectionReads.take(sectionSession);
     lineCounter = laid.lineCounter;
     flowCursorY = laid.endCursorY;
     flowSpaceAfter = laid.endSpaceAfter;
-    flowOpenPage = laid.endsOpenPage;
+    flowOpenPage = laid.endsOpenPage && !floatsLeave;
     previousGeometry = geometry;
 
     if (sectionSession) {

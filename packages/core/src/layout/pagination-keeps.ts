@@ -121,7 +121,10 @@ export function paragraphKeeps(props: readonly OoxmlProperty[]): ParagraphKeeps 
  *
  * `aloneOnPage` — the lines from `fragmentStart` are all this page holds — is the fail-open
  * switch. Moving them again lands them on an identical empty page, so the rule would fire
- * forever; the near miss prints instead.
+ * forever; the near miss prints instead. A continuous section (w:type, CT_SectType,
+ * ECMA-376 Part 1 §17.6.22) starting below earlier content still has a full page to
+ * move to. Apply w:widowControl and w:keepLines (CT_OnOff, §17.3.1.44 and §17.3.1.14)
+ * to its first paragraph too.
  */
 export function adjustedBreakIndex(
   lineIndex: number,
@@ -191,11 +194,13 @@ export interface KeepNextLookahead {
   readonly sumAdjacentSpacing?: boolean;
   /** What a table at `index` needs where it starts, or null when it cannot be priced. */
   readonly tableOpening?: (index: number) => TableKeepOpening | null;
+  /** Price only the first block's opening, not the chain it starts (a table's row group). */
+  readonly openingOnly?: boolean;
   /**
-   * False inside the content after a table: a table reached there is priced by its own
-   * opening, never through its kept rows. This bounds a chain to one table's following content.
+   * How many tables the chain has read through so far. A table reached past
+   * {@link MAX_KEEP_TABLES} is priced by its own opening, never through its kept rows.
    */
-  readonly throughTables?: boolean;
+  readonly tablesRead?: number;
   /** Internal range index for one stable measurement context. */
   readonly rangeIndex?: ReturnType<typeof createKeepRangeIndex>;
   readonly chainEnd?: (start: number) => number;
@@ -324,7 +329,7 @@ export function keepNextPlan(
       if (table.breaksPage) return finish({ height: total - after, lastWhole });
       const through = table.throughHeight;
       const following =
-        through === undefined || look.throughTables === false
+        through === undefined || (look.tablesRead ?? 0) >= MAX_KEEP_TABLES
           ? undefined
           : followingKeepOpening(look, index + 1, room - total - through);
       const height = typeof following === 'number' ? through! + following : table.height;
@@ -352,7 +357,7 @@ export function keepNextPlan(
     const opening =
       total + fitExtent(lines, openingLines) + (openingLines === lines.length ? closing : 0);
     // The story's LAST block keeps with nothing, so it terminates the chain however authored.
-    if (!block.keeps.keepNext || index + 1 >= blocks.length)
+    if (!block.keeps.keepNext || index + 1 >= blocks.length || look.openingOnly)
       return finish({ height: opening, lastWhole });
     const whole = fitExtent(lines, openingLength) + closing;
     // A natural split carries this member's last line to its successor's page.
@@ -568,20 +573,36 @@ export type KeepNextSource = Omit<
 };
 
 /**
+ * The most tables one `w:keepNext` chain (§17.3.1.15) reads through. A chain through several
+ * tables whose rows all keep moves its head when the whole chain does not fit. The limit bounds
+ * the lookahead in a document of many kept tables.
+ */
+const MAX_KEEP_TABLES = 8;
+
+/**
  * Height the block at `start` needs where it opens after a table, with its own keep chain:
  * `undefined` past the story end, 0 when it starts a new page itself, and null when it cannot
  * be priced. `room` is the height left after the table's kept rows; a kept member that cannot
  * fit whole in it and may split ends the chain at its shortest opening ({@link keepNextPlan}).
- * A table in this chain is priced by its own opening, never through its kept rows.
+ * A table in this chain is priced through its kept rows up to {@link MAX_KEEP_TABLES} tables.
  */
 export function followingKeepOpening(
   source: KeepNextSource,
   start: number,
-  room: number
+  room: number,
+  /** False for a table's own row group, which prices only the next block's opening. */
+  readsTables = true
 ): number | null | undefined {
   if (start >= source.blocks.length) return undefined;
   if (source.breaksBefore?.(start)) return 0;
-  const look = { ...source, start, carry: 0, headLead: undefined, throughTables: false };
+  const look = {
+    ...source,
+    start,
+    carry: 0,
+    headLead: undefined,
+    tablesRead: readsTables ? (source.tablesRead ?? 0) + 1 : MAX_KEEP_TABLES,
+    ...(readsTables ? {} : { openingOnly: true }),
+  };
   return keepNextPlan(look, room)?.height ?? null;
 }
 
@@ -794,7 +815,8 @@ export function markJoinFlowKeys(keys: string[], joins: boolean): string[] {
 
 /**
  * Fold complete keep-chain dependencies last, after all other flow-key folds.
- * Two backwards digest lanes cover ordinary chains and chains through one table.
+ * One backwards digest lane follows kept paragraphs and kept tables, so a head's key reads
+ * every block its chain can price, through as many tables as the chain reads.
  * Fixed-size SHA-256 digests bound storage and construction work to the input size.
  * An edit at any depth therefore invalidates every head whose placement reads it.
  */
@@ -805,7 +827,7 @@ export function keepNextFlowKeys(
   tableAt?: (index: number) => boolean
 ): string[] {
   // Mark only suffixes that a kept head reads. Ordinary paragraphs need no digest.
-  // Bits 1/2 select the plain/through-table lanes; skipped frames forward either lane.
+  // Flag bits: 1 keeps, 2 table, 4 skipped frame (forwards the lane).
   const needed = new Uint8Array(keys.length + 1);
   const flags = new Uint8Array(keys.length);
   const heads: number[] = [];
@@ -819,17 +841,15 @@ export function keepNextFlowKeys(
     if (skip) needed[index + 1]! |= needed[index]!;
     else if (keep) {
       heads.push(index);
-      needed[index + 1]! |= table ? 1 : 2;
-      if (!table) needed[index + 1]! |= needed[index]!;
+      needed[index + 1] = 1;
     }
   }
   if (heads.length === 0) return keys;
   const encoder = new TextEncoder();
   const digest = (value: string) =>
     value.length <= 256 ? value : `\0h${sha256FontBytes(encoder.encode(value))}`;
-  const plain: string[] = new Array(keys.length + 1);
-  const through: string[] = new Array(keys.length + 1);
-  plain[keys.length] = through[keys.length] = '.';
+  const lane: string[] = new Array(keys.length + 1);
+  lane[keys.length] = '.';
   for (let index = keys.length - 1; index >= 0; index -= 1) {
     if (!needed[index]) continue;
     const skip = (flags[index]! & 4) !== 0;
@@ -837,28 +857,11 @@ export function keepNextFlowKeys(
     const keep = (flags[index]! & 1) !== 0;
     const terminal = index + 1 === keys.length ? '.' : '';
     const own = skip ? '-' : `${keys[index]!.length}:${keys[index]}`;
-    const plainValue = own + (skip || (keep && !table) ? plain[index + 1] : terminal);
-    const throughValue =
-      own +
-      (skip
-        ? through[index + 1]
-        : keep
-          ? table
-            ? `>${plain[index + 1]}`
-            : through[index + 1]
-          : terminal);
-    if (needed[index]! & 1) plain[index] = digest(plainValue);
-    if (needed[index]! & 2)
-      through[index] =
-        needed[index]! & 1 && plainValue === throughValue ? plain[index]! : digest(throughValue);
+    const next = skip || keep ? `${table && !skip ? '>' : ''}${lane[index + 1]}` : terminal;
+    lane[index] = digest(own + next);
   }
   const flow = [...keys];
-  for (const index of heads)
-    flow[index] = extendedFlowKey(
-      keys[index]!,
-      '~kn~',
-      flags[index]! & 2 ? plain[index + 1]! : through[index + 1]!
-    );
+  for (const index of heads) flow[index] = extendedFlowKey(keys[index]!, '~kn~', lane[index + 1]!);
   return flow;
 }
 

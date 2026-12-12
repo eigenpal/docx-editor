@@ -722,6 +722,7 @@ export {
   type LineEffectRoom,
   type TextEffectExtent,
 } from './run-text-effect-extent.ts';
+export type { LineMarkerDrop } from './run-vertical-alignment.ts';
 export { createRunProofingReader, eastAsianTextRanges, type RunProofing } from './run-proofing.ts';
 export {
   MAX_STYLE_BASED_ON_DEPTH,

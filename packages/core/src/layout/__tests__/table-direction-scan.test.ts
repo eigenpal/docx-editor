@@ -11,9 +11,9 @@ import { createParagraphLayoutCache } from '../layout-cache.ts';
 import { readTableStructure } from '../semantic-table.ts';
 import { caretAt } from '../semantic-interaction.ts';
 import {
-  bottomToTopCaretInLayout,
-  bottomToTopScanTestRecorder,
-  isBottomToTopCaret,
+  verticalCellCaretInLayout,
+  verticalCellScanTestRecorder,
+  isVerticalCellCaret,
 } from '../table-cell-text-direction.ts';
 import type {
   BlockFragmentRecord,
@@ -140,15 +140,15 @@ const repaged = (layout: SemanticLayout): SemanticLayout => ({
 function caretsOf(layout: SemanticLayout) {
   return positionsOf(layout).map(({ pageIndex, paragraphId }) => {
     const caret = caretAt(layout, { paragraphId, offset: 0 }, { preferredPageIndex: pageIndex });
-    return { caret, rotated: !!caret && isBottomToTopCaret(caret) };
+    return { caret, rotated: !!caret && isVerticalCellCaret(caret) };
   });
 }
 /** Carets from a full scan of fresh pages, then from the skipping scan of fresh pages. */
 function compareWithFullScan(layout: SemanticLayout) {
-  const full = bottomToTopScanTestRecorder({ skipOff: true });
+  const full = verticalCellScanTestRecorder({ skipOff: true });
   const expected = caretsOf(repaged(layout));
   full.dispose();
-  const counts = bottomToTopScanTestRecorder();
+  const counts = verticalCellScanTestRecorder();
   const actual = caretsOf(repaged(layout));
   counts.dispose();
   expect(actual).toEqual(expected);
@@ -161,7 +161,7 @@ afterEach(() => {
   open = [];
 });
 const record = () => {
-  const recorder = bottomToTopScanTestRecorder();
+  const recorder = verticalCellScanTestRecorder();
   open.push(recorder);
   return recorder;
 };
@@ -259,7 +259,7 @@ test('a btLr cell in a repeated header row is found on every page', () => {
       { paragraphId: heading, offset: 0 },
       { preferredPageIndex: pageIndex }
     );
-    expect(caret && isBottomToTopCaret(caret)).toBe(true);
+    expect(caret && isVerticalCellCaret(caret)).toBe(true);
     expect(cell.textDirection).toBe('btLr');
   }
 });
@@ -328,12 +328,12 @@ test('a mark belongs to its record: a copy that turns a cell is walked and rotat
   };
   const paragraphId = paragraphsIn(cell!.blocks)[0]!.paragraphId;
   const caret = caretAt(layout, { paragraphId, offset: 0 })!;
-  expect(bottomToTopCaretInLayout(layout, caret)).toBe(caret);
+  expect(verticalCellCaretInLayout(layout, caret)).toBe(caret);
   const scan = record();
-  const rotated = bottomToTopCaretInLayout(changed, caret);
+  const rotated = verticalCellCaretInLayout(changed, caret);
   expect(scan.walked).toBe(1);
   expect(rotated).not.toBe(caret);
-  expect(isBottomToTopCaret(rotated)).toBe(true);
+  expect(isVerticalCellCaret(rotated)).toBe(true);
 });
 
 test('a document laid out again with a turned cell is scanned again', () => {

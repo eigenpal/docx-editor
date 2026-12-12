@@ -30,8 +30,8 @@ const closingBudgets = new WeakMap<
 /**
  * Deps in which the table's last row, when it has an exact `w:trHeight` (CT_Height,
  * ST_HeightRule, ECMA-376 Part 1, 17.4.80 and 17.18.37), puts its bottom rule below its
- * authored height. Body tables and header and footer tables take the rule (tables in cells
- * do not ask). Footnote, endnote, and text box stories keep the rule inside the authored height.
+ * authored height. Body tables and header and footer tables take the rule, floating
+ * (`w:tblpPr`, 17.4.57) or not (tables in cells do not ask). Footnote, endnote, and text box stories keep the rule inside the authored height.
  * `deps` is the table's resolved flow deps: float-band deps, or the cell deps from the reader.
  */
 export function tableTerminalDeps(
@@ -80,8 +80,7 @@ function exactShape(structure: SemanticTableStructure, row: SemanticTableRow): b
     row.height.rule === 'exact' &&
     Number.isFinite(row.height.valuePt) &&
     row.height.valuePt > 0 &&
-    structure.cellSpacingPt === 0 &&
-    !structure.float
+    structure.cellSpacingPt === 0
   );
 }
 
@@ -107,13 +106,19 @@ function readTerminalBudget(structure: SemanticTableStructure): TerminalBorderBu
   if (!row || !exactShape(structure, row)) return null;
 
   // Merge continuations still have bounded content. Only this eligibility view clears them.
+  // A nested table (`w:tbl` in `w:tc`, 17.4.37) stays inside its cell's clipped box, so it does
+  // not keep the closing rule inside either.
   const probeRows = structure.rows.map((source) =>
-    source.cells.some((cell) => cell.vMergeContinue)
+    source.cells.some(
+      (cell) => cell.vMergeContinue || cell.blocks.some((block) => block.kind === 'table')
+    )
       ? {
           ...source,
-          cells: source.cells.map((cell) =>
-            cell.vMergeContinue ? { ...cell, vMergeContinue: false } : cell
-          ),
+          cells: source.cells.map((cell) => ({
+            ...cell,
+            vMergeContinue: false,
+            blocks: cell.blocks.filter((block) => block.kind !== 'table'),
+          })),
         }
       : source
   );

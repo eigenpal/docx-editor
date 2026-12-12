@@ -743,6 +743,23 @@ describe('autofit layout', () => {
     expect(stretched.reduce((sum, width) => sum + width, 0)).toBeCloseTo(350, 1);
   });
 
+  test('AutoFit grows past the text column only when the indent puts the preferred width past it', () => {
+    const table = (indent: number, jc = 'left') =>
+      '<w:tbl><w:tblPr><w:tblW w:w="5800" w:type="dxa"/>' +
+      `<w:tblInd w:w="${indent}" w:type="dxa"/><w:jc w:val="${jc}"/>` +
+      '<w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar></w:tblPr>' +
+      '<w:tblGrid><w:gridCol w:w="2900"/><w:gridCol w:w="2900"/></w:tblGrid><w:tr>' +
+      `<w:tc><w:tcPr><w:tcW w:w="2900" w:type="dxa"/></w:tcPr><w:p>${run('A'.repeat(27))}</w:p></w:tc>`.repeat(
+        2
+      ) +
+      '</w:tr></w:tbl>';
+    const widths = (indent: number, jc?: string) =>
+      columns(table(indent, jc), { compatibilityMode: 15 }).widths;
+    expect(widths(200)).toEqual([145, 145]);
+    expect(widths(220)).toEqual([162, 162]);
+    expect(widths(220, 'center')).toEqual([150, 150]);
+  });
+
   test('an empty grid band gains no width when the table scales down', () => {
     const banded =
       '<w:tbl><w:tblPr><w:tblCellMar><w:left w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/>' +
@@ -867,6 +884,17 @@ describe('autofit layout', () => {
     // A run in an East Asian language selects the East Asian line-break analysis: same unit.
     const eastAsian = '<w:r><w:rPr><w:lang w:eastAsia="zh-CN"/></w:rPr><w:t>MARK</w:t></w:r>';
     expect(columns(table('', run('NAME:') + field + eastAsian)).widths[1]).toBe(84);
+    // Each placeholder character takes the advance of the digit zero, not of an en space.
+    const fixed = createFixedMeasurer(6, 12);
+    const narrowEnSpace = {
+      ...fixed,
+      measure: (text: string, style: Parameters<typeof fixed.measure>[1]) =>
+        fixed.measure(text, style) - text.split('\u2002').length + 1,
+    };
+    const measured = columns(table('', run('NAME:') + field + run('MARK')), {
+      measurer: narrowEnSpace,
+    });
+    expect(measured.widths[1]).toBe(84);
   });
 
   test('a centered nested table does not count its indent', () => {

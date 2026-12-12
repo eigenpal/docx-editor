@@ -177,7 +177,7 @@ export function tableWidthEnvelopeHolds(
       sumCols(columns, group.gridColumn, group.gridColumn + group.gridSpan) || total,
       MIN_CELL_BOX_PT
     );
-    const flow = cellFlowBox(false, x, width, 0, Infinity, {
+    const flow = cellFlowBox('horizontal', x, width, 0, Infinity, {
       left: group.insetLeft,
       right: group.insetRight,
       top: 0,

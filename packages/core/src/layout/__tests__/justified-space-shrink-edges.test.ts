@@ -73,3 +73,50 @@ test('a line with an inline picture shrinks its spaces, except the two beside th
   // 3.5pt is more than the three lending spaces give, though five spaces could.
   expect(text(firstLine(runs, 146.5)).trimEnd()).toBe('aa bb  cc dd');
 });
+
+test('a line of one word keeps its second word when its one space can give up a quarter', () => {
+  // "aa bb" is 44pt with one space that lends up to 1pt; the line without "bb" has no space
+  // to stretch, so the shrink always costs less than the stretch it saves.
+  const words = run('aa bb');
+  expect(text(firstLine(words, 43.5)).trimEnd()).toBe('aa bb');
+  expect(text(firstLine(words, 42.5)).trimEnd()).toBe('aa');
+  // Compatibility mode 14 does not shrink spaces at all.
+  expect(text(firstLine(words, 43.5, 14)).trimEnd()).toBe('aa');
+});
+
+test('a line of tabs and spaces alone does not shrink to keep its first word', () => {
+  // The tab reaches the 36pt default stop; "bb" then ends at 60pt. The space before it could
+  // lend the missing 0.5pt, but the tab and the space hold no word, so "bb" wraps.
+  const runs = '<w:r><w:tab/></w:r>' + run(' bb cc');
+  expect(text(firstLine(runs, 60.5))).toContain('bb');
+  expect(text(firstLine(runs, 59.5))).not.toContain('bb');
+});
+
+// The empty result of a text form field (FORMTEXT, §17.16.5.22; `w:fldChar`, CT_FldChar,
+// §17.16.18) shows one run of U+2002 for each space. That placeholder takes the advance of a
+// digit zero for each space and allows no line end before, inside, or after it.
+const formField = (spaces: number) =>
+  '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Text1"/><w:enabled/>' +
+  '<w:calcOnExit w:val="0"/><w:textInput/></w:ffData></w:fldChar></w:r>' +
+  '<w:r><w:instrText xml:space="preserve"> FORMTEXT </w:instrText></w:r>' +
+  '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+  run(' ').repeat(spaces) +
+  '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+
+test('a form field placeholder that overflows inside its spaces borrows space with the word after it', () => {
+  // "a b … l " is 168pt with twelve lending spaces. The 50pt placeholder and "." end at 228pt.
+  const runs = run('a b c d e f g h i j k l ') + formField(5) + run('.');
+  // The fifth placeholder space crosses 217pt. The word needs 11pt, and the spaces lend 12pt.
+  expect(text(firstLine(runs, 217)).replace(/ /g, '_')).toBe('a b c d e f g h i j k l _____.');
+  // At 214pt the word needs 14pt, so the placeholder and the period move to the next line.
+  expect(text(firstLine(runs, 214)).trimEnd()).toBe('a b c d e f g h i j k l');
+});
+
+test('punctuation in its own run borrows from the same spaces as the last word', () => {
+  // Each line needs 102pt. The three spaces can supply 3pt.
+  for (const mark of [';', ',', '.']) {
+    const runs = run('aa bb cc dd') + run(mark);
+    expect(text(firstLine(runs, 101))).toBe('aa bb cc dd' + mark);
+    expect(text(firstLine(runs, 98)).trimEnd()).toBe('aa bb cc');
+  }
+});

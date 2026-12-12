@@ -21,6 +21,14 @@
       "types": "./dist/de.d.ts",
       "default": "./dist/de.js"
     },
+    "./fr": {
+      "types": "./dist/fr.d.ts",
+      "default": "./dist/fr.js"
+    },
+    "./pl": {
+      "types": "./dist/pl.d.ts",
+      "default": "./dist/pl.js"
+    },
     "./no": {
       "types": "./dist/no.d.ts",
       "default": "./dist/no.js"

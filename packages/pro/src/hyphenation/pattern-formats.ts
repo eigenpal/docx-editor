@@ -40,6 +40,8 @@ const PATTERN = /^\.?[\p{L}\p{M}\d'’]+\.?$/u;
 /** An exception word: letters, apostrophes, and hyphens. */
 const EXCEPTION = /^[\p{L}\p{M}'’-]+$/u;
 const LETTER = /[\p{L}\p{M}]/u;
+/** A pattern may hold only an apostrophe, such as French `2'2`, which keeps it unbroken. */
+const PATTERN_LETTER = /[\p{L}\p{M}'’]/u;
 
 function checkedText(text: unknown, format: string): string {
   if (typeof text !== 'string') throw new TypeError(`${format}: the file text must be a string`);
@@ -64,7 +66,7 @@ function checkWords(words: readonly string[], pattern: RegExp, kind: string, for
   for (const word of words)
     if (
       !pattern.test(word) ||
-      !LETTER.test(word) ||
+      !(pattern === PATTERN ? PATTERN_LETTER : LETTER).test(word) ||
       (pattern === PATTERN && word !== word.toLowerCase())
     )
       throw new TypeError(`${format}: unsupported ${kind} "${word.slice(0, 40)}"`);

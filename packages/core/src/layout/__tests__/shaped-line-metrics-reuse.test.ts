@@ -18,6 +18,7 @@ import {
   type ResolvedFont,
   type ResolvedRunStyle,
 } from '../index.ts';
+import { markMissingGlyphFallbackShaper } from '../shaped-run.ts';
 import { createShapedLineMetrics, type LineMetricsSlot } from '../shaped-line-metrics.ts';
 import type { LayoutShapingEnvironment } from '../layout-run-shape.ts';
 
@@ -25,19 +26,15 @@ await initializeHarfBuzz();
 
 const REQUEST: FontRequest = { family: 'DejaVu Sans', weight: 400, style: 'normal' };
 
-function resolvedFixture(): ResolvedFont {
-  const bytes = new Uint8Array(
-    readFileSync(new URL('./fixtures/fonts/DejaVuSans.ttf', import.meta.url))
-  );
+function resolvedFixture(request = REQUEST, file = 'DejaVuSans.ttf'): ResolvedFont {
+  const bytes = new Uint8Array(readFileSync(new URL(`./fixtures/fonts/${file}`, import.meta.url)));
   const snapshot = createFontResourceSnapshot({
     epoch: 1,
     maxFontBytes: 2_000_000,
-    resources: [
-      { request: REQUEST, id: 'dejavu-400', bytes, hash: sha256FontBytes(bytes), faceIndex: 0 },
-    ],
+    resources: [{ request, id: 'dejavu-400', bytes, hash: sha256FontBytes(bytes), faceIndex: 0 }],
     validateFont: harfBuzzFontValidator,
   });
-  const result = snapshot.resolve(REQUEST);
+  const result = snapshot.resolve(request);
   if (result instanceof FontResolutionError) throw result;
   return result;
 }
@@ -155,4 +152,54 @@ test('a slot passed with another style is filled again, not read', () => {
   expect(second.height).toBeCloseTo(first.height * 2, 2);
   expect(slot.lineStyle).toBe(large);
   expect(lineMetricsOf(font, small, slot)).toEqual(first);
+});
+
+test('one font face keeps separate line heights for scaled and normal text', () => {
+  // Version 7 at 12 pt. The shaper supplies the face metrics without a legacy gap.
+  const face = resolvedFixture({ ...REQUEST, family: 'Times New Roman' });
+  const measure = createShapedLineMetrics(
+    {
+      shape: ({ text }) => ({
+        text,
+        direction: 'ltr',
+        bidiLevel: 0,
+        glyphs: [],
+        clusters: [],
+        fontSpans: [],
+        metrics: { ascent: 10_693, descent: 2_596, lineGap: 0 },
+      }),
+    },
+    ENVIRONMENT,
+    fallback,
+    4,
+    0.5
+  );
+  const slot: LineMetricsSlot = {};
+  for (const horizontalScalePercent of [100, 99, 125, 100, 75]) {
+    const run = style({ fontFamily: face.family, fontSizePt: 12, horizontalScalePercent });
+    const metrics = measure(face, run, slot);
+    const gap = horizontalScalePercent === 100 ? (87 * 12) / 2048 : 0;
+    expect(metrics.height).toBeCloseTo(13.289 + gap, 5);
+    expect(metrics.baseline).toBeCloseTo(10.693 + gap, 5);
+  }
+});
+
+test('a missing word joiner uses symbol line metrics without adding width', () => {
+  const hb = createHarfBuzzTextShaper();
+  const m = (face: ResolvedFont) =>
+    createShapedMeasurer({
+      shaper: markMissingGlyphFallbackShaper({ shape: hb.shape.bind(hb) }),
+      resolveFont: () => face,
+      fallback,
+      shapingLibrary: HARFBUZZ_SHAPING_LIBRARY,
+      unicodeDataVersion: '15.1',
+    });
+  const sample = style({ fontSizePt: 10 });
+  const missing = m(resolvedFixture({ ...REQUEST, family: 'Test' }, 'variable-weight.ttf'));
+  expect(missing.measure('A\u2060B', sample)).toBeCloseTo(missing.measure('AB', sample), 4);
+  expect(missing.lineMetrics(sample, 'A\u2060B').baseline).toBeGreaterThan(
+    missing.lineMetrics(sample, 'AB').baseline
+  );
+  const covered = m(font);
+  expect(covered.lineMetrics(sample, 'A\u2060B')).toEqual(covered.lineMetrics(sample, 'AB'));
 });

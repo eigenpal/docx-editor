@@ -232,3 +232,22 @@ describe('a break outside a run stays generic and keeps its paragraph typed', ()
     expect(kindsByName(surface.session.save(), 'br')).toEqual(['generic']);
   });
 });
+
+test('misplaced run properties stay in position without hiding the paragraph', () => {
+  for (const extra of ['<w:rPr/>', '<w:rPr><w:vanish/></w:rPr>']) {
+    const source = docx(
+      '<w:p><w:pPr><w:rPr><w:b/></w:rPr></w:pPr>' +
+        extra +
+        '<w:r><w:rPr><w:i/></w:rPr><w:t>Label</w:t></w:r>' +
+        run('Value') +
+        '</w:p>'
+    );
+    expect(kindsByName(source, 'p')).toEqual(['paragraph']);
+    expect(kindsByName(source, 'rPr')).toEqual(['runProperties', 'generic', 'runProperties']);
+    const surface = mount(source);
+    expect(paintedText(surface)).toBe('LabelValue');
+    const saved = surface.session.save();
+    expect(structure(mainPart(saved).root)).toEqual(structure(mainPart(source).root));
+    expect(paintedText(mount(saved))).toBe('LabelValue');
+  }
+});

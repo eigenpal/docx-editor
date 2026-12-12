@@ -69,6 +69,9 @@ export function paragraphDocumentOrderOf(
     if (block.kind === 'paragraph' && block.paragraph) {
       order.set(block.paragraph.id, index++);
     } else if (block.kind === 'table' && block.table) {
+      // A text-positioned floating table (`w:tblpPr`, CT_TblPPr, §17.4.57) can anchor at an
+      // in-flow table, so the table takes the place before its first cell paragraph.
+      order.set(block.table.id, index++);
       walkTable(block.table);
     }
   }

@@ -220,15 +220,20 @@ test('in two columns a warm pass near a column bottom lays out like a cold one',
   }
 });
 
-test('an ordinary table between a raised table and its anchor does not count as moved', () => {
-  // The band moves only paragraph lines, so the ordinary table it covers stays where it is and
-  // the anchor still fits on the page.
+test('a raised table anchored at an ordinary table moves the earlier lines it covers below it', () => {
+  // The ordinary table is the anchor, so the band moves the lines above it as it does for a
+  // paragraph anchor. The ordinary table then follows the moved lines onto the next page.
   const ordinary =
     '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="9360"/></w:tblPr><w:tblGrid><w:gridCol w:w="9360"/>' +
     '</w:tblGrid><w:tr><w:trPr><w:trHeight w:val="2400" w:hRule="exact"/></w:trPr><w:tc><w:p/>' +
     '</w:tc></w:tr></w:tbl>';
   const layout = lay(lines(38) + table(RAISED) + ordinary + p('Head'));
-  expect(layout.pages).toHaveLength(1);
+  expect(layout.pages).toHaveLength(2);
+  const first = layout.pages[0]!.fragments;
+  const raised = first.find((fragment) => fragment.kind === 'table')!;
+  const last = first.findLast((fragment) => fragment.kind === 'paragraph')!;
+  expect(last.box.y).toBeGreaterThanOrEqual(raised.box.y + raised.box.height - 0.001);
+  expect(layout.pages[1]!.fragments[0]!.kind).toBe('table');
 });
 
 test('a warm pass after a deletion near the page bottom matches a cold one for long anchors', () => {

@@ -1,5 +1,6 @@
 import {
   growLineMetrics,
+  isHeightlessSpan,
   lineBandText,
   positionedRunMetrics,
   type PendingLine,
@@ -159,6 +160,9 @@ export function textBandWithBorders(
   const band = { height: 0, baseline: 0, spans };
   for (const span of spans) {
     if (pageBreaksIgnored && span.text === PAGE_BREAK_CHAR) continue;
+    // Spaces and tabs take no line height (`isHeightlessSpan`), also when `w:position`
+    // (CT_SignedHpsMeasure, ECMA-376 Part 1, 17.3.2.24) moves their run.
+    if (isHeightlessSpan(span)) continue;
     growLineMetrics(
       band,
       positionedRunMetrics(

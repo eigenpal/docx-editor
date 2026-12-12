@@ -13,6 +13,7 @@ import {
 import type { ResolvedListItem } from './list-resolve.ts';
 import { displayText, type ResolvedRunStyle } from './run-style.ts';
 import { lineBoxMetrics, textEffectLineBox } from './run-text-effect-extent.ts';
+import { lineGapOf } from './shaped-line-metrics.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import { markerScriptWidth } from './list-marker-script.ts';
 import { markerComplexStyle, rtlMarkerRuns } from './list-marker-complex-face.ts';
@@ -54,6 +55,19 @@ export function listMarkerAscent(item: ResolvedListItem, measurer: TextMeasurer)
     );
   }
   return lineBoxMetrics(measurer, item.markerStyle, listMarkerDisplayText(item)).baseline;
+}
+
+/**
+ * How far the middle of the marker face's ascent and descent sits above its baseline, for lines
+ * that center their runs (`w:textAlignment`, 17.3.1.39). Undefined for an empty or hidden
+ * marker, and for a marker with a complex-script face.
+ */
+export function listMarkerCenter(item: ResolvedListItem, measurer: TextMeasurer) {
+  if (item.markerText.length === 0 || item.markerStyle.hidden || complexFaceRuns(item)) return;
+  const box = lineBoxMetrics(measurer, item.markerStyle, listMarkerDisplayText(item));
+  // The face's line gap sits above its ascent and is not part of the band that centers.
+  const gap = Math.min(lineGapOf(measurer.lineMetrics(item.markerStyle)), box.baseline);
+  return (box.baseline - gap - (box.height - box.baseline)) / 2;
 }
 
 /** The direction runs of a marker with a complex-script face, or undefined without one. */

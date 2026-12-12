@@ -140,8 +140,8 @@ export const SLOTS: Readonly<
 };
 
 /**
- * The attributes of the Latin font slots of `w:rFonts` (§17.3.2.26). The engine takes one
- * Latin face from the one `w:rFonts` element that names any of them.
+ * The attributes of the Latin font slots of `w:rFonts` (§17.3.2.26). A style that names the
+ * ascii slot takes all of them from its own element.
  */
 export const LATIN_FONT_ATTRIBUTES: ReadonlySet<string> = new Set([
   'ascii',

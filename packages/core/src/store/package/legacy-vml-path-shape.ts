@@ -24,7 +24,12 @@ export function legacyPathShape(
 ): VectorShapeProjection | null {
   if (!named(node, VML, 'shape') || a(node, 'type') !== undefined) return null;
   const path = a(node, 'path');
-  if (!path || children(node).some((child) => named(child, VML, 'formulas'))) return null;
+  // An empty formula list (`v:formulas`) defines nothing the path could reference.
+  if (
+    !path ||
+    children(node).some((child) => named(child, VML, 'formulas') && children(child).length > 0)
+  )
+    return null;
   const polygons = vmlPolygonPath(path, []);
   if (!polygons || polygons.length === 0) return null;
   const origin = coordOrigin(a(node, 'coordorigin') ?? '0,0'),

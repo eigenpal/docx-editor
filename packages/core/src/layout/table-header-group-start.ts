@@ -13,6 +13,21 @@
 //
 // A group taller than a fresh page at the top of a page lays out as ordinary rows in every mode.
 
+import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
+
+/**
+ * Only leading w:tblHeader rows (CT_OnOff, ECMA-376 Part 1 §17.4.49)
+ * repeat. In modes 11, 12 and 14, a later marked row still moves like
+ * w:cantSplit (CT_OnOff, §17.4.6), even with an explicit false value.
+ */
+export function keepsHeaderWhole(
+  start: HeaderGroupStart,
+  leading: boolean,
+  mode: number | undefined
+): boolean {
+  return leading ? start === 'whole-rows' : hasCompatibilityRule(mode, 'isolatedHeaderKeepsWhole');
+}
+
 /** How the authored header group opens; see the module comment. */
 export type HeaderGroupStart =
   /** Place the group whole where it is. */

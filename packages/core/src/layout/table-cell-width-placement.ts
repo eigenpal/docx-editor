@@ -96,7 +96,7 @@ export function placeCellFromWidthRecipe(
       sumCols(columns, 0, columns.length),
     MIN_CELL_BOX_PT
   );
-  const flow = cellFlowBox(false, x, width, 0, Infinity, {
+  const flow = cellFlowBox('horizontal', x, width, 0, Infinity, {
     left: c.insetLeft,
     right: c.insetRight,
     top: 0,

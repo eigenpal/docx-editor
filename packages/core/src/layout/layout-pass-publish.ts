@@ -57,3 +57,18 @@ export function interimSectionAligner(
       : attachContentControlBoundaries(aligned, part, controlToken);
   };
 }
+
+/** `layout` labelled with the revision `displayMode` it shows. */
+export function withLayoutDisplayMode(
+  layout: SemanticLayout,
+  displayMode: SemanticLayout['displayMode']
+): SemanticLayout {
+  if (layout.displayMode === displayMode) return layout;
+  const { contentControls, controlContextToken, ...base } = layout;
+  return {
+    ...base,
+    displayMode,
+    ...(contentControls !== undefined ? { contentControls } : {}),
+    ...(controlContextToken !== undefined ? { controlContextToken } : {}),
+  };
+}

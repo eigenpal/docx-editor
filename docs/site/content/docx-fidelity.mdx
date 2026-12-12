@@ -59,7 +59,9 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 <FeatureMatrix category="text" />
 
 - Raised and lowered text, including inherited `w:position` with subscript or superscript, adds to automatic and minimum line heights. Exact line spacing keeps its height.
-- An inline picture sits at its run's `w:position` offset from the text baseline.
+- An inline picture sits at its run's `w:position` offset from the text baseline. Automatic spacing below one line scales the space below the baseline.
+- A character style can hide a paragraph mark and its text. When another paragraph follows, the hidden paragraph leaves no blank line.
+- Justified text can reduce spaces to fit a word and its punctuation across runs.
 - Text with an automatic color paints white on dark run shading, paragraph shading, cell shading, or text box and shape fill, and black on light ones.
 - For equation limits, see [Equations](#equations).
 
@@ -67,6 +69,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 
 <FeatureMatrix category="paragraphs" />
 
+- When you show formatting marks, a square in the margin identifies paragraphs with pagination settings.
 - `w:keepNext` paragraphs form one group, of any length. To continue a group after a table, set `w:keepNext` on the first paragraph in its final row’s first cell. Explicit page breaks and section boundaries end the group.
 - A group that cannot fit its page leaves it, also when the group is taller than a page. Paragraphs with `w:keepLines`, or with too few lines to split, move whole. A group taller than its column stays in place with columns, beside floating content, or after it before mode 15.
 - In left-to-right text, an opening word wraps within the space after one leading left tab, without a blank line. With more leading tabs, the last tab moves to the next line with a word that overflows after it.
@@ -112,6 +115,8 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 
 <FeatureMatrix category="images" />
 
+In table cells, square wrapping uses the positive vertical offset from the anchor paragraph.
+
 For image movement, pointer placement, accepted formats, and custom drop handlers, see [Images and drawings](/docs/2.x/guides/images#drop-an-image).
 
 | Feature | Rendering and editing | Round-trip |
@@ -123,6 +128,7 @@ For image movement, pointer placement, accepted formats, and custom drop handler
 | DrawingML diagrams | Renders the saved diagram drawing. You can resize, move, wrap, and delete a diagram, but not edit its content. A diagram without its drawing needs the drawing module. | Full |
 | VML text paths | Renders with the drawing module. Without it, an inline text path shows a placeholder and a floating text path does not show. | Full |
 
+- In compatibility modes 14 and later, text below a thin horizontal VML rule clears at least one point. This applies to top and bottom wrapping.
 - A group displays its shapes, pictures, and text boxes in the saved order. A member that the editor cannot display, such as a chart or a tiled picture, is left out, and the support report and PDF export name it.
 - Pictures in a group keep their rotation, flips, crop, shape clip, and color effects. A shadow on a picture member or on the group itself does not display.
 - A member that reaches past the group frame displays whole, and a table cell still cuts it. A picture fill that does not rotate with its shape stays upright.
@@ -153,6 +159,7 @@ See [Pages and sections](#pages-and-sections) for page break and section rules.
 - `LISTNUM` fields count on the counters of their list's numbered paragraphs. The number replaces any saved result.
 - Saved results of fields nested in another field's instruction add no text, breaks, or links.
 - Paragraphs inside a field instruction take no line, show no list marker, and do not advance list numbers. The text before the field and the text after its instruction share one line.
+- A `REF` field displays individual en spaces in an empty `FORMTEXT` result as ordinary spaces. Groups in one text element keep their width.
 - `STYLEREF` headers resolve supported display-name references. See [Fields and cross-references](/docs/2.x/guides/fields).
 
 ### Document structure and content controls
@@ -177,7 +184,7 @@ The compatibility mode in `w:compat` changes clipping, page counts, table placem
 | Header or footer text beside a floating table or wrapping object in the same part | Wraps beside it or moves below it. The part grows with that text. | Ignores the object. |
 | Page- or margin-anchored floating table past the bottom | The first part ends at the bottom margin. | Breaks only past the page edge, and can reach that edge. |
 | Tab after text that ends on a custom stop at the right edge, with no stop past it | Starts the next line. | Stays on the line, except in a table cell, where it starts the next line. |
-| Tab after content whose next stop is a custom left stop past the margin | Starts the next line, outside table cells and away from wrapped objects. | Stays on the line. |
+| Tab after content whose next stop is a custom left stop past the margin | Starts the next line, also past the text edge of a table cell, away from wrapped objects. | Stays on the line. |
 | No-overlap floating table | Can move left or right of an earlier table. | Moves right only, then below. |
 | Right-aligned floating table in the body | Keeps its position. | Moves right by its right cell margin. |
 | Floating table with an offset or a left alignment | Its outer edge takes the position. | Its first cell content takes the position. |
@@ -189,6 +196,7 @@ The compatibility mode in `w:compat` changes clipping, page counts, table placem
 | Fixed tables, left-aligned, top-level | Keep their geometry. | First-cell content aligns with the table indent. |
 | Row alignment in a row's table property exception (`w:tblPrEx/w:jc`) | The first row's alignment aligns the whole table. Later rows' alignments are ignored. | Places that row. A right-aligned row ends past the text edge by its first cell's left margin. |
 | Header rows that do not fit below earlier content | The table starts on the next page. A header group taller than a page breaks there like ordinary rows. | The group breaks between rows, and each row stays whole. Header rows repeat after the last of them. |
+| A header mark after a body row | The row can split. It does not repeat. | The row stays together when it fits on a fresh page. It does not repeat. |
 | Last page of a table that leaves out its repeated header rows | Following content starts on the next page, even when it fits. | No forced page break. |
 | First body row below a repeated header | Reserves the border it shares with the row above. | Reserves the wider of its top border and the header's bottom border. |
 | Row that does not fit below repeated headers | The repeat is omitted. The row starts the page. | Headers stay. The row stays whole below them and runs past the bottom margin. |
@@ -249,7 +257,11 @@ To type matrices in the popover, change equations from code, and learn how concu
 - Body frames support numeric and relative positions, fixed or column width, and `auto`, `atLeast`, and `exact` heights. Exact heights clip content.
 - Adjacent paragraphs with identical resolved `w:framePr` share one frame.
 - A frame right before a table is positioned at that table.
+- A body table whose cell paragraphs all share one frame floats at the frame position, as a floating table with the same anchors and offsets.
+- A page-anchored frame that would push its anchor off the page moves to the next page with the anchor. The text before it keeps its place.
 - All `ST_Wrap` values use a rectangular contour. `none`, `notBeside`, and vertical `inline` move text below the frame.
+- A square image can reserve the wider side for text. In older files, nearby picture offsets can start on that side.
+- Fixed-size frames support pictures with `wp:wrapNone` and numeric offsets from the column and paragraph. A picture alone in such a frame with `w:wrap="none"` leaves body text in place.
 - Single-line left-to-right dropped caps are supported. Multiline and right-to-left dropped caps keep ordinary flow.
 - Support covers single-column sections only. Frames with unsupported drawings, notes, or revisions keep ordinary flow.
 - Header frames support page-anchored numeric positions. A self-sized header or footer frame with page fields takes its `w:xAlign` position in every number format. Headers with other fields or revisions, and frames with exact heights or negative positions, keep ordinary flow.
@@ -259,16 +271,21 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 | Area | Behavior |
 | --- | --- |
+| Saved page breaks in cells | The editor measures the closing border even when a cell records a previous page break. The saved position does not force a break. |
+| Last row bottom border | The widest cell bottom border sits below the tallest cell content, even when a shorter cell carries it. Earlier vertical merges do not suppress this space. |
 | Width over 100% | A percentage up to 655.34% extends the table past the text column. Larger fiftieths values wrap at 65536. |
 | AutoFit minimum | A column widens for its widest unbroken word, with indents and cell margins. East Asian text breaks at legal line breaks. |
 | `w:noWrap` | Keeps the column at least as wide as the cell's preferred width. Text still wraps. |
-| Wide minimums | Columns shrink in proportion to their minimums. A top-level AutoFit table with an absolute width wider than the column can pass the page edge. |
+| Wide minimums | Columns shrink in proportion to their minimums. A top-level AutoFit table with an absolute width can extend past the page edge. In modern documents, the indent and border count toward overflow. |
+| Older AutoFit tables | When the grid fits the content, a full-width merged row can preserve the column proportions and first-row alignment. |
+| Nested fixed tables | An absolute table width can extend past the host cell, including for floating tables. |
 | Fixed tables without a width | Positive one-column cell widths can replace a wider grid. Hidden revision rows prevent this. |
 | Nested fixed tables | Paint no wider than their cell. |
 | Cell spacing | Applies on each side of each cell, out of the table width. |
 | Revisions | AutoFit keeps the minimum width of each revision view. |
+| Hidden cell end marks | A final manual line break leaves a caret position without an extra line of height. |
 | Manual page breaks in cells | Add no line or page. They stay in the document. |
-| Bottom-to-top text | Does not make the row taller. The cell width clips overflow. |
+| Vertical cell text | Top-to-bottom and bottom-to-top labels use the row height as their line length. The cell width clips overflow. |
 | Fixed-height rows | Show lines that start in the content box. Text below it does not continue. |
 | Exact height taller than a page | Starts a fresh page, does not split, and stops at the bottom margin. |
 | Fixed-height row at a page end | The bottom rule sits outside the authored height. Applies to collapsed, equal single rules up to 12pt. Eighth-point widths, including 0.625pt, keep their size. |
@@ -283,10 +300,15 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 ### Floating tables
 
+- A framed heading keeps its position above a text-anchored table when the table splits across pages.
 - Only WordprocessingML properties control placement. Foreign XML extensions stay saved.
 - Text does not wrap into gaps of 0.25 inches or less beside a table.
 - Text-anchored tables with numeric vertical offsets follow their next paragraph onto its page and column.
-- A table that pushes its own anchor past the page bottom stays. Only the anchor moves.
+- A text-anchored table can stay when its anchor moves to keep several paragraphs together.
+- Modern floating tables with equal side borders use the outer edges for placement and the border centers for cell margins.
+- A single page- or margin-anchored table can also stay when it spans the only column. Earlier content must fit below it. If only the following paragraph overflows, that paragraph starts the next page.
+- An empty section mark can anchor a floating table before a continuous section without adding a line below the table.
+- A page- or margin-anchored table that starts a continuous section shares the page where the earlier section ends. The earlier text on that page moves below it. When that text no longer fits, the table starts the next page with its section.
 - When the anchor has a page break before it, a text-anchored table that fits the space left stays on the current page. Only the anchor starts the next page.
 - Two tables with identical positions and no paragraph between them stack into one table.
 - A text-anchored table breaks across pages when the space left holds its opening: the header rows and the first line of each cell in the first body row.
@@ -305,14 +327,15 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 | Area | Behavior |
 | --- | --- |
+| Caret after a page break | Clicking or right-clicking the caret keeps it after the break. |
 | Page break at paragraph start | Moves the following text to the next page, with its space before, number, and top border. |
 | Inserted page break | Goes in a paragraph of its own between the text before and after the caret. The caret and the next typed or composed text start the next page. In a table cell, the table splits before the current row; in suggesting mode that split is refused. |
 | Standalone page break | If the break font is larger, the paragraph mark sets the line height. This rule applies when the mark stays on the same page. |
-| Page break exceptions | A paragraph with only one break, or with hidden content after it, keeps the ordinary rule. So does a paragraph that anchors a floating object. |
+| Page break exceptions | A lone break usually needs room for its line. In legacy modes, `w:splitPgBreakAndParaMark` keeps the break on a full page and moves the mark. Paragraphs that anchor floating objects keep the ordinary rule. |
 | Page break and line break | A page break directly followed by a line break starts no page. |
 | Column break at paragraph start | The following content starts in the next column, or on the next page after the last column. |
 | Column break in a table cell | Breaks nothing. The text continues on the same line. |
-| Continuous section | Shares the previous page when page size and orientation match. Its header and footer start on the next page. |
+| Continuous section | Shares the previous page when page size and orientation match. Widow control and `w:keepLines` apply to the first paragraph on that page. Its header and footer start on the next page. |
 | Odd-page and even-page sections | Can insert an empty sheet. `NUMPAGES` counts it; `SECTIONPAGES` does not. |
 | Empty paragraph that ends a section | Ignores its own page break before and adds no blank page. Text, a tab, hidden text, or a field turns this off. |
 | Empty section end after a page break | Stays on the page that the break ends. A click or right-click on its caret keeps the caret after the break, so a paste lands there. |
@@ -334,7 +357,12 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 ### Fonts and text direction
 
+- With kerning enabled, matching Latin runs can retain tighter spacing before a comma, period, colon, or semicolon.
+- A missing proportional Latin font with no known class can use the document default. Explicit font substitutions take priority.
+- For fonts with a legacy line gap adjustment, scaled text uses the font’s own line gap. Normal-width Latin text keeps the adjustment.
 - Supply font bytes for accurate measurement. See [Fonts and measurement](/docs/2.x/guides/fonts).
+- The editor matches the requested style first, then selects a weight from the available faces. Bold text can use weight 600.
+- An unmapped word joiner can increase automatic line height without adding width.
 - A variable font measures, paints, and exports to PDF at the weight of each source. The browser measures a face whose shaping rules are only in `morx`, `kerx`, or `trak` tables.
 - The font resolver also receives faces of SYMBOL fields and numbering markers.
 - Symbol and Wingdings bullets use a Unicode fallback when the font is missing. Layout keeps the symbol font metrics.
@@ -357,7 +385,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 - With `w:autoHyphenation` on and the [hyphenation module](/docs/2.x/pro/hyphenation), words hyphenate at line ends in each language that you supply patterns for. The run language (`w:lang`) selects the patterns.
 - Without the module, or for a language without patterns, every word stays whole. The document keeps its hyphenation settings when you save it.
 - `w:consecutiveHyphenLimit`, `w:doNotHyphenateCaps`, and `w:suppressAutoHyphens` apply. `w:hyphenationZone` applies before compatibility mode 15.
-- A word that continues into another run is not hyphenated. A word with an optional hyphen breaks only at its optional hyphens.
+- Latin words can hyphenate across adjacent runs with matching formatting, language, and annotations. An optional hyphen limits breaks to the specified positions.
 - A word that does not fit on a full line hyphenates before it is cut at a character.
 - The patterns of a language load the first time a document needs them. The editor then lays out the document again. Exports wait for the patterns.
 - The hyphen at a line end is not document text. Copy, search, and saved files do not contain it.
@@ -389,6 +417,8 @@ East Asian spacing and punctuation rules depend on `w:rPrDefault` in the styles 
 - The run language sets a hanging mark's blank sides. Traditional Chinese centers `、。，．；：`, and such a mark that overflows past its trailing quarter hangs the overflow. A Korean mark that hangs keeps its whole advance past the margin.
 - With punctuation compression, the highlight, shading, underline, strike, and tracked-change formatting of a hanging mark end before its trailing blank.
 - Without East Asian defaults, only distributed paragraphs hang marks.
+- In older tables, a separate language for Latin text can keep punctuation inside the cell. This also applies to punctuation after a nonbreaking space in newer tables.
+- In older justified text, a nonbreaking space before `?`, `!`, `:`, or `;` can stretch within a run.
 - A single-spaced line in a CJK face is 1.3 times the face's ascent plus descent.
 - Localized family names, such as `メイリオ`, resolve to the face of the English name.
 - Punctuation compression fits lines that hold inline pictures (`wp:inline`) or VML objects (`w:pict`). Each object keeps its width and moves with the text before it. With `w:noPunctuationKerning`, these lines wrap instead.
@@ -416,6 +446,7 @@ A DOCX file is a ZIP package with XML parts and binary payloads. The editor pres
 - Rewritten XML parts have no byte-identity guarantee.
 - Unsupported content can survive save without displaying or staying editable.
 - `w:br` and `w:cr` outside runs keep their position and start no line or page.
+- A `w:rPr` directly inside a paragraph stays in place. Its settings do not apply to adjacent text.
 - A `w:tab` or `w:t` outside a run makes its paragraph unknown content. The paragraph is saved but does not render and is not editable.
 - Continuous integration checks real documents with a canonical tree fingerprint and a save-and-reopen semantic digest.
 

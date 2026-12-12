@@ -20,7 +20,7 @@ import type {
 import { depthBelowGlyphs } from './run-text-effect-extent.ts';
 import type { SelectionRect } from './semantic-interaction.ts';
 import { storyBoxContentOffset } from './selection-rects.ts';
-import { bottomToTopRectInLayout } from './table-cell-text-direction.ts';
+import { verticalCellRectInLayout } from './table-cell-text-direction.ts';
 
 /** A range inside one paragraph, as half-open model offsets. */
 export interface ParagraphRange {
@@ -105,7 +105,7 @@ export function paragraphRangeRects(
               if (!clipped) continue;
               const placed = offset
                 ? { ...clipped, x: clipped.x + offset.x, y: clipped.y + offset.y }
-                : bottomToTopRectInLayout(layout, segment.paragraphId, clipped);
+                : verticalCellRectInLayout(layout, segment.paragraphId, clipped);
               rects.push({ ...placed, key: range.key });
             }
           }

@@ -79,7 +79,10 @@ const MAX_FLATTEN_DEPTH = 8;
  * container's text with it. It applies to nothing there.
  */
 export function staysGenericUnder(localName: string, parent: string): boolean {
-  if (parent === 'p') return RUN_CONTENT.has(localName);
+  // ECMA-376 Part 1: w:p (CT_P, §17.3.1.22) cannot contain w:rPr directly.
+  // w:rPr formats a run (CT_RPr, §17.3.2.28) or the paragraph mark (CT_ParaRPr,
+  // §17.3.1.29) under w:pPr. Preserve a stray w:rPr without hiding its siblings.
+  if (parent === 'p') return localName === 'rPr' || RUN_CONTENT.has(localName);
   return (localName === 'pPr' || localName === 'rPr') && INLINE_WRAPPERS.has(parent);
 }
 

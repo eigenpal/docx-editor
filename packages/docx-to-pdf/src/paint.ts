@@ -28,7 +28,6 @@ import {
   tableSpacingShadingRegions,
   regionCutClipBox,
   type BlockFragmentRecord,
-  type LayoutBox,
   type SemanticSpanVisit,
   type SemanticDrawingVisit,
   type TableCellFragmentRecord,
@@ -77,17 +76,23 @@ function spanLogicalText(visit: SemanticSpanVisit): string {
 }
 
 /**
- * The transform that turns a `btLr` cell's laid-out plane into its place on the page.
- *
- * Layout lays a bottom-to-top cell out upright, in a plane as wide as the cell is tall,
- * with the plane's origin at the cell's own top-left; the screen painter then turns that
- * plane a quarter turn counter-clockwise and seats its origin at the cell's bottom-left
- * (`table-cell-text-direction-paint.ts`). This is the same turn in PDF user space, where
- * `x`, `y` are the story origin relative to the page and `height` is the page height.
+ * Layout keeps vertical cell text in an upright plane as wide as the cell is tall.
+ * In PDF coordinates, the origin of that plane moves to the top right for downward
+ * text and to the bottom left for upward text. The page height reverses the y axis.
  */
-function rotatedCellMatrix(cell: LayoutBox, x: number, y: number, height: number): string {
+function rotatedCellMatrix(
+  record: TableCellFragmentRecord,
+  x: number,
+  y: number,
+  height: number
+): string {
+  const cell = record.box;
   const left = x + cell.x;
   const top = y + cell.y;
+  // w:textDirection (CT_TextDirection, ECMA-376 Part 1 §17.4.72,
+  // ST_TextDirection §17.18.93). A clockwise turn starts at the top right.
+  if (record.textDirection === 'tbRl')
+    return `0 -1 1 0 ${n(left + cell.width + top - height)} ${n(height - top + left)} cm`;
   return `0 1 -1 0 ${n(left - top + height)} ${n(height - top - cell.height - left)} cm`;
 }
 
@@ -164,7 +169,7 @@ function decorations(
           }
           const inner = decorations(cell.blocks, x, y, page, work, pageIndex, markup, authorSlots);
           if (cell.textDirection && inner.length)
-            out.push('q', rotatedCellMatrix(cell.box, x, y, pageHeight(page)), ...inner, 'Q');
+            out.push('q', rotatedCellMatrix(cell, x, y, pageHeight(page)), ...inner, 'Q');
           else out.push(...inner);
         }
       for (const row of block.rows)
@@ -437,7 +442,7 @@ export async function paint(
   // every page that shows it, so one owner record recurs with a different page's text each
   // time, and a buffer per record alone would paint every page's text into every copy.
   const textboxBuffers = new Map<number, Map<object, Commands>>();
-  // Text in a `btLr` cell is laid out upright and turned when painted, so it too is
+  // Text in a vertical cell is laid out upright and turned when painted, so it too is
   // collected, per page and cell, and emitted under `rotatedCellMatrix` after the loop.
   const rotatedCellOf = new Map<BlockFragmentRecord, TableCellFragmentRecord>();
   const markRotated = (blocks: readonly BlockFragmentRecord[], cell?: TableCellFragmentRecord) => {
@@ -810,18 +815,13 @@ export async function paint(
   // the box's (or group member's) turn and clips enclose the cell's own turn.
   for (const [key, entry] of rotatedBuffers) {
     if (!entry.member) continue;
-    const matrix = rotatedCellMatrix(
-      entry.cell.box,
-      entry.x,
-      entry.y,
-      pageHeight(pages[entry.page]!)
-    );
+    const matrix = rotatedCellMatrix(entry.cell, entry.x, entry.y, pageHeight(pages[entry.page]!));
     if (entry.behind.length) entry.member.unshift('q', matrix, ...entry.behind, 'Q');
     if (entry.commands.length) entry.member.push('q', matrix, ...entry.commands, 'Q');
     rotatedBuffers.delete(key);
   }
   // Behind-text drawings belong below the owner's text and decoration. A drawing laid out
-  // inside a `btLr` cell sits in that cell's upright plane, so it joins the cell's buffer
+  // inside a vertical cell sits in that cell's upright plane, so it joins the cell's buffer
   // and turns with the text; painted at its published origin it would land beside the cell.
   for (const visit of drawings) {
     if (visit.story === 'textbox' && visit.textboxOwner) continue;
@@ -841,7 +841,7 @@ export async function paint(
   // Each rotated cell's ink turns as one: behind-text drawings under the page's text, the
   // text and in-front drawings over it, both under the same matrix.
   for (const { cell, x, y, page, rootStory, commands, behind } of rotatedBuffers.values()) {
-    const matrix = rotatedCellMatrix(cell.box, x, y, pageHeight(pages[page]!));
+    const matrix = rotatedCellMatrix(cell, x, y, pageHeight(pages[page]!));
     if (behind.length) behindStream(rootStory, page).push('q', matrix, ...behind, 'Q');
     if (commands.length) textStream(rootStory, page).push('q', matrix, ...commands, 'Q');
   }

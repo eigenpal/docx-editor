@@ -1,6 +1,7 @@
 // Where an empty section mark stays when a page break precedes it or it carries its own.
 
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '@docx-editor.dev/core/store';
+import type { PositionedTableAnchor } from './table-float-position.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { paragraphMarkHidden } from './hidden-paragraph-mark.ts';
 import { paragraphSectionNode, type DocumentSection } from './section-properties.ts';
@@ -143,19 +144,20 @@ export function isBareSectionMark(paragraph: OoxmlElement): boolean {
  * line and its space after, and its space before is not applied. Compatibility mode 15 and
  * later only; in legacy modes the mark takes no room after a table either.
  *
- * `previous` is the block before the mark in document order. A positioned table (`w:tblpPr`,
- * `CT_TblPPr`, §17.4.57) counts wherever it stands on the page. A hidden mark
+ * For a floating table (`w:tblpPr`, `CT_TblPPr`, §17.4.57) positioned relative to the
+ * mark itself, the table occupies its own band. The mark adds no line below that band.
+ * Page and margin anchors keep the normal closing line. A hidden mark
  * (`paragraphMarkHidden`) joins the next paragraph and keeps no line. The line still cannot
  * open a page: at the bottom of a page the mark stays there and the next section starts on the
  * next page.
  */
 export function markStaysAfterTable(
   mark: OoxmlElement,
-  previous: { readonly kind: string } | undefined,
+  anchor: PositionedTableAnchor | undefined,
   compatibilityMode: number | undefined
 ): boolean {
   return (
-    previous?.kind === 'table' &&
+    !(anchor?.float.vertAnchor === 'text' && anchor.anchorId === mark.id) &&
     hasCompatibilityRule(compatibilityMode, 'sectionMarkAfterTableKeepsLine') &&
     !paragraphMarkHidden(mark)
   );

@@ -422,7 +422,14 @@ function moveCellParagraph(
   );
   const insets = deps.cellContentInsets?.get(cell.id) ?? sharedCellContentInsets(cell, true);
   // `cellFlowBox` as row placement calls it: an unbounded row, so the content has no floor.
-  const flowBox = cellFlowBox(false, x, width, rowTop ?? 0, Number.POSITIVE_INFINITY, insets);
+  const flowBox = cellFlowBox(
+    'horizontal',
+    x,
+    width,
+    rowTop ?? 0,
+    Number.POSITIVE_INFINITY,
+    insets
+  );
   const { flowLeft, flowRight } = flowBox;
   const contentWidth = Math.max(1, flowRight - flowLeft);
   // A move reads the memo without replacing it: only `available` depends on width.

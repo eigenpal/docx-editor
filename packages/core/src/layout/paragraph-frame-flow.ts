@@ -82,6 +82,7 @@ export interface PendingParagraphFrame {
   readonly fragment: ParagraphFragmentRecord;
   readonly groupId: string;
   readonly sourceOrder: number;
+  readonly sourceIndex: number;
 }
 
 /** Frames and their next ordinary anchor share flow dependencies, including intervening tables. */
@@ -161,7 +162,13 @@ export class ParagraphFrameFlow {
   ): void {
     const last = this.pending?.item;
     const group = last?.groupId === groupId ? last : undefined;
-    const item = { frame, fragment, groupId, sourceOrder: group?.sourceOrder ?? sourceOrder };
+    const item = {
+      frame,
+      fragment,
+      groupId,
+      sourceIndex: sourceOrder,
+      sourceOrder: group?.sourceOrder ?? sourceOrder,
+    };
     const signature = sha256FontBytes(
       new TextEncoder().encode(
         framedTokenJoin([
@@ -201,7 +208,12 @@ export class ParagraphFrameFlow {
     anchorId: string,
     columnIndex: number,
     anchorLines: readonly LineRecord[] = [],
-    onPageParityRead?: () => void
+    onPageParityRead?: () => void,
+    anchorPictures?: (
+      index: number,
+      paragraph: ParagraphFragmentRecord,
+      box: ParagraphFragmentRecord['box']
+    ) => void
   ): ParagraphFragmentRecord[] {
     if (!this.pending) return [];
     const pending = new Array<PendingParagraphFrame>(this.pending.length);
@@ -295,6 +307,8 @@ export class ParagraphFrameFlow {
         box: groups.get(item.groupId)!,
         ...(item.frame.verticalAnchor === 'text' ? {} : { pageFramed: true as const }),
       };
+      if (item.frame.heightRule === 'exact')
+        anchorPictures?.(item.sourceIndex, fragment, positionedFrame.box);
       if (item.frame.heightRule !== 'exact') return { ...fragment, positionedFrame };
       // Every paragraph clips to the shared frame, including ink outside its line box.
       return {

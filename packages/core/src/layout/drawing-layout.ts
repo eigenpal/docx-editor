@@ -166,6 +166,7 @@ export function inlineDrawingVerticalLayout(
 ): InlineDrawingVerticalLayout {
   // A quarter-turned shape sits on the line as its turned box, with its extent centred in it.
   const height = measure.height + 2 * measure.turnedInset;
+  if (runPositionPt < 0) return loweredDrawingLayout(measure, height, -runPositionPt);
   // The bottom effect extent sits on the baseline with the drawing: a short drawing keeps it
   // inside the text ascent.
   const boxTopY = Math.max(
@@ -175,12 +176,34 @@ export function inlineDrawingVerticalLayout(
   const extentTopY = boxTopY + measure.turnedInset;
   const drawingBottom = boxTopY + height + measure.effectB;
   const baseline = Math.max(textBaseline, drawingBottom + runPositionPt);
-  // A drawing raised by its run's `w:position` can move the baseline.
-  // Its line still holds the text descent.
-  const textBottom = runPositionPt ? textLineHeight + baseline - textBaseline : textLineHeight;
-  // The top effect extent is part of the line, as the bottom one is.
-  const lineHeight = Math.max(textBottom, drawingBottom + measure.distB);
+  // A drawing raised by its run's `w:position` (CT_SignedHpsMeasure, ECMA-376 Part 1,
+  // 17.3.2.24) can move the baseline. The drawing then stands on that baseline as an
+  // unraised one does: its run adds no text descent below it. Text on the same line keeps
+  // its own descent (`inline-object-line-descent`).
+  const lineHeight = Math.max(textLineHeight, drawingBottom + measure.distB);
   return Object.freeze({ extentTopY, lineHeight, baseline });
+}
+
+/**
+ * A drawing lowered `drop` points by its run's `w:position` (CT_SignedHpsMeasure, ECMA-376
+ * Part 1, 17.3.2.24). Only the drop and `distB` go below the baseline. The run's font still
+ * sets the least height of the line; the line flow adds that when it closes the line
+ * (`loweredRunHeight`), above the baseline.
+ */
+function loweredDrawingLayout(
+  measure: InlineDrawingMeasure,
+  height: number,
+  drop: number
+): InlineDrawingVerticalLayout {
+  const above = measure.distT + measure.effectT + height + measure.effectB - drop;
+  const below = drop + measure.distB;
+  const baseline = Math.max(above, 0);
+  const boxTopY = baseline + drop - height - measure.effectB;
+  return Object.freeze({
+    extentTopY: boxTopY + measure.turnedInset,
+    lineHeight: baseline + below,
+    baseline,
+  });
 }
 
 /** @deprecated Prefer {@link inlineDrawingVerticalLayout}. */
@@ -480,6 +503,12 @@ export interface AnchoredDrawingRecord extends Omit<
    * `layoutInCell="0"`. Everywhere else it is the authored `wp:anchor/@layoutInCell`.
    */
   readonly layoutInCell: boolean;
+  /**
+   * The left and right edges of the table cell (`w:tc`, ECMA-376 Part 1 §17.4.65) that lays
+   * the object out, in the record's coordinates. Set only for an object laid out in a real
+   * table cell: its wrap reaches the text of that cell and of no other.
+   */
+  readonly cellSpan?: { readonly left: number; readonly right: number };
   readonly relativeHeight: number;
   readonly wrap: Exclude<ImageWrapTarget, 'inline'>;
   readonly layoutFallback?: AnchoredDrawingLayoutFallback;
@@ -923,6 +952,7 @@ export function buildAnchoredDrawingRecord(options: {
   readonly start: number;
   readonly resolved: ResolvedAnchoredPosition;
   readonly layoutInCell: boolean;
+  readonly cellSpan?: { readonly left: number; readonly right: number };
   readonly clipRegion?: LayoutBox;
   readonly verticalPageTop?: number | undefined;
   readonly horizontalPageLeft?: number | undefined;
@@ -972,6 +1002,7 @@ export function buildAnchoredDrawingRecord(options: {
     behindDocument: anchorMeta?.behindDocument ?? false,
     allowOverlap: anchorMeta?.allowOverlap ?? true,
     layoutInCell: options.layoutInCell,
+    ...(options.cellSpan ? { cellSpan: options.cellSpan } : {}),
     relativeHeight: anchorMeta?.relativeHeight ?? 0,
     wrap: projection.wrap === 'inline' ? 'inFront' : projection.wrap,
     ...(options.sourceOrder !== undefined ? { sourceOrder: options.sourceOrder } : {}),
@@ -1067,6 +1098,7 @@ export function publishAnchoredDrawingsForParagraph(
       | 'layoutInCell'
     >;
     readonly columnBox: LayoutBox;
+    readonly passageColumns?: { readonly wrapped: LayoutBox; readonly unwrapped: LayoutBox };
     readonly cellContentBox?: LayoutBox;
     readonly pageClip: LayoutBox;
     readonly measurer?: import('./semantic-records.ts').TextMeasurer;
@@ -1126,7 +1158,15 @@ export function publishAnchoredDrawingsForParagraph(
       paragraphBox: options.paragraphBox,
       anchorLineBox: anchorLine.box,
       anchorCharacterX: anchorCharacterXOnLine(anchorLine, characterFrameOffset, options.measurer),
-      columnBox: options.columnBox,
+      columnBox:
+        options.passageColumns &&
+        horizontalFrame === 'column' &&
+        projection.position?.horizontal.align === null &&
+        projection.position?.vertical.relativeFrom === 'paragraph'
+          ? projection.wrap === 'inFront' || projection.wrap === 'behind'
+            ? options.passageColumns.unwrapped
+            : options.passageColumns.wrapped
+          : options.columnBox,
       cellBox: options.cellBox,
       cellContentBox: options.cellContentBox,
       layoutInCell,
@@ -1181,6 +1221,14 @@ export function publishAnchoredDrawingsForParagraph(
       start: characterFrameOffset,
       resolved,
       layoutInCell,
+      ...(resolvedInCell && options.cellAnchorScope?.inTableCell === true
+        ? {
+            cellSpan: Object.freeze({
+              left: options.cellBox!.x,
+              right: options.cellBox!.x + options.cellBox!.width,
+            }),
+          }
+        : {}),
       clipRegion,
       ...pageAxes,
       revisions,

@@ -132,9 +132,9 @@ export function continuedPageZones(
 }
 
 /**
- * Whether page furniture wraps this pass's text (`furnitureHasWrap`), and whether it keeps the
- * pass's positioned tables in flow (`furnitureHoldsTables`). Floating tables an earlier section
- * left on the host sheet wrap text but do not keep this section's floating tables in flow.
+ * Whether page furniture wraps this pass's text (`furnitureHasWrap`), and whether a page without
+ * host zones adds the zones of header and footer tables (`furnitureHoldsTables`). Floating
+ * tables an earlier section left on the host sheet wrap text but do not add those zones.
  */
 export function continuedWrapFlags(
   ownFurnitureWraps: boolean,

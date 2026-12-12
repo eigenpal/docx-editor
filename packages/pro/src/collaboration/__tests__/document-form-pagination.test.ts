@@ -1,0 +1,434 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+import { expect, test } from 'bun:test';
+import { unzipSync, zipSync } from 'fflate';
+import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
+import { createDocxEditor } from '@docx-editor.dev/core/editor';
+import { installHyphenation } from '../../hyphenation/index.ts';
+import { PACKAGE_PATTERNS } from '../../hyphenation/__tests__/package-patterns.ts';
+import { caretAt, installHyphenationProvider } from '@docx-editor.dev/core/layout';
+import { collaborationModule } from '../collaboration-module.ts';
+import { createPeerHarness, zipDocument, W, REL, OD } from './document-peer-support.ts';
+import { packageFingerprint, saveReopenDigest } from './document-support.ts';
+
+const page =
+  '<w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/>';
+const p = (text: string, height = 14) =>
+  `<w:p><w:pPr><w:spacing w:after="0" w:before="0" w:line="${height * 20}" w:lineRule="exact"/></w:pPr><w:r><w:t>${text.replaceAll('\n', '</w:t><w:br/><w:t>')}</w:t></w:r></w:p>`;
+
+// The 145 pt body holds the float and the 84 pt line, then the anchor opens page two.
+// The next section opens with two lines that must move together to page three.
+const body =
+  p('Earlier', 84) +
+  '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="page" w:tblpY="601"/><w:tblW w:w="4800" w:type="dxa"/></w:tblPr>' +
+  '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="1120" w:hRule="exact"/></w:trPr>' +
+  `<w:tc>${p('Cell')}</w:tc></w:tr></w:tbl>` +
+  p('Anchor') +
+  p('Before', 112) +
+  `<w:p><w:pPr><w:sectPr>${page}</w:sectPr></w:pPr></w:p>` +
+  p('First\nSecond') +
+  p('End', 112) +
+  '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' +
+  '<w:p><w:r><w:rPr><w:rFonts w:ascii="Times New Roman"/><w:w w:val="99"/></w:rPr><w:t>Scaled</w:t></w:r></w:p>' +
+  `<w:sectPr><w:type w:val="continuous"/>${page}</w:sectPr>`;
+
+test('two editors keep the same page breaks after concurrent edits and reopen', async () => {
+  await checkPeers(body, 11, [['Earlier'], ['Anchor'], ['First'], ['Scaled']]);
+});
+
+test('two editors keep table cells and kept paragraphs aligned after edits', async () => {
+  const rule = (side: string) => `<w:${side} w:val="single" w:sz="8"/>`;
+  const cell = (text: string) =>
+    `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="2350"/></w:tcPr>${p(text).replace('<w:r>', '<w:r><w:rPr><w:b/><w:i/></w:rPr>')}</w:tc>`;
+  const form =
+    p('Lead', 70) +
+    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" w:tblpY="21"/><w:tblW w:w="4800" w:type="dxa"/>' +
+    `<w:tblBorders>${rule('left')}${rule('right')}</w:tblBorders></w:tblPr>` +
+    '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="800"/></w:trPr>' +
+    `<w:tc><w:tcPr><w:hideMark/></w:tcPr>${p('Cell\n')}</w:tc></w:tr></w:tbl>` +
+    p('Anchor', 28).replace('<w:pPr>', '<w:pPr><w:keepNext/>') +
+    p('Follow', 28) +
+    '<w:tbl><w:tblPr><w:tblW w:w="4700" w:type="dxa"/><w:tblInd w:w="200" w:type="dxa"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2350"/><w:gridCol w:w="2350"/></w:tblGrid>' +
+    `<w:tr>${cell('Field')}${cell('_'.repeat(45))}</w:tr></w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [
+    ['Lead', 'Cell'],
+    ['Anchor', 'Follow', 'Field'],
+  ]);
+});
+
+test('two editors keep legacy rows together across a page break', async () => {
+  const cell = (t: string) => `<w:tc>${p(t)}</w:tc>`;
+  const rows =
+    '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/><w:tblInd w:w="0" w:type="dxa"/>' +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="60"/><w:right w:type="dxa" w:w="60"/></w:tblCellMar></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="3280"/><w:gridCol w:w="1640"/></w:tblGrid>' +
+    `<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>${p('Lead', 100)}</w:tc></w:tr>` +
+    `<w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>${p('Label')}</w:tc>` +
+    cell('First\nSecond\nThird\nFourth') +
+    '</w:tr>' +
+    '<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc>' +
+    cell('Last') +
+    '</w:tr></w:tbl>';
+  await checkPeers(rows + `<w:sectPr>${page}</w:sectPr>`, 14, [['Lead'], ['First', 'Last']]);
+});
+
+const picture = (id: number, anchor: boolean) => {
+  const type = anchor ? 'anchor' : 'inline';
+  const offset = anchor
+    ? '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>25400</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>12700</wp:posOffset></wp:positionV>'
+    : '';
+  const flags = anchor
+    ? ' simplePos="0" relativeHeight="3" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"'
+    : '';
+  return (
+    `<w:r>${anchor ? '' : '<w:rPr><w:position w:val="-12"/></w:rPr>'}<w:drawing xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+    `<wp:${type}${flags}>${offset}<wp:extent cx="254000" cy="254000"/>${anchor ? '<wp:wrapNone/>' : ''}<wp:docPr id="${id}" name="Picture"/>` +
+    '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr>' +
+    '<pic:blipFill><a:blip r:embed="pic"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:ext cx="254000" cy="254000"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>' +
+    `</pic:pic></a:graphicData></a:graphic></wp:${type}></w:drawing></w:r>`
+  );
+};
+
+test('two editors place frame pictures and lowered inline pictures after reconnection', async () => {
+  const form =
+    '<w:p><w:pPr><w:framePr w:x="3000" w:y="200" w:w="1000" w:h="1000" w:hRule="exact" w:wrap="none"/></w:pPr>' +
+    picture(1, true) +
+    '</w:p><w:p><w:pPr><w:spacing w:line="180" w:lineRule="auto"/></w:pPr><w:r><w:t>Mixed</w:t></w:r>' +
+    picture(2, false) +
+    '</w:p>' +
+    '<w:p><w:pPr><w:rPr><w:rStyle w:val="Hide"/></w:rPr></w:pPr><w:r><w:rPr><w:rStyle w:val="Hide"/></w:rPr><w:t>Hint</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w10="urn:schemas-microsoft-com:office:word">' +
+    '<v:shape style="position:absolute;margin-left:40pt;margin-top:16pt;width:120pt;height:.1pt;z-index:-25;mso-position-horizontal-relative:page" coordorigin="0,0" coordsize="2400,0" path="m0,0r2400,e" filled="f" strokeweight=".5pt">' +
+    '<v:path arrowok="t"/><w10:wrap type="topAndBottom" anchorx="page"/></v:shape></w:pict></w:r></w:p>' +
+    p('After') +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Mixed', 'After']], true);
+});
+
+test('two editors place pictures beside a square in an older form', async () => {
+  const square = picture(1, true)
+    .replace('behindDoc="1"', 'behindDoc="0"')
+    .replace('<wp:wrapNone/>', '<wp:wrapSquare wrapText="largest"/>');
+  const form =
+    '<w:p>' +
+    square +
+    picture(2, true) +
+    '</w:p>' +
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:r><w:rPr><w:lang w:val="fr-FR" w:eastAsia="zh-CN"/></w:rPr><w:t>Label.</w:t></w:r></w:p>' +
+    '</w:tc></w:tr></w:tbl>' +
+    '<w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:t>Costs for the project&#160;? Include the budget and a breakdown of all expenses.</w:t></w:r></w:p>' +
+    p('After') +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 12, [['Label.', 'After']], 'square');
+});
+
+test('two editors wrap cell text at the saved paragraph offset', async () => {
+  const square = picture(1, true)
+    .replace('behindDoc="1"', 'behindDoc="0"')
+    .replace('<wp:wrapNone/>', '<wp:wrapSquare wrapText="bothSides"/>')
+    .replace('>12700<', '>177800<')
+    .replaceAll('cx="254000"', 'cx="3048000"');
+  const label = p('Label\nValue').replace('</w:p>', square + '</w:p>');
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    `<w:tr><w:tc>${label}</w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Label', 'After']], 'cell');
+});
+
+test('two editors preserve nonbreaking spaces before punctuation in a justified cell', async () => {
+  const question =
+    '<w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:rPr><w:lang w:val="fr-FR" w:eastAsia="zh-CN"/></w:rPr><w:t>Budget&#160;?</w:t></w:r></w:p>';
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    `<w:tr><w:tc>${question}</w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Budget\u00a0?', 'After']]);
+});
+
+test('two editors preserve punctuation across matching runs during edits', async () => {
+  const run = (text: string) => `<w:r><w:rPr><w:kern w:val="2"/></w:rPr><w:t>${text}</w:t></w:r>`;
+  const label = '<w:p>' + run('COST') + run(', total') + '</w:p>';
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    `<w:tr><w:tc>${label}</w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['COST', 'After']]);
+});
+
+test('a floating table anchored to a section mark leaves no extra line in either editor', async () => {
+  const form =
+    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="100"/><w:tblW w:w="4800" w:type="dxa"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    p('Cell') +
+    `</w:tc></w:tr></w:tbl><w:p><w:pPr><w:sectPr>${page}</w:sectPr></w:pPr></w:p>` +
+    p('After', 120) +
+    `<w:sectPr><w:type w:val="continuous"/>${page}</w:sectPr>`;
+  // The 145 pt body fits the offset, the row, and the next line with 6 pt left.
+  await checkPeers(form, 15, [['Cell', 'After']]);
+});
+
+test('two editors keep a framed heading above a split floating table', async () => {
+  const heading = p('Heading', 12).replace(
+    '<w:pPr>',
+    '<w:pPr><w:framePr w:w="4100" w:wrap="around" w:vAnchor="text" w:hAnchor="page" w:x="650" w:y="200"/>'
+  );
+  const form =
+    p('Lead', 12) +
+    heading +
+    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="601"/><w:tblW w:w="4800" w:type="dxa"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    p('Cell', 12).repeat(14) +
+    '</w:tc></w:tr></w:tbl>' +
+    p('After', 12) +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Heading'], ['After']]);
+});
+
+test('two editors keep selections aligned with an unavailable proportional font', async () => {
+  const label = p('Label').replace(
+    '<w:r>',
+    '<w:r><w:rPr><w:rFonts w:ascii="Unlisted" w:hAnsi="Unlisted"/></w:rPr>'
+  );
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    `<w:tr><w:tc>${label}</w:tc></w:tr></w:tbl>${p('Value')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Label', 'Value']], false, true);
+});
+
+test('two editors keep editable text after misplaced run properties', async () => {
+  const label = p('Label').replace('<w:r>', '<w:rPr/><w:r>');
+  const value = p('Value').replace('<w:r>', '<w:rPr><w:vanish/></w:rPr><w:r>');
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    `<w:tr><w:tc>${label}</w:tc></w:tr></w:tbl>${value}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Label', 'Value']]);
+});
+
+test('two editors reserve the closing rule even with a saved page break in the row', async () => {
+  const rules = ['top', 'bottom', 'insideH']
+    .map((edge) => `<w:${edge} w:val="single" w:sz="4"/>`)
+    .join('');
+  // Two 71.85 pt lines plus three half-point rules exceed the 145 pt body.
+  const row = (text: string, saved = false) => {
+    const line = p(text, 71.85);
+    return (
+      '<w:tr><w:tc>' +
+      (saved ? line.replace('<w:r>', '<w:r><w:lastRenderedPageBreak/>') : line) +
+      '</w:tc></w:tr>'
+    );
+  };
+  const form =
+    `<w:tbl><w:tblPr><w:tblBorders>${rules}</w:tblBorders></w:tblPr>` +
+    '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    row('First') +
+    row('Middle', true) +
+    row('Last') +
+    `</w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['First'], ['Middle'], ['Last']]);
+});
+
+test('two editors keep vertical labels and remote selections aligned after reconnection', async () => {
+  const cell = (dir: string, label: string) =>
+    `<w:tc><w:tcPr><w:textDirection w:val="${dir}"/></w:tcPr>${p(label)}</w:tc>`;
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="800"/><w:gridCol w:w="800"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:val="1800" w:hRule="atLeast"/></w:trPr>' +
+    cell('tbRl', 'Down') +
+    cell('btLr', 'Upward') +
+    `</w:tr></w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Down', 'Upward']]);
+});
+
+test('two editors hyphenate a word across matching runs during edits', async () => {
+  const runs = ['Si', 'l', 'bentrennung']
+    .map((text) => `<w:r><w:rPr><w:lang w:val="de-DE"/></w:rPr><w:t>${text}</w:t></w:r>`)
+    .join('');
+  const form =
+    '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="1300"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="1300"/></w:tblGrid>' +
+    `<w:tr><w:tc><w:p>${runs}</w:p></w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  try {
+    await installHyphenation({ patterns: PACKAGE_PATTERNS, preload: ['de-DE'] });
+    await checkPeers(form, 15, [['Silben', 'After']], false, false, true);
+  } finally {
+    installHyphenationProvider(null);
+  }
+});
+
+async function checkPeers(
+  body: string,
+  mode: number,
+  labels: string[][],
+  pictures: boolean | 'square' | 'cell' = false,
+  fontTable = false,
+  hyphenate = false
+) {
+  const harness = createPeerHarness('form-pagination-' + mode, { offlineEditing: true });
+  const source = zipDocument(body, {
+    overrides:
+      (fontTable
+        ? '<Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+        : '') +
+      (pictures
+        ? '<Default Extension="png" ContentType="image/png"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+        : '') +
+      '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>',
+    documentRels: `<Relationships xmlns="${REL}"><Relationship Id="s" Type="${OD}/settings" Target="settings.xml"/>${fontTable ? `<Relationship Id="fonts" Type="${OD}/fontTable" Target="fontTable.xml"/><Relationship Id="sty" Type="${OD}/styles" Target="styles.xml"/>` : ''}${pictures ? `<Relationship Id="sty" Type="${OD}/styles" Target="styles.xml"/><Relationship Id="pic" Type="${OD}/image" Target="media/image.png"/>` : ''}</Relationships>`,
+    extraXml: {
+      ...(fontTable
+        ? {
+            'word/styles.xml': `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Document Face" w:hAnsi="Document Face"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`,
+            'word/fontTable.xml': `<w:fonts xmlns:w="${W}"><w:font w:name="Unlisted"><w:family w:val="modern"/><w:pitch w:val="variable"/></w:font></w:fonts>`,
+          }
+        : {}),
+      ...(pictures
+        ? {
+            'word/styles.xml': `<w:styles xmlns:w="${W}"><w:style w:type="character" w:styleId="Hide"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>`,
+          }
+        : {}),
+      'word/settings.xml': `<w:settings xmlns:w="${W}">${hyphenate ? '<w:autoHyphenation/>' : ''}<w:compat>${mode === 11 ? '<w:splitPgBreakAndParaMark/>' : ''}<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`,
+    },
+  });
+  const peers = await harness.pair(
+    pictures
+      ? zipSync({
+          ...unzipSync(source),
+          'word/media/image.png': Uint8Array.from(
+            atob(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII='
+            ),
+            (c) => c.charCodeAt(0)
+          ),
+        })
+      : source
+  );
+  const editors = [peers.alice, peers.bob].map((peer) => {
+    peer.detach();
+    return createDocxEditor({
+      fonts: [],
+      container: document.createElement('div'),
+      document: peer.room.document,
+      modules: [collaborationModule({ session: peer.room.session })],
+    });
+  });
+  type Editor = ReturnType<typeof createDocxEditor>;
+  const [alice, bob] = editors as [Editor, Editor];
+  const sync = () => {
+    for (const peer of [peers.alice, peers.bob]) peer.room.session.flushPendingJournals();
+  };
+  type Page = ReturnType<NonNullable<Editor['surface']>['layout']>['pages'][number];
+  const blocks = (page: Page) =>
+    page.fragments.flatMap((f) =>
+      f.kind === 'table'
+        ? [f, ...f.rows.flatMap((row) => row.cells.flatMap((cell) => cell.blocks))]
+        : [f]
+    );
+  const geometry = (editor: Editor) =>
+    editor
+      .surface!.layout()
+      .pages.map((page) => [
+        page.anchoredDrawings?.map((d) => [d.x, d.y]),
+        blocks(page).map((fragment) =>
+          fragment.kind === 'paragraph'
+            ? fragment.lines.map((line) => [
+                line.box,
+                line.baseline,
+                line.drawings?.map((d) => [d.x, d.y]),
+                line.spans.map((span) => span.text).join(''),
+              ])
+            : fragment.box
+        ),
+      ]);
+  const converge = async () => {
+    sync();
+    const left = alice.surface!.session.currentPackage();
+    const right = bob.surface!.session.currentPackage();
+    expect(packageFingerprint(left)).toBe(packageFingerprint(right));
+    expect(saveReopenDigest(left)).toEqual(saveReopenDigest(right));
+    expect(geometry(alice)).toEqual(geometry(bob));
+    const cold = createDocxEditor({
+      fonts: [],
+      container: document.createElement('div'),
+      document: await alice.save(),
+    });
+    try {
+      expect(geometry(cold)).toEqual(geometry(alice));
+    } finally {
+      cold.destroy();
+    }
+  };
+  try {
+    await converge();
+    const pages = alice.surface!.layout().pages;
+    expect(pages).toHaveLength(labels.length);
+    if (pictures === 'cell') {
+      expect(pages[0]!.anchoredDrawings).toHaveLength(1);
+      expect(pages[0]!.anchoredDrawings![0]!.y).toBeCloseTo(14, 2);
+    } else if (pictures) {
+      expect(pages[0]!.anchoredDrawings).toHaveLength(2);
+      if (pictures === 'square')
+        expect(pages[0]!.anchoredDrawings!.map((d) => d.x).sort((a, b) => a - b)).toEqual([2, 24]);
+      else
+        expect(
+          pages[0]!.fragments.some(
+            (f) => f.kind === 'paragraph' && f.lines.some((l) => l.drawings?.length)
+          )
+        ).toBe(true);
+    } else expect(pages[0]!.fragments.some((f) => f.kind === 'table')).toBe(true);
+    if (hyphenate) {
+      expect(
+        blocks(pages[0]!).some(
+          (f) =>
+            f.kind === 'paragraph' && f.lines.some((line) => line.spans.at(-1)?.optionalHyphenBreak)
+        )
+      ).toBe(true);
+    }
+    for (const [index, names] of labels.entries())
+      for (const text of names) {
+        const fragment = blocks(pages[index]!).find(
+          (f) => f.kind === 'paragraph' && f.lines.some((l) => l.spans.some((s) => s.text === text))
+        );
+        if (fragment?.kind !== 'paragraph') throw Error('Missing ' + text);
+        const paragraphId = fragment.paragraphId;
+        const select = (editor: Editor, offset: number, end = offset) =>
+          editor.surface!.setSelection({
+            anchor: { paragraphId, offset },
+            head: { paragraphId, offset: end },
+          });
+        select(alice, 1, 3);
+        applyAwarenessUpdate(
+          peers.bob.awareness,
+          encodeAwarenessUpdate(peers.alice.awareness, [peers.alice.ydoc.clientID]),
+          'test'
+        );
+        const remote = peers.bob.room.session.remoteSelections()[0]!;
+        for (const side of ['anchor', 'head'] as const) {
+          const local = caretAt(alice.surface!.layout(), alice.surface!.state().selection[side]);
+          expect(local).toBeTruthy();
+          expect(
+            caretAt(bob.surface!.layout(), {
+              paragraphId: remote[side].nodeId,
+              offset: remote[side].offset,
+            })
+          ).toEqual(local);
+        }
+        peers.pause();
+        select(bob, 2);
+        expect(alice.exec({ type: 'deleteText' }).ok).toBe(true);
+        expect(bob.exec({ type: 'insertText', text: 'Z' }).ok).toBe(true);
+        sync();
+        peers.resume();
+        await converge();
+        expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+        await converge();
+        expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+        await converge();
+      }
+  } finally {
+    editors.forEach((e) => e.destroy());
+    harness.cleanup();
+  }
+}

@@ -8,11 +8,11 @@ import { paintSemanticLayout } from '../semantic-paint.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
-test('paint rotates btLr table-cell content as one layout-owned plane', () => {
+test.each(['btLr', 'tbRl'])('paint turns %s table-cell content as one plane', (direction) => {
   const body =
     '<w:tbl><w:tblGrid><w:gridCol w:w="510"/></w:tblGrid>' +
     '<w:tr><w:trPr><w:trHeight w:val="2000" w:hRule="exact"/></w:trPr>' +
-    '<w:tc><w:tcPr><w:textDirection w:val="btLr"/></w:tcPr>' +
+    `<w:tc><w:tcPr><w:textDirection w:val="${direction}"/></w:tcPr>` +
     '<w:p><w:r><w:t>vertical label</w:t></w:r></w:p>' +
     '</w:tc></w:tr></w:tbl>';
   const read = readOoxmlPart(`<w:document xmlns:w="${W}"><w:body>${body}</w:body></w:document>`, {
@@ -24,9 +24,13 @@ test('paint rotates btLr table-cell content as one layout-owned plane', () => {
   const container = document.createElement('div');
   paintSemanticLayout(container, layout, { scale: 1 });
 
-  const content = container.querySelector<HTMLElement>('.docx-table-cell-content-btlr')!;
+  const content = container.querySelector<HTMLElement>(
+    `.docx-table-cell-content-${direction.toLowerCase()}`
+  )!;
   expect(content.style.width).toBe('100px');
   expect(content.style.height).toBe('25.5px');
-  expect(content.style.transform).toBe('translateY(100px) rotate(-90deg)');
+  expect(content.style.transform).toBe(
+    direction === 'tbRl' ? 'translateX(25.5px) rotate(90deg)' : 'translateY(100px) rotate(-90deg)'
+  );
   expect(content.textContent).toBe('vertical label');
 });

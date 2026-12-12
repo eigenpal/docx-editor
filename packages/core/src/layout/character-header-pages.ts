@@ -14,6 +14,11 @@ const pages = new WeakMap<object, HeaderPages>();
 export function registerCharacterHeaderPages(furniture: PageFurniture, value: HeaderPages): void {
   pages.set(furniture, value);
 }
+/** Gives `to`, a copy of `from`, the page-specific header stories of `from`. */
+export function carryCharacterHeaderPages(from: PageFurniture, to: PageFurniture): void {
+  const value = pages.get(from);
+  if (value) pages.set(to, value);
+}
 export function characterHeaderPageToken(furniture: object): string {
   return pages.get(furniture)?.token ?? '';
 }

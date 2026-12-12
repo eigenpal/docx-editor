@@ -50,6 +50,11 @@ export interface PendingLine {
   hangingMarkBlank?: number;
   /** Character highlight and shading band shared by the line's runs (`setCharacterFillBand`). */
   characterFillBand?: LineRecord['characterFillBand'];
+  /**
+   * The line holds only the section mark after a closing text-wrapping break
+   * (`section-mark-tail.ts`). At a page bottom all of it may cross the bottom text margin.
+   */
+  sectionMarkOnly?: true;
   /** When true, layout must start a new page after this line is placed. */
   pageBreakAfter?: boolean;
   /** When true, layout must advance to the next authored section column. */
@@ -109,6 +114,8 @@ export interface PendingLine {
    * first line after page breaks that open it ({@link holdsOnlyPageBreak}). Absent when zero.
    */
   firstLineOffset?: number;
+  /** Where the list marker sits against the line's baseline (`LineMarkerDrop`). */
+  markerDrop?: number;
   /**
    * The horizontal passage a float left this line, when that passage is narrower than the
    * paragraph's measure and holds the whole line.
@@ -584,6 +591,7 @@ export function frozenLine(line: PendingLine): PendingLine {
         ? { anchorClearanceBefore: line.anchorClearanceBefore }
         : {}),
       ...(line.firstLineOffset ? { firstLineOffset: line.firstLineOffset } : {}),
+      ...(line.markerDrop ? { markerDrop: line.markerDrop } : {}),
       ...(line.wrapSegment ? { wrapSegment: Object.freeze({ ...line.wrapSegment }) } : {}),
       ...(line.wrapPassages
         ? {

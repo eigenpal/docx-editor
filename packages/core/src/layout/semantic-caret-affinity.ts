@@ -2,7 +2,7 @@ import { PAGE_BREAK_CHAR } from '../store/package/hard-break.ts';
 import { lineSegmentFor } from './line-segments.ts';
 import { clipParagraphBox } from './paragraph-frame-clip.ts';
 import { caretBoxOnLine } from './semantic-hit-test.ts';
-import { bottomToTopCaretInLayout } from './table-cell-text-direction.ts';
+import { verticalCellCaretInLayout } from './table-cell-text-direction.ts';
 import type { PlacedLine } from './paragraph-lines.ts';
 import type { SemanticLayout } from './semantic-records.ts';
 import type { CaretAtOptions, CaretGeometry, SemanticPosition } from './semantic-interaction.ts';
@@ -35,7 +35,7 @@ export function preferredLineCaret(
       clipBox
     );
     if (!box) continue;
-    return bottomToTopCaretInLayout(layout, {
+    return verticalCellCaretInLayout(layout, {
       position,
       x: box.x,
       y: box.y,

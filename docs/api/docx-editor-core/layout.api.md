@@ -31,6 +31,10 @@ export interface AnchoredDrawingRecord extends Omit<InlineDrawingRecord, 'kind' 
     readonly anchorParagraphId: string;
     // (undocumented)
     readonly behindDocument: boolean;
+    readonly cellSpan?: {
+        readonly left: number;
+        readonly right: number;
+    };
     // (undocumented)
     readonly horizontalFrame: DrawingHorizontalReferenceFrame;
     // (undocumented)
@@ -428,6 +432,8 @@ export interface CjkTypographySettings {
     // @internal
     readonly alternateLineEndFit?: true;
     // @internal
+    readonly balancedSpaceDefaults?: false;
+    // @internal
     readonly balancedSpaceShrink?: true;
     // @internal
     readonly balancedWidths?: true;
@@ -441,6 +447,8 @@ export interface CjkTypographySettings {
     readonly noBreakSpaceJoinsSpaces?: true;
     readonly punctuationKerning?: boolean;
     readonly sourceEastAsianFont?: boolean;
+    // @internal
+    readonly spaceBreaksBeforeClosingMark?: true;
     readonly strict: boolean;
     // @internal
     readonly word97LineBreaks?: true;
@@ -2408,7 +2416,12 @@ export interface LineEffectRoom {
 export function lineEndOffset(layout: SemanticLayout, line: LineRecord): number;
 
 // @public
-export interface LineRecord extends LineEffectRoom {
+export interface LineMarkerDrop {
+    readonly markerDrop?: number;
+}
+
+// @public
+export interface LineRecord extends LineEffectRoom, LineMarkerDrop {
     readonly anchorRevisions?: readonly RevisionAttribution[];
     readonly baseline: number;
     // (undocumented)
@@ -3159,6 +3172,8 @@ export function paragraphContextualSpacing(props: readonly OoxmlProperty[]): boo
 // @public
 export interface ParagraphFragmentRecord {
     readonly alignment: 'left' | 'center' | 'right' | 'both';
+    // @internal
+    readonly anchorDisplacement?: number;
     readonly borders?: readonly ParagraphBorderStrokeRecord[];
     readonly bottomBorder?: ParagraphBottomBorderRecord;
     // (undocumented)
@@ -4313,6 +4328,8 @@ export interface SemanticLayoutOptions {
     readonly fieldDate?: Date;
     readonly fieldResults?: FieldResultsMode;
     readonly furniture?: PageFurniture;
+    // @internal
+    readonly furniturePageCount?: number;
     // (undocumented)
     readonly geometry?: PageGeometry;
     readonly inlineDrawingLayout?: InlineDrawingLayoutContext;
@@ -4535,7 +4552,7 @@ export interface SemanticTableCell {
     readonly separatedSides?: CellBorderBox;
     readonly shading?: string;
     readonly styleFormatting: TableCellStyleFormatting;
-    readonly textDirection: 'horizontal' | 'btLr';
+    readonly textDirection: 'horizontal' | 'btLr' | 'tbRl';
     readonly topBandClearancePt?: number;
     readonly vAlign: CellVerticalAlign;
     readonly vMergeContinue: boolean;
@@ -5029,6 +5046,7 @@ export interface StyleCascadeTable extends AutoHyphenationSettings {
     readonly strictTableStyleHierarchy?: boolean;
     // (undocumented)
     readonly styles: ReadonlyMap<string, StyleDefinition>;
+    readonly suppressTopSpacing?: true;
     // @internal
     readonly textBesideBrokenFloatingTable?: true;
     readonly themeFonts: ThemeFonts;
@@ -5288,7 +5306,7 @@ export interface TableCellFragmentRecord {
     readonly revisionShadingAuthor?: string;
     readonly rowSpan?: number;
     readonly shading?: string;
-    readonly textDirection?: 'btLr';
+    readonly textDirection?: 'btLr' | 'tbRl';
     readonly vMergeContinue: boolean;
 }
 

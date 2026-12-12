@@ -8,12 +8,20 @@ const COMPLEX_SCRIPTS: ReadonlySet<string> = new Set(['Arab', 'Hebr', 'Syrc', 'T
 /**
  * Whether a run's line can take the legacy gap. Measured only for Latin text: Hebrew drawn in the
  * same version 7 face, in a complex-script run, steps by the face's own bytes (no gap).
+ * With expanded or compressed text (w:w, CT_TextScale, ECMA-376 Part 1 §17.3.2.43,
+ * ST_TextScale §17.18.95), use the typeface’s own gap. At 12 pt, single spacing
+ * (w:spacing, CT_Spacing, §17.3.1.33) then measures 2268/2048 em instead of 2355/2048.
  */
 export function takesLegacyLineGap(style: {
+  readonly horizontalScalePercent?: number;
   readonly latinLane?: unknown;
   readonly shaping?: { readonly script?: string };
 }): boolean {
-  return style.latinLane === undefined && !COMPLEX_SCRIPTS.has(style.shaping?.script ?? '');
+  return (
+    (style.horizontalScalePercent ?? 100) === 100 &&
+    style.latinLane === undefined &&
+    !COMPLEX_SCRIPTS.has(style.shaping?.script ?? '')
+  );
 }
 
 /**

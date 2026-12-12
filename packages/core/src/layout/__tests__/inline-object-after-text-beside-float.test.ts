@@ -99,11 +99,12 @@ describe('an inline picture after text beside a square-wrapped float', () => {
     ['a word', 'ab '],
   ])('stays on the line beside the float after %s', (_name, before) => {
     // The passage beside the float is 468 - 158 = 310pt wide. It holds the text and the picture.
+    // The 8pt passage left of the float is narrower than a quarter inch and holds nothing.
     const lines = lay(FLOAT + text(before) + inline(180, 42));
     expect(lines[0]!.y).toBe(0);
     expect(lines[0]!.drawings).toHaveLength(1);
     expect(lines[0]!.drawings[0]!).toBeGreaterThan(158);
-    expect(lines[0]!.drawings[0]!).toBeLessThan(158 + 20);
+    expect(lines[0]!.drawings[0]!).toBeLessThanOrEqual(158 + before.length * 6);
   });
 
   test('moves below the float when the passage cannot hold the text and the picture', () => {

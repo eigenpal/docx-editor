@@ -46,6 +46,7 @@ import type { OoxmlElement, OoxmlPart } from '@docx-editor.dev/core/store';
 import { WML_MAIN_DOCUMENT_PART } from '../store/package/opc-names.ts';
 import { summarizeFlushedPage } from './field-projection.ts';
 import { publishSingleSectionLayout } from './single-section-publish.ts';
+import { recountedFurniture, seededFurnitureCount } from './furniture-page-count.ts';
 import {
   aggregateParagraphTokensForTableBlock,
   framedTokenJoin,
@@ -95,7 +96,11 @@ import {
   paragraphFragmentBorders,
 } from './paragraph-fragment-borders.ts';
 import { holdsOnlyPageBreak } from './pending-line.ts';
-import { interimSectionAligner, publishLayoutPass } from './layout-pass-publish.ts';
+import {
+  interimSectionAligner,
+  publishLayoutPass,
+  withLayoutDisplayMode,
+} from './layout-pass-publish.ts';
 import { createLeadingBreakGroups } from './leading-break-border-group.ts';
 import { type TableAnchorFrames } from './semantic-table.ts';
 import * as tableFloat from './table-float-position.ts';
@@ -107,6 +112,7 @@ import {
   atKeptBreakY,
   holdsOnlyColumnBreak,
   opensWithPageBreak,
+  textBeforeAfterLeadingBreak,
   sectionMarkHoldsNothing,
   paragraphPaintsNothing,
 } from './body-flow-helpers.ts';
@@ -140,7 +146,6 @@ import { paragraphMergeGroupOf, storyBlocks } from './story-roots.ts';
 import {
   clipInlineDrawingToBodyBand,
   columnPaperClip,
-  publishAnchoredDrawingsForParagraph,
   anchoredDrawingAtomsInParagraph,
   pageClipRegion,
   shiftAnchoredDrawingRecords,
@@ -158,7 +163,7 @@ import {
   MAX_DRAWING_EXCLUSION_REFLOW_PASSES,
 } from './drawing-exclusion.ts';
 import { bodyLineId } from './body-line-id.ts';
-import { fragmentAnchorFrame } from './anchor-frame-lines.ts';
+import { fragmentAnchorFrame, paragraphAnchorPublishers } from './anchor-frame-lines.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { drawingTokenForTableBlockMemo, withDrawingSourceOrder } from './inline-drawing-source.ts';
 import {
@@ -186,6 +191,7 @@ import {
   sectionLineGridPt,
 } from './section-properties.ts';
 import { pageBreakBeforeRules } from './page-break-before.ts';
+import { pageTopLine } from './suppress-top-spacing.ts';
 import { geometryOnPage } from './page-geometry.ts';
 import { geometryForLayout } from './page-margin-settings.ts';
 import { previousBodyLayout } from './previous-body-pages.ts';
@@ -341,7 +347,8 @@ function* layoutInModeSteps(
   );
   const optionsForBody = refFields === null ? optionsWithLists : { ...optionsWithLists, refFields };
 
-  function* runBodySteps(opts: SemanticLayoutOptions): LayoutSteps<SemanticLayout> {
+  function* runBodySteps(raw: SemanticLayoutOptions, recount = true): LayoutSteps<SemanticLayout> {
+    const opts = recount && sections.length === 1 ? seededFurnitureCount(raw) : raw;
     const [roundBlocks, roundSections] = noteRoundBlocks(part, blocks, sections, opts);
     if (sections.length > 1) {
       // Reports document pages as each section completes them, labelled as a single section's.
@@ -384,19 +391,13 @@ function* layoutInModeSteps(
       }),
       { ...interim, measurer: options.measurer }
     );
-    return publishSingleSectionLayout(laid, sectionNumbering, opts);
+    const published = publishSingleSectionLayout(laid, sectionNumbering, opts);
+    // A NUMPAGES field showing the count found moves a header or footer: lay out once more.
+    const recounted = recountedFurniture(published, furniture, opts, recount);
+    return recounted ? yield* runBodySteps(recounted, false) : published;
   }
   const finish = (layout: SemanticLayout): SemanticLayout => {
-    let projected = layout;
-    if (layout.displayMode !== displayMode) {
-      const { contentControls, controlContextToken, ...base } = layout;
-      projected = {
-        ...base,
-        displayMode,
-        ...(contentControls !== undefined ? { contentControls } : {}),
-        ...(controlContextToken !== undefined ? { controlContextToken } : {}),
-      };
-    }
+    let projected = withLayoutDisplayMode(layout, displayMode);
     // Reused records keep the labels they were laid out with; renumbered ones get theirs here.
     // A sliced open's prefix passes only append blocks, which renumber nothing before them.
     if (options.session && options.bodyBlockLimit === undefined) {
@@ -510,9 +511,7 @@ function* layoutBlocksPass(
   const keptTables = tableKeepFlow(options, contentWidth, styleCascade);
 
   // PAGE FURNITURE. A header taller than the top-margin remainder pushes that page's content
-  // area down, and the header a page shows is the one its OWN variant
-  // resolves to — see `page-furniture-insets.ts` for why the worst case over the variants is
-  // not the same thing.
+  // area down, by the variant the page itself shows (`page-furniture-insets.ts`).
   const furniture = options.furniture;
   const headerDistance = geometry.headerDistance ?? 36;
   const footerDistance = geometry.footerDistance ?? 36;
@@ -523,7 +522,7 @@ function* layoutBlocksPass(
     options.furniturePageNumberStart ?? (options.pageIndexStart ?? 0) + 1;
   const hostNumber = options.continuedPageFurniture?.pageFieldSource?.pageNumber;
   const furnitureContext =
-    furnitureLayoutContext(furniture, headerDistance, footerDistance) +
+    furnitureLayoutContext(furniture, headerDistance, footerDistance, options.titlePageIndex) +
     (furniture?.evenAndOddHeaders || geometry.evenPageMargin
       ? `|fp:${furniturePageNumberStart & 1}${hostNumber === undefined ? '' : hostNumber & 1}`
       : '');
@@ -543,6 +542,7 @@ function* layoutBlocksPass(
     pageIndexStart,
     pageNumberStart: furniturePageNumberStart,
     ...(options.continuedPageInsets ? { continuedPageInsets: options.continuedPageInsets } : {}),
+    ...(options.titlePageIndex ? { titlePageIndex: options.titlePageIndex } : {}),
   });
   /**
    * What the body flow measures a page-field placeholder against.
@@ -615,6 +615,7 @@ function* layoutBlocksPass(
     pageIndexStart,
     pageNumberStart: furniturePageNumberStart,
     hostPageNumber: hostNumber,
+    ...(options.titlePageIndex ? { titlePageIndex: options.titlePageIndex } : {}),
     contentWidth: contentWidthForReflow,
     insetsFor,
     pageCount: () => pages.length,
@@ -1119,7 +1120,10 @@ function* layoutBlocksPass(
     ownTableStaysForAnchor(pageExclusionZones(), anchorId, {
       column: columns.count > 1 ? flowColumnIndex : undefined,
       pushed: earlierLinePush.of(pages.length, flowColumnIndex, anchorId),
-      overrun: cursorY + extent - contentHeight(),
+      positionedTables,
+      cursorY,
+      extent,
+      bottom: contentHeight(),
     });
   /** Records that `anchorId` reached `anchorY` on the page being filled. */
   // `cursorY` is declared below, so it is read in the body and not in a parameter default.
@@ -1133,10 +1137,8 @@ function* layoutBlocksPass(
     );
   // Pass-local: the shared flow token prevents checkpoint resume inside this group.
   const terminalTextTableIds = new Set<string>();
-  // A continuous section resumes the previous section's column rather than opening a
-  // sheet, so its first block starts at that column's used height and its first paragraph
-  // is NOT at a page top — page-top space-before suppression must not apply to it, and the
-  // preceding paragraph's space-after still collapses against its space-before.
+  // A continuous section resumes below earlier content. Keep the previous paragraph's
+  // space after and suppress space before only at a page top.
   const paragraphFrames = new ParagraphFrameFlow();
   let cursorY = flowStartY;
   // A continuous section can open its column region below content already on the sheet.
@@ -1225,7 +1227,8 @@ function* layoutBlocksPass(
       anchorId,
       flowColumnIndex,
       anchorLines,
-      markPageParityRead
+      markPageParityRead,
+      publishFramePictures
     ))
       pageFragments.push(fragment);
   };
@@ -1275,6 +1278,15 @@ function* layoutBlocksPass(
       sourceOrderOf,
       options.inlineDrawingLayout ? anchorFrameBase : undefined
     );
+  const { publishPictures, publishFramePictures } = paragraphAnchorPublishers(
+    prepared,
+    anchorScope,
+    anchorFrameBase,
+    pageContentClip,
+    measurer,
+    sourceOrderOf,
+    collectAnchoredDrawings
+  );
 
   const carryDeferredToNextPage = (): void => {
     if (deferredAnchoredDrawings.length === 0) return;
@@ -1481,7 +1493,7 @@ function* layoutBlocksPass(
   });
 
   const { breaksBeforeAt, keepsBeforeAtPageStart, spaceBeforeAt } = pageBreakBeforeRules(
-    prepared.length,
+    { blocks: prepared, floatingTables: positionedTablePolicy },
     options.compatibilityMode,
     () => firstParagraphOfSection,
     // The HTML automatic gap only: under fixed spacing the authored measurement stays.
@@ -1827,10 +1839,10 @@ function* layoutBlocksPass(
         }
       }
     );
-  /** The section's last block, when it is an empty paragraph carrying the section mark. */
+  /** The section's last flow block, when it is an empty paragraph carrying the section mark. */
   const emptySectionMarkAt = (at: number, lines?: readonly PendingLine[]) => {
     const mark = prepared[at];
-    return at === prepared.length - 1 &&
+    return at === prepared.length - 1 - (options.trailingHostFloats ?? 0) &&
       mark?.kind === 'paragraph' &&
       !mark.frame &&
       paragraphSectionNode(mark.paragraph) !== undefined &&
@@ -1842,9 +1854,12 @@ function* layoutBlocksPass(
   /** The mark a trailing page break kept on its own sheet (`markJoinsBreakSheet`). */
   let markOnBreakSheet = -1;
   /** `markStaysAfterTable` for the paragraph at `at`, before a continuous section. */
-  const staysAfterTable = (at: number, entry: PreparedParagraph): boolean =>
-    options.sectionMarkCollapses === true &&
-    markStaysAfterTable(entry.paragraph, prepared[at - 1], options.compatibilityMode);
+  const staysAfterTable = (at: number, entry: PreparedParagraph): boolean => {
+    const previous = prepared[at - 1];
+    if (!options.sectionMarkCollapses || previous?.kind !== 'table') return false;
+    const anchor = positionedByTable.get(previous.table.id);
+    return markStaysAfterTable(entry.paragraph, anchor, options.compatibilityMode);
+  };
   // Before a continuous section, the empty closing mark is out of flow; its fragment stays.
   const collapsesSectionMark = (at: number, lines?: readonly PendingLine[]): boolean => {
     if (at === markOnBreakSheet) return true;
@@ -2010,7 +2025,6 @@ function* layoutBlocksPass(
       }
       if (
         positionedTablePolicy.has(entry.table.id) &&
-        !furnitureHoldsTables &&
         tableWrap.admitsAtAnchor(entry.table, tableDeps, {
           allowBreak: columns.count === 1,
           zones: admission(
@@ -2042,9 +2056,14 @@ function* layoutBlocksPass(
         registerTableCellBreakKeys(waitingTable, collectingCellBreakKeys.keys());
         collectingCellBreakKeys.end();
       }
-      // Text frames (17.3.1.11) before an ordinary table anchor at the table; it then stands
-      // beside them or below them (`table-float-collision.ts`).
-      if (!inFlow && tableDeps.pageExclusionZones && paragraphFrames.checkpoint())
+      // ECMA-376 Part 1, w:framePr (CT_FramePr, §17.3.1.11) and w:tblpPr
+      // (CT_TblPPr, §17.4.57) use ST_VAnchor (§17.18.100). A text-anchored table in flow shares
+      // the preceding frame's text position. Publish the frame before the table
+      // can split and move the cursor to its continuation page.
+      if (
+        (inFlow ? inFlow.float.vertAnchor === 'text' : tableDeps.pageExclusionZones) &&
+        paragraphFrames.checkpoint()
+      )
         publishParagraphFrames(entry.table.id, cursorY);
       // An in-flow table anchors the floating tables before it, and starts below the bands
       // of those floats, or of a page-positioned float spanning the column, that cross its top.
@@ -2091,19 +2110,17 @@ function* layoutBlocksPass(
     const previousEntry = index > 0 ? prepared[index - 1] : undefined;
     const nextEntry = prepared[index + 1];
     const listItem = listItems?.get(paragraph.id) ?? entry.listItem;
-    // `w:firstLine` moves the first line right of the indent, `w:hanging` moves it left.
-    // The schema treats them as mutually exclusive; where a file states both, hanging
-    // wins.
-    // A NUMBERED/BULLETED paragraph's first-line slot belongs to the MARKER: `listMarkerBox`
-    // places it at `left - hanging` (or at `left + firstLine` for a positive-firstLine
-    // level), and `w:suff` puts the text back at `left` — or after the marker, or at
-    // the next tab stop past an overflowing one (§17.9.30).
+    // A list marker owns the first-line slot (§17.9.30). A hanging indent wins
+    // when both firstLine and hanging are present.
     const paragraphId = paragraph.id;
-    // `w:between` (§17.3.1.24): consecutive paragraphs with IDENTICAL border settings are ONE
-    // bordered block — the box opens above the first and closes below the last, and
-    // each interior boundary carries `w:between` or nothing. Applying a box to three selected
-    // paragraphs draws one box, not three, and this is why.
-    // A paragraph that opens with a page break leaves the group: its text opens a new box.
+    const textTablesFit = () =>
+      tableWrap.staysBeforeAnchorBreak(
+        positionedTables,
+        pendingFloatIds,
+        paragraphId,
+        () => cursorY + anchorTableBand(paragraphId, cursorY, 0) <= contentHeight()
+      );
+    // Matching borders share a box until a page break (§17.3.1.24).
     const continuesAbove = leadingBreakGroups.joins(previousEntry, entry);
     // A collapsed section mark paints no rules, so the box above it closes on its own.
     const continuesBelow =
@@ -2123,9 +2140,7 @@ function* layoutBlocksPass(
       (pageFragments.length > 0 || cursorY > 0) &&
       index !== markOnBreakSheet
     ) {
-      const fits = () => cursorY + anchorTableBand(paragraphId, cursorY, 0) <= contentHeight();
-      if (tableWrap.staysBeforeAnchorBreak(positionedTables, pendingFloatIds, paragraphId, fits))
-        noteAnchor(paragraphId, cursorY);
+      if (textTablesFit()) noteAnchor(paragraphId, cursorY);
       flushPage();
       previousSpaceAfter = 0;
     }
@@ -2159,12 +2174,11 @@ function* layoutBlocksPass(
         (columnRegionBottom === undefined || pages.length !== columnRegionPage) &&
         columnIndex + 1 >= columns.count);
     // Floating tables and text frames anchor at the paragraph start, which would stay behind.
-    const breakLineFits = () => cursorY + (lines[0]?.height ?? 0) <= contentHeight() + 0.01;
     const leadingBreak = (): boolean =>
       leadingBreakGroups.admits(previousEntry, entry) &&
       paragraphFrames.checkpoint() === undefined &&
       !tableFloat.positionedTablesByAnchor(positionedTables).has(paragraphId) &&
-      opensWithPageBreak(entry, lines, options.inlineDrawingLayout, breakLineFits());
+      opensWithPageBreak(entry, lines, options, contentHeight() - cursorY);
     // `w:contextualSpacing` (17.3.1.9) drops the gap between paragraphs of the SAME style.
     // ListParagraph styles can set it to suppress paragraph gaps between list items.
     const spacing = contextualParagraphSpacing(
@@ -2250,11 +2264,14 @@ function* layoutBlocksPass(
         !!lines[0] && pageFit.crosses(lines[0], lines.length <= 1, ownY, cursorY, lead + topExtent);
       // A final kept table row already prices the next paragraph as part of its group
       // (`w:keepNext`, CT_OnOff, ECMA-376 Part 1 §17.3.1.15).
-      if (keeps.keepNext && !keepsNext[index - 1] && !keptTables.endsKept(previousEntry)) {
+      const keepHead =
+        keeps.keepNext && !keepsNext[index - 1] && !keptTables.endsKept(previousEntry);
+      if (keepHead) {
         needed = keepChains.reserve(needed, index, previousSpaceAfter, {
           cursorY,
           contentHeight: contentHeight(),
-          lead,
+          lead:
+            lead + tableWrap.keptTableSkip(firstZones, paragraphId, lines[0]?.exclusionSkipBefore),
           topExtent,
           pricedLead: collapsedMark
             ? 0
@@ -2265,7 +2282,8 @@ function* layoutBlocksPass(
       const overflows = cursorY + needed > contentHeight() || anchorMoves;
       if (overflows && cursorY > 0 && !holdsSheet() && !leadingBreak()) {
         const plainExtent = lead + topExtent + (lines[0]?.height ?? 0) + firstTail;
-        if (!frame && ownTableStays(paragraphId, plainExtent)) noteAnchor(paragraphId, cursorY);
+        if ((keepHead && textTablesFit()) || ownTableStays(paragraphId, plainExtent))
+          noteAnchor(paragraphId, cursorY);
         advanceColumn();
         previousSpaceAfter = 0;
         rebreakInCurrentColumn(0);
@@ -2277,12 +2295,12 @@ function* layoutBlocksPass(
       cursorY === 0 &&
       !regionHasFragments() &&
       !ownTableKeepsTop(options.compatibilityMode, pageExclusionZones(), paragraphId);
-    // Lines holding only a leading page break take no space before and draw no rule. Both
-    // open the text after the breaks, on its own sheet.
+    // Leading break lines take no space before and draw no rule; the text after them opens.
     let breakLinesOnly = !frame && leadingBreak();
-    // Collapsed with the space after above, in every mode: the text keeps what it would get.
     const collapsedBefore = collapsedSpaceBefore(spacing.before, previousSpaceAfter);
-    const textBefore = breakLinesOnly ? collapsedBefore : 0;
+    const textBefore = breakLinesOnly
+      ? textBeforeAfterLeadingBreak(lines[0]!, collapsedBefore, options.compatibilityMode)
+      : 0;
     const appliedBefore = breakLinesOnly
       ? 0
       : appliedSpaceBefore(
@@ -2483,16 +2501,11 @@ function* layoutBlocksPass(
       };
       if (frame) paragraphFrames.add(frame, publishedFragment, frameStart?.groupId, index);
       else pageFragments.push(publishedFragment);
-      // Each fragment publishes the anchors its lines hold, framed by its own lines.
       const anchorRange = {
         start: fragmentIndex === 0 ? 0 : fragmentStart,
         end: isLast ? Infinity : pending[pending.length - 1]!.range.end,
       };
-      if (
-        options.inlineDrawingLayout &&
-        paragraphHasAnchors &&
-        holdsDrawingIn(entry.paragraph, anchorRange)
-      ) {
+      if (!frame && paragraphHasAnchors && holdsDrawingIn(entry.paragraph, anchorRange)) {
         const anchorFrame = fragmentAnchorFrame({
           pending,
           top,
@@ -2504,26 +2517,14 @@ function* layoutBlocksPass(
           bandSkip: bandSkip(),
           lineBeforeBandPush: lineAnchorsBeforeBandPush,
         });
-        collectAnchoredDrawings(
-          publishAnchoredDrawingsForParagraph({
-            paragraph: entry.paragraph,
-            paragraphId,
-            paragraphBox: anchorFrame.paragraphBox,
-            lines: anchorFrame.lines,
-            fragmentRange: anchorRange,
-            drawingLayout: options.inlineDrawingLayout,
-            frameBase: anchorFrameBase(),
-            columnBox: anchorColumnBox(anchorFrame.paragraphBox),
-            cellBox: null,
-            pageClip: pageContentClip(),
-            cellAnchorScope: null,
-            measurer,
-            sourceOrderOf,
-            // The drawing-context guard above is the same predicate that creates this bundle.
-            layoutTextboxStory: hostedStory!.layoutTextboxStoryFor,
-            displayMode,
-            ...(authorFilter ? { revisionAuthorFilter: authorFilter } : {}),
-          })
+        publishPictures(
+          entry.paragraph,
+          { box: anchorFrame.paragraphBox, lines: anchorFrame.lines },
+          anchorColumnBox(anchorFrame.paragraphBox),
+          anchorRange,
+          hasCompatibilityRule(options.compatibilityMode, 'columnOffsetsBesideSquare')
+            ? pageExclusionZones()
+            : undefined
         );
       }
       fragmentIndex += 1;
@@ -2543,11 +2544,9 @@ function* layoutBlocksPass(
     let emptyFurnitureAdvances = 0;
 
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
-      const pendingLine = lines[lineIndex]!;
+      let pendingLine = lines[lineIndex]!;
       const isLastLine = lineIndex === lines.length - 1;
-      // Spacing-after stays out of the fit budget (see the firstTail note above): it moves
-      // where the NEXT paragraph starts, never whether this line fits, and it clips at the
-      // page boundary rather than carrying over. Above a footnote area it must fit too.
+      // Spacing-after stays out of the fit budget (firstTail note above), except above notes.
       const tail = isLastLine ? borderExtent + closingAfter(pendingLine) : 0;
       const bandAfter = isLastLine
         ? tableBandSpaceAfter(options.compatibilityMode, spacing.after)
@@ -2621,9 +2620,8 @@ function* layoutBlocksPass(
             'wrapping page furniture leaves no room for body content'
           );
         }
-        // `w:widowControl` (§17.3.1.44) / `w:keepLines` (§17.3.1.14) change where a paragraph
-        // may be CUT, not where it fits: retreat off a stranded line, or off keepLines whole.
-        const alone = !regionHasFragments();
+        // The earlier section still occupies the page above a continuous section.
+        const alone = columnRegionTop === 0 && !regionHasFragments();
         const breakAt =
           retreats < maxRetreats
             ? adjustedBreakIndex(lineIndex, fragmentFirstLine, lines.length, keeps, alone)
@@ -2632,12 +2630,11 @@ function* layoutBlocksPass(
         // Un-placing hands line ids BACK: a line re-placed on the next page must carry the id
         // it already took, or every id below it is out of step with a clean pass.
         for (let back = lineIndex; back > breakAt; back -= 1) {
-          pending.pop();
-          const removedPending = lines[back - 1]!;
+          const removed = pending.pop()!;
           const removedSkip =
-            appliedSkipByLineIndex.get(back - 1) ?? removedPending.exclusionSkipBefore ?? 0;
+            appliedSkipByLineIndex.get(back - 1) ?? lines[back - 1]!.exclusionSkipBefore ?? 0;
           appliedSkipByLineIndex.delete(back - 1);
-          cursorY -= removedPending.height + removedSkip;
+          cursorY -= removed.box.height + removedSkip;
           lineCounter -= 1;
         }
         // Moving WHOLE preserves the next column's origin; space-before drops, the top rule travels.
@@ -2700,6 +2697,8 @@ function* layoutBlocksPass(
         keptBreakY = cursorY;
         cursorY = Math.min(cursorY, Math.max(0, contentHeight() - pendingLine.height));
       }
+      const opensPage = cursorY === 0 && pending.length === 0 && !regionHasFragments();
+      pendingLine = pageTopLine(pendingLine, entry.lineSpacing, styleCascade, opensPage);
       const { record, alignOffset } = placeBodyLine({
         pendingLine,
         paragraphId,

@@ -224,7 +224,21 @@ test('a justified line ends with its hyphen at the right edge', () => {
   expect(ragged.box.x + ragged.box.width).toBeCloseTo(15 * 6, 1);
 });
 
-test('a word that continues into another run, or holds an optional hyphen, is not hyphenated here', () => {
+test('a word across three matching runs keeps its hyphenation points and offsets', () => {
+  const boundary = '</w:t></w:r><w:r><w:rPr><w:sz w:val="22"/><w:lang w:val="de-DE"/></w:rPr><w:t>';
+  const split = ['Die Si', 'l', 'bentrennung hilft'].join(boundary);
+  const lines = linesOf(split);
+  expect(shown(lines)).toEqual(['Die Silbentren-', 'nung hilft']);
+  expect(lines[0]!.spans.at(-1)!.range.start).toBe(14);
+  expect(lines[1]!.range.start).toBe(14);
+  for (const options of [{ settings: '' }, { pPr: '<w:suppressAutoHyphens/>' }]) {
+    expect(shown(linesOf(split, options))).toEqual(['Die', 'Silbentrennung', 'hilft']);
+  }
+  const mixed = split.replace('de-DE', 'da-DK');
+  expect(shown(linesOf(mixed))).toEqual(['Die', 'Silbentrennung', 'hilft']);
+});
+
+test('a change of style or an optional hyphen prevents automatic hyphenation', () => {
   // "Silben" and "trennung" in two runs: the word stays whole.
   const split = linesOf(
     'Die Silben</w:t></w:r><w:r><w:rPr><w:sz w:val="22"/><w:b/></w:rPr><w:t>trennung hilft'

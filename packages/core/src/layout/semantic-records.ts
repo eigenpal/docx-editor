@@ -28,6 +28,7 @@ import type { ImageResourceState } from '../store/package/image-resources.ts';
 import type { RevisionAttribution } from './revision-projection.ts';
 import type { ResolvedRunStyle } from './run-style.ts';
 import type { LineEffectRoom } from './run-text-effect-extent.ts';
+import type { LineMarkerDrop } from './run-vertical-alignment.ts';
 import type { FontSlot } from './script-itemization.ts';
 import type { ResolvedCellBorders } from './table-borders.ts';
 import type { EquationSpanRecord } from './equation-layout.ts';
@@ -326,7 +327,7 @@ export interface StyleSpanRecord extends SpanPaintMetrics {
  * The unit hit-testing and caret placement resolve against. Geometry comes from HERE, never from
  * the DOM, which is what lets an empty paragraph still get a caret.
  */
-export interface LineRecord extends LineEffectRoom {
+export interface LineRecord extends LineEffectRoom, LineMarkerDrop {
   /** An authored manual line break ends this line; optional display furniture can show ↵. */
   readonly manualBreakAfter?: true;
   /** An authored page or column break ends this line; optional furniture can label it. */
@@ -469,6 +470,13 @@ export interface ParagraphFragmentRecord {
   readonly paragraphMarkSizePt?: number;
   /** A fixed text frame clips its painted ink to this fragment's box; source ranges remain intact. */
   readonly clipToBox?: true;
+  /**
+   * How far a cell paragraph sits below the top that its anchored objects follow: it moved
+   * below a lifted object of its own (`cell-lifted-anchors.ts`).
+   *
+   * @internal
+   */
+  readonly anchorDisplacement?: number;
   /**
    * The fragment retains its source identity without consuming body flow height: a positioned
    * text frame (with {@link ParagraphFragmentRecord.positionedFrame}), an empty section-mark
@@ -842,8 +850,8 @@ export interface TableCellFragmentRecord {
   readonly rowSpan?: number;
   /** Validated 6-hex cell shading fill, absent for none/auto. */
   readonly shading?: string;
-  /** Bottom-to-top cell content uses a rotated local inline axis. */
-  readonly textDirection?: 'btLr';
+  /** Vertical text uses a rotated local inline axis. */
+  readonly textDirection?: 'btLr' | 'tbRl';
   /**
    * Layout-owned resolved borders after collapsed conflict resolution.
    *

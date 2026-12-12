@@ -47,6 +47,8 @@ export interface SectionPageFurnitureInputs {
    * (`w:pgNumType/@w:start`, CT_PageNumber, ECMA-376 Part 1, 17.6.12).
    */
   readonly hostPageNumber?: number;
+  /** The section-local page that shows the `first` variant (`headerFooterVariantFor`). */
+  readonly titlePageIndex?: number;
   /** Content width the stories were laid out at. */
   readonly contentWidth: number;
   /** This section's per-page content insets, by section-local index. */
@@ -202,7 +204,12 @@ export function createSectionPageFurniture(
     );
 
   const variantFor = (index: number, pageNumberShift = 0): HeaderFooterVariantName =>
-    headerFooterVariantFor(furniture, firstPageNumber + pageNumberShift, index);
+    headerFooterVariantFor(
+      furniture,
+      firstPageNumber + pageNumberShift,
+      index,
+      inputs.titlePageIndex
+    );
 
   const furnitureFor = (
     kind: 'header' | 'footer',

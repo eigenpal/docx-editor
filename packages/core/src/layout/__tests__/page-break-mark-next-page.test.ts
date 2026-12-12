@@ -25,12 +25,18 @@ function cascadeOf(mode: number | undefined, split: boolean) {
   return buildStyleCascadeTable(null, undefined, read.part.root);
 }
 
-const PART = (() => {
-  const p = (content: string) =>
-    `<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr>${content}</w:p>`;
+function documentWithBreak(full: boolean, bordered = false) {
+  const border = bordered
+    ? '<w:pBdr><w:top w:val="single" w:sz="8"/><w:bottom w:val="single" w:sz="8"/></w:pBdr>'
+    : '';
+  const p = (content: string, spacing = '') =>
+    `<w:p><w:pPr>${border}<w:spacing w:before="0" w:after="0"${spacing}/></w:pPr>${content}</w:p>`;
   const read = readOoxmlPart(
     `<w:document xmlns:w="${W}"><w:body>` +
-      p('<w:r><w:t>Top</w:t></w:r>') +
+      p(
+        '<w:r><w:t>Top</w:t></w:r>',
+        full ? ` w:line="${bordered ? 3340 : 3400}" w:lineRule="exact"` : ''
+      ) +
       p('<w:r><w:br w:type="page"/></w:r>') +
       p('<w:r><w:t>Next</w:t></w:r>') +
       '<w:sectPr><w:pgSz w:w="4000" w:h="4000"/><w:pgMar w:left="300" w:right="300" w:top="300" w:bottom="300"/></w:sectPr>' +
@@ -39,11 +45,11 @@ const PART = (() => {
   );
   if (!read.ok) throw new Error(read.reason);
   return read.part;
-})();
+}
 
 /** The page index and top of the paragraph after the break. */
-function next(mode: number | undefined, split: boolean): [number, number] {
-  const layout = layoutSemanticDocument(PART, 0, {
+function next(mode: number | undefined, split: boolean, full = false): [number, number] {
+  const layout = layoutSemanticDocument(documentWithBreak(full), 0, {
     measurer,
     compatibilityMode: mode,
     styleCascade: cascadeOf(mode, split),
@@ -78,4 +84,24 @@ describe('a page break that ends its paragraph', () => {
   test('a modern mode ignores the option', () => {
     expect(next(15, true)).toEqual(next(15, false));
   });
+});
+
+test('a split paragraph mark keeps a standalone page break on a full page', () => {
+  for (const mode of [11, 14]) {
+    expect(next(mode, true, true)).toEqual(next(mode, true));
+    expect(next(mode, false, true)).toEqual([2, 0]);
+  }
+  expect(next(15, true, true)).toEqual([2, 0]);
+});
+
+test('a split paragraph mark closes the preceding border group before the break', () => {
+  const layout = layoutSemanticDocument(documentWithBreak(true, true), 0, {
+    measurer,
+    compatibilityMode: 11,
+    styleCascade: cascadeOf(11, true),
+  });
+  expect(layout.pages).toHaveLength(2);
+  const [above, line] = layout.pages[0]!.fragments;
+  expect(above?.kind === 'paragraph' && above.bottomBorder !== undefined).toBe(true);
+  expect(line?.kind === 'paragraph' && line.outOfFlow).toBe(true);
 });

@@ -128,3 +128,20 @@ describe('a header group that fits a page but not the room below content', () =>
     expect(pages[1]!.slice(0, 3)).toEqual(['H0', 'H1', 'H2']);
   });
 });
+
+test('a header flag after a body row keeps only the legacy row whole without repeating', () => {
+  const body =
+    '<w:tbl>' +
+    row('Before', false, 3000) +
+    '<w:tr><w:trPr><w:cantSplit w:val="0"/><w:tblHeader/></w:trPr><w:tc>' +
+    filler(6) +
+    '</w:tc></w:tr>' +
+    row('After', false, 3200) +
+    '</w:tbl>';
+  for (const mode of [11, 12, 14]) {
+    expect(rowsByPage(lay(body, mode))).toEqual([['Before'], ['F0F1F2F3F4F5'], ['After']]);
+  }
+  const modern = rowsByPage(lay(body, 15));
+  expect(modern[0]![1]).toStartWith('F0');
+  expect(modern.flat().join('')).toBe('BeforeF0F1F2F3F4F5After');
+});

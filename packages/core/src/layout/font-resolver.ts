@@ -51,7 +51,7 @@ import {
 } from './font-composition.ts';
 import { configuredDefaultFontFamily } from './font-composition.ts';
 import { failedOriginFaceLedger } from './failed-origin-faces.ts';
-import { isFailedSlotStandIn, markFailedSlotStandIn } from './failed-slot-stand-ins.ts';
+import { copyStandInKind } from './failed-slot-stand-ins.ts';
 import {
   completeDeferredAnswer,
   composeLateOrigins,
@@ -835,8 +835,7 @@ async function validateOriginAnswer(
         ...(metrics ? { lineMetrics: metrics } : {}),
         ...sampledMatch(substitution.match),
       });
-      // The fallback face of a failed slot stays one in the composed answer.
-      substitutions.push(isFailedSlotStandIn(substitution) ? markFailedSlotStandIn(copy) : copy);
+      substitutions.push(copyStandInKind(substitution, copy));
     } catch (cause) {
       droppedFaces.push(cause);
     }

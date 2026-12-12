@@ -99,7 +99,10 @@ for (const alignment of ['both', 'distribute'] as const)
             ),
             extraXml: {
               ...SOURCE.extraXml,
-              'word/styles.xml': `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault/></w:docDefaults></w:styles>`,
+              // Authored run defaults must select an East Asian face for spaces to widen.
+              'word/styles.xml':
+                `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr>` +
+                '<w:rFonts w:eastAsia="Batang"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>',
             },
           };
     const peers = await harness.pair(

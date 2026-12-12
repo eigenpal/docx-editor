@@ -9,8 +9,8 @@
 //
 // The condition is narrow on purpose, like the revision rule in `revision-visibility.ts`:
 //
-//   - The mark must be hidden by DIRECT formatting. Direct formatting decides a toggle
-//     outright, so no style cascade is needed; a mark hidden through a style keeps its line.
+//   - Direct formatting decides the toggle. In stories with a style table, the mark and
+//     the content runs can also name character styles that hide them.
 //   - The paragraph must render nothing visible. A hidden mark after visible text merges that
 //     text forward, and dropping the box would lose it, so such a paragraph keeps its box.
 //   - A paragraph or table must follow in the same container. The last paragraph of a story,
@@ -35,6 +35,13 @@
 // {@link hiddenMarkNeighboursOf} carries those neighbours on the kept paragraphs.
 
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
+import {
+  cascadeParagraphFormatting,
+  cascadeRunProperties,
+  type StyleCascadeTable,
+} from './style-cascade.ts';
+import { propertiesOfRunContainer } from './field-run-text.ts';
+import { resolveRunStyle } from './run-style.ts';
 import { readOnOffChild } from '../store/package/ooxml-shared.ts';
 import { WML_NAMESPACE_URI } from '../store/package/ooxml-tree.ts';
 import {
@@ -63,6 +70,7 @@ function wmlChild(node: OoxmlNode, localName: string): OoxmlElement | undefined 
  * Per immutable paragraph node. Every story-block enumeration asks this of every paragraph, and
  * a keystroke replaces only the edited one, so the rest answer from here.
  */
+const styledMarks = new WeakSet<OoxmlNode>();
 const markHiddenByParagraph = new WeakMap<OoxmlNode, boolean>();
 
 /** `w:pPr/w:rPr` sets `w:vanish` or `w:specVanish` on. */
@@ -71,6 +79,7 @@ export function paragraphMarkHidden(paragraph: OoxmlNode): boolean {
   if (cached !== undefined) return cached;
   const properties = wmlChild(paragraph, 'pPr');
   const markRunProperties = properties && wmlChild(properties, 'rPr');
+  if (markRunProperties && wmlChild(markRunProperties, 'rStyle')) styledMarks.add(paragraph);
   const hidden =
     markRunProperties !== undefined &&
     (readOnOffChild(markRunProperties, 'vanish') ||
@@ -189,6 +198,28 @@ function standInFor(block: OoxmlElement, neighbours: HiddenMarkNeighbours): Ooxm
   return standIn;
 }
 
+// A mark can name a character style through w:rStyle (CT_String, ECMA-376
+// Part 1 §17.3.2.29) in w:pPr/w:rPr (CT_ParaRPr, §17.3.1.29). Resolve
+// w:vanish (CT_OnOff, §17.3.2.41) separately on the mark and content.
+// Cache only the presence of a style, since the same node can outlive a style edit.
+function hiddenParagraph(
+  block: OoxmlElement,
+  displayMode: RevisionDisplayMode,
+  authorFilter?: RevisionAuthorFilter,
+  styles?: StyleCascadeTable
+): boolean {
+  if (block.kind !== 'paragraph') return false;
+  const direct = paragraphMarkHidden(block);
+  if (!styles || !styledMarks.has(block))
+    return direct && paragraphRendersNothingVisible(block, displayMode, authorFilter);
+  const base = cascadeParagraphFormatting(styles, wmlChild(block, 'pPr'));
+  if (!direct && !resolveRunStyle(base.markRunProperties).hidden) return false;
+  return paragraphRendersNothingVisible(block, displayMode, authorFilter, (run) => {
+    const props = propertiesOfRunContainer(wmlChild(run, 'rPr'));
+    return resolveRunStyle(cascadeRunProperties(base.runProperties, props, styles)).hidden === true;
+  });
+}
+
 /**
  * The blocks that lay out, without the paragraphs a hidden mark removes.
  *
@@ -207,7 +238,8 @@ export function withoutHiddenMarkParagraphs(
   displayMode: RevisionDisplayMode,
   authorFilter?: RevisionAuthorFilter,
   canStandIn: (block: OoxmlElement) => boolean = () => true,
-  mergeFieldCodes?: (first: OoxmlElement, last: OoxmlElement) => OoxmlElement | null
+  mergeFieldCodes?: (first: OoxmlElement, last: OoxmlElement) => OoxmlElement | null,
+  styles?: StyleCascadeTable
 ): OoxmlElement[] {
   let removed: Set<number> | null = null;
   let next: HiddenMarkFlowEntry | undefined;
@@ -225,8 +257,7 @@ export function withoutHiddenMarkParagraphs(
         (next.parentKey === entry.parentKey &&
           (next.block.kind === 'paragraph' ||
             (next.block.kind === 'table' && !directSpaceBefore(block))) &&
-          paragraphMarkHidden(block) &&
-          paragraphRendersNothingVisible(block, displayMode, authorFilter)));
+          hiddenParagraph(block, displayMode, authorFilter, styles)));
     if (block.kind === 'paragraph' && leaves && !carriesSectionBreak(block)) {
       (removed ??= new Set()).add(index);
       continue;

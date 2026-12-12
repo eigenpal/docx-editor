@@ -227,7 +227,7 @@ export function mergedRowFirstCellHeight(
       measuresWithAdmittedFace(deps.measurer, style) === false ? DEFAULT_RUN_STYLE : style;
     return deps.measurer.lineMetrics(measured).height;
   }
-  const whole = cell.vMergeContinue || cell.textDirection === 'btLr';
+  const whole = cell.vMergeContinue || cell.textDirection !== 'horizontal';
   const before = whole ? Math.max(0, box.spacing.before) : 0;
   return before + box.linePt + Math.max(0, box.spacing.after);
 }

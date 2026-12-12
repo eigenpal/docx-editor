@@ -13,6 +13,7 @@
 // its table to the next page first, so no zone is left behind on this one.
 
 import type { ExclusionZone } from './drawing-exclusion.ts';
+import { positionedTablesByAnchor, type PositionedTableAnchor } from './table-float-position.ts';
 import type { LayoutBox } from './semantic-records.ts';
 
 const EPSILON = 0.5;
@@ -131,8 +132,9 @@ export function createEarlierLinePush(
  * Whether a text-anchored table the previous pass placed beside `anchorId` keeps that place while
  * its anchor moves on to the next column or page: the anchor's first line fits where it stood
  * before the table moved anything (`overrun`, how far it now misses the bottom, is no more than
- * the push), so the table's band is what pushed it out. A page- or margin-positioned table
- * follows its anchor instead (`coveredLinesAnchorBand`).
+ * the push), so the table's band is what pushed it out. A page- or margin-positioned
+ * table (w:tblpPr, CT_TblPPr, ECMA-376 Part 1 §17.4.57) stays when the preceding
+ * content fits below its band in single-column flow (see `coveredLinesAnchorBand`).
  */
 export function ownTableStaysForAnchor(
   zones: readonly ExclusionZone[],
@@ -142,15 +144,26 @@ export function ownTableStaysForAnchor(
     readonly column: number | undefined;
     /** How far the raised tables of `anchorId` pushed the earlier lines on this page. */
     readonly pushed: number;
-    readonly overrun: number;
+    readonly positionedTables: readonly PositionedTableAnchor[];
+    readonly cursorY: number;
+    readonly extent: number;
+    readonly bottom: number;
   }
 ): boolean {
-  return zones.some(
-    (zone) =>
-      zone.sourceKind === 'table' &&
-      zone.anchorParagraphId === anchorId &&
-      !zone.pageFramedBand &&
-      (at.column === undefined || zone.columnIndex === at.column) &&
-      at.overrun - at.pushed <= 0
-  );
+  return zones.some((zone) => {
+    if (zone.sourceKind !== 'table' || zone.anchorParagraphId !== anchorId) return false;
+    if (!zone.pageFramedBand) {
+      const overrun = at.cursorY + at.extent - at.bottom;
+      return (at.column === undefined || zone.columnIndex === at.column) && overrun <= at.pushed;
+    }
+    const band = zone.verticalBand;
+    return (
+      at.column === undefined &&
+      zone.input.mode === 'topAndBottom' &&
+      !zone.continuedTablePart &&
+      at.cursorY <= at.bottom &&
+      at.cursorY >= band.y + band.height - TOUCH &&
+      positionedTablesByAnchor(at.positionedTables).get(anchorId)?.length === 1
+    );
+  });
 }

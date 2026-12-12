@@ -23,7 +23,7 @@ export function cellAlignedContentBottom(
   blocks: readonly BlockFragmentRecord[],
   deps: TableFlowDeps
 ): number {
-  if (cell.textDirection === 'btLr') return contentBottom;
+  if (cell.textDirection !== 'horizontal') return contentBottom;
   return Math.max(contentBottom, cellAnchorsAlignedBottom(cell.blocks, blocks, deps));
 }
 

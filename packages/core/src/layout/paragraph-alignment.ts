@@ -1,3 +1,4 @@
+import { splitPunctuationSpaces } from './span-parts.ts';
 import { OVERFLOW_TOLERANCE_PT, SLACK_RESIDUE_PT } from './paragraph-alignment-tolerance.ts';
 import { lineHangingPunctuationAdvance } from './line-hanging-punctuation.ts';
 import type { PendingLine } from './pending-line.ts';
@@ -568,6 +569,11 @@ function stretchJustifiedLine(
   // with `word-spacing`. A uniform step across every span pair invented gaps before tabs and
   // run splits and drifted every later caret by N×step. Hanging whitespace runs are not
   // slots either: a boundary between two of them took a share of the slack from the words.
+  if (noBreakSpacesStretch && !paragraphRtl && distributed === undefined) {
+    const split = splitPunctuationSpaces(spans, slotEnd, measurer);
+    slotEnd += split.length - spans.length;
+    spans = split;
+  }
   const gapBefore: number[] = [];
   // Spaces before a distributed line's first character keep their advance.
   let slotStart = 1;

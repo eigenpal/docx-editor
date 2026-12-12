@@ -17,7 +17,8 @@
 // One exception. A text form field (FORMTEXT, §17.16.5.22; `w:fldChar`, CT_FldChar, §17.16.18)
 // shows a run of U+2002 as its empty result. The U+2002 run that opens the result of such a
 // field is a placeholder, not white space: it takes room on its line, it counts in the aligned
-// width, it sets the line height, and no line ends before, inside, or after it. A U+2002 later
+// width, it sets the line height, and no line ends before, inside, or after it. Each of its
+// characters takes the advance of the digit zero (`placeholderMeasureText`). A U+2002 later
 // in the same result is ordinary white space. The same holds for a text form field in a
 // `w:fldSimple` (CT_SimpleField, §17.16.19).
 //
@@ -57,17 +58,30 @@ type Marked = {
 /**
  * A FORMTEXT result piece for the paragraph walk, with its placeholder text in a marked piece
  * of its own. `field.placeholderEnd` is the model offset where the placeholder ends so far: the
- * result start at first, then the end of each piece that holds only U+2002. The mark says only
+ * result start at first, then the end of each piece that holds only U+2002. A later piece that
+ * holds only U+2002 is placeholder text too when it continues a U+2002 run that follows U+0020. The mark says only
  * that the whole piece is placeholder text, so it stays true when a later pass cuts the piece
  * or moves its offsets. No pass joins the piece to a neighbour: a field result piece is never
  * merged (`coalesceBidiPieces`).
  */
 export function withFormTextPlaceholder(
-  field: { placeholderEnd?: number },
+  field: { placeholderEnd?: number; resultEndsWithSpace?: boolean },
   piece: FieldAwarePiece
 ): FieldAwarePiece[] {
   const { text, start } = piece;
-  if (field.placeholderEnd !== start || text.length === 0) return [piece];
+  if (field.placeholderEnd === undefined || text.length === 0) return [piece];
+  const afterSpace = field.resultEndsWithSpace === true;
+  const literal = piece.end - start === text.length && isRunOf(text, isEnSpace);
+  // The U+2002 run that follows U+0020 continues over pieces of one U+2002 each.
+  field.resultEndsWithSpace = text.endsWith(' ') || (literal && afterSpace);
+  if (field.placeholderEnd !== start) {
+    // A later run of U+2002 right after U+0020 is placeholder text too: it takes room and line
+    // height, and it opens the next line when it does not fit. After other text it stays
+    // line-end white space.
+    return literal && afterSpace
+      ? [{ ...piece, [placeholderText]: true } as FieldAwarePiece]
+      : [piece];
+  }
   let length = 0;
   // A piece that is not its own text one to one (a positional tab) ends the placeholder.
   if (piece.end - start === text.length) {
@@ -212,6 +226,16 @@ export function isolateFixedWidthSpaces(
 /** Whether a piece or a span is the placeholder of an empty text form field. */
 export function isFormFieldPlaceholder(value: object): boolean {
   return (value as Marked)[placeholder] !== undefined;
+}
+
+/**
+ * The text a placeholder is measured as: each U+2002 of the empty result of a text form field
+ * (FORMTEXT, ECMA-376 Part 1, 17.16.5.22) takes the advance of the digit zero in the run's
+ * face, which is wider than an en space in most sans-serif faces. Paint still draws `text`.
+ * Other text is measured as it is.
+ */
+export function placeholderMeasureText(owner: object, text: string): string {
+  return isFormFieldPlaceholder(owner) ? text.replace(/\u2002/g, '0') : text;
 }
 
 /** The marker a span cut from `piece` carries, so line alignment can find a placeholder. */

@@ -61,3 +61,38 @@ export function splitSpanParts(
   }
   return split;
 }
+
+// A no-break space in w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) keeps its following
+// punctuation on the same line. After line breaking, legacy w:jc (CT_Jc, §17.3.1.13;
+// ST_Jc, §17.18.44) stretches that space as it does at a run boundary.
+export function splitPunctuationSpaces(
+  spans: readonly StyleSpanRecord[],
+  end: number,
+  measurer: TextMeasurer
+): readonly StyleSpanRecord[] {
+  let result: StyleSpanRecord[] | undefined;
+  for (let index = 0; index < end; index++) {
+    const span = spans[index]!;
+    if (!span.text.includes('\u00a0') || !isSplittableSpan(span)) {
+      result?.push(span);
+      continue;
+    }
+    const parts: SpanPart[] = [];
+    let from = 0;
+    for (const match of span.text.matchAll(/\u00a0(?=[?!:;])/gu)) {
+      const to = match.index + 1;
+      parts.push({ from, to });
+      from = to;
+    }
+    if (from === 0) {
+      result?.push(span);
+      continue;
+    }
+    parts.push({ from, to: span.text.length });
+    result ??= spans.slice(0, index);
+    for (const part of splitSpanParts(span, parts, measurer)) result.push(part);
+  }
+  if (!result) return spans;
+  for (let i = end; i < spans.length; i++) result.push(spans[i]!);
+  return result;
+}

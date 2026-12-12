@@ -20,6 +20,9 @@ export interface HeldCellBreak {
   readonly base: number;
 }
 
+/** How far a cell's content box may stand past the cell span of a zone and still be inside. */
+const CELL_SPAN_TOLERANCE_PT = 0.5;
+
 /**
  * The page's exclusion zones that can reach a cell paragraph's lines, localized to the cell:
  * those that reach below its top across the paragraph's own horizontal extent, and any the
@@ -53,10 +56,16 @@ export function zonesReachingCellParagraph(
   // Tested in the page frame, so only the zones that reach are copied into the cell's frame.
   // A band that ends where the paragraph starts touches no line; the tolerance absorbs the
   // rounding a table pushed below a float can leave between the two.
+  // An object laid out in a table cell wraps the text of that cell only (`w:tc`, §17.4.65).
+  const inOtherCell = (zone: ExclusionZone) =>
+    zone.cellSpan !== undefined &&
+    (cell.originX < zone.cellSpan.left - CELL_SPAN_TOLERANCE_PT ||
+      cell.originX + cell.width > zone.cellSpan.right + CELL_SPAN_TOLERANCE_PT);
   const reaching = ordered.filter(
     (zone) =>
       zone.anchorParagraphId === cell.paragraphId ||
       (zone.verticalBand.y + zone.verticalBand.height > cell.top + 0.001 &&
+        !inOtherCell(zone) &&
         crossesContent(zone, cell.originX + cell.linesLeft, cell.originX + cell.linesRight))
   );
   return localizeExclusionZones(reaching, cell.originX, 0, { left: 0, right: cell.width });
