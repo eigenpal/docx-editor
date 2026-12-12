@@ -50,6 +50,8 @@ export interface CollaborationRoomHolder {
  */
 export interface CollaborationRoomSaveCondition {
   readonly replaces: string | null;
+  /** With room holds, refuse the save unless this server still owns a live hold. */
+  readonly serverId?: string;
 }
 
 /** A room as storage holds it. @public */
@@ -94,9 +96,16 @@ export interface CollaborationRoomStorage {
   /**
    * Record which server holds the room open, or `null` when it lets go. `load` returns the
    * record as `holder`. Write only this field: the state and the export stay as they are.
-   * Without this method, two servers of different formats must never run at the same time.
+   * Compare and write atomically, including for rooms without state yet. For acquisition
+   * (`owner` is null), require no live holder. For renewal and release, require a live
+   * hold by `owner`. Return false on conflict. Save must check the owner in the same transaction
+   * as the state digest. Without these checks, stop the old servers before starting new ones.
    */
-  hold?(roomName: string, holder: CollaborationRoomHolder | null): Promise<void> | void;
+  hold?(
+    roomName: string,
+    holder: CollaborationRoomHolder | null,
+    owner?: string | null
+  ): Promise<void | boolean> | void | boolean;
   /**
    * The names of all stored rooms. With it, the server gives a current `.docx` export to
    * each room that has none, in the background, so that every room can upgrade when a later
@@ -199,7 +208,7 @@ export type CollaborationServerEvent =
       readonly roomName: string;
     }
   | {
-      /** A drain ended: every open room holds what its connected clients had to send. */
+      /** A drain ended. Compare answered with asked to detect a timeout. */
       readonly type: 'rooms-drained';
       /** Open rooms when the drain started. */
       readonly rooms: number;
@@ -413,13 +422,16 @@ export interface CollaborationServerExtension {
   /** Forgets the connection. */
   onDisconnect(payload: CollaborationServerSocket): Promise<void>;
   /** Reads a client's answer to a drain. */
-  onStateless(payload: { readonly documentName: string; readonly payload: string }): Promise<void>;
+  onStateless(payload: {
+    readonly connection?: { readonly socketId: string };
+    readonly documentName: string;
+    readonly payload: string;
+  }): Promise<void>;
   /** Stops the hold renewal. */
   onDestroy(): Promise<void>;
   /**
    * Ask every connected client to stop editing and to send what it holds, and wait until
-   * each one answers or `timeoutMs` passes (default 2000). The stored room then holds every
-   * edit that a connected client made, and a server of a later format upgrades that room. A
+   * each one answers or `timeoutMs` passes (default 2000). Check the answer count and flush pending stores before shutdown. A
    * client that drained admits no edit until a server accepts it again. The Hocuspocus
    * `Server` drains by itself before it stops (`drainOnStop`). With another server, call
    * this before you close the connections.

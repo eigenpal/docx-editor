@@ -15,6 +15,19 @@ export function failureMessage(
   failure: CollaborationFailure,
   connection: { readonly serverUrl: string; readonly serverCommand: string }
 ): DemoFailureMessage {
+  if (failure.code === 'collaboration-client-outdated') {
+    return {
+      title: 'This tab needs an update',
+      body: 'Save a copy of any unsent changes, then reload this tab.',
+    };
+  }
+  if (failure.code === 'room-upgrade-pending' || failure.code === 'collaboration-server-outdated') {
+    return {
+      title: 'The room is updating',
+      body: 'The update is taking longer than expected. Try connecting again.',
+      retry: true,
+    };
+  }
   if (
     failure.code === 'collaboration-format-mismatch' ||
     failure.code === 'protocol-version-mismatch' ||

@@ -85,15 +85,8 @@ export {
   replaceChildRange,
 } from './materialize-freeze.ts';
 
-export type MaterializeFailureCode = 'missing-blob' | 'missing-root' | 'invalid-relationships';
-
-export type MaterializeResult =
-  | { readonly ok: true; readonly package: OoxmlPackage; readonly issues: readonly RepairIssue[] }
-  | {
-      readonly ok: false;
-      readonly code: MaterializeFailureCode;
-      readonly issues: readonly RepairIssue[];
-    };
+import type { MaterializeResult } from './materialize-result.ts';
+export type { MaterializeFailureCode, MaterializeResult } from './materialize-result.ts';
 
 /**
  * Incremental package materializer. Repair is pure: it does not write Yjs.

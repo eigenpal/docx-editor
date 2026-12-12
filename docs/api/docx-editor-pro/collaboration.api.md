@@ -186,12 +186,13 @@ export interface CollaborationRoomHolder {
 export interface CollaborationRoomSaveCondition {
     // (undocumented)
     readonly replaces: string | null;
+    readonly serverId?: string;
 }
 
 // @public
 export interface CollaborationRoomStorage {
     backUp?(roomName: string, state: Uint8Array): Promise<void> | void;
-    hold?(roomName: string, holder: CollaborationRoomHolder | null): Promise<void> | void;
+    hold?(roomName: string, holder: CollaborationRoomHolder | null, owner?: string | null): Promise<void | boolean> | void | boolean;
     list?(): AsyncIterable<string> | Iterable<string>;
     load(roomName: string): Promise<StoredCollaborationRoom | null> | StoredCollaborationRoom | null;
     save(roomName: string, room: StoredCollaborationRoom, condition?: CollaborationRoomSaveCondition): Promise<void | boolean> | void | boolean;
@@ -286,6 +287,9 @@ export interface CollaborationServerExtension {
     }): Promise<void>;
     onLoadDocument(payload: CollaborationServerLoad): Promise<void>;
     onStateless(payload: {
+        readonly connection?: {
+            readonly socketId: string;
+        };
         readonly documentName: string;
         readonly payload: string;
     }): Promise<void>;

@@ -191,14 +191,16 @@ export function collaborationServerExtension(
   /** Open rooms that storage replaced under this server. Their state is never stored. */
   const superseded = new Set<string>();
   /** Open rooms this server holds in storage. */
-  const held = new Set<string>();
+  const held = new Map<string, CollaborationRoomHolder>();
+  const roomNames = new WeakMap<Y.Doc, string>();
+  const renewing = new WeakSet<CollaborationRoomHolder>();
   let holdTimer: ReturnType<typeof setInterval> | null = null;
   /** The sockets of each room that hold the upgrade protocol. */
   const capable = new Map<string, Set<string>>();
   /** The servers whose `destroy` drains first. */
   const drainsOnStop = new WeakSet<object>();
   /** The running drain: its ID and how many clients answered. */
-  let draining: { readonly id: string; answer(): void } | null = null;
+  let draining: { readonly id: string; answer(room: string, socket: string): void } | null = null;
   const isCapable = (parameters: URLSearchParams | undefined): boolean =>
     isUpgradeCapable(parameters?.get(COLLABORATION_UPGRADE_PARAMETER));
 
@@ -217,34 +219,81 @@ export function collaborationServerExtension(
     room: StoredCollaborationRoom,
     replaces: string | null
   ): Promise<boolean> => {
-    if ((await store.save(roomName, room, { replaces })) === false) return false;
+    if (
+      (await store.save(roomName, room, {
+        replaces,
+        ...(held.has(roomName) ? { serverId } : {}),
+      })) === false
+    )
+      return false;
     lastDigest.set(roomName, await sha256Hex(room.state));
     return true;
   };
 
-  const renewHolds = (store: CollaborationRoomStorage): void => {
-    const until = Date.now() + holdMs;
-    for (const roomName of held) {
-      void Promise.resolve(
-        store.hold?.(roomName, { serverId, format: COLLABORATION_FORMAT_VERSION, until })
-      ).catch(() => {
-        // A hold that storage did not renew ends by itself; the next renewal tries again.
-      });
+  const conflict = (roomName: string): void => {
+    if (superseded.has(roomName)) return;
+    superseded.add(roomName);
+    unsaved.delete(roomName);
+    staleExports.delete(roomName);
+    emit({ type: 'room-store-conflict', roomName });
+    // Close the sockets, not only the room's connections on them: a client opens a new
+    // socket by itself, and its next request is answered with the state of the deployment.
+    for (const connection of instance?.documents.get(roomName)?.getConnections?.() ?? []) {
+      try {
+        connection.webSocket?.close(SUPERSEDED_CLOSE_CODE, 'room-upgrade-pending');
+      } catch {
+        // A socket that is closed already needs nothing.
+      }
     }
   };
 
-  /** Record that this server holds the room, and keep the record current while it does. */
+  const renewHolds = (store: CollaborationRoomStorage): void => {
+    for (const [roomName, previous] of held) {
+      if (superseded.has(roomName)) continue;
+      if (previous.until <= Date.now()) {
+        conflict(roomName);
+        continue;
+      }
+      if (renewing.has(previous)) continue;
+      renewing.add(previous);
+      const next = { ...previous, until: Date.now() + holdMs };
+      void Promise.resolve()
+        .then(() => store.hold?.(roomName, next, serverId))
+        .then((ok) => {
+          if (held.get(roomName) !== previous) return;
+          if (ok === false) conflict(roomName);
+          else held.set(roomName, next);
+        })
+        .catch(() => {
+          // Retry only while the last confirmed hold remains valid.
+        })
+        .finally(() => renewing.delete(previous));
+    }
+  };
+
   const takeHold = async (store: CollaborationRoomStorage, roomName: string): Promise<void> => {
     if (!store.hold || holdMs === 0) return;
-    held.add(roomName);
-    await store.hold(roomName, {
-      serverId,
-      format: COLLABORATION_FORMAT_VERSION,
-      until: Date.now() + holdMs,
-    });
+    const holder = { serverId, format: COLLABORATION_FORMAT_VERSION, until: Date.now() + holdMs };
+    if ((await store.hold(roomName, holder, null)) === false) {
+      const current = await store.load(roomName);
+      if (current?.holder)
+        emit({ type: 'room-upgrade-deferred', roomName, heldBy: current.holder.serverId });
+      throw refusal('room-upgrade-pending');
+    }
+    held.set(roomName, holder);
     if (holdTimer === null) {
       holdTimer = setInterval(() => renewHolds(store), Math.max(1, Math.floor(holdMs / 3)));
       (holdTimer as { unref?: () => void }).unref?.();
+    }
+  };
+
+  const releaseHold = async (roomName: string): Promise<void> => {
+    if (!held.delete(roomName)) return;
+    if (held.size === 0) stopHolds();
+    try {
+      await storage?.hold?.(roomName, null, serverId);
+    } catch {
+      // Storage expires the hold if a release fails.
     }
   };
 
@@ -412,6 +461,11 @@ export function collaborationServerExtension(
       Y.applyUpdate(payload.document, await upgrade(store, roomName, stored));
       return;
     }
+    const holder = holderElsewhere(stored);
+    if (holder && store.hold && holdMs > 0) {
+      emit({ type: 'room-upgrade-deferred', roomName, heldBy: holder.serverId });
+      throw refusal('room-upgrade-pending');
+    }
     const docx = checkStoredRoom(roomName, stored.state);
     // The room loads as it was stored when a compaction fails: the check above passed.
     const compacted = compactOptions
@@ -456,21 +510,6 @@ export function collaborationServerExtension(
     // Storage holds a room that replaced this one. Its clients reconnect and load that room.
     if (superseded.has(roomName)) return;
     const replaces = lastDigest.get(roomName) ?? null;
-    const conflict = (): void => {
-      superseded.add(roomName);
-      unsaved.delete(roomName);
-      staleExports.delete(roomName);
-      emit({ type: 'room-store-conflict', roomName });
-      // Close the sockets, not only the room's connections on them: a client opens a new
-      // socket by itself, and its next request is answered with the state of the deployment.
-      for (const connection of instance?.documents.get(roomName)?.getConnections?.() ?? []) {
-        try {
-          connection.webSocket?.close(SUPERSEDED_CLOSE_CODE, 'room-upgrade-pending');
-        } catch {
-          // A socket that is closed already needs nothing.
-        }
-      }
-    };
     const state = Y.encodeStateAsUpdate(payload.document);
     // Hocuspocus builds the payload when the room changes and may run the store later, so
     // `clientsCount` can be the count at the last edit. The document knows the count now.
@@ -482,7 +521,8 @@ export function collaborationServerExtension(
     const due = force || unloading || last === undefined || Date.now() - last >= exportIntervalMs;
     if (!due) {
       unsaved.add(roomName);
-      if (!(await saveRoom(store, roomName, { state, export: null }, replaces))) return conflict();
+      if (!(await saveRoom(store, roomName, { state, export: null }, replaces)))
+        return conflict(roomName);
       unsaved.delete(roomName);
       staleExports.add(roomName);
       return;
@@ -508,7 +548,7 @@ export function collaborationServerExtension(
       { state, export: { docx, stateDigest: await sha256Hex(state) } },
       replaces
     );
-    if (!stored) return conflict();
+    if (!stored) return conflict(roomName);
     unsaved.delete(roomName);
     exportedAt.set(roomName, Date.now());
     staleExports.delete(roomName);
@@ -571,13 +611,15 @@ export function collaborationServerExtension(
     return result;
   };
 
-  const drain = async (
+  let stoppingServer = false;
+  const runDrain = async (
     drainOptions: { readonly timeoutMs?: number } = {}
   ): Promise<CollaborationDrainResult> => {
     const timeoutMs = drainOptions.timeoutMs ?? DEFAULT_DRAIN_TIMEOUT_MS;
     const rooms = instance ? [...instance.documents.entries()] : [];
+    const pending = new Map(rooms.map(([name]) => [name, new Set(capable.get(name))]));
     let asked = 0;
-    for (const [roomName] of rooms) asked += capable.get(roomName)?.size ?? 0;
+    for (const sockets of pending.values()) asked += sockets.size;
     let answered = 0;
     if (asked > 0) {
       const id = globalThis.crypto.randomUUID();
@@ -585,7 +627,8 @@ export function collaborationServerExtension(
         const timer = setTimeout(resolve, timeoutMs);
         draining = {
           id,
-          answer() {
+          answer(room, socket) {
+            if (!pending.get(room)?.delete(socket)) return;
             answered += 1;
             if (answered < asked) return;
             clearTimeout(timer);
@@ -601,13 +644,21 @@ export function collaborationServerExtension(
     return result;
   };
 
+  let activeDrain: Promise<CollaborationDrainResult> | null = null;
+  const drain: typeof runDrain = (options) =>
+    (activeDrain ??= runDrain(options).finally(() => {
+      draining = null;
+      activeDrain = null;
+    }));
+
   return {
     extensionName: 'docx-editor-collaboration',
     priority: EXTENSION_PRIORITY,
     async onAuthenticate(connection: CollaborationServerConnection): Promise<void> {
       // Storage holds a room that replaced the one this server has open. The room unloads
       // when its connections are gone, and the next request loads the stored room.
-      if (superseded.has(connection.documentName)) throw refusal('room-upgrade-pending');
+      if (stoppingServer || draining || superseded.has(connection.documentName))
+        throw refusal('room-upgrade-pending');
       const format = readClientFormat(connection);
       try {
         assertCollaborationFormatCompatibility(format);
@@ -629,8 +680,20 @@ export function collaborationServerExtension(
       // First, before any update reaches it, so the server never writes a change of its own.
       prepareCollaborationServerDocument(payload.document);
       if (!storage) return;
-      await loadFromStorage(storage, payload);
-      await takeHold(storage, payload.documentName);
+      // Claim before reading. Otherwise a competing load can upgrade the same snapshot.
+      const name = payload.documentName;
+      await takeHold(storage, name);
+      roomNames.set(payload.document, name);
+      try {
+        await loadFromStorage(storage, payload);
+        if (superseded.has(name) || (held.get(name)?.until ?? Infinity) <= Date.now())
+          throw refusal('room-upgrade-pending');
+      } catch (error) {
+        lastDigest.delete(name);
+        superseded.delete(name);
+        await releaseHold(name);
+        throw error;
+      }
     },
     async afterLoadDocument(payload: CollaborationServerLoad): Promise<void> {
       // Hocuspocus holds back a small update until its next turn, and then sends it to every
@@ -639,6 +702,14 @@ export function collaborationServerExtension(
       (payload.document as { flush?: () => void }).flush?.();
     },
     async beforeHandleMessage(payload: CollaborationRoomGatePayload): Promise<void> {
+      const name = roomNames.get(payload.document);
+      if (
+        name !== undefined &&
+        (superseded.has(name) || (held.get(name)?.until ?? Infinity) <= Date.now())
+      ) {
+        conflict(name);
+        throw refusal('room-upgrade-pending');
+      }
       checkCollaborationRoomGeneration(payload);
     },
     async beforeUnloadDocument(payload: CollaborationServerStore): Promise<void> {
@@ -658,16 +729,8 @@ export function collaborationServerExtension(
       unsaved.delete(roomName);
       lastDigest.delete(roomName);
       capable.delete(roomName);
-      // A room that storage replaced is another server's to hold.
-      const release = held.delete(roomName) && !superseded.delete(roomName);
-      if (held.size === 0) stopHolds();
-      if (release) {
-        try {
-          await storage?.hold?.(roomName, null);
-        } catch {
-          // The hold ends by itself after `holdMs`.
-        }
-      }
+      superseded.delete(roomName);
+      await releaseHold(roomName);
     },
     async onConfigure(payload: { readonly instance: CollaborationServerInstance }): Promise<void> {
       instance = payload.instance;
@@ -689,7 +752,10 @@ export function collaborationServerExtension(
       drainsOnStop.add(server);
       const destroy = server.destroy.bind(server);
       let stopping: Promise<void> | null = null;
-      server.destroy = () => (stopping ??= drain().then(destroy, destroy));
+      server.destroy = () => {
+        stoppingServer = true;
+        return (stopping ??= drain().then(destroy, destroy));
+      };
     },
     async connected(payload: CollaborationServerSocket): Promise<void> {
       if (!isCapable(payload.requestParameters)) return;
@@ -700,8 +766,10 @@ export function collaborationServerExtension(
     async onDisconnect(payload: CollaborationServerSocket): Promise<void> {
       capable.get(payload.documentName)?.delete(payload.socketId);
     },
-    async onStateless(payload: { readonly payload: string }): Promise<void> {
-      if (draining && drainedIdOf(payload.payload) === draining.id) draining.answer();
+    async onStateless({ documentName, connection, payload }): Promise<void> {
+      if (connection && draining && drainedIdOf(payload) === draining.id) {
+        draining.answer(documentName, connection.socketId);
+      }
     },
     async onDestroy(): Promise<void> {
       stopHolds();

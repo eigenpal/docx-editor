@@ -1362,7 +1362,8 @@
       "offlinePaused": "Offline. Pengeditan akan dilanjutkan saat koneksi kembali.",
       "upgradeRequired": "Aplikasi ini dan dokumen bersama menggunakan versi kolaborasi yang berbeda. Simpan salinan dan hubungi administrator Anda.",
       "newRoomRequired": "Dokumen bersama ini tidak dapat dilanjutkan. Simpan salinan dan bagikan lagi.",
-      "upgrading": "Dokumen bersama sedang diperbarui. Pengeditan akan segera dilanjutkan."
+      "upgrading": "Pengeditan dijeda untuk pembaruan. Biarkan tab ini terbuka agar terhubung kembali secara otomatis.",
+      "reloadRequired": "Simpan salinan perubahan yang belum terkirim, lalu muat ulang tab ini untuk melanjutkan."
     }
   },
   "textFormField": {

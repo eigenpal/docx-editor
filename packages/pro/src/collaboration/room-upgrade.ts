@@ -61,7 +61,10 @@ export type CollaborationUpgradeAction = 'reload' | 'wait';
  * ```ts
  * session.subscribeStatus(() => {
  *   const code = session.statusSnapshot().reason?.code;
- *   if (code && collaborationUpgradeActionOf(code) === 'reload') window.location.reload();
+ *   if (code && collaborationUpgradeActionOf(code) === 'reload') {
+ *     // Offer to save pending work before the user reloads the app.
+ *     showUpgradePrompt();
+ *   }
  * });
  * ```
  *

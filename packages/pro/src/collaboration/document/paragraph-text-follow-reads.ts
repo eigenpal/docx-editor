@@ -7,7 +7,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { parseClientClock } from './identity.ts';
 import { identityRuns, type IdentityRun } from './paragraph-identity-index.ts';
 import { isCopyAt, type Identity, type TextIdentities } from './paragraph-text-identity.ts';
-import type { FollowingText } from './paragraph-text-follow.ts';
+import type { FollowingText, PlacedText } from './paragraph-text-follow.ts';
 
 /** The identities of the copies one text holds: moved, or put back by an undo. */
 export function copiesIn(identities: TextIdentities): Set<Identity> {
@@ -78,4 +78,23 @@ export function distinctIncoming(
     }
   }
   return distinct;
+}
+
+/**
+ * Where placed text is in its paragraph now, index for index with its characters, without
+ * those the text no longer holds. A write earlier in the same transaction can move them, and
+ * a copy it wrote can carry the same identity as the character it copies, so each character
+ * is found by its Yjs item ID, never by its position or identity.
+ */
+export function positionsNow(placed: PlacedText, current: Pick<TextIdentities, 'items'>): number[] {
+  const unchanged = placed.positions.every(
+    (position, at) => current.items[position] === placed.items[at]
+  );
+  if (unchanged) return [...placed.positions];
+  const at = new Map<string, number>();
+  current.items.forEach((item, position) => at.set(item, position));
+  return placed.items.flatMap((item) => {
+    const position = at.get(item);
+    return position === undefined ? [] : [position];
+  });
 }

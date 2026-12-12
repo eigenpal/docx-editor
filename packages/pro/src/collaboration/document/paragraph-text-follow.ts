@@ -39,7 +39,12 @@ import {
   placeAfterFollowing,
   type WaitingPiece,
 } from './paragraph-text-follow-chain.ts';
-import { copiesIn, dependencyRuns, distinctIncoming } from './paragraph-text-follow-reads.ts';
+import {
+  copiesIn,
+  dependencyRuns,
+  distinctIncoming,
+  positionsNow,
+} from './paragraph-text-follow-reads.ts';
 import { holdsOnlyReput, splitReputCopies } from './paragraph-text-reput.ts';
 
 const EMPTY: ReadonlySet<LogicalId> = new Set();
@@ -92,24 +97,7 @@ export interface FollowingText extends PlacedText {
   readonly atStart?: true;
 }
 
-/**
- * Where placed text is in its paragraph now, index for index with its characters, without
- * those the text no longer holds. A write earlier in the same transaction can move them, and
- * a copy it wrote can carry the same identity as the character it copies, so each character
- * is found by its Yjs item ID, never by its position or identity.
- */
-export function positionsNow(placed: PlacedText, current: Pick<TextIdentities, 'items'>): number[] {
-  const unchanged = placed.positions.every(
-    (position, at) => current.items[position] === placed.items[at]
-  );
-  if (unchanged) return [...placed.positions];
-  const at = new Map<string, number>();
-  current.items.forEach((item, position) => at.set(item, position));
-  return placed.items.flatMap((item) => {
-    const position = at.get(item);
-    return position === undefined ? [] : [position];
-  });
-}
+export { positionsNow } from './paragraph-text-follow-reads.ts';
 
 /** What one paragraph shows of its own text, and what it shows of others'. */
 export interface ShownText {

@@ -141,6 +141,26 @@ For the full component, see [Connect to a Hocuspocus server](/docs/2.x/pro/colla
 
 Stored rooms need no conversion. A room gets its export when the server first loads or stores it. For rooms that nobody opens, run [Export existing rooms once](/docs/2.x/pro/collaboration-versions#export-existing-rooms-once).
 
+## Prepare for a room upgrade
+
+Deploy the upgrade protocol to clients and servers while they still use the same format.
+Route each room to one server. Use the coordinated deployment below unless storage enforces exclusive ownership.
+
+- Implement `hold(roomName, holder, owner)` as an atomic operation. Include rooms without stored state.
+  When `owner` is null, acquire only an unowned or expired room.
+  For renewal or release, match the live owner. A null holder releases the room.
+  Return `false` on conflict. Give each process a unique `serverId`.
+- Return the holder from `load`. In `save`, compare `condition.replaces` with the stored state digest.
+  Check `condition.serverId` against the live owner when present. Check both conditions and write in one transaction.
+  Return `false` without writing if either check fails.
+- Implement `list` to backfill exports on startup. Run `backfillExports()` and check the failure count before changing formats.
+- Stop routing new connections before shutdown. Hocuspocus `Server.destroy()` requests a drain.
+  For a custom server, await `drain()`, close connections, and flush pending stores.
+  Compare `answered` with `asked` in `rooms-drained`. Only clients with the upgrade protocol can answer.
+
+A drain cannot protect disconnected clients or guarantee storage after a crash.
+Keep the editor open so users can save a local copy before reloading.
+
 ## Deploy a release that changes the format
 
 Most releases keep the collaboration format, and you deploy them as any other release. To know before you deploy, compare `format` for the two releases in the [release data](/docs/2.x/pro/collaboration-versions#read-the-release-table-as-data).
@@ -219,6 +239,9 @@ The client reports the server's code in `error.code` or in the session status:
 
 | Code on the client | Cause | Fix |
 | --- | --- | --- |
+| `room-upgrade-pending` | Another server holds the room or the server is stopping. | Keep the tab open. Retry if the initial join times out. |
+| `collaboration-server-outdated` | The server needs an update. | Wait for the server deployment. Retry if the initial join times out. |
+| `collaboration-client-outdated` | The tab uses an earlier format. | Save unsent changes in a copy, then reload the tab. |
 | `collaboration-format-mismatch` | The client and the server are of different formats, or the client sent no format. | Deploy the client and the server from one release. Reload the tab. |
 | `saved-room-unavailable` | The server did not upgrade the stored room. | Find `room-upgrade-refused` in the server log, and migrate the room. |
 | `invalid-saved-room` | The stored state forms no document. | Restore the room from a backup or from its DOCX export. |

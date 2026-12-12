@@ -1362,7 +1362,8 @@
       "offlinePaused": "Çevrimdışı. Bağlantı geri geldiğinde düzenleme devam eder.",
       "upgradeRequired": "Bu uygulama ile paylaşılan belge farklı ortak çalışma sürümleri kullanıyor. Bir kopya kaydedin ve yöneticinizle iletişime geçin.",
       "newRoomRequired": "Bu paylaşılan belge devam edemiyor. Bir kopyasını kaydedip yeniden paylaşın.",
-      "upgrading": "Paylaşılan belge güncelleniyor. Düzenleme kısa süre içinde devam edecek."
+      "upgrading": "Güncelleme için düzenleme duraklatıldı. Otomatik olarak yeniden bağlanmak için bu sekmeyi açık tutun.",
+      "reloadRequired": "Gönderilmemiş değişikliklerin bir kopyasını kaydedin ve devam etmek için sekmeyi yenileyin."
     }
   },
   "textFormField": {

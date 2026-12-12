@@ -104,8 +104,13 @@ function logRoomEvent(event: CollaborationServerEvent): void {
     console.warn(`[room ${event.roomName}] not upgraded: ${event.reason} ${event.code ?? ''}`);
   } else if (event.type === 'room-export-failed') {
     console.warn(`[room ${event.roomName}] not stored, no .docx export: ${event.code}`);
-  } else {
+  } else if (event.type === 'rooms-drained') {
+    if (event.answered < event.asked)
+      console.warn(`Only ${event.answered} of ${event.asked} clients confirmed the update.`);
+  } else if ('code' in event) {
     console.warn(`[room ${event.roomName}] ${event.type}: ${event.code}`);
+  } else if (event.type === 'room-store-conflict') {
+    console.warn(`[room ${event.roomName}] Storage rejected an outdated save.`);
   }
 }
 

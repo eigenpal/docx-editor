@@ -27,6 +27,7 @@ import { isUpgradeWait } from './room-upgrade.ts';
  * - `outOfSync`: this copy no longer agrees with the room; rejoining loads the room's copy.
  * - `upgrading`: the room server is being replaced, or the deployment has not reached it yet.
  *   Editing pauses and resumes without a person.
+ * - `reloadRequired`: save pending work and reload this tab to get the current app.
  * - `upgradeRequired`: this client and the room use different collaboration formats, and either
  *   side can be the older one. A rejoin cannot fix it; an upgrade of the older side can.
  * - `newRoomRequired`: the room itself cannot continue (two seeds merged, a damaged blob, or
@@ -44,6 +45,7 @@ export type CollaborationNoticeKind =
   | 'editRefused'
   | 'outOfSync'
   | 'upgrading'
+  | 'reloadRequired'
   | 'upgradeRequired'
   | 'newRoomRequired';
 
@@ -64,6 +66,7 @@ export const NOTICE_MESSAGE_KEYS = Object.freeze({
   editRefused: 'collaboration.status.editRefused',
   outOfSync: 'collaboration.status.outOfSync',
   upgrading: 'collaboration.status.upgrading',
+  reloadRequired: 'collaboration.status.reloadRequired',
   upgradeRequired: 'collaboration.status.upgradeRequired',
   newRoomRequired: 'collaboration.status.newRoomRequired',
 } as const satisfies Record<CollaborationNoticeKind, string>);
@@ -83,7 +86,6 @@ const ROOM_FAILURES: ReadonlySet<CollaborationFailureCode> = new Set([
 
 /** Failures that mean this client and the room use different formats. */
 const FORMAT_MISMATCHES: ReadonlySet<CollaborationFailureCode> = new Set([
-  'collaboration-client-outdated',
   'collaboration-format-mismatch',
   'protocol-version-mismatch',
   'schema-version-mismatch',
@@ -108,6 +110,7 @@ export function collaborationNoticeOf(state: {
     case 'initializing':
       return 'connecting';
     case 'error':
+      if (state.reasonCode === 'collaboration-client-outdated') return 'reloadRequired';
       if (state.reasonCode !== undefined && FORMAT_MISMATCHES.has(state.reasonCode)) {
         return 'upgradeRequired';
       }

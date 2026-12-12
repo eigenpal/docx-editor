@@ -37,6 +37,12 @@ function write(name, bytes) {
   renameSync(`${name}.tmp`, name);
 }
 
+function ownerOf(room) {
+  const bytes = read(file(room, 'holder.json'));
+  const stored = bytes ? JSON.parse(new TextDecoder().decode(bytes)) : null;
+  return stored && stored.until > Date.now() ? stored.serverId : null;
+}
+
 const storage = {
   load(room) {
     const state = read(file(room, 'ydoc'));
@@ -51,6 +57,7 @@ const storage = {
     };
   },
   save(room, stored, condition) {
+    if (condition?.serverId && ownerOf(room) !== condition.serverId) return false;
     if (condition) {
       const current = read(file(room, 'ydoc'));
       if ((current ? sha256(current) : null) !== condition.replaces) return false;
@@ -62,7 +69,8 @@ const storage = {
     }
     return true;
   },
-  hold(room, holder) {
+  hold(room, holder, owner) {
+    if (owner !== ownerOf(room)) return false;
     if (holder) write(file(room, 'holder.json'), new TextEncoder().encode(JSON.stringify(holder)));
     else rmSync(file(room, 'holder.json'), { force: true });
   },

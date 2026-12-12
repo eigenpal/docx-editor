@@ -220,6 +220,13 @@ function transportState(status: UseCollaborationStatusReturn): {
   readonly tone: string;
 } {
   if (status.status === 'inactive') return { glyph: '◇', label: 'Local copy', tone: '' };
+  if (status.reason?.code === 'collaboration-client-outdated')
+    return { glyph: '▲', label: 'Update needed', tone: 'is-warn' };
+  if (
+    status.reason?.code === 'room-upgrade-pending' ||
+    status.reason?.code === 'collaboration-server-outdated'
+  )
+    return { glyph: '◇', label: 'Updating', tone: 'is-warn' };
   if (status.diverged) return { glyph: '▲', label: 'Out of sync', tone: 'is-bad' };
   if (!status.live) return { glyph: '◇', label: 'Connecting', tone: 'is-warn' };
   if (!status.attached) return { glyph: '▲', label: 'Not attached', tone: 'is-bad' };
@@ -282,6 +289,31 @@ function RoomBar({
   // The clipboard rejects without permission, and off a secure origin it is absent entirely.
   // Either way the failure has to land where the user can act on it, not in the console.
   const [copyFailed, setCopyFailed] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'saving' | 'download' | 'failed'>('idle');
+  const downloadCopy = async () => {
+    if (!editor || copyState === 'saving') return;
+    setCopyState('saving');
+    try {
+      const bytes = await editor.save();
+      if (!bytes) throw new Error('No document');
+      const link = document.createElement('a');
+      const url = URL.createObjectURL(
+        new Blob([bytes], {
+          type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        })
+      );
+      link.download = 'Room copy.docx';
+      link.href = url;
+      try {
+        link.click();
+      } finally {
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+      }
+      setCopyState('download');
+    } catch {
+      setCopyState('failed');
+    }
+  };
   const state = transportState(status);
   const recovery =
     status.diverged && status.reason
@@ -385,6 +417,32 @@ function RoomBar({
         <aside className="collab-recovery" role="alert">
           <strong>{recovery.title}</strong>
           <p>{recovery.body}</p>
+          {status.reason?.code === 'collaboration-client-outdated' ? (
+            <>
+              <button
+                type="button"
+                className="collab-button"
+                disabled={!editor || copyState === 'saving'}
+                onClick={() => void downloadCopy()}
+              >
+                {copyState === 'saving' ? 'Preparing copy…' : 'Save a copy'}
+              </button>
+              <button
+                type="button"
+                className="collab-button"
+                disabled={copyState === 'saving'}
+                onClick={() => location.reload()}
+              >
+                Reload tab
+              </button>
+              {copyState === 'failed' ? (
+                <p role="alert">Could not save the copy. Try again before reloading.</p>
+              ) : null}
+              {copyState === 'download' ? (
+                <p role="status">Check your downloads for Room copy.docx before reloading.</p>
+              ) : null}
+            </>
+          ) : null}
           {recovery.documentation ? (
             <a href={recovery.documentation.url} target="_blank" rel="noopener noreferrer">
               {recovery.documentation.label}
@@ -452,6 +510,13 @@ export function App() {
 
   const collaboration = useHocuspocusCollaboration({ modules: MODULES, room });
 
+  useEffect(() => {
+    if (collaboration.unsyncedChanges === 0) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [collaboration.unsyncedChanges]);
+
   const join = useCallback((person: Person) => {
     const invited = roomFromUrl();
     const roomId = invited ?? createCollaborationRoomId();
@@ -489,7 +554,11 @@ export function App() {
 
   if (!joined) return <SignIn ready={invited || bytes !== undefined} onJoin={join} />;
 
-  if (collaboration.error) {
+  // Keep the editor mounted so the user can save offline changes before reloading.
+  if (
+    collaboration.error &&
+    !(connected && collaboration.error.code === 'collaboration-client-outdated')
+  ) {
     const message = failureMessage(collaboration.error, {
       serverUrl: SERVER_URL,
       serverCommand: SERVER_COMMAND,
@@ -503,6 +572,11 @@ export function App() {
             <a href={message.documentation.url} target="_blank" rel="noopener noreferrer">
               {message.documentation.label}
             </a>
+          ) : null}
+          {collaboration.error.code === 'collaboration-client-outdated' ? (
+            <button type="button" onClick={() => location.reload()}>
+              Reload tab
+            </button>
           ) : null}
           {message.command ? <code>{message.command}</code> : null}
           {message.retry && room ? (
@@ -520,7 +594,7 @@ export function App() {
       <div className="collab-message">
         <div className="collab-message__inner">
           <h2>Opening the room…</h2>
-          <p>{`Waiting for ${SERVER_URL}. If this sits here, the room server is not running.`}</p>
+          <p>{`Connecting to ${SERVER_URL}. The room may take longer to open during an update.`}</p>
         </div>
       </div>
     );
@@ -558,6 +632,9 @@ export function App() {
         theme={theme}
         onLeave={leave}
       />
+      {collaboration.error?.code !== 'collaboration-client-outdated' ? (
+        <DocxEditorCollaboration.Status />
+      ) : null}
       <DocxEditor.Toolbar />
       <DocxEditor.Viewport className="collab-viewport">
         <DocxEditor.Content />

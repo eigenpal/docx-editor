@@ -21,3 +21,20 @@ export function storyRefOfPart(
   }
   return null;
 }
+
+/**
+ * Why a story scope could not be resolved to a part.
+ *
+ * Several of these are FILE-hostile shapes rather than caller mistakes:
+ * `external-relationship` and `bad-relationship-target` are how a crafted document tries to
+ * point a story at something outside the package, and both are refused rather than followed.
+ */
+export type StoryTargetRejection =
+  | 'unknown-scope'
+  | 'dangling-relationship'
+  | 'wrong-relationship-type'
+  | 'external-relationship'
+  | 'bad-relationship-target'
+  | 'missing-part'
+  | 'not-a-story-part'
+  | 'too-many-story-stores';

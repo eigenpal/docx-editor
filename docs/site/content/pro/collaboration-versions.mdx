@@ -27,6 +27,18 @@ What each participant sees: a browser tab on the earlier release reports that an
 
 After two participants add paragraph or final section properties concurrently, Undo removes the author’s change. Other participants keep their independent formatting. Redo restores the author’s change.
 
+## Handle an upgrade in an open tab
+
+Use [the room upgrade protocol](/docs/2.x/pro/collaboration-server#prepare-for-a-room-upgrade) with Hocuspocus.
+Read `collaborationUpgradeActionOf(code)` from `@docx-editor.dev/pro/collaboration`.
+
+- For `wait`, keep the editor mounted. The provider pauses editing and retries. If the initial join times out, offer to connect again.
+- For `reload`, keep the local document available. Offer to save a copy before reloading the app.
+  Rejoining with the same client cannot change its format. Unsent edits stay outside the upgraded room.
+- For `null`, use the recovery instructions for the original error.
+
+In React and Vue, `DocxEditorCollaboration.Status` shows `upgrading` during a wait and `reloadRequired` for an outdated client.
+
 ## Check clients before synchronization
 
 On a Hocuspocus server, [`collaborationServerExtension`](/docs/2.x/pro/collaboration#run-a-room-server) does this check. The provider hooks and `createHocuspocusCollaboration` send the format in the `collaborationFormat` query parameter, so you write no code for it.
