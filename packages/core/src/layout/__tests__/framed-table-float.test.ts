@@ -70,3 +70,45 @@ test('a table in a frame that keeps text off its sides stays in the flow', () =>
   expect(boxes.get('Left')!.y).toBeCloseTo(12, 3);
   expect(boxes.get('After')!.y).toBeCloseTo(24, 3);
 });
+
+test('matching frame paragraphs and tables occupy successive lines in source order', () => {
+  for (const height of ['', 'w:h="1200" w:hRule="exact"', 'w:h="1200" w:hRule="atLeast"']) {
+    const frame = FRAME.replace('/>', ` w:w="2400" ${height}/>`);
+    const reordered = frame.replace('w:wrap="around" ', '').replace('/>', ' w:wrap="around"/>');
+    const content =
+      paragraph('First', frame) +
+      paragraph('Second', frame) +
+      table(reordered) +
+      paragraph('Third', frame) +
+      paragraph('Fourth', frame);
+    const boxes = linesByText(content + paragraph('Anchor'));
+    for (const [index, text] of ['First', 'Second', 'Left', 'Third', 'Fourth'].entries())
+      expect(boxes.get(text)!.y).toBeCloseTo(100 + index * 12, 3);
+    expect(boxes.get('Right')!.y).toBeCloseTo(124, 3);
+    expect(boxes.get('Anchor')!.y).toBeCloseTo(0, 3);
+  }
+});
+
+test('a table at either end shares the paragraph frame', () => {
+  const caption = paragraph('Caption', FRAME);
+  const anchor = paragraph('Anchor');
+  const leading = linesByText(table(FRAME) + caption + anchor);
+  expect(leading.get('Left')!.y).toBeCloseTo(100, 3);
+  expect(leading.get('Caption')!.y).toBeCloseTo(112, 3);
+  const trailing = linesByText(caption + table(FRAME) + anchor);
+  expect(trailing.get('Caption')!.y).toBeCloseTo(100, 3);
+  expect(trailing.get('Left')!.y).toBeCloseTo(112, 3);
+});
+
+test('equal coordinates do not join distinct frames or explicitly positioned tables', () => {
+  const other = FRAME.replace('/>', ' w:hSpace="60"/>');
+  const explicit = table(FRAME).replace(
+    '<w:tblPr>',
+    '<w:tblPr><w:tblpPr w:horzAnchor="page" w:vertAnchor="page" w:tblpX="2401" w:tblpY="2001"/>'
+  );
+  for (const content of [table(other), explicit]) {
+    const boxes = linesByText(paragraph('Caption', FRAME) + content + paragraph('Anchor'));
+    expect(boxes.get('Caption')!.y).toBeCloseTo(100, 3);
+    expect(boxes.get('Left')!.y).toBeCloseTo(100, 3);
+  }
+});

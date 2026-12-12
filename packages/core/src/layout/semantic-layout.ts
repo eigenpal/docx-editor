@@ -1,4 +1,6 @@
 import { sectionPrepassInputsMatch } from './section-prepass-inputs.ts';
+import { tableTextFrame } from './framed-table-float.ts';
+import { placeSharedFrameContent } from './framed-table-flow.ts';
 import { drawingInputsUnchangedByTextEdit } from './drawing-text-only-change.ts';
 import { tryUpdateTableSession, reuseUnchangedLayout } from './table-text-session.ts';
 import { carryLayoutReadCaches } from './layout-read-caches.ts';
@@ -1054,6 +1056,7 @@ function* layoutBlocksPass(
   const { prepared, keys, paragraphDocumentOrder, keepsNext, terminalTextTables } = prepass;
   const flowKeys = markJoinFlowKeys(prepass.flowKeys, options.markJoinsBreakSheet === true);
   const { positionedTables, positionedTablePolicy } = prepass.positioned;
+  const hasFramedTables = positionedTables.some(({ table }) => tableTextFrame(table));
   /** Retain the whole document's live keys — block keys plus recorded table-cell keys. */
   const publishRetainedKeys = (): void =>
     retainPassBreakKeys(cache, options.retainKeys, keys, () =>
@@ -1302,6 +1305,7 @@ function* layoutBlocksPass(
   let publishPositionedTablesForPage = (): void => undefined;
   const flushPage = (): void => {
     publishPositionedTablesForPage();
+    if (hasFramedTables) placeSharedFrameContent(pageFragments, prepared, tableDeps.onAnchorShift);
     const { usedBottom, hasBodyPageFields } = summarizeFlushedPage(pageFragments, columnRegionTop);
     // Header and footer furniture and page borders come with the shell (`pageShell`).
     pages.push({

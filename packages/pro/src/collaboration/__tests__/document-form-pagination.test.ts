@@ -178,6 +178,33 @@ test('both editors wrap a second column around a table anchored in the first col
   });
 });
 
+test('both editors keep a table between the paragraphs of a shared frame', async () => {
+  const frame =
+    '<w:framePr w:vAnchor="page" w:hAnchor="page" w:x="600" w:y="960" w:w="2400" w:wrap="around"/>';
+  const framed = (text: string) => p(text, 12).replace('<w:pPr>', '<w:pPr>' + frame);
+  const table =
+    '<w:tbl><w:tblPr><w:tblW w:w="2400" w:type="dxa"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid>' +
+    `<w:tr><w:tc>${framed('Cell')}</w:tc></w:tr></w:tbl>`;
+  const form =
+    framed('Title') + table + framed('Last') + p('Anchor', 12) + `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Title', 'Cell', 'Last']], {
+    measurer: createFixedMeasurer(6, 12),
+    checkTable(table, sheet) {
+      const within = sheet.fragments.flatMap((fragment) =>
+        fragment.kind === 'paragraph' && fragment.positionedFrame ? [fragment] : []
+      );
+      expect(within).toHaveLength(2);
+      expect(sheet.fragments.indexOf(within[0]!)).toBeLessThan(sheet.fragments.indexOf(table));
+      expect(sheet.fragments.indexOf(within[1]!)).toBeGreaterThan(sheet.fragments.indexOf(table));
+      expect(within[0]!.lines[0]!.box.y).toBeCloseTo(18, 4);
+      expect(table.box.y).toBeCloseTo(30, 4);
+      expect(within[1]!.lines[0]!.box.y).toBeCloseTo(30 + table.box.height, 4);
+      expect(within[0]!.positionedFrame!.groupId).toBe(within[1]!.positionedFrame!.groupId);
+    },
+  });
+});
+
 test('both editors keep a tab pair with its right-aligned label', async () => {
   const row =
     '<w:tr><w:tc><w:p><w:pPr><w:tabs><w:tab w:val="center" w:pos="2400"/>' +

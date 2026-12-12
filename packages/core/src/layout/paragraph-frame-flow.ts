@@ -310,23 +310,30 @@ export class ParagraphFrameFlow {
       if (item.frame.heightRule === 'exact')
         anchorPictures?.(item.sourceIndex, fragment, positionedFrame.box);
       if (item.frame.heightRule !== 'exact') return { ...fragment, positionedFrame };
-      // Every paragraph clips to the shared frame, including ink outside its line box.
-      return {
-        ...fragment,
-        clipToBox: true,
-        box: positionedFrame.box,
-        positionedFrame,
-        lines: fragment.lines.map((line) =>
-          line.drawings?.length
-            ? {
-                ...line,
-                drawings: line.drawings.map((drawing) =>
-                  clipInlineDrawingRecordToRegion(drawing, positionedFrame.box)
-                ),
-              }
-            : line
-        ),
-      };
+      return clipFrameParagraph(fragment, positionedFrame);
     });
   }
+}
+
+/** Clip to the final frame rectangle, including after the frame receives a table. */
+export function clipFrameParagraph(
+  fragment: ParagraphFragmentRecord,
+  positionedFrame: NonNullable<ParagraphFragmentRecord['positionedFrame']>
+): ParagraphFragmentRecord {
+  return {
+    ...fragment,
+    clipToBox: true,
+    box: positionedFrame.box,
+    positionedFrame,
+    lines: fragment.lines.map((line) =>
+      line.drawings?.length
+        ? {
+            ...line,
+            drawings: line.drawings.map((drawing) =>
+              clipInlineDrawingRecordToRegion(drawing, positionedFrame.box)
+            ),
+          }
+        : line
+    ),
+  };
 }

@@ -7,11 +7,18 @@
 // (`w:tblpPr`, CT_TblPPr, §17.4.57) with the frame's anchors, offsets, and text distances.
 import { WML_NAMESPACE_URI, type OoxmlElement } from '@docx-editor.dev/core/store';
 import type { OoxmlGenericExtensionAttribute } from '../store/package/ooxml-tree.ts';
+import { readParagraphFrame, type ParagraphFrame } from './paragraph-frame.ts';
 
 /** Bounds the cell scan; a larger table keeps its authored flow. */
 const MAX_FRAMED_CELL_PARAGRAPHS = 2000;
 
 const floated = new WeakMap<OoxmlElement, OoxmlElement>();
+const frames = new WeakMap<OoxmlElement, ParagraphFrame>();
+
+/** Only a position derived from the cell paragraphs can share their surrounding frame. */
+export function tableTextFrame(table: OoxmlElement): ParagraphFrame | undefined {
+  return frames.get(table);
+}
 
 const isW = (node: OoxmlElement, localName: string): boolean =>
   node.namespaceUri === WML_NAMESPACE_URI && node.localName === localName;
@@ -117,7 +124,7 @@ export function framedTableAsFloat(table: OoxmlElement): OoxmlElement {
   if (properties && !childElement(properties, 'tblpPr')) {
     const frame = sharedCellFrame(table);
     const attributes = frame && floatAttributes(frame);
-    if (attributes) {
+    if (frame && attributes) {
       const position: OoxmlElement = {
         kind: 'generic',
         id: `${properties.id}#framed-tblpPr`,
@@ -142,6 +149,10 @@ export function framedTableAsFloat(table: OoxmlElement): OoxmlElement {
             : child
         ),
       } as OoxmlElement;
+      const shared = readParagraphFrame([
+        { localName: 'framePr', attributes: Object.fromEntries(frame) },
+      ]);
+      if (shared) frames.set(result, shared);
     }
   }
   floated.set(table, result);

@@ -444,7 +444,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Single-column sections support text frames, tables in frames, and single-line left-to-right drop caps. Fixed-size frames support some anchored pictures. Unsupported frames use paragraph flow, exact heights can clip text, and you cannot create, move, or resize frames.',
+      'Single-column sections support shared frames for tables and paragraphs, plus single-line left-to-right drop caps. Fixed frames support some anchored pictures and can clip text. Unsupported frames use paragraph flow, and you cannot create, move, or resize frames.',
   },
   {
     id: 'paragraphs.hyphenation',
