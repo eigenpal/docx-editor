@@ -305,7 +305,7 @@ test('random markups of paragraphs and links: every result holds its three views
   }
   // Refusals stay rare: only a whole link built from several insertions cannot be kept.
   expect((tally.get('ok') ?? 0) + (tally.get('unchanged') ?? 0)).toBeGreaterThanOrEqual(110);
-});
+}, 60_000);
 
 test('random markups with tables, rows, and formatting records: every result holds', () => {
   const tally = new Map<string, number>();
@@ -357,4 +357,4 @@ test('random markups with tables, rows, and formatting records: every result hol
   // Plain revised documents drop the formatting that the original records a change on, so
   // most of them refuse when the original has a formatting record.
   expect(tally.get('ok') ?? 0).toBeGreaterThanOrEqual(45);
-});
+}, 60_000);

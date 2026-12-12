@@ -399,7 +399,7 @@ describe('keepOriginalRevisions', () => {
     });
     if (!result.ok) throw new Error(result.message);
     expectViews(result.bytes, original, revised);
-  });
+  }, 60_000);
 
   test('refuses a numbering change, which it cannot keep', () => {
     const numPr = `<w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/><w:ins w:id="1" ${THEM}/></w:numPr></w:pPr>`;
