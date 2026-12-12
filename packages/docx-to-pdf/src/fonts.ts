@@ -19,14 +19,14 @@ import { flateStream, hex, unicodeHex, Work } from './context.ts';
  * PostScript registers each CMap as a named resource, and a later font whose CMap repeats
  * the name decodes its text through the first font's CMap instead.
  */
-function cmap(body: string, type: 1 | 2, name: string): string {
-  return `/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> def\n/CMapName /${name} def\n/CMapType ${type} def\n1 begincodespacerange\n<0000> <ffff>\nendcodespacerange\n${body}\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend`;
+function unicodeCmap(body: string, name: string): string {
+  return `/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> def\n/CMapName /${name} def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <ffff>\nendcodespacerange\n${body}\nendcmap\nCMapName currentdict /CMap defineresource pop\nend\nend`;
 }
-function groups(rows: readonly string[], operator: string): string {
+function groups(rows: readonly string[]): string {
   const out: string[] = [];
   for (let i = 0; i < rows.length; i += 100) {
     const slice = rows.slice(i, i + 100);
-    out.push(`${slice.length} begin${operator}\n${slice.join('\n')}\nend${operator}`);
+    out.push(`${slice.length} beginbfchar\n${slice.join('\n')}\nendbfchar`);
   }
   return out.join('\n');
 }
@@ -51,7 +51,7 @@ function subsetTag(bytes: Uint8Array, name: string, used: Set<string>): string {
     }
   }
 }
-/** One admitted face. Character codes are distinct from subset glyph IDs. */
+/** One admitted face. Two-byte character codes are CIDs. Each CID selects one subset glyph. */
 export class EmbeddedFace {
   readonly ref: PDFRef;
   readonly name: string;
@@ -89,9 +89,8 @@ export class EmbeddedFace {
   // character and glyph id because contextual forms can share their source text.
   private readonly asciiCodes: { glyph: number; code: string }[] = [];
   private readonly codes = new Map<string, string>();
-  private readonly rows: { cid: number; text: string }[] = [];
+  private readonly rows: { gid: number; text: string; width: number }[] = [];
   private readonly declaredWidths = new Map<string, number>();
-  private readonly widths = new Map<number, number>();
   constructor(
     readonly doc: PDFDocument,
     admitted: ExportAdmittedFontFace,
@@ -183,54 +182,48 @@ export class EmbeddedFace {
     let code = this.codes.get(key);
     if (code === undefined) {
       if (this.rows.length >= 65534) throw new Error('Font character code limit exceeded');
-      const cid = this.cidFor(glyph, text);
-      if (!Number.isInteger(cid) || cid < 0 || cid > 65535)
+      // Preserve w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) with one CID per
+      // glyph and text pair. Identity-H maps each code to that CID (ISO 32000-1
+      // §9.7.5). Reserve CID 0 for .notdef, as fontkit does for subset glyph 0.
+      const cid = this.rows.length + 1;
+      const gid = this.subsetGlyphFor(glyph);
+      if (!Number.isInteger(gid) || gid <= 0 || gid > 65535 || (!this.trueType && gid !== cid))
         throw new Error('Invalid subset glyph identifier');
-      code = hex(this.rows.length + 1);
-      this.rows.push({ cid, text });
-      this.codes.set(key, code);
+      code = hex(cid);
       const width = (this.font.getGlyph(glyph).advanceWidth * 1000) / this.font.unitsPerEm;
-      this.widths.set(cid, width);
+      this.rows.push({ gid, text, width });
+      this.codes.set(key, code);
       this.declaredWidths.set(code, Math.round(width * 1e5) / 1e5);
     }
     if (ascii < 128) this.asciiCodes[ascii] = { glyph, code };
     return code;
   }
-  /** The text each subset glyph first extracted as; see {@link cidFor}. */
-  private readonly cidText = new Map<number, string>();
   /**
-   * The subset glyph for one (glyph, text) pair.
-   *
-   * An Arabic face draws BEH, TEH, NOON and YEH on one dotless base glyph and adds the dots
-   * as separate glyphs, so one glyph extracts as several letters. Codes already differ per
-   * letter, but MuPDF resolves `ToUnicode` per CID, so one shared CID read every such letter
-   * as the last one mapped. The subset takes the glyph again under a new CID, so each
-   * CID has one `ToUnicode` entry (ISO 32000-1 §9.10.3). Both fontkit subsets write one entry per listed glyph: a
-   * TrueType subset one `glyf` record, a CFF subset one charstring under a single charset
-   * range, so the CID is the subset index either way.
-   *
-   * Bounded: no copy once the copies and every glyph composites could still pull in could
-   * reach 65535, where the glyph count and component ids wrap. A TrueType subset with copies
-   * is written with long `loca` offsets (see `encodeSubset`).
+   * Arabic letters can share a dotless base glyph. Give each text its own
+   * subset entry so readers that use the glyph index keep the texts distinct.
+   * CFF writes one charstring per entry, bounded by the character code limit.
+   * TrueType can add composite components later. If a copy could overflow its
+   * glyph count, reuse the outline through CIDToGIDMap instead.
    */
-  private cidFor(glyph: number, text: string): number {
-    const known = (this.subset as unknown as { mapping: Record<number, number> }).mapping[glyph];
-    if (known === undefined) {
-      const cid = this.subset.includeGlyph(glyph);
-      this.cidText.set(cid, text);
-      return cid;
-    }
-    const glyphs = (this.subset as unknown as { glyphs?: number[] }).glyphs;
-    if (this.cidText.get(known) === text || !Array.isArray(glyphs)) return known;
-    if (glyphs.length + this.glyphCount >= 65535) return known;
-    // `encode` caches codes per (glyph, text), so each pair reaches here once.
-    glyphs.push(glyph);
+  private subsetGlyphFor(glyph: number): number {
+    const subset = this.subset as unknown as { mapping: Record<number, number>; glyphs: number[] };
+    const known = subset.mapping[glyph];
+    if (known === undefined) return this.subset.includeGlyph(glyph);
+    // encode() already handled repeated (glyph, text) pairs.
+    if (this.trueType && subset.glyphs.length + this.glyphCount >= 65535) return known;
     this.copies += 1;
-    const cid = glyphs.length - 1;
-    this.cidText.set(cid, text);
-    return cid;
+    return subset.glyphs.push(glyph) - 1;
   }
-  /** Glyphs the subset lists more than once; see {@link cidFor}. */
+  /** TrueType maps CIDs to big-endian glyph indices (ISO 32000-1 §9.7.4.2). */
+  private cidToGidMap(): PDFRef | PDFName {
+    if (this.rows.every(({ gid }, i) => gid === i + 1)) return PDFName.of('Identity');
+    const bytes = new Uint8Array((this.rows.length + 1) * 2);
+    const view = new DataView(bytes.buffer);
+    this.rows.forEach(({ gid }, i) => view.setUint16((i + 1) * 2, gid));
+    const ctx = this.doc.context;
+    return ctx.register(flateStream(ctx, bytes));
+  }
+  /** Glyphs the subset lists more than once; see {@link subsetGlyphFor}. */
   private copies = 0;
   /**
    * Encode the subset. A TrueType face with short `loca` offsets can address 131070 bytes of
@@ -309,9 +302,8 @@ export class EmbeddedFace {
         [cff ? 'FontFile3' : 'FontFile2']: file,
       })
     );
-    const widths: (number | number[])[] = [];
-    for (const [cid, width] of [...this.widths].sort((a, b) => a[0] - b[0]))
-      widths.push(cid, [width]);
+    // Widths and ToUnicode use the same consecutive CIDs, including aliases.
+    const widths = this.rows.length ? [1, this.rows.map((row) => row.width)] : [];
     const descendant = ctx.register(
       ctx.obj({
         Type: 'Font',
@@ -325,23 +317,8 @@ export class EmbeddedFace {
         FontDescriptor: descriptor,
         DW: 0,
         W: widths,
-        ...(cff ? {} : { CIDToGIDMap: 'Identity' }),
+        ...(cff ? {} : { CIDToGIDMap: this.cidToGidMap() }),
       })
-    );
-    const encodingName = `${prefix}-DocxEncoding`;
-    const encoding = ctx.register(
-      flateStream(
-        ctx,
-        cmap(
-          groups(
-            this.rows.map((row, i) => `<${hex(i + 1)}> ${row.cid}`),
-            'cidchar'
-          ),
-          1,
-          encodingName
-        ),
-        { Type: 'CMap', CMapName: encodingName, CIDSystemInfo: cidSystemInfo }
-      )
     );
     // Only glyphs with text are written as text; glyphs without are filled as outlines by the
     // text writer, so no code needs a placeholder character.
@@ -349,7 +326,7 @@ export class EmbeddedFace {
       row.text ? [`<${hex(i + 1)}> <${unicodeHex(row.text)}>`] : []
     );
     const unicode = ctx.register(
-      flateStream(ctx, cmap(groups(mappings, 'bfchar'), 2, `${prefix}-DocxUnicode`))
+      flateStream(ctx, unicodeCmap(groups(mappings), `${prefix}-DocxUnicode`))
     );
     ctx.assign(
       this.ref,
@@ -357,7 +334,7 @@ export class EmbeddedFace {
         Type: 'Font',
         Subtype: 'Type0',
         BaseFont: base,
-        Encoding: encoding,
+        Encoding: PDFName.of('Identity-H'),
         DescendantFonts: [descendant],
         ToUnicode: unicode,
       })
