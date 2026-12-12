@@ -69,6 +69,10 @@ function reducedHalfPoints(fontSizePt: number, factor: number): number {
   return factor === 1 ? authored : Math.max(1, Math.round(authored * factor));
 }
 
+function paintedSize(points: number): number {
+  return roundedCoordinate(Math.max(1, Math.round(points / PDF_PAINT_GRID_PT)) * PDF_PAINT_GRID_PT);
+}
+
 /**
  * The synthetic style for a face that lacks the requested weight or slant, as measured on
  * the PDF output of single-weight faces (Noto Sans Arabic, Noto Sans Math) at 10pt and
@@ -171,16 +175,12 @@ export class TextWriter {
     const face = this.embeddedFace(shaped.font, visit, page);
     if (!face) return '';
     const factor = glyphSizeFactorOf(style);
-    // The drawn size goes on the same 0.24pt device grid as baselines
-    // and rules, never on a half point: 11 draws at 11.04, 13 at 12.96, 10.5 at 10.56 and
-    // 21 at 21.12. Eleven measured base sizes from 8pt to 24pt agree, and so do their
-    // superscripts once `glyphSizeFactorOf` reduces in half points: 11pt reduces to 7pt and
-    // draws at 6.96. Paint only — the shaped advances keep the size layout used, which is the
-    // same reduced size, so the run that follows a script still starts where it is painted.
-    const size = roundedCoordinate(
-      Math.max(1, Math.round(reducedHalfPoints(style.fontSizePt, factor) / 2 / PDF_PAINT_GRID_PT)) *
-        PDF_PAINT_GRID_PT
-    );
+    // ECMA-376 Part 1, 17.3.2.38, w:sz (CT_HpsMeasure), uses half points.
+    // Round each drawn size once on the device grid. For w:smallCaps
+    // (CT_OnOff, Part 1, 17.3.2.33) a 9pt run draws at 9.12pt, but a 7pt
+    // capital draws at 6.96pt. The grid does not change shaped advances.
+    const points = reducedHalfPoints(style.fontSizePt, factor) / 2;
+    const size = paintedSize(points);
     const horizontal = style.horizontalScalePercent / 100;
     const scale = factor / shaped.fixedPointScale;
     const gridOffset = paragraphGridOffsetX(visit);
@@ -360,7 +360,10 @@ export class TextWriter {
       for (let i = cluster.glyphStart; i < cluster.glyphEnd; i++) {
         this.work.tick();
         const glyph = shaped.run.glyphs[i]!;
-        const glyphSize = size * (glyph.drawScale ?? 1);
+        const glyphSize =
+          glyph.drawScale === undefined || glyph.drawScale === 1
+            ? size
+            : paintedSize(points * glyph.drawScale);
         if (glyphSize !== activeSize) {
           batch.flush();
           if (!activeFace.colorLayers) {

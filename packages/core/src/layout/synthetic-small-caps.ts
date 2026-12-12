@@ -1,5 +1,5 @@
 import { fixedPoint } from './shaped-run.ts';
-// Synthetic small caps for faces without an OpenType smcp substitution.
+// Export uses the metrics of smaller capitals even when a face provides alternates.
 // The same scaled glyph advances feed layout and the exporter. Source Unicode stays intact.
 import type {
   ShapeInput,
@@ -30,12 +30,10 @@ export function synthesizeSmallCaps(
     ...input,
     environment: { ...input.environment, features: { ...input.environment.features, smcp: 0 } },
   };
-  const plain = shaper.shape(plainInput);
-  if (
-    featured.glyphs.length !== plain.glyphs.length ||
-    featured.glyphs.some((glyph, i) => glyph.id !== plain.glyphs[i]?.id)
-  )
-    return featured;
+  // ECMA-376 Part 1, 17.3.2.33, w:smallCaps (CT_OnOff), displays lowercase
+  // text as smaller capitals without changing its source. A font's alternate
+  // can have a different width. Measure the same capital we draw, and keep
+  // its source range even when one letter expands to multiple glyphs.
   const groups: { text: string; start: number; lower: boolean }[] = [];
   let offset = 0;
   for (const char of input.text) {
@@ -112,6 +110,10 @@ export function synthesizeSmallCaps(
     }
     pen += run.glyphs.reduce((sum, glyph) => sum + Math.round(glyph.advanceX * scale), 0);
   }
+  // A subset can contain a lowercase alternate but lack its full capital.
+  // Preserve that coverage instead of introducing a missing glyph.
+  if (glyphs.some((glyph) => glyph.id === 0) && featured.glyphs.every((glyph) => glyph.id !== 0))
+    return featured;
   return {
     ...featured,
     glyphs,

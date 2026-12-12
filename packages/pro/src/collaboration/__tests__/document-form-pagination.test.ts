@@ -11,10 +11,16 @@ import {
 } from '../../../../core/src/layout/__tests__/fixtures/sfnt-auto-spacing-fixture.ts';
 import { cjkLineMetrics } from '../../../../core/src/layout/cjk-line-metrics.ts';
 import { createFixedMeasurer } from '../../../../core/src/layout/fixed-measurer.ts';
+import { regularFaceBytes } from '../../../../core/src/layout/__tests__/fixtures/layout-shaping.ts';
+import { createSessionExportShaping } from '../../../../core/src/export/shared-export-shaping.ts';
 import { expect, test } from 'bun:test';
 import { installHyphenation } from '../../hyphenation/index.ts';
 import { PACKAGE_PATTERNS } from '../../hyphenation/__tests__/package-patterns.ts';
-import { installHyphenationProvider } from '@docx-editor.dev/core/layout';
+import {
+  installHyphenationProvider,
+  prepareLayoutFontConfiguration,
+  sha256FontBytes,
+} from '@docx-editor.dev/core/layout';
 import { W, R } from './document-peer-support.ts';
 import { checkPeers } from './document-form-peer-support.ts';
 
@@ -22,6 +28,50 @@ const page =
   '<w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/>';
 const p = (text: string, height = 14) =>
   `<w:p><w:pPr><w:spacing w:after="0" w:before="0" w:line="${height * 20}" w:lineRule="exact"/></w:pPr><w:r><w:t>${text.replaceAll('\n', '</w:t><w:br/><w:t>')}</w:t></w:r></w:p>`;
+
+test('two editors share a source selection across expanded small capitals', async () => {
+  const bytes = regularFaceBytes();
+  const prepared = prepareLayoutFontConfiguration({
+    epoch: 1,
+    maxFontBytes: 2_000_000,
+    sources: [
+      {
+        request: { family: 'Body', weight: 400, style: 'normal' },
+        id: 'body',
+        bytes,
+        hash: sha256FontBytes(bytes),
+        faceIndex: 0,
+      },
+    ],
+    defaultFont: { family: 'Body', sizeHalfPoints: 18 },
+  });
+  const measurer = (await createSessionExportShaping(prepared)).createMeasurer();
+  const form =
+    p('Before') +
+    '<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:r><w:rPr><w:rFonts w:ascii="Body" w:hAnsi="Body"/><w:sz w:val="18"/>' +
+    '<w:smallCaps/></w:rPr><w:t>maßstab</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+    p('After') +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['maßstab']], {
+    measurer,
+    checkTable(table) {
+      const block = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (block.kind !== 'paragraph') throw Error('Missing paragraph');
+      for (const span of block.lines[0]!.spans) {
+        expect(span.style.smallCaps).toBe(true);
+        let width = 0;
+        // The other editor inserts a capital. Keep kerning within each size.
+        for (const part of span.text.match(/\p{Ll}+|\p{Lu}+/gu) ?? []) {
+          const capitals = part.toUpperCase();
+          const fontSizePt = part === capitals ? 9 : 7;
+          width += measurer.measure(capitals, { ...span.style, smallCaps: false, fontSizePt });
+        }
+        expect(span.box.width).toBeCloseTo(width, 2);
+      }
+    },
+  });
+});
 
 // The 145 pt body holds the float and the 84 pt line, then the anchor opens page two.
 // The next section opens with two lines that must move together to page three.

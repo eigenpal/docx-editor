@@ -94,3 +94,25 @@ test('synthetic small caps retain source Unicode and fit their layout width', as
     await pdf.loadingTask.destroy();
   }
 });
+
+test('small capitals and punctuation each round once to the output grid', async () => {
+  const result = await exportPdf(
+    docx(paragraph('ABC abc.', '<w:rPr><w:smallCaps/><w:sz w:val="18"/></w:rPr>')),
+    { useSystemFonts: false }
+  );
+  expect(result.diagnostics).toEqual([]);
+  const pdf = await getDocument({ data: result.bytes.slice(), useSystemFonts: false }).promise;
+  try {
+    const { items } = await (await pdf.getPage(1)).getTextContent();
+    const runs = items.flatMap((item) =>
+      'str' in item && item.str.trim() ? [[item.str.trim(), item.transform[3]]] : []
+    );
+    expect(runs).toEqual([
+      ['ABC', 9.12],
+      ['abc', 6.96],
+      ['.', 9.12],
+    ]);
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+});

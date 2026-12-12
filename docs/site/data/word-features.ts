@@ -100,7 +100,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'none',
     tier: 'premium',
     notes:
-      'PDF export requires a menu.exporters.pdf handler and the EigenPal Pro License. Exports support review markup, prefer system fonts over packaged substitutes, and align cell text to the device grid. Missing handlers show a setup error.',
+      'PDF export requires a menu.exporters.pdf handler and the EigenPal Pro License. Exports support review markup, prefer system fonts, align cell text to the grid, and preserve case in small capitals. Missing handlers show a setup error.',
     docsLink: '/docs/2.x/guides/export',
   },
   {
