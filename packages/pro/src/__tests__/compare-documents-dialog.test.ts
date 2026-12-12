@@ -390,3 +390,61 @@ test('the dialog says before a compare that the open tracked changes count as ac
   });
   expect(noteOf(ORIGINAL)).toEqual({ text: null, described: false });
 });
+
+test('with tracked changes open, the dialog offers to keep them and records changes on top', async () => {
+  const tracked = zipDocument(
+    `${paragraphs('Before.')}<w:p><w:ins w:id="1" w:author="Ana" w:date="2026-01-01T00:00:00Z">` +
+      '<w:r><w:t>Added text.</w:t></w:r></w:ins></w:p>'
+  );
+  const container = document.createElement('div');
+  document.body.append(container);
+  const editor = createDocxEditor({
+    container,
+    document: tracked,
+    author: 'Reviewer',
+    modules: [reviewModule({ compareWorker: false })],
+    translate: createT(en as unknown as LocaleStrings) as (key: string) => string,
+  });
+  cleanup = () => {
+    editor.destroy();
+    container.remove();
+  };
+  editor.exec({ type: 'openCompareDocumentsDialog' });
+  const keep = getByLabelText(
+    container,
+    "Keep the open document's tracked changes"
+  ) as HTMLInputElement;
+  expect(keep.checked).toBe(false);
+  const note = container.querySelector('.docx-compare-documents-tracked')!;
+  fireEvent.click(keep);
+  expect(keep.checked).toBe(true);
+  expect(note.textContent).toBe(
+    'The open document has tracked changes. The compare keeps them and records the differences on top.'
+  );
+  chooseFile(
+    getByLabelText(container, 'Compare with') as HTMLInputElement,
+    zipDocument(paragraphs('Before.', 'Added text later.'))
+  );
+  fireEvent.click(getByRole(container, 'button', { name: 'Compare' }));
+  await waitFor(
+    () => {
+      if (container.querySelector('dialog')) throw new Error('the dialog is still open');
+    },
+    { timeout: 5000 }
+  );
+  const authors = editor
+    .surface!.session.reviewItems()
+    .map((item) => ('author' in item ? item.author : undefined));
+  expect(authors).toContain('Ana');
+  expect(authors).toContain('Reviewer');
+  // One undo step restores the open document with only its own tracked change.
+  editor.exec({ type: 'undo' });
+  const restored = editor.surface!.session.reviewItems();
+  expect(restored.map((item) => ('author' in item ? item.author : undefined))).toEqual(['Ana']);
+});
+
+test('without tracked changes open, the dialog does not offer to keep them', () => {
+  const { container, editor } = setup();
+  editor.exec({ type: 'openCompareDocumentsDialog' });
+  expect(container.textContent).not.toContain("Keep the open document's tracked changes");
+});

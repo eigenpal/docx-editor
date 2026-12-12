@@ -1484,6 +1484,8 @@
     "title": "Compare documents",
     "description": "Choose another version of this document. Its differences appear here as tracked changes.",
     "trackedChangesAccepted": "The open document has tracked changes. The compare treats them as accepted.",
+    "trackedChangesKept": "The open document has tracked changes. The compare keeps them and records the differences on top.",
+    "keepTrackedChanges": "Keep the open document's tracked changes",
     "revisedFile": "Compare with",
     "author": "Author of the changes",
     "detectFormatting": "Include formatting changes",
@@ -1522,6 +1524,7 @@
       "unrecordedSettings": "The other version adds section or table settings that could not be undone by rejecting changes.",
       "headerFooter": "The documents differ in a header or footer of an earlier section, and that section has no matching section in the other document.",
       "packageStructure": "The open document cannot hold the result of this compare.",
+      "originalRevisions": "The compare cannot keep some tracked changes in the open document. Examples are moved text, changed table settings, and formatting that both versions change. Compare again without keeping them.",
       "unverified": "The compare result would not reproduce both documents, so it was not applied."
     },
     "readFailed": "Could not read the chosen file.",

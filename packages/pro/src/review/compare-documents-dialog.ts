@@ -70,7 +70,7 @@ export function createCompareDocumentsDialog(
       const description = el('p', t('description'));
       description.id = `docx-compare-documents-description-${id}`;
       dialog.setAttribute('aria-describedby', description.id);
-      // The open document's tracked changes count as accepted: said before the user compares.
+      // What happens to the open document's tracked changes: said before the user compares.
       const tracked = el('p', t('trackedChangesAccepted'));
       tracked.id = `docx-compare-documents-tracked-${id}`;
       tracked.className = 'docx-compare-documents-tracked';
@@ -97,6 +97,19 @@ export function createCompareDocumentsDialog(
       formatting.checked = true;
       formattingLabel.append(formatting, doc.createTextNode(t('detectFormatting')));
       body.append(fileLabel, authorLabel, formattingLabel);
+      // Offered only when the open document has tracked changes; off by default, as the
+      // compare accepts them unless asked to keep them.
+      const keepLabel = el('label');
+      keepLabel.className = 'docx-compare-documents-check';
+      const keep = el('input');
+      keep.type = 'checkbox';
+      keep.checked = false;
+      keepLabel.append(keep, doc.createTextNode(t('keepTrackedChanges')));
+      keep.addEventListener('change', () => {
+        tracked.textContent = t(keep.checked ? 'trackedChangesKept' : 'trackedChangesAccepted');
+        clearMessages();
+      });
+      if (host.originalHasTrackedChanges) body.append(keepLabel);
 
       const error = el('p');
       error.className = 'docx-compare-documents-error';
@@ -135,7 +148,7 @@ export function createCompareDocumentsDialog(
 
       const setBusy = (next: boolean) => {
         busy = next;
-        for (const control of [file, author, formatting]) control.disabled = next;
+        for (const control of [file, author, formatting, keep]) control.disabled = next;
         // A background compare can stop; a compare on the main thread cannot.
         cancel.disabled = next && !host.cancelable;
         progress.hidden = !next;
@@ -189,6 +202,9 @@ export function createCompareDocumentsDialog(
             revised,
             authorName: author.value,
             detectFormatChanges: formatting.checked,
+            ...(host.originalHasTrackedChanges && keep.checked
+              ? { keepOriginalRevisions: true }
+              : {}),
           },
           {
             onProgress: (step) => {

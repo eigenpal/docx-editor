@@ -32,6 +32,12 @@ export interface CompareDocumentsDialogValues {
    * custom part sets it with `setValue('removeDateAndTime', true)`.
    */
   readonly removeDateAndTime: boolean;
+  /**
+   * Keep the open document's tracked changes and record the differences on top of them.
+   * Default `false`: the compare treats them as accepted. The preset shows its control only
+   * when the open document has tracked changes, and the request sets it only then.
+   */
+  readonly keepOriginalRevisions: boolean;
 }
 /** Compare documents draft and actions. @public */
 export interface UseCompareDocumentsDialogReturn extends UseDialogReturn<CompareDocumentsDialogValues> {
@@ -49,7 +55,10 @@ export interface UseCompareDocumentsDialogReturn extends UseDialogReturn<Compare
   readonly cancelable: boolean;
   /** A message that is not an error, such as that the documents have no differences. */
   readonly notice: string | undefined;
-  /** Whether the open document has tracked changes, which the compare treats as accepted. */
+  /**
+   * Whether the open document has tracked changes. The compare treats them as accepted unless
+   * `keepOriginalRevisions` is set.
+   */
   readonly originalHasTrackedChanges: boolean;
 }
 const parts = createDialogParts<
@@ -91,6 +100,7 @@ function CompareDocumentsForm({
     authorName: session.defaultAuthor,
     detectFormatChanges: true,
     removeDateAndTime: false,
+    keepOriginalRevisions: false,
   }));
   const [error, setError] = useState<string | undefined>();
   const [notice, setNotice] = useState<string | undefined>();
@@ -159,6 +169,9 @@ function CompareDocumentsForm({
           authorName: values.authorName,
           detectFormatChanges: values.detectFormatChanges,
           ...(values.removeDateAndTime ? { removeDateAndTime: true } : {}),
+          ...(session.originalHasTrackedChanges && values.keepOriginalRevisions
+            ? { keepOriginalRevisions: true }
+            : {}),
         },
         { onProgress: setProgress }
       );
@@ -230,7 +243,9 @@ function CompareDocumentsForm({
                   data-docx-part="trackedChanges"
                   className="docx-compare-documents-tracked"
                 >
-                  {t('trackedChangesAccepted')}
+                  {t(
+                    values.keepOriginalRevisions ? 'trackedChangesKept' : 'trackedChangesAccepted'
+                  )}
                 </p>
               ) : null}
             </div>
@@ -271,6 +286,23 @@ function CompareDocumentsForm({
                 />
                 {t('detectFormatting')}
               </label>
+              {session.originalHasTrackedChanges ? (
+                <label
+                  data-docx-part="field"
+                  data-docx-field="keepOriginalRevisions"
+                  className="docx-compare-documents-check"
+                >
+                  <input
+                    type="checkbox"
+                    checked={values.keepOriginalRevisions}
+                    disabled={busy}
+                    onChange={(event) =>
+                      state.setValue('keepOriginalRevisions', event.currentTarget.checked)
+                    }
+                  />
+                  {t('keepTrackedChanges')}
+                </label>
+              ) : null}
             </div>
             {busy ? (
               <div data-docx-part="progress" aria-busy="true">
