@@ -3,6 +3,7 @@ import { paragraphAlignment } from './paragraph-alignment.ts';
 import { paragraphIsRtl } from './rtl-paragraph.ts';
 /** Internal contract shared by body flow and bounded/table stories. */
 import type { OoxmlNode, OoxmlProperty } from '@docx-editor.dev/core/store';
+import { withSectionMarkTail } from './section-mark-tail.ts';
 import type { FieldPageContext } from './field-projection.ts';
 import type { ParagraphLayoutCache } from './layout-cache.ts';
 import { breakParagraph, type ParagraphFlowOptions, type PendingLine } from './paragraph-flow.ts';
@@ -250,7 +251,7 @@ function withOpeningColumnBreakCollapsed(lines: readonly PendingLine[]): readonl
 }
 
 export function breakPreparedParagraph(request: ParagraphBreakRequest): readonly PendingLine[] {
-  const lines = breakPreparedParagraphLines(request);
+  const lines = withSectionMarkTail(request.paragraph, breakPreparedParagraphLines(request));
   return request.flow.columnBreaksEndColumns &&
     hasCompatibilityRule(request.compatibilityMode, 'openingColumnBreakTakesNoLine')
     ? withOpeningColumnBreakCollapsed(lines)

@@ -257,15 +257,16 @@ describe('section vertical alignment', () => {
     for (const shown of interim) expect(tops(shown, 0)).toEqual(tops(next.value, 0));
   });
 
-  test('the empty last line of a split carrier with text takes room', () => {
-    // "alpha" and eleven line breaks: eleven lines fill the first page, the empty last one
-    // sits alone on the second page.
+  test('the empty last line of a split carrier with text crosses the bottom margin', () => {
+    // "alpha" and eleven line breaks: eleven lines fill the first page. The empty last line
+    // holds only the section mark, so it stays there and the next section opens page two.
     const breaks = `<w:r>${SIZE}<w:br/></w:r>`.repeat(11);
     const carrierWithText =
       `<w:p><w:pPr><w:widowControl w:val="0"/>${SIZE}${sectPr('center')}</w:pPr>` +
       `${run('alpha')}${breaks}</w:p>`;
     const value = layout(carrierWithText + p('next') + sectPr());
-    expect(tops(value, 1)).toEqual([73]);
+    expect(value.pages).toHaveLength(2);
+    expect(tops(value, 1)).toEqual([0]);
   });
 
   test('changing the alignment in the same session moves the unchanged page again', () => {
