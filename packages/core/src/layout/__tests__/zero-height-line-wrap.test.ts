@@ -125,3 +125,14 @@ describe('zeroHeightLegacyShapesWrap', () => {
     );
   });
 });
+
+test('a thin horizontal VML path clears one point in modes that wrap legacy lines', () => {
+  const rule = (height: number) =>
+    '<w:r><w:pict><v:shape style="position:absolute;margin-left:80pt;margin-top:16pt;' +
+    `width:180pt;height:${height}pt;z-index:-25;mso-position-horizontal-relative:page" ` +
+    'coordorigin="0,0" coordsize="3600,0" path="m0,0r3600,e" filled="f" strokeweight=".5pt">' +
+    '<v:path arrowok="t"/><w10:wrap type="topAndBottom" anchorx="page"/></v:shape></w:pict></w:r>';
+  expect(nextTop(rule(0.1), false)).toBeCloseTo(26.1);
+  expect(nextTop(rule(0.1), true)).toBeCloseTo(27);
+  expect(nextTop(rule(1.5), true)).toBeCloseTo(27.5);
+});

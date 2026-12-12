@@ -307,7 +307,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Hidden text occupies no space and remains in the saved document. Supported hidden paragraph marks join visible text into one flow; other paragraphs stay separate. The editor has no option to show hidden text.',
+      'Hidden text occupies no space and remains in the saved document. A character style can hide a paragraph mark and its content without leaving a blank line. The editor has no option to show hidden text.',
   },
   {
     id: 'text.math',
@@ -749,7 +749,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Supported legacy VML pictures, simple shapes, and annotation groups display without changing their saved source. Unsupported rotation, clipping, or group members prevent the whole group from displaying.',
+      'Supported legacy VML pictures, simple shapes, and annotation groups display without changing their saved source. Modes 14 and later reserve at least one point below thin horizontal rules with top and bottom wrapping. Unsupported rotation, clipping, or group members prevent the whole group from displaying.',
   },
   {
     id: 'images.crop',
@@ -1121,7 +1121,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'REF and NOTEREF resolve supported bookmark text, paragraph numbers, and note numbers in the body and notes. You can right-click a field in a body text box or note to update its saved result. Unsupported switches and header and footer references keep saved results.',
+      'REF and NOTEREF resolve supported bookmark text, paragraph numbers, and note numbers in the body and notes. References to empty text fields display separately stored en spaces as ordinary spaces. Unsupported switches and header and footer references keep saved results.',
     docsLink: '/docs/2.x/guides/fields',
   },
   {

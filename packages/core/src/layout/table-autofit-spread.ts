@@ -175,7 +175,7 @@ export function fixedNestedWidths(
 ): readonly number[] {
   const { tableWidth } = structure;
   // With fixed w:tblLayout (CT_TblLayoutType, ECMA-376 Part 1 §17.4.52), a positive
-  // absolute w:tblW (CT_TblWidth, §17.4.63) already sized the grid. Word retains
+  // absolute w:tblW (CT_TblWidth, §17.4.63) already sized the grid. Keep
   // it inside a narrower cell, including for w:tblpPr (CT_TblPPr, §17.4.57).
   if (tableWidth.type === 'dxa' && tableWidth.value > 0) return structure.columnWidthsPt;
   const overflow =

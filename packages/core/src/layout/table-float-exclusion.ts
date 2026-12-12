@@ -491,8 +491,8 @@ function coveredLinesAnchorBand(
       firstTop = Math.min(firstTop, box.y);
   }
   if (firstTop > placement.anchorY) return 0;
-  // For a single w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57), Word fits the
-  // displaced content first. The next paragraph may then move alone, also for a page
+  // For a single w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57), first fit the
+  // displaced content. The next paragraph may then move alone, also for a page
   // or margin anchor (ST_VAnchor §17.18.100). Keep shared page anchors together.
   return bandBottom - firstTop + (shared && !raised ? placement.anchorExtent : 0);
 }

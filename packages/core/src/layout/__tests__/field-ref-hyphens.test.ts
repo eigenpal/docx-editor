@@ -60,3 +60,20 @@ test('bookmark markers inside a deletion still bound the text', () => {
   );
   expect(bookmarkRangeText(startInside, 'bm')).toBe('live');
 });
+
+test('a cross-reference reads individual form placeholder spaces without changing other bookmark text', () => {
+  const run = (text: string) => `<w:r><w:t>${text}</w:t></w:r>`;
+  const space = run('\u2002');
+  const pair = run('\u2002\u2002');
+  const source = paragraph(
+    '<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:bookmarkStart w:id="1" w:name="bm"/>' +
+      '<w:r><w:instrText> FORMTEXT </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+      space +
+      space +
+      pair +
+      '<w:r><w:fldChar w:fldCharType="end"/></w:r>' +
+      space +
+      '<w:bookmarkEnd w:id="1"/></w:p>'
+  );
+  expect(bookmarkRangeText(source, 'bm')).toBe('  \u2002\u2002\u2002');
+});

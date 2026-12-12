@@ -156,7 +156,7 @@ const lineFollowsBreak = (line: PendingLine): boolean =>
  * it would sit. An anchored drawing is content, so those paragraphs keep the ordinary fit
  * rule. So does a paragraph with nothing after the break, and one that anchors floating
  * tables or text frames. With w:splitPgBreakAndParaMark (CT_OnOff, ECMA-376 Part 4
- * §14.8.3.38), Word keeps a lone w:br (CT_Br, Part 1 §17.3.3.1) on the full page:
+ * §14.8.3.38), layout keeps a lone w:br (CT_Br, Part 1 §17.3.3.1) on the full page:
  * the mark itself starts the next page. Otherwise the lone break needs room for its line.
  * A line that holds only a column break stays even with nothing after it: the break
  * starts the next column, or the next sheet after the last column.

@@ -60,6 +60,7 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 
 - Raised and lowered text, including inherited `w:position` with subscript or superscript, adds to automatic and minimum line heights. Exact line spacing keeps its height.
 - An inline picture sits at its run's `w:position` offset from the text baseline. Automatic spacing below one line scales the space below the baseline.
+- A character style can hide a paragraph mark and its text. When another paragraph follows, the hidden paragraph leaves no blank line.
 - Justified text can reduce spaces to fit a word and its punctuation across runs.
 - Text with an automatic color paints white on dark run shading, paragraph shading, cell shading, or text box and shape fill, and black on light ones.
 - For equation limits, see [Equations](#equations).
@@ -125,6 +126,7 @@ For image movement, pointer placement, accepted formats, and custom drop handler
 | DrawingML diagrams | Renders the saved diagram drawing. You can resize, move, wrap, and delete a diagram, but not edit its content. A diagram without its drawing needs the drawing module. | Full |
 | VML text paths | Renders with the drawing module. Without it, an inline text path shows a placeholder and a floating text path does not show. | Full |
 
+- In compatibility modes 14 and later, text below a thin horizontal VML rule clears at least one point. This applies to top and bottom wrapping.
 - A group displays its shapes, pictures, and text boxes in the saved order. A member that the editor cannot display, such as a chart or a tiled picture, is left out, and the support report and PDF export name it.
 - Pictures in a group keep their rotation, flips, crop, shape clip, and color effects. A shadow on a picture member or on the group itself does not display.
 - A member that reaches past the group frame displays whole, and a table cell still cuts it. A picture fill that does not rotate with its shape stays upright.
@@ -155,6 +157,7 @@ See [Pages and sections](#pages-and-sections) for page break and section rules.
 - `LISTNUM` fields count on the counters of their list's numbered paragraphs. The number replaces any saved result.
 - Saved results of fields nested in another field's instruction add no text, breaks, or links.
 - Paragraphs inside a field instruction take no line, show no list marker, and do not advance list numbers. The text before the field and the text after its instruction share one line.
+- A `REF` field displays individual en spaces in an empty `FORMTEXT` result as ordinary spaces. Groups in one text element keep their width.
 - `STYLEREF` headers resolve supported display-name references. See [Fields and cross-references](/docs/2.x/guides/fields).
 
 ### Document structure and content controls

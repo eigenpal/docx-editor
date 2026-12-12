@@ -614,7 +614,7 @@ export function createShapedMeasurer(
         let baseline = 0;
         let descent = 0;
         // A missing U+2060 has no visible glyph, so shaping can discard it
-        // before fallback. Word still includes the symbol face in automatic
+        // before fallback. Keep the symbol face in automatic
         // line spacing (w:rFonts, CT_Fonts, ECMA-376 Part 1 §17.3.2.26;
         // w:spacing, CT_Spacing, §17.3.1.33). Leave the advance at zero.
         if (

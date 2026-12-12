@@ -50,7 +50,7 @@ export function spacePendingLine(
   const spaced = spacedLine(lineSpacing, spacingBase, bandBaseline, line.spans, measurer, {
     unscaledRise: band || inputs.empty ? 0 : inputs.markerRise,
   });
-  // Below single spacing, Word scales the descent of a mixed picture
+  // Below single spacing, scale the descent of a mixed picture
   // and text line, including a drop from w:position (CT_SignedHpsMeasure,
   // ECMA-376 Part 1 §17.3.2.24). Only the text band loses height under
   // w:spacing (CT_Spacing, §17.3.1.33). Keep the picture on its shifted

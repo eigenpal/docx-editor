@@ -270,7 +270,8 @@ export function mergedFlowBlocks(
             balanced: fieldCharsBalanced,
             register: (merged, members) =>
               mergeGroups.set(merged, { merged, members, fieldCode: true }),
-          })
+          }),
+    styles
   );
 }
 

@@ -97,6 +97,10 @@ test('two editors place frame pictures and lowered inline pictures after reconne
     '</w:p><w:p><w:pPr><w:spacing w:line="180" w:lineRule="auto"/></w:pPr><w:r><w:t>Mixed</w:t></w:r>' +
     picture(2, false) +
     '</w:p>' +
+    '<w:p><w:pPr><w:rPr><w:rStyle w:val="Hide"/></w:rPr></w:pPr><w:r><w:rPr><w:rStyle w:val="Hide"/></w:rPr><w:t>Hint</w:t></w:r></w:p>' +
+    '<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w10="urn:schemas-microsoft-com:office:word">' +
+    '<v:shape style="position:absolute;margin-left:40pt;margin-top:16pt;width:120pt;height:.1pt;z-index:-25;mso-position-horizontal-relative:page" coordorigin="0,0" coordsize="2400,0" path="m0,0r2400,e" filled="f" strokeweight=".5pt">' +
+    '<v:path arrowok="t"/><w10:wrap type="topAndBottom" anchorx="page"/></v:shape></w:pict></w:r></w:p>' +
     p('After') +
     `<w:sectPr>${page}</w:sectPr>`;
   await checkPeers(form, 15, [['Mixed', 'After']], true);
@@ -106,10 +110,17 @@ async function checkPeers(body: string, mode: number, labels: string[][], pictur
   const harness = createPeerHarness('form-pagination-' + mode, { offlineEditing: true });
   const source = zipDocument(body, {
     overrides:
-      (pictures ? '<Default Extension="png" ContentType="image/png"/>' : '') +
+      (pictures
+        ? '<Default Extension="png" ContentType="image/png"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+        : '') +
       '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>',
-    documentRels: `<Relationships xmlns="${REL}"><Relationship Id="s" Type="${OD}/settings" Target="settings.xml"/>${pictures ? `<Relationship Id="pic" Type="${OD}/image" Target="media/image.png"/>` : ''}</Relationships>`,
+    documentRels: `<Relationships xmlns="${REL}"><Relationship Id="s" Type="${OD}/settings" Target="settings.xml"/>${pictures ? `<Relationship Id="sty" Type="${OD}/styles" Target="styles.xml"/><Relationship Id="pic" Type="${OD}/image" Target="media/image.png"/>` : ''}</Relationships>`,
     extraXml: {
+      ...(pictures
+        ? {
+            'word/styles.xml': `<w:styles xmlns:w="${W}"><w:style w:type="character" w:styleId="Hide"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>`,
+          }
+        : {}),
       'word/settings.xml': `<w:settings xmlns:w="${W}"><w:compat>${mode === 11 ? '<w:splitPgBreakAndParaMark/>' : ''}<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`,
     },
   });
@@ -186,7 +197,7 @@ async function checkPeers(body: string, mode: number, labels: string[][], pictur
     const pages = alice.surface!.layout().pages;
     expect(pages).toHaveLength(labels.length);
     if (pictures) {
-      expect(pages[0]!.anchoredDrawings).toHaveLength(1);
+      expect(pages[0]!.anchoredDrawings).toHaveLength(2);
       expect(
         pages[0]!.fragments.some(
           (f) => f.kind === 'paragraph' && f.lines.some((l) => l.drawings?.length)

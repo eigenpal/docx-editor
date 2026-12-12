@@ -47,7 +47,7 @@ export function resolveParagraphFrame(
       )
     )
       return undefined;
-    // Word uses the margin for an omitted vertical anchor on a fixed
+    // Use the margin for an omitted vertical anchor on a fixed
     // picture frame (w:framePr, CT_FramePr, ECMA-376 Part 1 §17.3.1.11,
     // ST_VAnchor §17.18.100). Keep explicit text anchors text-relative.
     if (pictureAnchor && paragraphFrameAttributes(inputs.props)?.vAnchor === undefined)

@@ -57,7 +57,37 @@ function projectedNode(atom: OoxmlNode | undefined, id: string, depth = 0): Ooxm
   return undefined;
 }
 
-/** The projections with each top-and-bottom object of no height laid out without wrap. */
+// With w10:wrap (CT_Wrap, ECMA-376 Part 4 §19.3.2.6), a horizontal
+// v:shape (CT_Shape, §19.1.2.19) can have a positive height below one
+// point. In mode 14 and later, clear at least one point below the
+// top of the line. Only the layout copy gains clearance. Keep the paint
+// extent, the stroke, and any authored distance below the shape.
+function thinRuleWrap(
+  projection: DrawingProjection,
+  atom: OoxmlNode | undefined
+): DrawingProjection | undefined {
+  const wrap = projection.wrapGeometry;
+  const height = projection.extentEmu.cy;
+  const paths = projection.vectorShape?.subpathsEmu;
+  if (
+    projection.kind !== 'anchored' ||
+    projection.wrap !== 'topAndBottom' ||
+    !wrap ||
+    height <= 0 ||
+    height >= 12_700 ||
+    paths?.length !== 1 ||
+    paths[0]?.length !== 2 ||
+    paths[0][0]!.y !== paths[0][1]!.y
+  )
+    return undefined;
+  const source = projectedNode(atom, projection.drawingNodeId);
+  if (!source || source.kind === 'textValue' || source.localName !== 'pict') return undefined;
+  const distances = wrap.distancesEmu;
+  const distancesEmu = Object.freeze({ ...distances, bottom: distances.bottom + 12_700 - height });
+  return Object.freeze({ ...projection, wrapGeometry: Object.freeze({ ...wrap, distancesEmu }) });
+}
+
+/** Apply top-and-bottom clearance to zero-height objects and thin horizontal rules. */
 export function unwrapZeroHeightObjects(
   projections: ReadonlyMap<string, DrawingProjection>,
   atoms: ReadonlyMap<string, OoxmlNode> | null,
@@ -66,9 +96,15 @@ export function unwrapZeroHeightObjects(
   if (!atoms) return projections;
   let marked: Map<string, DrawingProjection> | null = null;
   for (const [atomId, projection] of projections) {
-    if (!leavesFlow(projection, atoms.get(atomId), legacyShapesWrap)) continue;
+    const atom = atoms.get(atomId);
+    const adjusted = leavesFlow(projection, atom, legacyShapesWrap)
+      ? Object.freeze({ ...projection, wrap: 'inFront' as const })
+      : legacyShapesWrap
+        ? thinRuleWrap(projection, atom)
+        : undefined;
+    if (!adjusted) continue;
     marked ??= new Map(projections);
-    marked.set(atomId, Object.freeze({ ...projection, wrap: 'inFront' }));
+    marked.set(atomId, adjusted);
   }
   return marked ?? projections;
 }
