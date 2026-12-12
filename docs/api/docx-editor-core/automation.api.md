@@ -2104,6 +2104,7 @@ export type CompareDocumentsEngineErrorCode =
 export interface CompareDocumentsEngineOptions {
     readonly authorName?: string;
     readonly detectFormatChanges?: boolean;
+    readonly keepOriginalRevisions?: boolean;
     readonly removeDateAndTime?: boolean;
 }
 
@@ -2159,6 +2160,12 @@ export type CompareDocumentsRefusalReason =
 | 'headerFooter'
 /** The result needs a part type that the original document does not declare. */
 | 'packageStructure'
+/**
+* With `keepOriginalRevisions`: the original holds a tracked change that the compare cannot
+* keep, such as a move or a table property change, or the compare records a formatting
+* change on content that the original reformats.
+*/
+| 'originalRevisions'
 /**
 * The result fails the check: accepting all changes does not give the revised text, rejecting
 * them does not give the original text, or a tracked change cannot be accepted or rejected.

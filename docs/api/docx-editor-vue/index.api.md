@@ -703,6 +703,7 @@ export interface CompareDocumentsDialogValues {
     readonly authorName: string;
     // (undocumented)
     readonly detectFormatChanges: boolean;
+    readonly keepOriginalRevisions: boolean;
     readonly removeDateAndTime: boolean;
     readonly revised: File | null;
 }
