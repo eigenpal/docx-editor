@@ -1623,8 +1623,10 @@ export function breakParagraph(
           faceStyle,
           lineBandText(piece, displayText(remaining, faceStyle))
         );
-        if (consumed > 0 && line.spans.length > 0 && line.end === remainingStart)
-          line.width += lineEndSpaces.spaceKern(lastEmitted, remaining, faceStyle, measureFace);
+        if (line.spans.length && line.end === remainingStart) {
+          const prior = consumed ? lastEmitted : line.spans.at(-1)!;
+          line.width += lineEndSpaces.pairKern(prior, remaining, faceStyle, measureFace, piece);
+        }
         const gap = automaticGap(remaining, remainingStart);
         line.width += gap;
         const span: StyleSpanRecord = automaticTextSpan(

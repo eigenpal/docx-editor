@@ -147,6 +147,15 @@ test('two editors preserve nonbreaking spaces before punctuation in a justified 
   await checkPeers(form, 15, [['Budget\u00a0?', 'After']]);
 });
 
+test('two editors preserve punctuation across matching runs during edits', async () => {
+  const run = (text: string) => `<w:r><w:rPr><w:kern w:val="2"/></w:rPr><w:t>${text}</w:t></w:r>`;
+  const label = '<w:p>' + run('COST') + run(', total') + '</w:p>';
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    `<w:tr><w:tc>${label}</w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['COST', 'After']]);
+});
+
 test('two editors keep a framed heading above a split floating table', async () => {
   const heading = p('Heading', 12).replace(
     '<w:pPr>',
