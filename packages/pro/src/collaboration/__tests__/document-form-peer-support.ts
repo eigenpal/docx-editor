@@ -41,6 +41,7 @@ interface FormOptions {
   footer?: string;
   footnotes?: string;
   balanced?: boolean;
+  keepWholeTables?: boolean;
   reference?: boolean;
 }
 
@@ -58,6 +59,7 @@ export async function checkPeers(
     footer,
     footnotes,
     balanced,
+    keepWholeTables,
     reference,
     checkbox,
     checkTable,
@@ -109,7 +111,14 @@ export async function checkPeers(
             'word/styles.xml': `<w:styles xmlns:w="${W}"><w:style w:type="character" w:styleId="Hide"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>`,
           }
         : {}),
-      'word/settings.xml': `<w:settings xmlns:w="${W}">${settings ?? ''}${hyphenate ? '<w:autoHyphenation/>' : ''}<w:compat>${balanced ? '<w:balanceSingleByteDoubleByteWidth/>' : ''}${mode === 11 ? '<w:splitPgBreakAndParaMark/>' : ''}<w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="${mode}"/></w:compat></w:settings>`,
+      'word/settings.xml':
+        `<w:settings xmlns:w="${W}">${settings ?? ''}` +
+        (hyphenate ? '<w:autoHyphenation/>' : '') +
+        '<w:compat>' +
+        (balanced ? '<w:balanceSingleByteDoubleByteWidth/>' : '') +
+        (keepWholeTables ? '<w:doNotBreakWrappedTables/>' : '') +
+        (mode === 11 ? '<w:splitPgBreakAndParaMark/>' : '') +
+        `<w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="${mode}"/></w:compat></w:settings>`,
     },
   });
   const peers = await harness.pair(

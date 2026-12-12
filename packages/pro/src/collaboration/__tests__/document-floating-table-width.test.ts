@@ -6,6 +6,40 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, test } from 'bun:test';
 import { checkPeers } from './document-form-peer-support.ts';
 
+test('both editors place successive full-width floating tables on separate pages when needed', async () => {
+  const paragraph = (text: string, height = 240) =>
+    `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${height}" w:lineRule="exact"/></w:pPr>` +
+    `<w:r><w:t>${text}</w:t></w:r></w:p>`;
+  const table = (label: string) =>
+    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" w:horzAnchor="text" w:tblpX="1" w:tblpY="101"/>' +
+    '<w:tblLayout w:type="fixed"/><w:tblW w:w="4000" w:type="dxa"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="1600"/></w:trPr>' +
+    `<w:tc>${paragraph(label)}</w:tc></w:tr></w:tbl>`;
+  const body =
+    paragraph('Lead', 1100) +
+    table('First') +
+    paragraph('Middle') +
+    table('Second') +
+    paragraph('Anchor') +
+    '<w:sectPr><w:pgSz w:w="5200" w:h="5200"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(
+    body,
+    14,
+    [
+      ['First', 'Middle'],
+      ['Second', 'Anchor'],
+    ],
+    {
+      keepWholeTables: true,
+      checkTable(first, page) {
+        expect(page.fragments.filter((f) => f.kind === 'table')).toHaveLength(1);
+        expect(first.box.y).toBeCloseTo(60);
+      },
+    }
+  );
+});
+
 test('both editors place a floating percentage grid inside its borders', async () => {
   const rules = ['left', 'right', 'insideV']
     .map((side) => `<w:${side} w:val="single" w:sz="24"/>`)

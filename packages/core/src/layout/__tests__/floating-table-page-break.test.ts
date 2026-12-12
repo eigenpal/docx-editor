@@ -413,6 +413,59 @@ const cascadeWithFlag = (content: string) => {
   return buildStyleCascadeTable(null, undefined, read.part.root);
 };
 
+test('a whole floating table follows a later anchor after the preceding table moves text', () => {
+  const styleCascade = cascadeWithFlag('<w:doNotBreakWrappedTables/>');
+  const float = table({ rows: 2, offset: 5 });
+  const source = part(lead(55) + float + p('Middle') + float + p('Anchor'));
+  const result = layoutSemanticDocument(source, 0, { ...options, styleCascade });
+  expect(tablesOn(result, 0)).toHaveLength(1);
+  expect(tablesOn(result, 0)[0]!.box.y).toBeCloseTo(60);
+  expect(lineAt(result, 0, 'Middle').box.y).toBeCloseTo(140);
+  expect(tablesOn(result, 1)).toHaveLength(1);
+  expect(tablesOn(result, 1)[0]!.box.y).toBeCloseTo(5);
+  expect(lineAt(result, 1, 'Anchor').box.y).toBeCloseTo(85);
+
+  const session = createLayoutSession();
+  const cache = createParagraphLayoutCache<readonly PendingLine[]>();
+  const shorter = withLead(source, 10);
+  for (const [revision, document] of [shorter, source, shorter].entries()) {
+    const warm = layoutSemanticDocument(document, revision, {
+      ...options,
+      styleCascade,
+      session,
+      cache,
+    });
+    const fresh = layoutSemanticDocument(document, revision, { ...options, styleCascade });
+    expect(warm.pages).toEqual(fresh.pages);
+    expect(tablesOn(warm, 0)).toHaveLength(document === shorter ? 2 : 1);
+  }
+});
+
+test('a whole floating table that still fits can push only its anchor to the next page', () => {
+  const styleCascade = cascadeWithFlag('<w:doNotBreakWrappedTables/>');
+  const source = part(
+    lead(55) +
+      table({ rows: 1, offset: 5 }) +
+      p('Middle') +
+      table({ rows: 2, offset: 5 }) +
+      p('Anchor')
+  );
+  const result = layoutSemanticDocument(source, 0, { ...options, styleCascade });
+  expect(tablesOn(result, 0)).toHaveLength(2);
+  expect(tablesOn(result, 0)[1]!.box.y).toBeCloseTo(117);
+  expect(lineAt(result, 1, 'Anchor').box.y).toBeCloseTo(0);
+});
+
+test('a zero vertical offset keeps a whole table with room for its rows', () => {
+  const styleCascade = cascadeWithFlag('<w:doNotBreakWrappedTables/>');
+  const float = table({ rows: 2 }).replace('w:tblpY="1"', 'w:tblpY="0"');
+  const source = part(lead(115) + float + p('Anchor'));
+  const result = layoutSemanticDocument(source, 0, { ...options, styleCascade });
+  expect(tablesOn(result, 0)).toHaveLength(1);
+  expect(tablesOn(result, 0)[0]!.box.y).toBeCloseTo(114.95);
+  expect(lineAt(result, 1, 'Anchor').box.y).toBeCloseTo(0);
+});
+
 describe('wrapped-table compatibility setting', () => {
   for (const value of [undefined, '1', 'true', 'on', '0', 'false', 'off']) {
     test(`reads the on/off value ${String(value)}`, () => {

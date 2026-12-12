@@ -1130,6 +1130,7 @@ function* layoutBlocksPass(
   const ownTableStays = (anchorId: string, extent: number): boolean =>
     ownTableStaysForAnchor(pageExclusionZones(), anchorId, {
       column: columns.count > 1 ? flowColumnIndex : undefined,
+      keepWhole: tableDeps.styleCascade?.doNotBreakWrappedTables === true,
       pushed: earlierLinePush.of(pages.length, flowColumnIndex, anchorId),
       positionedTables,
       cursorY,
