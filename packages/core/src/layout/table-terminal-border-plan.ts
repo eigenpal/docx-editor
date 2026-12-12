@@ -77,7 +77,15 @@ export function closingEdgePt(
   if (room < -0.001 || room > CLOSING_EDGE_BAND_PT) return 0;
   if (at.row.height.rule === 'exact')
     return exactClosingRulePt(at, naturalHeight, room, next, nextDeps, heightOf);
-  const measured = measureTerminalRow(at.structure, at.row, at.left, at.top, at.bottom, at.deps);
+  const measured = measureTerminalRow(
+    at.structure,
+    at.row,
+    at.left,
+    at.top,
+    at.bottom,
+    at.deps,
+    true
+  );
   if (!measured?.overflows) return 0;
   const below = at.top + naturalHeight;
   const follows = rowFollowsBelow(next, at.structure, at.left, below, at.bottom, nextDeps, (row) =>
@@ -146,12 +154,17 @@ function measureTerminalRow(
   left: number,
   top: number,
   bottom: number,
-  deps: TableFlowDeps
+  deps: TableFlowDeps,
+  checkingBottom = false
 ): { readonly plan: TerminalBorderPlan; readonly overflows: boolean } | undefined {
   if (
     structure.cellSpacingPt > 0 ||
     structure.float ||
-    hasTableMerge(structure) ||
+    // A w:vMerge restart (CT_VMerge, ECMA-376 Part 1 §17.4.84)
+    // still needs the closing w:bottom (CT_Border, §17.4.3) below
+    // its neighbors. Only probe the required space. Never replace
+    // the layout of merged cells or probe a continuation row.
+    (!checkingBottom && hasTableMerge(structure)) ||
     structure.columnWidthsPt.length > MAX_TABLE_COLUMNS ||
     ![left, top, bottom].every(Number.isFinite) ||
     (deps.pageExclusionZones?.().length ?? 0) > 0

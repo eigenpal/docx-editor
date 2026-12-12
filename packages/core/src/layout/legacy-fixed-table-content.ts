@@ -77,7 +77,13 @@ export function hasUnsupportedRowGeometry(
     if (++visited > 100_000) return true;
     const node = pending.pop()!;
     if (node.kind === 'textValue' || node.kind === 'paragraph' || node.kind === 'table') continue;
-    if (node.namespaceUri === WML_NAMESPACE_URI && REVISION_RECORDS.has(node.localName)) continue;
+    // Row properties live outside cells. Do not spend the row scan budget
+    // on w:tcPr (CT_TcPr, ECMA-376 Part 1 §17.4.69) in a large table.
+    if (
+      node.namespaceUri === WML_NAMESPACE_URI &&
+      (node.localName === 'tcPr' || REVISION_RECORDS.has(node.localName))
+    )
+      continue;
     // Row exceptions are preserved, but the structure reader does not resolve their geometry.
     // A margin exception is resolved per cell; one stating only top and bottom sides leaves
     // the leading edge, and so this placement, unchanged.

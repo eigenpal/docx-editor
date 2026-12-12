@@ -33,7 +33,7 @@ import { publishSymbolFaceBaselines } from './symbol-face-baseline.ts';
 import { publishLineEndBlank } from './line-end-blank.ts';
 import { runBorderAdvance } from './run-border-advance.ts';
 import { spacePendingLine } from './pending-line-spacing.ts';
-import { spaceShrinkWordTail } from './space-shrink-word-tail.ts';
+import { continuesShrinkWord, spaceShrinkWordTail } from './space-shrink-word-tail.ts';
 import { graphemeContinuationWidth } from './grapheme-continuation-width.ts';
 import { wordFollowsOnlyTabs } from './leading-tab-word.ts';
 import {
@@ -1391,7 +1391,8 @@ export function breakParagraph(
         overflows &&
         flow?.spaceShrink !== undefined &&
         // A word split across runs still borrows from the span where the word began.
-        (opensWord || (openDecision === 'continues' && wordStartSpan > 0)) &&
+        (opensWord ||
+          (wordStartSpan > 0 && continuesShrinkWord(openDecision, lastEmitted, candidate))) &&
         // Text after a right, center or decimal tab is placed against its stop, not justified.
         segmentRight === 0 &&
         // Rules with a floor keep natural spaces on a line with an inline object.

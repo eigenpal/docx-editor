@@ -44,7 +44,7 @@ import type { CellContentInsets } from './table-cell-geometry.ts';
 import { admitVMergeSpansAt, type RowVMergeLayoutOptions } from './table-vmerge-heights.ts';
 import type { HeaderGroupPlan } from './table-header-vmerge.ts';
 import { createFlowHeaderReuse } from './table-header-flow-reuse.ts';
-import { headerGroupStart } from './table-header-group-start.ts';
+import { headerGroupStart, keepsHeaderWhole } from './table-header-group-start.ts';
 import { createMergedTextCarry, deferMergedTextPastHeadRow } from './table-vmerge-boundary.ts';
 import {
   createVMergeFragmentCarry,
@@ -536,7 +536,10 @@ export function* paginateTableInFlowSteps(
       contentHeight()
     );
     if (initialHeaderGroupDegraded && bodyRowIndex >= headerRows.length) repeatsEnabled = true;
-    const cantSplit = row.cantSplit || (start === 'whole-rows' && bodyRowIndex < headerRows.length);
+    const cantSplit =
+      row.cantSplit ||
+      (row.isHeader &&
+        keepsHeaderWhole(start, bodyRowIndex < firstBodyRowIndex, flow.compatibilityMode));
     const forceBreak = forceNextFragment;
     forceNextFragment = false;
     if (floats) {
@@ -832,11 +835,8 @@ export function* paginateTableInFlowSteps(
         continue;
       }
 
-      // Does not fit the remaining band.
-      // Exact rows are atomic (layout clips overflow inside the fixed box; they do not
-      // continue across pages). Same keep-together path as `w:cantSplit`.
-      // Not on a CONTINUATION: this row already split, so `w:cantSplit` was decided an
-      // iteration ago. Re-taking it here would reach the throw below on the fresh page.
+      // Exact rows clip overflow and move whole like w:cantSplit.
+      // A continuation has already split. Moving it again could fail on a fresh page.
       const splitStartMisses = onlyRepeatedHeaderRows(rows) && startMissesBelowRepeat(flow.cursorY);
       if (!isContinuation && (cantSplit || row.height.rule === 'exact' || splitStartMisses)) {
         // No page holds this row. Before mode 15 it stays whole on its fresh page and runs past

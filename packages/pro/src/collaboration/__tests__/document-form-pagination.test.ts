@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
+import { unzipSync, zipSync } from 'fflate';
 import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import { caretAt } from '@docx-editor.dev/core/layout';
@@ -57,17 +58,73 @@ test('two editors keep table cells and kept paragraphs aligned after edits', asy
   ]);
 });
 
-async function checkPeers(body: string, mode: number, labels: string[][]) {
+test('two editors keep legacy rows together across a page break', async () => {
+  const cell = (t: string) => `<w:tc>${p(t)}</w:tc>`;
+  const rows =
+    '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/><w:tblInd w:w="0" w:type="dxa"/>' +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="60"/><w:right w:type="dxa" w:w="60"/></w:tblCellMar></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="3280"/><w:gridCol w:w="1640"/></w:tblGrid>' +
+    `<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr>${p('Lead', 100)}</w:tc></w:tr>` +
+    `<w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr>${p('Label')}</w:tc>` +
+    cell('First\nSecond\nThird\nFourth') +
+    '</w:tr>' +
+    '<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc>' +
+    cell('Last') +
+    '</w:tr></w:tbl>';
+  await checkPeers(rows + `<w:sectPr>${page}</w:sectPr>`, 14, [['Lead'], ['First', 'Last']]);
+});
+
+test('two editors place frame pictures and lowered inline pictures after reconnection', async () => {
+  const picture = (id: number, anchor: boolean) => {
+    const type = anchor ? 'anchor' : 'inline';
+    const offset = anchor
+      ? '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>25400</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>12700</wp:posOffset></wp:positionV>'
+      : '';
+    const flags = anchor
+      ? ' simplePos="0" relativeHeight="3" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"'
+      : '';
+    return (
+      `<w:r>${anchor ? '' : '<w:rPr><w:position w:val="-12"/></w:rPr>'}<w:drawing xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+      `<wp:${type}${flags}>${offset}<wp:extent cx="254000" cy="254000"/>${anchor ? '<wp:wrapNone/>' : ''}<wp:docPr id="${id}" name="Picture"/>` +
+      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr>' +
+      '<pic:blipFill><a:blip r:embed="pic"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:ext cx="254000" cy="254000"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>' +
+      `</pic:pic></a:graphicData></a:graphic></wp:${type}></w:drawing></w:r>`
+    );
+  };
+  const form =
+    '<w:p><w:pPr><w:framePr w:x="3000" w:y="200" w:w="1000" w:h="1000" w:hRule="exact" w:wrap="none"/></w:pPr>' +
+    picture(1, true) +
+    '</w:p><w:p><w:pPr><w:spacing w:line="180" w:lineRule="auto"/></w:pPr><w:r><w:t>Mixed</w:t></w:r>' +
+    picture(2, false) +
+    '</w:p>' +
+    p('After') +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Mixed', 'After']], true);
+});
+
+async function checkPeers(body: string, mode: number, labels: string[][], pictures = false) {
   const harness = createPeerHarness('form-pagination-' + mode, { offlineEditing: true });
+  const source = zipDocument(body, {
+    overrides:
+      (pictures ? '<Default Extension="png" ContentType="image/png"/>' : '') +
+      '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>',
+    documentRels: `<Relationships xmlns="${REL}"><Relationship Id="s" Type="${OD}/settings" Target="settings.xml"/>${pictures ? `<Relationship Id="pic" Type="${OD}/image" Target="media/image.png"/>` : ''}</Relationships>`,
+    extraXml: {
+      'word/settings.xml': `<w:settings xmlns:w="${W}"><w:compat>${mode === 11 ? '<w:splitPgBreakAndParaMark/>' : ''}<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`,
+    },
+  });
   const peers = await harness.pair(
-    zipDocument(body, {
-      overrides:
-        '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>',
-      documentRels: `<Relationships xmlns="${REL}"><Relationship Id="s" Type="${OD}/settings" Target="settings.xml"/></Relationships>`,
-      extraXml: {
-        'word/settings.xml': `<w:settings xmlns:w="${W}"><w:compat>${mode === 11 ? '<w:splitPgBreakAndParaMark/>' : ''}<w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="${mode}"/></w:compat></w:settings>`,
-      },
-    })
+    pictures
+      ? zipSync({
+          ...unzipSync(source),
+          'word/media/image.png': Uint8Array.from(
+            atob(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/l9sAAAAASUVORK5CYII='
+            ),
+            (c) => c.charCodeAt(0)
+          ),
+        })
+      : source
   );
   const editors = [peers.alice, peers.bob].map((peer) => {
     peer.detach();
@@ -93,13 +150,19 @@ async function checkPeers(body: string, mode: number, labels: string[][]) {
   const geometry = (editor: Editor) =>
     editor
       .surface!.layout()
-      .pages.map((page) =>
+      .pages.map((page) => [
+        page.anchoredDrawings?.map((d) => [d.x, d.y]),
         blocks(page).map((fragment) =>
           fragment.kind === 'paragraph'
-            ? fragment.lines.map((line) => [line.box, line.spans.map((span) => span.text).join('')])
+            ? fragment.lines.map((line) => [
+                line.box,
+                line.baseline,
+                line.drawings?.map((d) => [d.x, d.y]),
+                line.spans.map((span) => span.text).join(''),
+              ])
             : fragment.box
-        )
-      );
+        ),
+      ]);
   const converge = async () => {
     sync();
     const left = alice.surface!.session.currentPackage();
@@ -122,7 +185,14 @@ async function checkPeers(body: string, mode: number, labels: string[][]) {
     await converge();
     const pages = alice.surface!.layout().pages;
     expect(pages).toHaveLength(labels.length);
-    expect(pages[0]!.fragments.some((f) => f.kind === 'table')).toBe(true);
+    if (pictures) {
+      expect(pages[0]!.anchoredDrawings).toHaveLength(1);
+      expect(
+        pages[0]!.fragments.some(
+          (f) => f.kind === 'paragraph' && f.lines.some((l) => l.drawings?.length)
+        )
+      ).toBe(true);
+    } else expect(pages[0]!.fragments.some((f) => f.kind === 'table')).toBe(true);
     for (const [index, names] of labels.entries())
       for (const text of names) {
         const fragment = blocks(pages[index]!).find(

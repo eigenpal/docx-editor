@@ -188,7 +188,7 @@ export const wordFeatures: WordFeature[] = [
     id: 'text.sub-superscript',
     name: 'Subscript & superscript',
     notes:
-      'Raised and lowered text and inline pictures increase automatic and minimum line heights to fit. Exact line spacing keeps its specified height.',
+      'Raised and lowered text and inline pictures increase automatic and minimum line heights to fit. Automatic spacing below one line scales the space below the baseline for inline pictures. Exact line spacing keeps its specified height.',
     category: 'text',
     editing: 'full',
     rendering: 'full',
@@ -343,7 +343,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply left, center, right, justified, or distributed alignment, and center runs of mixed sizes vertically on a line. Justified paragraphs keep natural final-line spacing; distributed paragraphs stretch spaces and characters, including balanced spaces. Compatibility settings affect spacing around tabs, breaks, floating objects, and spaces beside East Asian text.',
+      'Apply left, center, right, justified, or distributed alignment, and center runs of mixed sizes vertically on a line. Justified lines can fit punctuation across runs and keep natural final-line spacing. Distributed paragraphs stretch spaces and characters, and compatibility settings affect spacing near tabs, breaks, objects, and East Asian text.',
   },
   {
     id: 'paragraphs.east-asian-typography',
@@ -444,7 +444,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Supported text frames display in single-column sections, including single-line left-to-right drop caps and tables in frames. Unsupported frame layouts use ordinary paragraph flow, and exact-height frames can clip text. Text stays editable, but you cannot create, move, or resize frames.',
+      'Single-column sections support text frames, tables in frames, and single-line left-to-right drop caps. Fixed-size frames support some anchored pictures. Unsupported frames use paragraph flow, exact heights can clip text, and you cannot create, move, or resize frames.',
   },
   {
     id: 'paragraphs.hyphenation',
@@ -528,7 +528,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert a table at the caret, splitting its paragraph when needed, and edit cell text with fixed or automatic widths. Document settings and compatibility modes control widths, borders, indents, alignment, cell spacing, and hidden cell marks. A table that ends the document keeps an empty paragraph below it for the caret.',
+      'Insert a table at the caret, splitting its paragraph when needed, and edit cell text with fixed or automatic widths. Compatibility settings affect column proportions, borders, indents, alignment, cell spacing, and hidden cell marks. A table that ends the document keeps an empty paragraph below it for the caret.',
   },
   {
     id: 'tables.rtl',
@@ -584,7 +584,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Tables continue across pages with row splitting and header rows that repeat, which you set from the table context menu. Row heights, merged cells, and compatibility settings affect page breaks. Some oversized rows in older compatibility modes extend beyond the page or split differently.',
+      'Tables continue across pages with row splitting and header rows that repeat, which you set from the table context menu. In older documents, a header mark after a body row can keep that row together without repeating it. Row heights and merged cells affect page breaks, and some oversized rows can extend beyond the page.',
   },
   {
     id: 'tables.nested',
@@ -595,7 +595,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit and resize nested tables without changing their outer tables. Nested tables can continue across pages. Header rows and merged cells affect where they split.',
+      'Edit and resize nested tables without changing their outer tables. Header rows and merged cells affect where nested tables split across pages. Fixed tables with absolute widths can extend past their cells.',
   },
   {
     id: 'tables.conditional-formatting',

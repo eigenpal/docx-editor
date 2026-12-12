@@ -70,6 +70,8 @@ export interface SpanRequirement {
   readonly minimum: number;
   /** The requirement with the insets the cell has now, before any widening. */
   readonly current?: number;
+  /** The unwrapped width of a spanning cell, including its insets. */
+  readonly maximum?: number;
 }
 
 /**

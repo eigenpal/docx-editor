@@ -146,7 +146,6 @@ import { paragraphMergeGroupOf, storyBlocks } from './story-roots.ts';
 import {
   clipInlineDrawingToBodyBand,
   columnPaperClip,
-  publishAnchoredDrawingsForParagraph,
   anchoredDrawingAtomsInParagraph,
   pageClipRegion,
   shiftAnchoredDrawingRecords,
@@ -164,7 +163,7 @@ import {
   MAX_DRAWING_EXCLUSION_REFLOW_PASSES,
 } from './drawing-exclusion.ts';
 import { bodyLineId } from './body-line-id.ts';
-import { fragmentAnchorFrame } from './anchor-frame-lines.ts';
+import { fragmentAnchorFrame, paragraphAnchorPublishers } from './anchor-frame-lines.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import { drawingTokenForTableBlockMemo, withDrawingSourceOrder } from './inline-drawing-source.ts';
 import {
@@ -1228,7 +1227,8 @@ function* layoutBlocksPass(
       anchorId,
       flowColumnIndex,
       anchorLines,
-      markPageParityRead
+      markPageParityRead,
+      publishFramePictures
     ))
       pageFragments.push(fragment);
   };
@@ -1278,6 +1278,15 @@ function* layoutBlocksPass(
       sourceOrderOf,
       options.inlineDrawingLayout ? anchorFrameBase : undefined
     );
+  const { publishPictures, publishFramePictures } = paragraphAnchorPublishers(
+    prepared,
+    anchorScope,
+    anchorFrameBase,
+    pageContentClip,
+    measurer,
+    sourceOrderOf,
+    collectAnchoredDrawings
+  );
 
   const carryDeferredToNextPage = (): void => {
     if (deferredAnchoredDrawings.length === 0) return;
@@ -2484,16 +2493,11 @@ function* layoutBlocksPass(
       };
       if (frame) paragraphFrames.add(frame, publishedFragment, frameStart?.groupId, index);
       else pageFragments.push(publishedFragment);
-      // Each fragment publishes the anchors its lines hold, framed by its own lines.
       const anchorRange = {
         start: fragmentIndex === 0 ? 0 : fragmentStart,
         end: isLast ? Infinity : pending[pending.length - 1]!.range.end,
       };
-      if (
-        options.inlineDrawingLayout &&
-        paragraphHasAnchors &&
-        holdsDrawingIn(entry.paragraph, anchorRange)
-      ) {
+      if (!frame && paragraphHasAnchors && holdsDrawingIn(entry.paragraph, anchorRange)) {
         const anchorFrame = fragmentAnchorFrame({
           pending,
           top,
@@ -2505,26 +2509,11 @@ function* layoutBlocksPass(
           bandSkip: bandSkip(),
           lineBeforeBandPush: lineAnchorsBeforeBandPush,
         });
-        collectAnchoredDrawings(
-          publishAnchoredDrawingsForParagraph({
-            paragraph: entry.paragraph,
-            paragraphId,
-            paragraphBox: anchorFrame.paragraphBox,
-            lines: anchorFrame.lines,
-            fragmentRange: anchorRange,
-            drawingLayout: options.inlineDrawingLayout,
-            frameBase: anchorFrameBase(),
-            columnBox: anchorColumnBox(anchorFrame.paragraphBox),
-            cellBox: null,
-            pageClip: pageContentClip(),
-            cellAnchorScope: null,
-            measurer,
-            sourceOrderOf,
-            // The drawing-context guard above is the same predicate that creates this bundle.
-            layoutTextboxStory: hostedStory!.layoutTextboxStoryFor,
-            displayMode,
-            ...(authorFilter ? { revisionAuthorFilter: authorFilter } : {}),
-          })
+        publishPictures(
+          entry.paragraph,
+          { box: anchorFrame.paragraphBox, lines: anchorFrame.lines },
+          anchorColumnBox(anchorFrame.paragraphBox),
+          anchorRange
         );
       }
       fragmentIndex += 1;

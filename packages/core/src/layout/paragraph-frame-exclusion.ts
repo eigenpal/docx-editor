@@ -52,18 +52,33 @@ const framedBlockLists = new WeakMap<readonly OoxmlElement[], boolean>();
 
 /** Each shared frame contributes one exclusion, regardless of its paragraph count. */
 export function addParagraphFrameExclusions(
-  pages: readonly Pick<PageRecord, 'fragments'>[],
+  pages: readonly Pick<PageRecord, 'fragments' | 'anchoredDrawings'>[],
   existing: ReadonlyMap<number, readonly ExclusionZone[]>,
   columns: ExclusionColumnLayout
 ): ReadonlyMap<number, readonly ExclusionZone[]> {
   let result: Map<number, readonly ExclusionZone[]> | undefined;
   for (const [pageIndex, page] of pages.entries()) {
     const groups = new Set<string>();
+    let pictureAnchors: Set<string> | undefined;
     let zones: ExclusionZone[] | undefined;
     for (const block of page.fragments) {
       if (block.kind !== 'paragraph') continue;
       const frame = block.positionedFrame;
       if (!frame || groups.has(frame.groupId)) continue;
+      // A picture-only frame with w:wrap="none" and wp:wrapNone
+      // (CT_FramePr §17.3.1.11, CT_WrapNone §20.4.2.15) has no text
+      // band of its own. Its picture already has a paint layer.
+      if (
+        frame.wrap === 'none' &&
+        block.lines.every(
+          (line) => !line.drawings?.length && !line.spans.some((span) => span.text.trim())
+        )
+      ) {
+        pictureAnchors ??= new Set(
+          page.anchoredDrawings?.map((drawing) => drawing.anchorParagraphId)
+        );
+        if (pictureAnchors.has(block.paragraphId)) continue;
+      }
       groups.add(frame.groupId);
       const box = frame.box;
       const column = frame.columnIndex;

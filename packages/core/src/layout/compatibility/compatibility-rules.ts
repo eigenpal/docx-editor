@@ -122,6 +122,10 @@ export const MODE_RULES = {
     'Header and footer text outside tables wraps around anchored objects',
     'ECMA-376 Part 1 §20.4.2.3 anchor'
   ),
+  isolatedHeaderKeepsWhole: legacy(
+    'A row marked as a header after a body row moves whole but does not repeat',
+    'ECMA-376 Part 1 §17.4.49 tblHeader'
+  ),
   headerRowsKeepWithBody: modern(
     'Header rows keep with the opening body rows; the table starts on the next page if both do not fit',
     'ECMA-376 Part 1 §17.4.49 tblHeader'

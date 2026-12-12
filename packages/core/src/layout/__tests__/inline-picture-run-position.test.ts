@@ -127,6 +127,18 @@ describe('run position on a DrawingML inline picture', () => {
     expect(lowered.box.height).toBeCloseTo(PICTURE_PT, 6);
   });
 
+  test('automatic spacing below single scales the descent but keeps the picture drop', () => {
+    const line = firstLine(
+      documentWith({
+        runProperties: '<w:position w:val="-12"/>',
+        paragraphProperties: '<w:spacing w:lineRule="auto" w:line="180"/>',
+      })
+    );
+    expect(line.box.height).toBeCloseTo(PICTURE_PT - 14 * (10 / 11) * 0.25);
+    expect(line.box.height - line.baseline).toBeCloseTo(6 * 0.75);
+    expect(pictureDrop(line)).toBeCloseTo(6);
+  });
+
   test('a raised picture lifts the baseline and keeps the text descent below it', () => {
     const plain = firstLine(documentWith({}));
     const raised = firstLine(documentWith({ runProperties: '<w:position w:val="12"/>' }));
@@ -265,4 +277,42 @@ describe('a positioned picture beside a float', () => {
   test('a lowered picture whose line stays clear of the float keeps its place', () => {
     expect(lineAboveFloat('<w:position w:val="-12"/>').box.y).toBeCloseTo(0, 6);
   });
+});
+
+test('a fixed frame supplies the column and paragraph origins for a floating picture', () => {
+  const picture = pictureRun('')
+    .replace(
+      /<wp:inline [^>]*>/,
+      '<wp:anchor simplePos="0" relativeHeight="3" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1">' +
+        '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>25400</wp:posOffset></wp:positionH>' +
+        '<wp:positionV relativeFrom="paragraph"><wp:posOffset>12700</wp:posOffset></wp:positionV>'
+    )
+    .replace('<wp:docPr', '<wp:wrapNone/><wp:docPr')
+    .replace('</wp:inline>', '</wp:anchor>');
+  const before =
+    '<w:p><w:pPr><w:spacing w:line="400" w:lineRule="exact"/></w:pPr><w:r><w:t>Lead</w:t></w:r></w:p>';
+  for (const [anchor, top] of [
+    ['', -5],
+    ['margin', -5],
+    ['page', -10],
+    ['text', 15],
+  ] as const) {
+    const v = anchor ? `w:vAnchor="${anchor}"` : '';
+    const frame = `<w:framePr w:w="1600" w:h="1200" w:hRule="exact" w:hAnchor="page" w:x="1000" w:y="-100" w:wrap="none" ${v}/>`;
+    const part = parsePart(
+      `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}"><w:body>${before}<w:p><w:pPr>${frame}</w:pPr>${picture}</w:p>${before}</w:body></w:document>`,
+      OWNER
+    );
+    const layout = layoutSemanticDocument(part, 1, {
+      measurer,
+      inlineDrawingLayout: layoutContext(part),
+      geometry: { width: 300, height: 400, margin: { left: 10, right: 10, top: 10, bottom: 10 } },
+    });
+    const page = layout.pages[0]!;
+    const paragraphs = paragraphFragmentsOf(page);
+    expect(page.anchoredDrawings).toHaveLength(1);
+    expect(page.anchoredDrawings![0]!.x).toBeCloseTo(42);
+    expect(page.anchoredDrawings![0]!.y).toBeCloseTo(top + 1);
+    expect(paragraphs.at(-1)!.box.y).toBeCloseTo(20);
+  }
 });

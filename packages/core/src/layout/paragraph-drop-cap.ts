@@ -33,7 +33,27 @@ export function resolveParagraphFrame(
 ): ParagraphFrame | undefined {
   const ordinary = readParagraphFrame(inputs.props);
   if (ordinary) {
-    if (!supportsParagraphFrameContent(paragraph, drawings)) return undefined;
+    let pictureAnchor = false;
+    const exact = !ordinary.autoWidth && ordinary.heightRule === 'exact';
+    if (
+      !supportsParagraphFrameContent(
+        paragraph,
+        drawings,
+        exact
+          ? () => {
+              pictureAnchor = true;
+            }
+          : undefined
+      )
+    )
+      return undefined;
+    // Word uses the margin for an omitted vertical anchor on a fixed
+    // picture frame (w:framePr, CT_FramePr, ECMA-376 Part 1 §17.3.1.11,
+    // ST_VAnchor §17.18.100). Keep explicit text anchors text-relative.
+    if (pictureAnchor && paragraphFrameAttributes(inputs.props)?.vAnchor === undefined)
+      return { ...ordinary, verticalAnchor: 'margin', token: ordinary.token + ':picture-margin' };
+    if (pictureAnchor && ordinary.verticalAnchor === 'page' && ordinary.y < 0)
+      return { ...ordinary, y: 0, token: ordinary.token + ':picture-page' };
     if (!ordinary.autoWidth) return ordinary;
     const width = inputs.available + inputs.indent.left + inputs.indent.right;
     return width > 0 && width <= 1584 ? { ...ordinary, width } : undefined;

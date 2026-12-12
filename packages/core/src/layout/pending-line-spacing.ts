@@ -50,7 +50,25 @@ export function spacePendingLine(
   const spaced = spacedLine(lineSpacing, spacingBase, bandBaseline, line.spans, measurer, {
     unscaledRise: band || inputs.empty ? 0 : inputs.markerRise,
   });
-  if (!scalesTextBandOnly) line.baseline = spaced.baseline;
+  // Below single spacing, Word scales the descent of a mixed picture
+  // and text line, including a drop from w:position (CT_SignedHpsMeasure,
+  // ECMA-376 Part 1 §17.3.2.24). Only the text band loses height under
+  // w:spacing (CT_Spacing, §17.3.1.33). Keep the picture on its shifted
+  // baseline, even when its lower edge extends into the next line.
+  const compressDescent =
+    removesTextBand &&
+    !lineSpacing.descentAnchored &&
+    line.spans.some((span) => span.text.trim().length > 0) &&
+    line.drawings.every(
+      (drawing) => drawing.distB === 0 && !drawing.textboxStory && !drawing.vectorShape
+    );
+  if (compressDescent) {
+    const descent = naturalHeight - naturalBaseline;
+    line.baseline = Math.max(
+      0,
+      naturalHeight + spaced.height - spacingBase - (descent * lineSpacing.value) / 240
+    );
+  } else if (!scalesTextBandOnly) line.baseline = spaced.baseline;
   else if (equationBand) line.baseline += spaced.baseline - bandBaseline;
   const markerFloor = Math.max(0, inputs.markerFloor - line.baseline);
   line.baseline += markerFloor;
@@ -78,7 +96,7 @@ export function spacePendingLine(
   repositionPendingDrawings(line);
   // A picture taller than a shortened line paints only below the line's top.
   if (removesTextBand) clipLineDrawingsAtTop(line);
-  if (lineSpacing.rule !== 'exact') growPendingLineDrawingExtent(line);
+  if (lineSpacing.rule !== 'exact' && !compressDescent) growPendingLineDrawingExtent(line);
   // A grid line's centring below its content may hang past the page foot, picture or not.
   line.trailingSpacing =
     (line.drawings.length === 0 || gridFitsDrawing) && lineSpacing.rule !== 'exact'

@@ -74,6 +74,7 @@ import { cellContentInsets } from './table-cell-geometry.ts';
 import { centeredLegacyReachPt, contentAlignedReachPt, leadingIndentPt } from './table-origin.ts';
 import {
   fixedNestedWidths,
+  legacyProportionalGrid,
   percentShareWidths,
   preferredSpreadWidths,
 } from './table-autofit-spread.ts';
@@ -779,6 +780,7 @@ export function autofitColumnMinimumsPt(
         content?.spans.push({
           from: cell.gridColumn,
           count: cell.gridSpan,
+          maximum: Math.max(0, most + around - covered),
           minimum: Math.max(0, (widenedKeepsFirstLine ? leastWidened : least) + around - covered),
           current: Math.max(0, least + measured.left + measured.right - covered),
         });
@@ -867,7 +869,6 @@ export function autofitColumnWidthsPt(
   columnFit.keepFirstLineWhereWidening(ifWidened, minimumsNow, cellWidths, (plain) =>
     autofitColumnMinimumsPt(structure, context, view, plain, undefined, false)
   );
-  // A column a cell gives a preferred width starts from that width, not from the grid.
   const preferredWidths = cellWidths.map((width, column) =>
     content.preferredWidths[column] === undefined ? width : content.preferredWidths[column]! * scale
   );
@@ -972,14 +973,13 @@ export function autofitColumnWidthsPt(
         )
       : (percentShareWidths(structure, content, from, minimums, targetPt, view.depth ?? 0) ??
         widenAutofitColumns(from, minimums, targetPt, roomPt, { insets: content.insets }));
-  let cells = settle();
+  let cells = legacyProportionalGrid(structure, content, minimums, roomPt) ?? settle();
   const unstretched = columnFit.unstretchedBase(structure, cellWidths, cells, targetPt);
   if (unstretched) {
     minimums = columnFit.keepUnmeasured(minimums, content.measured, unstretched);
     cells = settle((base = unstretched));
   }
-  // A span the preferred widths held may lose its room as columns settle: hold it against
-  // the settled widths and settle again.
+  // A span may lose room as columns settle. Hold it against the settled widths and settle again.
   for (let round = 0; round < MAX_SPAN_ROUNDS; round++) {
     const short = content.spans.filter((span) => {
       let held = 0;

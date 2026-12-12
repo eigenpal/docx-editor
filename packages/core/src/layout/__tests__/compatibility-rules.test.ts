@@ -36,6 +36,7 @@ const MODE_MATRIX = {
   floatingTableOverlapMovesLeft: 'modern',
   headerFooterAnchorsWrapText: 'modern',
   headerRowsKeepWithBody: 'modern',
+  isolatedHeaderKeepsWhole: 'legacy',
   justifiedSpaceShrink: 'modern',
   keepNextGivesTailLines: 'modern',
   legacyPercentTableContentWidth: 'legacy',

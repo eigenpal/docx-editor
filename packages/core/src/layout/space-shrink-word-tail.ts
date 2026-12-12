@@ -1,4 +1,4 @@
-import { lineOpenDecisionAt, wordBoundaries } from './cjk-line-break.ts';
+import { type LineOpenDecision, lineOpenDecisionAt, wordBoundaries } from './cjk-line-break.ts';
 import { measureDisplayText } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
@@ -11,6 +11,21 @@ const wordPiece = (piece: FieldAwarePiece): boolean =>
   isSpaceShrinkWordPiece(piece) || isFormFieldPlaceholder(piece);
 const wordText = (piece: FieldAwarePiece): string => placeholderMeasureText(piece, piece.text);
 
+// A w:r boundary (CT_R, ECMA-376 Part 1 §17.3.2.25) can separate punctuation from its word.
+// For justified w:jc (CT_Jc, §17.3.1.13), fit both with the same space budget.
+export function continuesShrinkWord(
+  decision: LineOpenDecision,
+  left: string,
+  right: string
+): boolean {
+  return (
+    decision === 'continues' ||
+    (decision === 'kinsoku' &&
+      /^[,.;:!?]/u.test(right) &&
+      /[\p{Script=Latin}\p{Script=Cyrillic}\p{N}]$/u.test(left))
+  );
+}
+
 /** Measure a complete word and stable body citations before testing its opening fragment.
  * Source-run seams retain their styles and model ranges. Cached tails make a word split
  * across many runs linear in its piece count, including tails that cannot borrow space.
@@ -21,7 +36,11 @@ export function spaceShrinkWordTail(pieces: readonly FieldAwarePiece[], measurer
     wordPiece(left) &&
     wordPiece(right) &&
     right.text.length > 0 &&
-    lineOpenDecisionAt(wordText(left), wordText(right), false) === 'continues';
+    continuesShrinkWord(
+      lineOpenDecisionAt(wordText(left), wordText(right), false),
+      wordText(left),
+      wordText(right)
+    );
   return (pieceIndex: number, boundary: number): number | undefined => {
     const piece = pieces[pieceIndex]!;
     const next = pieces[pieceIndex + 1];

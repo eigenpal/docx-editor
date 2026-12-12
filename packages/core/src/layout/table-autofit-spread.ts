@@ -166,9 +166,7 @@ const WIDTH_EPSILON_PT = 0.01;
 
 /**
  * A nested fixed table's columns once they give way to fit the cell's room: each down to its
- * own content, measured as cells with any spacing gaps outside them. The table paints no wider
- * than the cell that holds it, after its indent; a percentage above 100 extends it past the
- * cell instead.
+ * own content, measured as cells with any spacing gaps outside them. An explicit absolute width or a percentage above 100 can extend beyond the host cell.
  */
 export function fixedNestedWidths(
   structure: SemanticTableStructure,
@@ -176,6 +174,10 @@ export function fixedNestedWidths(
   minimumsOf: () => readonly number[]
 ): readonly number[] {
   const { tableWidth } = structure;
+  // With fixed w:tblLayout (CT_TblLayoutType, ECMA-376 Part 1 §17.4.52), a positive
+  // absolute w:tblW (CT_TblWidth, §17.4.63) already sized the grid. Word retains
+  // it inside a narrower cell, including for w:tblpPr (CT_TblPPr, §17.4.57).
+  if (tableWidth.type === 'dxa' && tableWidth.value > 0) return structure.columnWidthsPt;
   const overflow =
     tableWidth.type === 'pct' && tableWidth.value > 100
       ? (contentWidthPt * tableWidth.value) / 100
@@ -222,4 +224,56 @@ function fitGridEdges(widths: readonly number[], minimums: readonly number[]): r
     last = next;
   }
   return result;
+}
+
+/**
+ * A legacy automatic w:tblW (CT_TblWidth, ECMA-376 Part 1 §17.4.63)
+ * can leave the proportions of the widest lines in w:tblGrid
+ * (CT_TblGrid, §17.4.48). Keep those w:gridCol values (CT_TblGridCol,
+ * §17.4.16) only when they still agree with the measured content. A
+ * column at its word minimum is already fixed. The other columns share
+ * what remains in proportion to their maximums (ST_TblLayoutType, §17.18.87).
+ */
+export function legacyProportionalGrid(
+  table: SemanticTableStructure,
+  content: AutofitColumnContent,
+  minimums: readonly number[],
+  available: number
+): readonly number[] | undefined {
+  const grid = table.columnWidthsPt;
+  if (
+    !table.legacyContentAlignment ||
+    table.tableWidth.type !== 'auto' ||
+    table.bidiVisual ||
+    table.textBox ||
+    table.alignment !== 'left' ||
+    grid.length < 2 ||
+    !content.sizedByContent.every(Boolean) ||
+    content.verticalHolds.length ||
+    content.spans.some((span) => span.count !== grid.length) ||
+    Math.abs(grid.reduce((sum, w) => sum + w, 0) - available) > 0.025
+  )
+    return;
+  // Short content must still shrink the table. A merged row can fill it
+  // even when the individual columns together would be narrower.
+  if (
+    content.maximums.reduce((sum, w) => sum + w, 0) < available &&
+    !content.spans.some((span) => (span.maximum ?? 0) >= available)
+  )
+    return;
+  // Rounding to twips can leave one twip above a word minimum, or two
+  // at a shared edge after the proportional distribution.
+  let room = available;
+  let total = 0;
+  for (const [i, width] of grid.entries()) {
+    if (width < minimums[i]! - 0.025) return;
+    if (width <= minimums[i]! + 0.05) room -= width;
+    else total += content.maximums[i]!;
+  }
+  if (!(total > 0)) return;
+  for (const [i, width] of grid.entries()) {
+    const share = (room * content.maximums[i]!) / total;
+    if (Math.abs(width - Math.max(minimums[i]!, share)) > 0.1) return;
+  }
+  return grid;
 }

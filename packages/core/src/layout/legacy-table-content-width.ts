@@ -113,6 +113,10 @@ export function legacyTableContentWidth(input: {
   readonly tableWidth: PreferredWidth;
   readonly cellSpacingPt: number;
   readonly floating: boolean;
+  readonly layoutFixed?: boolean;
+  readonly alignment?: string;
+  readonly bidiVisual?: boolean;
+  readonly textBox?: boolean;
   /** Painted widths of the simple outer side rules of a left-to-right table. */
   readonly outerRulesPt?: { readonly left: number; readonly right: number };
 }): LegacyTableContentWidth | undefined {
@@ -211,6 +215,18 @@ export function legacyTableContentWidth(input: {
     return undefined;
   // Rows that skip grid columns (`w:gridBefore`, `w:gridAfter`) follow the grid: the cells on
   // each outer grid edge must agree, and some row must reach both edges.
+  // A merged cell across an automatic table (w:gridSpan, CT_DecimalNumber, ECMA-376
+  // Part 1 §17.4.17) shares the first
+  // row's origin. Later w:tcMar overrides (CT_TcMar, §17.4.68) move
+  // the text within those columns without moving the grid itself.
+  const sharedOrigin =
+    automatic &&
+    !input.layoutFixed &&
+    !input.bidiVisual &&
+    input.alignment === 'left' &&
+    !input.textBox &&
+    columnCount > 1 &&
+    rows.some(({ cells }) => cells[0]?.gridSpan === columnCount);
   let reachesBoth = false;
   for (const row of rows) {
     const leading = row.cells[0];
@@ -218,7 +234,10 @@ export function legacyTableContentWidth(input: {
     if (!leading || !trailing) return undefined;
     const atLeft = leading.gridColumn === 0;
     const atRight = trailing.gridColumn + trailing.gridSpan === columnCount;
-    if ((atLeft && leading.margins.left !== left) || (atRight && trailing.margins.right !== right))
+    if (
+      !sharedOrigin &&
+      ((atLeft && leading.margins.left !== left) || (atRight && trailing.margins.right !== right))
+    )
       return undefined;
     reachesBoth ||= atLeft && atRight;
   }

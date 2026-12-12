@@ -314,3 +314,12 @@ test('floats nested in floats stay bounded: the deepest ones keep to the flow', 
   expect(depths.filter(([, floating]) => floating).map(([depth]) => depth)).toEqual([1, 2, 3, 4]);
   expect(depths.length).toBeGreaterThan(4);
 });
+
+test('a fixed nested table with an absolute width can extend past its host cell', () => {
+  for (const position of ['', at('w:vertAnchor="text" w:tblpY="1"')]) {
+    const cell = outerCell(lay(outer([nested(position, 'wide', 1, 7200) + p('after')])));
+    const inner = cell.blocks.find((block) => block.kind === 'table')!;
+    expect(cell.box.width).toBeCloseTo(300);
+    expect(inner.box.width).toBeCloseTo(360);
+  }
+});

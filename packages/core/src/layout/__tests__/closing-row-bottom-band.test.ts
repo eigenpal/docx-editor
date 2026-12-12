@@ -56,3 +56,31 @@ test('the widest bottom rule of the closing row sits below its tallest cell', ()
   expect(afterTop(24, 6)).toBeCloseTo(39, 3);
   expect(afterTop(0, 0)).toBeCloseTo(36, 3);
 });
+
+test('a merge restart leaves room for the closing border below its neighboring cell', () => {
+  const row = (name: string, merge: string) =>
+    '<w:tr><w:tc><w:tcPr>' +
+    merge +
+    '</w:tcPr>' +
+    paragraph('') +
+    '</w:tc><w:tc>' +
+    paragraph(name) +
+    '</w:tc></w:tr>';
+  const part = load(
+    '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/><w:tblBorders>' +
+      '<w:top w:val="single" w:sz="4"/><w:bottom w:val="single" w:sz="4"/><w:insideH w:val="single" w:sz="4"/>' +
+      '</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>' +
+      row('Lead', '') +
+      row('Start', '<w:vMerge w:val="restart"/>') +
+      row('Next', '<w:vMerge/>') +
+      '</w:tbl>'
+  );
+  const firstPage = (height: number) =>
+    layoutSemanticDocument(part, 1, {
+      measurer: createFixedMeasurer(6, 12),
+      compatibilityMode: 12,
+      geometry: { width: 200, height, margin: { top: 0, bottom: 0, left: 0, right: 0 } },
+    }).pages[0]!.fragments.find((f) => f.kind === 'table')!.rows.length;
+  expect(firstPage(25.4)).toBe(1);
+  expect(firstPage(25.5)).toBe(2);
+});

@@ -111,3 +111,12 @@ test('a form field placeholder that overflows inside its spaces borrows space wi
   // At 214pt the word needs 14pt, so the placeholder and the period move to the next line.
   expect(text(firstLine(runs, 214)).trimEnd()).toBe('a b c d e f g h i j k l');
 });
+
+test('punctuation in its own run borrows from the same spaces as the last word', () => {
+  // Each line needs 102pt. The three spaces can supply 3pt.
+  for (const mark of [';', ',', '.']) {
+    const runs = run('aa bb cc dd') + run(mark);
+    expect(text(firstLine(runs, 101))).toBe('aa bb cc dd' + mark);
+    expect(text(firstLine(runs, 98)).trimEnd()).toBe('aa bb cc');
+  }
+});

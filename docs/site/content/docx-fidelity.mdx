@@ -59,7 +59,8 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 <FeatureMatrix category="text" />
 
 - Raised and lowered text, including inherited `w:position` with subscript or superscript, adds to automatic and minimum line heights. Exact line spacing keeps its height.
-- An inline picture sits at its run's `w:position` offset from the text baseline.
+- An inline picture sits at its run's `w:position` offset from the text baseline. Automatic spacing below one line scales the space below the baseline.
+- Justified text can reduce spaces to fit a word and its punctuation across runs.
 - Text with an automatic color paints white on dark run shading, paragraph shading, cell shading, or text box and shape fill, and black on light ones.
 - For equation limits, see [Equations](#equations).
 
@@ -190,6 +191,7 @@ The compatibility mode in `w:compat` changes clipping, page counts, table placem
 | Fixed tables, left-aligned, top-level | Keep their geometry. | First-cell content aligns with the table indent. |
 | Row alignment in a row's table property exception (`w:tblPrEx/w:jc`) | The first row's alignment aligns the whole table. Later rows' alignments are ignored. | Places that row. A right-aligned row ends past the text edge by its first cell's left margin. |
 | Header rows that do not fit below earlier content | The table starts on the next page. A header group taller than a page breaks there like ordinary rows. | The group breaks between rows, and each row stays whole. Header rows repeat after the last of them. |
+| A header mark after a body row | The row can split. It does not repeat. | The row stays together when it fits on a fresh page. It does not repeat. |
 | Last page of a table that leaves out its repeated header rows | Following content starts on the next page, even when it fits. | No forced page break. |
 | First body row below a repeated header | Reserves the border it shares with the row above. | Reserves the wider of its top border and the header's bottom border. |
 | Row that does not fit below repeated headers | The repeat is omitted. The row starts the page. | Headers stay. The row stays whole below them and runs past the bottom margin. |
@@ -253,6 +255,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 - A body table whose cell paragraphs all share one frame floats at the frame position, as a floating table with the same anchors and offsets.
 - A page-anchored frame that would push its anchor off the page moves to the next page with the anchor. The text before it keeps its place.
 - All `ST_Wrap` values use a rectangular contour. `none`, `notBeside`, and vertical `inline` move text below the frame.
+- Fixed-size frames support pictures with `wp:wrapNone` and numeric offsets from the column and paragraph. A picture alone in such a frame with `w:wrap="none"` leaves body text in place.
 - Single-line left-to-right dropped caps are supported. Multiline and right-to-left dropped caps keep ordinary flow.
 - Support covers single-column sections only. Frames with unsupported drawings, notes, or revisions keep ordinary flow.
 - Header frames support page-anchored numeric positions. A self-sized header or footer frame with page fields takes its `w:xAlign` position in every number format. Headers with other fields or revisions, and frames with exact heights or negative positions, keep ordinary flow.
@@ -262,11 +265,13 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 | Area | Behavior |
 | --- | --- |
-| Last row bottom border | The widest cell bottom border sits below the tallest cell content, also when a shorter cell carries it. |
+| Last row bottom border | The widest cell bottom border sits below the tallest cell content, even when a shorter cell carries it. Earlier vertical merges do not suppress this space. |
 | Width over 100% | A percentage up to 655.34% extends the table past the text column. Larger fiftieths values wrap at 65536. |
 | AutoFit minimum | A column widens for its widest unbroken word, with indents and cell margins. East Asian text breaks at legal line breaks. |
 | `w:noWrap` | Keeps the column at least as wide as the cell's preferred width. Text still wraps. |
 | Wide minimums | Columns shrink in proportion to their minimums. A top-level AutoFit table with an absolute width can extend past the page edge. In modern documents, the indent and border count toward overflow. |
+| Older AutoFit tables | When the grid fits the content, a full-width merged row can preserve the column proportions and first-row alignment. |
+| Nested fixed tables | An absolute table width can extend past the host cell, including for floating tables. |
 | Fixed tables without a width | Positive one-column cell widths can replace a wider grid. Hidden revision rows prevent this. |
 | Nested fixed tables | Paint no wider than their cell. |
 | Cell spacing | Applies on each side of each cell, out of the table width. |
