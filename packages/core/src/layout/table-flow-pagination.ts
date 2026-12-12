@@ -459,14 +459,14 @@ export function* paginateTableInFlowSteps(
     }
   }
 
-  // Plan body merges across their covered rows instead of growing only the head row.
   const bodyRows = structure.rows.slice(initialHeaderGroupDegraded ? 0 : headerRows.length);
   const firstBodyRowIndex = initialHeaderGroupDegraded ? headerRows.length : 0;
   fragmentCarry.current = createVMergeFragmentCarry(
     structure,
     bodyRows,
     tableDeps,
-    () => tableLeft
+    () => tableLeft,
+    flow.cursorY
   );
   // Read the current table origin after header placement and column transitions.
   const fragmentFirstRows = new Set<string>();
