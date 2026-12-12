@@ -4552,7 +4552,7 @@ export interface SemanticTableCell {
     readonly separatedSides?: CellBorderBox;
     readonly shading?: string;
     readonly styleFormatting: TableCellStyleFormatting;
-    readonly textDirection: 'horizontal' | 'btLr';
+    readonly textDirection: 'horizontal' | 'btLr' | 'tbRl';
     readonly topBandClearancePt?: number;
     readonly vAlign: CellVerticalAlign;
     readonly vMergeContinue: boolean;
@@ -5306,7 +5306,7 @@ export interface TableCellFragmentRecord {
     readonly revisionShadingAuthor?: string;
     readonly rowSpan?: number;
     readonly shading?: string;
-    readonly textDirection?: 'btLr';
+    readonly textDirection?: 'btLr' | 'tbRl';
     readonly vMergeContinue: boolean;
 }
 

@@ -45,7 +45,7 @@ export function authoredCellFields(
     ...(cell.vMergeContinue ? { paintInert: true as const } : {}),
     rowSpan: 1,
     ...(cell.shading === undefined ? {} : { shading: cell.shading }),
-    ...(cell.textDirection === 'btLr' ? { textDirection: 'btLr' as const } : {}),
+    ...(cell.textDirection !== 'horizontal' ? { textDirection: cell.textDirection } : {}),
   };
 }
 

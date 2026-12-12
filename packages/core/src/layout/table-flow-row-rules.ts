@@ -4,7 +4,7 @@
 // paginator's live state through getters: the cursor, the row's measured height, its open
 // merge, and how far it has split.
 
-import { bottomToTopTextKeepsRowWhole } from './table-cell-text-direction.ts';
+import { verticalTextKeepsRowWhole } from './table-cell-text-direction.ts';
 import { cellContentInsets } from './table-cell-geometry.ts';
 import { probeBodyRowStart, probeRowFragmentProgress } from './table-row-progress-probe.ts';
 import { ruleRoomPt } from './table-exact-terminal-border.ts';
@@ -87,10 +87,10 @@ export function tableRowRules(input: TableRowRuleInput): TableRowRules {
   const pageHoldsRow = (): boolean => input.naturalHeight() <= input.freshBand() + 0.001;
   // `btLr` text takes its line length from the whole row, so such a row also moves whole to
   // a page that can hold it when its authored minimum does not fit the room below `top`
-  // (`bottomToTopTextKeepsRowWhole`).
+  // (`verticalTextKeepsRowWhole`).
   const keepsWholeAt = (top: number): boolean =>
     input.cantSplit ||
-    bottomToTopTextKeepsRowWhole(
+    verticalTextKeepsRowWhole(
       row,
       input.bottom() - top,
       (cell) =>

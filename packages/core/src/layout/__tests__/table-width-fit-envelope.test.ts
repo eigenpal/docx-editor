@@ -52,7 +52,7 @@ function individuallyHolds(
       sumCols(columns, 0, columns.length),
     1
   );
-  const flow = cellFlowBox(false, x, width, 0, Infinity, {
+  const flow = cellFlowBox('horizontal', x, width, 0, Infinity, {
     left: c.insetLeft,
     right: c.insetRight,
     top: 0,

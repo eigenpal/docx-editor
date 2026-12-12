@@ -154,7 +154,7 @@ test('a slot passed with another style is filled again, not read', () => {
   expect(lineMetricsOf(font, small, slot)).toEqual(first);
 });
 
-test('one Times New Roman face keeps separate line heights for scaled and normal text', () => {
+test('one font face keeps separate line heights for scaled and normal text', () => {
   // Version 7 at 12 pt. The shaper supplies the face metrics without a legacy gap.
   const face = resolvedFixture({ ...REQUEST, family: 'Times New Roman' });
   const measure = createShapedLineMetrics(

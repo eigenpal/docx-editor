@@ -628,7 +628,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Existing top-to-bottom and bottom-to-top cell text displays and survives saving. Bottom-to-top text can clip at the cell edge. You cannot change cell text direction from the interface.',
+      'Top-to-bottom and bottom-to-top text follows the row height in the editor and PDF export. The cell clips text that exceeds its width. You cannot change cell text direction from the interface.',
   },
 
   // --- Images & drawings ---------------------------------------------------

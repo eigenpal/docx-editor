@@ -236,7 +236,7 @@ export interface SemanticTableCell {
   /** `w:vAlign` — defaults to top when omitted/unrecognised. */
   readonly vAlign: CellVerticalAlign;
   /** `w:textDirection`; unsupported values keep horizontal layout. */
-  readonly textDirection: 'horizontal' | 'btLr';
+  readonly textDirection: 'horizontal' | 'btLr' | 'tbRl';
   /** Resolved per-side margins (tcMar over tblCellMar over the table style over the default). */
   readonly margins: CellMarginsPt;
   /** Three-state authored `tcBorders` (omitted / none / edge). */

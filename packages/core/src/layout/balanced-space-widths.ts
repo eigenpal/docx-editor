@@ -53,8 +53,8 @@ export function mayHoldBalancedSpaces(): boolean {
 
 /** Whether a paragraph with these settings widens spaces at all. */
 function balancesSpaceWidths(typography: CjkParagraphTypography): boolean {
-  // Authored run defaults (17.7.5.5) whose East Asian font is not an East Asian face (Times New
-  // Roman, Arial), or that name no East Asian font, leave every space at its own advance.
+  // Authored run defaults (17.7.5.5) whose East Asian font lacks East Asian glyphs,
+  // or that name no East Asian font, leave every space at its own advance.
   return (
     typography.settings?.balancedWidths === true &&
     typography.settings.balancedSpaceDefaults !== false

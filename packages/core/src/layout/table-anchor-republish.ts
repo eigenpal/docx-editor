@@ -56,7 +56,7 @@ export function cellTextAreas(
 ): CellTextAreas {
   const areas = new Map<string, { readonly top: number; readonly bottom: number }>();
   for (const entry of flowed) {
-    if (entry.cell.textDirection === 'btLr') continue;
+    if (entry.cell.textDirection !== 'horizontal') continue;
     areas.set(entry.cell.id, { top: entry.contentTop, bottom: entry.insets.bottom });
   }
   return areas;

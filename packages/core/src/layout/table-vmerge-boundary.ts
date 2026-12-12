@@ -197,10 +197,10 @@ export function deferMergedTextPastHeadRow(input: DeferMergedTextInput): Deferre
       (candidate) => candidate.vMergeContinue && candidate.gridColumn === cell.gridColumn
     );
     if (
-      cell.textDirection === 'btLr' ||
+      cell.textDirection !== 'horizontal' ||
       continuation === undefined ||
       continuation.gridSpan !== cell.gridSpan ||
-      continuation.textDirection === 'btLr'
+      continuation.textDirection !== 'horizontal'
     ) {
       return null;
     }

@@ -251,9 +251,9 @@ function collectTable(fragment: TableFragmentRecord, frame: StoryFrame, runs: Ba
       runs.push(run);
     }
     for (const cell of row.cells) {
-      if (cell.textDirection === 'btLr') {
+      if (cell.textDirection) {
         // A rotated cell lays its paragraphs out in a local plane the painter turns by
-        // -90°, so their boxes say nothing about the sheet. Its lines all stand vertical
+        // a quarter turn, so their boxes say nothing about the sheet. Its lines all stand vertical
         // across the cell, and the rule beside them is the cell's own height.
         const inner: BarRun[] = [];
         collectBlocks(cell.blocks, frame, inner);

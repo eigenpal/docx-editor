@@ -281,7 +281,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 | Revisions | AutoFit keeps the minimum width of each revision view. |
 | Hidden cell end marks | A final manual line break leaves a caret position without an extra line of height. |
 | Manual page breaks in cells | Add no line or page. They stay in the document. |
-| Bottom-to-top text | Does not make the row taller. The cell width clips overflow. |
+| Vertical cell text | Top-to-bottom and bottom-to-top labels use the row height as their line length. The cell width clips overflow. |
 | Fixed-height rows | Show lines that start in the content box. Text below it does not continue. |
 | Exact height taller than a page | Starts a fresh page, does not split, and stops at the bottom margin. |
 | Fixed-height row at a page end | The bottom rule sits outside the authored height. Applies to collapsed, equal single rules up to 12pt. Eighth-point widths, including 0.625pt, keep their size. |
@@ -351,7 +351,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 ### Fonts and text direction
 
-- Times New Roman version 7 uses its own line gap for expanded or compressed text. Normal-width Latin text uses the earlier font version’s line gap.
+- For fonts with a legacy line gap adjustment, scaled text uses the font’s own line gap. Normal-width Latin text keeps the adjustment.
 - Supply font bytes for accurate measurement. See [Fonts and measurement](/docs/2.x/guides/fonts).
 - The editor matches the requested style first, then selects a weight from the available faces. Bold text can use weight 600.
 - An unmapped word joiner can increase automatic line height without adding width.

@@ -106,6 +106,18 @@ test('two editors place frame pictures and lowered inline pictures after reconne
   await checkPeers(form, 15, [['Mixed', 'After']], true);
 });
 
+test('two editors keep vertical labels and remote selections aligned after reconnection', async () => {
+  const cell = (dir: string, label: string) =>
+    `<w:tc><w:tcPr><w:textDirection w:val="${dir}"/></w:tcPr>${p(label)}</w:tc>`;
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="800"/><w:gridCol w:w="800"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:trHeight w:val="1800" w:hRule="atLeast"/></w:trPr>' +
+    cell('tbRl', 'Down') +
+    cell('btLr', 'Upward') +
+    `</w:tr></w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Down', 'Upward']]);
+});
+
 async function checkPeers(body: string, mode: number, labels: string[][], pictures = false) {
   const harness = createPeerHarness('form-pagination-' + mode, { offlineEditing: true });
   const source = zipDocument(body, {

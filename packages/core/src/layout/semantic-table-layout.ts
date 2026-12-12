@@ -152,8 +152,8 @@ import { type CellContentInsets } from './table-cell-geometry.ts';
 import { authoredRowMinimumFloorPt } from './table-row-minimum-insets.ts';
 import {
   cellFlowBox,
-  layOutWaitingBottomToTopCells,
-  rememberBottomToTopRelayouts,
+  layOutWaitingVerticalCells,
+  rememberVerticalCellRelayouts,
   waitsForRowHeight,
 } from './table-cell-text-direction.ts';
 import { finalizeTableRows } from './table-fragment-finalize.ts';
@@ -1343,8 +1343,8 @@ export function layoutRowFragmentBounded(
     const cellMaxBottom = isDetached
       ? Math.min(detachedBottomPt, rowTop + spanHeightPt)
       : flowMaxBottom;
-    const vertical = cell.textDirection === 'btLr';
-    const box = cellFlowBox(vertical, cellX, cellW, rowTop, cellMaxBottom, insets);
+    const vertical = cell.textDirection !== 'horizontal';
+    const box = cellFlowBox(cell.textDirection, cellX, cellW, rowTop, cellMaxBottom, insets);
     const { flowLeft, flowRight, contentTop, contentMaxBottom } = box;
 
     const { markFloor, continuation: continuationPt } = cellReservedMarkHeights(
@@ -1525,7 +1525,7 @@ export function layoutRowFragmentBounded(
   rowBottom = Math.min(maxBottom + appliedTerminalBorderPt, rowBottom);
   const rowHeight = Math.max(0, rowBottom - rowTop);
   const cellHeight = Math.max(0, rowHeight - rowGapPt);
-  if (layOutWaitingBottomToTopCells(flowed, rowHeight) && markSizedRow) anyFitted = true;
+  if (layOutWaitingVerticalCells(flowed, rowHeight) && markSizedRow) anyFitted = true;
 
   const cells: TableCellFragmentRecord[] = flowed.map((entry) => {
     let blocks = entry.blocks;
@@ -1539,7 +1539,7 @@ export function layoutRowFragmentBounded(
     ) {
       const contentHeight = cellAlignedContentHeight(entry, deps);
       const available =
-        entry.cell.textDirection === 'btLr'
+        entry.cell.textDirection !== 'horizontal'
           ? entry.width - entry.insets.left - entry.insets.right - contentHeight
           : cellAlignmentRoom(
               rowHeight - appliedTerminalBorderPt,
@@ -1565,7 +1565,7 @@ export function layoutRowFragmentBounded(
       : flowed.map((entry) => entry.nextCursor);
   const complete = clipExact || flowed.every((entry) => entry.complete);
 
-  rememberBottomToTopRelayouts(flowed, cells);
+  rememberVerticalCellRelayouts(flowed, cells);
   flushDeferred(cells, rowTop, rowHeight, cellTextAreas(flowed));
 
   return {

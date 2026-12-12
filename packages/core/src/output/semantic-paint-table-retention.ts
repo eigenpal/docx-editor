@@ -242,7 +242,7 @@ function reflowCell(
     const inert = after.paintInert || after.vMergeContinue;
     if (!inert) {
       if (
-        after.textDirection === 'btLr' &&
+        after.textDirection &&
         (before.box.width !== after.box.width || before.box.height !== after.box.height)
       ) {
         return null;
