@@ -47,6 +47,7 @@ import {
   type PartPlan,
 } from './kept-rebuild.ts';
 import {
+  CONTENT_REVISIONS,
   markRevision,
   rowRevision,
   tokenizePart,
@@ -56,6 +57,7 @@ import {
   type Token,
   type TokenizedPart,
 } from './kept-tokens.ts';
+import { propertySet, type Half } from './document-defaults.ts';
 import { diffKeysWithin } from './sequence-diff.ts';
 import { hasRevision, keptRevisionsCheck, REVISION_NAMES } from './self-check.ts';
 import { attributeOf, childNamed, elementChildren, type ElementNode } from './xml-fragments.ts';
@@ -360,6 +362,30 @@ function coverInsertedFields(
 const sameNodes = (a: readonly ElementNode[] | null, b: readonly ElementNode[]) =>
   a !== null && a.length === b.length && a.every((node, index) => node === b[index]);
 
+/**
+ * Whether the result changes properties that the original records a format change on. One
+ * record (`w:rPrChange` 17.13.5.31, `w:pPrChange` 17.13.5.29) holds one change, so a record of
+ * the compare's own, or properties it applies without one, leave no place for the original's.
+ */
+function formatConflict(
+  kept: ElementNode | undefined,
+  shown: ElementNode | undefined,
+  half: Half
+): boolean {
+  const record = half === 'rPr' ? 'rPrChange' : 'pPrChange';
+  if (shown && childNamed(shown, record)) return true;
+  // A paragraph mark's own revisions are not formatting.
+  const properties = (node: ElementNode | undefined): ElementNode | undefined =>
+    node &&
+    ({
+      ...node,
+      children: elementChildren(node).filter(
+        (child) => !(child.namespaceUri === W_NS && CONTENT_REVISIONS.has(child.localName))
+      ),
+    } as ElementNode);
+  return propertySet(properties(kept), half).key !== propertySet(properties(shown), half).key;
+}
+
 type Pair = readonly [Token, Token];
 /** The paired tokens around one gap, for the deleted blocks in it. */
 interface BlockPlacer {
@@ -424,13 +450,10 @@ class Planner {
     if (insertions.length === 0 && !format) return;
     const annotation: Annotation = { insertions, ...(format ? { format } : {}) };
     if (shown.piece) {
-      if (format) {
-        const own = childNamed(shown.leaf!.node, 'rPr');
-        if (own && childNamed(own, 'rPrChange'))
-          throw new KeptPlanError(
-            'The compare records a format change on text the original reformats.'
-          );
-      }
+      if (format && formatConflict(rPr, childNamed(shown.leaf!.node, 'rPr'), 'rPr'))
+        throw new KeptPlanError(
+          'The compare changes the formatting of text the original reformats.'
+        );
       this.plan.pieces.set(shown.piece, annotation);
     } else if (shown.leaf && !format) this.plan.leaves.set(shown.leaf, annotation);
     else throw new KeptPlanError(`The result holds "${kept.key}" in another form.`);
@@ -441,13 +464,13 @@ class Planner {
     const format = kept.markRPr && childNamed(kept.markRPr, 'rPrChange');
     const paragraphFormat = kept.pPr && childNamed(kept.pPr, 'pPrChange');
     if (!insertion && !format && !paragraphFormat) return;
-    if (format && shown.markRPr && childNamed(shown.markRPr, 'rPrChange'))
+    if (format && formatConflict(kept.markRPr, shown.markRPr, 'rPr'))
       throw new KeptPlanError(
-        'The compare records a format change on a paragraph mark the original reformats.'
+        'The compare changes the formatting of a paragraph mark the original reformats.'
       );
-    if (paragraphFormat && shown.pPr && childNamed(shown.pPr, 'pPrChange'))
+    if (paragraphFormat && formatConflict(kept.pPr, shown.pPr, 'pPr'))
       throw new KeptPlanError(
-        'The compare records a format change on a paragraph the original reformats.'
+        'The compare changes the formatting of a paragraph the original reformats.'
       );
     this.plan.marks.set(shown.node, {
       ...(insertion ? { insertion } : {}),

@@ -1525,7 +1525,7 @@
       "unresolvedRevisions": "Un document contient des modifications suivies qui ne peuvent pas être acceptées. Acceptez-les ou refusez-les dans ce document, puis comparez de nouveau.",
       "untrackedContent": "Les documents diffèrent par un contenu qui ne peut pas être affiché sous forme de modifications suivies, comme un fichier incorporé.",
       "unverified": "Le résultat de la comparaison ne reproduirait pas les deux documents. Il n'a donc pas été appliqué.",
-      "originalRevisions": "Le document ouvert contient des modifications suivies que la comparaison ne peut pas conserver, comme du texte déplacé ou des paramètres de tableau modifiés. Comparez de nouveau sans les conserver."
+      "originalRevisions": "La comparaison ne peut pas conserver certaines modifications suivies du document ouvert. Par exemple, du texte déplacé, des paramètres de tableau modifiés et une mise en forme que les deux versions modifient. Comparez à nouveau sans les conserver."
     },
     "keepTrackedChanges": "Conserver les modifications suivies du document ouvert",
     "trackedChangesKept": "Le document ouvert contient des modifications suivies. La comparaison les conserve et enregistre les différences par-dessus."

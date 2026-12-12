@@ -1525,7 +1525,7 @@
       "unresolvedRevisions": "Bir belge, kabul edilemeyen izlenen değişiklikler içeriyor. Bunları o belgede kabul edin veya reddedin, ardından yeniden karşılaştırın.",
       "untrackedContent": "Belgeler, gömülü bir dosya gibi izlenen değişiklik olarak gösterilemeyen içerikte farklılık gösteriyor.",
       "unverified": "Karşılaştırma sonucu iki belgeyi de yeniden üretmeyeceği için uygulanmadı.",
-      "originalRevisions": "Açık belgede karşılaştırmanın koruyamadığı izlenen değişiklikler var; örneğin taşınan metin veya değiştirilen tablo ayarları. Bunları korumadan yeniden karşılaştırın."
+      "originalRevisions": "Karşılaştırma, açık belgedeki bazı izlenen değişiklikleri koruyamaz. Örnekler taşınan metin, değiştirilen tablo ayarları ve iki sürümün de değiştirdiği biçimlendirmedir. Bunları korumadan yeniden karşılaştırın."
     },
     "keepTrackedChanges": "Açık belgenin izlenen değişikliklerini koru",
     "trackedChangesKept": "Açık belgede izlenen değişiklikler var. Karşılaştırma bunları korur ve farkları bunların üzerine kaydeder."

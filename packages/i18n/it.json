@@ -1523,7 +1523,7 @@
       "headerFooter": "I documenti differiscono in un’intestazione o in un piè di pagina di una sezione precedente, e quella sezione non ha una sezione corrispondente nell’altro documento.",
       "packageStructure": "Il documento aperto non può contenere il risultato di questo confronto.",
       "unverified": "Il risultato del confronto non riprodurrebbe entrambi i documenti, quindi non è stato applicato.",
-      "originalRevisions": "Il documento aperto contiene revisioni che il confronto non può mantenere, come testo spostato o impostazioni di tabella modificate. Esegui di nuovo il confronto senza mantenerle."
+      "originalRevisions": "Il confronto non può mantenere alcune revisioni del documento aperto. Ad esempio testo spostato, impostazioni di tabella modificate e formattazione cambiata in entrambe le versioni. Confronta di nuovo senza mantenerle."
     },
     "readFailed": "Non è stato possibile leggere il file scelto.",
     "fileRequired": "Scegli prima un documento con cui confrontare.",

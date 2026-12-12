@@ -28,6 +28,7 @@ import {
   type ParagraphDigest,
 } from '@docx-editor.dev/core/store';
 import { pushAll } from './arrays.ts';
+import { markupFingerprint, storyUnits } from './kept-markup.ts';
 import { comparedStoryParts, earlierFurnitureShown } from './stories.ts';
 import { relatedPart } from './related-parts.ts';
 import { defaultParagraphStyle, propertySet } from './document-defaults.ts';
@@ -690,6 +691,40 @@ export function keptRevisionsCheck(
       const b = plainText(expected);
       if (a !== b) return fail(`${view} ${part.name}`, a, b);
     }
+  }
+  // Each story of the original, by unit (the body, a header, a note, or a comment): when
+  // rejecting `compared` gives it accepted, with the same properties, rejecting only the
+  // compare's revisions gives its exact markup, and rejecting all gives it rejected.
+  const units = (parts: readonly OoxmlPart[]) =>
+    new Map(parts.flatMap((part) => [...storyUnits(part)]));
+  const decided = (pkg: OoxmlPackage, op: 'acceptAllRevisions' | 'rejectAllRevisions') =>
+    units(
+      keptStoryParts(pkg).map((part) =>
+        hasRevision(part.root) ? decide(part, op, pkg === output ? guards : reference) : part
+      )
+    );
+  const theirsUnits = units([...theirs.values()]);
+  const comparedRejectedUnits = decided(compared, 'rejectAllRevisions');
+  const acceptedUnits = decided(original, 'acceptAllRevisions');
+  const rejectedUnits = decided(original, 'rejectAllRevisions');
+  const outputRejectedUnits = decided(output, 'rejectAllRevisions');
+  for (const [key, source] of units(keptStoryParts(original))) {
+    const before = comparedRejectedUnits.get(key);
+    const accepted = acceptedUnits.get(key);
+    if (
+      !before ||
+      !accepted ||
+      markupFingerprint(before, false) !== markupFingerprint(accepted, false)
+    )
+      continue;
+    const mine = theirsUnits.get(key);
+    const all = outputRejectedUnits.get(key);
+    if (!mine || !all) return { ok: false, detail: `story: ${key}` };
+    const views: [string, string, string][] = [
+      ['markup', markupFingerprint(mine), markupFingerprint(source)],
+      ['reject', markupFingerprint(all, false), markupFingerprint(rejectedUnits.get(key)!, false)],
+    ];
+    for (const [view, a, b] of views) if (a !== b) return fail(`${view} ${key}`, a, b);
   }
   // Properties: each view against `compared` resolved the same way.
   const properties = (list: readonly OoxmlPart[]) => fingerprint(list, 'properties');

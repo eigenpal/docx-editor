@@ -539,6 +539,31 @@ describe('keepOriginalRevisions', () => {
     });
   });
 
+  test('without format detection, keeps a record only where the formatting stays', () => {
+    const rPrChange = `<w:rPr><w:b/><w:rPrChange w:id="1" ${THEM}><w:rPr/></w:rPrChange></w:rPr>`;
+    const original = { body: p(`${r('Defined ', rPrChange)}${r('terms apply.')}`) };
+    const kept = keep(
+      original,
+      { body: p(`${r('Defined ', '<w:rPr><w:b/></w:rPr>')}${r('terms always apply.')}`) },
+      { detectFormatChanges: false }
+    );
+    if (!kept.ok) throw new Error(kept.message);
+    expect(serializeOoxmlPart(mainPart(packageOf(kept.bytes)))).toMatch(
+      /<w:b\/><w:rPrChange\b[^>]*Counterparty/
+    );
+    // An untracked italic in place of their bold would credit our formatting to them.
+    const changed = keep(
+      original,
+      { body: p(`${r('Defined ', '<w:rPr><w:i/></w:rPr>')}${r('terms apply.')}`) },
+      { detectFormatChanges: false }
+    );
+    expect(changed).toMatchObject({
+      ok: false,
+      code: 'unsupportedContent',
+      reason: 'originalRevisions',
+    });
+  });
+
   test('refuses moves, which it cannot keep', () => {
     const moved = `<w:moveFromRangeStart w:id="1" w:name="move1" ${THEM}/><w:moveFrom w:id="2" ${THEM}>${dr('Moved.')}</w:moveFrom><w:moveFromRangeEnd w:id="1"/>`;
     const result = keep(

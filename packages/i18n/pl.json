@@ -1525,7 +1525,7 @@
       "unresolvedRevisions": "Dokument zawiera śledzone zmiany, których nie można zaakceptować. Zaakceptuj je lub odrzuć w tym dokumencie i porównaj ponownie.",
       "untrackedContent": "Dokumenty różnią się zawartością, której nie można pokazać jako śledzonych zmian, na przykład osadzonym plikiem.",
       "unverified": "Wynik porównania nie odtworzyłby obu dokumentów, więc nie został zastosowany.",
-      "originalRevisions": "Otwarty dokument zawiera śledzone zmiany, których porównanie nie może zachować, na przykład przeniesiony tekst lub zmienione ustawienia tabeli. Porównaj ponownie bez ich zachowywania."
+      "originalRevisions": "Porównanie nie może zachować niektórych śledzonych zmian w otwartym dokumencie. Przykłady to przeniesiony tekst, zmienione ustawienia tabeli i formatowanie zmienione w obu wersjach. Porównaj ponownie bez ich zachowywania."
     },
     "keepTrackedChanges": "Zachowaj śledzone zmiany otwartego dokumentu",
     "trackedChangesKept": "Otwarty dokument zawiera śledzone zmiany. Porównanie je zachowuje i zapisuje różnice na ich podstawie."
