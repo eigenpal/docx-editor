@@ -11,7 +11,7 @@ import type {
 } from '@docx-editor.dev/core/layout';
 import { PDF_PAINT_GRID_PT, snapToGrid } from './baseline-grid.ts';
 
-type CellEdges = WeakMap<ParagraphFragmentRecord, number>;
+type CellEdges = WeakMap<ParagraphFragmentRecord, number | 'leading-half-twip'>;
 const cellEdges = new WeakMap<StoryDrawingHost, CellEdges>();
 
 /**
@@ -36,10 +36,12 @@ function textGridOrigin(visit: SemanticSpanVisit, start: number): number {
 }
 
 /**
- * Index shared grid edges once, only for stories with an exact half-unit tie.
+ * Index shared grid edges once, only for stories that need cell rounding.
  * ECMA-376 Part 1 §17.4.48 w:tblGrid (CT_TblGrid) defines the shared edges.
  * The winning w:tcBorders (CT_TcBorders, §17.4.66) rule can belong to either
- * neighbor. A stroke whose inner edge falls between twips keeps page rounding.
+ * neighbor. At the first column, the outer rule can put the grid between
+ * twips (w:tblBorders, CT_TblBorders, §17.4.38). Keep that case separate
+ * from ties on interior edges.
  */
 function sharedCellEdges(host: StoryDrawingHost): CellEdges {
   const known = cellEdges.get(host);
@@ -55,9 +57,14 @@ function sharedCellEdges(host: StoryDrawingHost): CellEdges {
         const rule = cell.borders?.left ?? (adjacent ? previous.borders?.right : undefined);
         const halfWidthTwips = ((rule?.widthPt ?? 0) / 2) * 20;
         const shared = !row.spacingFrame && Number.isInteger(halfWidthTwips);
+        const leadingHalfTwip =
+          !row.spacingFrame &&
+          cell.gridColumn === 0 &&
+          halfWidthTwips - Math.floor(halfWidthTwips) === 0.5;
         for (const block of cell.blocks) {
           if (block.kind === 'table') tables.push(block);
           else if (shared) edges.set(block, cell.box.x);
+          else if (leadingHalfTwip) edges.set(block, 'leading-half-twip');
         }
       }
     }
@@ -115,16 +122,30 @@ export function paragraphGridOffsetX(visit: SemanticSpanVisit): number {
   // w:tcMar (CT_TcMar) place text inward from the cell edge. On a grid-aligned
   // edge, round a fractional half-unit inset toward that edge. Whole-point
   // origins and free text keep the page rule. This affects only PDF painting.
-  if (
-    snapped - Math.floor(snapped) === 0.5 &&
-    !Number.isInteger(snapToGrid(origin)) &&
-    !visit.textboxDepth
-  ) {
+  const fraction = snapped - Math.floor(snapped);
+  if (fraction === 0.5 && !Number.isInteger(snapToGrid(origin)) && !visit.textboxDepth) {
     const edge = sharedCellEdges(visit.root.host).get(visit.paragraph);
-    if (edge !== undefined) {
+    if (typeof edge === 'number') {
       const start = visit.storyOrigin.x + edge;
       if (start < origin && Number.isInteger(snapToGrid(start / PDF_PAINT_GRID_PT)))
         return Math.floor(snapped) * PDF_PAINT_GRID_PT - origin;
+    }
+  }
+  // For an outer stroke centered between twips, round the first cell's
+  // margin to a whole twip before device rounding. Keep the stroke in place.
+  if (
+    fraction < 0.5 &&
+    visit.story === 'body' &&
+    !visit.textboxDepth &&
+    !visit.paragraph.clipToBox
+  ) {
+    const twips = snapToGrid(origin * 20);
+    if (
+      twips - Math.floor(twips) === 0.5 &&
+      sharedCellEdges(visit.root.host).get(visit.paragraph) === 'leading-half-twip'
+    ) {
+      const margin = Math.round(twips) / 20;
+      return Math.round(snapToGrid(margin / PDF_PAINT_GRID_PT)) * PDF_PAINT_GRID_PT - origin;
     }
   }
   return Math.round(snapped) * PDF_PAINT_GRID_PT - origin;

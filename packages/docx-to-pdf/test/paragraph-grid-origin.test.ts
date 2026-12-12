@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
+import { COMPAT_SETTING_URI } from '../../core/src/layout/compatibility/compatibility-profile.ts';
 import { exportPdf } from '../src/index.ts';
 import { docx } from './fixture.ts';
 import { glyphPositions } from './glyph-positions.ts';
@@ -53,14 +54,19 @@ function cell(text: string, properties = '', indent = ''): string {
   );
 }
 
-async function cellPositions(cells: string, margin = 720): Promise<number[]> {
-  const table =
+function cellTable(cells: string, borders = ''): string {
+  return (
     '<w:tbl><w:tblPr><w:tblW w:w="5760" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
+    borders +
     '<w:tblCellMar><w:left w:type="dxa" w:w="108"/></w:tblCellMar></w:tblPr>' +
     '<w:tblGrid><w:gridCol w:w="2880"/><w:gridCol w:w="2880"/></w:tblGrid>' +
-    `<w:tr>${cells}</w:tr></w:tbl>`;
+    `<w:tr>${cells}</w:tr></w:tbl>`
+  );
+}
+
+async function cellPositions(cells: string, margin = 720): Promise<number[]> {
   const section = SECTION.replace('w:left="1276"', `w:left="${margin}"`);
-  const result = await exportPdf(docx(table + section), { useSystemFonts: false });
+  const result = await exportPdf(docx(cellTable(cells) + section), { useSystemFonts: false });
   expect(result.diagnostics).toEqual([]);
   return glyphPositions(result.bytes);
 }
@@ -90,6 +96,28 @@ test('fractional half units in adjacent cells round toward the cell edge', async
   const shifted = await cellPositions(cell('AB') + cell('C'), 721);
   expect(shifted[0]).toBeCloseTo(41.52, 4);
   expect(shifted[1]! - shifted[0]!).toBeCloseTo(xs[1]! - xs[0]!, 4);
+});
+
+test('the first cell rounds a half-twip side rule before the device grid', async () => {
+  const borders =
+    '<w:tblBorders><w:left w:val="single" w:sz="2"/><w:right w:val="single" w:sz="2"/><w:insideV w:val="single" w:sz="2"/></w:tblBorders>';
+  const inset = '<w:tcMar><w:left w:type="dxa" w:w="57"/></w:tcMar>';
+  const table = cellTable(cell('A', inset) + cell('B', inset), borders);
+  const source = docx(table + SECTION.replace('w:left="1276"', 'w:left="720"'), {
+    'word/settings.xml':
+      '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      `<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="15"/></w:compat></w:settings>`,
+    'word/_rels/document.xml.rels':
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="r1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/></Relationships>',
+  });
+  const result = await exportPdf(source, { useSystemFonts: false });
+  expect(result.diagnostics).toEqual([]);
+  const xs = await glyphPositions(result.bytes);
+  // The half stroke and inset put the first margin at 38.975 pt.
+  // It rounds to 39 pt, then to the next device unit.
+  expect(xs[0]).toBeCloseTo(39.12, 4);
+  expect(xs[1]).toBeCloseTo(182.88, 4);
 });
 
 test('whole-point ties and cell boundaries between twips retain ordinary rounding', async () => {
