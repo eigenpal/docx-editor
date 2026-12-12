@@ -12,7 +12,7 @@ import { number as n, type Work } from './context.ts';
 
 export interface RepeatedGlyph {
   at?: (absoluteX: number) => string;
-  /** A plain tab or a gap beside a leader has no authored space glyph. */
+  /** An optional space fills an existing gap. A subset can omit that glyph. */
   readonly padding?: true;
 }
 

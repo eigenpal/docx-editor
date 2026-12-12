@@ -51,6 +51,7 @@ import { FAITHFUL_RULES, rule, strokeRule } from './border-rule.ts';
 import { TextWriter } from './text.ts';
 import { comments, destinations, linkAnnotation } from './annotations.ts';
 import { markerMarkBox, markerRevisions } from './marker-markup.ts';
+import { separatorGlyph } from './separator-glyph.ts';
 import * as pane from './markup-pane.ts';
 import { ImageWriter } from './images.ts';
 import { paintEquation } from './equations.ts';
@@ -535,7 +536,7 @@ export async function paint(
   // span keeps its logical Unicode in its own ActualText region.
   //
   // Per span, not per line: extractors give ActualText characters to the region's glyphs in
-  // order. A character without a painted glyph (a break, hidden text, a marker separator) in a
+  // order. A character without a painted glyph (a break or hidden text) in a
   // line-wide region moved every later character of the line onto the next glyph.
   //
   // Not for a line with right-to-left text. MuPDF and Poppler lay ActualText characters out
@@ -604,29 +605,41 @@ export async function paint(
           else
             // A right-to-left marker comes as visual pieces, one per direction run. A marker that
             // mixes scripts comes as one piece per script, each shaped with its own script.
-            for (const [index, piece] of (marker.pieces ?? [marker]).entries())
-              out.push(
-                // The trailing space keeps the marker apart from the text in extraction.
-                withActualText(
-                  text.paint(
-                    {
-                      ...visit,
-                      span: {
-                        ...visit.span,
-                        text: piece.text,
-                        style: piece.style,
-                        box: piece.box,
-                        link: undefined,
-                        revisions: markerRevisions(visit),
-                      },
-                      absoluteBox: markerMarkBox(visit, piece.box, !marker.pieces),
-                    },
-                    page,
-                    true
-                  ),
-                  piece.text + (index === (marker.pieces?.length ?? 1) - 1 ? ' ' : '')
-                )
+            for (const [index, piece] of (marker.pieces ?? [marker]).entries()) {
+              const glyphs = text.paint(
+                {
+                  ...visit,
+                  span: {
+                    ...visit.span,
+                    text: piece.text,
+                    style: piece.style,
+                    box: piece.box,
+                    link: undefined,
+                    revisions: markerRevisions(visit),
+                  },
+                  absoluteBox: markerMarkBox(visit, piece.box, !marker.pieces),
+                },
+                page,
+                true
               );
+              // ECMA-376 Part 1 §17.9.28 w:suff (CT_LevelSuffix) follows the whole
+              // w:lvlText (CT_LevelText, §17.9.11). Only its laid-out gap needs
+              // a space. A zero-width character can join the marker to the item.
+              const end = visit.storyOrigin.x + marker.box.x + marker.box.width;
+              const blank =
+                logicalText &&
+                glyphs &&
+                index + 1 === (marker.pieces?.length ?? 1) &&
+                !/\s$/u.test(piece.text) &&
+                /^\S/u.test(visit.span.text)
+                  ? separatorGlyph(text, page, visit, end, visit.absoluteBox.x - end)
+                  : '';
+              out.push(
+                blank
+                  ? withActualText(`${glyphs}\n${blank}`, piece.text + ' ')
+                  : withActualText(glyphs, piece.text)
+              );
+            }
         }
         const markup =
           layout.displayMode === 'all-markup'

@@ -493,7 +493,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply styles with custom numbering definitions. Numbering follows the document style rules.',
+      'Apply styles with custom numbering definitions. Numbering follows the document style rules. PDF export preserves gaps after left-to-right list markers when you copy text.',
   },
   {
     id: 'lists.continuation',
