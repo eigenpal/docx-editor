@@ -47,6 +47,8 @@ interface LineShape {
   readonly centering?: number;
   readonly before?: number;
   readonly after?: number;
+  /** Vertical character alignment, in style and direct formatting order. */
+  readonly textAlignment?: readonly ('center' | 'baseline')[];
   /** Where the line sits in its paragraph fragment. Default: the only line. */
   readonly position?: 'first' | 'middle' | 'last';
   /** False on a fragment that a later page continues. */
@@ -91,6 +93,9 @@ function baselineUnits(shape: LineShape): number {
   const held = shape.continues ? 0 : before;
   const paragraph = {
     box: { x: 0, y: top - held, width: 400, height: held + line.box.height + after },
+    props:
+      shape.textAlignment?.map((val) => ({ localName: 'textAlignment', attributes: { val } })) ??
+      [],
     lines,
     paragraphEnd: shape.paragraphEnd ?? true,
     spacing: { before, after },
@@ -107,6 +112,17 @@ test('a single-spaced line gives the unit to the part with the larger fraction',
   expect(baselineUnits({ face: SERIF, sizePt: 12, top: 72 })).toBe(300 + 46);
   // 14.5pt sans: ascent 56.67, descent 12.80. The ascent gives way.
   expect(baselineUnits({ face: SANS, sizePt: 14.5, top: 72 })).toBe(300 + 56);
+});
+
+test('wrapped lines with centered characters retain the rounded ascent', () => {
+  const shape = { face: SERIF, sizePt: 12, top: 72, textAlignment: ['center'] } as const;
+  expect(baselineUnits({ ...shape, position: 'first' })).toBe(346);
+  expect(baselineUnits({ ...shape, position: 'middle' })).toBe(347);
+  expect(baselineUnits({ ...shape, position: 'last' })).toBe(347);
+  expect(baselineUnits({ ...shape, position: 'last', textAlignment: ['center', 'baseline'] })).toBe(
+    346
+  );
+  expect(baselineUnits({ ...shape, position: 'last', exact: 10.35 })).toBe(334);
 });
 
 // 9.5pt sans: ascent 37.13 and descent 8.39 both round down while the 45.52-unit box rounds

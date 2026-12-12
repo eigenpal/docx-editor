@@ -420,6 +420,9 @@ export function cellSelectionText(layout: SemanticLayout, selection: CellSelecti
 // @public
 export type CellVerticalAlign = 'top' | 'center' | 'bottom';
 
+// @internal
+export function centersLineRuns(props: readonly OoxmlProperty[]): boolean;
+
 // @public
 export const CJK_FALLBACK_FAMILY = "Noto Sans CJK JP";
 

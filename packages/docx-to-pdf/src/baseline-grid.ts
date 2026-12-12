@@ -4,7 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 // The device grid the writer puts painted baselines on, and the baseline rules over it.
-import type { SemanticSpanVisit } from '@docx-editor.dev/core/layout';
+import { centersLineRuns, type SemanticSpanVisit } from '@docx-editor.dev/core/layout';
 import type { EmbeddedFace } from './fonts.ts';
 
 /** Grid that painted baselines sit on. Paint only; layout never sees it. */
@@ -81,7 +81,8 @@ function exactDescentUnits(
  * - **No slack** (a single-spaced line inside a paragraph, or a line with an `exact` pitch).
  *   The rounded descent stands on the device bottom too. When ascent and descent both round
  *   up and the box rounds down, the part with the smaller fraction loses the unit. With equal
- *   fractions the descent loses it.
+ *   fractions the descent loses it. Wrapped lines with vertically centered characters
+ *   keep their rounded ascent unless the pitch is exact.
  *
  * A line's device bottom is its rounded top plus its rounded height, but never below the
  * rounded position of its real bottom edge. That clamp is why a later line of a paragraph can
@@ -155,9 +156,14 @@ export function paintedBaselineUnits(
   }
   if (leading + before > 0)
     return Math.min(roundUnits(top - before) + roundUnits(before + height), bottom) - descentUnits;
+  // w:textAlignment (CT_TextAlignment, ECMA-376 Part 1 §17.3.1.39;
+  // ST_TextAlignment, §17.18.91) centers characters within the line.
+  // Measured exports take the surplus unit from the descent on continuation
+  // lines. First lines and exact pitches keep the usual fraction comparison.
   const descentGivesWay =
     ascentUnits + descentUnits > box &&
-    fraction(snapToGrid(descent)) <= fraction(snapToGrid(ascent)) + FRACTION_TOLERANCE;
+    (fraction(snapToGrid(descent)) <= fraction(snapToGrid(ascent)) + FRACTION_TOLERANCE ||
+      (!exact && paragraph.lines[0] !== line && centersLineRuns(paragraph.props)));
   return Math.min(roundUnits(top) + box, bottom) - descentUnits + (descentGivesWay ? 1 : 0);
 }
 
