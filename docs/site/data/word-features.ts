@@ -307,7 +307,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Hidden text occupies no space and remains in the saved document. A character style can hide a paragraph mark and its content without leaving a blank line. The editor has no option to show hidden text.',
+      'Hidden text and hidden paragraph marks take no space and remain in the saved document. A style separator can keep the first paragraph’s indent across lines. The editor has no option to show hidden text.',
   },
   {
     id: 'text.math',

@@ -357,11 +357,13 @@ export async function checkPeers(
     }
     for (const [index, names] of labels.entries())
       for (const text of names) {
-        const fragment = blocks(pages[index]!).find(
-          (f) => f.kind === 'paragraph' && f.lines.some((l) => l.spans.some((s) => s.text === text))
-        );
-        if (fragment?.kind !== 'paragraph') throw Error('Missing ' + text);
-        const paragraphId = fragment.paragraphId;
+        // A line can contain text from both sides of a style separator.
+        const span = blocks(pages[index]!)
+          .flatMap((f) => (f.kind === 'paragraph' ? f.lines : []))
+          .flatMap((line) => line.spans)
+          .find((span) => span.text === text);
+        if (!span) throw Error('Missing ' + text);
+        const paragraphId = span.range.paragraphId;
         const select = (editor: Editor, offset: number, end = offset) =>
           editor.surface!.setSelection({
             anchor: { paragraphId, offset },

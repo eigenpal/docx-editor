@@ -681,3 +681,22 @@ test.each([true, false])(
     });
   }
 );
+
+test('both editors keep the owners of an indented style separator on one line', async () => {
+  const lead = p('Lead').replace(
+    '</w:pPr>',
+    '<w:ind w:left="420"/><w:rPr><w:vanish/><w:specVanish/></w:rPr></w:pPr>'
+  );
+  const tail = p('Tail').replace(
+    '</w:pPr>',
+    '<w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/><w:adjustRightInd w:val="0"/></w:pPr>'
+  );
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    p('Base', 121) +
+    '</w:tc></w:tr></w:tbl>' +
+    lead +
+    tail +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Lead', 'Tail']]);
+});
