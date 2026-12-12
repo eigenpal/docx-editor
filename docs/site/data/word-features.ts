@@ -343,7 +343,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Align paragraphs, center mixed sizes vertically, or distribute spaces and characters. Justification handles trailing spaces, punctuation across runs, numbers like .136 at line starts, and natural final-line spacing. In mode 15, a hyphen after a space can end a line before a Latin letter.',
+      'Align paragraphs, center mixed sizes vertically, or distribute spaces and characters. Justification accounts for space widths, trailing spaces, punctuation across runs, leading decimals, and natural final-line spacing. In mode 15, a hyphen after a space can end a line before a Latin letter.',
   },
   {
     id: 'paragraphs.east-asian-typography',

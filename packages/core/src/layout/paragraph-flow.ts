@@ -335,7 +335,7 @@ export function breakParagraph(
   let segmentRight = 0;
   // Lines break at characters: spaces are content, and a field result divides at the margin.
   const charactersBreak = breaksAtCharacters(typography);
-  let line: PendingLine = emptyPendingLine(startOffset, typography);
+  let line = emptyPendingLine(startOffset, typography, flow?.spaceShrink);
   const anchorLineTopByModelStart = new Map<number, number>();
 
   // The break-time wrap synthesis follows the published records (`paragraph-own-anchors.ts`).
@@ -881,7 +881,7 @@ export function breakParagraph(
     pictureRunBand = undefined;
     underlinedObjectDescent = 0;
     loweredRunHeight = 0;
-    line = emptyPendingLine(line.end, typography);
+    line = emptyPendingLine(line.end, typography, flow?.spaceShrink);
     recordTopAndBottomAnchorsOnOpeningLine();
     applyTopAndBottomSkipIfNeeded();
   };

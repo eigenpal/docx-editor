@@ -29,6 +29,22 @@ test('a left-aligned paragraph starts on the device grid', async () => {
   expect(onGrid(xs[0]!)).toBe(true);
 });
 
+test('body text keeps the authored indent from the rounded margin', async () => {
+  const section = SECTION.replace('w:left="1276"', 'w:left="1280"');
+  const line = (indent: string, alignment: string) =>
+    `<w:p><w:pPr><w:ind ${indent}/><w:jc w:val="${alignment}"/></w:pPr>` +
+    '<w:r><w:t>A</w:t><w:br/><w:t>B</w:t></w:r></w:p>';
+  const body =
+    line('w:left="160"', 'both') +
+    line('w:firstLine="160"', 'left') +
+    line('w:left="-100"', 'left');
+  const result = await exportPdf(docx(body + section), { useSystemFonts: false });
+  expect(result.diagnostics).toEqual([]);
+  // The 64 pt margin rounds to 64.08. The indent stays at 8 or -5 pt.
+  const xs = await glyphPositions(result.bytes);
+  expect(xs.map((x) => Number(x.toFixed(4)))).toEqual([72.08, 72.08, 72.08, 64.08, 59.08, 59.08]);
+});
+
 function cell(text: string, properties = ''): string {
   return (
     `<w:tc><w:tcPr><w:tcW w:w="2880" w:type="dxa"/>${properties}</w:tcPr>` +

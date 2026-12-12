@@ -47,6 +47,8 @@ export interface SpaceShrinkRule {
   readonly floor?: SpaceShrinkFloor;
   /** A space at the balanced width lends nothing (`balancedSpaceShrink`). */
   readonly keepsBalancedSpaces?: true;
+  /** When the same line has spare width, grow its ordinary spaces proportionally first. */
+  readonly proportionalStretch?: true;
 }
 
 /** Justified lines (`w:jc` `both`) in a modern compatibility mode. */
@@ -54,6 +56,7 @@ export const JUSTIFIED_SPACE_SHRINK: SpaceShrinkRule = Object.freeze({
   limit: 0.25,
   cost: 2,
   hangsMarks: true,
+  proportionalStretch: true,
 });
 
 /**

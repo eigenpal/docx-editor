@@ -13,6 +13,38 @@ import { PDF_PAINT_GRID_PT, snapToGrid } from './baseline-grid.ts';
 
 type CellEdges = WeakMap<ParagraphFragmentRecord, number>;
 const cellEdges = new WeakMap<StoryDrawingHost, CellEdges>();
+const bodyParagraphs = new WeakMap<StoryDrawingHost, WeakSet<ParagraphFragmentRecord>>();
+
+/** A cell with zero padding can start at the margin too. Index direct children once per page. */
+function inBody(host: StoryDrawingHost, paragraph: ParagraphFragmentRecord): boolean {
+  let paragraphs = bodyParagraphs.get(host);
+  if (!paragraphs) {
+    paragraphs = new WeakSet();
+    for (const block of host.fragments) if (block.kind === 'paragraph') paragraphs.add(block);
+    bodyParagraphs.set(host, paragraphs);
+  }
+  return paragraphs.has(paragraph);
+}
+
+/**
+ * ECMA-376 Part 1, 17.6.11 and 17.3.1.12, w:pgMar (CT_PageMar)
+ * and w:ind (CT_Ind). Body text keeps its indent from the rounded margin.
+ * A 64 pt margin and an 8 pt indent place the text at 64.08 + 8 pt.
+ * A frame, column, picture, or wrap boundary can supply a different origin.
+ */
+function startsAtBodyIndent(visit: SemanticSpanVisit, origin: number): boolean {
+  const { paragraph, line } = visit;
+  if (visit.story !== 'body' || paragraph.clipToBox) return false;
+  if (paragraph.alignment !== 'left' && paragraph.alignment !== 'both') return false;
+  const { left, firstLine, hanging } = paragraph.indent;
+  const offset = origin - visit.storyOrigin.x;
+  if (Math.abs(offset) < 1e-6 || Math.abs(paragraph.box.x - left) > 1e-6) return false;
+  const first = paragraph.fragmentIndex === 0 && paragraph.lines[0] === line;
+  const extra = hanging > 0 ? -hanging : firstLine;
+  if (Math.abs(offset - left) > 1e-6 && !(first && Math.abs(offset - left - extra) < 1e-6))
+    return false;
+  return inBody(visit.root.host, paragraph);
+}
 
 /**
  * Index shared grid edges once, only for stories with an exact half-unit tie.
@@ -69,8 +101,8 @@ function justifiedTextStartX(line: SemanticSpanVisit['line']): number {
  * than rounding each span, keeps the spacing inside a line exact.
  *
  * WHICH origin rounds depends on alignment. For a left-aligned or justified line it is
- * where the text actually starts, the leftmost span, which already carries the indent and any
- * float exclusion and is measured from the story origin. On page 5 of
+ * the margin for an ordinary body indent. Where text wraps around a float it is
+ * the leftmost span, which includes the exclusion. On page 5 of
  * `float-wrap-comprehensive-test.docx` those lines start at exact half units — 381.00, 177.00
  * and 171.00 — and they paint at 381.12, 177.12 and 171.12. One at 103.50 rounds the
  * other way to 103.44.
@@ -91,6 +123,10 @@ export function paragraphGridOffsetX(visit: SemanticSpanVisit): number {
       : alignment === 'left'
         ? visit.storyOrigin.x + textStartX(visit.line)
         : visit.storyOrigin.x + visit.paragraph.box.x;
+  if (startsAtBodyIndent(visit, origin)) {
+    const margin = visit.storyOrigin.x;
+    return Math.round(snapToGrid(margin / PDF_PAINT_GRID_PT)) * PDF_PAINT_GRID_PT - margin;
+  }
   const units = origin / PDF_PAINT_GRID_PT;
   const snapped = snapToGrid(units);
   // ECMA-376 Part 1 §17.4.42 w:tblCellMar (CT_TblCellMar) and §17.4.68

@@ -15,7 +15,7 @@ import { topAndBottomSkipBeforeLine, type ExclusionZone } from './drawing-exclus
 import type { ModelRange } from './field-pieces.ts';
 import { whiteSpaceTextOf } from './fixed-width-spaces.ts';
 import type { WrapSegment } from './line-wrap-passages.ts';
-import type { SpaceShrinkFloor } from './space-shrink-rule.ts';
+import type { SpaceShrinkFloor, SpaceShrinkRule } from './space-shrink-rule.ts';
 import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
 import { breaksAtCharacters, spreadsCharacterGaps } from './cjk-typography.ts';
 
@@ -82,6 +82,8 @@ export interface PendingLine {
    * overflow such as hanging punctuation.
    */
   spaceShrink?: true;
+  /** The justified line keeps its spacing rule across measurement and placement. */
+  readonly proportionalStretch?: true;
   /**
    * The flow admitted a word on this line by borrowing inter-word space, so its natural
    * content can run past its float passage while the compressed line stays inside it.
@@ -237,7 +239,8 @@ export function onlyPageBreaksBefore(
  */
 export function emptyPendingLine(
   start: number,
-  typography: Parameters<typeof spreadsCharacterGaps>[0]
+  typography: Parameters<typeof spreadsCharacterGaps>[0],
+  spacing?: SpaceShrinkRule
 ): PendingLine {
   return {
     spans: [],
@@ -249,6 +252,7 @@ export function emptyPendingLine(
     baseline: 0,
     leading: 0,
     trailingSpacing: 0,
+    ...(spacing?.proportionalStretch ? { proportionalStretch: true } : {}),
     ...(breaksAtCharacters(typography) ? { spacesAreContent: true as const } : {}),
     ...(spreadsCharacterGaps(typography) ? { spreadsCharacterGaps: true as const } : {}),
   };
@@ -582,6 +586,7 @@ export function frozenLine(line: PendingLine): PendingLine {
       ...(line.spacesAreContent ? { spacesAreContent: true } : {}),
       ...(line.spreadsCharacterGaps ? { spreadsCharacterGaps: true } : {}),
       ...(line.spaceShrink ? { spaceShrink: true } : {}),
+      ...(line.proportionalStretch ? { proportionalStretch: true } : {}),
       ...(line.compressesSpaces ? { compressesSpaces: line.compressesSpaces } : {}),
       ...(line.deletedRanges ? { deletedRanges: Object.freeze(line.deletedRanges) } : {}),
       ...(line.exclusionSkipBefore ? { exclusionSkipBefore: line.exclusionSkipBefore } : {}),

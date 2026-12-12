@@ -1,0 +1,52 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+import { expect, test } from 'bun:test';
+import { checkPeers } from './document-form-peer-support.ts';
+
+const form =
+  '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="1500"/><w:tblLayout w:type="fixed"/>' +
+  '<w:tblCellMar><w:left w:type="dxa" w:w="0"/><w:right w:type="dxa" w:w="0"/></w:tblCellMar>' +
+  '</w:tblPr><w:tblGrid><w:gridCol w:w="1500"/></w:tblGrid><w:tr><w:tc>' +
+  '<w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:t xml:space="preserve">Name B</w:t></w:r>' +
+  '<w:r><w:rPr><w:spacing w:val="80"/></w:rPr><w:t xml:space="preserve"> </w:t></w:r>' +
+  '<w:r><w:t>C next</w:t></w:r></w:p></w:tc></w:tr></w:tbl>' +
+  '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/>' +
+  '<w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+
+test('both editors place words after a wider space during concurrent changes', async () => {
+  await checkPeers(form, 15, [['Name ']], {
+    measurer: {
+      measure: (text, style) =>
+        [...text].reduce(
+          (width, letter) => width + (letter === ' ' ? 4 : 10) + style.characterSpacingPt,
+          0
+        ),
+      lineMetrics: () => ({ height: 14, baseline: 11 }),
+    },
+    checkTable(table) {
+      const block = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (block.kind !== 'paragraph') throw Error('Missing paragraph');
+      const spans = block.lines[0]!.spans;
+      const b = spans.find((span) => span.text === 'B')!;
+      const start = spans[0]!.box.x;
+      // Undo restores the removed letters and keeps the remote insertion.
+      if (spans[0]!.text.length === 6) {
+        expect(b.box.x - start).toBeCloseTo(65, 6);
+        expect(block.lines[1]!.spans[0]!.text.trim()).toBe('C');
+        return;
+      }
+      const c = spans.find((span) => span.text.startsWith('C'))!;
+      expect(c.box.x - start).toBeCloseTo(65, 6);
+      // Three points of spare width give the wider space two points.
+      // After the concurrent edit shortens the label, both spaces reach their limits.
+      const original = spans
+        .map((span) => span.text)
+        .join('')
+        .startsWith('Name ');
+      expect(b.box.x - start).toBeCloseTo(original ? 45 : 39.5, 6);
+    },
+  });
+});
