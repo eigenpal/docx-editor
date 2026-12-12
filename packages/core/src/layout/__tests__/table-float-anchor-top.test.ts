@@ -141,3 +141,19 @@ test('kept paragraphs still fit beside a narrow table', () => {
     p('END', plain);
   expect(tops(lay(body)).END).toBeCloseTo(48 * 12, 1);
 });
+
+test('a text frame keeps the first page of a split text-anchored table', () => {
+  const frame =
+    '<w:framePr w:w="4100" w:wrap="around" w:vAnchor="text" w:hAnchor="page" w:x="650" w:y="200"/>';
+  const table = float(601, 4800)
+    .replace(/<w:trPr>.*?<\/w:trPr>/, '')
+    .replace(p('TWO', plain), p('Cell', plain).repeat(14));
+  const section =
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  const layout = lay(
+    p('Lead', plain) + p('Heading', frame + plain) + table + p('After', plain) + section
+  );
+  expect(layout.pages).toHaveLength(2);
+  expect(tops(layout).Heading).toBeCloseTo(22, 1);
+  expect(tops(layout).TWO).toBeCloseTo(42, 1);
+});

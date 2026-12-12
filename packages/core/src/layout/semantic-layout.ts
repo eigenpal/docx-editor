@@ -2053,9 +2053,14 @@ function* layoutBlocksPass(
         registerTableCellBreakKeys(waitingTable, collectingCellBreakKeys.keys());
         collectingCellBreakKeys.end();
       }
-      // Text frames (17.3.1.11) before an ordinary table anchor at the table; it then stands
-      // beside them or below them (`table-float-collision.ts`).
-      if (!inFlow && tableDeps.pageExclusionZones && paragraphFrames.checkpoint())
+      // ECMA-376 Part 1, w:framePr (CT_FramePr, §17.3.1.11) and w:tblpPr
+      // (CT_TblPPr, §17.4.57) use ST_VAnchor (§17.18.100). A text-anchored table in flow shares
+      // the preceding frame's text position. Publish the frame before the table
+      // can split and move the cursor to its continuation page.
+      if (
+        (inFlow ? inFlow.float.vertAnchor === 'text' : tableDeps.pageExclusionZones) &&
+        paragraphFrames.checkpoint()
+      )
         publishParagraphFrames(entry.table.id, cursorY);
       // An in-flow table anchors the floating tables before it, and starts below the bands
       // of those floats, or of a page-positioned float spanning the column, that cross its top.

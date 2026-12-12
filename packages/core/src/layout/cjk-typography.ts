@@ -103,7 +103,7 @@ export interface CjkParagraphTypography {
    * resolved) means the authored switch decides.
    */
   readonly hangingPunctuation?: boolean;
-  readonly legacyCell?: true;
+  readonly inTableCell?: true;
   /** `w:wordWrap` is off: lines may open between any two characters, not only between words. */
   readonly characterWrap: boolean;
   /**
@@ -303,7 +303,7 @@ export function resolveCjkTypography(
     settings,
     kinsoku,
     overflowPunctuation,
-    ...(inTableCell && settings?.legacyLineEndPunctuation ? { legacyCell: true as const } : {}),
+    ...(inTableCell ? { inTableCell: true as const } : {}),
     hangingPunctuation:
       overflowPunctuation && settings !== undefined && (distributed || hangingAlignment),
     characterWrap,

@@ -125,6 +125,56 @@ test('two editors place pictures beside a square in an older form', async () => 
   await checkPeers(form, 12, [['Label.', 'After']], 'square');
 });
 
+test('two editors wrap cell text at the saved paragraph offset', async () => {
+  const square = picture(1, true)
+    .replace('behindDoc="1"', 'behindDoc="0"')
+    .replace('<wp:wrapNone/>', '<wp:wrapSquare wrapText="bothSides"/>')
+    .replace('>12700<', '>177800<')
+    .replaceAll('cx="254000"', 'cx="3048000"');
+  const label = p('Label\nValue').replace('</w:p>', square + '</w:p>');
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    `<w:tr><w:tc>${label}</w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Label', 'After']], 'cell');
+});
+
+test('two editors preserve nonbreaking spaces before punctuation in a justified cell', async () => {
+  const question =
+    '<w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:rPr><w:lang w:val="fr-FR" w:eastAsia="zh-CN"/></w:rPr><w:t>Budget&#160;?</w:t></w:r></w:p>';
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    `<w:tr><w:tc>${question}</w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Budget\u00a0?', 'After']]);
+});
+
+test('two editors keep a framed heading above a split floating table', async () => {
+  const heading = p('Heading', 12).replace(
+    '<w:pPr>',
+    '<w:pPr><w:framePr w:w="4100" w:wrap="around" w:vAnchor="text" w:hAnchor="page" w:x="650" w:y="200"/>'
+  );
+  const form =
+    p('Lead', 12) +
+    heading +
+    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="601"/><w:tblW w:w="4800" w:type="dxa"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    p('Cell', 12).repeat(14) +
+    '</w:tc></w:tr></w:tbl>' +
+    p('After', 12) +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Heading'], ['After']]);
+});
+
+test('two editors keep selections aligned with an unavailable proportional font', async () => {
+  const label = p('Label').replace(
+    '<w:r>',
+    '<w:r><w:rPr><w:rFonts w:ascii="Unlisted" w:hAnsi="Unlisted"/></w:rPr>'
+  );
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+    `<w:tr><w:tc>${label}</w:tc></w:tr></w:tbl>${p('Value')}<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Label', 'Value']], false, true);
+});
+
 test('two editors keep editable text after misplaced run properties', async () => {
   const label = p('Label').replace('<w:r>', '<w:rPr/><w:r>');
   const value = p('Value').replace('<w:r>', '<w:rPr><w:vanish/></w:rPr><w:r>');
@@ -173,17 +223,27 @@ async function checkPeers(
   body: string,
   mode: number,
   labels: string[][],
-  pictures: boolean | 'square' = false
+  pictures: boolean | 'square' | 'cell' = false,
+  fontTable = false
 ) {
   const harness = createPeerHarness('form-pagination-' + mode, { offlineEditing: true });
   const source = zipDocument(body, {
     overrides:
+      (fontTable
+        ? '<Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+        : '') +
       (pictures
         ? '<Default Extension="png" ContentType="image/png"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
         : '') +
       '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>',
-    documentRels: `<Relationships xmlns="${REL}"><Relationship Id="s" Type="${OD}/settings" Target="settings.xml"/>${pictures ? `<Relationship Id="sty" Type="${OD}/styles" Target="styles.xml"/><Relationship Id="pic" Type="${OD}/image" Target="media/image.png"/>` : ''}</Relationships>`,
+    documentRels: `<Relationships xmlns="${REL}"><Relationship Id="s" Type="${OD}/settings" Target="settings.xml"/>${fontTable ? `<Relationship Id="fonts" Type="${OD}/fontTable" Target="fontTable.xml"/><Relationship Id="sty" Type="${OD}/styles" Target="styles.xml"/>` : ''}${pictures ? `<Relationship Id="sty" Type="${OD}/styles" Target="styles.xml"/><Relationship Id="pic" Type="${OD}/image" Target="media/image.png"/>` : ''}</Relationships>`,
     extraXml: {
+      ...(fontTable
+        ? {
+            'word/styles.xml': `<w:styles xmlns:w="${W}"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Document Face" w:hAnsi="Document Face"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`,
+            'word/fontTable.xml': `<w:fonts xmlns:w="${W}"><w:font w:name="Unlisted"><w:family w:val="modern"/><w:pitch w:val="variable"/></w:font></w:fonts>`,
+          }
+        : {}),
       ...(pictures
         ? {
             'word/styles.xml': `<w:styles xmlns:w="${W}"><w:style w:type="character" w:styleId="Hide"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>`,
@@ -264,7 +324,10 @@ async function checkPeers(
     await converge();
     const pages = alice.surface!.layout().pages;
     expect(pages).toHaveLength(labels.length);
-    if (pictures) {
+    if (pictures === 'cell') {
+      expect(pages[0]!.anchoredDrawings).toHaveLength(1);
+      expect(pages[0]!.anchoredDrawings![0]!.y).toBeCloseTo(14, 2);
+    } else if (pictures) {
       expect(pages[0]!.anchoredDrawings).toHaveLength(2);
       if (pictures === 'square')
         expect(pages[0]!.anchoredDrawings!.map((d) => d.x).sort((a, b) => a - b)).toEqual([2, 24]);

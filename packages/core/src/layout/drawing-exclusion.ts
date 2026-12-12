@@ -9,6 +9,7 @@ import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import {
   anchoredDrawingAtomsInParagraph,
+  emuToPointsSafe,
   drawingModelOffsetsInParagraph,
   measureInlineDrawing,
   resolveAnchoredDrawingPosition,
@@ -175,6 +176,8 @@ export interface ExclusionZone {
   readonly input: WrapExclusionInput;
   /** A header or footer paragraph's own object, carved where it is (`story-own-anchors.ts`). */
   readonly storyPlaced?: true;
+  /** A cell paragraph's own square resolved at its saved positive vertical offset. */
+  readonly cellPlaced?: true;
   /** The table cell that lays the object out (`AnchoredDrawingRecord.cellSpan`). */
   readonly cellSpan?: { readonly left: number; readonly right: number };
 }
@@ -516,7 +519,25 @@ export function synthesizeParagraphWrapExclusionZones(options: {
       ...breakTimeCellPlacement(projection, options),
     });
     const ownTop = storyOwn ? storyOwnAnchorTop(projection, options) : null;
-    const anchorY = options.frameBase ? resolved.y : (ownTop ?? options.paragraphStartY + lineTop);
+    // ECMA-376 Part 1, w:tc (CT_Tc, §17.4.65), wp:anchor (CT_Anchor, §20.4.2.3),
+    // wp:wrapSquare (CT_WrapSquare, §20.4.2.17). A positive wp:posOffset
+    // (ST_PositionOffset, §20.4.2.12, §20.4.3.3) in paragraph-relative wp:positionV
+    // (CT_PosV, §20.4.2.11, ST_RelFromV, §20.4.3.5) starts at the paragraph top.
+    // The line holding the anchor can be much lower. Its offset must not move the wrap band.
+    const vertical = projection.position?.vertical;
+    const cellOffset =
+      options.cellAnchorScope?.inTableCell &&
+      projection.wrap === 'square' &&
+      !projection.anchor?.simplePos &&
+      vertical?.relativeFrom === 'paragraph' &&
+      vertical.align == null &&
+      vertical.offsetEmu != null &&
+      vertical.offsetEmu > 0
+        ? emuToPointsSafe(vertical.offsetEmu)
+        : null;
+    const anchorY = options.frameBase
+      ? resolved.y
+      : (ownTop ?? options.paragraphStartY + (cellOffset ?? lineTop));
     const measure = measureInlineDrawing(projection);
     const geometry = drawingGeometryFromProjection({
       projection,
@@ -548,6 +569,7 @@ export function synthesizeParagraphWrapExclusionZones(options: {
         allowOverlap: atom.projection.anchor?.allowOverlap ?? true,
         columnIndex: 0,
         y: anchorY,
+        ...(cellOffset !== null ? { cellPlaced: true as const } : {}),
         ...storyOwnBand(input, verticalBandOfExclusion(input), ownTop !== null && storyOwn),
       })
     );

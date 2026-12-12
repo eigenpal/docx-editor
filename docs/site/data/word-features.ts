@@ -204,7 +204,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Choose font families and sizes, including intermediate weights in static and variable fonts. Growing or shrinking a selection adjusts each run from its own size. Exact wrapping requires font files, and export waits for fonts to load.',
+      'Choose font families, sizes, and intermediate weights, or resize each run from its own size. Missing proportional Latin fonts can use the document default. Exact wrapping requires font files, and export waits for fonts to load.',
     docsLink: '/docs/2.x/guides/fonts',
   },
   {
@@ -354,7 +354,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Document and paragraph settings control word wrapping, spacing between scripts, balanced space widths, punctuation compression, and line-end punctuation. In older tables, punctuation can wrap with the preceding Latin word. The editor has no typography controls or vertical Japanese composition.',
+      'Document and paragraph settings control word wrapping, spacing between scripts, balanced space widths, punctuation compression, and line-end punctuation. Cell punctuation can wrap with the preceding Latin word in older files or after a nonbreaking space. The editor has no typography controls or vertical Japanese composition.',
     docsLink: '/docs/2.x/guides/cjk',
   },
   {
@@ -617,7 +617,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Text and narrower tables wrap around floating tables at their saved positions, also in table cells. A table can stay on the page when its anchor moves with the next paragraph. You cannot edit floating-table positions from the interface.',
+      'Text and narrower tables wrap around floating tables at their saved positions, also in table cells. A framed heading can stay above a split table, even when the anchor moves to another page. You cannot edit floating-table positions from the interface.',
   },
   {
     id: 'tables.text-direction',
@@ -654,7 +654,7 @@ export const wordFeatures: WordFeature[] = [
     tier: 'community',
     docsLink: '/docs/2.x/guides/images',
     notes:
-      'Both adapters support dragging, resizing, and nine text wrap modes for floating images. Text follows saved wrap distances, positions, and quarter turns; wrapping objects stay inside the page width. In older files, a square image can shift nearby pictures to the wider text area.',
+      'Both adapters support dragging, resizing, and nine text wrap modes for floating images. Text follows wrap distances, quarter turns, and positions, including paragraph offsets for square wrapping in cells. In older files, a square image can shift nearby pictures to the wider text area.',
   },
   {
     id: 'images.bmp-webp',

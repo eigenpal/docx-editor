@@ -315,6 +315,11 @@ export function isSimilarSubstitution(family: string, target: string): boolean {
  * Times New Roman entry was reached.
  */
 export function genericStandInFamily(family: string): string {
+  return classifiedStandInFamily(family) ?? SANS_STAND_IN_FAMILY;
+}
+
+/** A name with no class lets a document default take precedence over generic sans. */
+export function classifiedStandInFamily(family: string): string | undefined {
   const name = canonicalFontFamily(family).family;
   if (/mono|courier|consol|menlo|typewriter|\bcode\b|fixed/i.test(name))
     return MONO_STAND_IN_FAMILY;
@@ -326,7 +331,7 @@ export function genericStandInFamily(family: string): string {
     )
   )
     return SERIF_STAND_IN_FAMILY;
-  return SANS_STAND_IN_FAMILY;
+  return undefined;
 }
 
 /**

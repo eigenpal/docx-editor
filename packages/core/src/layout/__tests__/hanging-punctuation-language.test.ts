@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { resolveCjkTypography } from '../cjk-typography.ts';
 import { loadFixture, measurer } from './punctuation-kerning-fixture.ts';
 import { caretAt } from '../semantic-interaction.ts';
 import { hangingCjkPunctuationAdvance } from '../cjk-spacing.ts';
@@ -218,4 +219,28 @@ test('a custom Korean line-start list does not keep a mid-paragraph mark on its 
     });
   expect(texts(load(hangul + '！가'))).toEqual([hangul, '！가']);
   expect(texts(load(hangul + '！'))).toEqual([hangul + '！']);
+});
+
+test('a nonbreaking space keeps a Latin question mark inside a modern cell', () => {
+  const text = 'Budget\u00a0?';
+  const { view } = loadFixture({
+    text,
+    compatibility: 15,
+    runProperties: '<w:lang w:val="fr-FR" w:eastAsia="zh-CN"/>',
+    paragraphProperties: properties(),
+  });
+  const pkg = view.currentPackage();
+  const part = pkg.parts.get(pkg.mainDocumentPart)!;
+  const paragraph = part.root.children
+    .flatMap((node) => ('children' in node ? node.children : []))
+    .find((node) => node.kind === 'paragraph')!;
+  const piece = piecesOfParagraph(paragraph)[0]!;
+  const advance = (value: string, cell: boolean) =>
+    hangingCjkPunctuationAdvance(value, piece, measurer, {
+      paragraphFinal: true,
+      policy: resolveCjkTypography([], undefined, undefined, cell),
+    });
+  expect(advance(text, true)).toBeUndefined();
+  expect(advance(text, false)).toBeGreaterThan(0);
+  expect(advance('Budget?', true)).toBeGreaterThan(0);
 });

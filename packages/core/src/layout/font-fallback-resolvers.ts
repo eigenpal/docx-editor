@@ -6,6 +6,7 @@ import type { FontSource, FontSourceSubstitution } from '../contracts/editor.ts'
 import {
   CJK_FALLBACK_FAMILY,
   canonicalFontFamily,
+  classifiedStandInFamily,
   fallbackMatchField,
   genericStandInFamily,
   isCjkRuledFontFamily,
@@ -17,7 +18,7 @@ import type { FontResolutionRequest } from './font-composition.ts';
 import type { FontRequest } from './font-resource.ts';
 import { defineFontResolver, type MarkedFontResolver } from './font-resolver.ts';
 import { failedOriginFaces } from './failed-origin-faces.ts';
-import { markFailedSlotStandIn } from './failed-slot-stand-ins.ts';
+import { markFailedSlotStandIn, markGenericText } from './failed-slot-stand-ins.ts';
 import { familyFaceOrders } from './served-font-families.ts';
 
 /**
@@ -274,8 +275,14 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
       targets.set(family.toLowerCase(), target);
       const { bold, italic } = canonicalFontFamily(family);
       const lineMetrics = standInLineBox(canonical, target);
-      for (const [weight, style] of STATIC_FACES)
-        generic.push({
+      const unclassified =
+        !bold &&
+        !italic &&
+        !lineMetrics &&
+        !isRuledFontFamily(canonical) &&
+        !classifiedStandInFamily(family);
+      for (const [weight, style] of STATIC_FACES) {
+        const substitution = {
           from: face(family, weight, style),
           to: face(
             target,
@@ -284,7 +291,9 @@ export function standInFontResolver(read: FallbackFaceReader): FallbackFontResol
           ),
           ...(lineMetrics ? { lineMetrics } : {}),
           ...fallbackMatchField(family, target),
-        });
+        };
+        generic.push(unclassified ? markGenericText(substitution) : substitution);
+      }
     }
     const faces = request.faces && [...targetFaces(request.faces, targets)!, ...slotFaces.values()];
     const sources = wanted.size > 0 ? await read(wanted, signal, faces) : [];

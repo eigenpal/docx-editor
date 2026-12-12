@@ -115,6 +115,8 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 
 <FeatureMatrix category="images" />
 
+In table cells, square wrapping uses the positive vertical offset from the anchor paragraph.
+
 For image movement, pointer placement, accepted formats, and custom drop handlers, see [Images and drawings](/docs/2.x/guides/images#drop-an-image).
 
 | Feature | Rendering and editing | Round-trip |
@@ -298,6 +300,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 ### Floating tables
 
+- A framed heading keeps its position above a text-anchored table when the table splits across pages.
 - Only WordprocessingML properties control placement. Foreign XML extensions stay saved.
 - Text does not wrap into gaps of 0.25 inches or less beside a table.
 - Text-anchored tables with numeric vertical offsets follow their next paragraph onto its page and column.
@@ -353,6 +356,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 
 ### Fonts and text direction
 
+- A missing proportional Latin font with no known class can use the document default. Explicit font substitutions take priority.
 - For fonts with a legacy line gap adjustment, scaled text uses the font’s own line gap. Normal-width Latin text keeps the adjustment.
 - Supply font bytes for accurate measurement. See [Fonts and measurement](/docs/2.x/guides/fonts).
 - The editor matches the requested style first, then selects a weight from the available faces. Bold text can use weight 600.
@@ -411,7 +415,7 @@ East Asian spacing and punctuation rules depend on `w:rPrDefault` in the styles 
 - The run language sets a hanging mark's blank sides. Traditional Chinese centers `、。，．；：`, and such a mark that overflows past its trailing quarter hangs the overflow. A Korean mark that hangs keeps its whole advance past the margin.
 - With punctuation compression, the highlight, shading, underline, strike, and tracked-change formatting of a hanging mark end before its trailing blank.
 - Without East Asian defaults, only distributed paragraphs hang marks.
-- In older tables, a separate language for Latin text can keep punctuation inside the cell.
+- In older tables, a separate language for Latin text can keep punctuation inside the cell. This also applies to punctuation after a nonbreaking space in newer tables.
 - In older justified text, a nonbreaking space before `?`, `!`, `:`, or `;` can stretch within a run.
 - A single-spaced line in a CJK face is 1.3 times the face's ascent plus descent.
 - Localized family names, such as `メイリオ`, resolve to the face of the English name.

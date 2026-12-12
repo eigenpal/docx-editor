@@ -1,3 +1,4 @@
+import { isGenericText } from './failed-slot-stand-ins.ts';
 import { recordedLineBoxFamily } from './authored-line-boxes.ts';
 import type {
   FontConfiguration,
@@ -41,6 +42,7 @@ export interface DocumentFontSubstitutionPlan {
   readonly alternates: ReadonlyMap<string, string>;
   readonly fallbacks: ReadonlyMap<string, string>;
   readonly ambiguousFamilies: readonly string[];
+  readonly preferDocumentDefault?: ReadonlySet<string>;
   /**
    * The families that can stand in for each requested family, case-folded key: its English
    * name, its font-table alternate, and its script or class defaults. A face that text uses
@@ -137,12 +139,19 @@ function scriptDefaults(
 ): {
   fallbacks: ReadonlyMap<string, string>;
   ambiguousFamilies: readonly string[];
+  preferDocumentDefault: ReadonlySet<string>;
   defaults: ReadonlyMap<string, readonly string[]>;
 } {
   const styles = view.stylesRoot();
   const theme = view.documentThemeFonts();
   // Use the same format/application profile and authored cascade as layout.
-  const props = [...applicationRunDefaults(styles), ...(styles ? readDocDefaults(styles).run : [])];
+  const authored = styles ? readDocDefaults(styles).run : [];
+  const props = [...applicationRunDefaults(styles), ...authored];
+  // ECMA-376 Part 1, w:docDefaults (CT_DocDefaults, §17.7.5.1), w:rPrDefault
+  // (CT_RPrDefault, §17.7.5.5), w:rFonts (CT_Fonts, §17.3.2.26). Our policy
+  // prefers an authored Latin default over generic sans for unclassified text.
+  const authoredLatin = resolveRunStyle(authored, theme).fontFamily;
+  const preferDocumentDefault = new Set<string>();
   const style = resolveRunStyle(props, theme);
   const latin = fontFamilyName(style.fontFamily ?? undefined) ?? defaultFamily;
   const highAnsi =
@@ -156,7 +165,8 @@ function scriptDefaults(
   // A missing Latin family falls back to a face of its own class: the slot default when that
   // is of the same class (or either class is unknown), else the class's standard face. A
   // serif family set in the document's sans-serif default changed the look of every line.
-  const classes = fontTableClasses(view.currentPackage());
+  const proportionalText = new Set<string>();
+  const classes = fontTableClasses(view.currentPackage(), proportionalText);
   const classOf = (family: string): FontFamilyClass | undefined =>
     classes.get(family.trim().toLowerCase()) ?? fontFamilyClassFromName(family);
   const latinTarget = (family: string, slotDefault: string): string => {
@@ -201,6 +211,8 @@ function scriptDefaults(
             const targets = needs.get(key) ?? new Set<string>();
             const latinSlot = slot === 'ascii' || slot === 'hAnsi';
             const slotTarget = latinSlot ? latinTarget(family, target) : target;
+            if (latinSlot && authoredLatin && proportionalText.has(key) && !classOf(family))
+              preferDocumentDefault.add(key);
             targets.add(slotTarget);
             needs.set(key, targets);
             if (latinSlot && classOf(family)) {
@@ -232,6 +244,7 @@ function scriptDefaults(
   }
   return {
     fallbacks,
+    preferDocumentDefault,
     ambiguousFamilies,
     defaults: new Map([...needs].map(([family, targets]) => [family, [...targets]])),
   };
@@ -275,6 +288,7 @@ export function documentFontSubstitutionPlan(
     families: [...requested.values()],
     alternates,
     fallbacks: scripts.fallbacks,
+    preferDocumentDefault: scripts.preferDocumentDefault,
     ambiguousFamilies: scripts.ambiguousFamilies,
     standIns,
   };
@@ -428,6 +442,16 @@ export function applyDocumentFontSubstitutions(
         if (direct) {
           push({ to: direct });
           continue;
+        }
+        const current = hostSubstitutions.get(fontRequestKey(from));
+        if (current && isGenericText(current) && fallback && plan.preferDocumentDefault?.has(key)) {
+          const request = { family: fallback, weight, style };
+          const mapped = hostSubstitutions.get(fontRequestKey(request));
+          const supplied = supply(request);
+          if (supplied && !(mapped && isGenericText(mapped))) {
+            push({ ...supplied, ...fallbackMatchField(family, supplied.to.family) });
+            continue;
+          }
         }
         // A face that the host serves under the document name keeps the host's answer.
         if (supply(from)) continue;

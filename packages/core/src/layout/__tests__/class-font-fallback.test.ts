@@ -17,6 +17,7 @@ import {
   fallbacksForMissingFamilies,
 } from '../document-font-substitution.ts';
 import { composeFontConfiguration } from '../font-composition.ts';
+import { standInFontResolver } from '../font-fallback-resolvers.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 
@@ -464,4 +465,47 @@ test('a family served only in bold stands in through the bold face for its regul
     '700 italic > Stand In 700 normal',
     '700 normal > Stand In 700 normal',
   ]);
+});
+
+test('a variable pitch rejects the inferred fixed width of a modern family', () => {
+  expect(fontTableFamilyClass('modern', 'variable')).toBeUndefined();
+  expect(fontTableFamilyClass('modern', 'fixed')).toBe('mono');
+  expect(fontTableFamilyClass('modern', undefined)).toBe('mono');
+});
+
+test('the Latin default precedes only the built-in generic text fallback', async () => {
+  const family = 'Unlisted';
+  const document = documentWith(
+    family,
+    '<w:font w:name="Unlisted"><w:family w:val="modern"/><w:pitch w:val="variable"/></w:font>',
+    undefined,
+    'Document Face'
+  );
+  const plan = documentFontSubstitutionPlan(document, [family]);
+  expect(plan.fallbacks.get('unlisted')).toBe('Document Face');
+  const generic = await standInFontResolver(async (names) =>
+    [...names].flatMap((name) => FACES.map(([w, s]) => source(name, w, s)))
+  )({ families: [family], defaultFamily: 'Document Face' });
+  const defaults = FACES.map(([w, s]) => source('Document Face', w, s));
+  const resolve = (substitutions: readonly FontSourceSubstitution[], extra: FontSource[]) =>
+    applyDocumentFontSubstitutions(
+      composeFontConfiguration({
+        sources: [...generic.sources, ...extra],
+        substitutions: [...substitutions],
+      }),
+      plan
+    ).substitutions?.filter((s) => s.from.family === family);
+  const result = resolve(generic.substitutions, defaults);
+  expect(result).toHaveLength(4);
+  for (const sub of result!) {
+    expect(sub.to).toEqual({ ...sub.from, family: 'Document Face' });
+    expect(sub.match).toBe('coverage');
+  }
+  expect(resolve(generic.substitutions, [])).toEqual(generic.substitutions);
+  // A host can explicitly request the same face and coverage level.
+  const explicit = generic.substitutions.map((s) => ({ ...s }));
+  expect(resolve(explicit, defaults)).toEqual(explicit);
+  const unspecified = documentWith(family, undefined, undefined, 'Document Face');
+  const neutral = documentFontSubstitutionPlan(unspecified, [family]);
+  expect(neutral.preferDocumentDefault?.has('unlisted')).toBe(false);
 });

@@ -417,11 +417,16 @@ export function createLineExclusionClearance(context: {
     // Beside a header or footer object carved where it is, the mark needs a usable passage.
     const story = storyPassage(zones);
     const left = context.left() - (story?.lead ?? 0);
+    // A wp:wrapSquare (CT_WrapSquare, ECMA-376 Part 1, §20.4.2.17) placed from the
+    // paragraph in a w:tc (CT_Tc, §17.4.65) also displaces an empty paragraph mark.
+    // Keep the object at its own origin when the mark moves below it.
     const skip = narrowRectangularWrapSkip(
       top,
       height,
       context.clearOwnEmptyAnchor === false
-        ? zones.filter((zone) => zone.anchorParagraphId !== paragraphId || zone.storyPlaced)
+        ? zones.filter(
+            (zone) => zone.anchorParagraphId !== paragraphId || zone.storyPlaced || zone.cellPlaced
+          )
         : zones,
       left,
       context.right,
