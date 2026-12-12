@@ -1,7 +1,15 @@
 import { expect, test } from 'bun:test';
-import type { SemanticLayout } from '../semantic-records.ts';
+import { readTableStructure } from '../semantic-table.ts';
+import { flowsAcrossPages } from '../table-vmerge-carry-content.ts';
+import { tableNode } from './table-exact-terminal-fixtures.ts';
+import { anchoredDrawingsOf, type SemanticLayout } from '../semantic-records.ts';
 import { layoutUnderFloat, squareWrapZone } from './float-over-table-harness.ts';
-import { lay, load, para } from './table-row-keep-fixtures.ts';
+import {
+  layoutContext,
+  load as loadDrawing,
+  squareAnchorAtLeft,
+} from './anchored-drawing-test-fixtures.ts';
+import { lay, load, para, SECT } from './table-row-keep-fixtures.ts';
 
 // Each row holds at least 24 pt. The first merge covers all seven rows,
 // and the second starts in row three and ends one row before the first.
@@ -131,5 +139,105 @@ test.each([4, 18])('continued text clears the opening border of %i eighth points
     );
     if (item?.kind !== 'paragraph') throw new Error('Missing ' + text);
     expect(item.lines[0]!.box.y - table.box.y).toBeCloseTo(border / 8, 3);
+  }
+});
+
+// The first merge starts on a fixed row. Both merges end at the same
+// minimum-height row, so only that row needs to grow for the longer text.
+function mixedRows(outer: number, inner: number, picture = '') {
+  const text = labels('B', inner).replace('<w:t>B31', picture + '<w:t>B31');
+  const rows = Array.from({ length: 7 }, (_, i) => {
+    const first = i === 0 ? cell(labels('A', outer), start) : cell('<w:p/>', continuation);
+    const second =
+      i === 2 ? cell(text, start) : i > 2 ? cell('<w:p/>', continuation) : cell(para('C' + i));
+    const height =
+      i === 0
+        ? '<w:trHeight w:hRule="exact" w:val="480"/>'
+        : '<w:cantSplit/><w:trHeight w:hRule="atLeast" w:val="480"/>';
+    return `<w:tr><w:trPr>${height}</w:trPr>${first}${second}${cell(para('R' + i))}</w:tr>`;
+  });
+  return (
+    para('P', 6) +
+    '<w:tbl><w:tblPr><w:tblLayout w:type="fixed"/></w:tblPr>' +
+    '<w:tblGrid>' +
+    '<w:gridCol w:w="2000"/>'.repeat(3) +
+    '</w:tblGrid>' +
+    rows.join('') +
+    '</w:tbl>' +
+    para('After')
+  );
+}
+
+test('overlapping merges with mixed row heights keep their physical rows', () => {
+  checkSplit(lay(load(mixedRows(6, 4))));
+});
+
+test('merges that end at the same last row can grow that row only once', () => {
+  const pages = tablePages(lay(load(mixedRows(13, 9))));
+  expect(pages.map((p) => p.heights)).toEqual([
+    [24, 24, 24],
+    [24, 24, 24, 40],
+  ]);
+  for (const [prefix, count] of [
+    ['A', 13],
+    ['B', 9],
+  ] as const) {
+    expect(pages.flatMap((p) => p.text.filter((t) => t.startsWith(prefix)))).toEqual(
+      Array.from({ length: count }, (_, i) => prefix + i + '1')
+    );
+  }
+});
+
+function picturePart(wrap = '<wp:wrapNone/>', vertical = 'paragraph') {
+  const source = squareAnchorAtLeft({ text: '' })
+    .replace(/<wp:wrapSquare[^>]*\/>/u, wrap)
+    .replace('relativeFrom="paragraph"', `relativeFrom="${vertical}"`)
+    .replaceAll('1828800', '152400')
+    .replaceAll('914400', '152400');
+  const atom = source.slice(
+    source.indexOf('<w:drawing>'),
+    source.indexOf('</w:drawing>') + '</w:drawing>'.length
+  );
+  return loadDrawing(
+    source.slice(0, source.indexOf('<w:body>')) +
+      '<w:body>' +
+      mixedRows(6, 4, atom) +
+      SECT +
+      '</w:body></w:document>'
+  );
+}
+
+test('a picture with no text wrapping follows its paragraph inside a continued cell', () => {
+  const part = picturePart();
+  const layout = lay(part, 15, { inlineDrawingLayout: layoutContext(part) });
+  checkSplit(layout);
+  expect(layout.pages.map((page) => anchoredDrawingsOf(page).length)).toEqual([0, 1]);
+});
+
+test('a picture that wraps text or uses page coordinates keeps ordinary merge layout', () => {
+  const eligible = (part: ReturnType<typeof picturePart>) => {
+    const table = readTableStructure(tableNode(part.root), 310, 0);
+    if (!table) throw Error('Missing table');
+    return flowsAcrossPages(
+      table.rows[2]!.cells[1]!,
+      { remaining: 1000 },
+      false,
+      layoutContext(part)
+    );
+  };
+  expect(eligible(picturePart())).toBe(true);
+  expect(eligible(picturePart('<wp:wrapSquare wrapText="bothSides"/>'))).toBe(false);
+  expect(eligible(picturePart('<wp:wrapNone/>', 'page'))).toBe(false);
+});
+
+test('a common last row taller than a page keeps every line once', () => {
+  const pages = tablePages(lay(load(mixedRows(37, 29))));
+  for (const [prefix, count] of [
+    ['A', 37],
+    ['B', 29],
+  ] as const) {
+    expect(pages.flatMap((p) => p.text.filter((t) => t.startsWith(prefix)))).toEqual(
+      Array.from({ length: count }, (_, i) => prefix + i + '1')
+    );
   }
 });

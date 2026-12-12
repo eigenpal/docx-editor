@@ -584,7 +584,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Use the table context menu to split rows across pages and repeat header rows. Single rows and tables with horizontal grid lines reserve the widest closing border. Overlapping merged cells can continue across pages when their text fits the combined heights of rows that cannot split.',
+      'Use the table context menu to split rows across pages and repeat header rows. Single rows and tables with horizontal grid lines reserve the widest closing border. Overlapping merges can continue across pages and share a taller last row unless its height is fixed.',
   },
   {
     id: 'tables.nested',

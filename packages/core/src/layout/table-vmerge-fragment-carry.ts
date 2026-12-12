@@ -97,6 +97,8 @@ interface Group {
   headRecord?: TableRowFragmentRecord;
   /** The merges that share rows and take this path with it (`stableFamily`). */
   family?: readonly Group[];
+  /** Growing this row leaves every merge start in place. */
+  commonLast?: number;
 }
 
 export interface VMergeFragmentCarry {
@@ -214,7 +216,11 @@ export function createVMergeFragmentCarry(
       let fixed = true;
       for (let index = group.first; index <= group.last; index++)
         fixed &&= rows[index]!.height.rule === 'exact';
-      if (!group.heads.every((head) => flowsAcrossPages(head.cell, nodeBudget, fixed)))
+      if (
+        !group.heads.every((head) =>
+          flowsAcrossPages(head.cell, nodeBudget, fixed, deps.inlineDrawingLayout)
+        )
+      )
         return false;
       for (let index = group.first; index <= group.last; index++) {
         const row = rows[index]!;
@@ -242,8 +248,12 @@ export function createVMergeFragmentCarry(
     for (const { members, last } of overlappingClusters(candidates)) {
       if (members.length > 1 && !stableFamily(members, last)) continue;
       if (!members.every(validGroup)) continue;
+      const commonLast = members.every((member) => member.last === last);
       for (const group of members) {
-        if (members.length > 1) group.family = members;
+        if (members.length > 1) {
+          group.family = members;
+          if (commonLast) group.commonLast = last;
+        }
         groups.push(group);
         let ids = headsAtRow.get(group.first);
         if (!ids) {
@@ -263,8 +273,8 @@ export function createVMergeFragmentCarry(
   /**
    * ECMA-376 Part 1, w:vMerge (CT_VMerge, §17.4.84), w:cantSplit (CT_OnOff, §17.4.6)
    * and w:trHeight (CT_Height, §17.4.80, ST_HeightRule, §17.18.37).
-   * Exact heights are stable. Rows with a minimum height can also move as whole
-   * rows if each merge fits the heights set by the other cells (`prepare`).
+   * Each physical row can have an exact height or a minimum that moves
+   * as a whole. Only a common last row can grow during preparation.
    */
   function stableFamily(cluster: readonly Group[], last: number): boolean {
     const first = cluster[0]!.first;
@@ -272,12 +282,10 @@ export function createVMergeFragmentCarry(
     // spacing adds gaps between rows that the prediction does not hold, so such a table keeps
     // families to one head row.
     if (structure.cellSpacingPt > 0 && cluster.some((group) => group.first !== first)) return false;
-    const fixed = rows[first]!.height.rule === 'exact';
     for (let index = first; index <= last; index++) {
       const { height, cantSplit } = rows[index]!;
-      if (fixed) {
-        if (height.rule !== 'exact') return false;
-      } else if (
+      if (height.rule === 'exact') continue;
+      if (
         !cantSplit ||
         height.rule !== 'atLeast' ||
         height.valuePt <= 0 ||
@@ -397,9 +405,9 @@ export function createVMergeFragmentCarry(
         // No row can grow: the fixed rows carry what they hold, and `clipsTail` (set above,
         // because every row is fixed) clips the rest in the last fragment.
         if (grow < group.first) continue;
-        // Growing a shared row could displace another merge. Let the normal
-        // span plan size the entire family in that case.
-        if (group.family) return false;
+        // No later merge starts below a common last row. Each member can
+        // request room there. `optionsAt` takes the maximum once for the row.
+        if (group.family && group.commonLast !== grow) return false;
         heights[grow - group.first]! += needed - total;
         total = needed;
       }

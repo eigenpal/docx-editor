@@ -310,9 +310,13 @@ test('both editors keep the fitted percentage columns under a spanning cell', as
   });
 });
 
-test.each([false, true])(
-  'two editors keep overlapping merges across a page break (borders %p)',
-  async (bordered) => {
+test.each([
+  [false, false],
+  [true, false],
+  [false, true],
+])(
+  'two editors keep overlapping merges across a page break (borders %p, mixed heights %p)',
+  async (bordered, mixed) => {
     const top = (size: number) => (bordered ? `<w:top w:val="single" w:sz="${size}"/>` : '');
     const cell = (text: string, merge = '') =>
       `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="1600"/>${merge}</w:tcPr>${text}</w:tc>`;
@@ -323,15 +327,18 @@ test.each([false, true])(
       );
     const next = cell('<w:p/>', '<w:vMerge/>');
     const rows = Array.from({ length: 7 }, (_, i) => {
-      const first = i === 0 ? head('Outer', 6) : next;
-      const second = i === 2 ? head('Inner', 4) : i > 2 && i < 6 ? next : cell(p('Cell' + i));
-      return (
-        '<w:tr><w:trPr><w:cantSplit/><w:trHeight w:val="480"/></w:trPr>' +
-        first +
-        second +
-        cell(p('Row' + i)) +
-        '</w:tr>'
-      );
+      const first = i === 0 ? head('Outer', mixed ? 13 : 6) : next;
+      const second =
+        i === 2
+          ? head('Inner', mixed ? 9 : 4)
+          : i > 2 && (mixed || i < 6)
+            ? next
+            : cell(p('Cell' + i));
+      const sizing =
+        mixed && i === 0
+          ? '<w:trHeight w:val="480" w:hRule="exact"/>'
+          : '<w:cantSplit/><w:trHeight w:val="480"/>';
+      return `<w:tr><w:trPr>${sizing}</w:trPr>` + first + second + cell(p('Row' + i)) + '</w:tr>';
     });
     const form =
       p('Lead', bordered ? 66 : 70) +

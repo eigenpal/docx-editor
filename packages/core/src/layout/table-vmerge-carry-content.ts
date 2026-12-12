@@ -2,10 +2,12 @@
 // continue on the next page with a cursor.
 import type { OoxmlNode } from '@docx-editor.dev/core/store';
 import { hardBreakKind } from '../store/package/hard-break.ts';
+import { isRunLevelMcAlternateContent } from '../store/package/drawing-projection.ts';
+import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
 import type { SemanticTableCell } from './semantic-table.ts';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-// Text, its properties, and inert markers. Notes, floating objects, page and column breaks, and
+// Text, its properties, and inert markers. Notes, wrapping objects, page and column breaks, and
 // unknown extensions stay on the existing path. Field instructions remain inert and use the native
 // projection and its atomic source range.
 const TEXT_NAMES = new Set([
@@ -75,7 +77,8 @@ const TEXT_NAMES = new Set([
 export function flowsAcrossPages(
   cell: SemanticTableCell,
   budget: { remaining: number },
-  inFlow: boolean
+  inFlow: boolean,
+  drawings?: InlineDrawingLayoutContext
 ): boolean {
   if (cell.textDirection !== 'horizontal') return false;
   const pending: OoxmlNode[] = [...cell.blocks];
@@ -83,12 +86,38 @@ export function flowsAcrossPages(
     if (--budget.remaining < 0) return false;
     const node = pending.pop()!;
     if (node.kind === 'textValue') continue;
+    if (
+      drawings &&
+      (node.kind === 'drawing' || isRunLevelMcAlternateContent(node)) &&
+      followsCellParagraph(node.id, drawings)
+    )
+      continue;
     if (!('localName' in node) || node.namespaceUri !== W) return false;
     if (inFlow && inFlowBlock(node, budget)) continue;
     if (!TEXT_NAMES.has(node.localName)) return false;
     for (const child of node.children) pending.push(child);
   }
   return true;
+}
+
+// A w:drawing (CT_Drawing, ECMA-376 Part 1 §17.3.3.9) with wp:anchor
+// (CT_Anchor, §20.4.2.3) and wp:wrapNone (CT_WrapNone, §20.4.2.15)
+// takes no line space. Keep the drawing with its paragraph only for local
+// wp:positionH and wp:positionV frames (CT_PosH and CT_PosV, §§20.4.2.10
+// and 20.4.2.11). Use the selected projection, including alternate markup.
+function followsCellParagraph(id: string, drawings: InlineDrawingLayoutContext): boolean {
+  const source = drawings.projectionForAtom?.(id);
+  return (
+    source?.kind === 'anchored' &&
+    source.wrapGeometry?.element === 'none' &&
+    source.anchor?.layoutInCell === true &&
+    !source.anchor.simplePos &&
+    source.anchor.allowOverlap &&
+    source.position?.horizontal.relativeFrom === 'column' &&
+    source.position.vertical.relativeFrom === 'paragraph' &&
+    !source.textboxStory &&
+    !source.groupTextboxes?.length
+  );
 }
 
 const WP = 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing';
