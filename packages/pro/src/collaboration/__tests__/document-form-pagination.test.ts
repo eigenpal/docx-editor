@@ -672,6 +672,38 @@ test('two editors keep a reference to a placeholder inside a split instruction',
   await checkPeers(form, 15, [['Label', 'After']], { reference: true });
 });
 
+test('two editors keep a blank field after a tab on the label line', async () => {
+  const field =
+    '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Box"/><w:textInput/></w:ffData></w:fldChar></w:r>' +
+    '<w:r><w:instrText> FORMTEXT </w:instrText><w:fldChar w:fldCharType="separate"/></w:r>' +
+    '<w:r><w:t>&#8194;</w:t></w:r>'.repeat(5) +
+    '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+  const form =
+    p('First') +
+    '<w:tbl><w:tblPr><w:tblW w:w="4800" w:type="dxa"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="0"/><w:right w:type="dxa" w:w="0"/></w:tblCellMar>' +
+    '</w:tblPr><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="4800"/></w:tabs></w:pPr>' +
+    '<w:r><w:tab/><w:t xml:space="preserve">Title </w:t></w:r>' +
+    field +
+    '</w:p></w:tc></w:tr></w:tbl>' +
+    p('After') +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['First', 'Title ', 'After']], {
+    measurer: {
+      ...createFixedMeasurer(6, 12),
+      measure: (text) => text.length * 6 + (text.match(/0/g)?.length ?? 0) * 2,
+    },
+    checkTable(table) {
+      const block = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (block.kind !== 'paragraph') throw Error('Expected a paragraph');
+      expect(block.lines).toHaveLength(1);
+      const last = block.lines[0]!.spans.at(-1)!;
+      expect(last.box.x + last.box.width).toBeCloseTo(table.box.x + 240, 5);
+    },
+  });
+});
+
 test('two editors keep a picture rule centered after edits and reopen', async () => {
   const rule =
     `<w:p><w:r><w:pict xmlns:v="${VML}" xmlns:o="${OFFICE}" xmlns:r="${R}">` +

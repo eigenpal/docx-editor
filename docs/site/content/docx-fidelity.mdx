@@ -165,6 +165,7 @@ See [Pages and sections](#pages-and-sections) for page break and section rules.
 - Saved results of fields nested in another field's instruction add no text, breaks, or links.
 - Paragraphs inside a field instruction take no line, show no list marker, and do not advance list numbers. The text before the field and the text after its instruction share one line.
 - A `REF` field can read a `FORMTEXT` instruction across multiple runs, even when the bookmark starts inside the field.
+- Aligned tabs reserve the full width of blank text fields. A field that fits stays on the same line as its label.
 - A `FORMCHECKBOX` field can contain a space and trailing underscores. The checkbox still requires stored checkbox properties.
 - Each leading en space in a separate text element displays as an ordinary space in the reference. Groups in one text element and spaces after entered text keep their width.
 - `STYLEREF` headers resolve supported display-name references. See [Fields and cross-references](/docs/2.x/guides/fields).

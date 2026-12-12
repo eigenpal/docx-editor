@@ -254,6 +254,44 @@ describe('the placeholder of an empty text form field', () => {
     expect(center!.start).toBeCloseTo((MEASURE - 12 * 6) / 2, 6);
   });
 
+  test('aligned tabs measure a blank field with the same digit advances as the line', () => {
+    const lines = (result: string, align: 'right' | 'center' | 'decimal') => {
+      const stop = align === 'center' ? 1200 : 2400;
+      const body = paragraph(
+        '<w:r><w:tab/></w:r>' + run('Label ') + result,
+        `<w:tabs><w:tab w:val="${align}" w:pos="${stop}"/></w:tabs>`
+      );
+      return linesOf(
+        layoutSemanticDocument(load(body), 1, {
+          measurer: {
+            ...measurer,
+            measure: (text) => text.length * 6 + (text.match(/0/g)?.length ?? 0) * 2,
+          },
+          geometry: {
+            width: MEASURE,
+            height: 400,
+            margin: { top: 0, bottom: 0, left: 0, right: 0 },
+          },
+        })
+      );
+    };
+    // The label uses 36 pt. Five en spaces use 40 pt in a field and 30 pt in ordinary text.
+    for (const field of [placeholder, textFormField(run(EN).repeat(5))]) {
+      for (const align of ['right', 'center', 'decimal'] as const) {
+        const result = lines(field, align);
+        expect(result).toHaveLength(1);
+        const spans = result[0]!.spans;
+        expect(spans.find((span) => span.text === 'Label ')!.box.x).toBe(
+          align === 'center' ? 22 : 44
+        );
+        expect(spans.map((span) => span.text).join('')).toBe('\tLabel ' + EN.repeat(5));
+        const last = spans.at(-1)!;
+        expect(last.box.x + last.box.width).toBe(align === 'center' ? 98 : 120);
+      }
+    }
+    expect(lines(run(EN.repeat(5)), 'right')[0]!.spans[1]!.box.x).toBe(54);
+  });
+
   test('sets the height of a line that holds nothing else', () => {
     const [line] = rows(paragraph(textFormField(run(EN.repeat(5), '<w:sz w:val="44"/>'))));
     expect(line!.height).toBeCloseTo(24, 6);
