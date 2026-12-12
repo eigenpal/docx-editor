@@ -1,0 +1,43 @@
+/*
+Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
+Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICENSE.md.
+Production use requires a commercial agreement: licensing@eigenpal.com
+*/
+import { expect, test } from 'bun:test';
+import { checkPeers } from './document-form-peer-support.ts';
+
+test('both editors keep labels in the same columns as the bordered row above', async () => {
+  const rules = ['left', 'right', 'insideV']
+    .map((side) => `<w:${side} w:val="single" w:sz="8"/>`)
+    .join('');
+  const cell = (label?: string) => {
+    const sides = label
+      ? '<w:tcBorders><w:left w:val="nil"/><w:right w:val="nil"/></w:tcBorders>'
+      : '';
+    return (
+      `<w:tc><w:tcPr><w:tcW w:type="dxa" w:w="1800"/>${sides}</w:tcPr>` +
+      `<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:t>${label ?? ''}</w:t></w:r></w:p></w:tc>`
+    );
+  };
+  const inner =
+    '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/>' +
+    `<w:tblBorders>${rules}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr>` +
+    '<w:tblGrid><w:gridCol w:w="1800"/><w:gridCol w:w="1800"/></w:tblGrid>' +
+    `<w:tr>${cell()}${cell()}</w:tr><w:tr>${cell('First')}${cell('Last')}</w:tr></w:tbl>`;
+  const source =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    `<w:p/>${inner}<w:p/></w:tc></w:tr></w:tbl>` +
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  await checkPeers(source, 15, [['First', 'Last']], {
+    checkTable(table) {
+      const [before, nested] = table.rows[0]!.cells[0]!.blocks;
+      if (nested?.kind !== 'table') throw new Error('Missing nested table');
+      expect(nested.box.x).toBeCloseTo(before!.box.x + 0.5, 5);
+      for (const [index, label] of nested.rows[1]!.cells.entries()) {
+        const above = nested.rows[0]!.cells[index]!;
+        expect(label.box.x).toBeCloseTo(above.box.x, 5);
+        expect(label.box.width).toBeCloseTo(above.box.width, 5);
+      }
+    },
+  });
+});

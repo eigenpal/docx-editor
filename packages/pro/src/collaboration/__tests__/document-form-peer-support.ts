@@ -12,6 +12,7 @@ import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awarene
 import { createDocxEditor } from '@docx-editor.dev/core/editor';
 import {
   caretAt,
+  type BlockFragmentRecord,
   type FontConfiguration,
   type PageRecord,
   type TableFragmentRecord,
@@ -141,12 +142,16 @@ export async function checkPeers(
   const sync = () => {
     for (const peer of [peers.alice, peers.bob]) peer.room.session.flushPendingJournals();
   };
-  const blocks = (page: PageRecord) =>
-    page.fragments.flatMap((f) =>
-      f.kind === 'table'
-        ? [f, ...f.rows.flatMap((row) => row.cells.flatMap((cell) => cell.blocks))]
-        : [f]
-    );
+  const descendants = (block: BlockFragmentRecord): BlockFragmentRecord[] =>
+    block.kind === 'table'
+      ? [
+          block,
+          ...block.rows.flatMap((row) =>
+            row.cells.flatMap((cell) => cell.blocks.flatMap(descendants))
+          ),
+        ]
+      : [block];
+  const blocks = (page: PageRecord) => page.fragments.flatMap(descendants);
   const geometry = (editor: Editor) =>
     editor
       .surface!.layout()

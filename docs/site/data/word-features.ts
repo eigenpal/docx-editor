@@ -595,7 +595,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Edit and resize nested tables without changing their outer tables. Rows with exact heights reserve space for closing grid borders. Header rows and merges affect page breaks, and fixed tables can extend past their cells.',
+      'Edit and resize nested tables without changing their outer tables. Columns can share edges across different side borders, and exact rows reserve space for closing grid borders. Header rows and merges affect page breaks, and fixed tables can extend past their cells.',
   },
   {
     id: 'tables.conditional-formatting',

@@ -739,23 +739,36 @@ function sharedGridLineDecision(
 function nestedSharedGridLineDecision(
   rows: readonly SemanticTableRow[],
   table: SideRuleTableShape
-): { legacyMode: boolean; modernGridWidth: boolean; outerRuleOffsetPt?: number } | null {
-  const rule = uniformSimpleSideRuleWidth(rows, table.columnWidthsPt.length);
-  if (rule === undefined) return null;
-  // Authored alignments; a right-to-left table leads from its visual right.
-  const leading = table.alignment === 'left';
-  const inward =
-    leading ||
-    (table.alignment === 'right' &&
-      hasCompatibilityRule(table.compatibilityMode, 'modernGridLineSideRules'));
-  if (table.alignment === 'center' || !inward) return { legacyMode: false, modernGridWidth: true };
-  // The visual left moves right; the visual right moves left.
-  const visualLeft = leading !== table.bidiVisual;
-  return {
+): ReturnType<typeof sharedGridLineDecision> {
+  const columns = table.columnWidthsPt.length;
+  const rule = uniformSimpleSideRuleWidth(rows, columns);
+  const modern = hasCompatibilityRule(table.compatibilityMode, 'modernGridLineSideRules');
+  // ECMA-376 Part 1 §17.4.48 w:tblGrid (CT_TblGrid) shares column edges across rows.
+  // For automatic and absolute w:tblW (CT_TblWidth, §17.4.63), a w:tcBorders
+  // override (CT_TcBorders, §17.4.66) can remove or change a w:tblBorders
+  // stroke (CT_TblBorders, §17.4.38). Keep each stroke on the shared edge.
+  if (
+    rule === undefined &&
+    (!modern ||
+      table.bidiVisual ||
+      !MODERN_GRID_WIDTH_TYPES.includes(table.widthType) ||
+      !hasSimpleSideRule(rows) ||
+      !outerSideRulesSimple(rows, columns))
+  )
+    return null;
+  const grid = {
     legacyMode: false,
     modernGridWidth: true,
-    outerRuleOffsetPt: visualLeft ? rule / 2 : -rule / 2,
+    ...(rule === undefined ? { unequalSides: true as const } : {}),
   };
+  // Authored alignments; a right-to-left table leads from its visual right.
+  const leading = table.alignment === 'left';
+  if (!leading && (table.alignment !== 'right' || !modern)) return grid;
+  // Align the first row's outer stroke at the cell edge (w:jc, CT_JcTable,
+  // §17.4.28). A borderless first row leaves its grid line on that edge.
+  const visualLeft = leading !== table.bidiVisual;
+  const width = rule ?? firstOuterRulePt(rows, visualLeft ? 'left' : 'right', columns);
+  return width ? { ...grid, outerRuleOffsetPt: visualLeft ? width / 2 : -width / 2 } : grid;
 }
 
 const rowsWithoutSharedSides = new WeakMap<SemanticTableRow, SemanticTableRow>();
