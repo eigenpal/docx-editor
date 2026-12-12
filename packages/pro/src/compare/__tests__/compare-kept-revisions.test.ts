@@ -551,6 +551,20 @@ describe('keepOriginalRevisions', () => {
     expect(serializeOoxmlPart(mainPart(packageOf(kept.bytes)))).toMatch(
       /<w:b\/><w:rPrChange\b[^>]*Counterparty/
     );
+    // Another spelling of the same bold, and a proofing mark, keep the record too.
+    const respelled = keep(
+      original,
+      {
+        body: p(
+          `${r('Defined ', '<w:rPr><w:b w:val="1"/><w:noProof/></w:rPr>')}${r('terms always apply.')}`
+        ),
+      },
+      { detectFormatChanges: false }
+    );
+    if (!respelled.ok) throw new Error(respelled.message);
+    expect(serializeOoxmlPart(mainPart(packageOf(respelled.bytes)))).toMatch(
+      /<w:rPrChange\b[^>]*Counterparty/
+    );
     // An untracked italic in place of their bold would credit our formatting to them.
     const changed = keep(
       original,

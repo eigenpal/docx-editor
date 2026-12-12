@@ -397,8 +397,8 @@ export type CompareDocumentsRefusalReason =
 | 'packageStructure'
 /**
 * With `keepOriginalRevisions`: the original holds a tracked change that the compare cannot
-* keep, such as a move or a table property change, the compare records a formatting change
-* on content that the original reformats, or the result does not prove that it keeps them.
+* keep, such as a move or a table property change, the revised document changes formatting
+* that the original records a change on, or the result does not prove that it keeps them.
 * Compare again without the option.
 */
 | 'originalRevisions'

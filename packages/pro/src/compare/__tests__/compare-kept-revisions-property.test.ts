@@ -121,6 +121,30 @@ function acceptedLines(paragraphs: readonly Para[]): string[] {
   return out;
 }
 
+/**
+ * The paragraphs with every change of the original accepted, formatting kept, and a word added
+ * at the end of some of them: a revised document that keeps the original's formatting.
+ */
+function acceptedXml(cases: Cases, paragraphs: readonly Para[]): string[] {
+  const out: string[] = [];
+  let runs = '';
+  for (const paragraph of paragraphs) {
+    let own = '';
+    for (const [text, state] of paragraph.segments) {
+      if (state === 'del') continue;
+      const rPr = state === 'fmt' ? '<w:rPr><w:b/></w:rPr>' : '';
+      own += `<w:r>${rPr}<w:t xml:space="preserve">${text}</w:t></w:r>`;
+    }
+    runs += paragraph.link && own ? `<w:hyperlink w:anchor="x">${own}</w:hyperlink>` : own;
+    if (paragraph.mark === 'del') continue;
+    if (cases.next() < 0.5) runs += `<w:r><w:t xml:space="preserve">${cases.words(1)}</w:t></w:r>`;
+    const pPr = paragraph.centered ? '<w:pPr><w:jc w:val="center"/></w:pPr>' : '';
+    out.push(`<w:p>${pPr}${runs}</w:p>`);
+    runs = '';
+  }
+  return out;
+}
+
 const plainParagraph = (text: string) =>
   `<w:p><w:r><w:t xml:space="preserve">${text}</w:t></w:r></w:p>`;
 const table = (rows: readonly string[]) =>
@@ -155,6 +179,42 @@ function lines(part: OoxmlPart): string[] {
   };
   visit(part.root as Element);
   return out.filter(Boolean);
+}
+
+/** Each revision of the other side as `name id: text`, with the text it holds or marks. */
+function revisionsOf(part: OoxmlPart): string[] {
+  const out = new Map<string, string>();
+  const theirs = (node: Element) =>
+    node.attributes.some((item) => item.localName === 'author' && item.value === 'Them');
+  const keyOf = (node: Element) => {
+    const key = `${node.localName} ${node.attributes.find((item) => item.localName === 'id')?.value}`;
+    if (!out.has(key)) out.set(key, '');
+    return key;
+  };
+  /** A run's format record marks its text; a paragraph's record marks the paragraph's text. */
+  const records = (node: Element): Element[] => {
+    const properties = kids(node).find((child) => child.localName === `${node.localName}Pr`);
+    if (!properties) return [];
+    return kids(properties).filter(
+      (child) =>
+        (child.localName === 'rPrChange' || child.localName === 'pPrChange') && theirs(child)
+    );
+  };
+  const visit = (node: Element, open: readonly string[]) => {
+    let next = open;
+    if (node.localName !== 'rPrChange' && node.localName !== 'pPrChange' && theirs(node))
+      next = [...next, keyOf(node)];
+    if (node.localName === 'r' || node.localName === 'p')
+      next = [...next, ...records(node).map(keyOf)];
+    if (node.localName === 't' || node.localName === 'delText') {
+      const text = node.children.map((item) => (isElement(item) ? '' : item.value)).join('');
+      for (const key of open) out.set(key, out.get(key)! + text);
+    }
+    if (node.localName === 'rPrChange' || node.localName === 'pPrChange') return;
+    kids(node).forEach((child) => visit(child, next));
+  };
+  visit(part.root as Element, []);
+  return [...out].map(([key, text]) => `${key}: ${text}`).sort();
 }
 
 function decided(
@@ -200,6 +260,8 @@ function check(original: Uint8Array, revised: Uint8Array, detectFormatChanges: b
       lines(decided(decided(out, 'rejectAllRevisions', 'Us'), 'acceptAllRevisions')),
       lines(decided(before, 'acceptAllRevisions')),
     ],
+    // Every revision of the original stays, with its id, and with the text it marks.
+    ['records', revisionsOf(decided(out, 'rejectAllRevisions', 'Us')), revisionsOf(before)],
   ];
   const wrong = views
     .filter(([, got, want]) => JSON.stringify(got) !== JSON.stringify(want))
@@ -265,23 +327,26 @@ test('random markups with tables, rows, and formatting records: every result hol
           table(rows.map((row) => rowXml(cases, paragraphXml(cases, row.paragraph), row.state))) +
           after.map((paragraph) => paragraphXml(cases, paragraph)).join(''),
       });
+      // Half of the revised documents keep the original's formatting and add words; the other
+      // half are plain text with word edits, which drop the formatting the original records.
+      const keepsLook = cases.next() < 0.5;
+      const revisedParagraphs = (paragraphs: readonly Para[]) =>
+        keepsLook
+          ? acceptedXml(cases, paragraphs)
+          : acceptedLines(paragraphs).map((line) => plainParagraph(cases.edit(line)));
       const keptRows = rows
         .filter((row) => row.state !== 'del')
-        .map((row) => cases.edit(acceptedLines([row.paragraph])[0] ?? ''));
+        .map((row) => revisedParagraphs([row.paragraph])[0] ?? plainParagraph(''));
       if (cases.next() < 0.3 && keptRows.length > 1)
         keptRows.splice(Math.floor(cases.next() * keptRows.length), 1);
       const revised = buildDocx({
         body:
-          acceptedLines(before)
-            .map((line) => plainParagraph(cases.edit(line)))
-            .join('') +
+          revisedParagraphs(before).join('') +
           // A table whose rows the original all deletes is gone from the revised document.
           (keptRows.length > 0
-            ? table(keptRows.map((line) => rowXml(cases, plainParagraph(line), 'plain')))
+            ? table(keptRows.map((paragraph) => rowXml(cases, paragraph, 'plain')))
             : '') +
-          acceptedLines(after)
-            .map((line) => plainParagraph(cases.edit(line)))
-            .join(''),
+          revisedParagraphs(after).join(''),
       });
       const { outcome, wrong } = check(original, revised, cases.next() < 0.5);
       expect({ seed, index, wrong }).toEqual({ seed, index, wrong: '' });
@@ -289,8 +354,7 @@ test('random markups with tables, rows, and formatting records: every result hol
       tally.set(outcome, (tally.get(outcome) ?? 0) + 1);
     }
   }
-  // The revised documents drop the formatting that the original records a change on, so most
-  // cases with a formatting record refuse. The only other refusal is a whole link the compare
-  // deletes whose text holds several insertions.
-  expect(tally.get('ok') ?? 0).toBeGreaterThanOrEqual(10);
+  // Plain revised documents drop the formatting that the original records a change on, so
+  // most of them refuse when the original has a formatting record.
+  expect(tally.get('ok') ?? 0).toBeGreaterThanOrEqual(45);
 });

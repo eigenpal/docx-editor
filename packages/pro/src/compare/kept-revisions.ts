@@ -57,7 +57,7 @@ import {
   type Token,
   type TokenizedPart,
 } from './kept-tokens.ts';
-import { propertySet, type Half } from './document-defaults.ts';
+import { keyOf, type Half } from './document-defaults.ts';
 import { diffKeysWithin } from './sequence-diff.ts';
 import { hasRevision, keptRevisionsCheck, REVISION_NAMES } from './self-check.ts';
 import { attributeOf, childNamed, elementChildren, type ElementNode } from './xml-fragments.ts';
@@ -362,6 +362,45 @@ function coverInsertedFields(
 const sameNodes = (a: readonly ElementNode[] | null, b: readonly ElementNode[]) =>
   a !== null && a.length === b.length && a.every((node, index) => node === b[index]);
 
+/** Proofing marks that editors add as they go: they change no visible formatting. */
+const PROOFING = new Set(['lang', 'noProof', 'webHidden']);
+const ON = new Set(['1', 'true', 'on']);
+const OFF = new Set(['0', 'false', 'off']);
+
+/**
+ * A comparison key of a property set by meaning: on/off values (ST_OnOff) in any spelling,
+ * values in any letter case, and no rsids, proofing marks, font hints, format records, or
+ * paragraph mark revisions.
+ */
+function looseKey(node: ElementNode | undefined, half: Half): string {
+  if (!node) return '';
+  const skipped = (child: ElementNode) =>
+    child.namespaceUri === W_NS &&
+    (CONTENT_REVISIONS.has(child.localName) ||
+      PROOFING.has(child.localName) ||
+      child.localName === 'rPrChange' ||
+      child.localName === 'pPrChange' ||
+      (half === 'pPr' && (child.localName === 'rPr' || child.localName === 'sectPr')));
+  return elementChildren(node)
+    .filter((child) => !skipped(child))
+    .map((child) => {
+      const attributes = child.attributes
+        .filter((item) => !/^rsid/.test(item.localName) && item.localName !== 'hint')
+        .flatMap((item) => {
+          const value = item.value.toLowerCase();
+          if (item.localName === 'val' && ON.has(value)) return [];
+          return [
+            `${item.localName}=${item.localName === 'val' && OFF.has(value) ? 'off' : value}`,
+          ];
+        })
+        .sort();
+      const inner = elementChildren(child).map((kid) => keyOf(kid));
+      return `${child.localName}(${attributes.join(',')})${inner.join('')}`;
+    })
+    .sort()
+    .join('');
+}
+
 /**
  * Whether the result changes properties that the original records a format change on. One
  * record (`w:rPrChange` 17.13.5.31, `w:pPrChange` 17.13.5.29) holds one change, so a record of
@@ -374,16 +413,7 @@ function formatConflict(
 ): boolean {
   const record = half === 'rPr' ? 'rPrChange' : 'pPrChange';
   if (shown && childNamed(shown, record)) return true;
-  // A paragraph mark's own revisions are not formatting.
-  const properties = (node: ElementNode | undefined): ElementNode | undefined =>
-    node &&
-    ({
-      ...node,
-      children: elementChildren(node).filter(
-        (child) => !(child.namespaceUri === W_NS && CONTENT_REVISIONS.has(child.localName))
-      ),
-    } as ElementNode);
-  return propertySet(properties(kept), half).key !== propertySet(properties(shown), half).key;
+  return looseKey(kept, half) !== looseKey(shown, half);
 }
 
 type Pair = readonly [Token, Token];

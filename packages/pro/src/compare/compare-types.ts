@@ -42,9 +42,10 @@ export interface CompareDocumentsOptions {
    * The compare keeps insertions and deletions of text, paragraph marks, table rows, and
    * whole tables, and run and paragraph formatting changes. Other tracked changes in the
    * original, such as moves and table property changes, refuse with `unsupportedContent` and
-   * the `originalRevisions` reason. Formatting changes that the compare records on text the
-   * original reformats refuse the same way, and so does a result that the compare cannot
-   * prove keeps the original's changes.
+   * the `originalRevisions` reason. Formatting that the original records a change on and the
+   * revised document changes again refuses the same way, with or without
+   * `detectFormatChanges`, and so does a result that the compare cannot prove keeps the
+   * original's changes.
    */
   readonly keepOriginalRevisions?: boolean;
   /**
