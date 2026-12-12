@@ -1,5 +1,17 @@
 # @docx-editor.dev/fonts
 
+## 2.45.0
+
+### Minor Changes
+
+- 3d8f945: `customFonts()` and `googleFonts()` accept `substitute` entries of the form `{ family, match }` that draw a document font in another face, and `googleFonts()` accepts `null` to stop loading a built-in substitute. The editor's font notice, PDF conversion, and Markdown conversion now report the same families with the same text, and Markdown conversion adds the `font-substitution` warning code. The PDF and Markdown converters export `customFonts` and `createPackagedFileFetch`. PDF conversion defaults to `fidelityPolicy: 'best-effort'` and returns diagnostics; pass `fidelityPolicy: 'strict'` to refuse unsupported content. Strict PDF conversion refuses a text face of other widths, such as Liberation Serif for Georgia, reports the CJK, mathematics, symbol, Arabic, and emoji fallback faces as information, and accepts a font source substitution without `match`.
+- f1a1825: The editor, the font packages, and PDF export read font substitutes from one table, exported as `FONT_SUBSTITUTIONS` from `@docx-editor.dev/core/layout`. `googleFonts()` adds metric-compatible substitutes for Arial and Helvetica (Arimo) and Georgia (Gelasio), close substitutes for Consolas, Lucida Console, Calibri Light, Corbel, and Constantia, and the font notice reports a family drawn in a face of only similar widths.
+
+### Patch Changes
+
+- 55f9098: Emoji sequences with U+FE0F, such as the keycap 1️⃣ and the ZWJ sequence 🏳️‍🌈, draw as one color emoji in Chrome. Before, a keycap drew blank and a ZWJ sequence drew as its separate parts. The packaged Twemoji Mozilla adds each such ligature without U+FE0F, and its artwork is unchanged.
+- 496e8d5: Draw an emoji ZWJ sequence that omits one of its two U+FE0F selectors, such as eye in speech bubble or transgender flag, as one color emoji in Safari.
+
 ## 2.44.0
 
 ### Minor Changes

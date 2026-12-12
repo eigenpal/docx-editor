@@ -1,5 +1,15 @@
 # @eigenpal/docx-js-editor
 
+## 2.45.0
+
+### Minor Changes
+
+- 2c257b8: The insert-image action, drag and drop, and pasted image files now accept TIFF pictures and store them as PNG, using the first page and keeping the TIFF resolution. The new `prepareImageBytes` function in the React and Vue adapters runs the same conversion for custom insert flows, and TIFF decoding now stays within the image resource limits for sample layout and compressed data. Fixes #2791
+
+### Patch Changes
+
+- Updated dependencies: @docx-editor.dev/core@2.45.0, @docx-editor.dev/i18n@2.45.0
+
 ## 2.44.0
 
 ### Minor Changes
