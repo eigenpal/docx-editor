@@ -80,3 +80,33 @@ test('both editors use the minor theme font for printable codes from a missing L
     checkTable: checkMatchingWidths,
   });
 });
+
+test('both editors preserve balanced spaces next to a ballot box during label edits', async () => {
+  const run = (text: string) =>
+    `<w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid><w:tr><w:tc>' +
+    `<w:p>${run('☐')}${run(' ')}${run('Option')}</w:p>` +
+    `<w:p>${run('Label')}${run(' ')}${run('☒')}</w:p>` +
+    '</w:tc></w:tr></w:tbl><w:p/>';
+  await checkPeers(form, 15, [['Label']], {
+    balanced: true,
+    measurer: {
+      measure: (text, style) =>
+        [...text].reduce((width, c) => width + (c === ' ' ? 3 : 8) + style.characterSpacingPt, 0),
+      lineMetrics: () => ({ height: 14, baseline: 11 }),
+      faceCovers: (text) => text !== '☐' && text !== '☒',
+    },
+    checkTable(table) {
+      const cell = table.rows[0]!.cells[0]!;
+      const gaps = cell.blocks.flatMap((block) =>
+        block.kind === 'paragraph'
+          ? block.lines.flatMap((line) =>
+              line.spans.filter((span) => span.text === ' ').map((span) => span.box.width)
+            )
+          : []
+      );
+      expect(gaps).toEqual([6, 6]);
+    },
+  });
+});

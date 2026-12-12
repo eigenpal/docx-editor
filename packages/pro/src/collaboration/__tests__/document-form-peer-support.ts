@@ -233,7 +233,7 @@ export async function checkPeers(
       expect(checked()).toEqual(['true', 'true']);
     }
     let pages = alice.surface!.layout().pages;
-    if (balanced) {
+    if (balanced && footer) {
       const first = pages[0]!.footer?.fragments[0];
       if (first?.kind !== 'paragraph') throw Error('Missing footer');
       const spans = first.lines[0]!.spans;
