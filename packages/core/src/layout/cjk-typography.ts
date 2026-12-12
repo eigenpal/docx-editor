@@ -25,6 +25,13 @@ export interface CjkTypographySettings {
    */
   readonly eastAsianSpacing?: false;
   /**
+   * False when authored run defaults (`w:rPrDefault`, 17.7.5.5) select no East Asian face, so
+   * balanced single-byte and double-byte widths (17.15.3.3) widen no space. Absent when the
+   * defaults select one, or when the styles part omits them.
+   * @internal
+   */
+  readonly balancedSpaceDefaults?: false;
+  /**
    * A legacy compatibility mode (`w:compatSetting` `compatibilityMode` 14 or earlier, or none;
    * rule `lineEndPunctuationAtEveryAlignment`). Line-end punctuation hangs at every paragraph
    * alignment, and the paragraph kinsoku switch does not stop it. With punctuation compression
@@ -439,14 +446,19 @@ export function defaultsTypography(
   stylesRoot: OoxmlElement,
   defaultRun: readonly OoxmlProperty[],
   themeFonts: ThemeFonts
-): Pick<CjkTypographySettings, 'sourceEastAsianFont' | 'eastAsianSpacing'> {
+): Pick<
+  CjkTypographySettings,
+  'sourceEastAsianFont' | 'eastAsianSpacing' | 'balancedSpaceDefaults'
+> {
+  const sourceEastAsianFont = defaultsSelectEastAsianFace(defaultRun, themeFonts);
   const omitted =
     stylesRoot.namespaceUri !== WML_NAMESPACE_URI || omittedDocDefaults(stylesRoot).run;
-  // Without authored run defaults the application's own East Asian face applies, so the
-  // answer stays open (absent) rather than false.
-  const face = omitted
-    ? {}
-    : { sourceEastAsianFont: defaultsSelectEastAsianFace(defaultRun, themeFonts) };
+  // Without authored run defaults the application's own East Asian face applies, so balanced
+  // widths still widen spaces.
+  const face = {
+    sourceEastAsianFont,
+    ...(!omitted && !sourceEastAsianFont ? { balancedSpaceDefaults: false as const } : {}),
+  };
   const spacing = omitted || namesEastAsianFont(defaultRun);
   return spacing ? face : { ...face, eastAsianSpacing: false };
 }

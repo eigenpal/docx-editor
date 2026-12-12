@@ -57,7 +57,7 @@ function balancesSpaceWidths(typography: CjkParagraphTypography): boolean {
   // Roman, Arial), or that name no East Asian font, leave every space at its own advance.
   return (
     typography.settings?.balancedWidths === true &&
-    typography.settings.sourceEastAsianFont !== false
+    typography.settings.balancedSpaceDefaults !== false
   );
 }
 

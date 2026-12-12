@@ -428,6 +428,8 @@ export interface CjkTypographySettings {
     // @internal
     readonly alternateLineEndFit?: true;
     // @internal
+    readonly balancedSpaceDefaults?: false;
+    // @internal
     readonly balancedSpaceShrink?: true;
     // @internal
     readonly balancedWidths?: true;
