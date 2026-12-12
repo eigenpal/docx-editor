@@ -451,6 +451,15 @@ const createOwnedResolvedFont = (
   return font;
 };
 
+/**
+ * Read-only table inspection for w:rFonts (CT_Fonts, ECMA-376 Part 1 §17.3.2.26).
+ * The public getter copies the entire face. Internal readers can inspect owned bytes in
+ * place. Structural font implementations still supply their own byte view.
+ */
+export function fontTableBytes(font: ResolvedFont): Uint8Array {
+  return ownedFontBytes.get(font) ?? font.bytes;
+}
+
 /** Module-internal capability for trusted shaping and font-installation code. */
 export const trustedFontBytes = (font: ResolvedFont): Uint8Array => {
   assertValidatedResolvedFont(font);

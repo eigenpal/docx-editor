@@ -1,0 +1,14 @@
+{
+  "impact": "no-impact",
+  "fields": [],
+  "before": "Each run validates its font name independently.",
+  "after": "Repeated font names reuse the same validation result within a bounded cache.",
+  "reason": "Font names and validation rules stay the same. Layout and PDF export do not change shared data or synchronization.",
+  "tests": [
+    "packages/core/src/layout/__tests__/unknown-family-font-substitution.test.ts",
+    "packages/pro/src/collaboration/__tests__/curly-quote-font-slots.test.ts",
+    "packages/pro/src/collaboration/__tests__/font-shaping-limit-editors.test.ts"
+  ],
+  "changeset": "pdf-form-fonts",
+  "migration": null
+}

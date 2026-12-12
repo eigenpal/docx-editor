@@ -235,8 +235,8 @@
   },
   "TwemojiMozilla.ttf": {
     "derivedFrom": "Twemoji.Mozilla.ttf",
-    "derivation": "scripts/derive-twemoji-mozilla.py: each ligature with U+FE0F, also without U+FE0F",
-    "installedSha256": "52f2ac67b6527ac88d93c8f81dddd6ca28cbcd2ea1c996420008cfeb32bcfa3f"
+    "derivation": "scripts/derive-twemoji-mozilla.py: each ligature with U+FE0F, also with one or more U+FE0F omitted",
+    "installedSha256": "18521d4dd37a2d2ff9dff5937b680e7f2c026d195dc405c8b722a54f1e6685ed"
   },
   "TwemojiMozilla-LICENSE.md": {
     "url": "https://raw.githubusercontent.com/mozilla/twemoji-colr/master/LICENSE.md",

@@ -56,9 +56,10 @@ test('bold in a single-weight face is stroked, and each inked glyph advances 1/5
   // step across the space differs: right alignment moves the first word by the second's growth.
   const steps = (positions: number[]) => positions.slice(1).map((x, i) => x - positions[i]!);
   const [plain, heavy] = [
-    steps(await glyphPositions(regular.bytes)),
-    steps(await glyphPositions(bold.bytes)),
+    steps(await glyphPositions(regular.bytes, true)),
+    steps(await glyphPositions(bold.bytes, true)),
   ];
+  expect(plain).toHaveLength(11);
   expect(heavy).toHaveLength(plain.length);
   const grown = heavy.filter((step, i) => Math.abs(step - plain[i]! - 10.08 / 50) < 0.005);
   expect(grown).toHaveLength(plain.length - 1);

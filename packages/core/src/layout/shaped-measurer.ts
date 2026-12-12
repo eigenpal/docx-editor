@@ -29,7 +29,7 @@ import {
 // substitutable: shaped advance, then horizontal scaling, then character spacing as an
 // absolute per-character addition the scaling does not multiply.
 
-import type { FontResourceSnapshot, ResolvedFont } from './font-resource.ts';
+import { fontTableBytes, type FontResourceSnapshot, type ResolvedFont } from './font-resource.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import { shapedRunOutline } from './text-outline.ts';
 import { shapedClusterInkBounds } from './glyph-ink-bounds.ts';
@@ -428,7 +428,7 @@ export function createShapedMeasurer(
       if (!font) return undefined;
       let stroke = strikeoutByFont.get(font);
       if (stroke === undefined) {
-        stroke = sfntStrikeoutStrokeEm(font.bytes, font.faceIndex);
+        stroke = sfntStrikeoutStrokeEm(fontTableBytes(font), font.faceIndex);
         strikeoutByFont.set(font, stroke);
       }
       if (!stroke) return undefined;

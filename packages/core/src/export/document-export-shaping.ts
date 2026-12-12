@@ -607,11 +607,12 @@ function documentFontFamilies(view: HeadlessDocumentView): readonly string[] {
     roots: readonly OoxmlElement[],
     context: 'body' | 'furniture' | 'note' | 'detached'
   ): void => {
+    const fields = synthesizedFieldGlyphIds(roots, context);
     const rendered = collectRenderedFontFamilyCandidates(
       roots,
       view.stylesRoot(),
       theme,
-      synthesizedFieldGlyphIds(roots, context)
+      fields.ids
     );
     const markerFamilies = usedNumberingFontFamilies(
       roots,
@@ -621,7 +622,7 @@ function documentFontFamilies(view: HeadlessDocumentView): readonly string[] {
     );
     for (const family of [
       ...rendered.direct,
-      ...layoutSynthesizedFontFamilies(roots),
+      ...layoutSynthesizedFontFamilies(roots, fields.paragraphs),
       ...markerFamilies,
       ...eastAsianLanguageFontFamilies(roots, view.stylesRoot(), theme),
       ...rendered.inherited,
@@ -681,40 +682,50 @@ const OMML_NAMESPACE_URI = 'http://schemas.openxmlformats.org/officeDocument/200
 function synthesizedFieldGlyphIds(
   roots: readonly OoxmlElement[],
   storyContext: 'body' | 'furniture' | 'note' | 'detached'
-): ReadonlySet<string> {
+) {
   const ids = new Set<string>();
+  const paragraphs = new Set<OoxmlElement>();
+  // Only w:fldChar (CT_FldChar, ECMA-376 Part 1 §17.16.18) and w:fldSimple
+  // (CT_SimpleField, §17.16.19) can produce field glyphs. Inspect each containing
+  // paragraph once. A nested text box starts its own paragraph and field state.
+  type Scope = {
+    paragraph?: { node: OoxmlElement; context: typeof storyContext };
+    context: typeof storyContext;
+  };
+  const stack: { node: OoxmlElement; scope: Scope }[] = [];
   for (const root of roots) {
-    const paragraphs: Array<{
-      paragraph: OoxmlElement;
-      context: 'body' | 'furniture' | 'note' | 'detached';
-    }> = [];
-    const rootStack: Array<{
-      node: OoxmlElement;
-      context: 'body' | 'furniture' | 'note' | 'detached';
-    }> = [{ node: root, context: storyContext }];
-    while (rootStack.length > 0) {
-      const { node, context } = rootStack.pop()!;
-      if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'p') {
-        paragraphs.push({ paragraph: node, context });
-      }
-      const childContext =
-        node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'txbxContent'
-          ? context === 'body' || context === 'note'
-            ? 'detached'
-            : context
-          : context;
-      for (let index = node.children.length - 1; index >= 0; index -= 1) {
-        const child = node.children[index]!;
-        if (child.kind !== 'textValue') {
-          rootStack.push({ node: child as OoxmlElement, context: childContext });
+    stack.push({ node: root, scope: { context: storyContext } });
+    while (stack.length) {
+      const { node, scope: parent } = stack.pop()!;
+      let scope = parent;
+      if (node.namespaceUri === WML_NAMESPACE_URI) {
+        if (node.localName === 'p')
+          scope = { paragraph: { node, context: scope.context }, context: scope.context };
+        else if (
+          node.localName === 'txbxContent' &&
+          (scope.context === 'body' || scope.context === 'note')
+        )
+          scope = { ...scope, context: 'detached' };
+        else if (
+          scope.paragraph &&
+          (node.localName === 'fldChar' || node.localName === 'fldSimple') &&
+          !paragraphs.has(scope.paragraph.node)
+        ) {
+          paragraphs.add(scope.paragraph.node);
+          collectParagraphSynthesizedFieldGlyphIds(
+            scope.paragraph.node,
+            ids,
+            scope.paragraph.context
+          );
         }
       }
-    }
-    for (const paragraph of paragraphs) {
-      collectParagraphSynthesizedFieldGlyphIds(paragraph.paragraph, ids, paragraph.context);
+      for (let i = node.children.length - 1; i >= 0; i--) {
+        const child = node.children[i]!;
+        if (child.kind !== 'textValue') stack.push({ node: child, scope });
+      }
     }
   }
-  return ids;
+  return { ids, paragraphs };
 }
 
 function collectParagraphSynthesizedFieldGlyphIds(
@@ -931,7 +942,10 @@ function revisionWrapperVisibility(node: OoxmlElement): number {
  * any face but the authored one — so an exporter that can load it should ask for it. The
  * editor's substitution notice deliberately does not; see `store/package/rendered-fonts.ts`.
  */
-function layoutSynthesizedFontFamilies(roots: readonly OoxmlElement[]): readonly string[] {
+function layoutSynthesizedFontFamilies(
+  roots: readonly OoxmlElement[],
+  fieldParagraphs: ReadonlySet<OoxmlElement>
+): readonly string[] {
   const byFold = new Map<string, string>();
   const add = (candidate: string | null): void => {
     const family = validFontFamily(candidate ?? undefined);
@@ -958,7 +972,7 @@ function layoutSynthesizedFontFamilies(roots: readonly OoxmlElement[]): readonly
         const instruction = attributeValue(node, 'instr');
         add(parseSymbolInstruction(instruction ?? '')?.font ?? null);
       }
-      if (node.namespaceUri === WML_NAMESPACE_URI && node.localName === 'p') {
+      if (fieldParagraphs.has(node)) {
         for (const family of complexSymbolFieldFonts(node)) add(family);
       }
       for (let index = node.children.length - 1; index >= 0; index -= 1) {

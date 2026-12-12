@@ -13,7 +13,7 @@ import { getDocument, OPS } from 'pdfjs-dist/legacy/build/pdf.mjs';
  * viewer does — advance by the width the PDF declares, then apply the adjustment — so a test
  * can assert on placement without knowing how the run was cut into batches.
  */
-export async function glyphPositions(bytes: Uint8Array): Promise<number[]> {
+export async function glyphPositions(bytes: Uint8Array, omitSpaces = false): Promise<number[]> {
   const pdf = await getDocument({ data: bytes.slice(), useSystemFonts: false }).promise;
   try {
     const list = await (await pdf.getPage(1)).getOperatorList();
@@ -31,12 +31,12 @@ export async function glyphPositions(bytes: Uint8Array): Promise<number[]> {
         pen = Number(matrix[4]);
       }
       if (fn !== OPS.showText) continue;
-      for (const item of args[0] as ({ width: number } | number)[]) {
+      for (const item of args[0] as ({ width: number; unicode: string } | number)[]) {
         if (typeof item === 'number') {
           pen -= (item / 1000) * size * scale;
           continue;
         }
-        positions.push(pen);
+        if (!omitSpaces || item.unicode !== ' ') positions.push(pen);
         pen += (item.width / 1000) * size * scale;
       }
     }

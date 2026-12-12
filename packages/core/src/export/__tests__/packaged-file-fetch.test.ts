@@ -46,6 +46,13 @@ test('packaged file reads physically observe abort before a retry begins', async
   await expect(secondRead).rejects.toBe('deadline-two');
 });
 
+test('a packaged response takes a snapshot of an injected reader buffer', async () => {
+  const shared = new Uint8Array([1, 2, 3]);
+  const response = await confinedFetch(async () => shared)(TEST_FILE);
+  shared.fill(0);
+  expect(new Uint8Array(await response.arrayBuffer())).toEqual(new Uint8Array([1, 2, 3]));
+});
+
 test('packaged file fetch distinguishes missing files from cancellation', async () => {
   const missing = confinedFetch(async () => {
     throw Object.assign(new Error('missing'), { code: 'ENOENT' });
@@ -167,6 +174,9 @@ test('default packaged file reader stays inside trustedRoot and honors maxBytes'
 
     const allowed = await fetcher(new URL(pathToFileURL(join(root, 'face.ttf')).href));
     expect(allowed.status).toBe(200);
+    const clone = allowed.clone();
+    expect(await clone.text()).toBe('font');
+    expect(allowed.bodyUsed).toBe(false);
     expect(new Uint8Array(await allowed.arrayBuffer())).toEqual(
       new Uint8Array([102, 111, 110, 116])
     );

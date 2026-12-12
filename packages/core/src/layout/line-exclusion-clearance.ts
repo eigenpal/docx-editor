@@ -21,6 +21,27 @@ import type { TextMeasurer } from './semantic-records.ts';
  */
 export const STORY_OBJECT_MIN_PASSAGE_PT = 18;
 
+/**
+ * An inherited wp:anchor (CT_Anchor, ECMA-376 Part 1 §20.4.2.3) applies to every
+ * line. Callers retain that list for the paragraph when it has no anchors of its own.
+ * Otherwise omit zones the paragraph synthesizes during line breaking.
+ */
+export function inheritedPageZones(
+  zones: readonly ExclusionZone[] | undefined,
+  paragraphId: string,
+  line: Pick<PendingLine, 'start' | 'end'>,
+  starts: ReadonlyMap<number, number>,
+  inCell: boolean
+): readonly ExclusionZone[] {
+  return (
+    zones?.filter((zone) => {
+      if (zone.anchorParagraphId !== paragraphId) return true;
+      if (inCell || (!zone.sourceKind && zone.input.mode === 'topAndBottom')) return false;
+      return exclusionZoneAppliesToLine(zone, paragraphId, line, starts);
+    }) ?? []
+  );
+}
+
 /** Whether an exclusion band has reached this line's logical text range. */
 export function exclusionZoneAppliesToLine(
   zone: ExclusionZone,

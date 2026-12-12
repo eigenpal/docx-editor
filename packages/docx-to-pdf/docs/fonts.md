@@ -2,6 +2,29 @@
 
 Fonts determine line breaks, page counts, and the glyphs embedded in PDF output. The converter uses installed fonts and packaged substitutes by default.
 
+## Set up fonts
+
+PDF export searches the Node.js host for installed fonts by default. It then checks substitutes from `@docx-editor.dev/fonts`. A server cannot read fonts on a visitor's computer. Set `useSystemFonts: false` for consistent font selection across hosts.
+
+For online conversion, we recommend `fallbackFonts: googleFonts()`. It requests missing faces after local sources and packaged substitutes. Requests can reveal font families to the CDN. For private documents, supply local fonts through `fonts`.
+
+With default sources, direct matches produce no setup message. Each worker warns once about substitutions or missing styles. It logs one separate error if a requested family lacks coverage. Check `result.fontResolution` for each document.
+
+If a font problem can omit text, the converter logs an error for each affected PDF. Check `result.diagnostics` before you publish the file. Use `fidelityPolicy: 'strict'` to reject incomplete output.
+
+Install `@docx-editor.dev/fonts` as a direct dependency to import the resolver.
+
+```js
+import { readFile } from 'node:fs/promises';
+import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+
+const result = await exportPdf(await readFile('document.docx'), {
+  fallbackFonts: googleFonts(),
+});
+console.log(result.fontResolution);
+```
+
 ## Choose a source
 
 | Need | Configuration |
@@ -82,7 +105,7 @@ The package code uses the Apache License 2.0. The font uses the SIL Open Font Li
 
 ## Export Arabic and Hebrew text
 
-Default fallback fonts cover Arabic and Hebrew. Arabic fallback selection requires a font with Arabic shaping support. Arabic joining continues across formatting runs, including changes in text color. The PDF text layer preserves logical word order for Arabic, Persian, and Hebrew text extraction.
+Default fallback fonts cover Arabic and Hebrew. Arabic fallback selection requires a font with Arabic shaping support. Arabic joining continues across formatting runs, including changes in text color. Some readers sort extracted text by page position. In pdfplumber, use `page.extract_text(char_dir_render="rtl")` for regions with only right-to-left text. Mixed-direction text can follow a different reading order in each reader.
 
 When a selected face lacks bold or italic variants, the writer can draw synthetic styles. It preserves text extraction and glyph positions. To use your own designed variants, supply separate regular, bold, italic, and bold-italic font files.
 

@@ -68,12 +68,12 @@ function isTextGlyphFallbackFace(font: ResolvedFont): boolean {
   return family.trim().toLowerCase() === TEXT_GLYPH_FALLBACK_FAMILY.toLowerCase();
 }
 
-/** `fonts` with `first` moved to the front, or `fonts` when there is no such face. */
-function textFaceFirst(
+/** `fonts` with `first` moved to the front in order, or `fonts` when `first` is empty. */
+function textFacesFirst(
   fonts: readonly ResolvedFont[],
-  first: ResolvedFont | undefined
+  first: readonly ResolvedFont[]
 ): readonly ResolvedFont[] {
-  return first ? [first, ...fonts.filter((font) => font !== first)] : fonts;
+  return first.length > 0 ? [...first, ...fonts.filter((font) => !first.includes(font))] : fonts;
 }
 
 export function shapeClusterGlyphFallback(
@@ -104,13 +104,13 @@ export function shapeClusterGlyphFallback(
   const colorFaces = hasColorGlyphTables(input.environment.font)
     ? []
     : fonts.filter(hasColorGlyphTables);
-  // A Latin letter, digit, or punctuation mark that the run's face lacks takes the text face
-  // first: the symbol, math, and Arabic faces ahead of it map those characters too. The
-  // painter puts the same face first in the CSS stack of a run whose script falls back per
-  // cluster (`glyphFallbackStackOf`), so the browser draws the character in it as well.
-  const textFace = fallsBackPerCluster(input.environment.script)
-    ? fonts.find(isTextGlyphFallbackFace)
-    : undefined;
+  // Text characters (`TEXT_GLYPH_FALLBACK_RANGE`) that the run's face lacks take the text face
+  // first: the symbol, math, and Arabic faces ahead of it map many of them too. The painter puts
+  // the same face first in the CSS stack of a run whose script falls back per cluster
+  // (`glyphFallbackStackOf`), so the browser draws those characters in it as well.
+  const textFaces = fallsBackPerCluster(input.environment.script)
+    ? fonts.filter(isTextGlyphFallbackFace)
+    : [];
   // Where the emoji sequence that the last group ends with starts; -1 when it ends with none.
   let sequenceStart = -1;
   for (const cluster of [...primary.clusters].sort((a, b) => a.textStart - b.textStart)) {
@@ -173,11 +173,13 @@ export function shapeClusterGlyphFallback(
       const found = selected.has(key)
         ? selected.get(key)
         : ((missing
-            ? textFaceFirst(
+            ? textFacesFirst(
                 orderFallbackFacesForCluster(fonts, text, clusterAsksForEmoji(text, after)),
-                textFace && !clusterAsksForEmoji(text, after) && takesTextGlyphFallbackFirst(text)
-                  ? textFace
-                  : undefined
+                textFaces.length > 0 &&
+                  !clusterAsksForEmoji(text, after) &&
+                  takesTextGlyphFallbackFirst(text)
+                  ? textFaces
+                  : []
               )
             : colorFaces
           ).find((candidate) => {

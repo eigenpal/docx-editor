@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import { createGlyphBatch } from './glyph-batch.ts';
+import { createGlyphBatch, missingClusters, penOrigins } from './glyph-batch.ts';
 import type { ResolvedRevisionMarkup } from '@docx-editor.dev/core/editor';
 import { markupColor, spanMarkup, type RowRevision } from './revision-markup.ts';
 import { PDFName, type PDFDocument, type PDFPage, type PDFRef } from 'pdf-lib';
@@ -24,12 +24,12 @@ import {
   type BlockFragmentRecord,
   type LayoutBox,
   type SemanticSpanVisit,
-  type ShapedRun,
 } from '@docx-editor.dev/core/layout';
 import { lineEndBlankWidth } from '@docx-editor.dev/core/output';
 import { ownedGapAfter } from './owned-gap.ts';
 import { legacyCheckboxOperators } from './legacy-checkbox.ts';
 import { paragraphGridOffsetX } from './paragraph-grid-origin.ts';
+import { RtlTextSequence, rightToLeftOnly } from './rtl-text-sequence.ts';
 import { EmbeddedFace } from './fonts.ts';
 import { paintedBaselineUnits, PDF_PAINT_GRID_PT, shiftedBaselinePt } from './baseline-grid.ts';
 
@@ -81,51 +81,10 @@ const SYNTHETIC_ITALIC_SKEW = 87 / 256;
 const SYNTHETIC_BOLD_VERTICAL = 1 / 1.02;
 const syntheticBoldStrokePt = (size: number): number => size / 50 + 0.12;
 
-const rightToLeftLines = new WeakMap<SemanticSpanVisit['line'], boolean>();
-
-/** Whether every span of a line with visible text is at a right-to-left bidi level. */
-function rightToLeftOnly(line: SemanticSpanVisit['line']): boolean {
-  let known = rightToLeftLines.get(line);
-  if (known === undefined) {
-    known = line.spans.every(
-      (span) => !/\S/u.test(span.text) || (span.style.shaping?.level ?? 0) % 2 === 1
-    );
-    rightToLeftLines.set(line, known);
-  }
-  return known;
-}
-
-/**
- * Pen positions for a run, summed from the UNROUNDED advances.
- *
- * A glyph's position is the running sum of the advances before it, written either as the `Tm`
- * that opens its batch or as the `TJ` adjustment that precedes it. `ShapedGlyph.originX` is that sum over advances already rounded to
- * the fixed-point grid, which biases every instance of a character the same way: the error
- * does not cancel, it grows with the glyph count. Summing before rounding and rounding once,
- * at the absolute position, removes it. Worth 0.0022pt at the end of a 90-glyph 11pt line in
- * `footnote-overlap-regression.docx` — small, because the layout grid is 1/1000pt. The larger
- * residual against the expected PDF on that page is that PDF's own quantisation: it shows a
- * whole run at once and lets the consumer accumulate integer 1/1000-em widths, which is
- * 0.0055pt of step at 11pt. See `.cache/pdf/claude-advance-exact/`.
- *
- * Layout is untouched: line breaking still measures the rounded advances, and this only
- * decides where a glyph is drawn inside a span whose own origin layout already fixed.
- *
- * Indexed by glyph, so it makes no assumption about the order paint walks clusters in.
- */
-function penOrigins(run: ShapedRun): readonly number[] | undefined {
-  const advances = run.exactAdvancesX;
-  if (!advances || advances.length !== run.glyphs.length) return undefined;
-  const origins: number[] = [];
-  let pen = 0;
-  for (const advance of advances) {
-    origins.push(pen);
-    pen += advance;
-  }
-  return origins;
-}
-
 export class TextWriter {
+  /** A partial span must not extract as its complete source through ActualText. */
+  readonly incomplete = new WeakSet<SemanticSpanVisit['span']>();
+  private readonly rtlSequence = new RtlTextSequence();
   readonly faces = new Map<string, EmbeddedFace>();
   /** Outline glyphs of the current line, for {@link takeOutlines}. */
   private pendingOutlines: OutlinePlacement[] = [];
@@ -167,7 +126,8 @@ export class TextWriter {
     visit: SemanticSpanVisit,
     page: PDFPage,
     marker = false,
-    repeat?: { at?: (absoluteX: number) => string }
+    repeat?: { at?: (absoluteX: number) => string },
+    target?: string[]
   ): string {
     const { span, line, storyOrigin, absoluteBox } = visit;
     if (span.style.hidden || !span.text) return '';
@@ -192,20 +152,24 @@ export class TextWriter {
     const shaped = this.session.shapeLaidOutText(span);
     // Name the font. Nearly every unshaped span is text in a family the document neither
     // embeds nor the bundle carries, and the reader's fix is to supply that family.
-    const family = styleForFontSlot(span.style, span.fontSlot).fontFamily ?? 'the default font';
+    const style = styleForFontSlot(span.style, span.fontSlot);
+    const family = style.fontFamily ?? 'the default font';
     if (!shaped)
       return report(
         'unshaped-text',
         `Core could not provide exact shaping for a visible span in ${family}`
       );
-    if (shaped.run.glyphs.some((g) => g.id === 0))
-      return report(
+    const missing = missingClusters(shaped.run);
+    if (missing) {
+      report(
         'missing-glyph',
         `A visible span in ${family} contains missing glyphs${missingGlyphHint(span.text)}`
       );
+      if (marker || missing.size === shaped.run.clusters.length) return '';
+      this.incomplete.add(visit.span);
+    }
     const face = this.embeddedFace(shaped.font, visit, page);
     if (!face) return '';
-    const style = styleForFontSlot(span.style, span.fontSlot);
     const factor = glyphSizeFactorOf(style);
     // The drawn size goes on the same 0.24pt device grid as baselines
     // and rules, never on a half point: 11 draws at 11.04, 13 at 12.96, 10.5 at 10.56 and
@@ -313,7 +277,14 @@ export class TextWriter {
     // extension namespace that a consumer reads or ignores (Part 3, 7.2). Other text is filled
     // only. An emoji carrier returns to this mode, so the glyphs after the emoji keep the outline.
     const runMode = style.textOutline ? '2 Tr' : '0 Tr';
-    const origins = penOrigins(shaped.run);
+    const { clusters, exactAdvancesX } = shaped.run;
+    // Native w:t runs (CT_Text, ECMA-376 Part 1 §17.3.3.31) normally cover the
+    // glyphs in order. Keep indexed origins for reordered or discontinuous runs.
+    const ordered = clusters.every((c, i) => c.glyphStart === (i ? clusters[i - 1]!.glyphEnd : 0));
+    const origins = ordered ? undefined : penOrigins(shaped.run);
+    const advances =
+      ordered && exactAdvancesX?.length === shaped.run.glyphs.length ? exactAdvancesX : undefined;
+    let pen = 0;
     const batch = createGlyphBatch(out, horizontal);
     // The color glyphs of a COLR face are not written as text: a PDF font has no color
     // glyph, and the line's `ActualText` already carries the characters. Their palette
@@ -338,13 +309,34 @@ export class TextWriter {
       strokeWidth: number;
     }[] = [];
     const rightToLeft = (style.shaping?.level ?? 0) % 2 === 1;
+    const plainRtl =
+      target &&
+      rightToLeft &&
+      rightToLeftOnly(line) &&
+      // Keep alignment spaces in forms as gaps, outside a sequence of words.
+      /\p{L}/u.test(span.text) &&
+      !/ {2}|[\t\n\r]/.test(span.text) &&
+      !visit.paragraph.clipToBox &&
+      !style.textOutline &&
+      !style.underline &&
+      !style.strike &&
+      !style.doubleStrike &&
+      !revisionUnderline &&
+      !revisionStrike &&
+      !face.colorLayers &&
+      !shaped.fonts &&
+      !missing &&
+      shaped.run.glyphs.every((g) => (g.drawScale ?? 1) === 1);
+    const joined = plainRtl && this.rtlSequence.continues(line, target, out);
     let extra = 0;
     let strokeWidth = 0;
     let stroked = false;
     let activeSize = size;
     let activeFace = face;
     let activeIdentity = shaped.font.identity;
-    for (const cluster of [...shaped.run.clusters].sort((a, b) => a.glyphStart - b.glyphStart)) {
+    for (const cluster of ordered
+      ? clusters
+      : [...clusters].sort((a, b) => a.glyphStart - b.glyphStart)) {
       const identity = shaped.fonts?.[cluster.fontSpan];
       if (identity && identity.identity !== activeIdentity) {
         const clusterFace = this.embeddedFace(identity, visit, page);
@@ -361,6 +353,7 @@ export class TextWriter {
       // The cluster's text rides the glyph with the widest advance: the base letter, not a
       // mark. In a right-to-left run a mark can come first in glyph order, and text on a
       // zero-advance dot makes an extractor see a gap before the base and split the word.
+      const skip = missing?.has(cluster);
       let textGlyph = cluster.glyphStart;
       for (let i = cluster.glyphStart + 1; i < cluster.glyphEnd; i++)
         if (shaped.run.glyphs[i]!.advanceX > shaped.run.glyphs[textGlyph]!.advanceX) textGlyph = i;
@@ -376,9 +369,11 @@ export class TextWriter {
           }
           activeSize = glyphSize;
         }
-        const origin = origins?.[i] ?? glyph.originX;
+        const origin = advances ? pen : (origins?.[i] ?? glyph.originX);
+        if (advances) pen += advances[i]!;
         const gx = x + (origin + glyph.offsetX) * scale * horizontal + extra;
         const gy = baseline + (glyph.originY + glyph.offsetY) * scale;
+        if (skip) continue;
         const paint = activeFace.colorLayers
           ? colorGlyph(activeFace.font, glyph.id, this.work)
           : null;
@@ -399,7 +394,7 @@ export class TextWriter {
             y: gy,
             scale: glyphSize / activeFace.font.unitsPerEm,
           });
-          // The cluster's characters ride an invisible space of an embedded text face, so
+          // The cluster's characters ride an invisible glyph of an embedded text face, so
           // extraction and search find the emoji even in a reader that ignores ActualText.
           const host = i === textGlyph && text ? this.textHost(face, page, visit) : null;
           const carrier = host?.carrier(text) ?? null;
@@ -409,10 +404,10 @@ export class TextWriter {
             let advance = 0;
             for (let j = cluster.glyphStart; j < cluster.glyphEnd; j++)
               advance += shaped.run.glyphs[j]!.advanceX * scale;
-            const spaceWidth = (host.declaredWidth(carrier) / 1000) * activeSize;
+            const carrierWidth = (host.declaredWidth(carrier) / 1000) * activeSize;
             const stretch =
-              spaceWidth > 0 && advance > 0
-                ? Math.min(10_000, Math.max(1, (100 * advance) / spaceWidth))
+              carrierWidth > 0 && advance > 0
+                ? Math.min(10_000, Math.max(1, (100 * advance) / carrierWidth))
                 : 100;
             batch.flush();
             out.push(`/${host.name} ${n(activeSize)} Tf 3 Tr ${n(stretch)} Tz`);
@@ -440,13 +435,9 @@ export class TextWriter {
           width > 0 ? SYNTHETIC_BOLD_VERTICAL : 1,
           width > 0 ? (width / 2) * SYNTHETIC_BOLD_VERTICAL : 0
         );
-        // A space on a line of right-to-left text draws nothing and is not written. MuPDF
-        // reorders such a line per word when it meets a written space, and emitted the words
-        // in visual order; from the gap it infers the space and reorders the whole line
-        // (ISO 32000-1 §14.8.2.5). pdf.js and Poppler also infer the space from the
-        // gap. A line that also holds left-to-right text keeps its spaces: MuPDF keeps its
-        // runs in visual order there either way, and without the spaces it merged the words.
-        if (rightToLeft && /^ +$/.test(text) && rightToLeftOnly(line)) continue;
+        // Separate text objects rely on the gap for RTL word order. Within
+        // one object an explicit space lets readers recover the word boundary.
+        if (rightToLeft && !joined && /^ +$/.test(text) && rightToLeftOnly(line)) continue;
         if (i === textGlyph) {
           // A kana and sound mark drawn as one glyph read as the precomposed character.
           const glyphText =
@@ -501,7 +492,9 @@ export class TextWriter {
         }
       extra +=
         text.length * style.characterSpacingPt +
-        (text.match(/ /g)?.length ?? 0) * (style.shaping?.wordSpacingPt ?? 0) +
+        (style.shaping?.wordSpacingPt
+          ? (text.match(/ /g)?.length ?? 0) * style.shaping.wordSpacingPt
+          : 0) +
         emboldened * activeSize * SYNTHETIC_BOLD_ADVANCE_EM * horizontal;
     }
     batch.flush();
@@ -510,6 +503,7 @@ export class TextWriter {
     // right-to-left line into visual-order pieces.
     if (strokeWidth > 0 || style.textOutline) out.push('0 Tr');
     out.push('ET');
+    if (plainRtl) this.rtlSequence.append(line, target, out);
     const placements: OutlinePlacement[] = [];
     for (const glyph of outlineGlyphs) {
       // Font units to page: the glyph's size, the run's horizontal scale, and the same
