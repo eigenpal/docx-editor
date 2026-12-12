@@ -489,7 +489,15 @@ export function createLineExclusionClearance(context: {
    */
   const clearBlockedEmptyLine = (): void => {
     const line = context.line();
-    if (context.holdsContent()) return;
+    // A leading w:br (CT_Br, ECMA-376 Part 1, §17.3.3.1) of type textWrapping
+    // (ST_BrType, §17.18.4) needs a line of its own. Its zero-width span keeps
+    // the caret offset. Only the next line uses w:clear (ST_BrClear, §17.18.3).
+    const breakOnly =
+      line.manualBreakAfter &&
+      line.spans.length === 1 &&
+      line.drawings.length === 0 &&
+      !line.penMoved;
+    if (context.holdsContent() && !breakOnly) return;
     // Floating drawings, from the body or from a header or footer, and body floating tables
     // (`w:tblpPr`, CT_TblPPr, ECMA-376 Part 1, 17.4.57). A table leaves the mark a passage
     // only when it is wider than `TABLE_WRAP_MIN_PASSAGE_PT`, as for text. Empty paragraphs

@@ -862,7 +862,7 @@ export function breakParagraph(
     commitBreakClearance();
     if (empty && (wrapAnchorStarts.size > 0 || topAndBottomAnchorStarts.size > 0))
       clearEmptyParagraph(paragraphId, naturalHeight);
-    else if (empty && firstLine) clearBlockedEmptyLine();
+    else if (firstLine && (empty || line.manualBreakAfter)) clearBlockedEmptyLine();
     // Mark wrap advances after merging, using the shape paint receives.
     coalesceIdeographicSpans(line);
     markPendingLineWrapAdvances(line);

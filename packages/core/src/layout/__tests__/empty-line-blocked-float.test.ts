@@ -124,7 +124,7 @@ describe('an empty paragraph beside a square float', () => {
 
   // A floating table (`w:tblpPr`, CT_TblPPr, ECMA-376 Part 1, 17.4.57) leaves the paragraph
   // mark a passage only when it is wider than the minimum passage beside a table, as for text.
-  const besideTable = (width: number) => {
+  const besideTable = (width: number, firstContent = '') => {
     const table =
       '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" w:vertAnchor="text" ' +
       'w:horzAnchor="margin" w:tblpX="-90" w:tblpY="86"/>' +
@@ -133,7 +133,7 @@ describe('an empty paragraph beside a square float', () => {
       `<w:tcW w:w="${width}" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`;
     const part = load(
       `<w:document xmlns:w="${WML_NAMESPACE_URI}"><w:body><w:p><w:r><w:t>Lead</w:t></w:r></w:p>` +
-        `${table}<w:p/><w:p/>` +
+        `${table}<w:p>${firstContent}</w:p><w:p/>` +
         '<w:p><w:r><w:t>Next</w:t></w:r></w:p></w:body></w:document>'
     );
     const layout = layoutSemanticDocument(part, 1, {
@@ -157,6 +157,28 @@ describe('an empty paragraph beside a square float', () => {
     const { lead, first, second } = besideTable(8000);
     expect(first.box.y).toBeCloseTo(lead.box.height, 3);
     expect(second.box.y).toBeCloseTo(first.box.y + first.box.height, 3);
+  });
+
+  const clearAll = '<w:br w:type="textWrapping" w:clear="all"/>';
+  for (const br of ['<w:br/>', clearAll]) {
+    test(`a blocked opening line keeps both lines around ${br}`, () => {
+      const { floating, first, second } = besideTable(9200, `<w:r>${br}</w:r>`);
+      const bottom = floating.box.y + floating.box.height;
+      const [before, after] = first.lines;
+      expect(first.lines).toHaveLength(2);
+      expect(before!.box.y).toBeCloseTo(bottom, 3);
+      expect(after!.box.y).toBeCloseTo(bottom + before!.box.height, 3);
+      expect(second.box.y).toBeCloseTo(after!.box.y + after!.box.height, 3);
+      expect(before!.spans.map((s) => s.text)).toEqual(['\n']);
+      expect(before!.range.end - before!.range.start).toBe(1);
+    });
+  }
+
+  test('a break beside a narrow table clears only the following line', () => {
+    const { lead, floating, first } = besideTable(8000, `<w:r>${clearAll}<w:t>Label</w:t></w:r>`);
+    expect(first.lines[0]!.box.y).toBeCloseTo(lead.box.height, 3);
+    expect(first.lines[1]!.box.y).toBeCloseTo(floating.box.y + floating.box.height, 3);
+    expect(first.lines[1]!.spans[0]!.text).toBe('Label');
   });
 
   test('keeps its place beside a float that leaves a passage', () => {

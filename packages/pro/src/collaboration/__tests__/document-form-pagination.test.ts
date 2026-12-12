@@ -611,3 +611,16 @@ test('two editors keep fitted columns and partial borders through edits and reop
   const body = automatic + p('') + fixed + `<w:sectPr>${page}</w:sectPr>`;
   await checkPeers(body, 15, [['Second', 'Value', 'Right']]);
 });
+
+test('both editors keep the leading line break below a wide floating table', async () => {
+  const form =
+    p('Lead') +
+    '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" w:vertAnchor="text" ' +
+    'w:horzAnchor="margin" w:tblpX="-90" w:tblpY="86"/><w:tblW w:w="4700" w:type="dxa"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="4700"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="2000" w:hRule="exact"/></w:trPr>' +
+    `<w:tc>${p('Cell')}</w:tc></w:tr></w:tbl>` +
+    p('\n').replace('<w:br/>', '<w:br w:type="textWrapping" w:clear="all"/>') +
+    p('Next') +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Lead', 'Cell'], ['Next']]);
+});
