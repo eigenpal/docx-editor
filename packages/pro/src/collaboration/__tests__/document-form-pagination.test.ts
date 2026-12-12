@@ -155,20 +155,23 @@ test('two editors place pictures beside a square in an older form', async () => 
   await checkPeers(form, 12, [['Label.', 'After']], { pictures: 'square' });
 });
 
-test('both editors wrap an earlier label beside a picture at the cell top', async () => {
-  const square = picture(1, true)
-    .replace('behindDoc="1"', 'behindDoc="0"')
-    .replace('<wp:wrapNone/>', '<wp:wrapSquare wrapText="bothSides"/>')
-    .replace(
-      'relativeFrom="paragraph"><wp:posOffset>12700</wp:posOffset>',
-      'relativeFrom="margin"><wp:align>top</wp:align>'
-    )
-    .replaceAll('cy="254000"', 'cy="762000"');
-  const form =
-    '<w:tbl><w:tblPr><w:tblW w:w="4800" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
-    `<w:tr><w:tc>${p('Label')}<w:p>${square}</w:p></w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
-  await checkPeers(form, 15, [['Label', 'After']], { pictures: 'cellTop' });
-});
+test.each(['top', 'center', 'bottom'])(
+  'both editors wrap an earlier label beside a cell picture with %s alignment',
+  async (alignment) => {
+    const square = picture(1, true)
+      .replace('behindDoc="1"', 'behindDoc="0"')
+      .replace('<wp:wrapNone/>', '<wp:wrapSquare wrapText="bothSides"/>')
+      .replace(
+        'relativeFrom="paragraph"><wp:posOffset>12700</wp:posOffset>',
+        `relativeFrom="margin"><wp:align>${alignment}</wp:align>`
+      )
+      .replaceAll('cy="254000"', 'cy="762000"');
+    const form =
+      '<w:tbl><w:tblPr><w:tblW w:w="4800" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+      `<w:tr><w:tc>${p('Label')}<w:p>${square}</w:p></w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
+    await checkPeers(form, 15, [['Label', 'After']], { pictures: 'cellTop' });
+  }
+);
 
 test('two editors wrap cell text at the saved paragraph offset', async () => {
   const square = picture(1, true)

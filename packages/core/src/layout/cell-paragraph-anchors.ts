@@ -16,6 +16,7 @@ import { wrapsText } from './anchor-content-top.ts';
 import { anchorParagraphBox } from './cell-lifted-anchors.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import {
+  alignsToCellFrameTop,
   anchorLaidOutInCell,
   cellAnchorScope,
   type CellAnchorScope,
@@ -308,7 +309,8 @@ const BOTTOM_TOLERANCE = 0.01;
 /**
  * A wp:anchor (CT_Anchor, ECMA-376 Part 1 §20.4.2.3) that aligns to the
  * top margin inside a w:tc (CT_Tc, §17.4.65) stays at that cell's top.
- * Its wp:positionV (CT_PosV, §20.4.2.11) cannot chase earlier text down.
+ * Use the same wp:positionV (CT_PosV, §20.4.2.11) and wp:align (ST_AlignV,
+ * §§20.4.2.2 and 20.4.3.2) as placement while the cell height is unknown.
  * Only the owning cell uses its wp:wrapSquare (CT_WrapSquare, §20.4.2.17)
  * before the anchor paragraph. A column span alone cannot identify a row.
  */
@@ -333,7 +335,7 @@ export function fixedCellSquares(
     const vertical = atom?.projection.position?.vertical;
     if (
       vertical?.relativeFrom === 'margin' &&
-      vertical.align === 'top' &&
+      (vertical.align === 'top' || alignsToCellFrameTop(vertical.relativeFrom, vertical.align)) &&
       !atom?.projection.anchor?.simplePos
     )
       (fixed ??= new Set()).add(zone);

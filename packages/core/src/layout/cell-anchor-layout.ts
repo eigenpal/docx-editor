@@ -152,9 +152,9 @@ export function cellAnchorFlow(
 
 /**
  * Whether a vertical alignment in a table cell resolves to the top of its frame. An object
- * centered or bottom-aligned on the page, margin, paragraph, or line at
- * the top of that frame, as if top-aligned: the cell's height is not known when the object is
- * placed (ECMA-376 Part 1 §20.4.2.11 positionV, §20.4.3.2 ST_AlignV).
+ * centered or bottom-aligned on the page, margin, paragraph, or line starts at the
+ * top of that frame while the cell height is unknown. See ECMA-376 Part 1,
+ * wp:positionV (CT_PosV, §20.4.2.11) and wp:align (ST_AlignV, §§20.4.2.2 and 20.4.3.2).
  */
 export function alignsToCellFrameTop(
   frame: DrawingVerticalReferenceFrame,

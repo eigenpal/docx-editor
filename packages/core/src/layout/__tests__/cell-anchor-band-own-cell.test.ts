@@ -68,36 +68,43 @@ test('before mode 15 an object placed against the page moves the whole row', () 
   expect(lineTop('0', 14, 'Middle')).toBeGreaterThanOrEqual(72);
 });
 
-test('a picture at the cell top wraps earlier lines in that cell and holds the row open', () => {
-  const square = picture('1')
-    .replace('distB="0"', 'distB="76200"')
-    .replace(
-      'relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset>',
-      'relativeFrom="margin"><wp:align>top</wp:align>'
-    )
-    .replace('<wp:wrapTopAndBottom/>', '<wp:wrapSquare wrapText="bothSides"/>');
-  const part = load(
-    `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}">` +
-      '<w:body><w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
-      '<w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>' +
-      cell(paragraph('First') + `<w:p>${square}<w:r><w:t>Anchor</w:t></w:r></w:p>`) +
-      cell(paragraph('Neighbor')) +
-      '</w:tr></w:tbl>' +
-      paragraph('Next') +
-      '</w:body></w:document>'
-  );
-  const layout = layoutSemanticDocument(part, 1, {
-    measurer: createFixedMeasurer(6, 12),
-    compatibilityMode: 15,
-    inlineDrawingLayout: layoutContext(part),
-    geometry: { width: 500, height: 600, margin: { top: 0, bottom: 0, left: 0, right: 0 } },
-  });
-  const span = (text: string) =>
-    linesOf(layout)
-      .flatMap((l) => l.spans)
-      .find((s) => s.text === text)!;
-  expect(span('First').box.x).toBeCloseTo(span('Anchor').box.x, 2);
-  expect(span('First').box.x).toBeGreaterThanOrEqual(72);
-  expect(span('Neighbor').box.y).toBeCloseTo(span('First').box.y, 2);
-  expect(span('Next').box.y).toBeGreaterThanOrEqual(78);
-});
+test.each(['top', 'center', 'bottom'])(
+  'a margin picture with %s alignment holds its row open and wraps earlier lines',
+  (alignment) => {
+    const square = picture('1')
+      .replace('distB="0"', 'distB="76200"')
+      .replace(
+        'relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset>',
+        `relativeFrom="margin"><wp:align>${alignment}</wp:align>`
+      )
+      .replace('<wp:wrapTopAndBottom/>', '<wp:wrapSquare wrapText="bothSides"/>');
+    const part = load(
+      `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}">` +
+        '<w:body><w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+        '<w:tblGrid><w:gridCol w:w="3000"/><w:gridCol w:w="3000"/></w:tblGrid><w:tr>' +
+        cell(paragraph('First') + `<w:p>${square}<w:r><w:t>Anchor</w:t></w:r></w:p>`) +
+        cell(paragraph('Neighbor')) +
+        '</w:tr><w:tr>' +
+        cell(paragraph('Next')) +
+        cell(paragraph('Last')) +
+        '</w:tr></w:tbl>' +
+        '</w:body></w:document>'
+    );
+    const layout = layoutSemanticDocument(part, 1, {
+      measurer: createFixedMeasurer(6, 12),
+      compatibilityMode: 15,
+      inlineDrawingLayout: layoutContext(part),
+      geometry: { width: 500, height: 600, margin: { top: 0, bottom: 0, left: 0, right: 0 } },
+    });
+    const span = (text: string) =>
+      linesOf(layout)
+        .flatMap((l) => l.spans)
+        .find((s) => s.text === text)!;
+    expect(span('First').box.x).toBeCloseTo(span('Anchor').box.x, 2);
+    expect(span('First').box.x).toBeGreaterThanOrEqual(72);
+    expect(span('Neighbor').box.y).toBeCloseTo(span('First').box.y, 2);
+    expect(span('Next').box.y).toBeGreaterThanOrEqual(78);
+    expect(span('Next').box.x).toBeLessThan(10);
+    expect(span('Next').box.y).toBeCloseTo(span('Last').box.y, 2);
+  }
+);
