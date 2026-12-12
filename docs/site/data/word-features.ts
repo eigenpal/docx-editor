@@ -204,7 +204,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Choose font families, sizes, and intermediate weights, or resize each run from its own size. Missing proportional Latin fonts can use the document default. Exact wrapping requires font files, and export waits for fonts to load.',
+      'Choose font families, sizes, and intermediate weights, or resize each run from its own size. Missing proportional Latin fonts can use the document default, and East Asian font hints can select fallback symbols. Exact wrapping requires font files, and export waits for fonts to load.',
     docsLink: '/docs/2.x/guides/fonts',
   },
   {

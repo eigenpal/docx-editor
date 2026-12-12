@@ -648,32 +648,36 @@ test('both editors keep the leading line break below a wide floating table', asy
   await checkPeers(form, 15, [['Lead', 'Cell'], ['Next']]);
 });
 
-test('both editors keep the same baseline after repeated East Asian symbols', async () => {
-  const face = resolveMetricFixture(autoSpacingSfntFixture(128, 256, 2, 0, 1 << 17));
-  const base = createFixedMeasurer(6, 12);
-  const row = (label: string) =>
-    '<w:tr><w:tc><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>' +
-    '<w:r><w:rPr><w:rFonts w:hint="eastAsia" w:eastAsia="Metric Face"/></w:rPr><w:t>☐</w:t></w:r>' +
-    `<w:r><w:t>${label}</w:t></w:r></w:p></w:tc></w:tr>`;
-  const form =
-    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
-    row('First') +
-    row('Second') +
-    row('Third') +
-    `</w:tbl><w:sectPr>${page}</w:sectPr>`;
-  await checkPeers(form, 15, [['First', 'Third']], {
-    measurer: {
-      ...base,
-      lineMetrics(style, text) {
-        if (style.fontFamily !== 'Metric Face') return base.lineMetrics(style, text);
-        return cjkLineMetrics(face, 12, { height: 12, baseline: (12 * 220) / 256 }, 0, 0, true);
+test.each([true, false])(
+  'both editors keep the baseline for repeated symbols (face has glyph %s)',
+  async (covers) => {
+    const face = resolveMetricFixture(autoSpacingSfntFixture(128, 256, 2, 0, 1 << 17));
+    const base = createFixedMeasurer(6, 12);
+    const row = (label: string) =>
+      '<w:tr><w:tc><w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>' +
+      '<w:r><w:rPr><w:rFonts w:hint="eastAsia" w:eastAsia="Metric Face"/></w:rPr><w:t>☐</w:t></w:r>' +
+      `<w:r><w:t>${label}</w:t></w:r></w:p></w:tc></w:tr>`;
+    const form =
+      '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid>' +
+      row('First') +
+      row('Second') +
+      row('Third') +
+      `</w:tbl><w:sectPr>${page}</w:sectPr>`;
+    await checkPeers(form, 15, [['First', 'Third']], {
+      measurer: {
+        ...base,
+        faceCovers: (text, style) => covers || text !== '☐' || style.fontFamily !== 'Metric Face',
+        lineMetrics(style, text) {
+          if (style.fontFamily !== 'Metric Face') return base.lineMetrics(style, text);
+          return cjkLineMetrics(face, 12, { height: 12, baseline: (12 * 220) / 256 }, 0, 0, true);
+        },
       },
-    },
-    checkTable(table) {
-      const label = table.rows[2]!.cells[0]!.blocks[0]!;
-      if (label.kind !== 'paragraph') throw new Error('Missing third row');
-      const line = label.lines[0]!;
-      expect(line.box.y + line.baseline).toBeCloseTo((12 * (332 * 2 + 258)) / 256, 3);
-    },
-  });
-});
+      checkTable(table) {
+        const label = table.rows[2]!.cells[0]!.blocks[0]!;
+        if (label.kind !== 'paragraph') throw new Error('Missing third row');
+        const line = label.lines[0]!;
+        expect(line.box.y + line.baseline).toBeCloseTo((12 * (332 * 2 + 258)) / 256, 3);
+      },
+    });
+  }
+);

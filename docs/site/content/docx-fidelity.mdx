@@ -438,7 +438,7 @@ East Asian spacing and punctuation rules depend on `w:rPrDefault` in the styles 
 | `w:kern` | At the font size in both runs, adjacent full-width punctuation shares a half-cell bearing. Kana and ideographs keep their advances. |
 | `w:balanceSingleByteDoubleByteWidth` | Balances repeated spaces and spaces beside East Asian text or decimal page fields in headers and footers. Older compatibility modes retain widened spaces when fitting a line. Modern distributed character spacing uses each space's original font advance. |
 | `w:noPunctuationKerning` | Turns off punctuation pair compression. |
-| Font hints (`w:hint="eastAsia"`) | Select the East Asian face for punctuation, symbols, Greek, and Cyrillic. Missing glyphs keep the Latin face. |
+| Font hints (`w:hint="eastAsia"`) | Select the East Asian face for punctuation, symbols, Greek, and Cyrillic. Missing symbols in U+2600–U+26FF use glyph fallback when the Latin font has its own symbol. Other missing glyphs keep the Latin face. |
 
 - Kana otherwise keep their natural advances and authored spacing. Korean runs never fit kana.
 - The run language sets a hanging mark's blank sides. Traditional Chinese centers `、。，．；：`, and such a mark that overflows past its trailing quarter hangs the overflow. A Korean mark that hangs keeps its whole advance past the margin.
