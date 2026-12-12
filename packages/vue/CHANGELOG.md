@@ -1,5 +1,12 @@
 # @docx-editor.dev/vue
 
+## 2.45.0
+
+### Patch Changes
+
+- 7d482bc: `DocxEditor` and `DocxEditorRoot` type their event payloads, so a template handler such as `@font-error` receives an `EditorFontError` and `@ready` receives an `Editor`.
+- Updated dependencies: @docx-editor.dev/core@2.45.0, @docx-editor.dev/i18n@2.45.0
+
 ## 2.44.0
 
 ### Minor Changes

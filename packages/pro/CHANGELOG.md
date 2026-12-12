@@ -1,5 +1,18 @@
 # @docx-editor.dev/pro
 
+## 2.45.0
+
+### Minor Changes
+
+- f163ceb: Add the `@docx-editor.dev/pro/hyphenation` module, which hyphenates words at line ends in documents that turn on automatic hyphenation. Your app supplies the patterns of each language with the `patterns` option, and each language loads only when a document needs it. Fixes #2689
+- 58b8195: Add `browserSpellcheckModule()` to `@docx-editor.dev/pro`, which lets the browser spellchecker and proofing extensions such as Grammarly, LanguageTool, and Harper check the document. Accepted fixes support undo, tracked changes, and collaboration, and painted text carries each run's language and no-proofing setting.
+- f163ceb: `parseTexPatterns()` and `parseHyphenDic()` read TeX hyphenation pattern files and hyphen dictionaries into the data that the `patterns` option of the hyphenation module takes, and refuse features that the engine cannot apply.
+
+### Patch Changes
+
+- d4c59e3: In a collaboration room, one participant can propose deleting a whole content control while another types inside it. The control stays one control, and the typed text joins the proposed deletion.
+- Updated dependencies: @docx-editor.dev/core@2.45.0, @docx-editor.dev/react@2.45.0, @docx-editor.dev/vue@2.45.0
+
 ## 2.44.0
 
 ### Minor Changes

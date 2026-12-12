@@ -1,5 +1,20 @@
 # @docx-editor.dev/docx-to-pdf
 
+## 2.45.0
+
+### Minor Changes
+
+- e416bfa: Speed up PDF conversion of long documents with footnotes, tab leaders, mixed scripts, and palette or transparent PNG pictures. Add `createPdfExportPool`, `exportPdfBatch`, and `warmUpPdfExport` to convert documents in parallel on worker threads and to keep serverless instances warm.
+- f163ceb: PDF exports hyphenate documents that turn on automatic hyphenation after you call `installHyphenation()` from `@docx-editor.dev/pro/hyphenation` with your patterns. Without it, words stay whole.
+
+### Patch Changes
+
+- a1e442d: PDF and Markdown conversion warn about default font substitutions and report unavailable families. PDF conversion also reports font problems that can omit text.
+- 18e40e4: PDF text now extracts correctly with pdfminer.six, pdfplumber, and pypdf. Fixes #2853
+- c54f7f2: PDF export preserves surrounding text when a font lacks a glyph. It also improves text extraction for color emoji and right-to-left words.
+- af51e6d: PDF export draws each cell and paragraph border from the edge it shares with the shading it borders, so no strip of shading shows beside a thin border. Fixes #2802
+- Updated dependencies: @docx-editor.dev/core@2.45.0, @docx-editor.dev/fonts-cjk@2.45.0, @docx-editor.dev/fonts@2.45.0, @docx-editor.dev/pro@2.45.0
+
 ## 2.44.0
 
 ### Minor Changes
