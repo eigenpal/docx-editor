@@ -11,7 +11,7 @@ import { cellAlignedContentBottom } from './cell-anchor-align-extent.ts';
 import { shiftInlineDrawingRecord } from './drawing-layout.ts';
 import { exactOpeningExtensionPt, exactTerminalBorderPt } from './table-exact-terminal-border.ts';
 import { rememberMovableCopy } from './table-row-geometry-reuse.ts';
-import { relayOutMergedBottomToTop } from './table-cell-text-direction.ts';
+import { relayOutMergedVerticalCell } from './table-cell-text-direction.ts';
 import { separatedCellBorders, separatedMergedCellBorders } from './table-spacing-frame.ts';
 import { cellDiagonalRecords } from './table-cell-diagonals.ts';
 import { republishAnchoredParagraphsInBlocks } from './table-anchor-republish.ts';
@@ -237,7 +237,7 @@ export function finalizeTableRows(
                 : 0;
             // A merged `btLr` head lays its text along the rows its merge covers in this fragment.
             let blocks =
-              (span > 1 && relayOutMergedBottomToTop(cell.blocks, height)) || cell.blocks;
+              (span > 1 && relayOutMergedVerticalCell(cell.blocks, height)) || cell.blocks;
             // A cell holding floats keeps the alignment its row gave it: its floats stay where
             // they were placed, so the band of its blocks no longer says where the text began.
             const holdsFloats = blocks.some(
@@ -263,7 +263,7 @@ export function finalizeTableRows(
                   drawingDeps
                 );
               if (Number.isFinite(contentTop) && Number.isFinite(contentBottom)) {
-                const vertical = authored.textDirection === 'btLr';
+                const vertical = authored.textDirection !== 'horizontal';
                 const available =
                   (vertical
                     ? cell.box.width - insets.left - insets.right
@@ -275,7 +275,11 @@ export function finalizeTableRows(
                 // Reset any per-row shift by measuring from cell top + inset.
                 const desiredTop =
                   cell.box.y +
-                  (vertical ? insets.left : insets.top) +
+                  (authored.textDirection === 'tbRl'
+                    ? insets.right
+                    : vertical
+                      ? insets.left
+                      : insets.top) +
                   (available > 0 ? (authored.vAlign === 'center' ? available / 2 : available) : 0);
                 const dy = desiredTop - contentTop;
                 if (Math.abs(dy) > 0.001) {

@@ -68,9 +68,9 @@ export interface TabCloseOptions {
  * margin does not pass it, so its tab stays on the line. A flow that states no margin extent
  * has the right indent as its margin.
  *
- * `undefined` where the rule does not hold: before compatibility mode 15
- * (`customStopPastMarginOpensLine` in the compatibility rules), in a table cell, and on a line
- * that a wrapped object narrows.
+ * In a table cell (`tc`, 17.4.65) the margin is the cell's text edge. `undefined` where the
+ * rule does not hold: before compatibility mode 15 (`customStopPastMarginOpensLine` in the
+ * compatibility rules), and on a line that a wrapped object narrows.
  */
 export function tabOpensLineEdge(
   flow: ParagraphFlowOptions | undefined,
@@ -78,7 +78,6 @@ export function tabOpensLineEdge(
   zonesActive: boolean
 ): number | undefined {
   if (flow?.customStopPastMarginOpensLine !== true || zonesActive) return undefined;
-  if (flow.cellAnchorScope?.inTableCell === true) return undefined;
   return Math.max(rightEdge, flow.marginExtent?.right ?? rightEdge);
 }
 

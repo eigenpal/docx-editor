@@ -45,9 +45,13 @@ function entryValue(font: OoxmlElement, name: string): string | undefined {
 
 /**
  * The class each font table entry records (`w:family`, `w:pitch`), keyed by lower-cased family.
- * Entries that record none are absent.
+ * Entries that record none are absent. Collect proportional text faces in the same scan.
+ * ECMA-376 Part 1, w:pitch (CT_Pitch, §17.8.3.14) and w:family (CT_FontFamily, §17.8.3.9).
  */
-export function fontTableClasses(pkg: OoxmlPackage): ReadonlyMap<string, FontFamilyClass> {
+export function fontTableClasses(
+  pkg: OoxmlPackage,
+  proportionalText?: Set<string>
+): ReadonlyMap<string, FontFamilyClass> {
   const root = fontTableRoot(pkg);
   const classes = new Map<string, FontFamilyClass>();
   if (!root) return classes;
@@ -57,8 +61,12 @@ export function fontTableClasses(pkg: OoxmlPackage): ReadonlyMap<string, FontFam
     if (++inspected > MAX_FONT_TABLE_NAMES) break;
     const family = listedFontFamilyName(wordAttribute(font, 'name'));
     if (!family) continue;
-    const kind = fontTableFamilyClass(entryValue(font, 'family'), entryValue(font, 'pitch'));
+    const group = entryValue(font, 'family');
+    const pitch = entryValue(font, 'pitch');
+    const kind = fontTableFamilyClass(group, pitch);
     const key = family.trim().toLowerCase();
+    if (pitch === 'variable' && (group === 'modern' || group === 'auto' || !group))
+      proportionalText?.add(key);
     if (kind && !classes.has(key)) classes.set(key, kind);
   }
   return classes;

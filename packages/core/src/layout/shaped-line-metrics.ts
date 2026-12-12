@@ -11,6 +11,17 @@ import type { TextShaper } from './shaped-run.ts';
 import { faceLineGapPt, takesLegacyLineGap } from './times-new-roman-leading.ts';
 import { sameFontFamily } from '../store/package/default-font-faces.ts';
 
+/** The external leading above the baseline that each cached face answer holds, in points. */
+const faceLineGaps = new WeakMap<object, number>();
+
+/**
+ * The part of a line-metrics answer's ascent that is the face's line gap, or 0 when the answer
+ * does not come from a measured face. The glyph band of the face is the rest of the box.
+ */
+export function lineGapOf(metrics: { readonly height: number; readonly baseline: number }) {
+  return faceLineGaps.get(metrics) ?? 0;
+}
+
 /** Half-point keys are integers, so a half step marks the named-face entry of a size. */
 const NAMED_FACE_KEY = 0.5;
 
@@ -147,14 +158,16 @@ export function createShapedLineMetrics(
         );
         const height = faceBox + lineGap;
         if (height > 0) {
+          const faceMetrics = { height, baseline: ascent * squeeze + lineGap };
           metrics = cjkLineMetrics(
             font,
             baseSizePt,
-            { height, baseline: ascent * squeeze + lineGap },
+            faceMetrics,
             lineGap,
             2 / baseEnvironment.fixedPointScale,
             namedFace
           );
+          if (metrics === faceMetrics && lineGap > 0) faceLineGaps.set(metrics, lineGap);
         } else {
           metrics = fallback.lineMetrics(style);
           scalable = false;

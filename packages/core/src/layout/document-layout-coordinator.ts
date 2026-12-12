@@ -45,6 +45,7 @@ export const SEMANTIC_LAYOUT_OPTION_ROLES = Object.freeze({
   producer: 'document-coordinator',
   session: 'document-coordinator',
   furniture: 'document-coordinator',
+  furniturePageCount: 'layout-internal',
   displayMode: 'document-coordinator',
   revisionAuthorFilter: 'document-coordinator',
   sectionFurniture: 'document-coordinator',

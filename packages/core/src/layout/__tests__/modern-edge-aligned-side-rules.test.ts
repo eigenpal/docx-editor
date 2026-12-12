@@ -194,19 +194,31 @@ test('a vertical merge continuation does not block the shared grid line', () => 
   expect(read(table, 15).outerRuleOffsetPt).toBe(1.5);
 });
 
-test('mode 15 keeps the full-stroke inset and unshifted grid for spaced and floating tables', () => {
-  for (const shape of [
-    { extra: '<w:tblCellSpacing w:w="20" w:type="dxa"/>' },
-    {
-      extra: '<w:tblpPr w:horzAnchor="margin" w:vertAnchor="text" w:tblpXSpec="left" w:tblpY="1"/>',
-    },
-  ] satisfies Shape[]) {
-    const structure = read(source(shape).table, 15);
-    expect(structure.outerRuleOffsetPt).toBeUndefined();
-    expect(structure.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
-  }
-  // A nested table shares its grid lines, half a rule in from its cell edge.
+test('mode 15 keeps the full-stroke inset and unshifted grid for spaced tables', () => {
+  const structure = read(source({ extra: '<w:tblCellSpacing w:w="20" w:type="dxa"/>' }).table, 15);
+  expect(structure.outerRuleOffsetPt).toBeUndefined();
+  expect(structure.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
   expect(read(source().table, 15, 300, 1).outerRuleOffsetPt).toBe(1.5);
+});
+
+test('mode 15 positions the outer edges of uniform floating table borders', () => {
+  for (const fixed of [false, true]) {
+    for (const [spec, x] of [
+      ['left', 1.5],
+      ['center', 78],
+      ['right', 154.5],
+    ] as const) {
+      const extra = `<w:tblpPr w:horzAnchor="margin" w:vertAnchor="text" w:tblpXSpec="${spec}" w:tblpY="1"/>`;
+      const { table, part } = source({ extra, fixed, text: 'a ' + 'x'.repeat(20) });
+      expect(read(table, 15).rows[0]!.cells[0]!.centeredSideRules).toBe(true);
+      const page = layout(part, 15).pages[0]!;
+      const placed = page.fragments.find((f) => f.kind === 'table');
+      expect(placed?.box.x).toBeCloseTo(x, 3);
+      const block = placed?.rows[0]?.cells[0]?.blocks[0];
+      if (block?.kind !== 'paragraph') throw Error('Missing cell paragraph');
+      expect(block.lines).toHaveLength(1);
+    }
+  }
 });
 
 test('mode 15 rows that skip grid columns keep the one-width geometry', () => {

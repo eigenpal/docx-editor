@@ -1,6 +1,6 @@
 // EN SPACE (U+2002), EM SPACE (U+2003) and FOUR-PER-EM SPACE (U+2005) are line-end white space,
 // as U+0020 is (`w:t`, CT_Text, ECMA-376 Part 1 §17.3.3.31; `w:jc`, CT_Jc, §17.3.1.13). The run
-// of U+2002 that opens the result of a text form field (FORMTEXT, §17.16.5.22) is a placeholder
+// of U+2002 in the result of a text form field (FORMTEXT, §17.16.5.22) is a placeholder
 // that takes room.
 
 import { describe, expect, test } from 'bun:test';
@@ -440,5 +440,37 @@ describe('isolateFixedWidthSpaces', () => {
       [FOUR_PER_EM, 10, 11],
     ]);
     expect(out.some(isFormFieldPlaceholder)).toBe(false);
+  });
+});
+
+describe('lines of only spaces', () => {
+  /** A paragraph mark of 22 pt: twice the height of the 11 pt runs. */
+  const bigMark = '<w:rPr><w:sz w:val="44"/></w:rPr>';
+
+  test('a line of only spaces that does not end its paragraph takes the height of its spaces', () => {
+    const lines = rows(paragraph(run(' '.repeat(25)) + run('x'), bigMark));
+    expect(lines.map((line) => line.text.trim())).toEqual(['', 'x']);
+    expect(lines[0]!.height).toBeCloseTo(lines[1]!.height, 3);
+    // An en space that hangs after the spaces is a space there too.
+    const withEn = rows(paragraph(run(' '.repeat(25)) + run(`${EN}x`), bigMark));
+    expect(withEn[0]!.height).toBeCloseTo(lines[0]!.height, 3);
+  });
+
+  test('the last line of only spaces keeps the height of the paragraph mark', () => {
+    const [only] = rows(paragraph(run(' '.repeat(5)), bigMark));
+    const [text] = rows(paragraph(run('x'), bigMark));
+    expect(only!.height).toBeCloseTo(2 * text!.height, 3);
+  });
+
+  test('a later run of U+2002 in a text form field result opens the next line after spaces', () => {
+    const lines = rows(paragraph(textFormField(run(' '.repeat(25)) + run(EN))));
+    expect(lines).toHaveLength(2);
+    expect(lines[1]!.text).toContain(EN);
+    // One run for each en space, as saved fields hold them: the whole run opens the next line.
+    const split = rows(paragraph(textFormField(run(' '.repeat(25)) + run(EN).repeat(3))));
+    expect(split).toHaveLength(2);
+    expect(split[1]!.text).toContain(EN.repeat(3));
+    // Outside a field the same en space hangs with the spaces.
+    expect(rows(paragraph(run(' '.repeat(25)) + run(EN)))).toHaveLength(1);
   });
 });

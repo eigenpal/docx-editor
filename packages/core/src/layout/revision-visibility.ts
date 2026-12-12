@@ -102,9 +102,7 @@ export function paragraphMarkDeleted(paragraph: OoxmlNode): boolean {
  * content is an insertion is the standard shape for "this line was added, then merged upward", and
  * treating its content as unrendered dropped the added words from every mode.
  *
- * `skipHiddenRuns` also treats a run whose DIRECT `w:rPr` sets `w:vanish` as rendering nothing.
- * Direct formatting decides the toggle outright, so that answer needs no style cascade; a run
- * hidden only through a style still counts as rendering, which keeps its line.
+ * The optional predicate also skips hidden runs. Story layout can resolve their styles.
  */
 function rendersNoText(
   node: OoxmlNode,
@@ -112,7 +110,7 @@ function rendersNoText(
   displayMode: RevisionDisplayMode,
   authorFilter?: RevisionAuthorFilter,
   revisions: readonly RevisionAttribution[] = [],
-  skipHiddenRuns = false
+  skipHiddenRuns?: (run: OoxmlElement) => boolean
 ): boolean {
   if (node.kind === 'textValue') return true;
   // Past the cap the strict walk cannot see the content, so it assumes some is there.
@@ -121,7 +119,7 @@ function rendersNoText(
     for (const child of children) {
       if (child.kind === 'textValue') continue;
       if (child.kind === 'run') {
-        if (skipHiddenRuns && runDirectlyHidden(child)) continue;
+        if (skipHiddenRuns?.(child)) continue;
         for (const grand of child.children) {
           if (grand.kind === 'text') {
             for (const value of grand.children) {
@@ -207,15 +205,16 @@ function runDirectlyHidden(run: OoxmlElement): boolean {
 /**
  * Would this paragraph put anything visible on the page in this display mode?
  *
- * The {@link revisionRemovesParagraph} walk, with directly hidden runs counted as rendering
+ * The {@link revisionRemovesParagraph} walk, with hidden runs counted as rendering
  * nothing too. Unrecognised content still counts as rendering.
  */
 export function paragraphRendersNothingVisible(
   paragraph: OoxmlNode,
   displayMode: RevisionDisplayMode,
-  authorFilter?: RevisionAuthorFilter
+  authorFilter?: RevisionAuthorFilter,
+  isHidden: (run: OoxmlElement) => boolean = runDirectlyHidden
 ): boolean {
-  return rendersNoText(paragraph, 0, displayMode, authorFilter, [], true);
+  return rendersNoText(paragraph, 0, displayMode, authorFilter, [], isHidden);
 }
 
 /**

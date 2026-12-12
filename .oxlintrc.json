@@ -467,7 +467,7 @@
     {
       "files": ["packages/core/src/layout/semantic-table-layout.ts"],
       "rules": {
-        "max-lines": ["error", { "max": 1800, "skipBlankLines": false, "skipComments": false }]
+        "max-lines": ["error", { "max": 1750, "skipBlankLines": false, "skipComments": false }]
       }
     },
     {

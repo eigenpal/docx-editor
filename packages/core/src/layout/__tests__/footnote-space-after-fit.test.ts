@@ -101,6 +101,22 @@ describe('space after above a footnote area', () => {
     expect(pageOf(plain(12, 10).pages, 'Closing')).toBe(0);
   });
 
+  test('a citation in a table cell makes the closing space after count', () => {
+    const cell = (text: string) =>
+      `<w:tbl><w:tblPr><w:tblW w:w="2000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>${p(text)}</w:tc></w:tr></w:tbl>`;
+    const tabled = (room: number, cite = true) =>
+      layout(
+        cell(`<w:t>Opening</w:t>${cite ? '<w:footnoteReference w:id="1"/>' : ''}`) +
+          p('<w:t>Spacer</w:t>', 0, AREA_TOP - room - 2 * LINE) +
+          p('<w:t>Closing</w:t>', 10) +
+          p('<w:t>Next</w:t>')
+      ).pages;
+    expect(pageOf(tabled(5), 'Closing')).toBe(1);
+    expect(pageOf(tabled(12), 'Closing')).toBe(0);
+    // Without the citation no note area opens, and the space after stays out of the fit.
+    expect(pageOf(tabled(5, false), 'Closing')).toBe(0);
+  });
+
   test('a kept heading moves with a successor whose space after does not fit', () => {
     // Opening, spacer, heading and body leave `room` points above the note area.
     const kept = (room: number, cite = true) =>

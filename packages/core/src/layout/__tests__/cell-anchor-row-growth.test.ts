@@ -44,7 +44,7 @@ const READY: ImageResourceState = Object.freeze({
 const EMU = 12700;
 const HEIGHT_PT = 60;
 
-function picture(offsetPt: number, wrap: string): string {
+function picture(offsetPt: number, wrap: string, width = 100): string {
   return (
     '<w:r><w:drawing>' +
     '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" behindDoc="0" locked="0"' +
@@ -52,12 +52,12 @@ function picture(offsetPt: number, wrap: string): string {
     '<wp:simplePos x="0" y="0"/>' +
     '<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>' +
     `<wp:positionV relativeFrom="paragraph"><wp:posOffset>${offsetPt * EMU}</wp:posOffset></wp:positionV>` +
-    `<wp:extent cx="${100 * EMU}" cy="${HEIGHT_PT * EMU}"/>${wrap}` +
+    `<wp:extent cx="${width * EMU}" cy="${HEIGHT_PT * EMU}"/>${wrap}` +
     '<wp:docPr id="1" name="pic1"/>' +
     `<a:graphic><a:graphicData uri="${PIC}"><pic:pic><pic:nvPicPr>` +
     '<pic:cNvPr id="1" name=""/><pic:cNvPicPr/></pic:nvPicPr>' +
     '<pic:blipFill><a:blip r:embed="rId1"/><a:srcRect/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
-    `<pic:spPr><a:xfrm><a:ext cx="${100 * EMU}" cy="${HEIGHT_PT * EMU}"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>` +
+    `<pic:spPr><a:xfrm><a:ext cx="${width * EMU}" cy="${HEIGHT_PT * EMU}"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>` +
     '</pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>'
   );
 }
@@ -65,11 +65,11 @@ function picture(offsetPt: number, wrap: string): string {
 const cell = (content: string): string =>
   `<w:tc><w:tcPr><w:tcW w:w="6000" w:type="dxa"/></w:tcPr>${content}</w:tc>`;
 
-function load(offsetPt: number, wrap: string): OoxmlPart {
+function load(offsetPt: number, wrap: string, before = '', width = 100): OoxmlPart {
   const xml =
     `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}"><w:body>` +
     '<w:tbl><w:tblPr><w:tblW w:w="6000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid>' +
-    `<w:tr>${cell(`<w:p>${picture(offsetPt, wrap)}</w:p>`)}</w:tr>` +
+    `<w:tr>${cell(`<w:p>${before}${picture(offsetPt, wrap, width)}</w:p>`)}</w:tr>` +
     `<w:tr>${cell('<w:p><w:r><w:t>Next</w:t></w:r></w:p>')}</w:tr>` +
     '</w:tbl><w:p/></w:body></w:document>';
   const result = readOoxmlPart(xml, {
@@ -137,4 +137,35 @@ describe('a wrapping picture in a table cell', () => {
     expect(placed.pictureTop).toBeLessThan(placed.rowTops[0]!);
     expect(placed.rowHeights[0]).toBeLessThan(HEIGHT_PT);
   });
+});
+
+test('a square in a cell wraps from the paragraph offset even on a later line', () => {
+  const part = load(14, SQUARE, '<w:r><w:t>First</w:t><w:br/><w:t>Second</w:t></w:r>', 300);
+  const layout = layoutSemanticDocument(part, 1, {
+    measurer,
+    geometry: GEOMETRY,
+    inlineDrawingLayout: context(part),
+  });
+  const table = layout.pages[0]!.fragments.find((f) => f.kind === 'table')!;
+  const paragraph = table.rows[0]!.cells[0]!.blocks[0]!;
+  if (paragraph.kind !== 'paragraph') throw Error('Missing cell paragraph');
+  const [first, second] = paragraph.lines;
+  expect(geometry(layout).pictureTop).toBeCloseTo(first!.box.y + 14, 3);
+  expect(second!.box.y).toBeCloseTo(geometry(layout).pictureTop! + HEIGHT_PT, 3);
+  expect(second!.box.x).toBeCloseTo(first!.box.x, 3);
+  expect(second!.box.width).toBeCloseTo(first!.box.width, 3);
+});
+
+test('an anchor-only cell moves its mark below the square without moving the picture', () => {
+  const part = load(4, SQUARE, '', 300);
+  const layout = layoutSemanticDocument(part, 1, {
+    measurer,
+    geometry: GEOMETRY,
+    inlineDrawingLayout: context(part),
+  });
+  const table = layout.pages[0]!.fragments.find((f) => f.kind === 'table')!;
+  const paragraph = table.rows[0]!.cells[0]!.blocks[0]!;
+  if (paragraph.kind !== 'paragraph') throw Error('Missing cell paragraph');
+  expect(geometry(layout).pictureTop).toBeCloseTo(4, 3);
+  expect(paragraph.lines[0]!.box.y).toBeCloseTo(4 + HEIGHT_PT, 3);
 });

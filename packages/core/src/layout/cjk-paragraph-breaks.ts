@@ -3,7 +3,7 @@
 import type { FieldAwarePiece } from './field-projection.ts';
 import { segmentGraphemes } from './grapheme.ts';
 import { isParagraphText, paragraphBreakText, paragraphWordCuts } from './paragraph-word-cuts.ts';
-import { paragraphWordBreaks } from './paragraph-word-breaks.ts';
+import { looseMarkWordCuts, paragraphWordBreaks } from './paragraph-word-breaks.ts';
 import { pieceJoins } from './no-break-space-joins.ts';
 import {
   CJK_NO_BREAK_AFTER,
@@ -175,8 +175,11 @@ export function cjkParagraphBreaks(
   if (!usesEastAsianParagraphBreaks(pieces, policy) && !hasLegacyHyphenText(pieces, policy)) {
     // A run that opens with a dash needs the text before it; any other paragraph without
     // East Asian text has no paragraph-wide analysis.
-    const cuts = paragraphWordCuts(pieces, undefined, joinsNoBreakSpaces);
-    return cuts ? paragraphWordBreaks(cuts) : null;
+    const holdsMarks = policy.settings?.spaceBreaksBeforeClosingMark !== true;
+    const cuts =
+      paragraphWordCuts(pieces, undefined, joinsNoBreakSpaces) ??
+      (holdsMarks ? null : looseMarkWordCuts());
+    return cuts ? paragraphWordBreaks(cuts, holdsMarks) : null;
   }
   // Layout-owned atoms form barriers. Their display characters have no one-to-one
   // model mapping and must not become inter-character placement candidates.
@@ -394,6 +397,12 @@ export function cjkParagraphBreaks(
       wrapCharacters;
     decisions.set(at, opens ? 'opens' : 'continues');
   }
+  // Where Latin marks hang at every alignment, the mark stays in its word's candidate.
+  const heldMarks = holdSpacesBeforeKinsokuMarks(
+    clusters,
+    decisions,
+    policy.settings?.legacyLineEndPunctuation !== true
+  );
   const boundaries = new Map<FieldAwarePiece, readonly number[]>();
   for (const piece of pieces) {
     const start = starts.get(piece)!;
@@ -407,7 +416,9 @@ export function cjkParagraphBreaks(
       const decision = decisions.get(start + offset);
       // A joined space still ends its candidate, so a justified line stretches it.
       const kept =
-        numeric.has(start + offset) || (joins?.at(piece, offset) && latinCuts.has(start + offset));
+        numeric.has(start + offset) ||
+        heldMarks.has(start + offset) ||
+        (joins?.at(piece, offset) && latinCuts.has(start + offset));
       if (decision === 'opens' || (kept && decision === 'continues')) cuts.push(offset);
     }
     cuts.push(piece.text.length);
@@ -427,4 +438,34 @@ export function cjkParagraphBreaks(
       decisions.has(starts.get(piece)! + candidateStart + index),
     joinedAt: (piece, offset) => joins?.at(piece, offset) === true,
   };
+}
+
+/**
+ * A space before a mark that may not open a line (`w:kinsoku`, ECMA-376 Part 1, 17.3.1.16) is
+ * no line-break opportunity either: the word, the space, and the mark move together, as
+ * `mot :` does in a run with an East Asian language. A tab still breaks. As in Latin text, the
+ * mark starts a candidate that continues the word (`lineOpenDecisionAt`), so a justified line
+ * can shrink its spaces to hold the group, unless `markOpensCandidate` is false. Returns those
+ * seams.
+ */
+function holdSpacesBeforeKinsokuMarks(
+  clusters: readonly { readonly text: string; readonly utf16From: number }[],
+  decisions: Map<number, LineOpenDecision>,
+  markOpensCandidate: boolean
+): ReadonlySet<number> {
+  const held = new Set<number>();
+  let mark: number | undefined;
+  for (let index = clusters.length - 1; index > 0; index--) {
+    const { text, utf16From } = clusters[index]!;
+    if (!/^[^\S\t\n\f]+$/u.test(text)) {
+      const space = /^[^\S\t\n\f]+$/u.test(clusters[index - 1]!.text);
+      mark = space && decisions.get(utf16From) === 'kinsoku' ? utf16From : undefined;
+      if (mark !== undefined && markOpensCandidate) {
+        held.add(mark);
+        decisions.set(mark, 'continues');
+      }
+    } else if (mark !== undefined && decisions.get(utf16From) === 'opens')
+      decisions.set(utf16From, 'continues');
+  }
+  return held;
 }

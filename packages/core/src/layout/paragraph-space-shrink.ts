@@ -86,10 +86,13 @@ export function createShrinkProbe<Zone>(
     const active = zones();
     if (active.length === 0) return undefined;
     if (paragraphRtl) return Infinity;
+    const passages = intervals(active);
+    // A pen past the end of the last passage, after spaces that shrink, is still in it.
+    const last = passages.at(-1);
+    if (last && penX >= last.end) return last.start;
     return (
-      intervals(active).find(
-        (interval) => penX >= interval.start - 0.001 && penX <= interval.end + 0.001
-      )?.start ?? Infinity
+      passages.find((interval) => penX >= interval.start - 0.001 && penX <= interval.end + 0.001)
+        ?.start ?? Infinity
     );
   };
 }
@@ -373,7 +376,14 @@ export function spaceShrinkFit(
     beforeSpaces += capacities[index - first]! / rule.limit;
   }
   const existingSpaces = beforeSpaces - terminalSpace;
-  if (existingSpaces <= 0) return false;
+  // A shorter line of one word has no space to stretch, so any shrink within the limit costs
+  // less than it: a justified cell line keeps its second word when its one space gives up at
+  // most a quarter of its advance.
+  // A line of tabs and spaces alone keeps no word to stretch against, so its first word wraps.
+  if (existingSpaces <= 0) {
+    const holdsWord = spans.slice(first, beforeEnd).some((span) => /[^\s]/u.test(span.text));
+    return holdsWord ? (markInside ? 'inside' : 'hangs') : false;
+  }
   const shorterSlack = Math.max(0, available - wordStartWidth + terminalSpace);
   // With balanced spaces, the shorter line widens its narrower spaces first.
   const expansion =

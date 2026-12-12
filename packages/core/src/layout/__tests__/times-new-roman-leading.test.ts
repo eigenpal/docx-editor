@@ -1,3 +1,4 @@
+import { FORMAT_DEFAULT_LATIN_FAMILY } from '../../store/package/default-font-faces.ts';
 import { expect, test } from 'bun:test';
 import { faceLineGapPt, takesLegacyLineGap } from '../times-new-roman-leading.ts';
 
@@ -34,4 +35,13 @@ test('complex-script text keeps the face bytes', () => {
   expect(takesLegacyLineGap({ shaping: { script: 'Latn' } })).toBe(true);
   expect(takesLegacyLineGap({ shaping: { script: 'Hebr' } })).toBe(false);
   expect(takesLegacyLineGap({ latinLane: {} })).toBe(false);
+});
+
+test('expanded and compressed text uses the gap in the font', () => {
+  for (const scale of [99, 75, 110, 150]) {
+    const legacy = takesLegacyLineGap({ horizontalScalePercent: scale });
+    expect(faceLineGapPt(FORMAT_DEFAULT_LATIN_FAMILY, em(1825), em(443), 0, 12, legacy)).toBe(0);
+    expect(faceLineGapPt('Test Sans', em(1854), em(434), em(67), 12, legacy)).toBe(em(67));
+  }
+  expect(takesLegacyLineGap({ horizontalScalePercent: 100 })).toBe(true);
 });

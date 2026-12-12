@@ -324,6 +324,18 @@ describe('a table below a body float', () => {
     expectContiguous(fragment!);
   });
 
+  // The picture fills content y 60..640 of the 648pt page, or reaches its bottom.
+  test.each([580, 588])('ends the fragment above a %ipt float with no room below it', (size) => {
+    const tall = (xml: string) => lower(xml).replaceAll('cy="914400"', `cy="${size * EMU_PER_PT}"`);
+    const layout = withBodyFloat(table({ rows: 20 }), tall);
+    const [first] = tablesOn(layout, 0);
+    const [next] = tablesOn(layout, 1);
+    expect(first!.rows.length).toBeGreaterThan(0);
+    expect(first!.box.y + first!.box.height).toBeLessThanOrEqual(60 + 0.001);
+    expect(first!.rows.length + next!.rows.length).toBe(20);
+    expectContiguous(first!);
+  });
+
   test('keeps a table that ends above the float in place', () => {
     const layout = withBodyFloat(table({ rows: 2 }), lower);
     const [fragment] = tablesOn(layout, 0);

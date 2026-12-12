@@ -78,7 +78,7 @@ import {
   breakEndsLineBefore,
   isDrawingOnlySegment,
 } from './semantic-caret-line.ts';
-import { bottomToTopCaretInLayout } from './table-cell-text-direction.ts';
+import { verticalCellCaretInLayout } from './table-cell-text-direction.ts';
 import { storyVerticalStop, tableNeighbourOf } from './table-vertical-navigation.ts';
 
 export { wordBoundary } from './semantic-word-navigation.ts';
@@ -203,7 +203,7 @@ function pushSegmentCaretStops(
     );
     if (!visible) continue;
     stops.push(
-      bottomToTopCaretInLayout(layout, {
+      verticalCellCaretInLayout(layout, {
         position: { paragraphId: segment.paragraphId, offset },
         x: visible.x,
         y: visible.y,
@@ -416,7 +416,7 @@ export function caretAt(
       clipBox
     );
     if (!box) continue;
-    return bottomToTopCaretInLayout(layout, {
+    return verticalCellCaretInLayout(layout, {
       position,
       x: box.x,
       y: box.y,
@@ -439,7 +439,7 @@ export function caretAt(
       afterBreak.clipBox
     );
     if (!box) return null;
-    return bottomToTopCaretInLayout(layout, {
+    return verticalCellCaretInLayout(layout, {
       position,
       x: box.x,
       y: box.y,

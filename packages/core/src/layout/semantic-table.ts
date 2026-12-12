@@ -236,7 +236,7 @@ export interface SemanticTableCell {
   /** `w:vAlign` — defaults to top when omitted/unrecognised. */
   readonly vAlign: CellVerticalAlign;
   /** `w:textDirection`; unsupported values keep horizontal layout. */
-  readonly textDirection: 'horizontal' | 'btLr';
+  readonly textDirection: 'horizontal' | 'btLr' | 'tbRl';
   /** Resolved per-side margins (tcMar over tblCellMar over the table style over the default). */
   readonly margins: CellMarginsPt;
   /** Three-state authored `tcBorders` (omitted / none / edge). */
@@ -774,13 +774,6 @@ function readTableRows(
   const { legacy, indentPt } = placement;
   const legacyWidth = legacy?.widthPt;
 
-  const pastTextColumn = tableWidthPastTextColumn({
-    tableWidth: placement.tableWidth,
-    textColumnPt: placement.contentWidthPt,
-    layoutFixed,
-    depth,
-    textBox,
-  });
   // Project the grid visually; cell arrays retain document order for keyboard traversal.
   const visualRows = physicalTableRows(rows, columnCount, bidiVisual);
   const visualBorders = bidiVisual
@@ -842,6 +835,22 @@ function readTableRows(
     ...(textBox ? { textBox: true } : {}),
   };
   const sideRules = withSharedGridLineSideRules(contentRows, sideRuleShape);
+  // Modern AutoFit checks the outside edge of an inline table. Include
+  // w:tblInd and w:tblW (CT_TblWidth, ECMA-376 Part 1 §17.4.50 and §17.4.63)
+  // and both halves of a uniform w:tblBorders rule (CT_TblBorders, §17.4.38).
+  const leading = alignment === (bidiVisual ? 'right' : 'left');
+  const edge =
+    !float && !bidiVisual && hasCompatibilityRule(compatibilityMode, 'modernGridLineSideRules')
+      ? (leading ? Math.max(0, indentPt) : 0) + 2 * Math.abs(sideRules.outerRuleOffsetPt ?? 0)
+      : 0;
+  const pastTextColumn = tableWidthPastTextColumn({
+    tableWidth: placement.tableWidth,
+    textColumnPt: placement.contentWidthPt,
+    edge,
+    layoutFixed,
+    depth,
+    textBox,
+  });
   const contentOffset = legacyFixedTableContentOffset(
     table,
     tableStyle.tablePropertyNodes,

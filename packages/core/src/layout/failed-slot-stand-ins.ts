@@ -22,3 +22,23 @@ export function markFailedSlotStandIn<T extends object>(substitution: T): T {
 export function isFailedSlotStandIn(substitution: object): boolean {
   return failedSlotStandIns.has(substitution);
 }
+
+// Only the built-in resolver marks its last choice for unclassified text.
+// A host can supply an identical substitution deliberately, including its match kind.
+const genericText = new WeakSet<object>();
+
+export function markGenericText<T extends object>(substitution: T): T {
+  genericText.add(substitution);
+  return substitution;
+}
+
+export function isGenericText(substitution: object): boolean {
+  return genericText.has(substitution);
+}
+
+/** Preserve the built-in resolver's decisions when validating and copying its answer. */
+export function copyStandInKind<T extends object>(original: object, copy: T): T {
+  if (isGenericText(original)) return markGenericText(copy);
+  if (isFailedSlotStandIn(original)) return markFailedSlotStandIn(copy);
+  return copy;
+}

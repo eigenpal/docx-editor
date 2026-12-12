@@ -266,6 +266,31 @@ describe('a header paragraph with no room beside its own wrapping object', () =>
   });
 });
 
+// §20.4.2.20 wrapTopAndBottom with §20.4.3.5 ST_RelFromV `page`: the band stays where the page
+// places it. Only the header lines that it covers move below it.
+describe('a header object that the page positions with top-and-bottom wrap', () => {
+  const band = (offset: number) =>
+    picture({ wrap: 'topAndBottom', frame: 'page', offset: HEADER_DISTANCE + offset });
+
+  test('moves only the later paragraph that it covers', () => {
+    // The band is 14pt to 54pt below the header top. The anchor line ends at 10pt.
+    const story = layStory(paragraph(band(14) + run('Head')) + paragraph(run('Next')));
+    expect(lineTops(story)).toEqual([0, 54]);
+    const empty = layStory(paragraph(band(14)) + paragraph('') + paragraph(run('Next')));
+    expect(lineTops(empty)).toEqual([0, 54, 54 + LINE]);
+  });
+
+  test('moves its own paragraph when it covers the anchor line', () => {
+    const story = layStory(paragraph(band(4)) + paragraph(run('Next')));
+    expect(lineTops(story)).toEqual([44, 44 + LINE]);
+  });
+
+  test('moves no header text before compatibility mode 15', () => {
+    const story = layStory(paragraph(band(4)) + paragraph(run('Next')), { compatibilityMode: 12 });
+    expect(lineTops(story)).toEqual([0, LINE]);
+  });
+});
+
 describe('the space above the first line of a header paragraph and its own object', () => {
   const before = (points: number, after = 0) =>
     `<w:spacing w:before="${points * 20}" w:after="${after * 20}"/>`;

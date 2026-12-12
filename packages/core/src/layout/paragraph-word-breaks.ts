@@ -8,15 +8,19 @@
 // continues the word, inside a run and at a run's end or start: the space beside it still
 // ends its candidate, but no line opens there.
 
-import { cjkChopCutAllowedAt, lineOpenDecisionAt } from './cjk-line-break.ts';
+import { cjkChopCutAllowedAt, lineOpenDecisionAt, wordBoundaries } from './cjk-line-break.ts';
 import type { CjkParagraphBreaks } from './cjk-paragraph-breaks.ts';
+import { isLayoutOwnedPiece } from './layout-owned-piece.ts';
 import type { ParagraphWordCuts } from './paragraph-word-cuts.ts';
 
-export function paragraphWordBreaks(cuts: ParagraphWordCuts): CjkParagraphBreaks {
+export function paragraphWordBreaks(
+  cuts: ParagraphWordCuts,
+  spaceHoldsMarks = true
+): CjkParagraphBreaks {
   return {
     boundaries: (piece) => cuts.boundaries(piece),
     decision(piece, offset, lastEmitted, candidate) {
-      const decision = lineOpenDecisionAt(lastEmitted, candidate, offset > 0);
+      const decision = lineOpenDecisionAt(lastEmitted, candidate, offset > 0, spaceHoldsMarks);
       // Only an opportunity closes: a seam that no cut may take stays `forbidden`.
       return decision === 'opens' && cuts.joined(piece, offset) ? 'continues' : decision;
     },
@@ -26,5 +30,16 @@ export function paragraphWordBreaks(cuts: ParagraphWordCuts): CjkParagraphBreaks
       const end = cuts.boundaries(piece).find((boundary) => boundary > candidateStart);
       return cjkChopCutAllowedAt(piece.text.slice(candidateStart, end), index);
     },
+  };
+}
+
+/**
+ * The ordinary per-piece cuts of a paragraph whose spaces hold no closing mark: under the
+ * compatibility rule `spaceBreaksBeforeClosingMark` a space before `:` or `,` may end a line.
+ */
+export function looseMarkWordCuts(): ParagraphWordCuts {
+  return {
+    boundaries: (piece) => wordBoundaries(piece.text, !isLayoutOwnedPiece(piece)),
+    joined: () => false,
   };
 }

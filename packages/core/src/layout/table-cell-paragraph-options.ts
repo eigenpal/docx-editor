@@ -11,6 +11,11 @@ export interface CellParagraphPlacementOptions {
   /** Final-line admission also reserves the cell marker minimum, excluding bottom padding. */
   readonly cellEndMarkMinBottom?: number;
   readonly lineStart?: number;
+  /**
+   * How far the paragraph moved below a lifted object of its own (`cell-lifted-anchors.ts`).
+   * Its anchors keep the origin they had before the move.
+   */
+  readonly anchorDisplacement?: number;
   /** Unplaced model suffix; line indices alone do not survive a changed wrap band. */
   readonly startOffset?: number;
   /** The break the cursor carries from the page before; indexed instead of breaking again. */

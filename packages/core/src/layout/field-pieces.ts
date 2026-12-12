@@ -636,6 +636,8 @@ export interface PendingFieldProjection {
    * far, or -1 after other result content. See `fixed-width-spaces.ts`.
    */
   placeholderEnd?: number;
+  /** FORMTEXT only: U+0020 ends the result text so far. See `fixed-width-spaces.ts`. */
+  resultEndsWithSpace?: boolean;
   /**
    * The revision wrappers this field's displayed text sits inside, captured while the walk was
    * still INSIDE them.

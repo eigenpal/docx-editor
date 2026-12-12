@@ -37,8 +37,8 @@ export interface ParagraphFlowOptions {
    */
   readonly edgeStopKeepsTrailingTabs?: boolean;
   /**
-   * A tab after content whose next stop is a custom left stop past the margin opens the next
-   * line. Table cells and lines beside a wrapped object ignore it.
+   * A tab after content whose next stop is a custom left stop past the margin, or past the text
+   * edge of its table cell, opens the next line. Lines beside a wrapped object ignore it.
    */
   readonly customStopPastMarginOpensLine?: boolean;
   /** An inline object opening its line stays on it beside a float, however wide. */
@@ -85,6 +85,13 @@ export interface ParagraphFlowOptions {
   readonly firstLineMarkerAscent?: number;
   /** The part of {@link firstLineMarkerAscent} that is room for the marker's text effects. */
   readonly firstLineMarkerEffectRoom?: number;
+  /**
+   * How far the middle of the first-line marker's face sits above its baseline. Lines that
+   * center their runs (`centersLineRuns`) center the marker with it.
+   */
+  readonly firstLineMarkerCenter?: number;
+  /** The paragraph centers the runs of each line (`w:textAlignment` `center`, 17.3.1.39). */
+  readonly centersLineRuns?: boolean;
   /**
    * Page breaks that open the paragraph pass the first-line slot (offset and marker floors) on
    * to the first line after them, where body layout publishes the list marker. A continuation

@@ -6,6 +6,7 @@ import {
   type DrawingAnchorFrameContext,
 } from './drawing-layout.ts';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
+import type { SemanticLayoutOptions } from './semantic-layout-options.ts';
 import type { PendingLine } from './paragraph-flow.ts';
 import { holdsOnlyPageBreak } from './pending-line.ts';
 import { drawingModelOffsetsInParagraph } from './drawing-atom-walk.ts';
@@ -154,28 +155,49 @@ const lineFollowsBreak = (line: PendingLine): boolean =>
  * and the top rule open the text on the next sheet, and shading fills the break line where
  * it would sit. An anchored drawing is content, so those paragraphs keep the ordinary fit
  * rule. So does a paragraph with nothing after the break, and one that anchors floating
- * tables or text frames. A paragraph with only one page break keeps the ordinary fit: after a
- * full page, its break line takes the next sheet and the content after it starts one sheet
- * later. A line that holds only a column break stays even with nothing after it: the break
+ * tables or text frames. With w:splitPgBreakAndParaMark (CT_OnOff, ECMA-376 Part 4
+ * §14.8.3.38), layout keeps a lone w:br (CT_Br, Part 1 §17.3.3.1) on the full page:
+ * the mark itself starts the next page. Otherwise the lone break needs room for its line.
+ * A line that holds only a column break stays even with nothing after it: the break
  * starts the next column, or the next sheet after the last column.
  */
 export function opensWithPageBreak(
   entry: PaintableParagraph,
   lines: readonly PendingLine[],
-  drawingContext: InlineDrawingLayoutContext | undefined,
-  /** Admit a paragraph that holds only the page break: its line fits and stays at the page end. */
-  breakOnly = false
+  options: Pick<SemanticLayoutOptions, 'inlineDrawingLayout' | 'styleCascade'>,
+  room: number
 ): boolean {
+  const { inlineDrawingLayout: drawingContext, styleCascade } = options;
   const first = lines[0];
   return (
     first !== undefined &&
     first.start === 0 &&
     (holdsOnlyColumnBreak(first) ||
       (holdsOnlyPageBreak(first) &&
-        ((breakOnly && lines.length === 1) ||
+        ((lines.length === 1 && first.height <= room + 0.01) ||
+          (styleCascade?.pageBreakMarkOnNextPage &&
+            lines.length === 2 &&
+            lines[1]!.start === lines[1]!.end) ||
           lines.some((line, index) => index > 0 && lineFollowsBreak(line))))) &&
     !(drawingContext && anchoredDrawingAtomsInParagraph(entry.paragraph, drawingContext).length > 0)
   );
+}
+
+/**
+ * The space before the text after leading break lines, collapsed with the space after above
+ * (`w:spacing`, §17.3.1.33). Modern modes give the text after a page break (`w:br`, §17.3.3.1)
+ * no space before (`leadingPageBreakTextKeepsSpaceBefore`); the text after a column break
+ * keeps it in every mode.
+ */
+export function textBeforeAfterLeadingBreak(
+  first: PendingLine,
+  collapsedBefore: number,
+  compatibilityMode: number | undefined
+): number {
+  return holdsOnlyColumnBreak(first) ||
+    hasCompatibilityRule(compatibilityMode, 'leadingPageBreakTextKeepsSpaceBefore')
+    ? collapsedBefore
+    : 0;
 }
 
 /** Whether a line holds nothing but the column break that ends it. */

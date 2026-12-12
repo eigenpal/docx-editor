@@ -116,7 +116,7 @@ function candidatesOf(
   return byFamily;
 }
 
-/** The closest face to each of the four slots, within 150 weight units. */
+/** The closest face to each of the four slots, within 150 weight units; else the regular slot takes the nearest face. */
 function pickSlots(faces: readonly (LocalFaceTables & { bytes: Uint8Array })[]) {
   const picked: { weight: 400 | 700; italic: boolean; face: (typeof faces)[number] }[] = [];
   for (const weight of [400, 700] as const) {
@@ -128,6 +128,18 @@ function pickSlots(faces: readonly (LocalFaceTables & { bytes: Uint8Array })[]) 
       }
       if (best) picked.push({ weight, italic, face: best });
     }
+  }
+  // A family whose faces in one style are all far from both slots, such as a family of one
+  // black or hairline face, still names that face its regular one: the face nearest 400 fills
+  // the regular slot, so the family is not dropped.
+  for (const italic of [false, true]) {
+    if (picked.some((slot) => slot.italic === italic)) continue;
+    let best: (typeof faces)[number] | undefined;
+    for (const face of faces) {
+      if (face.italic !== italic) continue;
+      if (!best || Math.abs(face.weight - 400) < Math.abs(best.weight - 400)) best = face;
+    }
+    if (best) picked.push({ weight: 400, italic, face: best });
   }
   return picked.slice(0, FACES_PER_FAMILY);
 }

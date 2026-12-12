@@ -9,6 +9,7 @@ import { revisionMarkupHidesDrawing } from './revision-markup-projection.ts';
 import type { DrawingProjection } from '../store/package/drawing-projection.ts';
 import {
   anchoredDrawingAtomsInParagraph,
+  emuToPointsSafe,
   drawingModelOffsetsInParagraph,
   measureInlineDrawing,
   resolveAnchoredDrawingPosition,
@@ -70,6 +71,11 @@ export const MAX_DRAWING_EXCLUSION_REFLOW_PASSES = 16;
 
 /** Passages of a quarter inch or less beside a floating table hold no text. */
 export const TABLE_WRAP_MIN_PASSAGE_PT = 18;
+/**
+ * The narrowest passage beside a drawing with square wrap (`wp:wrapSquare`, CT_WrapSquare,
+ * ECMA-376 Part 1 §20.4.2.17) that holds text: a quarter inch. The standard gives no minimum.
+ */
+export const SQUARE_WRAP_MIN_PASSAGE_PT = 18;
 
 /**
  * A layout refusal. A body wrap reflow that does not settle raises it only inside a
@@ -142,6 +148,12 @@ export interface ExclusionZone {
    */
   readonly reachesEarlierLines?: boolean;
   /**
+   * A page-framed text frame's or floating table's anchor top on the zone's page, where the
+   * text after the float resumes. `cycleZones` uses it to keep the anchor off a page that the
+   * float leaves.
+   */
+  readonly frameAnchorTop?: number;
+  /**
    * A text-anchored table, beside which text passes, whose band rises above its anchor top: a
    * negative `w:tblpY`, or a `w:topFromText` larger than the offset. The earlier lines on its page
    * that the band crosses wrap beside it. Its own position leaves out the lines that wrap adds
@@ -164,6 +176,10 @@ export interface ExclusionZone {
   readonly input: WrapExclusionInput;
   /** A header or footer paragraph's own object, carved where it is (`story-own-anchors.ts`). */
   readonly storyPlaced?: true;
+  /** A cell paragraph's own square resolved at its saved positive vertical offset. */
+  readonly cellPlaced?: true;
+  /** The table cell that lays the object out (`AnchoredDrawingRecord.cellSpan`). */
+  readonly cellSpan?: { readonly left: number; readonly right: number };
 }
 
 export interface ExclusionColumnLayout {
@@ -245,6 +261,7 @@ export function exclusionZoneFromAnchoredDrawing(options: {
       : {}),
     verticalBand: verticalBandOfExclusion(input),
     input,
+    ...(options.drawing.cellSpan ? { cellSpan: options.drawing.cellSpan } : {}),
   });
 }
 
@@ -263,6 +280,7 @@ export function mergeAvailableIntervalsAtY(
 ): readonly ScanlineInterval[] {
   let available: ScanlineInterval[] = [{ start: contentLeft, end: contentRight }];
   let wrapsTable = false;
+  let wrapsSquare = false;
   for (const zone of zones) {
     const band = zone.verticalBand;
     // Square wrap excludes the glyph band; polygon wrap clears its contour across the band.
@@ -280,11 +298,14 @@ export function mergeAvailableIntervalsAtY(
       contentLeft,
       contentRight
     );
-    if (
-      zone.sourceKind === 'table' &&
-      !atY.some((interval) => interval.start <= contentLeft && interval.end >= contentRight)
-    )
-      wrapsTable = true;
+    // A floating table, or a drawing with square wrap (`wp:wrapSquare`, CT_WrapSquare,
+    // §20.4.2.17), that narrows the line keeps it from narrow passages.
+    const narrows = !atY.some(
+      (interval) => interval.start <= contentLeft && interval.end >= contentRight
+    );
+    if (zone.sourceKind === 'table' && narrows) wrapsTable = true;
+    if (zone.sourceKind === undefined && zone.input.mode === 'square' && narrows)
+      wrapsSquare = true;
     const next: ScanlineInterval[] = [];
     for (const base of available) {
       for (const clip of atY) {
@@ -296,12 +317,17 @@ export function mergeAvailableIntervalsAtY(
     available = next;
     if (available.length === 0) break;
   }
-  // Layout leaves passages of a quarter inch or less beside floating tables empty,
-  // even when individual letters fit. Apply this after all exclusions intersect,
+  // Layout leaves passages of a quarter inch or less beside floating tables and square-wrapped
+  // drawings empty, even when individual letters fit. The standard gives no minimum. Apply this after all exclusions intersect,
   // so a second float cannot reduce an admitted passage to a column of letters.
+  // A passage of exactly a quarter inch still holds text beside a drawing.
   if (wrapsTable)
     available = available.filter(
       (interval) => interval.end - interval.start > TABLE_WRAP_MIN_PASSAGE_PT + 0.001
+    );
+  else if (wrapsSquare)
+    available = available.filter(
+      (interval) => interval.end - interval.start >= SQUARE_WRAP_MIN_PASSAGE_PT - 0.001
     );
   return Object.freeze(available);
 }
@@ -493,7 +519,25 @@ export function synthesizeParagraphWrapExclusionZones(options: {
       ...breakTimeCellPlacement(projection, options),
     });
     const ownTop = storyOwn ? storyOwnAnchorTop(projection, options) : null;
-    const anchorY = options.frameBase ? resolved.y : (ownTop ?? options.paragraphStartY + lineTop);
+    // ECMA-376 Part 1, w:tc (CT_Tc, §17.4.65), wp:anchor (CT_Anchor, §20.4.2.3),
+    // wp:wrapSquare (CT_WrapSquare, §20.4.2.17). A positive wp:posOffset
+    // (ST_PositionOffset, §20.4.2.12, §20.4.3.3) in paragraph-relative wp:positionV
+    // (CT_PosV, §20.4.2.11, ST_RelFromV, §20.4.3.5) starts at the paragraph top.
+    // The line holding the anchor can be much lower. Its offset must not move the wrap band.
+    const vertical = projection.position?.vertical;
+    const cellOffset =
+      options.cellAnchorScope?.inTableCell &&
+      projection.wrap === 'square' &&
+      !projection.anchor?.simplePos &&
+      vertical?.relativeFrom === 'paragraph' &&
+      vertical.align == null &&
+      vertical.offsetEmu != null &&
+      vertical.offsetEmu > 0
+        ? emuToPointsSafe(vertical.offsetEmu)
+        : null;
+    const anchorY = options.frameBase
+      ? resolved.y
+      : (ownTop ?? options.paragraphStartY + (cellOffset ?? lineTop));
     const measure = measureInlineDrawing(projection);
     const geometry = drawingGeometryFromProjection({
       projection,
@@ -525,6 +569,7 @@ export function synthesizeParagraphWrapExclusionZones(options: {
         allowOverlap: atom.projection.anchor?.allowOverlap ?? true,
         columnIndex: 0,
         y: anchorY,
+        ...(cellOffset !== null ? { cellPlaced: true as const } : {}),
         ...storyOwnBand(input, verticalBandOfExclusion(input), ownTop !== null && storyOwn),
       })
     );
@@ -651,11 +696,19 @@ function pageFramedBandY(
   const vertical = projection.position?.vertical;
   if (!options.frameBase || !vertical) return null;
   // Header paragraphs use cell flow, but their top-margin bands use the sheet origin.
-  const headerTopMargin =
-    options.frameBase.storyKind === 'header' &&
-    options.cellAnchorScope?.inTableCell === false &&
-    vertical.relativeFrom === 'topMargin';
-  if (options.anchorCellBox != null && !headerTopMargin) return null;
+  const headerParagraph =
+    options.frameBase.storyKind === 'header' && options.cellAnchorScope?.inTableCell === false;
+  const headerTopMargin = headerParagraph && vertical.relativeFrom === 'topMargin';
+  // A `relativeFrom="page"` top-and-bottom band (§20.4.3.5 ST_RelFromV, §20.4.2.20
+  // wrapTopAndBottom) of a header paragraph sits where the page places it, not at its anchor line. It resolves in page-content space, and the story
+  // starts at the sheet top `topMarginFrameOrigin` below the page edge.
+  const sheetTop = options.frameBase.topMarginFrameOrigin;
+  const headerPage =
+    headerParagraph &&
+    projection.wrap === 'topAndBottom' &&
+    vertical.relativeFrom === 'page' &&
+    sheetTop !== undefined;
+  if (options.anchorCellBox != null && !headerTopMargin && !headerPage) return null;
   if (!pageFramedVertically(vertical.relativeFrom) || projection.anchor?.simplePos) return null;
   const box = Object.freeze({
     x: options.contentLeft,
@@ -672,7 +725,8 @@ function pageFramedBandY(
     cellBox: null,
     layoutInCell: false,
   });
-  return resolved.layoutFallback ? null : resolved.y;
+  if (resolved.layoutFallback) return null;
+  return headerPage ? resolved.y + options.frameBase.contentInsetTop + sheetTop : resolved.y;
 }
 
 function intervalToken(intervals: readonly ScanlineInterval[]): string {

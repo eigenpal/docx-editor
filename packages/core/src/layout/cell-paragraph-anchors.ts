@@ -13,6 +13,7 @@
 import { layoutBoxBottomBelowExtentTop } from './turned-float-layout.ts';
 import type { OoxmlElement, OoxmlNode } from '@docx-editor.dev/core/store';
 import { wrapsText } from './anchor-content-top.ts';
+import { anchorParagraphBox } from './cell-lifted-anchors.ts';
 import { hasCompatibilityRule } from './compatibility/compatibility-rules.ts';
 import {
   anchorLaidOutInCell,
@@ -205,13 +206,18 @@ function withReach(entry: ParagraphAnchorEntry, deps: TableFlowDeps): ParagraphA
  */
 function paragraphAnchorBottom(
   paragraph: OoxmlElement,
-  fragment: { readonly box: LayoutBox; readonly lines: readonly LineRecord[] },
+  fragment: {
+    readonly box: LayoutBox;
+    readonly lines: readonly LineRecord[];
+    readonly anchorDisplacement?: number;
+  },
   deps: TableFlowDeps,
   scope: CellAnchorScope,
   wrappingOnly = true
 ): number | undefined {
   if (!deps.inlineDrawingLayout) return undefined;
-  const paragraphTop = fragment.box.y;
+  // A paragraph moved below its own lifted object keeps that object where it was.
+  const paragraphTop = anchorParagraphBox(fragment).y;
   let lowest: number | undefined;
   for (const anchor of visibleInCellReaches(paragraph, deps, scope, wrappingOnly)) {
     const line = fragment.lines.find(

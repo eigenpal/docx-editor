@@ -72,6 +72,13 @@ export interface SemanticLayoutOptions {
   /** Header/footer stories to attach per page; absent means no furniture. */
   readonly furniture?: PageFurniture;
   /**
+   * The page count a first pass found, which header and footer page fields show while their
+   * heights size the content box (`furniture-page-count.ts`).
+   *
+   * @internal
+   */
+  readonly furniturePageCount?: number;
+  /**
    * Which tracked revisions this pass resolves away (ECMA-376 §17.13).
    *
    * `all-markup` (the default) lays out both halves of every change. `proposed` lays out what

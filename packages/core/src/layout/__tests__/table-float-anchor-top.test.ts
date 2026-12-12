@@ -119,3 +119,41 @@ test('before mode 15, a table below the page top does not keep the space before'
   expect(placed.MID).toBeCloseTo(0, 1);
   expect(placed.TWO).toBeCloseTo(OFFSET, 1);
 });
+
+test('a fitting text table stays when the kept paragraphs below it move together', () => {
+  const group = p('MID', '<w:keepNext/>' + plain).repeat(14) + p('END', plain);
+  // The group fits the free space before the table takes its 100pt, or it already
+  // needs a new page. In both cases the table fits on the original page.
+  for (const count of [34, 42]) {
+    const layout = lay(p('Lead', plain).repeat(count) + float(21, 9400) + group);
+    const placed = tops(layout);
+    expect(placed.TWO).toBeCloseTo(count * 12 + 1, 1);
+    expect(placed.MID).toBeUndefined();
+    expect(layout.pages).toHaveLength(2);
+  }
+});
+
+test('kept paragraphs still fit beside a narrow table', () => {
+  const body =
+    p('Lead', plain).repeat(34) +
+    float(21) +
+    p('MID', '<w:keepNext/>' + plain).repeat(14) +
+    p('END', plain);
+  expect(tops(lay(body)).END).toBeCloseTo(48 * 12, 1);
+});
+
+test('a text frame keeps the first page of a split text-anchored table', () => {
+  const frame =
+    '<w:framePr w:w="4100" w:wrap="around" w:vAnchor="text" w:hAnchor="page" w:x="650" w:y="200"/>';
+  const table = float(601, 4800)
+    .replace(/<w:trPr>.*?<\/w:trPr>/, '')
+    .replace(p('TWO', plain), p('Cell', plain).repeat(14));
+  const section =
+    '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+  const layout = lay(
+    p('Lead', plain) + p('Heading', frame + plain) + table + p('After', plain) + section
+  );
+  expect(layout.pages).toHaveLength(2);
+  expect(tops(layout).Heading).toBeCloseTo(22, 1);
+  expect(tops(layout).TWO).toBeCloseTo(42, 1);
+});

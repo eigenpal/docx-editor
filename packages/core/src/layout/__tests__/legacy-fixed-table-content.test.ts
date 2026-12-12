@@ -207,9 +207,14 @@ describe('legacy fixed table content edges', () => {
     for (const cell of [
       '<w:tcMar><w:left w:w="20" w:type="pct"/></w:tcMar>',
       '<w:tcBorders><w:left w:val="double" w:sz="4"/></w:tcBorders>',
-      '<w:tcBorders><w:left w:val="single" w:sz="8"/></w:tcBorders>',
     ])
       expect(structure(document('', cell)).outerRuleOffsetPt).toBeUndefined();
+  });
+  test('a cell whose left and right rules differ in width still aligns its content', () => {
+    // 17.4.66 `w:tcBorders`: a 1pt left rule beside a 0.5pt right rule moves the grid out by
+    // the cell margin, as equal rules do.
+    const cell = '<w:tcBorders><w:left w:val="single" w:sz="8"/></w:tcBorders>';
+    expect(structure(document('', cell)).outerRuleOffsetPt).toBe(structure().outerRuleOffsetPt);
   });
   test('a later row with another leading margin keeps the first row origin', () => {
     // 17.4.68 `w:tcMar`: leading-aligned rows share the origin of the first of them.

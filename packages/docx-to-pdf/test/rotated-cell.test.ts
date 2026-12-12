@@ -127,3 +127,24 @@ test.each([
     await pdf.loadingTask.destroy();
   }
 });
+
+test('a top-to-bottom label advances down from the top right of its cell', async () => {
+  const result = await exportPdf(docx(TABLE.replace('btLr', 'tbRl')), {
+    useSystemFonts: false,
+    fonts: { sources: [fontSource], defaultFont: { family: FAMILY, sizeHalfPoints: 22 } },
+  });
+  const pdf = await getDocument({ data: result.bytes.slice(), useSystemFonts: false }).promise;
+  try {
+    const content = await (await pdf.getPage(1)).getTextContent();
+    const label = content.items.find((item) => 'str' in item && item.str === 'Up');
+    if (!label || !('transform' in label)) throw Error('missing rotated label');
+    expect(Math.abs(label.transform[0]!)).toBeLessThan(1e-6);
+    expect(label.transform[1]).toBeLessThan(0);
+    expect(label.transform[4]).toBeGreaterThan(72);
+    expect(label.transform[4]).toBeLessThan(144);
+    expect(label.transform[5]).toBeGreaterThan(696);
+    expect(label.transform[5]).toBeLessThanOrEqual(720);
+  } finally {
+    await pdf.loadingTask.destroy();
+  }
+});

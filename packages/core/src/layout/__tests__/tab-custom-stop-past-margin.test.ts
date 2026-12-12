@@ -178,7 +178,7 @@ describe('where the rule does not hold', () => {
     }
   });
 
-  test('a table cell keeps its own tab rule in every mode', () => {
+  test('in a table cell a stop past the cell edge opens the next line from mode 15 on', () => {
     const cell = (mode: number) => {
       const paragraph = `<w:p><w:pPr>${stops(9000)}</w:pPr>${run('Text') + tab}</w:p>`;
       const table =
@@ -189,7 +189,7 @@ describe('where the rule does not hold', () => {
         .map((line) => line.spans.map((span) => span.text).join(''))
         .filter((text) => text !== '');
     };
-    expect(cell(15)).toEqual(['Text\t']);
+    expect(cell(15)).toEqual(['Text', '\t']);
     expect(cell(14)).toEqual(['Text\t']);
   });
 
@@ -213,7 +213,7 @@ describe('where the rule does not hold', () => {
     expect(beside(15)).toEqual(['Text\t']);
   });
 
-  test('the edge is unset in a legacy mode, in a table cell, and beside a wrapped object', () => {
+  test('the edge is unset in a legacy mode and beside a wrapped object; a cell takes its text edge', () => {
     const margin = { left: 0, right: 400 };
     const modern = { customStopPastMarginOpensLine: true, marginExtent: margin };
     expect(tabOpensLineEdge(modern, 350, true)).toBeUndefined();
@@ -222,6 +222,6 @@ describe('where the rule does not hold', () => {
     const inCell = { ...modern, cellAnchorScope: { inTableCell: true } } as Parameters<
       typeof tabOpensLineEdge
     >[0];
-    expect(tabOpensLineEdge(inCell, 350, false)).toBeUndefined();
+    expect(tabOpensLineEdge(inCell, 350, false)).toBe(400);
   });
 });

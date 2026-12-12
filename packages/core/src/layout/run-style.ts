@@ -327,6 +327,8 @@ export function resolveRunStyle(
   // Theme references resolve through the document's theme language only; the run's own
   // language never selects a theme face.
   let hasLatinFontReference = false;
+  // An `w:ascii` or `w:asciiTheme` at some level: a later hAnsi face then keeps its own slot.
+  let asciiAuthored = false;
   // The complex-script lane, resolved beside the Latin one and chosen at the end.
   const complex: ComplexScriptLane = { ...COMPLEX_SCRIPT_DEFAULTS };
   // Each effect is one element, so a later level replaces the whole effect of an earlier one.
@@ -366,17 +368,25 @@ export function resolveRunStyle(
         // ascii face beside an `w:hAnsiTheme`, which `applyHAnsiFontSlots` applies.
         const theme = (token: string | undefined) =>
           themeFonts ? themeFontFamilyOf(token, themeFonts) : null;
+        // Each attribute inherits on its own (`rFonts`, CT_Fonts, §17.3.2.26): an hAnsi face
+        // stands in for the ascii face only while no level has named an ascii face.
+        const namesAscii = attributes?.asciiTheme !== undefined || attributes?.ascii !== undefined;
         const family =
           theme(attributes?.asciiTheme) ??
           paintedFontFamilyName(attributes?.ascii) ??
-          theme(attributes?.hAnsiTheme) ??
-          paintedFontFamilyName(attributes?.hAnsi);
+          (asciiAuthored && !namesAscii
+            ? undefined
+            : (theme(attributes?.hAnsiTheme) ?? paintedFontFamilyName(attributes?.hAnsi)));
         if (family) style.fontFamily = family;
         // A theme reference with no theme face to resolve to still replaces the format
         // default beneath it, so the run takes the surface default face. (A built-in
         // theme would give Aptos here; probe n01.)
-        else if (attributes?.asciiTheme !== undefined || attributes?.hAnsiTheme !== undefined)
+        else if (
+          attributes?.asciiTheme !== undefined ||
+          (attributes?.hAnsiTheme !== undefined && !asciiAuthored)
+        )
           style.fontFamily = null;
+        asciiAuthored ||= namesAscii;
         // The eastAsia slot resolves independently, on the same theme-over-explicit rule.
         // An rFonts that authors only Latin faces leaves an inherited eastAsia face alone,
         // which is how the docDefaults' `w:eastAsiaTheme` survives a style chain that only

@@ -147,12 +147,19 @@ export function addFloatingTableExclusions(
         // The earlier lines a rising band crosses wrap beside it, in every column too.
         wrapsWhenRising: inBodyFlow && bandRisesAboveText(metadata.float),
       });
+      const anchorTop = page.fragments.find(
+        (fragment) => fragment.kind === 'paragraph' && fragment.paragraphId === metadata.anchorId
+      )?.box.y;
       if (!pageZones) {
         result ??= new Map(drawingZones);
         pageZones = [...(drawingZones.get(pageIndex) ?? [])];
         result.set(pageIndex, pageZones);
       }
-      pageZones.push(zone);
+      pageZones.push(
+        inBodyFlow && metadata.float.vertAnchor !== 'text' && anchorTop !== undefined
+          ? { ...zone, frameAnchorTop: anchorTop }
+          : zone
+      );
     }
   }
   return result ?? drawingZones;
@@ -411,9 +418,8 @@ function probeTableHeight(
  * a page- or margin-framed table, or a text-anchored one raised above its anchor.
  *
  * The table's box does not follow the flow, so the lines before its anchor on that page must
- * clear it too. Clearing moves them, and the anchor after them, below the table. When the
- * anchor then no longer fits, the band exceeds the page and the anchor opens the next page:
- * the table follows its anchor there, and the earlier lines keep their places. A raised table
+ * clear it too. When the earlier lines no longer fit, the table follows its anchor to the
+ * next page, and the earlier lines keep their places. A raised table
  * is priced where its anchor was before the lines it moved (`pushed`), as it is placed.
  *
  * Only a column-spanning table in single-column flow is priced. Lines beside a narrower table,
@@ -430,7 +436,8 @@ function coveredLinesAnchorBand(
     readonly verticalFrames: TableVerticalAnchorFrames;
     readonly earlier: readonly BlockFragmentRecord[];
   },
-  pushed: number
+  pushed: number,
+  shared: boolean
 ): number {
   const column = placement.frames.text;
   const raised = raisedAboveText(anchor.float);
@@ -484,8 +491,10 @@ function coveredLinesAnchorBand(
       firstTop = Math.min(firstTop, box.y);
   }
   if (firstTop > placement.anchorY) return 0;
-  // A raised table stays while the lines it moves fit below it; its anchor may move on alone.
-  return bandBottom - firstTop + (raised ? 0 : placement.anchorExtent);
+  // For a single w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57), first fit the
+  // displaced content. The next paragraph may then move alone, also for a page
+  // or margin anchor (ST_VAnchor §17.18.100). Keep shared page anchors together.
+  return bandBottom - firstTop + (shared && !raised ? placement.anchorExtent : 0);
 }
 
 export function requiredAnchorBand(
@@ -496,7 +505,7 @@ export function requiredAnchorBand(
   deps: TableFlowDeps,
   placement: {
     readonly anchorY: number;
-    /** Height of the anchor's first line, which must fit below any cleared table. */
+    /** Height of the first line for tables that must stay with a shared anchor. */
     readonly anchorExtent: number;
     readonly frames: TableAnchorFrames;
     readonly verticalFrames: TableVerticalAnchorFrames;
@@ -573,7 +582,8 @@ export function requiredAnchorBand(
       shift.dy -
       placement.anchorY +
       Math.min(0, anchor.float.yPt);
-    height = Math.max(height, band, coveredLinesAnchorBand(anchor, width, deps, placement, pushed));
+    const covered = coveredLinesAnchorBand(anchor, width, deps, placement, pushed, here.length > 1);
+    height = Math.max(height, band, covered);
   }
   return height;
 }
@@ -608,8 +618,26 @@ export function anchorTableBandOf(
 }
 
 /**
- * Whether the tables that wait for `paragraphId` stay on the page that its `w:pageBreakBefore`
- * closes. A text-anchored table goes where the body flow reaches it, and the break moves only
+ * A w:keepNext group (CT_OnOff, ECMA-376 Part 1 §17.3.1.15) needs room below
+ * its text-anchored w:tblpPr table (CT_TblPPr, §17.4.57). The line breaker
+ * measures that clearance separately from the line height used by the group.
+ */
+export function keptTableSkip(zones: readonly ExclusionZone[], id: string, skip = 0): number {
+  return skip > 0 &&
+    zones.some(
+      (zone) =>
+        zone.sourceKind === 'table' &&
+        zone.anchorParagraphId === id &&
+        !zone.pageFramedBand &&
+        !zone.continuedTablePart
+    )
+    ? skip
+    : 0;
+}
+
+/**
+ * Whether the tables that wait for `paragraphId` stay on the page that a page break or
+ * a keep group closes. A text-anchored table goes where the body flow reaches it, and the break moves only
  * the anchor paragraph. A table that does not fit is not split here: it follows its anchor.
  *
  * The tables stay only when each one is text-anchored and `fits` finds room for them below the

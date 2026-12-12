@@ -36,6 +36,7 @@ const MODE_MATRIX = {
   floatingTableOverlapMovesLeft: 'modern',
   headerFooterAnchorsWrapText: 'modern',
   headerRowsKeepWithBody: 'modern',
+  isolatedHeaderKeepsWhole: 'legacy',
   justifiedSpaceShrink: 'modern',
   keepNextGivesTailLines: 'modern',
   legacyPercentTableContentWidth: 'legacy',
@@ -60,8 +61,10 @@ const MODE_MATRIX = {
   wrappedAnchorsEndAtBottomMargin: 'modern',
   wrappedAnchorsEndOnSheet: 'legacy',
   wrappedAnchorsStayBelowTopMargin: 'modern',
+  columnOffsetsBesideSquare: 'legacy',
   lineAnchorsBeforeBandPush: 'legacy',
   sectionMarkAfterTableKeepsLine: 'modern',
+  leadingPageBreakTextKeepsSpaceBefore: 'legacy',
   ownTableKeepsPageTopSpaceBefore: 'legacy',
   columnAlignmentFollowsIndents: 'legacy',
 } as const satisfies Record<ModeRuleName, 'legacy' | 'modern'>;

@@ -57,7 +57,8 @@ function coordinate(value: string | undefined): number | null {
 /** Reject content whose pagination or external anchors need a separate frame story. */
 export function supportsParagraphFrameContent(
   paragraph: OoxmlElement,
-  drawings?: InlineDrawingLayoutContext
+  drawings?: InlineDrawingLayoutContext,
+  onPictureAnchor?: () => void
 ): boolean {
   const pending = [paragraph];
   let count = 0;
@@ -74,7 +75,25 @@ export function supportsParagraphFrameContent(
         resource?.kind === 'ready' ||
         (resource?.kind === 'unrenderable' &&
           (resource.mime === 'image/x-emf' || resource.mime === 'image/x-wmf'));
-      if (projection?.kind !== 'inline' || projection.textboxStory || !drawable) return false;
+      if (!projection || projection.textboxStory || !drawable) return false;
+      if (projection.kind !== 'inline') {
+        // Only a nonwrapping picture has no independent flow to resolve.
+        // wp:anchor (CT_Anchor, ECMA-376 Part 1 §20.4.2.3) with
+        // wp:wrapNone (CT_WrapNone, §20.4.2.15).
+        const position = projection.position;
+        if (
+          !onPictureAnchor ||
+          projection.kind !== 'anchored' ||
+          !projection.picture ||
+          projection.wrapGeometry?.element !== 'none' ||
+          position?.horizontal.relativeFrom !== 'column' ||
+          position.horizontal.offsetEmu === null ||
+          position.vertical.relativeFrom !== 'paragraph' ||
+          position.vertical.offsetEmu === null
+        )
+          return false;
+        onPictureAnchor();
+      }
       continue;
     }
     if (node.namespaceUri !== W) return false;

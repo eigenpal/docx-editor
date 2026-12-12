@@ -22,6 +22,8 @@ This package is private. In this repository, workspace packages and examples use
 | --- | --- | --- |
 | `@docx-editor.dev/hyphenation-patterns/da` | Danish | MIT |
 | `@docx-editor.dev/hyphenation-patterns/de` | German, reformed spelling | MIT |
+| `@docx-editor.dev/hyphenation-patterns/fr` | French | MIT |
+| `@docx-editor.dev/hyphenation-patterns/pl` | Polish | MIT |
 | `@docx-editor.dev/hyphenation-patterns/no` | Norwegian Bokmål and Nynorsk | Notice in `LICENSE.md` |
 
 ## Use the patterns

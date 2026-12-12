@@ -60,7 +60,16 @@ const fragmentCitations = new WeakMap<BlockFragmentRecord, boolean>();
 function fragmentCitesFootnote(fragment: BlockFragmentRecord): boolean {
   let cites = fragmentCitations.get(fragment);
   if (cites === undefined) {
-    cites = fragment.kind === 'paragraph' && fragment.lines.some(citesFootnote);
+    cites =
+      fragment.kind === 'paragraph'
+        ? fragment.lines.some(citesFootnote)
+        : // A citation in a table cell opens the area as one in body text does (`footnoteReference`,
+          // CT_FtnEdnRef, §17.11.14). A repeated header row cites nothing new on this page.
+          fragment.rows.some(
+            (row) =>
+              !row.isHeaderRepeat &&
+              row.cells.some((cell) => cell.blocks.some(fragmentCitesFootnote))
+          );
     fragmentCitations.set(fragment, cites);
   }
   return cites;
@@ -98,15 +107,20 @@ function pageAreaHoldsSpaceAfter(layout: CompatibilityLayout): boolean {
  * The auto line spacing below a line's glyph band that the body pass leaves out of the
  * budget. At the bottom of a plain page it may cross the text margin. Above a footnote
  * area it must fit, the same as {@link closingSpaceAfterPt}, so none of it is dropped. Legacy
- * modes drop it there too.
+ * modes drop it there too. A line that holds only a section mark takes no room in this budget.
  */
 export function droppableSpacingPt(
   reservePt: number | undefined,
   fragments: readonly BlockFragmentRecord[],
   pending: readonly SpannedLine[],
-  line: SpannedLine & { readonly trailingSpacing: number },
+  line: SpannedLine & {
+    readonly trailingSpacing: number;
+    readonly height: number;
+    readonly sectionMarkOnly?: true;
+  },
   layout: CompatibilityLayout
 ): number {
+  if (line.sectionMarkOnly) return line.height;
   if (line.trailingSpacing <= 0 || (reservePt ?? 0) <= 0) return line.trailingSpacing;
   if (!hasCompatibilityRule(layout.compatibilityMode, 'noteAreaHoldsLineSpacing')) {
     return line.trailingSpacing;

@@ -49,6 +49,14 @@ export function shiftAnchoredDrawing(
     ...drawing,
     x: drawing.x + dx,
     y: drawing.y + dy,
+    ...(drawing.cellSpan
+      ? {
+          cellSpan: Object.freeze({
+            left: drawing.cellSpan.left + dx,
+            right: drawing.cellSpan.right + dx,
+          }),
+        }
+      : {}),
     paintBounds: shiftBox(drawing.paintBounds, dx, dy),
     hitBounds: shiftBox(drawing.hitBounds, dx, dy),
     geometry: Object.freeze({

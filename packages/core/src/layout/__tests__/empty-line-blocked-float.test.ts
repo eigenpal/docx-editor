@@ -78,13 +78,15 @@ describe('an empty paragraph beside a square float', () => {
     expect(empty!.lines[0]!.box.y).toBeCloseTo(text!.lines[0]!.box.y, 3);
   });
 
-  test('the empty paragraphs a floating table anchors to keep their place', () => {
+  // A floating table (`w:tblpPr`, CT_TblPPr, ECMA-376 Part 1, 17.4.57) leaves the paragraph
+  // mark a passage only when it is wider than the minimum passage beside a table, as for text.
+  const besideTable = (width: number) => {
     const table =
       '<w:tbl><w:tblPr><w:tblpPr w:leftFromText="180" w:rightFromText="180" w:vertAnchor="text" ' +
       'w:horzAnchor="margin" w:tblpX="-90" w:tblpY="86"/>' +
-      '<w:tblW w:w="9200" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="9200"/></w:tblGrid>' +
+      `<w:tblW w:w="${width}" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid>` +
       '<w:tr><w:trPr><w:trHeight w:val="2000" w:hRule="exact"/></w:trPr><w:tc><w:tcPr>' +
-      '<w:tcW w:w="9200" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+      `<w:tcW w:w="${width}" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>Cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`;
     const part = load(
       `<w:document xmlns:w="${WML_NAMESPACE_URI}"><w:body><w:p><w:r><w:t>Lead</w:t></w:r></w:p>` +
         `${table}<w:p/><w:p/>` +
@@ -93,11 +95,24 @@ describe('an empty paragraph beside a square float', () => {
     const layout = layoutSemanticDocument(part, 1, {
       measurer: createFixedMeasurer(6, 14),
     });
-    const [lead, first, second] = (layout.pages[0]!.fragments as ParagraphFragmentRecord[]).filter(
+    const fragments = layout.pages[0]!.fragments;
+    const floating = fragments.find((fragment) => fragment.kind === 'table')!;
+    const [lead, first, second] = (fragments as ParagraphFragmentRecord[]).filter(
       (fragment) => fragment.kind === 'paragraph'
     );
-    expect(first!.box.y).toBeCloseTo(lead!.box.height, 3);
-    expect(second!.box.y).toBeCloseTo(first!.box.y + first!.box.height, 3);
+    return { floating, lead: lead!, first: first!, second: second! };
+  };
+
+  test('the empty paragraphs a floating table anchors move below it without a passage', () => {
+    const { floating, first, second } = besideTable(9200);
+    expect(first.box.y).toBeCloseTo(floating.box.y + floating.box.height, 3);
+    expect(second.box.y).toBeCloseTo(first.box.y + first.box.height, 3);
+  });
+
+  test('the empty paragraphs a floating table anchors keep their place beside a passage', () => {
+    const { lead, first, second } = besideTable(8000);
+    expect(first.box.y).toBeCloseTo(lead.box.height, 3);
+    expect(second.box.y).toBeCloseTo(first.box.y + first.box.height, 3);
   });
 
   test('keeps its place beside a float that leaves a passage', () => {

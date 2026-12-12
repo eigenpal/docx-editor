@@ -24,7 +24,9 @@ export function positionedTableOriginX(
   const float = structure.float;
   if (!float) return frames.text.left + tableOriginX(structure, frames.text.width);
   const width = structure.columnWidthsPt.reduce((sum, column) => sum + column, 0);
-  const origin = tableFloatOriginX(float, width, frames);
+  // w:tblpPr (CT_TblPPr, ECMA-376 Part 1 §17.4.57) positions the outside
+  // of the frame. Its grid starts half a side rule inside that frame.
+  const origin = tableFloatOriginX(float, width, frames, structure.outerRuleOffsetPt);
   const first = structure.rows[0]?.cells[0];
   if (
     !hasCompatibilityRule(compatibilityMode, 'floatingTableContentOrigin') ||
@@ -166,17 +168,18 @@ function alignedOriginX(structure: SemanticTableStructure, containerWidthPt: num
 export function tableFloatOriginX(
   float: TableFloatPosition,
   tableWidthPt: number,
-  frames: TableAnchorFrames
+  frames: TableAnchorFrames,
+  insetPt = 0
 ): number {
   const frame = frames[float.horzAnchor];
   const frameIndentPt = float.frameIndentPt ?? 0;
-  const slack = frame.width - (tableWidthPt + frameIndentPt);
+  const slack = frame.width - (tableWidthPt + frameIndentPt + 2 * insetPt);
   let x: number;
   if (float.xSpec === 'center') x = frame.left + slack / 2;
   else if (float.xSpec === 'right' || float.xSpec === 'outside') x = frame.left + slack;
   else if (float.xSpec) x = frame.left;
   else x = frame.left + float.xPt;
-  x += frameIndentPt;
+  x += frameIndentPt + insetPt;
   if (!Number.isFinite(x)) return frame.left;
   const pageRight = frames.page.left + frames.page.width;
   return Math.max(frames.page.left, Math.min(x, pageRight));

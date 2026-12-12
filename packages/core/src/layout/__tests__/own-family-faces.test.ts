@@ -102,3 +102,14 @@ test('an own-face stand-in of another style is not an installed face', () => {
   const regular = fontRequestKey({ family: 'Meiryo', weight: 400, style: 'normal' });
   expect(documentStandInFaces(configuration).has(regular)).toBe(false);
 });
+
+test('a missing bold face uses the supplied weight of the same style', () => {
+  expect(
+    standIns('Brand', [
+      source('Brand', 400, 'normal'),
+      source('Brand', 700, 'normal'),
+      source('Brand', 400, 'italic'),
+      source('Brand', 600, 'italic'),
+    ]).faces
+  ).toEqual(['700 italic > Brand 600 italic']);
+});

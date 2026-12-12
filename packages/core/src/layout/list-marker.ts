@@ -6,11 +6,13 @@ import type { TextMeasurer } from './semantic-records.ts';
 import type { ImageResourceState } from '../store/package/image-resources.ts';
 import type { LayoutBox, ListMarkerRecord } from './semantic-records.ts';
 import type { ResolvedListItem } from './list-resolve.ts';
+import type { LineMarkerDrop } from './run-vertical-alignment.ts';
 import type { OoxmlProperty } from '../store/store/tree-op-types.ts';
 import {
   firstLineShift,
   listMarkerBox,
   listMarkerAscent,
+  listMarkerCenter,
   listMarkerEffectRoom,
   listMarkerWidth,
 } from './list-marker-geometry.ts';
@@ -92,6 +94,7 @@ export function listMarkerFirstLineMetrics(
   readonly firstLineMinimumBaseline?: number;
   readonly firstLineMarkerAscent?: number;
   readonly firstLineMarkerEffectRoom?: number;
+  readonly firstLineMarkerCenter?: number;
 } {
   if (!item) return {};
   // A picture bullet REPLACES `w:lvlText`, so the glyph metrics never apply beside it.
@@ -99,9 +102,12 @@ export function listMarkerFirstLineMetrics(
   const baseline = listMarkerAscent(item, measurer);
   if (!(baseline > 0)) return {};
   const room = listMarkerEffectRoom(item);
-  return room > 0
-    ? { firstLineMarkerAscent: baseline, firstLineMarkerEffectRoom: room }
-    : { firstLineMarkerAscent: baseline };
+  const center = listMarkerCenter(item, measurer);
+  return {
+    firstLineMarkerAscent: baseline,
+    ...(room > 0 ? { firstLineMarkerEffectRoom: room } : {}),
+    ...(center === undefined ? {} : { firstLineMarkerCenter: center }),
+  };
 }
 
 /** What the first-line metrics read off one prepared paragraph. */
@@ -198,13 +204,15 @@ export function listMarkerAlignShift(
 export function publishListMarker(
   item: ResolvedListItem | undefined,
   measurer: TextMeasurer,
-  firstLine: { readonly box: LayoutBox; readonly baseline: number } | undefined,
+  firstLine: (LineMarkerDrop & { readonly box: LayoutBox; readonly baseline: number }) | undefined,
   originX = 0,
   rtlExtent?: number,
   resolvePictureBullet?: ListPictureBulletResolver
 ): ListMarkerRecord | undefined {
   if (!item || !firstLine) return undefined;
   if (!item.markerText && !item.picBullet) return undefined;
+  // A line that centers its runs moves the marker glyphs off the text's baseline (17.3.1.39).
+  if (firstLine.markerDrop) item = droppedMarker(item, firstLine.markerDrop);
   const width = listMarkerWidth(item, measurer);
   const box = listMarkerBox(
     directionalItem(item, rtlExtent !== undefined),
@@ -259,4 +267,10 @@ export function publishListMarker(
     ...picture,
     ...(pieces ? { pieces } : {}),
   };
+}
+
+/** The item with its marker glyphs lowered by `drop` points. */
+function droppedMarker(item: ResolvedListItem, drop: number): ResolvedListItem {
+  const style = item.markerStyle;
+  return { ...item, markerStyle: { ...style, baselineShiftPt: style.baselineShiftPt - drop } };
 }

@@ -141,18 +141,55 @@ export function exclusionZoneChangeCount(previous: Zones, next: Zones): number {
  * paragraph, taken from another phase, would keep text from a place where nothing paints.
  */
 export function cycleZones(cycle: readonly Zones[]): Zones {
-  const merged = new Map(cycle[0]!);
+  const lastPages = lastFramePages(cycle);
+  const merged = new Map<number, readonly ExclusionZone[]>();
+  for (const [page, zones] of cycle[0]!)
+    merged.set(
+      page,
+      zones.map((zone) => leftFrameTail(zone, page, lastPages) ?? zone)
+    );
   for (const zonesByPage of cycle.slice(1))
     for (const [page, zones] of zonesByPage) {
       const own = merged.get(page) ?? [];
       const known = new Set(own.map((zone) => exclusionLayoutToken([zone])));
-      const added = zones.filter(
-        (zone) =>
-          zone.pageFramedBand === true &&
-          zone.sourceKind !== 'furniture' &&
-          !known.has(exclusionLayoutToken([zone]))
-      );
+      const added = zones
+        .filter((zone) => zone.pageFramedBand === true && zone.sourceKind !== 'furniture')
+        .map((zone) => leftFrameTail(zone, page, lastPages) ?? zone)
+        .filter((zone) => !known.has(exclusionLayoutToken([zone])));
       if (added.length) merged.set(page, [...own, ...added]);
     }
   return merged;
+}
+
+/** The last page each page-framed text frame or floating table of a cycle reaches, by zone id. */
+function lastFramePages(cycle: readonly Zones[]): ReadonlyMap<string, number> {
+  const last = new Map<string, number>();
+  for (const zonesByPage of cycle)
+    for (const [page, zones] of zonesByPage)
+      for (const zone of zones)
+        if (zone.frameAnchorTop !== undefined)
+          last.set(zone.drawingNodeId, Math.max(page, last.get(zone.drawingNodeId) ?? page));
+  return last;
+}
+
+/**
+ * A page-framed text frame (`w:framePr`, CT_FramePr, ECMA-376 Part 1 §17.3.1.11) or floating
+ * table (`w:tblpPr`, CT_TblPPr, §17.4.57) that a cycle places on a later page leaves this one: the text before its anchor keeps its place here, and
+ * the anchor, with the frame, starts on the later page. So its zone here is only the band from
+ * the anchor top down, which turns the anchor away.
+ */
+function leftFrameTail(
+  zone: ExclusionZone,
+  page: number,
+  lastPages: ReadonlyMap<string, number>
+): ExclusionZone | undefined {
+  const top = zone.frameAnchorTop;
+  if (top === undefined || (lastPages.get(zone.drawingNodeId) ?? page) <= page) return undefined;
+  const band = { x: zone.verticalBand.x, y: top, width: zone.verticalBand.width, height: 1e4 };
+  return {
+    ...zone,
+    y: top,
+    verticalBand: band,
+    input: { ...zone.input, mode: 'topAndBottom', contentBounds: band, polygon: null },
+  };
 }

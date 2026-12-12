@@ -1,7 +1,7 @@
 import { WML_NAMESPACE_URI, type OoxmlElement, type OoxmlNode } from '@docx-editor.dev/core/store';
 import { sameOoxmlProperty } from '../store/package/ooxml-property-content.ts';
 import type { SemanticTableCell, SemanticTableRow } from './semantic-table.ts';
-import type { TableBorderBox } from './table-borders.ts';
+import type { TableBorderBox, TableBorderSide } from './table-borders.ts';
 import { cellContentInsets } from './table-cell-geometry.ts';
 import { cellSpacingGeometry } from './table-cell-spacing.ts';
 import { withSpacingFrame } from './table-spacing-frame.ts';
@@ -77,7 +77,13 @@ export function hasUnsupportedRowGeometry(
     if (++visited > 100_000) return true;
     const node = pending.pop()!;
     if (node.kind === 'textValue' || node.kind === 'paragraph' || node.kind === 'table') continue;
-    if (node.namespaceUri === WML_NAMESPACE_URI && REVISION_RECORDS.has(node.localName)) continue;
+    // Row properties live outside cells. Do not spend the row scan budget
+    // on w:tcPr (CT_TcPr, ECMA-376 Part 1 §17.4.69) in a large table.
+    if (
+      node.namespaceUri === WML_NAMESPACE_URI &&
+      (node.localName === 'tcPr' || REVISION_RECORDS.has(node.localName))
+    )
+      continue;
     // Row exceptions are preserved, but the structure reader does not resolve their geometry.
     // A margin exception is resolved per cell; one stating only top and bottom sides leaves
     // the leading edge, and so this placement, unchanged.
@@ -252,12 +258,18 @@ export function legacyFixedTableContentOffset(
     for (const cell of row.cells) {
       if (cell.vMergeContinue) continue;
       const borders = cell.contentBorders ?? cell.borders;
-      // A row's exception borders leave rows placed alone where they are.
+      // Left and right rules of different widths take the rule only as simple rules (17.4.66
+      // `w:tcBorders`): captured controls cover single rules of 0.5 to 3pt.
+      const simple = (side: TableBorderSide) =>
+        side.state === 'edge' &&
+        ['single', 'thick'].includes(side.style) &&
+        (side.line === undefined || ['single', 'thick'].includes(side.line));
       if (
         !(placed && cell.rowTableBorders) &&
         borders.left.state === 'edge' &&
         borders.right.state === 'edge' &&
-        borders.left.widthPt !== borders.right.widthPt
+        borders.left.widthPt !== borders.right.widthPt &&
+        !(simple(borders.left) && simple(borders.right))
       )
         return undefined;
       for (const cellSide of ['left', 'right'] as const) {

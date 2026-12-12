@@ -122,6 +122,10 @@ export const MODE_RULES = {
     'Header and footer text outside tables wraps around anchored objects',
     'ECMA-376 Part 1 §20.4.2.3 anchor'
   ),
+  isolatedHeaderKeepsWhole: legacy(
+    'A row marked as a header after a body row moves whole but does not repeat',
+    'ECMA-376 Part 1 §17.4.49 tblHeader'
+  ),
   headerRowsKeepWithBody: modern(
     'Header rows keep with the opening body rows; the table starts on the next page if both do not fit',
     'ECMA-376 Part 1 §17.4.49 tblHeader'
@@ -199,7 +203,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.3.3.32 tab'
   ),
   customStopPastMarginOpensLine: modern(
-    'Outside a table cell and away from wrapped objects, a tab after content whose next stop is a custom left stop past the margin opens the next line and reaches its first stop there. A stop up to the margin takes the tab on its line. In legacy modes the tab stays on its line',
+    'Away from wrapped objects, a tab after content whose next stop is a custom left stop past the margin, or past the text edge of its table cell, opens the next line and reaches its first stop there. A stop up to that edge takes the tab on its line. In legacy modes the tab stays on its line',
     'ECMA-376 Part 1 §17.3.3.32 tab'
   ),
   oversizedRowKeepGroupReleases: legacy(
@@ -239,7 +243,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.3.3.1 br'
   ),
   noBreakSpacesStretch: legacy(
-    'On a justified line a no-break space (U+00A0) that ends a span stretches as a space does. Modern modes keep its advance',
+    'On justified lines, nonbreaking spaces stretch at span ends and before question marks, exclamation marks, colons, or semicolons. Modern modes keep its advance',
     'ECMA-376 Part 1 §17.3.1.13 jc'
   ),
   repeatBoundaryUsesHeaderRule: legacy(
@@ -282,6 +286,10 @@ export const MODE_RULES = {
     'An object aligned left or right in its column aligns with the left or right indent of its anchor paragraph',
     'ECMA-376 Part 1 §20.4.2.10 positionH'
   ),
+  columnOffsetsBesideSquare: legacy(
+    'Column offsets on an anchor-only line start at the wider passage beside a square that selects the largest side',
+    'ECMA-376 Part 1 §20.4.2.17 wrapSquare and §20.4.2.10 positionH'
+  ),
   lineAnchorsBeforeBandPush: legacy(
     'An object positioned from the first line of a paragraph measures from where that line was before a wrapping band above pushed it down',
     'ECMA-376 Part 1 §20.4.2.11 positionV'
@@ -291,8 +299,12 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §20.4.2.11 positionV'
   ),
   sectionMarkAfterTableKeepsLine: modern(
-    'An empty paragraph that only carries the mark of a section before a continuous section keeps its line and its space after when a table is directly before it. Its space before is not applied. In legacy modes it takes no room there either',
+    'An empty paragraph that only carries the mark of a section before a continuous section keeps its line and its space after after a table, unless the table floats relative to that mark. Its space before is not applied. In legacy modes it takes no room there either',
     'ECMA-376 Part 1 §17.6.18 sectPr'
+  ),
+  leadingPageBreakTextKeepsSpaceBefore: legacy(
+    'A paragraph that opens with a page break gives its space before to its text on the next page. In modern modes that text takes no space before',
+    'ECMA-376 Part 1 §17.3.1.33 spacing, §17.3.3.1 br'
   ),
   ownTableKeepsPageTopSpaceBefore: legacy(
     'A paragraph at the top of a page keeps its space before when a floating table it anchors covers the top of the text area',
@@ -311,11 +323,24 @@ export const PROFILE_RULES = {
     source: 'ECMA-376 Part 1 §17.3.3.31 t',
     applies: (p) => p.modeValue === 14 || p.modeClass === 'modern',
   },
+  spaceBreaksBeforeClosingMark: {
+    behavior:
+      'A space before a closing mark such as `:` or `,` is a line-break opportunity in Latin text: the mark may open the next line. Mode 14 and modern modes hold the word, the space, and the mark together (UAX #14 LB13). It separates mode 14 from the other legacy modes, so it reads the mode value',
+    source: 'ECMA-376 Part 1 §17.15.3.4 compatSetting',
+    applies: (p) => p.modeClass === 'legacy' && p.modeValue !== 14,
+  },
   quarterTurnedFloatsLayOutTurned: {
     behavior:
       'A floating DrawingML shape, text box, picture, or group that turns at least 45° and less than 135°, or at least 225° and less than 315°, aligns and wraps text by its turned box: its extent with the width and height swapped about the same centre. An offset position still places the extent. Modes 11, 14, and modern modes apply it; mode 12 and a document without a declaration keep the extent. A wrap polygon turns with the object in every mode',
     source: 'ECMA-376 Part 1 §20.1.7.6 xfrm (CT_Transform2D)',
     applies: (p) => p.modeValue === 11 || p.modeValue === 14 || p.modeClass === 'modern',
+  },
+  zeroHeightLegacyShapesWrap: {
+    behavior:
+      'A floating VML shape with no height, such as a horizontal line, keeps text off its top-and-bottom wrap band in mode 14 and modern modes. Modes 11 and 12 and a document without a declaration let text flow across it. A DrawingML object with no height and no effect extent above or below never keeps text off its band',
+    source:
+      'ECMA-376 Part 4 §19.3.2.6 wrap; Part 1 §20.4.2.20 wrapTopAndBottom, §20.4.2.6 effectExtent',
+    applies: (p) => p.modeValue === 14 || p.modeClass === 'modern',
   },
   noColumnBalance: {
     behavior:
@@ -371,6 +396,12 @@ export const PROFILE_RULES = {
       'With `w:noExtraLineSpacing`, an exact-height line keeps the face baseline in every compatibility mode, also a refused one',
     source: 'ECMA-376 Part 4 §14.8.3.28 noExtraLineSpacing',
     applies: (p) => p.legacy.noExtraLineSpacing === true,
+  },
+  suppressTopSpacing: {
+    behavior:
+      'With `w:suppressTopSpacing`, the body line that opens a page keeps at most 9.6 pt above its baseline from an exact line height, and an at-least line of height H rises by H - 9.6 pt. The lines below move up with it',
+    source: 'ECMA-376 Part 4 §14.8.3.43 suppressTopSpacing',
+    applies: (p) => p.legacy.suppressTopSpacing === true,
   },
   strictTableStyleHierarchy: {
     behavior:

@@ -26,7 +26,7 @@ import { documentOrderIndex } from './document-order.ts';
 import { depthBelowGlyphs } from './run-text-effect-extent.ts';
 import { orderPositions } from './semantic-interaction.ts';
 import type { SemanticPosition, SemanticSelection, SelectionRect } from './semantic-interaction.ts';
-import { bottomToTopRectInLayout } from './table-cell-text-direction.ts';
+import { verticalCellRectInLayout } from './table-cell-text-direction.ts';
 
 /**
  * The physical rectangles covering a selection, including disjoint bands within bidi lines.
@@ -331,7 +331,7 @@ function rangeRects(
               },
               fragment.clipToBox ? fragment.box : undefined
             );
-            if (clipped) rects.push(bottomToTopRectInLayout(layout, segment.paragraphId, clipped));
+            if (clipped) rects.push(verticalCellRectInLayout(layout, segment.paragraphId, clipped));
           }
         }
       }
@@ -412,7 +412,7 @@ export function keyedRangeRects(
                 fragment.clipToBox ? fragment.box : undefined
               );
               if (!clipped) continue;
-              rects.push(bottomToTopRectInLayout(layout, segment.paragraphId, clipped));
+              rects.push(verticalCellRectInLayout(layout, segment.paragraphId, clipped));
               found.set(range.key, rects);
             }
           }

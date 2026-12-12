@@ -13,6 +13,8 @@
 //   (`w:spacing`) counts twice: 10 pt text with -0.4 pt spacing has 4.2 pt spaces. Faces
 //   without East Asian glyphs keep their spaces when the run scales or spaces its characters.
 // - Only spaces widen. Latin letters, digits and punctuation keep their advances.
+// - Nothing widens when the authored run defaults (`w:rPrDefault`, 17.7.5.5) name a font without
+//   East Asian glyphs as the East Asian font, or name no East Asian font (17.15.3.3).
 // - The no-break space and the tab keep their advances.
 //
 // A widened space is a piece of its own whose character spacing carries the difference, so line
@@ -51,7 +53,12 @@ export function mayHoldBalancedSpaces(): boolean {
 
 /** Whether a paragraph with these settings widens spaces at all. */
 function balancesSpaceWidths(typography: CjkParagraphTypography): boolean {
-  return typography.settings?.balancedWidths === true;
+  // Authored run defaults (17.7.5.5) whose East Asian font lacks East Asian glyphs,
+  // or that name no East Asian font, leave every space at its own advance.
+  return (
+    typography.settings?.balancedWidths === true &&
+    typography.settings.balancedSpaceDefaults !== false
+  );
 }
 
 /** A syllable, an ideograph, and kana: a face that draws any of them is an East Asian face. */

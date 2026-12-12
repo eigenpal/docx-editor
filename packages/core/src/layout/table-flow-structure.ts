@@ -52,7 +52,10 @@ export function readFlowTable(table: OoxmlElement, flow: TableFlowCursor): FlowT
   // Both kinds of breaking positioned table may split any row (`table-text-float-break.ts`).
   const textFlow = isInFlowTextTable(authored, outOfFlow);
   const structure = pinnedBreak || textFlow ? withSplittableRows(authored) : authored;
-  const flowDeps = outOfFlow || textFlow ? withoutFloatingTableZones(flow.deps) : flow.deps;
+  // A w:tblpPr table (CT_TblPPr, ECMA-376 Part 1 §17.4.57) still floats when it
+  // breaks at the margin. Its cells must not wrap around its own previous fragments.
+  const flowDeps =
+    outOfFlow || textFlow || pinnedBreak ? withoutFloatingTableZones(flow.deps) : flow.deps;
   const cellDeps = withParentTableLayout(authored, flowDeps);
   return { structure, pinnedBreak, outOfFlow, textFlow, cellDeps };
 }

@@ -34,7 +34,9 @@ function takesRowMinimum(row: SemanticTableRow): boolean {
     cell.headsVerticalMerge === true || cell.restartsVerticalMerge === true;
   return (
     row.cells.some(heads) &&
-    row.cells.every((cell) => cell.vMergeContinue || heads(cell) || cell.textDirection === 'btLr')
+    row.cells.every(
+      (cell) => cell.vMergeContinue || heads(cell) || cell.textDirection !== 'horizontal'
+    )
   );
 }
 

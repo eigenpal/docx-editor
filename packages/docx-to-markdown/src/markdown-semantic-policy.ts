@@ -146,6 +146,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     trailingSpacing: 'layout-only',
     effectDepth: 'layout-only',
     effectRise: 'layout-only',
+    markerDrop: 'layout-only',
     hangingMarkBlank: 'layout-only',
     characterFillBand: 'layout-only',
     deletedRanges: 'layout-only',
@@ -183,6 +184,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     clipToBox: 'layout-only',
     outOfFlow: 'layout-only',
     positionedFrame: 'layout-only',
+    anchorDisplacement: 'layout-only',
   } satisfies Record<keyof ParagraphFragmentRecord, MarkdownFieldPolicy>,
   listMarker: {
     text: 'explicitly-omitted',
@@ -296,6 +298,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     height: 'represented',
     paintBounds: 'layout-only',
     hitBounds: 'layout-only',
+    cellSpan: 'layout-only',
     geometry: 'layout-only',
     resource: 'represented',
     accessibility: 'represented',

@@ -1,3 +1,5 @@
+import type { FieldAwarePiece } from './field-pieces.ts';
+import { isLayoutOwnedPiece } from './layout-owned-piece.ts';
 import { PAGE_BREAK_CHAR } from '@docx-editor.dev/core/store';
 import type { StyleSpanRecord } from './semantic-records.ts';
 import {
@@ -10,7 +12,7 @@ import { measuredWidth } from './optional-hyphen-joining.ts';
 import type { TextMeasurer } from './semantic-records.ts';
 import type { FontSlot } from './script-itemization.ts';
 import { isRunKerningEnabled } from './run-kerning.ts';
-import type { ResolvedRunStyle } from './run-style.ts';
+import { runStylesEqual, type ResolvedRunStyle } from './run-style.ts';
 import { breaksAtCharacters } from './cjk-typography.ts';
 import { OVERFLOW_TOLERANCE_PT } from './paragraph-alignment-tolerance.ts';
 
@@ -214,13 +216,29 @@ const TAKES_ROOM = { takesRoom: true, room: 0 } as const;
 const NO_END_SPACES = { takesRoom: false, room: 0 } as const;
 
 /**
+ * Adjust adjacent text on this line only. Inside a run the previous word supplies
+ * its trailing space. At a run boundary check the preceding span's style first.
+ */
+export function pairKern(
+  previous: string | StyleSpanRecord,
+  next: string,
+  style: ResolvedRunStyle,
+  measure: (text: string) => number,
+  piece: FieldAwarePiece
+): number {
+  if (typeof previous === 'string') return spaceKern(previous, next, style, measure);
+  if (piece.fontSlot || piece.measureText !== undefined || isLayoutOwnedPiece(piece)) return 0;
+  return punctuationKern(previous, next, style, measure);
+}
+
+/**
  * The kerning pair between a word's trailing space and the first letter of the next word of
  * the same run, in points (negative tightens). Words are measured one at a time, so a pair
  * whose first glyph is a space never reaches the shaper. In a
  * `w:kern` run at 48pt bold, the space before an "A" advances by the font's space-A pair.
  * Zero when the run does not kern.
  */
-export function spaceKern(
+function spaceKern(
   previous: string,
   next: string,
   style: ResolvedRunStyle,
@@ -229,4 +247,33 @@ export function spaceKern(
   if (!previous.endsWith(' ') || next.length === 0 || !isRunKerningEnabled(style)) return 0;
   const first = String.fromCodePoint(next.codePointAt(0)!);
   return measure(` ${first}`) - measure(' ') - measure(first);
+}
+
+/**
+ * ECMA-376 Part 1, w:r (CT_R, §17.3.2.25) and w:kern (CT_HpsMeasure, §17.3.2.19).
+ * A run boundary need not change the typeface or kerning threshold. For matching
+ * Latin runs on one line, preserve the pair adjustment before a punctuation mark.
+ * Measure only the adjacent characters, never the whole preceding span.
+ */
+function punctuationKern(
+  previous: StyleSpanRecord,
+  next: string,
+  style: ResolvedRunStyle,
+  measure: (text: string) => number
+): number {
+  if (!/^[.,:;]/.test(next) || !isRunKerningEnabled(style)) return 0;
+  const letter = previous.text.at(-1);
+  if (
+    !letter ||
+    !/[a-zA-Z]/.test(letter) ||
+    previous.fontSlot ||
+    previous.equation ||
+    style.shaping?.direction === 'rtl' ||
+    style.border ||
+    !runStylesEqual(previous.style, style)
+  )
+    return 0;
+  const mark = next[0]!;
+  const adjustment = measure(letter + mark) - measure(letter) - measure(mark);
+  return adjustment < 0 && -adjustment < previous.box.width ? adjustment : 0;
 }
