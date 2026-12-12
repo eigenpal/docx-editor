@@ -70,6 +70,11 @@ export const MAX_DRAWING_EXCLUSION_REFLOW_PASSES = 16;
 
 /** Passages of a quarter inch or less beside a floating table hold no text. */
 export const TABLE_WRAP_MIN_PASSAGE_PT = 18;
+/**
+ * The narrowest passage beside a drawing with square wrap (`wp:wrapSquare`, CT_WrapSquare,
+ * ECMA-376 Part 1 §20.4.2.17) that holds text: a quarter inch. The standard gives no minimum.
+ */
+export const SQUARE_WRAP_MIN_PASSAGE_PT = 18;
 
 /**
  * A layout refusal. A body wrap reflow that does not settle raises it only inside a
@@ -266,6 +271,7 @@ export function mergeAvailableIntervalsAtY(
 ): readonly ScanlineInterval[] {
   let available: ScanlineInterval[] = [{ start: contentLeft, end: contentRight }];
   let wrapsTable = false;
+  let wrapsSquare = false;
   for (const zone of zones) {
     const band = zone.verticalBand;
     // Square wrap excludes the glyph band; polygon wrap clears its contour across the band.
@@ -283,11 +289,14 @@ export function mergeAvailableIntervalsAtY(
       contentLeft,
       contentRight
     );
-    if (
-      zone.sourceKind === 'table' &&
-      !atY.some((interval) => interval.start <= contentLeft && interval.end >= contentRight)
-    )
-      wrapsTable = true;
+    // A floating table, or a drawing with square wrap (`wp:wrapSquare`, CT_WrapSquare,
+    // §20.4.2.17), that narrows the line keeps it from narrow passages.
+    const narrows = !atY.some(
+      (interval) => interval.start <= contentLeft && interval.end >= contentRight
+    );
+    if (zone.sourceKind === 'table' && narrows) wrapsTable = true;
+    if (zone.sourceKind === undefined && zone.input.mode === 'square' && narrows)
+      wrapsSquare = true;
     const next: ScanlineInterval[] = [];
     for (const base of available) {
       for (const clip of atY) {
@@ -299,12 +308,17 @@ export function mergeAvailableIntervalsAtY(
     available = next;
     if (available.length === 0) break;
   }
-  // Layout leaves passages of a quarter inch or less beside floating tables empty,
-  // even when individual letters fit. Apply this after all exclusions intersect,
+  // Layout leaves passages of a quarter inch or less beside floating tables and square-wrapped
+  // drawings empty, even when individual letters fit. The standard gives no minimum. Apply this after all exclusions intersect,
   // so a second float cannot reduce an admitted passage to a column of letters.
+  // A passage of exactly a quarter inch still holds text beside a drawing.
   if (wrapsTable)
     available = available.filter(
       (interval) => interval.end - interval.start > TABLE_WRAP_MIN_PASSAGE_PT + 0.001
+    );
+  else if (wrapsSquare)
+    available = available.filter(
+      (interval) => interval.end - interval.start >= SQUARE_WRAP_MIN_PASSAGE_PT - 0.001
     );
   return Object.freeze(available);
 }
