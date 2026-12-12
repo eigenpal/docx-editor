@@ -60,6 +60,14 @@ export interface Piece {
 }
 
 /**
+ * The placeholder of an anchored drawing (`wp:anchor`, CT_Anchor, ECMA-376 Part 1 §20.4.2.3),
+ * or of a hidden or unprojected one. It takes no room on its line, so a tab before it that
+ * reaches the text edge keeps its line, as a tab at the paragraph end does.
+ */
+const isAnchorPlaceholder = (piece: Piece): boolean =>
+  piece.projected === true && !piece.inlineDrawing && piece.text === '\uFFFC';
+
+/**
  * Whether anything that occupies space still follows this tab on its own line.
  *
  * A TRAILING tab does not wrap — same rule as a trailing space. Header lines are
@@ -88,6 +96,8 @@ export function placeableContentSuffixes(
       isFormFieldPlaceholder(piece)
     ) {
       suffix.fill(1);
+    } else if (isAnchorPlaceholder(piece)) {
+      suffix.fill(follows ? 1 : 0);
     } else {
       for (let cursor = piece.text.length - 1; cursor >= 0; cursor -= 1) {
         const ch = piece.text[cursor]!;
@@ -154,6 +164,7 @@ export function measureWordAfterTab(
   for (let index = pieceIndex; index < pieces.length; index += 1) {
     const piece = pieces[index]!;
     if (piece.unsupported || piece.inlineDrawing || piece.equation) return result();
+    if (isAnchorPlaceholder(piece)) continue;
     const style = styleForFontSlot(piece.style, piece.fontSlot);
     if (isOptionalHyphenPiece(piece)) {
       if (word) width += measurer.measure('-', style);
