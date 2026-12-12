@@ -4,12 +4,31 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { expect, test } from 'bun:test';
-import { checkPeers } from './document-form-peer-support.ts';
+import { checkPeers, picture } from './document-form-peer-support.ts';
+
+const paragraph = (text: string, height = 240) =>
+  `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${height}" w:lineRule="exact"/></w:pPr>` +
+  `<w:r><w:t>${text}</w:t></w:r></w:p>`;
+
+test.each(['page', 'text'])(
+  'both editors keep the picture above the mark of a %s-anchored table',
+  async (anchor) => {
+    const mark = `<w:p><w:pPr><w:spacing w:before="60"/></w:pPr>${picture(1, true)}</w:p>`;
+    const y = anchor === 'page' ? 1040 : 80;
+    const floating =
+      `<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="${anchor}" w:tblpY="${y}"/><w:tblW w:w="4800" w:type="dxa"/></w:tblPr>` +
+      '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="800"/></w:trPr>' +
+      `<w:tc>${paragraph('Cell', 280)}</w:tc></w:tr></w:tbl>`;
+    const form =
+      paragraph('Label', 280) +
+      (anchor === 'page' ? mark + floating : floating + mark) +
+      paragraph('After', 280) +
+      '<w:sectPr><w:pgSz w:w="6000" w:h="4100"/><w:pgMar w:left="600" w:right="600" w:top="600" w:bottom="600"/></w:sectPr>';
+    await checkPeers(form, 15, [['Label', 'Cell', 'After']], { pictures: 'above' });
+  }
+);
 
 test('both editors place successive full-width floating tables on separate pages when needed', async () => {
-  const paragraph = (text: string, height = 240) =>
-    `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="${height}" w:lineRule="exact"/></w:pPr>` +
-    `<w:r><w:t>${text}</w:t></w:r></w:p>`;
   const table = (label: string) =>
     '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" w:horzAnchor="text" w:tblpX="1" w:tblpY="101"/>' +
     '<w:tblLayout w:type="fixed"/><w:tblW w:w="4000" w:type="dxa"/></w:tblPr>' +

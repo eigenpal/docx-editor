@@ -469,16 +469,6 @@ test('two editors place frame pictures and lowered inline pictures after reconne
   await checkPeers(form, 15, [['Mixed', 'After']], { pictures: 'frame' });
 });
 
-test('both editors keep the picture above a covered paragraph mark', async () => {
-  const form =
-    p('Label') +
-    `<w:p><w:pPr><w:spacing w:before="60"/></w:pPr>${picture(1, true)}</w:p>` +
-    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="page" w:tblpY="1040"/><w:tblW w:w="4800" w:type="dxa"/></w:tblPr>' +
-    '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="800"/></w:trPr>' +
-    `<w:tc>${p('Cell')}</w:tc></w:tr></w:tbl>${p('After')}<w:sectPr>${page}</w:sectPr>`;
-  await checkPeers(form, 15, [['Label', 'Cell', 'After']], { pictures: 'above' });
-});
-
 test('two editors place pictures beside a square in an older form', async () => {
   const square = picture(1, true)
     .replace('behindDoc="1"', 'behindDoc="0"')

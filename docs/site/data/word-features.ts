@@ -617,7 +617,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Text wraps around floating tables across columns and inside cells. Whole tables can follow moved anchors, and modern percentage widths account for equal side borders. You cannot edit floating-table positions from the interface.',
+      'Text wraps in columns and cells, and modern percentage widths account for equal side borders. Whole tables can follow moved anchors, and a covered paragraph mark can move without its picture. You cannot edit floating-table positions from the interface.',
   },
   {
     id: 'tables.text-direction',

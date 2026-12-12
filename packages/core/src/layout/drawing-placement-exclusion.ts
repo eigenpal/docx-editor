@@ -283,8 +283,9 @@ export function createLinePlacement<Entry extends PlacedParagraphEntry>(story: {
     if (anchorLineSkipsExclusion(entry.paragraph, story.drawingLayout, pendingLine)) {
       if (brokenLines.length !== 1 || lineHoldsContent(pendingLine, false)) return 0;
       // ECMA-376 Part 1, wp:wrapNone (CT_WrapNone, §20.4.2.15) leaves the picture
-      // at its anchor. A later w:tblpPr (CT_TblPPr, §17.4.57, ST_VAnchor,
-      // §17.18.100) fixed to the page or margin can still cover the mark.
+      // at its anchor. A w:tblpPr table (CT_TblPPr, §17.4.57, ST_VAnchor,
+      // §17.18.100) can share that anchor or cover it from a later paragraph
+      // when fixed to the page or margin.
       // Move the mark with its w:spacing (CT_Spacing, §17.3.1.33) once.
       const order = story.paragraphOrder.get(entry.paragraph.id);
       if (order === undefined) return 0;
@@ -293,16 +294,22 @@ export function createLinePlacement<Entry extends PlacedParagraphEntry>(story: {
         .filter(
           (zone) =>
             zone.sourceKind === 'table' &&
-            zone.pageFramedBand &&
-            zone.input.mode === 'topAndBottom' &&
-            (story.paragraphOrder.get(zone.anchorParagraphId) ?? -1) > order
+            (zone.pageFramedBand
+              ? zone.input.mode === 'topAndBottom' &&
+                (story.paragraphOrder.get(zone.anchorParagraphId) ?? -1) > order
+              : zone.anchorParagraphId === entry.paragraph.id && !zone.continuedTablePart)
         );
-      return lineBandSkip(
-        story.cursorY() - spaceBefore,
-        pendingLine.height + spaceBefore,
-        tables,
-        0,
-        bandAfter
+      // The line breaker also checks narrow passages beside a square table.
+      const square = tables.some((zone) => zone.input.mode === 'square');
+      return Math.max(
+        square ? (pendingLine.exclusionSkipBefore ?? 0) : 0,
+        lineBandSkip(
+          story.cursorY() - spaceBefore,
+          pendingLine.height + spaceBefore,
+          tables,
+          0,
+          bandAfter
+        )
       );
     }
     // Own bands frame from above the spacing before, as `paragraph-flow` synthesizes them.

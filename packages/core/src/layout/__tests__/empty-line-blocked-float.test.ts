@@ -47,16 +47,18 @@ function after(width: number, empties = 2, paragraph = '<w:p/>'): ParagraphFragm
   );
 }
 
-describe('a picture with no wrapping before a page-positioned table', () => {
-  function place(width: number, y = 95) {
+describe('a picture with no wrapping and a floating table', () => {
+  function place(width: number, y = 95, anchor: 'text' | 'page' = 'page') {
     const image = float(30).replace('<wp:wrapSquare wrapText="bothSides"/>', '<wp:wrapNone/>');
+    const picture = `<w:p><w:pPr><w:spacing w:before="60"/></w:pPr>${image}</w:p>`;
+    const floating =
+      `<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="${anchor}" w:tblpY="${y * 20}"/>` +
+      `<w:tblW w:type="dxa" w:w="${width}"/></w:tblPr><w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid>` +
+      '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="1200"/></w:trPr><w:tc><w:p/></w:tc></w:tr></w:tbl>';
     const part = load(
       `<w:document xmlns:w="${WML_NAMESPACE_URI}" xmlns:wp="${WP}" xmlns:a="${A}" xmlns:pic="${PIC}" xmlns:r="${R}">` +
         '<w:body><w:p><w:r><w:t>Lead</w:t></w:r></w:p>' +
-        `<w:p><w:pPr><w:spacing w:before="60"/></w:pPr>${image}</w:p>` +
-        `<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="page" w:tblpY="${y * 20}"/>` +
-        `<w:tblW w:type="dxa" w:w="${width}"/></w:tblPr><w:tblGrid><w:gridCol w:w="${width}"/></w:tblGrid>` +
-        '<w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="1200"/></w:trPr><w:tc><w:p/></w:tc></w:tr></w:tbl>' +
+        (anchor === 'page' ? picture + floating : floating + picture) +
         '<w:p><w:r><w:t>After</w:t></w:r></w:p></w:body></w:document>'
     );
     const { pages } = layoutSemanticDocument(part, 1, {
@@ -83,8 +85,20 @@ describe('a picture with no wrapping before a page-positioned table', () => {
     expect(placed.after).toBeCloseTo(placed.mark.y + placed.mark.height, 3);
   });
 
+  test('the picture and a text-anchored table can share a paragraph', () => {
+    const placed = place(9360, 4, 'text');
+    expect(placed.image).toBeCloseTo(placed.leadEnd + 10, 3);
+    expect(placed.mark.y).toBeCloseTo(placed.bottom + 3, 3);
+    expect(placed.after).toBeCloseTo(placed.mark.y + placed.mark.height, 3);
+  });
+
   test('the mark stays beside a narrow table or above a lower one', () => {
-    for (const placed of [place(3500), place(9360, 140)]) {
+    for (const placed of [
+      place(3500),
+      place(9360, 140),
+      place(3500, 4, 'text'),
+      place(9360, 35, 'text'),
+    ]) {
       expect(placed.mark.y).toBeCloseTo(placed.leadEnd + 3, 3);
       expect(placed.image).toBeCloseTo(placed.leadEnd + 10, 3);
     }

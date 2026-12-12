@@ -344,7 +344,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 - With square wrapping, a picture can leave no space for the paragraph mark in its cell. The mark moves below the picture, which keeps its offset from the paragraph or cell margin. In header and footer cells, a zero paragraph offset keeps an empty mark in place.
 - If a wide table blocks a leading line break, both lines start below the table. With space, the first line stays beside the table. The break can still clear the next line.
 - Text can fit between a fixed picture and a floating table when both use square wrapping.
-- A full-width table fixed to the page or margin can cover an earlier paragraph that holds only a picture. The paragraph mark moves below the table. A picture with `wp:wrapNone` keeps its position.
+- A floating table can cover an empty paragraph that anchors both the table and a picture. A page- or margin-positioned table can also cover an earlier picture paragraph. The paragraph mark moves below the table, and a picture with `wp:wrapNone` keeps its position.
 - A framed heading keeps its position above a text-anchored table when the table splits across pages.
 - Only WordprocessingML properties control placement. Foreign XML extensions stay saved.
 - Text does not wrap into gaps of 0.25 inches or less beside a table.
