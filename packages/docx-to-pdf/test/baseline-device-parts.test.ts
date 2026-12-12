@@ -125,6 +125,20 @@ test('wrapped lines with centered characters retain the rounded ascent', () => {
   expect(baselineUnits({ ...shape, position: 'last', exact: 10.35 })).toBe(334);
 });
 
+test('centered characters use the face band without external leading', () => {
+  const centered = { face: SANS, sizePt: 10, top: 72, textAlignment: ['center'] } as const;
+  // The glyph band has a half-height of 23.27 units. Its center rounds
+  // to 23 and its baseline sits 15 units below that center.
+  expect(baselineUnits(centered)).toBe(340);
+  expect(baselineUnits({ ...centered, atLeast: 12 })).toBe(342);
+  expect(baselineUnits({ ...centered, top: 90, before: 3, atLeast: 12 })).toBe(417);
+  expect(baselineUnits({ ...centered, sizePt: 16, atLeast: 20 })).toBe(370);
+  // A taller face fills the same minimum line. Its half-height rounds up.
+  expect(baselineUnits({ ...centered, sizePt: 18, atLeast: 20 })).toBe(370);
+  expect(baselineUnits({ ...centered, textAlignment: ['baseline'] })).toBe(339);
+  expect(baselineUnits({ ...centered, exact: 12 })).toBe(340);
+});
+
 // 9.5pt sans: ascent 37.13 and descent 8.39 both round down while the 45.52-unit box rounds
 // up. The spare unit goes above the baseline.
 test('a single-spaced line puts a spare unit above the baseline', () => {

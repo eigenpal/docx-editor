@@ -57,6 +57,26 @@ function exactDescentUnits(
 }
 
 /**
+ * w:textAlignment (CT_TextAlignment, ECMA-376 Part 1 §17.3.1.39;
+ * ST_TextAlignment, §17.18.91) centers the characters, excluding external
+ * leading. In measured exports, if the lower half of the glyph band rounds
+ * down, the baseline rounds away from its center toward the page bottom.
+ * A half that rounds up leaves the usual descent intact.
+ */
+function centeredDescentUnits(
+  paragraph: SemanticSpanVisit['paragraph'],
+  glyphAscent: number,
+  descent: number,
+  descentUnits: number
+): number {
+  const half = snapToGrid((glyphAscent + descent) / 2);
+  const center = roundUnits(half);
+  if (center >= half || !centersLineRuns(paragraph.props)) return descentUnits;
+  const belowCenter = Math.ceil(snapToGrid((glyphAscent - descent) / 2));
+  return Math.max(0, center - belowCenter);
+}
+
+/**
  * The device unit a line's baseline is painted on, counted from the page top.
  *
  * The line box comes from layout: `w:spacing` `w:line` and `w:lineRule` set its height, and
@@ -154,8 +174,14 @@ export function paintedBaselineUnits(
     // Split that difference equally. A single unit still favors the lower baseline.
     return roundUnits(top - before) + Math.round((fromTop + fromBottom) / 2);
   }
-  if (leading + before > 0)
-    return Math.min(roundUnits(top - before) + roundUnits(before + height), bottom) - descentUnits;
+  const frameBottom = Math.min(roundUnits(top - before) + roundUnits(before + height), bottom);
+  // Only a face that sets the line height can supply its glyph center.
+  // Resolve a surplus or a shortfall using the line rules below.
+  if (natural && ascentUnits + descentUnits === box) {
+    const glyphAscent = (ascent - leading) * (Math.abs(face.font.ascent) / faceAbove);
+    return frameBottom - centeredDescentUnits(paragraph, glyphAscent, descent, descentUnits);
+  }
+  if (leading + before > 0) return frameBottom - descentUnits;
   // w:textAlignment (CT_TextAlignment, ECMA-376 Part 1 §17.3.1.39;
   // ST_TextAlignment, §17.18.91) centers characters within the line.
   // Measured exports take the surplus unit from the descent on continuation
@@ -164,7 +190,7 @@ export function paintedBaselineUnits(
     ascentUnits + descentUnits > box &&
     (fraction(snapToGrid(descent)) <= fraction(snapToGrid(ascent)) + FRACTION_TOLERANCE ||
       (!exact && paragraph.lines[0] !== line && centersLineRuns(paragraph.props)));
-  return Math.min(roundUnits(top) + box, bottom) - descentUnits + (descentGivesWay ? 1 : 0);
+  return frameBottom - descentUnits + (descentGivesWay ? 1 : 0);
 }
 
 /**
