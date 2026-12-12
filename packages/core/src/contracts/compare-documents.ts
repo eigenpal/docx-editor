@@ -41,13 +41,13 @@ export interface CompareDocumentsRequest {
   /** The revised document's DOCX bytes. The open document is the original. */
   readonly revised: Uint8Array;
   /**
-   * Author recorded on every revision. When absent or blank, the editor's author. Without an
+   * Author of each revision the comparison adds. When absent or blank, the editor's author. Without an
    * editor author, the revised document's last author, then its creator, then `Comparison`.
    */
   readonly authorName?: string;
   /** Record formatting differences as formatting revisions. Default `true`. */
   readonly detectFormatChanges?: boolean;
-  /** Write the revisions without dates. Default `false`. */
+  /** Omit dates only on revisions the comparison adds. Default `false`. */
   readonly removeDateAndTime?: boolean;
   /**
    * Keep the open document's tracked changes, with their authors and dates, and record the
@@ -63,7 +63,7 @@ export type CompareDocumentsOutcome =
   | {
       readonly ok: true;
       /**
-       * Tracked change items recorded in the body, headers, footers, and notes. A replaced word
+       * Changes the comparison adds in the body, headers, footers, and notes. A replaced word
        * counts as two items, a deletion and an insertion; the review pane can show them as one
        * replacement.
        */

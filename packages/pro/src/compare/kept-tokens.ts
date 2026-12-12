@@ -91,6 +91,8 @@ export interface TokenizedPart {
   readonly events: OriginalEvent[];
   /** Range markers and comment references, as `localName:id`. */
   readonly markers: Set<string>;
+  /** Range boundaries inside original deletions must return with their deleted runs. */
+  readonly deletedBoundaries: Set<string>;
   /** Each row of the part with the table that holds it. */
   readonly rowTables: Map<ElementNode, ElementNode>;
 }
@@ -174,6 +176,7 @@ export function tokenizePart(root: ElementNode, view: TokenView): TokenizedPart 
     paragraphs: [],
     events: [],
     markers: new Set(),
+    deletedBoundaries: new Set(),
     rowTables: new Map(),
   };
   const hides = view === 'accepted' ? DELETIONS : INSERTIONS;
@@ -315,7 +318,17 @@ function walkInline(
   info.leaves.push(leaf);
   if (w && MARKERS.has(name)) {
     const id = attributeOf(node, 'id', W_NS);
-    if (id !== undefined) out.markers.add(`${name}:${id}`);
+    if (id !== undefined) {
+      out.markers.add(`${name}:${id}`);
+      // Pair visible range boundaries so restoring a deletion cannot move it past
+      // w:commentRangeStart/End (CT_MarkupRange, 17.13.4.4 and 17.13.4.3) or
+      // w:bookmarkStart (CT_Bookmark, 17.13.6.2) and w:bookmarkEnd (CT_MarkupRange, 17.13.6.1).
+      if (name.startsWith('bookmark') || name.startsWith('commentRange')) {
+        if (hidden && view === 'accepted') out.deletedBoundaries.add(`${name}:${id}`);
+        if (!hidden)
+          leaf.token = pushToken(`\u0003${name}:${id}`, info, leaf, undefined, false, out);
+      }
+    }
     if (hidden && view === 'accepted') out.events.push({ type: 'leaf', leaf });
     return;
   }

@@ -28,7 +28,7 @@ import {
   type ParagraphDigest,
 } from '@docx-editor.dev/core/store';
 import { pushAll } from './arrays.ts';
-import { markupFingerprint, storyUnits } from './kept-markup.ts';
+import { markupFingerprint, rangePositions, storyUnits } from './kept-markup.ts';
 import { comparedStoryParts, earlierFurnitureShown } from './stories.ts';
 import { relatedPart } from './related-parts.ts';
 import { defaultParagraphStyle, propertySet } from './document-defaults.ts';
@@ -709,6 +709,17 @@ export function keptRevisionsCheck(
   const rejectedUnits = decided(original, 'rejectAllRevisions');
   const outputRejectedUnits = decided(output, 'rejectAllRevisions');
   for (const [key, source] of units(keptStoryParts(original))) {
+    if (hasRevision(source)) {
+      const expected = rangePositions(source);
+      if (expected.size) {
+        const restored = theirsUnits.get(key);
+        if (!restored) return { ok: false, detail: `story: ${key}` };
+        const actual = rangePositions(restored);
+        for (const [marker, offset] of expected)
+          if (actual.get(marker) !== offset)
+            return { ok: false, detail: `range: ${key} ${marker}` };
+      }
+    }
     const before = comparedRejectedUnits.get(key);
     const accepted = acceptedUnits.get(key);
     if (

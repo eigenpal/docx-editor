@@ -36,6 +36,7 @@ const cases = (
 ).cases;
 const knownCases = known as Record<string, string>;
 
+// One test scores the entire corpus. Allow time for all cases on shared runners.
 test('compare agrees with the expected redlines', () => {
   const families = new Map<string, { n: number; f1: number }>();
   const unlisted: string[] = [];
@@ -83,4 +84,4 @@ test('compare agrees with the expected redlines', () => {
     .filter(([, family]) => family.f1 / family.n < FAMILY_FLOOR)
     .map(([name]) => name);
   expect(weak).toEqual([]);
-});
+}, 30_000);

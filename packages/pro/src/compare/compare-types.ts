@@ -16,7 +16,7 @@ export type { CompareDocumentsErrorCode, CompareDocumentsRefusalReason };
 /** Options for {@link compareDocuments}. @public */
 export interface CompareDocumentsOptions {
   /**
-   * Author recorded on every revision. When absent, empty, or only white space, the revised
+   * Author of each revision the comparison adds. When absent, empty, or only white space, the revised
    * document's last author (`cp:lastModifiedBy`, then `dc:creator`), else `Comparison`.
    */
   readonly authorName?: string;
@@ -26,7 +26,7 @@ export interface CompareDocumentsOptions {
    * original text with the revised formatting.
    */
   readonly detectFormatChanges?: boolean;
-  /** Write the revisions without dates. Default `false`. */
+  /** Omit dates only on revisions the comparison adds. Default `false`. */
   readonly removeDateAndTime?: boolean;
   /**
    * Keep the original's tracked changes, with their authors and dates, and record the
@@ -65,11 +65,10 @@ export type CompareDocumentsResult =
        */
       readonly bytes: Uint8Array;
       /**
-       * Tracked change items recorded in the body, headers, footers, notes, and the default
+       * Changes the comparison adds in the body, headers, footers, notes, and the default
        * paragraph style. A replaced word counts as two items, a deletion and an insertion; the
        * review pane can show them as one replacement. Formatting revisions (run, paragraph,
-       * section, table, row, and cell property changes) count too, so a result that holds any
-       * revision has a count above zero.
+       * section, table, row, and cell property changes) count too. This count excludes preserved revisions.
        */
       readonly revisionCount: number;
       /**

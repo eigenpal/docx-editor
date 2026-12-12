@@ -312,6 +312,10 @@ function compareKeeping(
     // No revision added. When the compare of the original with itself gives the same result,
     // nothing changed untracked either: the original itself is the answer.
     const itself = compareOnce(original, original, options, true);
+    // The same normalized package and original produce the same preserved revisions.
+    // Avoid a second reconstruction and all its review decisions in the common case.
+    if (itself.ok && samePackage(result.package, itself.package))
+      return { ok: true, bytes: kept.bytes, package: original, revisionCount: 0, changed: false };
     const self = itself.ok && keepOriginalRevisions(original, itself.package, acceptAll(original)!);
     if (self && self.ok && samePackage(kept.pkg, self.pkg))
       return { ok: true, bytes: kept.bytes, package: original, revisionCount: 0, changed: false };

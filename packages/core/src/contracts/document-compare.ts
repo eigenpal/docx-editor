@@ -5,13 +5,13 @@ import type { OoxmlPackage } from '@docx-editor.dev/core/store';
 /** Options of one document compare. @public */
 export interface CompareDocumentsEngineOptions {
   /**
-   * Author recorded on every revision. The engine picks a default when absent, empty, or only
+   * Author of each revision the comparison adds. The engine picks a default when absent, empty, or only
    * white space.
    */
   readonly authorName?: string;
   /** Record formatting differences as formatting revisions. Default `true`. */
   readonly detectFormatChanges?: boolean;
-  /** Omit the revision timestamps. Default `false`. */
+  /** Omit dates only on revisions the comparison adds. Default `false`. */
   readonly removeDateAndTime?: boolean;
   /**
    * Keep the original's tracked changes and record the differences between its accepted state
@@ -125,7 +125,7 @@ export type CompareDocumentsEngineResult =
        */
       readonly package: OoxmlPackage;
       /**
-       * Tracked change items recorded in the body, headers, footers, and notes. A replaced word
+       * Changes the comparison adds in the body, headers, footers, and notes. A replaced word
        * counts as two items, a deletion and an insertion; the review pane can show them as one
        * replacement.
        */
@@ -187,7 +187,7 @@ export type CompareDocumentsBackgroundResult =
        * false. Read `changed`, not `bytes`, to decide whether to apply or save the result.
        */
       readonly bytes: Uint8Array | null;
-      /** Tracked change items recorded. A replaced word counts as two items. */
+      /** Changes the comparison adds. A replaced word counts as two items. */
       readonly revisionCount: number;
       /**
        * Whether the result differs from the original. This tells callers whether to apply or

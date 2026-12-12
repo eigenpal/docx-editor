@@ -686,3 +686,74 @@ describe('keepOriginalRevisions', () => {
     expect(result).toMatchObject({ ok: false, code: 'invalidOptions' });
   });
 });
+
+test('a deletion stays on its own side of comment and bookmark boundaries', () => {
+  for (const bookmark of [true, false]) {
+    for (const inside of [true, false]) {
+      const start = bookmark
+        ? '<w:bookmarkStart w:id="1" w:name="demo"/>'
+        : '<w:commentRangeStart w:id="1"/>';
+      const end = bookmark
+        ? '<w:bookmarkEnd w:id="1"/>'
+        : '<w:commentRangeEnd w:id="1"/><w:r><w:commentReference w:id="1"/></w:r>';
+      const comments = bookmark ? [] : [{ id: 1, author: 'Other', text: 'Check old and after' }];
+      const result = keep(
+        {
+          body: p(
+            r('before ') +
+              (inside ? del(3, dr('gone ') + start + dr('old ')) : start + del(3, dr('old '))) +
+              r('after') +
+              end +
+              del(4, dr('outside')) +
+              r(' end')
+          ),
+          comments,
+        },
+        { body: p(r('before after end !')) }
+      );
+      if (!result.ok) throw new Error(result.message);
+      const xml = serializeOoxmlPart(
+        decided(mainPart(packageOf(result.bytes)), 'rejectAllRevisions', 'Us')
+      );
+      const positions = [
+        ...(inside ? ['gone '] : []),
+        bookmark ? 'bookmarkStart' : 'commentRangeStart',
+        'old ',
+        'after',
+        bookmark ? 'bookmarkEnd' : 'commentRangeEnd',
+        'outside',
+      ].map((s) => xml.indexOf(s));
+      expect(positions.every((i) => i >= 0)).toBe(true);
+      expect(positions).toEqual([...positions].sort((a, b) => a - b));
+    }
+  }
+});
+
+test('only color values ignore the case of hex digits', () => {
+  for (const property of ['rStyle', 'color']) {
+    const original = p(
+      r(
+        'hello',
+        `<w:rPr><w:${property} w:val="ABCDEF"/><w:rPrChange w:id="1" ${THEM}><w:rPr><w:b/></w:rPr></w:rPrChange></w:rPr>`
+      )
+    );
+    const revised = p(r('hello', `<w:rPr><w:${property} w:val="abcdef"/></w:rPr>`));
+    const result = keep({ body: original }, { body: revised }, { detectFormatChanges: false });
+    if (property === 'color') expect(result.ok).toBe(true);
+    else expect(result).toMatchObject({ ok: false, reason: 'originalRevisions' });
+  }
+});
+
+test('uses gaps when a revision already has the maximum export id', () => {
+  const original = buildDocx({
+    body: p(ins(0, r('Keep ')) + ins(2147483647, r('Cat one dog two mouse three'))),
+  });
+  const revised = buildDocx({ body: p(r('Keep Cow one pig two donkey three')) });
+  const result = compareDocuments(original, revised, {
+    authorName: 'Us',
+    keepOriginalRevisions: true,
+  });
+  if (!result.ok) throw new Error(result.message);
+  expectViews(result.bytes, original, revised);
+  expect(serializeOoxmlPart(mainPart(packageOf(result.bytes)))).toContain('w:id="2147483647"');
+});

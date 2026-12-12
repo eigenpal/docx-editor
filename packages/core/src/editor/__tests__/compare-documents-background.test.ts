@@ -349,3 +349,25 @@ test('the result is read with the package limits the editor was created with', a
   expect(bodyText(editor)).toBe('Original text');
   expect(editor.snapshot().canUndo).toBe(false);
 });
+
+test('an incompatible worker retries locally with revision preservation enabled', async () => {
+  const calls: boolean[] = [];
+  const { editor, session } = open({
+    compareDocumentsInBackground: async (_original, _revised, options) => {
+      calls.push(options.keepOriginalRevisions === true);
+      throw new Error('The worker cannot confirm support for keeping revisions.');
+    },
+    compareDocuments: (original, _revised, options) => {
+      calls.push(options.keepOriginalRevisions === true);
+      return { ok: true, package: original, revisionCount: 0, changed: false };
+    },
+  });
+  const result = await session.apply({
+    revised: docx('Original text'),
+    keepOriginalRevisions: true,
+  });
+  expect(result).toEqual({ ok: true, revisionCount: 0, changed: false });
+  expect(calls).toEqual([true, true]);
+  expect(bodyText(editor)).toBe('Original text');
+  expect(editor.can({ type: 'undo' }).ok).toBe(false);
+});

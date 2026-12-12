@@ -175,3 +175,22 @@ test('the worker answers a malformed request of its protocol, and nothing else',
     worker.terminate();
   }
 });
+
+test('an older worker cannot silently accept the original revisions', async () => {
+  for (const message of [
+    { type: 'progress', phase: 'reading', fraction: 0 },
+    { type: 'result', result: { ok: true, bytes: BYTES, revisionCount: 1, changed: true } },
+  ]) {
+    const { worker, fake } = fakeWorker((self) => self.emit('message', own(message)));
+    const steps: string[] = [];
+    const pending = createCompareWorkerEngine(() => worker)(
+      BYTES,
+      BYTES,
+      { keepOriginalRevisions: true },
+      { signal: new AbortController().signal, onProgress: (step) => steps.push(step.phase) }
+    );
+    await expect(pending).rejects.toThrow('keeping original revisions');
+    expect(steps).toEqual([]);
+    expect(fake.ended).toBe(1);
+  }
+});

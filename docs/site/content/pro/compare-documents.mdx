@@ -81,14 +81,14 @@ For Office.js option details, see [Compare two documents](/docs/2.x/editor-api/r
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `authorName` | Editor author, revised file's last author, revised file's creator, then `Comparison` | The author of every tracked change. |
+| `authorName` | Editor author, revised file's last author, revised file's creator, then `Comparison` | The author of each change the comparison adds. |
 | `detectFormatChanges` | `true` | Records formatting changes. Set to `false` to apply revised formatting without tracking it. |
-| `removeDateAndTime` | `false` | Writes the tracked changes without dates. |
+| `removeDateAndTime` | `false` | Omits dates only on changes the comparison adds. |
 | `keepOriginalRevisions` | `false` | Keeps the original's tracked changes and records the differences on top of them. See [Keep the original's tracked changes](#keep-the-originals-tracked-changes). |
 
 ## Keep the original's tracked changes
 
-A reply to a markup usually goes in the same file: the other party's tracked changes stay theirs, and your changes are tracked on top of them. To build that file from their markup and your revised clean copy, set `keepOriginalRevisions`:
+Use `keepOriginalRevisions` to reply to a document that contains tracked changes. Pass the other party’s markup as the original and your clean copy as the revised document.
 
 ```ts
 import { readFile, writeFile } from 'node:fs/promises';
@@ -110,9 +110,11 @@ The comparison records the differences between the markup with its changes accep
 - Text that they delete and you keep stays deleted, and your insertion of the same text follows it.
 - Their paragraph, row, and table insertions and deletions, and their formatting changes, keep their authors, dates, and IDs.
 
-Accepting every change gives your clean copy. Rejecting only your changes gives their markup with its tracked changes. `revisionCount` counts only your changes.
+Accepting every change gives your clean text. Rejecting only your changes restores their markup. `revisionCount` counts only changes the comparison adds. A count of zero can mean the document still contains the original revisions.
 
-Some tracked changes cannot be kept: moves, numbering, table, and section property changes, and changes inside text boxes. Formatting that both versions change cannot be kept either, because one formatting record holds one change. This applies with and without `detectFormatChanges`. In these cases, and when the comparison cannot prove that the result keeps their changes, it refuses with `unsupportedContent` and the `originalRevisions` reason. Compare without the option to get a redline of the accepted markup.
+Use a distinct `authorName` to review the reply separately in Word. Filter the markup to show only that author before you select **Reject All Changes Shown**. If you reuse an earlier author’s name, Word groups both rounds under that name.
+
+The comparison cannot preserve moves or tracked changes inside text boxes. It also cannot preserve changes to numbering, table, cell, or section properties. Formatting that both versions change cannot be kept either, because one formatting record holds one change. This applies with and without `detectFormatChanges`. In these cases, and when the comparison cannot prove that the result keeps their changes, it refuses with `unsupportedContent` and the `originalRevisions` reason. Compare without the option to get a redline of the accepted markup.
 
 In the editor, the **Compare documents** dialog offers **Keep the open document's tracked changes** when the open document has tracked changes. The `compareDocuments` command takes the same `keepOriginalRevisions` field.
 
@@ -136,7 +138,7 @@ If the document changes during a background comparison, the dialog returns `docu
 
 With `reviewModule()` registered, the **Review** menu shows **Compare documents**. The dialog compares in a web worker, and **Cancel** stops a running compare.
 
-If the worker cannot start, the dialog compares on the main thread. If your bundler cannot load the packaged worker, pass your own. This example uses a Vite worker import:
+The dialog compares on the main thread if the worker cannot start or cannot confirm support for preserving revisions. If your bundler cannot load the packaged worker, pass your own. This example uses a Vite worker import:
 
 ```ts
 import CompareWorker from '@docx-editor.dev/pro/compare-worker?worker';

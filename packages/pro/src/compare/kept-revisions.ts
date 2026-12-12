@@ -22,7 +22,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
  *   compare records no format change on the same content.
  *
  * The original's revisions keep their ids, authors, and dates. The compare's own revisions
- * take ids above the original's, so they never share an id with one of them.
+ * use free ids, preferring those above the original's.
  *
  * Other kinds of original revisions, such as moves (`w:moveFrom` 17.13.5.22 and `w:moveTo`
  * 17.13.5.25), revisions inside other property elements such as numbering properties, and
@@ -92,7 +92,7 @@ export function keepOriginalRevisions(
 ): KeptOutcome {
   const unsupported = unsupportedRevision(original);
   if (unsupported) return { ok: false, message: unsupported };
-  const { pkg: renumbered, ours } = withRevisionIdsAbove(compared, maxRevisionId(original));
+  const { pkg: renumbered, ours } = withFreshRevisionIds(compared, original);
   let pkg = renumbered;
   for (const [name, part] of original.parts) {
     if (!hasRevision(part.root)) continue;
@@ -191,17 +191,28 @@ function unsupportedIn(
   return null;
 }
 
-/** The highest numeric revision id the original uses, or -1. */
-function maxRevisionId(pkg: OoxmlPackage): number {
+/** w:ins and w:del (CT_RunTrackChange, 17.13.5.18 and 17.13.5.14) use
+ * w:id (ST_DecimalNumber, 17.18.10). Stay within the exporter's signed 32-bit range.
+ * Reuse gaps when the highest original id leaves no room above it. */
+function revisionAllocator(pkg: OoxmlPackage): () => string {
+  const used = new Set<number>();
   let max = -1;
   for (const part of pkg.parts.values()) {
     if (!hasRevision(part.root)) continue;
     visitRevisions(part.root as ElementNode, (node) => {
       const id = Number(attributeOf(node, 'id', W_NS));
-      if (Number.isSafeInteger(id) && id > max) max = id;
+      if (!Number.isSafeInteger(id) || id < 0) return;
+      used.add(id);
+      max = Math.max(max, id);
     });
   }
-  return max;
+  let next = max + 1;
+  return () => {
+    if (next > 2_147_483_647) next = 0;
+    while (used.has(next)) next++;
+    used.add(next);
+    return String(next++);
+  };
 }
 
 function visitRevisions(node: ElementNode, visit: (node: ElementNode) => void): void {
@@ -215,15 +226,15 @@ function visitRevisions(node: ElementNode, visit: (node: ElementNode) => void): 
 }
 
 /**
- * `pkg` with every revision id renumbered above `floor`. Sites that shared an id, author, and
+ * `pkg` with every revision id assigned a free id. Sites that shared an id, author, and
  * date share their new id, and a move range keeps its pair. Returns the new ids.
  */
-function withRevisionIdsAbove(
+function withFreshRevisionIds(
   pkg: OoxmlPackage,
-  floor: number
+  original: OoxmlPackage
 ): { pkg: OoxmlPackage; ours: ReadonlySet<string> } {
   const ids = new Map<string, string>();
-  let next = floor + 1;
+  const allocate = revisionAllocator(original);
   const ours = new Set<string>();
   const idOf = (node: ElementNode): string => {
     const old = attributeOf(node, 'id', W_NS) ?? '';
@@ -232,7 +243,7 @@ function withRevisionIdsAbove(
       : `${attributeOf(node, 'author', W_NS) ?? ''}|${attributeOf(node, 'date', W_NS) ?? ''}|${old}`;
     let id = ids.get(key);
     if (id === undefined) {
-      id = String(next++);
+      id = allocate();
       ids.set(key, id);
       ours.add(id);
     }
@@ -281,7 +292,10 @@ function composePart(originalRoot: ElementNode, resultRoot: ElementNode): Elemen
   const paragraphs = new Map<ElementNode, ParagraphInfo>(
     result.paragraphs.map((info) => [info.node, info])
   );
-  const plan = emptyPlan(result.markers, paragraphs);
+  // The accepted view moves markers out of w:del (CT_RunTrackChange, 17.13.5.14).
+  // Restore those boundaries from the deletion itself and skip their displaced copies.
+  for (const key of original.deletedBoundaries) result.markers.delete(key);
+  const plan = emptyPlan(result.markers, paragraphs, original.deletedBoundaries);
   new Planner(original, result, pairs, plan).run();
   coverInsertedFields(shown, new Set(pairs.values()), plan);
   return rebuildPart(resultRoot, plan);
@@ -432,7 +446,15 @@ function looseKey(node: ElementNode | undefined, half: Half): string {
       const attributes = child.attributes
         .filter((item) => !/^rsid/.test(item.localName))
         .flatMap((item) => {
-          const value = HEX_COLOR.test(item.value) ? item.value.toLowerCase() : item.value;
+          // w:color (CT_Color, 17.3.2.6) admits hex colors. w:rStyle (CT_String,
+          // 17.3.2.29) is case-sensitive even if the style id looks like a color.
+          const color =
+            child.namespaceUri === W_NS &&
+            item.namespaceUri === W_NS &&
+            ((child.localName === 'color' && item.localName === 'val') ||
+              item.localName === 'color' ||
+              (child.localName === 'shd' && item.localName === 'fill'));
+          const value = color && HEX_COLOR.test(item.value) ? item.value.toLowerCase() : item.value;
           if (!onOff || item.localName !== 'val') return [`${item.localName}=${value}`];
           if (ON.has(value.toLowerCase())) return [];
           return [`val=${OFF.has(value.toLowerCase()) ? 'off' : value}`];
@@ -470,6 +492,9 @@ interface BlockPlacer {
 type RowEvent = Extract<OriginalEvent, { type: 'row' }>;
 
 class Planner {
+  // A run can have thousands of UTF-16 units. Check its w:rPrChange
+  // (CT_RPrChange, 17.13.5.31) only once per consecutive source and result run pair.
+  #lastFormat?: { source: ElementNode; target: ElementNode };
   readonly #rows = new Set<ElementNode>();
 
   constructor(
@@ -524,10 +549,17 @@ class Planner {
     if (insertions.length === 0 && !format) return;
     const annotation: Annotation = { insertions, ...(format ? { format } : {}) };
     if (shown.piece) {
-      if (format && formatConflict(rPr, childNamed(shown.leaf!.node, 'rPr'), 'rPr'))
-        throw new KeptPlanError(
-          'The compare changes the formatting of text the original reformats.'
-        );
+      const target = shown.leaf!.node;
+      if (
+        format &&
+        (this.#lastFormat?.source !== leaf.node || this.#lastFormat.target !== target)
+      ) {
+        if (formatConflict(rPr, childNamed(target, 'rPr'), 'rPr'))
+          throw new KeptPlanError(
+            'The compare changes the formatting of text the original reformats.'
+          );
+        this.#lastFormat = { source: leaf.node, target };
+      }
       this.plan.pieces.set(shown.piece, annotation);
     } else if (shown.leaf && !format) this.plan.leaves.set(shown.leaf, annotation);
     else throw new KeptPlanError(`The result holds "${kept.key}" in another form.`);

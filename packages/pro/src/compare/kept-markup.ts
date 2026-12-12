@@ -120,3 +120,39 @@ function paragraphMarkup(paragraph: ElementNode, revisions: boolean): string {
   ].join('\u0001');
   return `${segments.map((segment) => `[${segment.key}]${segment.text}`).join('')}¶${mark}`;
 }
+
+/**
+ * Positions include deleted text. Accepting it first would hide a range boundary
+ * crossing w:del (CT_RunTrackChange, 17.13.5.14). Only original ranges must match.
+ * See w:bookmarkStart (CT_Bookmark, 17.13.6.2), w:bookmarkEnd (CT_MarkupRange,
+ * 17.13.6.1) and w:commentRangeStart/End (CT_MarkupRange, 17.13.4.4 and 17.13.4.3).
+ */
+export function rangePositions(root: ElementNode): Map<string, number> {
+  const positions = new Map<string, number>();
+  let offset = 0;
+  const visit = (node: ElementNode) => {
+    if (node.namespaceUri === W_NS) {
+      switch (node.localName) {
+        case 'commentRangeStart':
+        case 'commentRangeEnd':
+        case 'bookmarkStart':
+        case 'bookmarkEnd':
+          positions.set(`${node.localName}:${attributeOf(node, 'id', W_NS)}`, offset);
+          return;
+        case 't':
+        case 'delText':
+          for (const child of node.children)
+            if (child.kind === 'textValue') offset += child.value.length;
+          return;
+        case 'p':
+        case 'tab':
+        case 'br':
+        case 'drawing':
+          offset++;
+      }
+    }
+    for (const child of elementChildren(node)) visit(child);
+  };
+  visit(root);
+  return positions;
+}

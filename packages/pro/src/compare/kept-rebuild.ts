@@ -68,13 +68,15 @@ export interface PartPlan {
   readonly blocksAfter: Map<ElementNode, Block[]>;
   /** Markers the result already holds: a copied deletion leaves them out. */
   readonly markers: ReadonlySet<string>;
+  readonly deletedBoundaries: ReadonlySet<string>;
   /** The result's paragraphs, by node. */
   readonly paragraphs: ReadonlyMap<ElementNode, ParagraphInfo>;
 }
 
 export function emptyPlan(
   markers: ReadonlySet<string>,
-  paragraphs: ReadonlyMap<ElementNode, ParagraphInfo>
+  paragraphs: ReadonlyMap<ElementNode, ParagraphInfo>,
+  deletedBoundaries: ReadonlySet<string>
 ): PartPlan {
   return {
     pieces: new Map(),
@@ -89,6 +91,7 @@ export function emptyPlan(
     blocksBefore: new Map(),
     blocksAfter: new Map(),
     markers,
+    deletedBoundaries,
     paragraphs,
   };
 }
@@ -197,6 +200,12 @@ function rebuildParagraph(info: ParagraphInfo, plan: PartPlan): ElementNode[] {
   if (start) pushItems(flat, start, plan);
   for (const leaf of info.leaves) {
     if (leaf.pieces.length === 0 || leaf.node.localName !== 'r') {
+      if (
+        plan.deletedBoundaries.size &&
+        leaf.node.namespaceUri === W_NS &&
+        plan.deletedBoundaries.has(`${leaf.node.localName}:${attributeOf(leaf.node, 'id', W_NS)}`)
+      )
+        continue;
       const annotation = plan.leaves.get(leaf);
       flat.push({
         kind: 'node',
