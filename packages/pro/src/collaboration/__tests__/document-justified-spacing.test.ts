@@ -50,3 +50,29 @@ test('both editors place words after a wider space during concurrent changes', a
     },
   });
 });
+
+test('both editors preserve the no-break space between letters in a justified cell', async () => {
+  const runs = ['Name ', 'a', '\u00a0', 'B ', 'C ', 'next']
+    .map((text) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`)
+    .join('');
+  const body =
+    '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="1900"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblCellMar><w:left w:type="dxa" w:w="0"/><w:right w:type="dxa" w:w="0"/></w:tblCellMar>' +
+    '</w:tblPr><w:tblGrid><w:gridCol w:w="1900"/></w:tblGrid><w:tr><w:tc>' +
+    `<w:p><w:pPr><w:jc w:val="both"/></w:pPr>${runs}</w:p></w:tc></w:tr></w:tbl><w:p/>`;
+  await checkPeers(body, 14, [['Name ']], {
+    measurer: {
+      measure: (text) =>
+        [...text].reduce((width, c) => width + (c === ' ' || c === '\u00a0' ? 4 : 10), 0),
+      lineMetrics: () => ({ height: 12, baseline: 9 }),
+    },
+    checkTable(table) {
+      const block = table.rows[0]!.cells[0]!.blocks[0]!;
+      if (block.kind !== 'paragraph') throw Error('Expected a paragraph');
+      const spans = block.lines[0]!.spans;
+      const a = spans.find((span) => span.text === 'a')!;
+      const b = spans.find((span) => span.text.startsWith('B'))!;
+      expect(b.box.x - a.box.x).toBeCloseTo(14, 6);
+    },
+  });
+});

@@ -139,7 +139,7 @@ export interface StyleCascadeTable extends AutoHyphenationSettings {
    * unless it is the last line of its paragraph.
    */
   readonly pageBreakLinesStretch?: true;
-  /** Legacy: a justified line stretches a span-final U+00A0. */ readonly noBreakSpacesStretch?: true;
+  /** Legacy justification can stretch a U+00A0 at a run boundary. */ readonly noBreakSpacesStretch?: true;
   /** `w:splitPgBreakAndParaMark` in a legacy mode: the mark after a page break takes a line. @internal */
   readonly pageBreakMarkOnNextPage?: true;
   /** Explicit compatibility opt-in to the unmodified ISO table style hierarchy. */

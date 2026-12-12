@@ -248,7 +248,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.3.3.1 br'
   ),
   noBreakSpacesStretch: legacy(
-    'On justified lines, nonbreaking spaces stretch at span ends and before question marks, exclamation marks, colons, or semicolons. Modern modes keep its advance',
+    'Justification can stretch nonbreaking spaces at run boundaries and before punctuation. A single nonbreaking space between letters keeps its width',
     'ECMA-376 Part 1 §17.3.1.13 jc'
   ),
   repeatBoundaryUsesHeaderRule: legacy(

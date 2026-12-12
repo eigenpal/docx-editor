@@ -676,7 +676,7 @@ export function alignSpans(
   keepsBalancedSpaces = false,
   // The bidi-passage call passes the value of its whole line.
   spacesAreContent = lineSpacesAreContent(pendingLine, alignment, isLastLine, distributed),
-  // The `noBreakSpacesStretch` compatibility rule: a span-final U+00A0 is a justification slot.
+  // The legacy rule lets a nonbreaking space stretch unless it joins letters.
   noBreakSpacesStretch = false
 ): readonly StyleSpanRecord[] {
   const stretch: SpaceStretch = noBreakSpacesStretch
