@@ -155,6 +155,20 @@ describe('a w:rFonts theme reference resolves against the theme part', () => {
   const themed = (attributes: Record<string, string>) =>
     resolveRunStyle([{ localName: 'rFonts', attributes }], theme).fontFamily;
 
+  test('a later hAnsi theme keeps the ascii face an earlier level named', () => {
+    // Each attribute inherits on its own (§17.3.2.26): a style's `w:ascii` stays the face of
+    // the run's Latin letters beside a run that names only `w:hAnsiTheme`.
+    const style = resolveRunStyle(
+      [
+        { localName: 'rFonts', attributes: { asciiTheme: 'minorHAnsi' } },
+        { localName: 'rFonts', attributes: { ascii: 'Times New Roman', hAnsi: 'Times New Roman' } },
+        { localName: 'rFonts', attributes: { hAnsiTheme: 'minorHAnsi', cstheme: 'minorBidi' } },
+      ],
+      theme
+    );
+    expect(style.fontFamily).toBe('Times New Roman');
+  });
+
   test('minor is body text, major is headings', () => {
     expect(themed({ asciiTheme: 'minorHAnsi' })).toBe('Grandview');
     expect(themed({ asciiTheme: 'majorHAnsi' })).toBe('Aharoni');

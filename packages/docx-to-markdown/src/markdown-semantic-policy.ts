@@ -297,6 +297,7 @@ const MARKDOWN_SEMANTIC_POLICY_RATCHETS = Object.freeze({
     height: 'represented',
     paintBounds: 'layout-only',
     hitBounds: 'layout-only',
+    cellSpan: 'layout-only',
     geometry: 'layout-only',
     resource: 'represented',
     accessibility: 'represented',
