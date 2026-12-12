@@ -102,3 +102,22 @@ export function penOrigins(run: ShapedRun): readonly number[] | undefined {
   }
   return origins;
 }
+
+/**
+ * A cluster can draw one w:t character with several glyphs (CT_Text,
+ * ECMA-376 Part 1 §17.3.3.31). Omit an incomplete cluster as a unit.
+ * Keep its advances so the next cluster stays at its layout position.
+ */
+export function missingClusters(run: ShapedRun) {
+  if (!run.glyphs.some((glyph) => glyph.id === 0)) return undefined;
+  const missing = new Set<ShapedRun['clusters'][number]>();
+  for (const cluster of run.clusters) {
+    for (let i = cluster.glyphStart; i < cluster.glyphEnd; i++) {
+      if (run.glyphs[i]!.id === 0) {
+        missing.add(cluster);
+        break;
+      }
+    }
+  }
+  return missing;
+}
