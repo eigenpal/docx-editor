@@ -9,6 +9,7 @@ import { alternateLineEndAdvance, alternateLineEndDecides } from './hanging-mark
 import type { StyleSpanRecord, TextMeasurer } from './semantic-records.ts';
 import {
   eastAsianLanguage,
+  hasNonEastAsianRunLanguage,
   isKorean,
   isTraditionalChinese,
   kinsokuCharacters,
@@ -436,6 +437,16 @@ export function hangingCjkPunctuationAdvance(
   if (isTraditionalChinese(language) && TRADITIONAL_CHINESE_NON_HANGING === tail) return undefined;
   if (policy && !lineStartForbids(tail, language, policy)) return undefined;
   if (!FULLWIDTH_PUNCTUATION.test(tail) && !language) return undefined;
+  // In a legacy w:tc (CT_Tc, ECMA-376 Part 1 §17.4.65), the East Asian
+  // w:lang (CT_Language, §17.3.2.20) does not extend w:overflowPunct
+  // (CT_OnOff, §17.3.1.21) to a Latin word's final ASCII mark when w:val
+  // explicitly assigns that word a separate language.
+  if (
+    policy?.legacyCell &&
+    /\p{Script=Latin}\u00a0?[.,:;!?]$/u.test(text) &&
+    hasNonEastAsianRunLanguage(piece.props)
+  )
+    return undefined;
   const last = segmentGraphemes(text).at(-1)?.text;
   if (!last || !HANGING_CLASS.test(last)) return undefined;
   const advance = measureDisplayText(last, styleForFontSlot(piece.style, piece.fontSlot), measurer);

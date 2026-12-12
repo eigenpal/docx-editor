@@ -74,7 +74,7 @@ The `docx/no-raw-compatibility-mode` lint rule rejects a comparison of `compatib
 | `omittedRepeatEndsPage` | `modern` | Content after a table whose last page leaves out the repeated header rows starts on the next page |
 | `pageBreakBeforeKeepsSpace` | `legacy` | A paragraph with `w:pageBreakBefore` keeps its space before at the top of the new page. In `modern` modes only the first block of a section keeps it |
 | `pageBreakLinesStretch` | `legacy` | A justified line before a page or column break stretches, unless it ends its paragraph |
-| `noBreakSpacesStretch` | `legacy` | On a justified line, a no-break space (U+00A0) that ends a span stretches as a space does. In `modern` modes it keeps its advance |
+| `noBreakSpacesStretch` | `legacy` | On justified lines, nonbreaking spaces stretch at span ends and before `?`, `!`, `:`, or `;` within a run. In `modern` modes it keeps its advance |
 | `repeatBoundaryUsesHeaderRule` | `legacy` | A complete body row directly below a repeated header row reserves the wider of its own top border and the header row's bottom border. In `modern` modes it keeps the band of the row it follows in the table |
 | `repeatKeepsWholeRow` | `legacy` | Repeated header rows stay above a row that cannot split and does not fit below them, or a row whose first line, or the first row of a nested table that opens a cell, does not fit below them, also when the row continues from the previous page; the row stays whole and runs past the bottom margin |
 | `repeatedHeaderYieldsToTerminalRule` | `modern` | Repeated header rows yield when the last fixed-height row fits below them only without its bottom rule |
@@ -86,6 +86,7 @@ The `docx/no-raw-compatibility-mode` lint rule rejects a comparison of `compatib
 | `wrappedAnchorsEndAtBottomMargin` | `modern` | A wrapping object positioned from its paragraph or line moves up to end at the bottom margin. When that would lift it above its line, the line moves to the next page, and an object that still crosses the margin ends the page. In a table cell, the row splits before that line |
 | `wrappedAnchorsEndOnSheet` | `legacy` | A wrapping object positioned from its paragraph or line moves up to end at the bottom page edge, never above the top page edge. Its line never moves. A row whose cell object would cross the bottom margin moves to the next page |
 | `wrappedAnchorsStayBelowTopMargin` | `modern` | A wrapping object positioned from its paragraph never starts above the top margin |
+| `columnOffsetsBesideSquare` | `legacy` | Column offsets on an anchor-only line start at the wider passage beside a square that selects the largest side |
 | `lineAnchorsBeforeBandPush` | `legacy` | An object positioned from the first line of a paragraph measures from where that line was before a wrapping band above pushed it down |
 | `sectionMarkAfterTableKeepsLine` | `modern` | An empty paragraph that only carries the mark of a section before a continuous section keeps its line and its space after when a table is directly before it. Its space before is not applied. In legacy modes it takes no room there either |
 | `ownTableKeepsPageTopSpaceBefore` | `legacy` | A paragraph at the top of a page keeps its space before when a floating table it anchors covers the top of the text area |

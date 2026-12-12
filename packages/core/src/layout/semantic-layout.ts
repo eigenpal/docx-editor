@@ -2513,7 +2513,10 @@ function* layoutBlocksPass(
           entry.paragraph,
           { box: anchorFrame.paragraphBox, lines: anchorFrame.lines },
           anchorColumnBox(anchorFrame.paragraphBox),
-          anchorRange
+          anchorRange,
+          hasCompatibilityRule(options.compatibilityMode, 'columnOffsetsBesideSquare')
+            ? pageExclusionZones()
+            : undefined
         );
       }
       fragmentIndex += 1;

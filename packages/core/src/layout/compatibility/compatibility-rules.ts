@@ -243,7 +243,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §17.3.3.1 br'
   ),
   noBreakSpacesStretch: legacy(
-    'On a justified line a no-break space (U+00A0) that ends a span stretches as a space does. Modern modes keep its advance',
+    'On justified lines, nonbreaking spaces stretch at span ends and before question marks, exclamation marks, colons, or semicolons. Modern modes keep its advance',
     'ECMA-376 Part 1 §17.3.1.13 jc'
   ),
   repeatBoundaryUsesHeaderRule: legacy(
@@ -285,6 +285,10 @@ export const MODE_RULES = {
   columnAlignmentFollowsIndents: legacy(
     'An object aligned left or right in its column aligns with the left or right indent of its anchor paragraph',
     'ECMA-376 Part 1 §20.4.2.10 positionH'
+  ),
+  columnOffsetsBesideSquare: legacy(
+    'Column offsets on an anchor-only line start at the wider passage beside a square that selects the largest side',
+    'ECMA-376 Part 1 §20.4.2.17 wrapSquare and §20.4.2.10 positionH'
   ),
   lineAnchorsBeforeBandPush: legacy(
     'An object positioned from the first line of a paragraph measures from where that line was before a wrapping band above pushed it down',

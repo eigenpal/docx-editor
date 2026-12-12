@@ -74,23 +74,24 @@ test('two editors keep legacy rows together across a page break', async () => {
   await checkPeers(rows + `<w:sectPr>${page}</w:sectPr>`, 14, [['Lead'], ['First', 'Last']]);
 });
 
+const picture = (id: number, anchor: boolean) => {
+  const type = anchor ? 'anchor' : 'inline';
+  const offset = anchor
+    ? '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>25400</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>12700</wp:posOffset></wp:positionV>'
+    : '';
+  const flags = anchor
+    ? ' simplePos="0" relativeHeight="3" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"'
+    : '';
+  return (
+    `<w:r>${anchor ? '' : '<w:rPr><w:position w:val="-12"/></w:rPr>'}<w:drawing xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+    `<wp:${type}${flags}>${offset}<wp:extent cx="254000" cy="254000"/>${anchor ? '<wp:wrapNone/>' : ''}<wp:docPr id="${id}" name="Picture"/>` +
+    '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr>' +
+    '<pic:blipFill><a:blip r:embed="pic"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:ext cx="254000" cy="254000"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>' +
+    `</pic:pic></a:graphicData></a:graphic></wp:${type}></w:drawing></w:r>`
+  );
+};
+
 test('two editors place frame pictures and lowered inline pictures after reconnection', async () => {
-  const picture = (id: number, anchor: boolean) => {
-    const type = anchor ? 'anchor' : 'inline';
-    const offset = anchor
-      ? '<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>25400</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>12700</wp:posOffset></wp:positionV>'
-      : '';
-    const flags = anchor
-      ? ' simplePos="0" relativeHeight="3" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"'
-      : '';
-    return (
-      `<w:r>${anchor ? '' : '<w:rPr><w:position w:val="-12"/></w:rPr>'}<w:drawing xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
-      `<wp:${type}${flags}>${offset}<wp:extent cx="254000" cy="254000"/>${anchor ? '<wp:wrapNone/>' : ''}<wp:docPr id="${id}" name="Picture"/>` +
-      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="Picture"/><pic:cNvPicPr/></pic:nvPicPr>' +
-      '<pic:blipFill><a:blip r:embed="pic"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:ext cx="254000" cy="254000"/></a:xfrm><a:prstGeom prst="rect"/></pic:spPr>' +
-      `</pic:pic></a:graphicData></a:graphic></wp:${type}></w:drawing></w:r>`
-    );
-  };
   const form =
     '<w:p><w:pPr><w:framePr w:x="3000" w:y="200" w:w="1000" w:h="1000" w:hRule="exact" w:wrap="none"/></w:pPr>' +
     picture(1, true) +
@@ -104,6 +105,24 @@ test('two editors place frame pictures and lowered inline pictures after reconne
     p('After') +
     `<w:sectPr>${page}</w:sectPr>`;
   await checkPeers(form, 15, [['Mixed', 'After']], true);
+});
+
+test('two editors place pictures beside a square in an older form', async () => {
+  const square = picture(1, true)
+    .replace('behindDoc="1"', 'behindDoc="0"')
+    .replace('<wp:wrapNone/>', '<wp:wrapSquare wrapText="largest"/>');
+  const form =
+    '<w:p>' +
+    square +
+    picture(2, true) +
+    '</w:p>' +
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    '<w:p><w:r><w:rPr><w:lang w:val="fr-FR" w:eastAsia="zh-CN"/></w:rPr><w:t>Label.</w:t></w:r></w:p>' +
+    '</w:tc></w:tr></w:tbl>' +
+    '<w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:t>Costs for the project&#160;? Include the budget and a breakdown of all expenses.</w:t></w:r></w:p>' +
+    p('After') +
+    `<w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 12, [['Label.', 'After']], 'square');
 });
 
 test('two editors keep editable text after misplaced run properties', async () => {
@@ -150,7 +169,12 @@ test('two editors keep vertical labels and remote selections aligned after recon
   await checkPeers(form, 15, [['Down', 'Upward']]);
 });
 
-async function checkPeers(body: string, mode: number, labels: string[][], pictures = false) {
+async function checkPeers(
+  body: string,
+  mode: number,
+  labels: string[][],
+  pictures: boolean | 'square' = false
+) {
   const harness = createPeerHarness('form-pagination-' + mode, { offlineEditing: true });
   const source = zipDocument(body, {
     overrides:
@@ -242,11 +266,14 @@ async function checkPeers(body: string, mode: number, labels: string[][], pictur
     expect(pages).toHaveLength(labels.length);
     if (pictures) {
       expect(pages[0]!.anchoredDrawings).toHaveLength(2);
-      expect(
-        pages[0]!.fragments.some(
-          (f) => f.kind === 'paragraph' && f.lines.some((l) => l.drawings?.length)
-        )
-      ).toBe(true);
+      if (pictures === 'square')
+        expect(pages[0]!.anchoredDrawings!.map((d) => d.x).sort((a, b) => a - b)).toEqual([2, 24]);
+      else
+        expect(
+          pages[0]!.fragments.some(
+            (f) => f.kind === 'paragraph' && f.lines.some((l) => l.drawings?.length)
+          )
+        ).toBe(true);
     } else expect(pages[0]!.fragments.some((f) => f.kind === 'table')).toBe(true);
     for (const [index, names] of labels.entries())
       for (const text of names) {

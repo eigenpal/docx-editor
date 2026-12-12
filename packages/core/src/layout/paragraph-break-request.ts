@@ -319,7 +319,8 @@ function breakPreparedParagraphLines(request: ParagraphBreakRequest): readonly P
       typography: resolveCjkTypography(
         formatting.props,
         styleCascade?.typography,
-        formatting.markRunProperties
+        formatting.markRunProperties,
+        request.flow?.cellAnchorScope?.inTableCell
       ),
       equationCacheToken: request.producer,
       ...(styleCascade ? { themeFonts: styleCascade.themeFonts } : {}),

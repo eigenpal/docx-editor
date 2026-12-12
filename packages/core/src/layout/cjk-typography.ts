@@ -103,6 +103,7 @@ export interface CjkParagraphTypography {
    * resolved) means the authored switch decides.
    */
   readonly hangingPunctuation?: boolean;
+  readonly legacyCell?: true;
   /** `w:wordWrap` is off: lines may open between any two characters, not only between words. */
   readonly characterWrap: boolean;
   /**
@@ -267,7 +268,8 @@ export function spreadsCharacterGaps(
 export function resolveCjkTypography(
   props: readonly OoxmlProperty[],
   settings?: CjkTypographySettings,
-  markRunProperties?: readonly OoxmlProperty[]
+  markRunProperties?: readonly OoxmlProperty[],
+  inTableCell = false
 ): CjkParagraphTypography {
   let { kinsoku, overflowPunctuation, characterWrap } = DEFAULT_CJK_TYPOGRAPHY;
   let justified = false;
@@ -301,6 +303,7 @@ export function resolveCjkTypography(
     settings,
     kinsoku,
     overflowPunctuation,
+    ...(inTableCell && settings?.legacyLineEndPunctuation ? { legacyCell: true as const } : {}),
     hangingPunctuation:
       overflowPunctuation && settings !== undefined && (distributed || hangingAlignment),
     characterWrap,
@@ -348,6 +351,15 @@ export function isTraditionalChinese(language: string | undefined): boolean {
 /** Whether a normalized East Asian language tag is Korean. */
 export function isKorean(language: string | undefined): boolean {
   return /^ko(?:-|$)/.test(language ?? '');
+}
+
+export function hasNonEastAsianRunLanguage(props: readonly OoxmlProperty[]): boolean {
+  for (let i = props.length - 1; i >= 0; i--) {
+    const prop = props[i]!;
+    if (prop.localName === 'lang' && prop.attributes?.val)
+      return !CJK_LANGUAGE.test(prop.attributes.val);
+  }
+  return false;
 }
 
 export function eastAsianLanguage(props: readonly OoxmlProperty[]): string | undefined {

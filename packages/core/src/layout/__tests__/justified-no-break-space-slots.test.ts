@@ -61,3 +61,14 @@ test('modern modes keep the advance of a no-break space on a justified line', ()
   expect(line.gap).toBeCloseTo(8, 6);
   expect(cascadeOf(15).noBreakSpacesStretch).toBeUndefined();
 });
+
+test('a no-break space before punctuation stretches equally within and across runs', () => {
+  for (const mode of [12, 14, 15]) {
+    for (const mark of ['?', '!', ':', ';']) {
+      const split = firstLine(mode, run('word\u00a0') + run(mark + ' '));
+      const single = firstLine(mode, run('word\u00a0' + mark + ' '));
+      expect(single.gap).toBeCloseTo(split.gap, 6);
+      expect(single.stretch).toBeCloseTo(split.stretch, 6);
+    }
+  }
+});

@@ -1098,6 +1098,7 @@ export function publishAnchoredDrawingsForParagraph(
       | 'layoutInCell'
     >;
     readonly columnBox: LayoutBox;
+    readonly passageColumns?: { readonly wrapped: LayoutBox; readonly unwrapped: LayoutBox };
     readonly cellContentBox?: LayoutBox;
     readonly pageClip: LayoutBox;
     readonly measurer?: import('./semantic-records.ts').TextMeasurer;
@@ -1157,7 +1158,15 @@ export function publishAnchoredDrawingsForParagraph(
       paragraphBox: options.paragraphBox,
       anchorLineBox: anchorLine.box,
       anchorCharacterX: anchorCharacterXOnLine(anchorLine, characterFrameOffset, options.measurer),
-      columnBox: options.columnBox,
+      columnBox:
+        options.passageColumns &&
+        horizontalFrame === 'column' &&
+        projection.position?.horizontal.align === null &&
+        projection.position?.vertical.relativeFrom === 'paragraph'
+          ? projection.wrap === 'inFront' || projection.wrap === 'behind'
+            ? options.passageColumns.unwrapped
+            : options.passageColumns.wrapped
+          : options.columnBox,
       cellBox: options.cellBox,
       cellContentBox: options.cellContentBox,
       layoutInCell,

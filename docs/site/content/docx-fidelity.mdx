@@ -258,6 +258,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 - A body table whose cell paragraphs all share one frame floats at the frame position, as a floating table with the same anchors and offsets.
 - A page-anchored frame that would push its anchor off the page moves to the next page with the anchor. The text before it keeps its place.
 - All `ST_Wrap` values use a rectangular contour. `none`, `notBeside`, and vertical `inline` move text below the frame.
+- A square image can reserve the wider side for text. In older files, nearby picture offsets can start on that side.
 - Fixed-size frames support pictures with `wp:wrapNone` and numeric offsets from the column and paragraph. A picture alone in such a frame with `w:wrap="none"` leaves body text in place.
 - Single-line left-to-right dropped caps are supported. Multiline and right-to-left dropped caps keep ordinary flow.
 - Support covers single-column sections only. Frames with unsupported drawings, notes, or revisions keep ordinary flow.
@@ -410,6 +411,8 @@ East Asian spacing and punctuation rules depend on `w:rPrDefault` in the styles 
 - The run language sets a hanging mark's blank sides. Traditional Chinese centers `、。，．；：`, and such a mark that overflows past its trailing quarter hangs the overflow. A Korean mark that hangs keeps its whole advance past the margin.
 - With punctuation compression, the highlight, shading, underline, strike, and tracked-change formatting of a hanging mark end before its trailing blank.
 - Without East Asian defaults, only distributed paragraphs hang marks.
+- In older tables, a separate language for Latin text can keep punctuation inside the cell.
+- In older justified text, a nonbreaking space before `?`, `!`, `:`, or `;` can stretch within a run.
 - A single-spaced line in a CJK face is 1.3 times the face's ascent plus descent.
 - Localized family names, such as `メイリオ`, resolve to the face of the English name.
 - Punctuation compression fits lines that hold inline pictures (`wp:inline`) or VML objects (`w:pict`). Each object keeps its width and moves with the text before it. With `w:noPunctuationKerning`, these lines wrap instead.

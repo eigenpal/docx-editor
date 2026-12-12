@@ -6,6 +6,8 @@ import {
   publishAnchoredDrawingsForParagraph,
   type AnchoredDrawingRecord,
 } from './drawing-layout.ts';
+import type { ExclusionZone } from './drawing-exclusion.ts';
+import { availableTextIntervalsOnScanline } from './drawing-wrap.ts';
 import type { PreparedBlock } from './section-prepass-types.ts';
 import type { LayoutBox, LineRecord, ParagraphFragmentRecord } from './semantic-records.ts';
 
@@ -73,7 +75,8 @@ export function paragraphAnchorPublishers(
     paragraph: OoxmlElement,
     fragment: Pick<ParagraphFragmentRecord, 'box' | 'lines'>,
     columnBox: LayoutBox,
-    fragmentRange?: { start: number; end: number }
+    fragmentRange?: { start: number; end: number },
+    zones?: readonly ExclusionZone[]
   ) => {
     if (!anchorScope.drawingLayout) return;
     collectAnchoredDrawings(
@@ -84,6 +87,7 @@ export function paragraphAnchorPublishers(
         paragraphBox: fragment.box,
         lines: fragment.lines,
         columnBox,
+        ...legacyPassageColumns(fragment, paragraph.id, columnBox, zones),
         ...(fragmentRange ? { fragmentRange } : {}),
         drawingLayout: anchorScope.drawingLayout,
         frameBase: anchorFrameBase(),
@@ -105,4 +109,39 @@ export function paragraphAnchorPublishers(
       publishPictures(source.paragraph, fragment, box);
   };
   return { publishPictures, publishFramePictures };
+}
+
+// ECMA-376 Part 1 wp:wrapSquare (CT_WrapSquare, §20.4.2.17; ST_WrapText, §20.4.3.7)
+// selects the wider passage for 'largest'. On an anchor-only line in legacy documents,
+// column offsets (wp:positionH, CT_PosH, §20.4.2.10; ST_RelFromH, §20.4.3.4) start
+// at that passage for paragraph-relative wp:positionV (CT_PosV, §20.4.2.11).
+// Within the same paragraph only wp:wrapNone (CT_WrapNone, §20.4.2.15)
+// follows the square. A wrapping picture must never displace itself.
+function legacyPassageColumns(
+  fragment: Pick<ParagraphFragmentRecord, 'box' | 'lines'>,
+  id: string,
+  column: LayoutBox,
+  zones?: readonly ExclusionZone[]
+) {
+  if (!zones?.length || fragment.lines.length !== 1) return;
+  const line = fragment.lines[0]!;
+  if (line.spans.some((s) => s.text?.length)) return;
+  let earlier = column.x;
+  let own = column.x;
+  for (const z of zones) {
+    if (z.sourceKind || z.cellSpan || z.input.mode !== 'square' || z.input.textSide !== 'largest')
+      continue;
+    const same = z.anchorParagraphId === id;
+    const top = Math.max(z.verticalBand.y, line.box.y);
+    if (top >= line.box.y + line.box.height || top >= z.verticalBand.y + z.verticalBand.height)
+      continue;
+    if (!same && !(z.paragraphTop !== undefined && z.paragraphTop < fragment.box.y)) continue;
+    const passage = availableTextIntervalsOnScanline(top, z.input)[0];
+    if (!passage || passage.start <= column.x || passage.start >= column.x + column.width) continue;
+    if (same) own = Math.max(own, passage.start);
+    else earlier = Math.max(earlier, passage.start);
+  }
+  if (earlier === column.x && own === column.x) return;
+  const at = (x: number) => ({ ...column, x, width: column.x + column.width - x });
+  return { passageColumns: { wrapped: at(earlier), unwrapped: at(Math.max(earlier, own)) } };
 }
