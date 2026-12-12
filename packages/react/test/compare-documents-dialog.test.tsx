@@ -429,6 +429,30 @@ test('with tracked changes open, the dialog offers to keep them, off by default'
   await act(async () => held.calls[0]!.answer({ ok: true, revisionCount: 0, changed: false }));
 });
 
+test('a refusal to keep tracked changes says so, and clearing the option clears it', async () => {
+  const held = heldSession(true, true);
+  const view = renderDialog(<Dialog session={held.session} />);
+  const keep = view.getByLabelText("Keep the open document's tracked changes") as HTMLInputElement;
+  await act(async () => {
+    fireEvent.click(keep);
+  });
+  await startCompare(view);
+  await act(async () =>
+    held.calls[0]!.answer({
+      ok: false,
+      code: 'unsupportedContent',
+      reason: 'originalRevisions',
+      message: 'The original holds a tracked change that the compare cannot keep: w:moveFrom.',
+    })
+  );
+  const error = () => view.container.querySelector('[data-docx-part="error"]')?.textContent ?? '';
+  expect(error()).toBe(en.compareDocuments.reasons.originalRevisions);
+  await act(async () => {
+    fireEvent.click(keep);
+  });
+  expect(error()).toBe('');
+});
+
 test('without tracked changes open, the dialog neither offers nor requests keeping them', async () => {
   const held = heldSession(true, false);
   const view = renderDialog(<Dialog session={held.session} />);

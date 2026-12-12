@@ -565,6 +565,21 @@ describe('keepOriginalRevisions', () => {
     expect(serializeOoxmlPart(mainPart(packageOf(respelled.bytes)))).toMatch(
       /<w:rPrChange\b[^>]*Counterparty/
     );
+    // A style id is exact: another letter case names another style.
+    const restyled = keep(
+      {
+        body: p(
+          `${r('Defined ', `<w:rPr><w:rStyle w:val="Strong"/><w:rPrChange w:id="1" ${THEM}><w:rPr/></w:rPrChange></w:rPr>`)}${r('terms apply.')}`
+        ),
+      },
+      {
+        body: p(
+          `${r('Defined ', '<w:rPr><w:rStyle w:val="strong"/></w:rPr>')}${r('terms apply.')}`
+        ),
+      },
+      { detectFormatChanges: false }
+    );
+    expect(restyled).toMatchObject({ ok: false, reason: 'originalRevisions' });
     // An untracked italic in place of their bold would credit our formatting to them.
     const changed = keep(
       original,

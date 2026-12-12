@@ -362,15 +362,59 @@ function coverInsertedFields(
 const sameNodes = (a: readonly ElementNode[] | null, b: readonly ElementNode[]) =>
   a !== null && a.length === b.length && a.every((node, index) => node === b[index]);
 
-/** Proofing marks that editors add as they go: they change no visible formatting. */
-const PROOFING = new Set(['lang', 'noProof', 'webHidden']);
+/** An editor adds this proofing mark (`w:noProof`, 17.3.2.21) as it goes; it shows nothing. */
+const PROOFING = new Set(['noProof']);
+/**
+ * Run and paragraph properties of the Boolean type (CT_OnOff, 17.17.4): `w:val` takes any
+ * spelling of an on/off value (ST_OnOff, 22.9.2.7), and no `w:val` means on.
+ */
+const ON_OFF = new Set([
+  'b',
+  'bCs',
+  'i',
+  'iCs',
+  'caps',
+  'smallCaps',
+  'strike',
+  'dstrike',
+  'outline',
+  'shadow',
+  'emboss',
+  'imprint',
+  'snapToGrid',
+  'vanish',
+  'webHidden',
+  'specVanish',
+  'rtl',
+  'cs',
+  'oMath',
+  'keepNext',
+  'keepLines',
+  'pageBreakBefore',
+  'widowControl',
+  'suppressLineNumbers',
+  'suppressAutoHyphens',
+  'kinsoku',
+  'wordWrap',
+  'overflowPunct',
+  'topLinePunct',
+  'autoSpaceDE',
+  'autoSpaceDN',
+  'bidi',
+  'adjustRightInd',
+  'contextualSpacing',
+  'mirrorIndents',
+  'suppressOverlap',
+]);
 const ON = new Set(['1', 'true', 'on']);
 const OFF = new Set(['0', 'false', 'off']);
+/** A hexadecimal color value (ST_HexColorRGB), which takes either letter case. */
+const HEX_COLOR = /^[0-9a-f]{6}$/i;
 
 /**
- * A comparison key of a property set by meaning: on/off values (ST_OnOff) in any spelling,
- * values in any letter case, and no rsids, proofing marks, font hints, format records, or
- * paragraph mark revisions.
+ * A comparison key of a property set by meaning: on/off values in any spelling, hexadecimal
+ * colors in any letter case, and no rsids, proofing marks, format records, or paragraph mark
+ * revisions. Every other value, such as a style id, compares exactly.
  */
 function looseKey(node: ElementNode | undefined, half: Half): string {
   if (!node) return '';
@@ -384,14 +428,14 @@ function looseKey(node: ElementNode | undefined, half: Half): string {
   return elementChildren(node)
     .filter((child) => !skipped(child))
     .map((child) => {
+      const onOff = child.namespaceUri === W_NS && ON_OFF.has(child.localName);
       const attributes = child.attributes
-        .filter((item) => !/^rsid/.test(item.localName) && item.localName !== 'hint')
+        .filter((item) => !/^rsid/.test(item.localName))
         .flatMap((item) => {
-          const value = item.value.toLowerCase();
-          if (item.localName === 'val' && ON.has(value)) return [];
-          return [
-            `${item.localName}=${item.localName === 'val' && OFF.has(value) ? 'off' : value}`,
-          ];
+          const value = HEX_COLOR.test(item.value) ? item.value.toLowerCase() : item.value;
+          if (!onOff || item.localName !== 'val') return [`${item.localName}=${value}`];
+          if (ON.has(value.toLowerCase())) return [];
+          return [`val=${OFF.has(value.toLowerCase()) ? 'off' : value}`];
         })
         .sort();
       const inner = elementChildren(child).map((kid) => keyOf(kid));
