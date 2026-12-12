@@ -257,6 +257,45 @@ test('floating percentages retain the old grid for earlier modes, separate cells
     expect(structure.rows[0]!.cells[0]!.centeredSideRules).toBeUndefined();
 });
 
+function insetFirstRow(border: 'nil' | 'single', fixed: boolean) {
+  const first =
+    '<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr><w:tc><w:tcPr>' +
+    '<w:tcW w:w="1440" w:type="dxa"/><w:tcBorders>' +
+    `<w:left w:val="${border}" w:sz="4"/><w:right w:val="nil"/></w:tcBorders>` +
+    '</w:tcPr><w:p><w:r><w:t>Title</w:t></w:r></w:p></w:tc></w:tr>';
+  const second =
+    '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:tcW w:w="1800" w:type="dxa"/></w:tcPr>' +
+    '<w:p><w:r><w:t>Details</w:t></w:r></w:p></w:tc></w:tr>';
+  return source({
+    rows: first + second,
+    cols: [360, 1440],
+    sz: 4,
+    outerSz: 12,
+    fixed,
+    widthType: fixed ? 'auto' : 'dxa',
+    extra: '<w:tblInd w:w="-60" w:type="dxa"/>',
+  });
+}
+
+test('a borderless first row after a gap keeps the mode 15 grid at its indent', () => {
+  for (const fixed of [true, false]) {
+    const { part, table } = insetFirstRow('nil', fixed);
+    const before = serializeOoxmlPart(part);
+    expect(read(table, 15).outerRuleOffsetPt).toBeUndefined();
+    const fragment = firstTable(layout(part, 15));
+    expect(fragment.box.x).toBeCloseTo(-3);
+    expect(fragment.rows[1]!.cells[0]!.box.x).toBeCloseTo(-3);
+    expect(fragment.rows[0]!.cells[0]!.box.x).toBeCloseTo(15);
+    expect(serializeOoxmlPart(part)).toBe(before);
+  }
+});
+
+test('a visible leading edge after a gap keeps the half-border offset', () => {
+  const { part, table } = insetFirstRow('single', true);
+  expect(read(table, 15).outerRuleOffsetPt).toBe(0.75);
+  expect(firstTable(layout(part, 15)).box.x).toBeCloseTo(-2.25);
+});
+
 test('mode 15 rows that skip grid columns keep the one-width geometry', () => {
   // One rule width on every side: the grid moves in by half the rule and the rules centre on
   // their grid lines, also when a row starts after the first grid column (17.4.15).

@@ -6,6 +6,25 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { expect, test } from 'bun:test';
 import { checkPeers } from './document-form-peer-support.ts';
 
+test('both editors keep an inset title and a bordered row on the same grid', async () => {
+  const source =
+    '<w:tbl><w:tblPr><w:tblW w:type="auto" w:w="0"/><w:tblLayout w:type="fixed"/>' +
+    '<w:tblInd w:type="dxa" w:w="-60"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="360"/><w:gridCol w:w="1440"/></w:tblGrid>' +
+    '<w:tr><w:trPr><w:gridBefore w:val="1"/></w:trPr>' +
+    '<w:tc><w:p><w:r><w:t>Title</w:t></w:r></w:p></w:tc></w:tr>' +
+    '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:tcBorders>' +
+    '<w:left w:val="single" w:sz="12"/><w:right w:val="single" w:sz="12"/>' +
+    '</w:tcBorders></w:tcPr><w:p><w:r><w:t>Details</w:t></w:r></w:p></w:tc></w:tr></w:tbl>';
+  await checkPeers(source, 15, [['Title', 'Details']], {
+    checkTable(table) {
+      expect(table.box.x).toBeCloseTo(-3);
+      expect(table.rows[0]!.cells[0]!.box.x).toBeCloseTo(15);
+      expect(table.rows[1]!.cells[0]!.box.x).toBeCloseTo(-3);
+    },
+  });
+});
+
 test('both editors keep labels in the same columns as the bordered row above', async () => {
   const rules = ['left', 'right', 'insideV']
     .map((side) => `<w:${side} w:val="single" w:sz="8"/>`)

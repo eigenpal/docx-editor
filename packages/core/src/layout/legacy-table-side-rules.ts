@@ -702,14 +702,23 @@ function sharedGridLineDecision(
     // geometry; an automatic width, or a grid that only widens for its content, does not.
     const statedOverflow = table.statedWidthPt !== undefined && room(table.statedWidthPt);
     if (!table.layoutFixed && room(gridWidth) && !statedOverflow) return null;
-    // The grid moves inward by half the first outer rule, whatever the later rows hold:
-    // from a left alignment by its leading rule, from a right one by its trailing rule.
+    // A first cell after w:gridBefore (CT_DecimalNumber in CT_TrPrBase,
+    // ECMA-376 Part 1 §17.4.15) can have no visible w:start (CT_Border,
+    // §§17.4.33, 17.4.36). In measured left-aligned tables, a later border
+    // still counts toward fit but does not shift the shared w:tblGrid
+    // (CT_TblGrid, §17.4.48) away from w:tblInd (CT_TblWidth, §17.4.50).
+    const first = rows[0]?.cells[0];
+    const borderlessStart =
+      left &&
+      first &&
+      first.gridColumn > 0 &&
+      (first.contentBorders ?? first.borders).left.state !== 'edge';
     const edgeOffset = left ? outerRule / 2 : table.textBox ? undefined : -outerRule / 2;
     return {
       legacyMode,
       modernGridWidth: true,
       unequalSides: true,
-      ...(edgeOffset ? { outerRuleOffsetPt: edgeOffset } : {}),
+      ...(edgeOffset && !borderlessStart ? { outerRuleOffsetPt: edgeOffset } : {}),
     };
   }
   // A left w:jc (CT_JcTable, ECMA-376 Part 1 §17.4.28) aligns the shared w:tblGrid
