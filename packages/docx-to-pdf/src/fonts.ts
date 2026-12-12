@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { create as openFont, type FontkitFont } from 'fontkit';
 import { PDFDocument, PDFName, PDFString, type PDFRef } from 'pdf-lib';
 import type { ExportAdmittedFontFace } from '@docx-editor.dev/core/export';
-import { mapSymbolPuaText } from '@docx-editor.dev/core/layout';
+import { type FallbackLineBox, mapSymbolPuaText } from '@docx-editor.dev/core/layout';
 import { fontEmbeddingDecision } from './pdf-font-embedding.ts';
 import { strikeMetrics } from './font-metrics.ts';
 import { outlineFace } from './color-glyphs.ts';
@@ -51,6 +51,21 @@ function subsetTag(bytes: Uint8Array, name: string, used: Set<string>): string {
     }
   }
 }
+/**
+ * ECMA-376 Part 1 §17.3.2.26 w:rFonts (CT_Fonts) selects the face for
+ * w:t (CT_Text, §17.3.3.31). If a substitute preserves its line box, use
+ * that box for text selection in the exported subset and its descriptor.
+ * Keep the original outlines, advances and the shared source bytes intact.
+ */
+function subsetLineBox(unitsPerEm: number, box: FallbackLineBox) {
+  const ascent = Math.round(box.baselineEm * unitsPerEm);
+  const descent = -Math.round((box.heightEm - box.baselineEm) * unitsPerEm);
+  // The horizontal header stores both dimensions in signed 16-bit fields.
+  if (!(ascent >= 0 && ascent <= 32767 && descent <= 0 && descent >= -32768 && ascent > descent))
+    return undefined;
+  return { ascent, descent, lineGap: 0 };
+}
+
 /** One admitted face. Two-byte character codes are CIDs. Each CID selects one subset glyph. */
 export class EmbeddedFace {
   readonly ref: PDFRef;
@@ -81,6 +96,7 @@ export class EmbeddedFace {
   readonly variable: boolean;
   /** The family this face was admitted under, for legacy symbol-encoding extraction. */
   private readonly family: string;
+  private readonly lineBox: { readonly ascent: number; readonly descent: number };
   private readonly subset: ReturnType<FontkitFont['createSubset']>;
   /** A `glyf` face, whose subset has a `loca` table; see {@link encodeSubset}. */
   private readonly trueType: boolean;
@@ -94,7 +110,8 @@ export class EmbeddedFace {
   constructor(
     readonly doc: PDFDocument,
     admitted: ExportAdmittedFontFace,
-    index: number
+    index: number,
+    box?: FallbackLineBox
   ) {
     const gate = fontEmbeddingDecision(admitted);
     if (gate.kind === 'refuse') throw new Error(gate.reason);
@@ -150,13 +167,21 @@ export class EmbeddedFace {
     // with COLR and CPAL in its table directory so that it has no outline. That holds even
     // when a damaged table fails to decode and `colorLayers` is false. The outline view
     // returns the outline glyph, and is the face itself when there are no color tables.
-    this.subset = outlineFace(font).createSubset();
+    const outlines = outlineFace(font);
     const space = font.glyphForCodePoint(0x20)?.id;
     this.hasSpace = typeof space === 'number' && Number.isInteger(space) && space > 0;
     this.trueType = Boolean(
       (font as unknown as { directory?: { tables?: Record<string, unknown> } }).directory?.tables
         ?.glyf
     );
+    const metrics = this.trueType && box ? subsetLineBox(font.unitsPerEm, box) : undefined;
+    this.lineBox = metrics ?? font;
+    const view: typeof outlines = metrics
+      ? Object.create(outlines, {
+          hhea: { value: { ...(outlines as unknown as { hhea: object }).hhea, ...metrics } },
+        })
+      : outlines;
+    this.subset = view.createSubset();
     this.ref = doc.context.nextRef();
     this.name = `F${index}`;
   }
@@ -300,8 +325,8 @@ export class EmbeddedFace {
         Flags: 4,
         FontBBox: [bbox.minX, bbox.minY, bbox.maxX, bbox.maxY].map((v) => v * factor),
         ItalicAngle: this.font.italicAngle || 0,
-        Ascent: this.font.ascent * factor,
-        Descent: this.font.descent * factor,
+        Ascent: this.lineBox.ascent * factor,
+        Descent: this.lineBox.descent * factor,
         CapHeight: (this.font.capHeight || this.font.ascent) * factor,
         StemV: 80,
         [cff ? 'FontFile3' : 'FontFile2']: file,

@@ -925,9 +925,13 @@ export class TextWriter {
       this.work.report(code, message, visit.page.index);
       return undefined;
     };
-    // A variable face embeds one static instance per request weight.
-    const instanceKey = `${font.identity}@${font.request.weight}`;
-    let face = this.faces.get(this.variableFaces.has(font.identity) ? instanceKey : font.identity);
+    // The same bytes can serve a direct w:rFonts request (CT_Fonts,
+    // ECMA-376 Part 1 §17.3.2.26) and a fallback with a different line box.
+    // Only the shaped run knows which box it used.
+    const box = font.substitution?.lineMetrics;
+    const key = box ? `${font.identity}:${box.baselineEm}:${box.heightEm}` : font.identity;
+    const instanceKey = `${key}@${font.request.weight}`;
+    let face = this.faces.get(this.variableFaces.has(font.identity) ? instanceKey : key);
     try {
       if (this.refused.has(font.identity))
         return report('font-embedding', this.refused.get(font.identity)!);
@@ -935,9 +939,9 @@ export class TextWriter {
         const admitted = this.session.admittedFontFace(font.request);
         if (!admitted || admitted.identity !== font.identity)
           return report('font-identity', 'The shaped face does not match the admitted font');
-        face = new EmbeddedFace(this.doc, admitted, this.faces.size + 1);
+        face = new EmbeddedFace(this.doc, admitted, this.faces.size + 1, box);
         if (face.variable) this.variableFaces.add(font.identity);
-        this.faces.set(face.variable ? instanceKey : font.identity, face);
+        this.faces.set(face.variable ? instanceKey : key, face);
       }
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Font embedding refused';
