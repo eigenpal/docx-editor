@@ -562,7 +562,7 @@ test('two editors toggle a checkbox with a trailing blank marker and edit its la
   await checkPeers(form, 15, [['Label']], { checkbox: true });
 });
 
-test('both editors move a short split row with its footnote', async () => {
+async function checkFootnote(note: string, hyphenate = false) {
   const row = (content: string) => `<w:tr><w:tc>${content}</w:tc></w:tr>`;
   const reference = '<w:r><w:footnoteReference w:id="1"/></w:r>';
   const form =
@@ -574,8 +574,25 @@ test('both editors move a short split row with its footnote', async () => {
   const footnotes =
     `<w:footnotes xmlns:w="${W}">` +
     `<w:footnote w:type="separator" w:id="-1">${p('').replace('<w:t></w:t>', '<w:separator/>')}</w:footnote>` +
-    `<w:footnote w:id="1">${p('Line one\nLine two')}</w:footnote></w:footnotes>`;
-  await checkPeers(form, 15, [['First'], ['Cited', 'Last']], { footnotes });
+    `<w:footnote w:id="1">${note}</w:footnote></w:footnotes>`;
+  await checkPeers(form, 15, [['First'], ['Cited', 'Last']], { footnotes, hyphenate });
+}
+
+test('both editors move a short split row with its footnote', async () => {
+  await checkFootnote(p('Line one\nLine two'));
+});
+
+test('both editors refresh a footnote after its patterns load', async () => {
+  const note = p('Die Bundesverfassungsgerichtsentscheidung und die Donaudampfschifffahrt').replace(
+    '<w:r>',
+    '<w:r><w:rPr><w:lang w:val="de-DE"/></w:rPr>'
+  );
+  try {
+    await installHyphenation({ patterns: PACKAGE_PATTERNS });
+    await checkFootnote(note, true);
+  } finally {
+    installHyphenationProvider(null);
+  }
 });
 
 test('both editors place the last word and the clipped spaces at the same margin', async () => {

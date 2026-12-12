@@ -414,7 +414,7 @@ To type matrices in the popover, change equations from code, and learn how concu
 - `w:consecutiveHyphenLimit`, `w:doNotHyphenateCaps`, and `w:suppressAutoHyphens` apply. `w:hyphenationZone` applies before compatibility mode 15.
 - Latin words can hyphenate across adjacent runs with matching formatting, language, and annotations. An optional hyphen limits breaks to the specified positions.
 - A word that does not fit on a full line hyphenates before it is cut at a character.
-- The patterns of a language load the first time a document needs them. The editor then lays out the document again. Exports wait for the patterns.
+- The patterns of a language load the first time a document needs them. The editor then updates line breaks, including those in footnotes and endnotes. Exports wait for the patterns.
 - The hyphen at a line end is not document text. Copy, search, and saved files do not contain it.
 
 ### East Asian text

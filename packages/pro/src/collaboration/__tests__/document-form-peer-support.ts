@@ -4,6 +4,7 @@ Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/pro/LICE
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
 import { updateSurfaceMeasurement } from '../../../../core/src/editor/surface-measurement.ts';
+import { hyphenationPatternsLoading } from '../../../../core/src/layout/hyphenation/hyphenation-languages.ts';
 import { COMPAT_SETTING_URI } from '../../../../core/src/layout/compatibility/compatibility-profile.ts';
 import { expect } from 'bun:test';
 import { unzipSync, zipSync } from 'fflate';
@@ -178,6 +179,12 @@ export async function checkPeers(
     }
   };
   try {
+    if (hyphenate) {
+      for (const editor of editors) editor.surface!.layout();
+      await hyphenationPatternsLoading();
+      // The provider queues a layout update for each editor after it loads.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
     await converge();
     if (checkbox) {
       const box = (host: HTMLElement) => host.querySelector('[data-docx-form-checkbox]');
@@ -334,12 +341,19 @@ export async function checkPeers(
       expect(table?.box.y).toBeCloseTo((145 - 20) / 2);
     } else if (!footer) expect(pages[0]!.fragments.some((f) => f.kind === 'table')).toBe(true);
     if (hyphenate) {
-      expect(
-        blocks(pages[0]!).some(
-          (f) =>
-            f.kind === 'paragraph' && f.lines.some((line) => line.spans.at(-1)?.optionalHyphenBreak)
-        )
-      ).toBe(true);
+      for (const editor of editors) {
+        const rendered = editor.surface!.layout().pages;
+        const story = footnotes
+          ? rendered[1]!.footnotes!.notes.flatMap((note) => note.fragments)
+          : blocks(rendered[0]!);
+        expect(
+          story.some(
+            (f) =>
+              f.kind === 'paragraph' &&
+              f.lines.some((line) => line.spans.at(-1)?.optionalHyphenBreak)
+          )
+        ).toBe(true);
+      }
     }
     for (const [index, names] of labels.entries())
       for (const text of names) {
