@@ -1,5 +1,6 @@
 import { styleSeparatorMembersOf } from './style-separator-group.ts';
 import { applicationParagraphDefaults } from './application-paragraph-defaults.ts';
+import { linkedNormalStyle } from './linked-template-style.ts';
 import { applicationRunDefaults } from './application-run-defaults.ts';
 import { readDistributedSpacing } from './distributed-spacing.ts';
 import { themeCacheMaterial } from './theme-cache-material.ts';
@@ -540,13 +541,14 @@ export function buildStyleCascadeTable(
   };
   let defaultCharacterStyleId: string | null = null;
   let defaultTableStyleId: string | null = null;
+  const normal = linkedNormalStyle(settingsRoot, ligaturesEnabled);
   const definitions: (StyleDefinition & { isDefault: boolean })[] = [];
   let counted = 0;
   for (const child of stylesRoot.children) {
     if (!isElement(child) || child.localName !== 'style') continue;
     if (counted >= MAX_STYLE_DEFINITIONS) break;
     counted += 1;
-    const definition = readStyleDefinition(child);
+    const definition = readStyleDefinition(child, normal);
     if (!definition) continue;
     const { isDefault, ...style } = definition;
     // Last duplicate wins.

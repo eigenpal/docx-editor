@@ -974,3 +974,19 @@ test('both editors keep the owners of an indented style separator on one line', 
     `<w:sectPr>${page}</w:sectPr>`;
   await checkPeers(form, 15, [['Lead', 'Tail']]);
 });
+
+test('a linked default style keeps page breaks and selections aligned on both peers', async () => {
+  const styles =
+    `<w:styles xmlns:w="${W}"><w:style w:type="paragraph" w:default="1" w:styleId="Base">` +
+    '<w:name w:val="Normal"/><w:pPr><w:spacing w:after="0" w:line="240"/></w:pPr></w:style></w:styles>';
+  const body =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="3200"/></w:tblGrid>' +
+    `<w:tr><w:tc>${p('Lead')}</w:tc></w:tr></w:tbl>` +
+    ['Line', 'More', 'Tail'].map((text) => `<w:p><w:r><w:t>${text}</w:t></w:r></w:p>`).join('') +
+    `<w:sectPr>${page.replace('4100', '2420')}</w:sectPr>`;
+  await checkPeers(body, 15, [['Lead'], ['Tail']], {
+    styles,
+    settings: '<w:linkStyles/>',
+    measurer: createFixedMeasurer(6, 12),
+  });
+});

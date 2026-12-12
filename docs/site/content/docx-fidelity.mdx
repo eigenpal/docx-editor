@@ -72,6 +72,8 @@ The matrix reports editing, rendering, and round-trip support separately. A feat
 
 <FeatureMatrix category="paragraphs" />
 
+- The style list shows quick styles first. It hides hidden and semi-hidden styles unless your selection uses them.
+- A file can request style updates without naming a template. In this case, layout uses the built-in Normal style. The editor preserves saved styles and does not load external templates.
 - When you show formatting marks, a square in the margin identifies paragraphs with pagination settings.
 - When you copy PDF text, spaces at the ends of a tab leader separate its marks from the surrounding text. A leader that fills the entire tab leaves no space.
 - When spaces reach the right margin, justified text fills the line up to the last visible word. The caret stays at the margin for clipped spaces.

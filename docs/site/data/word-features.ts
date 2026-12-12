@@ -411,7 +411,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Apply document paragraph styles, including custom styles with numbering and indents, and Enter applies the following style. The style list shows quick styles first and hides hidden and semi-hidden styles that the selection does not use. You cannot define styles through the editor controls.',
+      'Apply existing styles with numbering and indents, and press Enter for the following style. You cannot define styles through the editor controls. Template updates support the built-in Normal style when the file names no template.',
   },
   {
     id: 'paragraphs.borders',

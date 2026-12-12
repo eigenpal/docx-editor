@@ -31,6 +31,8 @@ interface FormOptions {
   pictures?:
     'edge' | 'frame' | 'square' | 'cell' | 'cellMargin' | 'above' | 'cellTop' | 'rule' | 'beside';
   fontTable?: boolean;
+  styles?: string;
+  settings?: string;
   hyphenate?: boolean;
   footer?: string;
   footnotes?: string;
@@ -45,6 +47,8 @@ export async function checkPeers(
   {
     pictures,
     fontTable,
+    styles,
+    settings,
     hyphenate,
     footer,
     footnotes,
@@ -61,7 +65,7 @@ export async function checkPeers(
 ) {
   const harness = createPeerHarness('form-pagination-' + mode, { offlineEditing: true });
   const parts = ['settings'];
-  if (pictures || fontTable) parts.push('styles');
+  if (pictures || fontTable || styles) parts.push('styles');
   if (fontTable) parts.push('fontTable');
   if (footer) parts.push('footer');
   if (footnotes) parts.push('footnotes');
@@ -81,6 +85,7 @@ export async function checkPeers(
       (pictures ? `<Relationship Id="pic" Type="${R}/image" Target="media/image.png"/>` : '') +
       '</Relationships>',
     extraXml: {
+      ...(styles ? { 'word/styles.xml': styles } : {}),
       ...(footer ? { 'word/footer.xml': footer } : {}),
       ...(footnotes ? { 'word/footnotes.xml': footnotes } : {}),
       ...(fontTable
@@ -94,7 +99,7 @@ export async function checkPeers(
             'word/styles.xml': `<w:styles xmlns:w="${W}"><w:style w:type="character" w:styleId="Hide"><w:rPr><w:vanish/></w:rPr></w:style></w:styles>`,
           }
         : {}),
-      'word/settings.xml': `<w:settings xmlns:w="${W}">${hyphenate ? '<w:autoHyphenation/>' : ''}<w:compat>${balanced ? '<w:balanceSingleByteDoubleByteWidth/>' : ''}${mode === 11 ? '<w:splitPgBreakAndParaMark/>' : ''}<w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="${mode}"/></w:compat></w:settings>`,
+      'word/settings.xml': `<w:settings xmlns:w="${W}">${settings ?? ''}${hyphenate ? '<w:autoHyphenation/>' : ''}<w:compat>${balanced ? '<w:balanceSingleByteDoubleByteWidth/>' : ''}${mode === 11 ? '<w:splitPgBreakAndParaMark/>' : ''}<w:compatSetting w:name="compatibilityMode" w:uri="${COMPAT_SETTING_URI}" w:val="${mode}"/></w:compat></w:settings>`,
     },
   });
   const peers = await harness.pair(
