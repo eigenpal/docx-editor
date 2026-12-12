@@ -50,6 +50,7 @@ import { emptyParagraphStyleFields } from './empty-paragraph-style.ts';
 
 import type { OoxmlElement } from '@docx-editor.dev/core/store';
 import { withoutAnchorSinks } from './table-probe-deps.ts';
+import { nestedRowsAboveClip } from './clipped-nested-table.ts';
 import { cellAlignedContentHeight } from './cell-anchor-align-extent.ts';
 import { lineEffectRoom } from './run-text-effect-extent.ts';
 export { layoutOnePassRow, measureRowHeight } from './table-row-probes.ts';
@@ -1008,7 +1009,7 @@ function flowBlocksInBoxBounded(
         y,
         depth + 1,
         withNestedTableLead(deps, blocks, blockIndex, inTableCell, tableCellStyle),
-        maxBottom,
+        clipOverflow ? Number.POSITIVE_INFINITY : maxBottom,
         nestedTable,
         !fitted && deps.rowAtPageStart === true
       );
@@ -1029,7 +1030,11 @@ function flowBlocksInBoxBounded(
       y = moved ? moved.bottom : nested.bottom;
       if (moved) fragments.splice(restart.fragmentIndex, fragments.length, ...moved.fragments);
       restarts.length = 0;
-      fragments.push(nested.fragment);
+      fragments.push(
+        clipOverflow && nested.fragment.kind === 'table'
+          ? nestedRowsAboveClip(nested.fragment, maxBottom)
+          : nested.fragment
+      );
       fitted = true;
       lastEmittedTable = true;
       nestedTable = nested.remainder;

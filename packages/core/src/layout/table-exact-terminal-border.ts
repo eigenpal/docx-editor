@@ -106,13 +106,19 @@ function readTerminalBudget(structure: SemanticTableStructure): TerminalBorderBu
   if (!row || !exactShape(structure, row)) return null;
 
   // Merge continuations still have bounded content. Only this eligibility view clears them.
+  // A nested table (`w:tbl` in `w:tc`, 17.4.37) stays inside its cell's clipped box, so it does
+  // not keep the closing rule inside either.
   const probeRows = structure.rows.map((source) =>
-    source.cells.some((cell) => cell.vMergeContinue)
+    source.cells.some(
+      (cell) => cell.vMergeContinue || cell.blocks.some((block) => block.kind === 'table')
+    )
       ? {
           ...source,
-          cells: source.cells.map((cell) =>
-            cell.vMergeContinue ? { ...cell, vMergeContinue: false } : cell
-          ),
+          cells: source.cells.map((cell) => ({
+            ...cell,
+            vMergeContinue: false,
+            blocks: cell.blocks.filter((block) => block.kind !== 'table'),
+          })),
         }
       : source
   );

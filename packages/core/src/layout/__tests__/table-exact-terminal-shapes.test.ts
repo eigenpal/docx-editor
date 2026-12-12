@@ -1,5 +1,6 @@
-// The bottom rule of an exact last row sits below its authored height in two more shapes:
-// a row whose cells hold a form field, and a floating table.
+// The bottom rule of an exact last row sits below its authored height in three more shapes:
+// a row whose cells hold a form field, a row whose cell holds a nested table, and a floating
+// table. A nested table in an exact row keeps the rows that start above the row's bottom.
 
 import { expect, test } from 'bun:test';
 import { readOoxmlPart } from '../../store/package/ooxml-tree.ts';
@@ -58,4 +59,33 @@ test('a floating table puts the bottom rule of its exact last row below its heig
   const { tables } = tablesOf(p('Lead') + table(p('last'), position) + p('Anchor'));
   const floating = tables.find(isOutOfFlowTableFragment)!;
   expect(floating.rows.at(-1)!.box.height).toBeCloseTo(29.3, 6);
+});
+
+/** A one-column nested table whose exact rows have these heights in twips. */
+const nested = (...heights: number[]) =>
+  '<w:tbl><w:tblPr><w:tblW w:type="dxa" w:w="3000"/><w:tblLayout w:type="fixed"/></w:tblPr>' +
+  '<w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>' +
+  heights
+    .map(
+      (height, index) =>
+        `<w:tr><w:trPr><w:trHeight w:val="${height}" w:hRule="exact"/></w:trPr>` +
+        `<w:tc>${p(`Nested ${index + 1}`)}</w:tc></w:tr>`
+    )
+    .join('') +
+  '</w:tbl>';
+
+test('an exact last row whose cell holds a nested table puts its bottom rule below its height', () => {
+  const { fragments, tables } = tablesOf(table(p('In') + nested(200) + p('')) + p('After'));
+  const placed = tables[0]!;
+  expect(placed.rows.at(-1)!.box.height).toBeCloseTo(29.3, 6);
+  expect(fragments.at(-1)!.box.y).toBeCloseTo(placed.box.y + placed.box.height, 6);
+});
+
+test('a nested table in an exact row keeps the rows that start above the row bottom', () => {
+  // The 28.8pt row holds a 12pt line, then nested rows of 12pt, 10pt and 10pt: the second
+  // starts at 24pt, inside the row, and the third at 34pt, below it.
+  const { tables } = tablesOf(table(p('In') + nested(240, 200, 200) + p('')) + p('After'));
+  const cell = tables[0]!.rows.at(-1)!.cells[0]!;
+  const inner = cell.blocks.find((block): block is TableFragmentRecord => block.kind === 'table')!;
+  expect(inner.rows.map((row) => row.rowIndex)).toEqual([0, 1]);
 });

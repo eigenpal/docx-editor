@@ -81,7 +81,6 @@ for (const [name, options] of [
   ['minimum', { rule: 'atLeast' }],
   ['nil', { border: 'nil' }],
   ['cell spacing', { spacing: true }],
-  ['nested middle cell', { rows: 3, middleNested: true }],
   ['supported vertical text', { rows: 3, middleVertical: true }],
   ['bounded scan refusal', { large: true }],
 ] satisfies [string, ExactTerminalOptions][]) {
@@ -93,6 +92,12 @@ for (const [name, options] of [
     expect(serializeOoxmlPart(part)).toBe(before);
   });
 }
+
+// A nested table (`w:tbl` in `w:tc`, ECMA-376 §17.4.37) in any row keeps the closing rule below.
+test('a nested table in a middle cell keeps the terminal budget', () => {
+  const { table } = structure({ rows: 3, middleNested: true });
+  expect(tableTerminalDeps(table, deps()).exactTerminalBorder?.widthPt).toBeCloseTo(1.5, 6);
+});
 
 // A `double` rule (ST_Border, ECMA-376 §17.18.2) closes an exact row as a single rule as
 // wide as its band does: three times its 1.5pt `w:sz`.
