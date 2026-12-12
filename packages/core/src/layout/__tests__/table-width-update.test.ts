@@ -99,7 +99,9 @@ function typeBurst(start: OoxmlPart, paragraphId: string, text: string, offset =
       tableNode(edit.part),
       previous.pages,
       310,
-      deps
+      deps,
+      // The paginator supplies the available height for split rows. These pages have no notes.
+      (page) => previous.pages[page]!.contentBox.height
     );
     part = edit.part;
     const updated = lay(part, 15, { session, cache });
@@ -165,12 +167,37 @@ test('a change that rewraps a row falls back to the full table layout', () => {
   expect(burst.accepted).toBeLessThan(burst.widthChanges);
 });
 
-test('wrapped cells keep their line count when breaks move', () => {
-  // Two-line cells: the break moves with the column edge, the row height does not.
+function wrappedRows(): OoxmlPart {
   const rows = Array.from({ length: 30 }, (_, i) =>
     tr([tc(p(`a${i} b c d e f g h i j k l m n o p q r s t u v w x y z a b c`)), tc(p(`r${i}`))])
   );
-  const part = load(autofit(rows, '', 2));
+  return load(autofit(rows, '', 2));
+}
+
+test('a split row needs the page height to preserve its breaks during a width change', () => {
+  const part = wrappedRows();
+  const previous = lay(part);
+  const first = previous.pages[0]!.fragments[0]!;
+  if (first.kind !== 'table') throw Error('missing table');
+  // Four 42.5 pt rows fill the page. The closing border moves one line to page two.
+  expect(first.rows.at(-1)?.hasContinuation).toBe(true);
+  const edit = applyTreeOp(part, {
+    op: 'insertText',
+    paragraphId: paragraphAt(part, 7, 1),
+    offset: 2,
+    text: 'Wi',
+  });
+  if (!edit.ok) throw Error(edit.reason);
+  const after = lay(reparsed(edit.part));
+  expect(edges(after)).not.toBe(edges(previous));
+  const args = [tableNode(part), tableNode(edit.part), previous.pages, 310, deps] as const;
+  expect(updateTableText(...args)).toBeNull();
+  const updated = updateTableText(...args, (page) => previous.pages[page]!.contentBox.height);
+  expect(updated?.pages).toEqual(after.pages);
+});
+
+test('wrapped cells keep their line count when breaks move', () => {
+  const part = wrappedRows();
   const burst = typeBurst(part, paragraphAt(part, 7, 1), 'Wide', 2);
   expect(burst.widthChanges).toBeGreaterThan(0);
   expect(burst.accepted).toBeGreaterThan(0);
