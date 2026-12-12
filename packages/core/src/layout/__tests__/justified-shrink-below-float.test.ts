@@ -1,6 +1,6 @@
 // A justified line (`w:jc` `both`, CT_Jc, ECMA-376 Part 1, 17.3.1.13) that keeps its last word by
 // shrinking its spaces keeps it on a page that holds a floating table (`w:tblpPr`, CT_TblPPr,
-// 17.4.58) above the paragraph, as it does on a page without one.
+// 17.4.57) above the paragraph, as it does on a page without one.
 
 import { expect, test } from 'bun:test';
 import { readOoxmlPart, type OoxmlPart } from '@docx-editor.dev/core/store';

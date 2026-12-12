@@ -1482,7 +1482,7 @@ function* layoutBlocksPass(
   });
 
   const { breaksBeforeAt, keepsBeforeAtPageStart, spaceBeforeAt } = pageBreakBeforeRules(
-    prepared.length,
+    { blocks: prepared, floatingTables: positionedTablePolicy },
     options.compatibilityMode,
     () => firstParagraphOfSection,
     // The HTML automatic gap only: under fixed spacing the authored measurement stays.
