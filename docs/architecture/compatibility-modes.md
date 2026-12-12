@@ -93,6 +93,7 @@ The `docx/no-raw-compatibility-mode` lint rule rejects a comparison of `compatib
 | `noBreakSpaceJoinsSpaces` | Mode 14 and `modern` modes | A space beside a no-break space (U+00A0) is no line-break opportunity. The words on both sides wrap as one word, across runs too, and an autofit column minimum holds the group |
 | `spaceBreaksBeforeClosingMark` | `legacy` modes other than 14, with a settings part | A space before a closing mark such as `:` or `,` is a line-break opportunity in Latin text, so the mark may open the next line |
 | `quarterTurnedFloatsLayOutTurned` | Modes 11 and 14, and `modern` modes | A floating DrawingML shape, text box, picture, or group that turns nearer a quarter turn aligns and wraps text by its turned box. An offset position still places its extent. A wrap polygon turns with the object in every mode |
+| `zeroHeightLegacyShapesWrap` | Mode 14 and `modern` modes | A floating VML shape with no height keeps text off its top-and-bottom wrap band. In other modes text flows across it, and a DrawingML object with no height and no effect extent above or below never keeps text off its band |
 | `adjustLineHeightInTable` | `w:adjustLineHeightInTable` | Cell paragraphs snap to the line grid |
 | `noColumnBalance` | `w:noColumnBalance` in `legacy` modes | Columns fill in order without balancing |
 | `alternateLineEndFit` | `w:useAltKinsokuLineBreakRules` in `legacy` modes | A full-width or curly line-end mark outside its language's hanging set never hangs; only the overflow, up to a blank right half, passes the margin |

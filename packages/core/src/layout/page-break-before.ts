@@ -9,8 +9,7 @@ import { markIgnoresPageBreakBefore } from './section-mark-break.ts';
 /** A section's blocks, and the IDs of its floating tables. */
 interface SectionBlocks {
   readonly blocks: readonly (
-    | { readonly kind: 'paragraph' }
-    | { readonly kind: 'table'; readonly table: OoxmlElement }
+    { readonly kind: 'paragraph' } | { readonly kind: 'table'; readonly table: OoxmlElement }
   )[];
   readonly floatingTables: ReadonlyMap<string, unknown>;
 }

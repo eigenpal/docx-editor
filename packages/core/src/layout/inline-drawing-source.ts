@@ -46,6 +46,7 @@ import type { OoxmlPackage } from '../store/package/ooxml-package.ts';
 import type { InlineDrawingLayoutContext } from './drawing-layout.ts';
 import { walkDrawingAtoms } from './drawing-inline-walk.ts';
 import { markTurnedFloats, rememberMarkedFloats } from './turned-float-layout.ts';
+import { unwrapZeroHeightObjects, zeroHeightLegacyShapesWrap } from './zero-height-line-wrap.ts';
 import { compatibilityProfileFromSettings } from './compatibility/compatibility-profile.ts';
 import { settingsPartOf } from '../store/package/note-properties.ts';
 import { framedTokenJoin } from './framed-token.ts';
@@ -370,7 +371,14 @@ function createPartDrawingContextSlot(options: {
   const atomIdentities = drawingAtomIdentities(part);
   const turnedFloats = turnedFloatsApply(pkg);
   const atomProjections = markTurnedFloats(
-    indexInlineDrawingProjectionsInPart(part, packageDrawingProjectionContext(pkg, ownerPartName)),
+    unwrapZeroHeightObjects(
+      indexInlineDrawingProjectionsInPart(
+        part,
+        packageDrawingProjectionContext(pkg, ownerPartName)
+      ),
+      atomIdentities,
+      zeroHeightLegacyShapesWrap(pkg)
+    ),
     atomIdentities,
     turnedFloats
   );

@@ -327,6 +327,13 @@ export const PROFILE_RULES = {
     source: 'ECMA-376 Part 1 §20.1.7.6 xfrm (CT_Transform2D)',
     applies: (p) => p.modeValue === 11 || p.modeValue === 14 || p.modeClass === 'modern',
   },
+  zeroHeightLegacyShapesWrap: {
+    behavior:
+      'A floating VML shape with no height, such as a horizontal line, keeps text off its top-and-bottom wrap band in mode 14 and modern modes. Modes 11 and 12 and a document without a declaration let text flow across it. A DrawingML object with no height and no effect extent above or below never keeps text off its band',
+    source:
+      'ECMA-376 Part 4 §19.3.2.6 wrap; Part 1 §20.4.2.20 wrapTopAndBottom, §20.4.2.6 effectExtent',
+    applies: (p) => p.modeValue === 14 || p.modeClass === 'modern',
+  },
   noColumnBalance: {
     behavior:
       'Fill text columns in source order without balancing a section. Only legacy modes read the option',
