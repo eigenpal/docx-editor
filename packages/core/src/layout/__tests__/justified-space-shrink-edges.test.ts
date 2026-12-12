@@ -91,3 +91,23 @@ test('a line of tabs and spaces alone does not shrink to keep its first word', (
   expect(text(firstLine(runs, 60.5))).toContain('bb');
   expect(text(firstLine(runs, 59.5))).not.toContain('bb');
 });
+
+// The empty result of a text form field (FORMTEXT, §17.16.5.22; `w:fldChar`, CT_FldChar,
+// §17.16.18) shows one run of U+2002 for each space. That placeholder takes the advance of a
+// digit zero for each space and allows no line end before, inside, or after it.
+const formField = (spaces: number) =>
+  '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Text1"/><w:enabled/>' +
+  '<w:calcOnExit w:val="0"/><w:textInput/></w:ffData></w:fldChar></w:r>' +
+  '<w:r><w:instrText xml:space="preserve"> FORMTEXT </w:instrText></w:r>' +
+  '<w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+  run(' ').repeat(spaces) +
+  '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+
+test('a form field placeholder that overflows inside its spaces borrows space with the word after it', () => {
+  // "a b … l " is 168pt with twelve lending spaces. The 50pt placeholder and "." end at 228pt.
+  const runs = run('a b c d e f g h i j k l ') + formField(5) + run('.');
+  // The fifth placeholder space crosses 217pt. The word needs 11pt, and the spaces lend 12pt.
+  expect(text(firstLine(runs, 217)).replace(/ /g, '_')).toBe('a b c d e f g h i j k l _____.');
+  // At 214pt the word needs 14pt, so the placeholder and the period move to the next line.
+  expect(text(firstLine(runs, 214)).trimEnd()).toBe('a b c d e f g h i j k l');
+});

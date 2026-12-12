@@ -1395,7 +1395,8 @@ export function breakParagraph(
           line.spans,
           measurer,
           {
-            text: candidate,
+            // A form field placeholder is a word of zeros: it takes room and lends no space.
+            text: placeholderMeasureText(piece, candidate),
             style: faceStyle,
             lineWidth: line.width + automaticGap(),
             available: lineAvailable(),

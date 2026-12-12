@@ -3,7 +3,13 @@ import { measureDisplayText } from './run-style.ts';
 import { styleForFontSlot } from './script-itemization.ts';
 import type { FieldAwarePiece } from './field-pieces.ts';
 import type { TextMeasurer } from './semantic-records.ts';
+import { isFormFieldPlaceholder, placeholderMeasureText } from './fixed-width-spaces.ts';
 import { isSpaceShrinkWordPiece } from './space-shrink-piece.ts';
+
+// A form field placeholder completes a word as the zeros it is measured as (`fixed-width-spaces.ts`).
+const wordPiece = (piece: FieldAwarePiece): boolean =>
+  isSpaceShrinkWordPiece(piece) || isFormFieldPlaceholder(piece);
+const wordText = (piece: FieldAwarePiece): string => placeholderMeasureText(piece, piece.text);
 
 /** Measure a complete word and stable body citations before testing its opening fragment.
  * Source-run seams retain their styles and model ranges. Cached tails make a word split
@@ -12,10 +18,10 @@ import { isSpaceShrinkWordPiece } from './space-shrink-piece.ts';
 export function spaceShrinkWordTail(pieces: readonly FieldAwarePiece[], measurer: TextMeasurer) {
   const cache = new Map<number, number | undefined>();
   const continues = (left: FieldAwarePiece, right: FieldAwarePiece) =>
-    isSpaceShrinkWordPiece(left) &&
-    isSpaceShrinkWordPiece(right) &&
+    wordPiece(left) &&
+    wordPiece(right) &&
     right.text.length > 0 &&
-    lineOpenDecisionAt(left.text, right.text, false) === 'continues';
+    lineOpenDecisionAt(wordText(left), wordText(right), false) === 'continues';
   return (pieceIndex: number, boundary: number): number | undefined => {
     const piece = pieces[pieceIndex]!;
     const next = pieces[pieceIndex + 1];
@@ -30,10 +36,11 @@ export function spaceShrinkWordTail(pieces: readonly FieldAwarePiece[], measurer
         break;
       }
       const current = pieces[index]!;
-      const space = current.text.search(/\s/u);
-      const word = space < 0 ? current.text : current.text.slice(0, space);
+      const text = wordText(current);
+      const space = text.search(/\s/u);
+      const word = space < 0 ? text : text.slice(0, space);
       if (
-        !isSpaceShrinkWordPiece(current) ||
+        !wordPiece(current) ||
         !/^[\p{Script=Latin}\p{Script=Cyrillic}\p{N}\p{P}]+$/u.test(word) ||
         wordBoundaries(word, true).length !== 1
       ) {
@@ -50,7 +57,7 @@ export function spaceShrinkWordTail(pieces: readonly FieldAwarePiece[], measurer
       });
       if (space >= 0) {
         // A tab or a text-wrapping break ends the line's last word as a space does.
-        tail = [' ', '\t', '\n'].includes(current.text[space]!) ? 0 : undefined;
+        tail = [' ', '\t', '\n'].includes(text[space]!) ? 0 : undefined;
         break;
       }
       const following = pieces[index + 1];
@@ -58,7 +65,7 @@ export function spaceShrinkWordTail(pieces: readonly FieldAwarePiece[], measurer
         tail = 0;
         break;
       }
-      if (isSpaceShrinkWordPiece(following) && following.text.startsWith(' ')) {
+      if (wordPiece(following) && wordText(following).startsWith(' ')) {
         tail = 0;
         break;
       }
