@@ -367,7 +367,21 @@ for (const anchor of ['page', 'text'])
     await checkPeers(form, 15, [['Label', 'After']], { pictures: 'beside' });
   });
 
+test('two editors toggle a checkbox with a trailing blank marker and edit its label', async () => {
+  const field =
+    '<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Choice"/><w:enabled/>' +
+    '<w:checkBox><w:sizeAuto/></w:checkBox></w:ffData></w:fldChar></w:r>' +
+    '<w:r><w:instrText> FORMCHECKBOX __</w:instrText></w:r>' +
+    '<w:r><w:fldChar w:fldCharType="end"/></w:r>';
+  const form =
+    '<w:tbl><w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    p('Label').replace('<w:r>', field + '<w:r>') +
+    `</w:tc></w:tr></w:tbl><w:sectPr>${page}</w:sectPr>`;
+  await checkPeers(form, 15, [['Label']], { checkbox: true });
+});
+
 interface FormOptions {
+  checkbox?: boolean;
   pictures?: 'frame' | 'square' | 'cell' | 'cellTop' | 'rule' | 'beside';
   fontTable?: boolean;
   hyphenate?: boolean;
@@ -380,7 +394,7 @@ async function checkPeers(
   body: string,
   mode: number,
   labels: string[][],
-  { pictures, fontTable, hyphenate, footer, balanced, reference }: FormOptions = {}
+  { pictures, fontTable, hyphenate, footer, balanced, reference, checkbox }: FormOptions = {}
 ) {
   const harness = createPeerHarness('form-pagination-' + mode, { offlineEditing: true });
   const parts = ['settings'];
@@ -431,11 +445,12 @@ async function checkPeers(
         })
       : source
   );
-  const editors = [peers.alice, peers.bob].map((peer) => {
+  const hosts = [document.createElement('div'), document.createElement('div')];
+  const editors = [peers.alice, peers.bob].map((peer, index) => {
     peer.detach();
     return createDocxEditor({
       fonts: [],
-      container: document.createElement('div'),
+      container: hosts[index]!,
       document: peer.room.document,
       modules: [collaborationModule({ session: peer.room.session })],
     });
@@ -492,6 +507,28 @@ async function checkPeers(
   };
   try {
     await converge();
+    if (checkbox) {
+      const box = (host: HTMLElement) => host.querySelector('[data-docx-form-checkbox]');
+      const checked = () => hosts.map((host) => box(host)?.getAttribute('aria-checked'));
+      expect(checked()).toEqual(['false', 'false']);
+      box(hosts[0]!)!.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          button: 0,
+          pointerId: 1,
+          pointerType: 'mouse',
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+      await converge();
+      expect(checked()).toEqual(['true', 'true']);
+      expect(alice.exec({ type: 'undo' }).ok).toBe(true);
+      await converge();
+      expect(checked()).toEqual(['false', 'false']);
+      expect(alice.exec({ type: 'redo' }).ok).toBe(true);
+      await converge();
+      expect(checked()).toEqual(['true', 'true']);
+    }
     let pages = alice.surface!.layout().pages;
     if (balanced) {
       const first = pages[0]!.footer?.fragments[0];

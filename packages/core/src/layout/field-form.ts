@@ -48,7 +48,11 @@ export const CHECKBOX_UNCHECKED_GLYPH = '☐';
  */
 export function parseFormFieldInstruction(raw: string): FormFieldKind | null {
   const normalized = normalizeFieldInstruction(raw);
-  if (normalized === 'FORMCHECKBOX') return 'checkbox';
+  // FORMCHECKBOX takes no switches (ECMA-376 Part 1 §17.16.5.20). Some forms append
+  // a blank marker to w:instrText (CT_Text, §17.16.23). Accept only a space followed
+  // by underscores. The result still requires w:ffData (CT_FFData, §17.16.17)
+  // with w:checkBox (CT_FFCheckBox, §17.16.7).
+  if (normalized && /^FORMCHECKBOX(?: _+)?$/.test(normalized)) return 'checkbox';
   if (normalized === 'FORMDROPDOWN') return 'dropdown';
   return null;
 }

@@ -89,6 +89,37 @@ describe('a FORMCHECKBOX field', () => {
     expect(pieces[2]).toMatchObject({ start: 2, end: 3 });
   });
 
+  test('a separated blank marker keeps a checkbox and the next text offset', () => {
+    const field = checkboxField('<w:checked/>').replace(
+      'FORMCHECKBOX',
+      'FormCheckBox </w:instrText></w:r><w:r><w:instrText>__'
+    );
+    const pieces = project(`<w:p><w:r><w:t>A</w:t></w:r>${field}<w:r><w:t>B</w:t></w:r></w:p>`);
+    expect(pieces[1]).toMatchObject({
+      text: '☒',
+      start: 1,
+      end: 2,
+      fieldAtom: { formControl: { kind: 'checkbox', checked: true } },
+    });
+    expect(pieces[2]).toMatchObject({ text: 'B', start: 2, end: 3 });
+  });
+
+  test('a blank marker still requires checkbox data', () => {
+    const field = dropdownField('<w:listEntry w:val="Other"/>').replace(
+      'FORMDROPDOWN',
+      'FORMCHECKBOX ____'
+    );
+    expect(project(`<w:p>${field}</w:p>`)).toHaveLength(0);
+  });
+
+  test.each(['__', ' __ other', ' _ _', ' \\x', ' ' + '_'.repeat(4096)])(
+    'a malformed checkbox instruction stays inert (case %#)',
+    (suffix) => {
+      const field = checkboxField('<w:checked/>').replace('FORMCHECKBOX', 'FORMCHECKBOX' + suffix);
+      expect(project(`<w:p>${field}</w:p>`)).toHaveLength(0);
+    }
+  );
+
   test('w:checked paints the checked box', () => {
     const pieces = project(`<w:p>${checkboxField('<w:checked/><w:sizeAuto/>')}</w:p>`);
     expect(pieces.map((piece) => piece.text)).toEqual(['☒']);
