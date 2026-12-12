@@ -60,7 +60,7 @@ export class EmbeddedFace {
   /**
    * A COLR/CPAL face. Its color glyphs are painted as filled palette layers by the text
    * writer and never written as text; the page carries their characters in the line's
-   * `ActualText` and on an invisible space. Its monochrome glyphs, such as letters and
+   * `ActualText` and on an invisible glyph. Its monochrome glyphs, such as letters and
    * digits, are written as text. The subset reads the face through its outline view (see
    * {@link outlineFace}), and the face is embedded only when the page writes a glyph of it.
    */
@@ -246,14 +246,18 @@ export class EmbeddedFace {
     }
   }
   /**
-   * A code that draws this face's space and extracts as `text`: the carrier for characters
-   * painted some other way, such as the palette layers of a color emoji. Drawn invisibly, it
-   * gives a reader that ignores `ActualText` the characters all the same. Null when the face
-   * has no space glyph to lend.
+   * PDFium discards a space with an empty outline even in invisible text
+   * mode (ISO 32000-1 §9.3.6). Prefer a glyph with an ink box, scaled by
+   * the writer to the original advance. ToUnicode carries the w:t text
+   * (CT_Text, ECMA-376 Part 1 §17.3.3.31). A subset may only have a space.
    */
   carrier(text: string): string | null {
     if (!this.hasSpace) return null;
-    return this.encode(this.font.glyphForCodePoint(0x20).id, text);
+    const glyph =
+      this.font.glyphForCodePoint(0x4d)?.id ||
+      this.font.glyphForCodePoint(0x30)?.id ||
+      this.font.glyphForCodePoint(0x20).id;
+    return this.encode(glyph, text);
   }
   /**
    * The advance this PDF declares for a character code, in 1/1000 em.

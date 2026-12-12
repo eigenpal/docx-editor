@@ -540,7 +540,9 @@ export async function paint(
   let logicalText = false;
   /** Painted operators, with their logical text when the line keeps it. */
   const withActualText = (painted: string, logical: string, absorbed = false): string =>
-    logicalText && painted && (logical || absorbed)
+    // PDFium drops surrogate pairs from ActualText. For supplementary w:t
+    // characters (CT_Text, ECMA-376 Part 1 §17.3.3.31), use ToUnicode directly.
+    logicalText && painted && (logical || absorbed) && !/[\u{10000}-\u{10ffff}]/u.test(logical)
       ? `/Span << /ActualText <FEFF${unicodeHex(logical)}> >> BDC\n${painted}\nEMC`
       : painted;
   const markersByPage = new Map<number, Set<object>>();
@@ -655,12 +657,17 @@ export async function paint(
           out.push(
             `q ${rect(visit.paragraph.box, visit.storyOrigin.x - visit.page.box.x, visit.storyOrigin.y - visit.page.box.y, pageHeight(page))} W n`
           );
+        const painted = visit.span.equation
+          ? paintEquation(visit, page, text, work)
+          : text.paint(visit, page, false, undefined, out);
         out.push(
-          withActualText(
-            visit.span.equation ? paintEquation(visit, page, text, work) : text.paint(visit, page),
-            composed?.texts[index] ?? spanLogicalText(visit),
-            composed?.absorbed.has(index)
-          )
+          text.incomplete.has(visit.span)
+            ? painted
+            : withActualText(
+                painted,
+                composed?.texts[index] ?? spanLogicalText(visit),
+                composed?.absorbed.has(index)
+              )
         );
         if (clipping) out.push('Q');
         linkAnnotation(doc, page, visit, names);

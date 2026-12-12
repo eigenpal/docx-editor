@@ -108,6 +108,12 @@ The package runs on Node.js `^20.16.0 || >=22.3.0`, reads its font from disk, an
 
 For browser loading, see [Packaged browser fallback](/docs/2.x/guides/cjk#packaged-browser-fallback).
 
+## Check text extraction
+
+If a font lacks a glyph, best-effort export keeps the surrounding text at its original positions. It omits the affected group of characters that share glyphs and reports `missing-glyph`. Use `fidelityPolicy: 'strict'` to reject incomplete output.
+
+Some readers sort text by page position. For a line written entirely in Arabic or Hebrew, use `page.extract_text(char_dir_render="rtl")` in pdfplumber. Apply this setting only to right-to-left regions. Mixed-direction text can follow a different reading order in each reader.
+
 ## Choose a font policy
 
 Font policy and PDF fidelity policy are separate checks:

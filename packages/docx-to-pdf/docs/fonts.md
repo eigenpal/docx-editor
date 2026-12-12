@@ -105,7 +105,7 @@ The package code uses the Apache License 2.0. The font uses the SIL Open Font Li
 
 ## Export Arabic and Hebrew text
 
-Default fallback fonts cover Arabic and Hebrew. Arabic fallback selection requires a font with Arabic shaping support. Arabic joining continues across formatting runs, including changes in text color. The PDF text layer preserves logical word order for Arabic, Persian, and Hebrew text extraction.
+Default fallback fonts cover Arabic and Hebrew. Arabic fallback selection requires a font with Arabic shaping support. Arabic joining continues across formatting runs, including changes in text color. Some readers sort extracted text by page position. In pdfplumber, use `page.extract_text(char_dir_render="rtl")` for regions with only right-to-left text. Mixed-direction text can follow a different reading order in each reader.
 
 When a selected face lacks bold or italic variants, the writer can draw synthetic styles. It preserves text extraction and glyph positions. To use your own designed variants, supply separate regular, bold, italic, and bold-italic font files.
 
