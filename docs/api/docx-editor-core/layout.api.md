@@ -2416,7 +2416,12 @@ export interface LineEffectRoom {
 export function lineEndOffset(layout: SemanticLayout, line: LineRecord): number;
 
 // @public
-export interface LineRecord extends LineEffectRoom {
+export interface LineMarkerDrop {
+    readonly markerDrop?: number;
+}
+
+// @public
+export interface LineRecord extends LineEffectRoom, LineMarkerDrop {
     readonly anchorRevisions?: readonly RevisionAttribution[];
     readonly baseline: number;
     // (undocumented)

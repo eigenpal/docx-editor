@@ -40,7 +40,7 @@ test('adapts the public byte-backed font configuration after async HarfBuzz init
 
   expect(shaping.fonts.epoch).toBe(3);
   expect(shaping.defaultFont).toEqual(configuration.defaultFont);
-  expect(shaping.environment.fixedPointScale).toBe(1000);
+  expect(shaping.environment.fixedPointScale).toBe(100_000);
   expect(shaping.environment.roundingMode).toBe('halfToEven');
   expect(shaping.environment.features).toEqual({});
   expect(shaping.fonts.resolve(configuration.sources[0]!.request)).not.toBeInstanceOf(Error);

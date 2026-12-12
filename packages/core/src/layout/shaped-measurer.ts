@@ -185,7 +185,7 @@ export function createShapedMeasurer(
       shapingLibrary: explicit!.shapingLibrary,
       unicodeDataVersion: explicit!.unicodeDataVersion,
       script: explicit?.script ?? 'Latn',
-      fixedPointScale: explicit?.fixedPointScale ?? 1000,
+      fixedPointScale: explicit?.fixedPointScale ?? 100_000,
       normalization: explicit?.normalization ?? 'none',
       features: explicit?.features ?? {},
       roundingMode: explicit?.roundingMode ?? 'halfToEven',

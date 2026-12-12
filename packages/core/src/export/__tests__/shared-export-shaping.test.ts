@@ -51,7 +51,7 @@ test('prepared handles expose no mutable bytes and retain their owned snapshot',
   // The neutral constructor carries the browser's previously executed low-level defaults into
   // every exporter. The old browser shaping metadata claimed a different pair but was not passed
   // to createShapedMeasurer, so pinning that metadata would silently migrate shipped pagination.
-  expect(shaping.environment.fixedPointScale).toBe(1000);
+  expect(shaping.environment.fixedPointScale).toBe(100_000);
   expect(shaping.environment.roundingMode).toBe('halfToEven');
   expect(shaping.environment.features).toEqual({});
   const resolved = shaping.fonts.resolve(request);
@@ -82,6 +82,10 @@ test('prepared handles expose no mutable bytes and retain their owned snapshot',
   expect(neutralMeasurer.lineMetrics(DEFAULT_RUN_STYLE)).toEqual(
     shippedBrowserMeasurer.lineMetrics(DEFAULT_RUN_STYLE)
   );
+  // Advances keep enough precision that many equal glyphs add up to their exact width: the
+  // period is 651 of 2048 units, so a line of them that exactly fills a measure still fits it.
+  const periods = { ...DEFAULT_RUN_STYLE, fontSizePt: 11 };
+  expect(neutralMeasurer.measure('.'.repeat(200), periods)).toBeCloseTo((200 * 651 * 11) / 2048, 3);
   const independentlyOwned = await createLayoutShaping(prepared);
   expect(independentlyOwned.shaper).not.toBe(shaping.shaper);
   disposeLayoutShaping(shaping);
