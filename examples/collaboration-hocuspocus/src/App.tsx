@@ -39,7 +39,7 @@ import { CollaboratorCaret, PersonAvatar } from './CollaboratorCaret';
 import { useColorMode, type ColorMode } from './useColorMode';
 import { actorIdFor, PEOPLE, type Person } from './people';
 import { encodeDemoToken } from '../shared/admission';
-import { failureMessage } from '../shared/failure-message';
+import { failureMessage, versionMismatch, serverAddress } from '../shared/failure-message';
 import { exampleText as t } from '../../shared/example-text';
 import { roomAddress } from './room-address';
 import { roomToken } from './room-token';
@@ -261,6 +261,20 @@ function ThemeSwitch({ mode, toggle }: { readonly mode: ColorMode; readonly togg
   );
 }
 
+// History state stays in this tab. Invite links never carry a seat or an access token.
+function reloadRoom(roomId: string, person: Person) {
+  if (roomFromUrl() === roomId)
+    history.replaceState({ ...history.state, resumeRoom: { roomId, seat: person.id } }, '');
+  location.reload();
+}
+function resumedSeat(): Joined | null {
+  const roomId = roomFromUrl();
+  const saved = history.state?.resumeRoom;
+  if (!roomId || saved?.roomId !== roomId) return null;
+  const person = PEOPLE.find((p) => p.id === saved.seat);
+  return person ? { roomId, person, creating: false, actorId: actorIdFor(person) } : null;
+}
+
 /**
  * The room bar: transport state, the room id, who is here, and leaving.
  *
@@ -314,6 +328,17 @@ function RoomBar({
       setCopyState('failed');
     }
   };
+  const saveCopy = (
+    <button
+      type="button"
+      className="collab-button"
+      disabled={!editor || copyState === 'saving'}
+      onClick={() => void downloadCopy()}
+    >
+      {copyState === 'saving' ? 'Preparing copy…' : 'Save a copy'}
+    </button>
+  );
+  const disconnected = status.status === 'disconnected';
   const state = transportState(status);
   const recovery =
     status.diverged && status.reason
@@ -401,7 +426,9 @@ function RoomBar({
 
         <ThemeSwitch mode={theme.mode} toggle={theme.toggle} />
 
-        {session ? (
+        {disconnected ? (
+          saveCopy
+        ) : session ? (
           <button
             type="button"
             className="collab-button"
@@ -413,25 +440,34 @@ function RoomBar({
           </button>
         ) : null}
       </header>
+      {disconnected && copyState === 'failed' ? (
+        <div className="collab-recovery" role="alert">
+          Could not save the copy. Keep this tab open and try again.
+        </div>
+      ) : null}
+      {disconnected && copyState === 'download' ? (
+        <div className="collab-recovery" role="status">
+          Check your downloads for Room copy.docx. Keep this tab open to reconnect.
+        </div>
+      ) : null}
+      {status.reason?.code === 'collaboration-server-outdated' ? (
+        <div className="collab-recovery" role="status">
+          The room server uses an older collaboration version. This tab will reconnect when the
+          server updates.
+        </div>
+      ) : null}
       {recovery ? (
         <aside className="collab-recovery" role="alert">
           <strong>{recovery.title}</strong>
           <p>{recovery.body}</p>
-          {status.reason?.code === 'collaboration-client-outdated' ? (
+          {versionMismatch(status.reason?.code) ? (
             <>
-              <button
-                type="button"
-                className="collab-button"
-                disabled={!editor || copyState === 'saving'}
-                onClick={() => void downloadCopy()}
-              >
-                {copyState === 'saving' ? 'Preparing copy…' : 'Save a copy'}
-              </button>
+              {saveCopy}
               <button
                 type="button"
                 className="collab-button"
                 disabled={copyState === 'saving'}
-                onClick={() => location.reload()}
+                onClick={() => reloadRoom(roomId, person)}
               >
                 Reload tab
               </button>
@@ -458,7 +494,10 @@ export function App() {
   // ABOVE every screen, so a remembered choice applies on the sign-in stage too — not only
   // once the room bar, and with it the switch, has mounted.
   const theme = useColorMode();
-  const [joined, setJoined] = useState<Joined | null>(null);
+  const [joined, setJoined] = useState<Joined | null>(resumedSeat);
+  useEffect(() => {
+    if (history.state?.resumeRoom) history.replaceState({ ...history.state, resumeRoom: null }, '');
+  }, []);
   // Set by Leave. It keeps the editor mounted on the saved bytes and stops the hook from
   // reconnecting to the room it was just asked to leave.
   const [left, setLeft] = useState(false);
@@ -555,10 +594,7 @@ export function App() {
   if (!joined) return <SignIn ready={invited || bytes !== undefined} onJoin={join} />;
 
   // Keep the editor mounted so the user can save offline changes before reloading.
-  if (
-    collaboration.error &&
-    !(connected && collaboration.error.code === 'collaboration-client-outdated')
-  ) {
+  if (collaboration.error && !(connected && versionMismatch(collaboration.error.code))) {
     const message = failureMessage(collaboration.error, {
       serverUrl: SERVER_URL,
       serverCommand: SERVER_COMMAND,
@@ -574,7 +610,7 @@ export function App() {
             </a>
           ) : null}
           {collaboration.error.code === 'collaboration-client-outdated' ? (
-            <button type="button" onClick={() => location.reload()}>
+            <button type="button" onClick={() => reloadRoom(joined.roomId, joined.person)}>
               Reload tab
             </button>
           ) : null}
@@ -594,7 +630,7 @@ export function App() {
       <div className="collab-message">
         <div className="collab-message__inner">
           <h2>Opening the room…</h2>
-          <p>{`Connecting to ${SERVER_URL}. The room may take longer to open during an update.`}</p>
+          <p>{`Connecting to ${serverAddress(SERVER_URL)}. The room may take longer to open during an update.`}</p>
         </div>
       </div>
     );
@@ -632,9 +668,7 @@ export function App() {
         theme={theme}
         onLeave={leave}
       />
-      {collaboration.error?.code !== 'collaboration-client-outdated' ? (
-        <DocxEditorCollaboration.Status />
-      ) : null}
+      {!versionMismatch(collaboration.error?.code) ? <DocxEditorCollaboration.Status /> : null}
       <DocxEditor.Toolbar />
       <DocxEditor.Viewport className="collab-viewport">
         <DocxEditor.Content />

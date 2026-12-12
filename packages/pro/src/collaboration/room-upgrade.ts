@@ -193,3 +193,15 @@ export function drainIdOf(payload: unknown): string | null {
 export function drainedIdOf(payload: unknown): string | null {
   return messageIdOf(payload, DRAINED_MESSAGE);
 }
+
+/** Server logs only. Never echo arbitrary URL parameters, credentials, or room content. */
+export function formatDiagnostic(client: unknown, server: string, code: string): string {
+  const participant = formatFields(client) ? String(client) : 'missing or invalid';
+  const action =
+    code === 'collaboration-client-outdated'
+      ? 'Save pending edits and refresh the participant app.'
+      : code === 'collaboration-server-outdated'
+        ? 'Update the room server. The participant retries automatically.'
+        : 'Check the collaborationFormat parameter and deploy compatible builds.';
+  return `${code}. Participant ${participant}. Room server ${server}. ${action}`;
+}

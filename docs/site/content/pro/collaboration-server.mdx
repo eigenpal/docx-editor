@@ -29,6 +29,8 @@ npm install @docx-editor.dev/pro yjs @hocuspocus/server
 
 ### 2. Add storage for three values
 
+The SDK calls your storage code through `CollaborationRoomStorage`. You choose and operate the database. This SQL example assumes one writer and a coordinated shutdown. For overlapping servers, see [Check your storage implementation](#check-your-storage-implementation).
+
 Each room has a state, a DOCX export, and the SHA-256 digest of the exported state. For example, in SQL:
 
 ```sql
@@ -143,29 +145,40 @@ Stored rooms need no conversion. A room gets its export when the server first lo
 
 ## Prepare for a room upgrade
 
-Deploy the upgrade protocol to clients and servers while they still use the same format.
-Route each room to one server. Use the coordinated deployment below unless storage enforces exclusive ownership.
+Deploy the upgrade protocol to clients and servers while they still use the same format. Route each room to one server. Use the coordinated deployment below unless storage enforces exclusive ownership.
 
-- Implement `hold(roomName, holder, owner)` as an atomic operation. Include rooms without stored state.
-  When `owner` is null, acquire only an unowned or expired room.
-  For renewal or release, match the live owner. A null holder releases the room.
-  Return `false` on conflict. Give each process a unique `serverId`.
-- Return the holder from `load`. In `save`, compare `condition.replaces` with the stored state digest.
-  Check `condition.serverId` against the live owner when present. Check both conditions and write in one transaction.
-  Return `false` without writing if either check fails.
+- Implement `hold(roomName, holder, owner)` as an atomic operation. Include rooms without stored state. When `owner` is null, acquire only an unowned or expired room. For renewal or release, match the live owner. A null holder releases the room. Return `false` on conflict. Give each process a unique `serverId`.
+- Return the holder from `load`. In `save`, compare `condition.replaces` with the stored state digest. Check `condition.serverId` against the live owner when present. Check both conditions and write in one transaction. Return `false` without writing if either check fails.
 - Implement `list` to backfill exports on startup. Run `backfillExports()` and check the failure count before changing formats.
-- Stop routing new connections before shutdown. Hocuspocus `Server.destroy()` requests a drain.
-  For a custom server, await `drain()`, close connections, and flush pending stores.
-  Compare `answered` with `asked` in `rooms-drained`. Only clients with the upgrade protocol can answer.
+- Stop routing new connections before shutdown. Hocuspocus `Server.destroy()` requests a drain. For a custom server, await `drain()`, close connections, and flush pending stores. Compare `answered` with `asked` in `rooms-drained`. Only clients with the upgrade protocol can answer.
 
-A drain cannot protect disconnected clients or guarantee storage after a crash.
-Keep the editor open so users can save a local copy before reloading.
+A drain cannot protect disconnected clients or guarantee storage after a crash. Keep the editor open so users can save a local copy before reloading.
+
+### Check your storage implementation
+
+Use the [storage check](https://github.com/eigenpal/docx-editor/blob/main/examples/collaboration-hocuspocus/server/check-storage.ts) with a disposable database. It checks competing owners, conflicting saves, stale writers, room listing, and stored exports after reopening. Run it against each storage implementation you support. Also test failure and restart across your actual server processes.
+
+The [Hocuspocus example](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus#test-storage-and-crash-recovery) includes a single-host SQLite implementation. It demonstrates how to reconnect surviving tabs to the previous format before upgrading a room. This requires the previous build, the same database, and the original tabs. The SDK does not launch another server or choose a database for you.
+
+When a client cannot reconnect, keep its room on the previous format. Offer a local DOCX download during the wait. Never replay updates into a different room generation.
 
 ## Deploy a release that changes the format
 
 Most releases keep the collaboration format, and you deploy them as any other release. To know before you deploy, compare `format` for the two releases in the [release data](/docs/2.x/pro/collaboration-versions#read-the-release-table-as-data).
 
-When the formats differ:
+### Upgrade with the bridge
+
+The bridge adds the upgrade protocol without changing the room format. Deploy it before the first format change. Update long-running clients too. Older tabs cannot confirm that they sent their edits.
+
+1. Verify [storage ownership and conditional writes](#check-your-storage-implementation). Keep a backup and a current export for each room.
+2. Route each room to one owner. Stop new connections to the retiring server and request a drain.
+3. Confirm that all expected participants reconnected and sent their edits. Check the final save before you transfer ownership. An equal count in `rooms-drained` covers only connected participants that support the protocol.
+4. Let the replacement server load and verify each room on first access. Monitor `room-upgraded` and `room-upgrade-refused`.
+5. If a participant is missing after a crash, keep that room on the earlier format. Recover pending edits before retrying. Never clear the ownership record to force a migration.
+
+### Upgrade with a coordinated shutdown
+
+Use this procedure when the earlier release lacks the bridge or storage cannot prevent conflicting writes.
 
 1. Ask users with unsent offline edits to reconnect. Pending edits do not transfer to an upgraded room.
 1. Stop every room server of the earlier release.
@@ -215,6 +228,10 @@ export function onEvent(event: CollaborationServerEvent): void {
 | Event `type` | Meaning | Action |
 | --- | --- | --- |
 | `room-upgraded` | The server upgraded a stored room. | None, when `hidden` is 0. |
+| `rooms-drained` | The server requested confirmation before shutdown. | Compare `asked` and `answered`. Keep the previous build available if a tab did not answer. |
+| `room-upgrade-deferred` | Another server holds the room. | Wait for release. Check routing and lease renewal if this repeats. |
+| `room-store-conflict` | Storage rejected a stale writer. | Reconnect to the current owner. Never force a save over the stored room. |
+| `room-export-backfilled` | The server created a missing or outdated export. | No action required. |
 | `room-upgrade-refused` | The server did not upgrade a room of an earlier format. | See the next table. |
 | `room-load-refused` | The stored room is of a later format, or it forms no document. | Serve it with the release that wrote it, or restore it. |
 | `room-export-failed` | The room does not export, so the server did not store it. | Check `code`. Storage keeps the last room that exported. |
@@ -235,11 +252,13 @@ The job exports each room with the earlier release and migrates it with the targ
 
 ## Troubleshoot a refused client
 
-The client reports the server's code in `error.code` or in the session status:
+Use `error.code` or the session status for application logic. The server logs the participant format, the room server format, and a suggested action. It labels malformed or absent values as `missing or invalid`. Avoid logging connection URLs, tokens, and document content.
+
+The [example app](https://github.com/eigenpal/docx-editor/tree/main/examples/collaboration-hocuspocus) keeps the editor open during recovery. Its reload button restores the same room and participant in that tab. The server authenticates the connection again. If refreshing still loads an older version, check your web deployment and cached assets before retrying.
 
 | Code on the client | Cause | Fix |
 | --- | --- | --- |
-| `room-upgrade-pending` | Another server holds the room or the server is stopping. | Keep the tab open. Retry if the initial join times out. |
+| `room-upgrade-pending` | The room is draining, recovering, or waiting for another server to release it. | Keep the tab open. Retry if the initial join times out. |
 | `collaboration-server-outdated` | The server needs an update. | Wait for the server deployment. Retry if the initial join times out. |
 | `collaboration-client-outdated` | The tab uses an earlier format. | Save unsent changes in a copy, then reload the tab. |
 | `collaboration-format-mismatch` | The client and the server are of different formats, or the client sent no format. | Deploy the client and the server from one release. Reload the tab. |

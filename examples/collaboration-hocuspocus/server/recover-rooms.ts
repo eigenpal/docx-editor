@@ -1,0 +1,53 @@
+// Only the deployment supplies the trusted previous installation. No room selects code.
+import { spawn } from 'node:child_process';
+import { isAbsolute } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import type { openSqliteRooms } from './sqlite-rooms.ts';
+
+type Rooms = ReturnType<typeof openSqliteRooms>;
+
+export async function recoverBeforeListen(rooms: Rooms, entry: string, args: string[] = []) {
+  const formats = rooms.pendingFormats();
+  if (!formats.length) return;
+  if (!isAbsolute(entry) || formats.length !== 1)
+    throw new Error('Check the previous server installation');
+  const child = spawn(process.execPath, [entry, ...args], {
+    env: { ...process.env, COLLAB_RECOVER_FORMAT: formats[0], COLLAB_PREVIOUS_SERVER: '' },
+    stdio: 'inherit',
+    timeout: 120_000,
+    killSignal: 'SIGKILL',
+  });
+  const cancel = () => {
+    child.kill('SIGKILL');
+  };
+  process.once('SIGTERM', cancel);
+  process.once('SIGINT', cancel);
+  try {
+    const code = await new Promise<number | null>((resolve, reject) => {
+      child.once('error', reject);
+      child.once('exit', resolve);
+    });
+    if (code !== 0) throw new Error('Room recovery incomplete. Keep the previous format.');
+  } finally {
+    process.off('SIGTERM', cancel);
+    process.off('SIGINT', cancel);
+  }
+}
+
+export async function finishRecovery(
+  rooms: Rooms,
+  extension: { drain(): Promise<{ asked: number; answered: number }> },
+  server: { destroy(): Promise<unknown> },
+  timeoutMs = 90_000
+) {
+  const deadline = Date.now() + timeoutMs;
+  while (!rooms.allReconnected()) {
+    if (Date.now() >= deadline) break;
+    await delay(100);
+  }
+  const { asked, answered } = await extension.drain();
+  if (asked !== answered) throw new Error('Incomplete recovery drain');
+  const commit = rooms.prepareRecovery(asked);
+  await server.destroy();
+  commit();
+}

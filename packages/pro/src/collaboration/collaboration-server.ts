@@ -39,6 +39,7 @@ import {
   drainMessage,
   drainedIdOf,
   formatRefusalOf,
+  formatDiagnostic,
   isUpgradeCapable,
 } from './room-upgrade.ts';
 
@@ -666,14 +667,15 @@ export function collaborationServerExtension(
         if (!(error instanceof CollaborationSchemaError)) throw error;
         // A client that holds the upgrade protocol learns which side is older, so that it
         // loads the current app or waits, without a person.
-        throw refusal(
-          formatRefusalOf(
-            format,
-            COLLABORATION_FORMAT_VERSION,
-            isCapable(connection.requestParameters)
-          ),
-          error
+        const reason = formatRefusalOf(
+          format,
+          COLLABORATION_FORMAT_VERSION,
+          isCapable(connection.requestParameters)
         );
+        const failure = refusal(reason, error);
+        // Hocuspocus logs message and sends only the stable reason to the participant.
+        failure.message = formatDiagnostic(format, COLLABORATION_FORMAT_VERSION, reason);
+        throw failure;
       }
     },
     async onLoadDocument(payload: CollaborationServerLoad): Promise<void> {

@@ -9,6 +9,7 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 // refused client learns which side is older, a server drains its clients before it stops, a
 // later server does not upgrade a room that another server holds, an earlier server cannot
 // store over an upgraded room, and each stored room gets the export that an upgrade needs.
+import { formatDiagnostic } from '../room-upgrade.ts';
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 const registered = !GlobalRegistrator.isRegistered;
 if (registered) GlobalRegistrator.register();
@@ -564,4 +565,16 @@ test('only one server can claim an empty room and a stale release cannot clear i
     document.destroy();
     other.destroy();
   }
+});
+
+test('server diagnostics name both formats and keep malformed input private', () => {
+  const server = 'docx-collaboration:1.6.6.2';
+  const client = 'docx-collaboration:1.5.5.1';
+  const message = formatDiagnostic(client, server, 'collaboration-client-outdated');
+  expect(message).toContain(client);
+  expect(message).toContain(server);
+  expect(message).toContain('refresh');
+  const invalid = formatDiagnostic('token=secret\n', server, 'collaboration-format-mismatch');
+  expect(invalid).toContain('missing or invalid');
+  expect(invalid).not.toContain('secret');
 });

@@ -255,8 +255,7 @@ export function validateBatchFields(record, file) {
       typeof record.reverts === 'string' && /^[0-9a-f]{40}$/.test(record.reverts),
       `${file}: reverts must be the full hash of the commit that added the withdrawn decisions`
     );
-  } else
-    assert.equal(record.reverts, undefined, `${file}: reverts needs withdraws`);
+  } else assert.equal(record.reverts, undefined, `${file}: reverts needs withdraws`);
   if (record.earlyRelease !== undefined) {
     assert.equal(
       record.impact,
@@ -325,6 +324,35 @@ export function validateVersionChange(previous, current, records, released = [])
     );
   return changed;
 }
+/**
+ * A merge between main and the format branch can bring both a historical decision and
+ * the later retirement of its test. Only trust unchanged records actually present in
+ * the shared history of HEAD and a remote integration branch. A local commit alone
+ * cannot retire a test introduced by the same PR.
+ */
+function inheritedDecisions(oldFiles, recordFiles) {
+  const inherited = new Set(oldFiles);
+  for (const branch of ['main', FORMAT_BRANCH]) {
+    let common;
+    try {
+      common = git('merge-base', 'HEAD', 'refs/remotes/origin/' + branch);
+    } catch {
+      // A shallow or single-branch clone has no additional proven history.
+      continue;
+    }
+    const paths = new Set(
+      git('ls-tree', '-r', '--name-only', common, '.collaboration/changes').split('\n')
+    );
+    const modified = new Set(
+      git('diff', '--name-only', '--no-renames', common, '--', '.collaboration/changes').split('\n')
+    );
+    for (const file of recordFiles) {
+      if (paths.has(file) && !modified.has(file)) inherited.add(file);
+    }
+  }
+  return inherited;
+}
+
 export function check(base, release = false, target = null) {
   const value = catalog();
   assert.ok(value.releases.length, 'The published 2.18 baseline must be captured first');
@@ -427,13 +455,14 @@ export function check(base, release = false, target = null) {
           .split('\n')
           .filter(Boolean)
       )
-    : oldFiles;
+    : inheritedDecisions(oldFiles, recordFiles);
   const entries = recordFiles.map((file) => ({ file, record: json(file) }));
   const validate = (files) => {
     validateRecordSet(entries, merged, files);
     return files.map((file) => json(file));
   };
-  const records = validate(recordFiles.filter((file) => !oldFiles.has(file)));
+  const addedFiles = recordFiles.filter((file) => !oldFiles.has(file));
+  const records = validate(addedFiles);
   const affected = paths
     .filter(relevant)
     .filter(
@@ -481,7 +510,29 @@ export function check(base, release = false, target = null) {
       records.some((record) => record.changeset),
       'Production changes need a Changeset'
     );
-  for (const record of records) {
+  // Merging main into an older batch also imports decisions whose Changesets
+  // the published release consumed. Only an identical published decision qualifies.
+  const integratedRelease =
+    !release &&
+    target === FORMAT_BRANCH &&
+    succeeds('merge-base', '--is-ancestor', latest.commit, 'HEAD') &&
+    succeeds('merge-base', '--is-ancestor', latest.commit, 'refs/remotes/origin/main');
+  const publishedChanges = integratedRelease
+    ? new Set(
+        git(
+          'diff',
+          '--name-only',
+          '--no-renames',
+          latest.commit,
+          '--',
+          '.collaboration/changes'
+        ).split('\n')
+      )
+    : null;
+  const unconsumed = integratedRelease
+    ? new Set(git('ls-tree', '-r', '--name-only', latest.commit, '.changeset').split('\n'))
+    : null;
+  for (const [index, record] of records.entries()) {
     if (!record.changeset) continue;
     const path = `.changeset/${record.changeset}.md`;
     if (existsSync(resolve(ROOT, path))) {
@@ -508,6 +559,14 @@ export function check(base, release = false, target = null) {
         );
       }
     } else {
+      const file = addedFiles[index];
+      if (
+        integratedRelease &&
+        releasedFiles.has(file) &&
+        !publishedChanges.has(file) &&
+        !unconsumed.has(path)
+      )
+        continue;
       assert.ok(release, `Missing Changeset ${path}`);
       if (record.impact === 'migration-required') {
         const section =

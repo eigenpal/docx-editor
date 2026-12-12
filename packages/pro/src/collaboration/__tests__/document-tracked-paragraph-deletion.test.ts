@@ -770,12 +770,15 @@ for (const order of Object.keys(ORDERS) as Order[]) {
       r.pair.resume();
       r.sync();
       await converged(r);
-      // Text typed inside a control struck whole joins the deletion, so the control stays one
-      // control: reject keeps the text in place, and accept removes it with the control.
+      // The concurrent text stays outside the deletion inside one w:sdt (CT_SdtRun,
+      // §17.5.2.31). Accepting the paragraph mark deletion joins it to the next paragraph.
+      for (const { editor } of r.peers) {
+        expect((await mainXml(editor)).match(/<w:sdt(?=[ >])/g)).toHaveLength(1);
+      }
       await expectDecisions(
         r,
         'First clause\rMiddle new clause\rLast clause',
-        'First clause\rLast clause'
+        'First clause\rnew Last clause'
       );
     } finally {
       r.close();

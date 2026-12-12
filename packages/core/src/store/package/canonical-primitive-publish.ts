@@ -165,6 +165,15 @@ export function publishCanonicalPrimitiveJournal(
   clipboardMove?: CanonicalClipboardMove,
   newComment = false
 ): void {
-  pending.push({ store, effects, historyGroup, outsideUndo, splitCuts, cutLinks, clipboardMove, newComment });
+  pending.push({
+    store,
+    effects,
+    historyGroup,
+    outsideUndo,
+    splitCuts,
+    cutLinks,
+    clipboardMove,
+    newComment,
+  });
   publishStore(store);
 }

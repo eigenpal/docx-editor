@@ -4,7 +4,7 @@ import {
   DOCUMENT_COLLABORATION_VERSIONS,
 } from '@docx-editor.dev/pro/collaboration';
 import { authenticateDemoToken, encodeDemoToken } from './admission.ts';
-import { failureMessage } from './failure-message.ts';
+import { failureMessage, versionMismatch, serverAddress } from './failure-message.ts';
 
 const TOKEN = 'demo-secret';
 const versions = DOCUMENT_COLLABORATION_VERSIONS;
@@ -189,4 +189,39 @@ describe('demo version recovery', () => {
     expect(message.body).not.toContain('server storage');
     expect(message.body).not.toContain('private diagnostics');
   });
+});
+
+test('version warnings identify the older side without using raw connection details', () => {
+  const older = failureMessage(
+    { code: 'collaboration-client-outdated', detail: 'private' },
+    context
+  );
+  expect(older.title).toContain('This tab uses an older');
+  expect(older.body).toContain('rejoin the same room');
+  expect(older.retry).toBeUndefined();
+  const newer = failureMessage(
+    { code: 'collaboration-server-outdated', detail: 'private' },
+    context
+  );
+  expect(newer.title).toContain('room server uses an older');
+  expect(newer.retry).toBe(true);
+  expect(JSON.stringify([older, newer])).not.toContain('private');
+});
+
+test('the editor keeps a local copy available for older mismatch codes', () => {
+  for (const code of [
+    'schema-version-mismatch',
+    'protocol-version-mismatch',
+    'collaboration-format-mismatch',
+    'collaboration-client-outdated',
+  ])
+    expect(versionMismatch(code)).toBe(true);
+  expect(versionMismatch('collaboration-server-outdated')).toBe(false);
+  expect(versionMismatch('authentication-failed')).toBe(false);
+});
+test('connection guidance omits credentials, paths and query parameters', () => {
+  expect(serverAddress('wss://alex:secret@example.org/private?token=secret')).toBe(
+    'wss://example.org'
+  );
+  expect(serverAddress('token=private')).not.toContain('private');
 });

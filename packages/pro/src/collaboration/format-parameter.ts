@@ -27,7 +27,7 @@ export const COLLABORATION_FORMAT_PARAMETER = 'collaborationFormat';
  *
  * A URL that does not parse is returned as it is: the provider reports it.
  */
-export function withCollaborationFormatParameter(url: string): string {
+export function withCollaborationFormatParameter(url: string, replica?: string): string {
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -40,5 +40,6 @@ export function withCollaborationFormatParameter(url: string): string {
   parsed.searchParams.set(COLLABORATION_FORMAT_PARAMETER, COLLABORATION_FORMAT_VERSION);
   // The server then names the older side of a format mismatch (`room-upgrade.ts`).
   parsed.searchParams.set(COLLABORATION_UPGRADE_PARAMETER, String(UPGRADE_PROTOCOL_VERSION));
+  if (replica) parsed.searchParams.set('collaborationReplica', replica);
   return parsed.toString();
 }
