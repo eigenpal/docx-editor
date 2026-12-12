@@ -2,6 +2,29 @@
 
 Fonts determine line breaks, page counts, and the glyphs embedded in PDF output. The converter uses installed fonts and packaged substitutes by default.
 
+## Set up fonts
+
+PDF export searches the Node.js host for installed fonts by default. It then checks substitutes from `@docx-editor.dev/fonts`. A server cannot read fonts on a visitor's computer. Set `useSystemFonts: false` for consistent font selection across hosts.
+
+For online conversion, we recommend `fallbackFonts: googleFonts()`. It requests missing faces after local sources and packaged substitutes. Requests can reveal font families to the CDN. For private documents, supply local fonts through `fonts`.
+
+With default sources, direct matches produce no setup message. Each worker warns once about substitutions or missing styles. It logs one separate error if a requested family lacks coverage. Check `result.fontResolution` for each document.
+
+If a font problem can omit text, the converter logs an error for each affected PDF. Check `result.diagnostics` before you publish the file. Use `fidelityPolicy: 'strict'` to reject incomplete output.
+
+Install `@docx-editor.dev/fonts` as a direct dependency to import the resolver.
+
+```js
+import { readFile } from 'node:fs/promises';
+import { exportPdf } from '@docx-editor.dev/docx-to-pdf';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
+
+const result = await exportPdf(await readFile('document.docx'), {
+  fallbackFonts: googleFonts(),
+});
+console.log(result.fontResolution);
+```
+
 ## Choose a source
 
 | Need | Configuration |

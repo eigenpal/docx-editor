@@ -4,11 +4,19 @@ Use fonts that match the source document when you need accurate page references.
 
 Before you begin, [install the converter](../README.md#install-the-package). The examples use Node.js and DOCX bytes. Save each complete example as `convert.mjs`, place `document.docx` beside it, and run `node convert.mjs`.
 
+## Set up fonts
+
+Markdown export uses substitutes from `@docx-editor.dev/fonts` automatically. It skips system fonts when you call `exportMarkdown()`. To match PDF page breaks, [open one PDF session](https://www.docx-editor.dev/docs/2.x/export/pdf/markdown-contract#export-both-formats-from-one-session) and pass it to `exportMarkdownFrom()` and `exportPdfFrom()`.
+
+For online conversion, we recommend `fallbackFonts: googleFonts()`. It requests missing faces after local sources and packaged substitutes. Requests can reveal font families to the CDN. For private documents, supply local fonts through `fonts`.
+
+With default sources, direct matches produce no setup message. Each worker warns once about substitutions or missing styles. It logs one separate error if a requested family lacks coverage. Check `result.fontResolution` for each document.
+
 ## Choose a font source
 
 | Your task | Configuration |
 | --- | --- |
-| Convert documents that use common DOCX default fonts | Start with the bundled defaults; no font option is required. |
+| Convert documents that use common DOCX default fonts | Use the packaged substitutes and check `result.fontResolution`. |
 | Load missing faces from Google Fonts | Set `fallbackFonts: googleFonts()`. Network access is required. |
 | Use your own fonts or replace a bundled substitute | Supply font bytes through `fonts`. |
 | Convert without network access | Use bundled fonts, document-embedded fonts, and local custom fonts. Omit remote resolvers. |

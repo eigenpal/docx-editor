@@ -6,16 +6,17 @@ category: Export formats
 
 ## Export both formats from one session
 
-Open the document through the PDF package to get one font-backed layout for both formats. The following example exports Markdown with images and a PDF, then disposes the session:
+Open the document through the PDF package to get one font-backed layout for both formats. Both formats use the same installed and packaged fonts. The example also enables network requests for missing faces. Omit `fallbackFonts` for offline conversion.
 
 ```ts
 import { readFile } from 'node:fs/promises';
 import { openDocumentForExport, exportPdfFrom } from '@docx-editor.dev/docx-to-pdf';
 import { exportMarkdownFrom } from '@docx-editor.dev/docx-to-markdown';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 
 const opened = await openDocumentForExport(await readFile('document.docx'), {
   displayMode: 'proposed',
-  useSystemFonts: false,
+  fallbackFonts: googleFonts(),
 });
 if (!opened.ok) throw new Error(opened.reason);
 

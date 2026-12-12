@@ -21,10 +21,18 @@ For Node.js, use version 20.16.0 or later in the 20.x release line, or version 2
 ## Install the package
 
 ```sh
-npm install @docx-editor.dev/docx-to-markdown @docx-editor.dev/core
+npm install @docx-editor.dev/docx-to-markdown @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 `@docx-editor.dev/core` is a required peer dependency. Install a version that satisfies the converter's peer dependency range and commit your lockfile.
+
+## Set up fonts
+
+Markdown export uses substitutes from `@docx-editor.dev/fonts` automatically. It skips system fonts when you call `exportMarkdown()`. To match PDF page breaks, [open one PDF session](https://www.docx-editor.dev/docs/2.x/export/pdf/markdown-contract#export-both-formats-from-one-session) and pass it to `exportMarkdownFrom()` and `exportPdfFrom()`.
+
+For online conversion, we recommend `fallbackFonts: googleFonts()`. It requests missing faces after local sources and packaged substitutes. Requests can reveal font families to the CDN. For private documents, supply local fonts through `fonts`.
+
+Check `result.fontResolution` for the fonts that the converter selected.
 
 ## Convert a DOCX file
 
@@ -33,9 +41,10 @@ The following example reads a local file in Node.js:
 ```ts
 import { readFile } from 'node:fs/promises';
 import { exportMarkdown } from '@docx-editor.dev/docx-to-markdown';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 
 const docxBytes = await readFile('document.docx');
-const result = await exportMarkdown(docxBytes);
+const result = await exportMarkdown(docxBytes, { fallbackFonts: googleFonts() });
 console.log(result.markdown);
 
 // Omitted content and font problems that can move page breaks.

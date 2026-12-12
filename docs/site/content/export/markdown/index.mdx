@@ -12,13 +12,21 @@ For a full-width view of the demo, see [DOCX to Markdown converter with page ref
 
 ## Install the converter
 
-Install the converter and its required Core peer. Use Node.js `^20.16.0 || >=22.3.0`.
+Install the converter, its required Core peer, and the fonts package for Google Fonts. Use Node.js `^20.16.0 || >=22.3.0`.
 
 ```sh
-npm install @docx-editor.dev/docx-to-markdown @docx-editor.dev/core
+npm install @docx-editor.dev/docx-to-markdown @docx-editor.dev/core @docx-editor.dev/fonts
 ```
 
 Install a Core version that satisfies the peer dependency range, and commit your lockfile. To package fonts and WebAssembly for deployment, see [Deploy with Next.js](/docs/2.x/export/markdown/integrations#deploy-with-nextjs).
+
+## Set up fonts
+
+Markdown export uses substitutes from `@docx-editor.dev/fonts` automatically. It skips system fonts when you call `exportMarkdown()`. To match PDF page breaks, [open one PDF session](/docs/2.x/export/pdf/markdown-contract#export-both-formats-from-one-session) and pass it to `exportMarkdownFrom()` and `exportPdfFrom()`.
+
+For online conversion, we recommend `fallbackFonts: googleFonts()`. It requests missing faces after local sources and packaged substitutes. Requests can reveal font families to the CDN. For private documents, supply local fonts through `fonts`.
+
+Check `result.fontResolution` for the fonts that the converter selected.
 
 ## Convert a document
 
@@ -27,8 +35,10 @@ The following example converts a file and prints each page, then the continuous 
 ```js
 import { readFile } from 'node:fs/promises';
 import { exportMarkdown } from '@docx-editor.dev/docx-to-markdown';
+import { googleFonts } from '@docx-editor.dev/fonts/google';
 
 const result = await exportMarkdown(await readFile('contract.docx'), {
+  fallbackFonts: googleFonts(),
   displayMode: 'proposed',
 });
 
