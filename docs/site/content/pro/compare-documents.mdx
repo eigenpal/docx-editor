@@ -112,7 +112,7 @@ The comparison records the differences between the markup with its changes accep
 
 Accepting every change gives your clean copy. Rejecting only your changes gives their markup with its tracked changes. `revisionCount` counts only your changes.
 
-Some tracked changes cannot be kept: moves, numbering, table, and section property changes, and changes inside text boxes. A formatting change that you record on text they reformatted cannot be kept either, because one formatting record holds one change. In these cases the comparison refuses with `unsupportedContent` and the `originalRevisions` reason. Compare without the option to get a redline of the accepted markup.
+Some tracked changes cannot be kept: moves, numbering, table, and section property changes, and changes inside text boxes. A formatting change that you record on text they reformatted cannot be kept either, because one formatting record holds one change. In these cases, and when the comparison cannot prove that the result keeps their changes, it refuses with `unsupportedContent` and the `originalRevisions` reason. Compare without the option to get a redline of the accepted markup.
 
 In the editor, the **Compare documents** dialog offers **Keep the open document's tracked changes** when the open document has tracked changes. The `compareDocuments` command takes the same `keepOriginalRevisions` field.
 

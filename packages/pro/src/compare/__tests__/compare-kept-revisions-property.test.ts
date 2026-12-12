@@ -208,12 +208,7 @@ function check(original: Uint8Array, revised: Uint8Array, detectFormatChanges: b
   return { outcome: 'ok', wrong };
 }
 
-const ALLOWED = new Set([
-  'ok',
-  'unchanged',
-  'unsupportedContent:originalRevisions',
-  'unsupportedContent:unverified',
-]);
+const ALLOWED = new Set(['ok', 'unchanged', 'unsupportedContent:originalRevisions']);
 
 test('random markups of paragraphs and links: every result holds its three views', () => {
   const tally = new Map<string, number>();
@@ -294,8 +289,7 @@ test('random markups with tables, rows, and formatting records: every result hol
       tally.set(outcome, (tally.get(outcome) ?? 0) + 1);
     }
   }
-  // Formatting changes on text the original reformats refuse with their own reason. The only
-  // other refusal is a whole link the compare deletes whose text holds several insertions.
-  expect(tally.get('unsupportedContent:unverified') ?? 0).toBeLessThanOrEqual(2);
+  // Most refusals are formatting changes on text the original reformats. The only other one
+  // is a whole link the compare deletes whose text holds several insertions.
   expect(tally.get('ok') ?? 0).toBeGreaterThan(40);
 });

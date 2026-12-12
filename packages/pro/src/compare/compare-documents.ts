@@ -299,14 +299,20 @@ function compareKeeping(
   const revisedAccepted = acceptAll(revised);
   if (!revisedAccepted) return unacceptable('revised');
   const kept = keepOriginalRevisions(original, result.package, revisedAccepted);
+  // Every failure to keep them, planned or found by the check, has the same remedy: compare
+  // again without keeping them.
   if (!kept.ok)
-    return { ok: false, code: 'unsupportedContent', reason: kept.reason, message: kept.message };
+    return {
+      ok: false,
+      code: 'unsupportedContent',
+      reason: 'originalRevisions',
+      message: kept.message,
+    };
   if (result.revisionCount === 0) {
     // No revision added. When the compare of the original with itself gives the same result,
     // nothing changed untracked either: the original itself is the answer.
     const itself = compareOnce(original, original, options, true);
     const self = itself.ok && keepOriginalRevisions(original, itself.package, acceptAll(original)!);
-
     if (self && self.ok && samePackage(kept.pkg, self.pkg))
       return { ok: true, bytes: kept.bytes, package: original, revisionCount: 0, changed: false };
   }

@@ -379,15 +379,9 @@ function splitParagraphs(
   return out;
 }
 
-/**
- * Why the original's revisions cannot be written back: `originalRevisions` when the compare
- * records a change that overlaps one of them, `unverified` when the two documents do not pair.
- */
+/** Why the original's revisions cannot be written back into the compare result. */
 export class KeptPlanError extends Error {
-  constructor(
-    message: string,
-    readonly reason: 'originalRevisions' | 'unverified' = 'unverified'
-  ) {
+  constructor(message: string) {
     super(message);
     this.name = 'KeptPlanError';
   }

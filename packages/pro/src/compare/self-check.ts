@@ -676,7 +676,7 @@ export function keptRevisionsCheck(
     // is checked against `compared` resolved the same way. Rejecting everything must resolve.
     const before = compared.parts.get(part.name);
     if (!before) return { ok: false, detail: `part: ${part.name}` };
-    decide(part, 'rejectAllRevisions', guards);
+    if (hasRevision(part.root)) decide(part, 'rejectAllRevisions', guards);
     const views: [string, OoxmlPart, OoxmlPart][] = [
       ['accept', accept(part, guards), accept(before, reference)],
       [

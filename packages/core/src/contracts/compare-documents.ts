@@ -51,9 +51,9 @@ export interface CompareDocumentsRequest {
   readonly removeDateAndTime?: boolean;
   /**
    * Keep the open document's tracked changes, with their authors and dates, and record the
-   * differences on top of them. Default `false`: the compare accepts them first. A tracked
-   * change the compare cannot keep refuses with the `originalRevisions` reason. `revisionCount`
-   * then counts only the compare's own changes.
+   * differences on top of them. Default `false`: the compare accepts them first. When the
+   * compare cannot keep them, or cannot prove the result keeps them, it refuses with the
+   * `originalRevisions` reason. `revisionCount` then counts only the compare's own changes.
    */
   readonly keepOriginalRevisions?: boolean;
 }

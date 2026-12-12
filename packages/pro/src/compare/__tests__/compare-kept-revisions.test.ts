@@ -461,6 +461,47 @@ describe('keepOriginalRevisions', () => {
     expect(markup(comments)).toContain('Check |[-Counterparty]the old |fee.');
   });
 
+  test('keeps the comments of both documents when no comment has tracked changes', () => {
+    const anchored = (id: number, text: string) =>
+      `<w:commentRangeStart w:id="${id}"/>${r(text)}<w:commentRangeEnd w:id="${id}"/><w:r><w:commentReference w:id="${id}"/></w:r>`;
+    const original = buildDocx({
+      body: p(`${anchored(0, 'Fees')}${r(' apply ')}${ins(1, r('monthly'))}${r('.')}`),
+      comments: [{ id: 0, author: 'Reviewer', text: 'Check the fee.' }],
+    });
+    const revised = buildDocx({
+      body: p(`${anchored(0, 'Fees')}${r(' apply monthly. ')}${anchored(1, 'Taxes')}`),
+      comments: [
+        { id: 0, author: 'Reviewer', text: 'Check the fee.' },
+        { id: 1, author: 'Reviewer', text: 'New comment.' },
+      ],
+    });
+    const result = compareDocuments(original, revised, {
+      authorName: 'Us',
+      date: DATE,
+      keepOriginalRevisions: true,
+    });
+    if (!result.ok) throw new Error(result.message);
+    expectViews(result.bytes, original, revised);
+  });
+
+  test('refuses a deleted paragraph between two tables that the result joins', () => {
+    const table = (text: string) =>
+      `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/></w:tcPr>${p(r(text))}</w:tc></w:tr></w:tbl>`;
+    const result = keep(
+      {
+        body:
+          table('First') + p(del(2, dr('Between.')), markDel(1)) + table('Second') + p(r('End.')),
+      },
+      { body: table('First') + table('Second') + p(r('End, revised.')) }
+    );
+    // The result joins the two tables into one, so the paragraph has no place between them.
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'unsupportedContent',
+      reason: 'originalRevisions',
+    });
+  });
+
   test('keeps run and paragraph formatting records', () => {
     const rPrChange = `<w:rPr><w:b/><w:rPrChange w:id="1" ${THEM}><w:rPr/></w:rPrChange></w:rPr>`;
     const pPrChange = `<w:pPr><w:jc w:val="center"/><w:pPrChange w:id="2" ${THEM}><w:pPr/></w:pPrChange></w:pPr>`;
@@ -491,8 +532,11 @@ describe('keepOriginalRevisions', () => {
       { body: p(r('Defined terms.', rPrChange)) },
       { body: p(r('Defined terms.', '<w:rPr><w:i/></w:rPr>')) }
     );
-    expect(result).toMatchObject({ ok: false, code: 'unsupportedContent' });
-    if (!result.ok) expect(['originalRevisions', 'unverified']).toContain(result.reason ?? '');
+    expect(result).toMatchObject({
+      ok: false,
+      code: 'unsupportedContent',
+      reason: 'originalRevisions',
+    });
   });
 
   test('refuses moves, which it cannot keep', () => {

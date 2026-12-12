@@ -39,11 +39,12 @@ export interface CompareDocumentsOptions {
    * and rejecting only this compare's changes gives the original with its tracked changes.
    * `revisionCount` counts only this compare's changes.
    *
-   * The compare keeps insertions and deletions of text, paragraph marks, and table rows, and
-   * run and paragraph formatting changes. Other tracked changes in the original, such as
-   * moves and table property changes, refuse with `unsupportedContent` and the
-   * `originalRevisions` reason. Formatting changes that the compare records on text the
-   * original reformats refuse the same way.
+   * The compare keeps insertions and deletions of text, paragraph marks, table rows, and
+   * whole tables, and run and paragraph formatting changes. Other tracked changes in the
+   * original, such as moves and table property changes, refuse with `unsupportedContent` and
+   * the `originalRevisions` reason. Formatting changes that the compare records on text the
+   * original reformats refuse the same way, and so does a result that the compare cannot
+   * prove keeps the original's changes.
    */
   readonly keepOriginalRevisions?: boolean;
   /**

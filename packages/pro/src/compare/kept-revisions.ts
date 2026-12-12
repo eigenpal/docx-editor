@@ -62,11 +62,8 @@ import { attributeOf, childNamed, elementChildren, type ElementNode } from './xm
 
 export type KeptOutcome =
   | { readonly ok: true; readonly pkg: OoxmlPackage; readonly bytes: Uint8Array }
-  | {
-      readonly ok: false;
-      readonly reason: 'originalRevisions' | 'unverified';
-      readonly message: string;
-    };
+  /** The original's tracked changes cannot be kept, or the result does not prove it. */
+  | { readonly ok: false; readonly message: string };
 
 /** Story parts whose revisions the compare keeps. */
 const STORY_ROOTS = new Set(['document', 'hdr', 'ftr', 'footnotes', 'endnotes', 'comments']);
@@ -92,44 +89,43 @@ export function keepOriginalRevisions(
   revised: OoxmlPackage
 ): KeptOutcome {
   const unsupported = unsupportedRevision(original);
-  if (unsupported) return { ok: false, reason: 'originalRevisions', message: unsupported };
+  if (unsupported) return { ok: false, message: unsupported };
   const { pkg: renumbered, ours } = withRevisionIdsAbove(compared, maxRevisionId(original));
   let pkg = renumbered;
   for (const [name, part] of original.parts) {
     if (!hasRevision(part.root)) continue;
     const result = pkg.parts.get(name);
     if (!result)
-      return unverified(`The result has no part ${name} for the original's tracked changes.`);
+      return failed(`The result has no part ${name} for the original's tracked changes.`);
     let root: ElementNode;
     try {
       root = composePart(part.root as ElementNode, result.root as ElementNode);
     } catch (error) {
-      if (error instanceof KeptPlanError)
-        return { ok: false, reason: error.reason, message: error.message };
+      if (error instanceof KeptPlanError) return { ok: false, message: error.message };
       throw error;
     }
     const read = readOoxmlPart(serializeOoxmlPart({ ...result, root } as OoxmlPart), {
       name: result.name,
       contentType: result.contentType,
     });
-    if (!read.ok) return unverified(`The part ${name} does not read back (${read.reason}).`);
+    if (!read.ok) return failed(`The part ${name} does not read back (${read.reason}).`);
     pkg = withPart(pkg, read.part);
   }
   let bytes: Uint8Array;
   try {
     bytes = writeOoxmlPackage(pkg);
   } catch (error) {
-    return unverified(`The result cannot be written (${(error as Error).message}).`);
+    return failed(`The result cannot be written (${(error as Error).message}).`);
   }
   const reread = readOoxmlPackage(bytes);
-  if (!reread.ok) return unverified(`The result does not read back (${reread.reason}).`);
+  if (!reread.ok) return failed(`The result does not read back (${reread.reason}).`);
   const check = keptRevisionsCheck(reread.package, original, revised, compared, ours);
   if (!check.ok)
-    return unverified(`The result does not keep the original's tracked changes (${check.detail}).`);
+    return failed(`The result does not keep the original's tracked changes (${check.detail}).`);
   return { ok: true, pkg: reread.package, bytes };
 }
 
-const unverified = (message: string): KeptOutcome => ({ ok: false, reason: 'unverified', message });
+const failed = (message: string): KeptOutcome => ({ ok: false, message });
 
 /**
  * Why the original holds a revision that the compare cannot keep, or null. The supported
@@ -408,10 +404,7 @@ class Planner {
       if (insertion) {
         const target = shown.paragraph.row;
         if (!target || rowRevision(target, INSERTIONS))
-          throw new KeptPlanError(
-            'The compare records a change on a row the original inserts.',
-            'originalRevisions'
-          );
+          throw new KeptPlanError('The compare records a change on a row the original inserts.');
         this.plan.rowInsertions.set(target, insertion);
       }
     }
@@ -435,8 +428,7 @@ class Planner {
         const own = childNamed(shown.leaf!.node, 'rPr');
         if (own && childNamed(own, 'rPrChange'))
           throw new KeptPlanError(
-            'The compare records a format change on text the original reformats.',
-            'originalRevisions'
+            'The compare records a format change on text the original reformats.'
           );
       }
       this.plan.pieces.set(shown.piece, annotation);
@@ -451,13 +443,11 @@ class Planner {
     if (!insertion && !format && !paragraphFormat) return;
     if (format && shown.markRPr && childNamed(shown.markRPr, 'rPrChange'))
       throw new KeptPlanError(
-        'The compare records a format change on a paragraph mark the original reformats.',
-        'originalRevisions'
+        'The compare records a format change on a paragraph mark the original reformats.'
       );
     if (paragraphFormat && shown.pPr && childNamed(shown.pPr, 'pPrChange'))
       throw new KeptPlanError(
-        'The compare records a format change on a paragraph the original reformats.',
-        'originalRevisions'
+        'The compare records a format change on a paragraph the original reformats.'
       );
     this.plan.marks.set(shown.node, {
       ...(insertion ? { insertion } : {}),
@@ -568,6 +558,9 @@ class Planner {
       return shown[depth];
     };
     const before = anchor(placer.next);
+    // Both neighbors in one result block, such as two tables the result joins: no place between.
+    if (before && before === anchor(placer.previous))
+      throw new KeptPlanError('A deleted block sits inside a block of the result.');
     if (before) {
       placer.usedNext = true;
       this.#append(this.plan.blocksBefore, before, [block]);
