@@ -362,6 +362,10 @@ Keep both server calls, and change the browser storage key. Update clients, serv
 
 ### Upgrade rooms to format 1.6.6.2
 
+If you run `2.44.0`, deploy a bridge on `docx-collaboration:1.5.5.1` before switching formats. [Check each deployed build](#check-an-upgrade-before-deployment). The intermediate formats below describe included fixes. Do not install them as separate steps.
+
+With the [Hocuspocus bridge](/docs/2.x/pro/collaboration-server#upgrade-with-the-bridge), the server can reseed a room from its verified export on first access. Check the export and preserve a backup before switching. If the server refuses the upgrade, stop and investigate. Use the [offline migration procedure](#upgrade-saved-rooms) for rooms that cannot upgrade on load.
+
 Format `docx-collaboration:1.6.6.2` includes every rule of format `docx-collaboration:1.6.6.1`, which no stable release has on its own. It also changes how participants read tracked deletions (`w:del`) in shared text.
 
 When a participant undoes the accept of a suggested deletion, the suggestion comes back on every participant, with its author and date. Format `docx-collaboration:1.5.5.1` participants show the text again as plain text.
@@ -374,7 +378,7 @@ A room keeps the theme, the font table, the web settings, and the styles part wi
 
 The canonical model version increases to 2, because participants read the same shared text as different document content. Format `docx-collaboration:1.5.5.1` participants and format `docx-collaboration:1.6.6.2` participants refuse each other's rooms.
 
-Export each saved room with your current release. Check the paragraph order in the export before you reseed the room. Change the browser storage key, and upgrade clients, servers, export workers, and agents together.
+For offline migration, export each saved room with your current release. Check the paragraph order in the export before you reseed the room. Change the browser storage key, and upgrade clients, servers, export workers, and agents together.
 
 #### Upgrade rooms to format 1.6.6.1
 
