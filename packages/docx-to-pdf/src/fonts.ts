@@ -98,9 +98,12 @@ export class EmbeddedFace {
   ) {
     const gate = fontEmbeddingDecision(admitted);
     if (gate.kind === 'refuse') throw new Error(gate.reason);
+    // The admitted w:rFonts bytes (CT_Fonts, ECMA-376 Part 1 §17.3.2.26) live
+    // through finish(). Fontkit reads the view and copies composite glyphs
+    // before replacing their component IDs in a subset.
     let font = gate.collectionSelector
-      ? openFont(Buffer.from(admitted.bytes), gate.collectionSelector)
-      : openFont(Buffer.from(admitted.bytes));
+      ? openFont(admitted.bytes, gate.collectionSelector)
+      : openFont(admitted.bytes);
     if (!font || !('createSubset' in font))
       throw new Error('The selected resource is not a font face');
     // A variable face embeds the static instance that layout shaped (see
@@ -109,9 +112,7 @@ export class EmbeddedFace {
     let weight: number | undefined;
     if (Object.keys(axes).length) {
       weight = instanceWeight(axes, admitted.request.weight);
-      const instance = openFont(
-        Buffer.from(staticFontInstance(admitted.bytes, admitted.faceIndex, weight))
-      );
+      const instance = openFont(staticFontInstance(admitted.bytes, admitted.faceIndex, weight));
       if (
         !instance ||
         !('createSubset' in instance) ||

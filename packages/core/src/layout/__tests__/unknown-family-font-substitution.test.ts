@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate';
 import { openHeadlessDocument } from '../../store/headless-document-view.ts';
-import { fontFamilyName } from '../../store/package/font-family-name.ts';
+import { fontFamilyName, paintedFontFamilyName } from '../../store/package/font-family-name.ts';
 import { fontTableAlternates } from '../../store/package/font-table-alternates.ts';
 import { serializeOoxmlPart } from '../../store/package/ooxml-tree.ts';
 import { collectDocumentFonts } from '../../binding/document-catalog.ts';
@@ -76,6 +76,20 @@ test('punctuation remains part of one safe font name', () => {
     expect(fontFamilyName(value)).toBe(value);
   for (const value of ['', ' ', 'A";color:red', 'A\\B', 'A\nB', 'A'.repeat(65)])
     expect(fontFamilyName(value)).toBeNull();
+});
+
+test('cached names preserve list parsing, trimming and Unicode length limits after eviction', () => {
+  const limit = '𐐀'.repeat(64);
+  for (let pass = 0; pass < 2; pass++) {
+    for (const name of ['Georgia,Verdana', ' Georgia ', limit])
+      expect(fontFamilyName(name)).toBe(name);
+    expect(paintedFontFamilyName('Georgia,Verdana')).toBe('Georgia');
+    expect(paintedFontFamilyName(' Georgia ')).toBe('Georgia');
+    expect(paintedFontFamilyName(limit)).toBe(limit);
+    expect(fontFamilyName(limit + '𐐀')).toBeNull();
+    expect(paintedFontFamilyName('Georgia"')).toBe('Cambria');
+    for (let i = 0; i < 300; i++) expect(fontFamilyName(`Face ${i}`)).toBe(`Face ${i}`);
+  }
 });
 
 test('canonical package aliases preserve complete primary and alternate names', () => {

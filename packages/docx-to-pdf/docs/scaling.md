@@ -268,6 +268,33 @@ On a 14-core test machine, four workers converted about three times as many docu
 
 Page compression runs on the Node.js thread pool, which all workers share. The default size is four threads. When you use more than four workers, set the `UV_THREADPOOL_SIZE` environment variable to the number of workers before Node.js starts.
 
+### Limit memory during a sequential batch
+
+Reuse one worker when you convert many documents and need only one result at a time. Read the next document after you write the previous PDF. This keeps queued inputs and completed PDFs out of memory.
+
+```ts
+import { readFile, writeFile } from 'node:fs/promises';
+import { createPdfExportPool } from '@docx-editor.dev/docx-to-pdf';
+
+async function convertFiles(files: Iterable<{ input: string; output: string }>) {
+  const pool = createPdfExportPool({
+    workers: 1,
+    warmUp: false,
+    resourceLimits: { maxOldGenerationSizeMb: 256, maxYoungGenerationSizeMb: 16 },
+  });
+  try {
+    for (const { input, output } of files) {
+      const result = await pool.exportPdf(await readFile(input));
+      await writeFile(output, result.bytes, { flag: 'wx' });
+    }
+  } finally {
+    await pool.close();
+  }
+}
+```
+
+Test these example heap limits with your largest documents. A worker can exceed the heap limit and fail a conversion. Measure peak process memory across the full batch, including images and font buffers. If memory grows across conversions, use `maxJobsPerWorker` to replace the worker periodically. Each replacement loads the converter and fonts again.
+
 ### Set deadlines
 
 - **Conversion:** `timeoutMs` counts from the moment a worker starts the document, not from your call. The default is 60000 ms. The worker checks the deadline between steps. When one step runs longer, the pool stops the worker up to 500 ms after the deadline and starts another. The document rejects with a `timedOut` `ExportResourceError`.

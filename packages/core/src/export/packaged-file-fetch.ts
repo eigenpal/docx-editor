@@ -251,7 +251,8 @@ export function createPackagedFileFetch(options: PackagedFileFetchOptions): type
   }
   const trustedRoots = trustedRootDirectories(options.trustedRoot);
   const maxBytes = parseMaxBytes(options.maxBytes);
-  const read = options.read ?? createNodePackagedFileRead(trustedRoots);
+  const injectedRead = options.read;
+  const read = injectedRead ?? createNodePackagedFileRead(trustedRoots);
   const networkFetch = options.networkFetch ?? fetch;
   return (async (
     input: string | URL | { readonly url: string },
@@ -302,9 +303,16 @@ export function createPackagedFileFetch(options: PackagedFileFetchOptions): type
     } finally {
       hostSignal?.removeEventListener('abort', forwardAbort);
     }
+    // A packaged w:rFonts face (CT_Fonts, ECMA-376 Part 1 §17.3.2.26) can be
+    // several MiB. The built-in reader owns its buffer. Hand it to the stream
+    // without a second copy. An injected reader may retain or reuse its bytes.
     return new Response(
-      bytes as unknown as NonNullable<ConstructorParameters<typeof Response>[0]>,
-      { status: 200 }
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(injectedRead ? new Uint8Array(bytes) : bytes);
+          controller.close();
+        },
+      })
     );
   }) as typeof fetch;
 }

@@ -103,6 +103,7 @@ import { styleForFontSlot } from './script-itemization.ts';
 import {
   createLineExclusionClearance,
   createLineExclusionProbe,
+  inheritedPageZones,
   exclusionZoneAppliesToLine,
   zoneOpensBefore,
 } from './line-exclusion-clearance.ts';
@@ -414,20 +415,18 @@ export function breakParagraph(
           ...(flow.revisionAuthorFilter ? { revisionAuthorFilter: flow.revisionAuthorFilter } : {}),
         })
       : emptyExclusionZones;
+  const inheritedZones = !sameParagraphAnchorStarts.length
+    ? breakSpace.zones(flow?.pageExclusionZones ?? emptyExclusionZones)
+    : undefined;
   const activeExclusionZones = (): readonly ExclusionZone[] => {
-    if (!flow?.pageExclusionZones?.length && anchorLineTopByModelStart.size === 0)
-      return emptyExclusionZones;
-    const pageZones =
-      flow?.pageExclusionZones?.filter((zone) => {
-        if (!exclusionZoneAppliesToLine(zone, paragraphId, line, anchorLineStartByOffset))
-          return false;
-        // Anchor paragraph uses break-time synthesis; page zones are for inherited bands only.
-        if (zone.anchorParagraphId === paragraphId) {
-          if (!zone.sourceKind && zone.input.mode === 'topAndBottom') return false;
-          if (flow?.anchorCellBox != null) return false;
-        }
-        return true;
-      }) ?? [];
+    if (inheritedZones) return inheritedZones;
+    const pageZones = inheritedPageZones(
+      flow?.pageExclusionZones,
+      paragraphId,
+      line,
+      anchorLineStartByOffset,
+      flow?.anchorCellBox != null
+    );
     // A story whose text ignores its anchors' wrap (a header before mode 15) carves nothing.
     const anchorsWrap = flow?.cellAnchorScope?.anchorsWrapText !== false;
     const synthesizedWrap =

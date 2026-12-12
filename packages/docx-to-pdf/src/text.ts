@@ -3,7 +3,7 @@ Copyright (c) 2026 Eigenpal, Inc. All rights reserved.
 Licensed under the EigenPal Pro Evaluation License 1.0 — see packages/docx-to-pdf/LICENSE.md.
 Production use requires a commercial agreement: licensing@eigenpal.com
 */
-import { createGlyphBatch } from './glyph-batch.ts';
+import { createGlyphBatch, penOrigins } from './glyph-batch.ts';
 import type { ResolvedRevisionMarkup } from '@docx-editor.dev/core/editor';
 import { markupColor, spanMarkup, type RowRevision } from './revision-markup.ts';
 import { PDFName, type PDFDocument, type PDFPage, type PDFRef } from 'pdf-lib';
@@ -24,7 +24,6 @@ import {
   type BlockFragmentRecord,
   type LayoutBox,
   type SemanticSpanVisit,
-  type ShapedRun,
 } from '@docx-editor.dev/core/layout';
 import { lineEndBlankWidth } from '@docx-editor.dev/core/output';
 import { ownedGapAfter } from './owned-gap.ts';
@@ -95,36 +94,6 @@ function rightToLeftOnly(line: SemanticSpanVisit['line']): boolean {
   return known;
 }
 
-/**
- * Pen positions for a run, summed from the UNROUNDED advances.
- *
- * A glyph's position is the running sum of the advances before it, written either as the `Tm`
- * that opens its batch or as the `TJ` adjustment that precedes it. `ShapedGlyph.originX` is that sum over advances already rounded to
- * the fixed-point grid, which biases every instance of a character the same way: the error
- * does not cancel, it grows with the glyph count. Summing before rounding and rounding once,
- * at the absolute position, removes it. Worth 0.0022pt at the end of a 90-glyph 11pt line in
- * `footnote-overlap-regression.docx` — small, because the layout grid is 1/1000pt. The larger
- * residual against the expected PDF on that page is that PDF's own quantisation: it shows a
- * whole run at once and lets the consumer accumulate integer 1/1000-em widths, which is
- * 0.0055pt of step at 11pt. See `.cache/pdf/claude-advance-exact/`.
- *
- * Layout is untouched: line breaking still measures the rounded advances, and this only
- * decides where a glyph is drawn inside a span whose own origin layout already fixed.
- *
- * Indexed by glyph, so it makes no assumption about the order paint walks clusters in.
- */
-function penOrigins(run: ShapedRun): readonly number[] | undefined {
-  const advances = run.exactAdvancesX;
-  if (!advances || advances.length !== run.glyphs.length) return undefined;
-  const origins: number[] = [];
-  let pen = 0;
-  for (const advance of advances) {
-    origins.push(pen);
-    pen += advance;
-  }
-  return origins;
-}
-
 export class TextWriter {
   readonly faces = new Map<string, EmbeddedFace>();
   /** Outline glyphs of the current line, for {@link takeOutlines}. */
@@ -192,7 +161,8 @@ export class TextWriter {
     const shaped = this.session.shapeLaidOutText(span);
     // Name the font. Nearly every unshaped span is text in a family the document neither
     // embeds nor the bundle carries, and the reader's fix is to supply that family.
-    const family = styleForFontSlot(span.style, span.fontSlot).fontFamily ?? 'the default font';
+    const style = styleForFontSlot(span.style, span.fontSlot);
+    const family = style.fontFamily ?? 'the default font';
     if (!shaped)
       return report(
         'unshaped-text',
@@ -205,7 +175,6 @@ export class TextWriter {
       );
     const face = this.embeddedFace(shaped.font, visit, page);
     if (!face) return '';
-    const style = styleForFontSlot(span.style, span.fontSlot);
     const factor = glyphSizeFactorOf(style);
     // The drawn size goes on the same 0.24pt device grid as baselines
     // and rules, never on a half point: 11 draws at 11.04, 13 at 12.96, 10.5 at 10.56 and
@@ -313,7 +282,14 @@ export class TextWriter {
     // extension namespace that a consumer reads or ignores (Part 3, 7.2). Other text is filled
     // only. An emoji carrier returns to this mode, so the glyphs after the emoji keep the outline.
     const runMode = style.textOutline ? '2 Tr' : '0 Tr';
-    const origins = penOrigins(shaped.run);
+    const { clusters, exactAdvancesX } = shaped.run;
+    // Native w:t runs (CT_Text, ECMA-376 Part 1 §17.3.3.31) normally cover the
+    // glyphs in order. Keep indexed origins for reordered or discontinuous runs.
+    const ordered = clusters.every((c, i) => c.glyphStart === (i ? clusters[i - 1]!.glyphEnd : 0));
+    const origins = ordered ? undefined : penOrigins(shaped.run);
+    const advances =
+      ordered && exactAdvancesX?.length === shaped.run.glyphs.length ? exactAdvancesX : undefined;
+    let pen = 0;
     const batch = createGlyphBatch(out, horizontal);
     // The color glyphs of a COLR face are not written as text: a PDF font has no color
     // glyph, and the line's `ActualText` already carries the characters. Their palette
@@ -344,7 +320,9 @@ export class TextWriter {
     let activeSize = size;
     let activeFace = face;
     let activeIdentity = shaped.font.identity;
-    for (const cluster of [...shaped.run.clusters].sort((a, b) => a.glyphStart - b.glyphStart)) {
+    for (const cluster of ordered
+      ? clusters
+      : [...clusters].sort((a, b) => a.glyphStart - b.glyphStart)) {
       const identity = shaped.fonts?.[cluster.fontSpan];
       if (identity && identity.identity !== activeIdentity) {
         const clusterFace = this.embeddedFace(identity, visit, page);
@@ -376,7 +354,8 @@ export class TextWriter {
           }
           activeSize = glyphSize;
         }
-        const origin = origins?.[i] ?? glyph.originX;
+        const origin = advances ? pen : (origins?.[i] ?? glyph.originX);
+        if (advances) pen += advances[i]!;
         const gx = x + (origin + glyph.offsetX) * scale * horizontal + extra;
         const gy = baseline + (glyph.originY + glyph.offsetY) * scale;
         const paint = activeFace.colorLayers
@@ -501,7 +480,9 @@ export class TextWriter {
         }
       extra +=
         text.length * style.characterSpacingPt +
-        (text.match(/ /g)?.length ?? 0) * (style.shaping?.wordSpacingPt ?? 0) +
+        (style.shaping?.wordSpacingPt
+          ? (text.match(/ /g)?.length ?? 0) * style.shaping.wordSpacingPt
+          : 0) +
         emboldened * activeSize * SYNTHETIC_BOLD_ADVANCE_EM * horizontal;
     }
     batch.flush();

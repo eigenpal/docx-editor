@@ -34,11 +34,14 @@ test('glyph copies past the short loca limit keep every outline', async () => {
     faceIndex: 0,
     request: { family: 'Noto Sans Arabic', weight: 400, style: 'normal' },
   } as unknown as ExportAdmittedFontFace;
+  const before = bytes.slice();
   const face = new EmbeddedFace(doc, admitted, 1);
   const glyphOfCode = new Map<string, number>();
   for (let glyph = 1; glyph < original.numGlyphs; glyph++)
     for (const text of ['a', 'b']) glyphOfCode.set(face.encode(glyph, text), glyph);
   await face.finish(new Work(new AbortController().signal));
+  // Subset component IDs must never overwrite the shared face.
+  expect(bytes).toEqual(before);
 
   const streams = doc.context
     .enumerateIndirectObjects()

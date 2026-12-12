@@ -256,12 +256,22 @@ export async function paint(
   if (layout.displayMode === 'all-markup')
     forEachStoryBlocks((blocks) => indexRowRevisions(blocks, rowRevisions, () => work.tick()));
   // Match the visible document order before adding authors from resolved-away revisions.
-  const spans: SemanticSpanVisit[] = [];
+  const pageGroups = new Map<number, Map<object, SemanticSpanVisit[]>>();
   forEachSemanticSpan(
     layout,
     (visit) => {
       work.tick();
-      spans.push(visit);
+      let lines = pageGroups.get(visit.page.index);
+      if (!lines) {
+        lines = new Map();
+        pageGroups.set(visit.page.index, lines);
+      }
+      let group = lines.get(visit.line);
+      if (!group) {
+        group = [];
+        lines.set(visit.line, group);
+      }
+      group.push(visit);
       // A synthetic span carries only the marker from an empty paragraph.
       if (!visit.line.spans.length) return;
       for (const revision of visit.span.revisions ?? []) addAuthor(revision.author);
@@ -527,169 +537,139 @@ export async function paint(
   // over the glyphs as if they were visual and reverse them, so a logical Arabic or Hebrew
   // line extracted scrambled or backwards. Without it they read each glyph's own ToUnicode
   // in visual order and reorder the line themselves (ISO 32000-1 §9.10.3, §14.9.4).
-  const pageGroups = new Map<number, Map<object, SemanticSpanVisit[]>>();
-  for (const visit of spans) {
-    let lines = pageGroups.get(visit.page.index);
-    if (!lines) {
-      lines = new Map();
-      pageGroups.set(visit.page.index, lines);
-    }
-    let group = lines.get(visit.line);
-    if (!group) {
-      group = [];
-      lines.set(visit.line, group);
-    }
-    group.push(visit);
-  }
-  // The first span of each line, and whether that line keeps logical text per span.
-  const lineStarts = new Map<SemanticSpanVisit, boolean>();
-  // Logical text where a kana and its sound mark compose across or inside spans, and the spans
-  // whose text went to the span before them.
-  const composedTexts = new Map<SemanticSpanVisit, string>();
-  const absorbedSpans = new Set<SemanticSpanVisit>();
-  spans.length = 0;
-  for (const lines of pageGroups.values())
-    for (const group of lines.values()) {
-      const rightToLeft = group.some((v) => (v.span.style.shaping?.level ?? 0) % 2 === 1);
-      group.sort((a, b) => a.absoluteBox.x - b.absoluteBox.x);
-      lineStarts.set(group[0]!, !rightToLeft);
-      for (const visit of group) spans.push(visit);
-      if (!rightToLeft && group.some((visit) => /[\u3099\u309a]/u.test(visit.span.text))) {
-        // A mark span with no advance draws over its base: the face joins the pair.
-        const composed = composeSoundMarks(
-          group.map((visit) =>
-            composeJoinedPairs(
-              spanLogicalText(visit),
-              text.session.shapeLaidOutText(visit.span)?.run
-            )
-          ),
-          (index) => group[index]!.span.box.width <= 0.001
-        );
-        group.forEach((visit, index) => {
-          composedTexts.set(visit, composed.texts[index]!);
-          if (composed.absorbed.has(index)) absorbedSpans.add(visit);
-        });
-      }
-    }
   let logicalText = false;
   /** Painted operators, with their logical text when the line keeps it. */
   const withActualText = (painted: string, logical: string, absorbed = false): string =>
     logicalText && painted && (logical || absorbed)
       ? `/Span << /ActualText <FEFF${unicodeHex(logical)}> >> BDC\n${painted}\nEMC`
       : painted;
-  // The buffer of the line being painted, which receives that line's outline glyphs.
-  let lineOut: string[] | undefined;
-  const placeOutlines = (): void => {
-    const outlines = text.takeOutlines();
-    if (outlines && lineOut) lineOut.push(outlines);
-  };
   const markersByPage = new Map<number, Set<object>>();
-  for (let i = 0; i < spans.length; i++) {
-    if (i % 128 === 0) await work.yield();
-    const visit = spans[i]!,
-      page = pages[visit.page.index]!,
-      out = outFor(visit);
-    if (lineStarts.has(visit)) {
-      placeOutlines();
-      lineOut = out;
-      logicalText = lineStarts.get(visit)!;
-    }
-    let markers = markersByPage.get(visit.page.index);
-    if (!markers) {
-      markers = new Set();
-      markersByPage.set(visit.page.index, markers);
-    }
-    const marker = visit.paragraph.marker;
-    if (marker && !markers.has(visit.paragraph)) {
-      markers.add(visit.paragraph);
-      // A picture bullet replaces the marker glyph. Anything undrawable — missing, external,
-      // still decoding, refused, or a format this writer cannot embed — answers '' and the
-      // level's `w:lvlText` is painted instead, which is the standard fall back.
-      const picture = marker.picture
-        ? await images.paintListMarkerPicture(
-            marker.picture,
-            {
-              ...marker.picture.box,
-              x: marker.picture.box.x + visit.storyOrigin.x - visit.page.box.x,
-              y: marker.picture.box.y + visit.storyOrigin.y - visit.page.box.y,
-            },
-            page,
-            visit.page.index
-          )
-        : '';
-      if (picture) out.push(picture);
-      else
-        // A right-to-left marker comes as visual pieces, one per direction run. A marker that
-        // mixes scripts comes as one piece per script, each shaped with its own script.
-        for (const [index, piece] of (marker.pieces ?? [marker]).entries())
-          out.push(
-            // The trailing space keeps the marker apart from the text in extraction.
-            withActualText(
-              text.paint(
+  // Paint w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) in line order. Only the
+  // current line needs the sound mark mapping. Keep its first visit for borders.
+  let count = 0;
+  for (const lines of pageGroups.values()) {
+    for (const group of lines.values()) {
+      if (group.length > 1) group.sort((a, b) => a.absoluteBox.x - b.absoluteBox.x);
+      logicalText = !group.some((v) => (v.span.style.shaping?.level ?? 0) % 2 === 1);
+      const composed =
+        logicalText && group.some((visit) => /[\u3099\u309a]/u.test(visit.span.text))
+          ? composeSoundMarks(
+              group.map((visit) =>
+                composeJoinedPairs(
+                  spanLogicalText(visit),
+                  text.session.shapeLaidOutText(visit.span)?.run
+                )
+              ),
+              (index) => group[index]!.span.box.width <= 0.001
+            )
+          : undefined;
+      let lineOut: string[] | undefined;
+      for (let index = 0; index < group.length; index++) {
+        if (count++ % 128 === 0) await work.yield();
+        const visit = group[index]!,
+          page = pages[visit.page.index]!,
+          out = outFor(visit);
+        if (index === 0) lineOut = out;
+        let markers = markersByPage.get(visit.page.index);
+        if (!markers) {
+          markers = new Set();
+          markersByPage.set(visit.page.index, markers);
+        }
+        const marker = visit.paragraph.marker;
+        if (marker && !markers.has(visit.paragraph)) {
+          markers.add(visit.paragraph);
+          // A picture bullet replaces the marker glyph. Anything undrawable — missing, external,
+          // still decoding, refused, or a format this writer cannot embed — answers '' and the
+          // level's `w:lvlText` is painted instead, which is the standard fall back.
+          const picture = marker.picture
+            ? await images.paintListMarkerPicture(
+                marker.picture,
                 {
-                  ...visit,
-                  span: {
-                    ...visit.span,
-                    text: piece.text,
-                    style: piece.style,
-                    box: piece.box,
-                    link: undefined,
-                    revisions: markerRevisions(visit),
-                  },
-                  absoluteBox: markerMarkBox(visit, piece.box, !marker.pieces),
+                  ...marker.picture.box,
+                  x: marker.picture.box.x + visit.storyOrigin.x - visit.page.box.x,
+                  y: marker.picture.box.y + visit.storyOrigin.y - visit.page.box.y,
                 },
                 page,
-                true
-              ),
-              piece.text + (index === (marker.pieces?.length ?? 1) - 1 ? ' ' : '')
-            )
+                visit.page.index
+              )
+            : '';
+          if (picture) out.push(picture);
+          else
+            // A right-to-left marker comes as visual pieces, one per direction run. A marker that
+            // mixes scripts comes as one piece per script, each shaped with its own script.
+            for (const [index, piece] of (marker.pieces ?? [marker]).entries())
+              out.push(
+                // The trailing space keeps the marker apart from the text in extraction.
+                withActualText(
+                  text.paint(
+                    {
+                      ...visit,
+                      span: {
+                        ...visit.span,
+                        text: piece.text,
+                        style: piece.style,
+                        box: piece.box,
+                        link: undefined,
+                        revisions: markerRevisions(visit),
+                      },
+                      absoluteBox: markerMarkBox(visit, piece.box, !marker.pieces),
+                    },
+                    page,
+                    true
+                  ),
+                  piece.text + (index === (marker.pieces?.length ?? 1) - 1 ? ' ' : '')
+                )
+              );
+        }
+        const markup =
+          layout.displayMode === 'all-markup'
+            ? spanMarkup(visit, revisionMarkup, rowRevisions.get(visit.paragraph))
+            : null;
+        const markupFill =
+          markup && markup.background !== 'none'
+            ? markupBackground(markup.background, authorSlots.get(markup.author) ?? 0)
+            : undefined;
+        const fill =
+          markupFill ?? HIGHLIGHTS[visit.span.style.highlight ?? ''] ?? visit.span.style.shading;
+        if (fill) {
+          // The band runs on across the gap the span owns, as screen paint draws it.
+          const band = markupFill ? text.bandBox(visit) : text.characterFillBox(visit);
+          // A highlight or shading stops at the line's last visible character: the spaces that
+          // end the line carry none (`lineEndBlankWidth`).
+          const blank = text.lineEndBlank(visit);
+          const ownedGap = ownedFillGapAfter(visit);
+          const gap = blank > 0 ? -Math.max(blank, -Math.min(0, ownedGap)) : ownedGap;
+          const right = band.x + band.width + gap;
+          // Both ends on the grid, so the fills of two abutting spans share one edge. Rounding the
+          // left edge and flooring the width apart left a hairline between them. A fill narrower
+          // than one grid step keeps the one step it always drew.
+          const widened = widenToGridEdge(band, -visit.page.box.x, right);
+          const owned = widened !== band ? widened : { ...band, width: right - band.x };
+          if (owned.width > 0.001)
+            out.push(
+              `${color(fill)} rg ${rect(owned, -visit.page.box.x, -visit.page.box.y, pageHeight(page), true)} f`
+            );
+        }
+        const clipping = visit.paragraph.clipToBox;
+        if (clipping)
+          out.push(
+            `q ${rect(visit.paragraph.box, visit.storyOrigin.x - visit.page.box.x, visit.storyOrigin.y - visit.page.box.y, pageHeight(page))} W n`
           );
-    }
-    const markup =
-      layout.displayMode === 'all-markup'
-        ? spanMarkup(visit, revisionMarkup, rowRevisions.get(visit.paragraph))
-        : null;
-    const markupFill =
-      markup && markup.background !== 'none'
-        ? markupBackground(markup.background, authorSlots.get(markup.author) ?? 0)
-        : undefined;
-    const fill =
-      markupFill ?? HIGHLIGHTS[visit.span.style.highlight ?? ''] ?? visit.span.style.shading;
-    if (fill) {
-      // The band runs on across the gap the span owns, as screen paint draws it.
-      const band = markupFill ? text.bandBox(visit) : text.characterFillBox(visit);
-      // A highlight or shading stops at the line's last visible character: the spaces that
-      // end the line carry none (`lineEndBlankWidth`).
-      const blank = text.lineEndBlank(visit);
-      const ownedGap = ownedFillGapAfter(visit);
-      const gap = blank > 0 ? -Math.max(blank, -Math.min(0, ownedGap)) : ownedGap;
-      const right = band.x + band.width + gap;
-      // Both ends on the grid, so the fills of two abutting spans share one edge. Rounding the
-      // left edge and flooring the width apart left a hairline between them. A fill narrower
-      // than one grid step keeps the one step it always drew.
-      const widened = widenToGridEdge(band, -visit.page.box.x, right);
-      const owned = widened !== band ? widened : { ...band, width: right - band.x };
-      if (owned.width > 0.001)
         out.push(
-          `${color(fill)} rg ${rect(owned, -visit.page.box.x, -visit.page.box.y, pageHeight(page), true)} f`
+          withActualText(
+            visit.span.equation ? paintEquation(visit, page, text, work) : text.paint(visit, page),
+            composed?.texts[index] ?? spanLogicalText(visit),
+            composed?.absorbed.has(index)
+          )
         );
+        if (clipping) out.push('Q');
+        linkAnnotation(doc, page, visit, names);
+      }
+      const outlines = text.takeOutlines();
+      if (outlines && lineOut) lineOut.push(outlines);
+      group.length = 1;
     }
-    const clipping = visit.paragraph.clipToBox;
-    if (clipping)
-      out.push(
-        `q ${rect(visit.paragraph.box, visit.storyOrigin.x - visit.page.box.x, visit.storyOrigin.y - visit.page.box.y, pageHeight(page))} W n`
-      );
-    out.push(
-      withActualText(
-        visit.span.equation ? paintEquation(visit, page, text, work) : text.paint(visit, page),
-        composedTexts.get(visit) ?? spanLogicalText(visit),
-        absorbedSpans.has(visit)
-      )
-    );
-    if (clipping) out.push('Q');
-    linkAnnotation(doc, page, visit, names);
   }
-  placeOutlines();
   // Draw grouped character borders after highlights, which may otherwise cover an
   // earlier run's edge. Geometry and grouping are shared with the screen painter.
   for (const lines of pageGroups.values()) {
@@ -715,6 +695,7 @@ export async function paint(
       if (visit.paragraph.clipToBox) out.push('Q');
     }
   }
+  pageGroups.clear();
   // A group's text box members: the group's own picture and shapes, then each member's
   // decorations and text, clipped to that member's content box and turned with the member,
   // all inside the group's paint bounds — the same boxes the screen painter clips to.

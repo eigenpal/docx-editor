@@ -70,6 +70,14 @@ async function extract(body: string): Promise<{ regions: string[]; glyphTexts: s
 const regions = async (body: string) => (await extract(body)).regions;
 
 describe('the PDF text of a kana and a sound mark that joins it is the precomposed character', () => {
+  test('a joined pair on one line does not absorb text on the next line', async () => {
+    const text = await regions(
+      run(JOINING, 'か') + run(JOINING, VOICED) + '</w:p><w:p>' + run(JOINING, 'あ')
+    );
+    expect(text.join('')).toBe('があ');
+    expect(text.at(-1)).toBe('あ');
+  });
+
   test('a face that joins the pair in one glyph', async () => {
     const { regions, glyphTexts } = await extract(run(JOINING, `か${VOICED}あ`));
     expect(regions.join('')).toBe('があ');
