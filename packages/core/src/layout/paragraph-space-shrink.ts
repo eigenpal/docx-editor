@@ -86,10 +86,13 @@ export function createShrinkProbe<Zone>(
     const active = zones();
     if (active.length === 0) return undefined;
     if (paragraphRtl) return Infinity;
+    const passages = intervals(active);
+    // A pen past the end of the last passage, after spaces that shrink, is still in it.
+    const last = passages.at(-1);
+    if (last && penX >= last.end) return last.start;
     return (
-      intervals(active).find(
-        (interval) => penX >= interval.start - 0.001 && penX <= interval.end + 0.001
-      )?.start ?? Infinity
+      passages.find((interval) => penX >= interval.start - 0.001 && penX <= interval.end + 0.001)
+        ?.start ?? Infinity
     );
   };
 }

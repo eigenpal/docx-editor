@@ -635,10 +635,13 @@ export function breakParagraph(
     const zones = activeExclusionZones();
     if (zones.length === 0) return Math.max(base, segmentRight - lineOrigin());
     applyTopAndBottomSkipIfNeeded();
+    // Spaces that shrink let a justified line run past the end of its last passage, which
+    // still bounds it, as the text edge does on a line beside no float.
+    const last = availableIntervals(zones).at(-1);
+    if (last && lineOrigin() >= last.start - 0.001 && lineOrigin() + line.width >= last.end)
+      return Math.min(base, last.end - lineOrigin() - borders.trailing);
     if (!snapLineToAvailableInterval()) return 0;
-    const intervals = availableIntervals(zones);
-    const origin = lineOrigin() + line.width;
-    const remaining = remainingWidthAtX(origin, intervals);
+    const remaining = remainingWidthAtX(lineOrigin() + line.width, availableIntervals(zones));
     if (remaining <= 0.001) return 0;
     return Math.min(base, line.width + remaining - borders.trailing);
   };
