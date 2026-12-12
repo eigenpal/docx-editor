@@ -205,6 +205,7 @@ The pull request and release workflows run the same package matrix. The shard fo
 
 - With the same format, the test changes the server version and rolls it back while two participants edit.
 - If any format field changes, the test checks both deployment orders, overlapping servers, inactive rooms, missing participants, and crash recovery.
+- If the preceding release shares the bridge format, the test creates a room with that release. It verifies all three builds’ edits after restart and checks that migration runs once.
 - If the published SDK cannot drain rooms, publish a bridge with the same format first. Capture it in the catalog.
 - If any required scenario fails or returns no result, the matrix fails. Inspect `live-room-upgrade` in `.cache/collaboration/failure.json`.
 

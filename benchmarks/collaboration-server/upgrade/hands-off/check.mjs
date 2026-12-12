@@ -11,6 +11,7 @@
 // --later    the same for the later format
 // --only     run one scenario: drain, clients-first, overlap, cold-rooms, crash, missing-peer, or
 //            same-format, for two builds of one format
+// --previous optional build on the earlier format, creates the drain room before the bridge
 // --next     optional third package directory, adds the successive-upgrades scenario
 // --installed  use isolated installations from the compatibility matrix instead of tarballs
 // --keep     keep the working directory and print where it is
@@ -178,7 +179,9 @@ function start(directory, script, args, label) {
             clearTimeout(timer);
             waiters.splice(waiters.indexOf(check), 1);
             reject(
-              new Error(`${label}: exited with ${exitCode} before ${what}\n${errors.slice(-800)}`)
+              new Error(
+                `${label}: exited with ${exitCode} before ${what}\n${JSON.stringify(lines.at(-1))}\n${errors.slice(-800)}`
+              )
             );
           }
         };
@@ -195,15 +198,7 @@ function start(directory, script, args, label) {
 
 const running = new Set();
 
-async function startServer(
-  directory,
-  port,
-  rooms,
-  id,
-  holdMs = 3000,
-  previous,
-  recoveryMs = 90000
-) {
+async function startServer(directory, port, rooms, id, holdMs, previous, recoveryMs = 90000) {
   const server = start(
     directory,
     'server.mjs',
@@ -214,15 +209,19 @@ async function startServer(
       rooms,
       '--id',
       id,
-      '--hold-ms',
-      String(holdMs),
+      ...(holdMs ? ['--hold-ms', String(holdMs)] : []),
       '--recovery-ms',
       String(recoveryMs),
       ...(previous ? ['--previous-server', path.join(previous, 'server.mjs')] : []),
     ],
     `server ${id}`
   );
-  await server.line((line) => line.listening === port, 'the server to listen');
+  // The replacement listens only after the previous build finishes its recovery window.
+  await server.line(
+    (line) => line.listening === port,
+    'the server to listen',
+    30_000 + (previous ? recoveryMs : 0)
+  );
   return server;
 }
 
@@ -314,13 +313,32 @@ const scenarios = {
     mkdirSync(rooms);
     const port = await freePort();
     const room = roomName('drain');
+    // Keep one database and one room ID across the original deployment, bridge and format change.
+    const previous = option('--previous');
+    let original = [];
+    if (previous) {
+      const build = install(work, 'previous', path.resolve(previous));
+      const server = await startServer(build, port, rooms, 'original');
+      const author = startClient(build, port, room, 'alice', 'create', ['--prefix', 'p']);
+      await author.line((line) => line.typedCount >= 20, 'edits before the bridge');
+      author.kill();
+      original = (await tokensOf(author)).typed;
+      expect(original.length >= 20, 'missing original edits');
+      await stop(server);
+    }
     const first = await startServer(earlier, port, rooms, 'earlier-1');
-    const alice = startClient(earlier, port, room, 'alice', 'create', ['--prefix', 'a']);
-    await alice.line((line) => line.joined, 'alice to create the room');
+    const alice = startClient(earlier, port, room, 'alice', previous ? 'join' : 'create', [
+      '--prefix',
+      'a',
+    ]);
+    await alice.line((line) => line.joined, 'alice to open the room');
     const bob = startClient(earlier, port, room, 'bob', 'join', ['--prefix', 'b']);
     await bob.line((line) => line.joined, 'bob to join');
     await alice.line((line) => line.typedCount >= 30, 'alice to type');
     await bob.line((line) => line.typedCount >= 30, 'bob to type');
+
+    expect(first.events('room-upgraded').length === 0, 'the bridge converted a room');
+    if (previous) expectTokens(await readRoom(earlier, port, room), original, 'bridge');
 
     // The deployment: no pause, no export job, no message to the participants.
     const drained = await stop(first);
@@ -328,7 +346,8 @@ const scenarios = {
     const second = await startServer(later, port, rooms, 'later-1');
     const [aliceEnd, bobEnd] = await Promise.all([tokensOf(alice), tokensOf(bob)]);
     expect((await alice.exited) === 42 && (await bob.exited) === 42, 'participants did not reload');
-    expect(aliceEnd.reload === 'collaboration-client-outdated', 'alice: no direction');
+    for (const end of [aliceEnd, bobEnd])
+      expect(end.reload === 'collaboration-client-outdated', 'missing refresh direction');
 
     // The reload: the same people, with the app of the later deployment.
     const alice2 = startClient(later, port, room, 'alice', 'join', ['--prefix', 'c']);
@@ -368,7 +387,18 @@ const scenarios = {
     await stop(stale);
     expectTokens(await readRoom(later, port, room), alice2End.typed, 'after the stale server');
     await stop(second);
+    const reopened = await startServer(later, port, rooms, 'reopened');
+    const saved = await readRoom(later, port, room);
+    const edits = [original, aliceEnd.typed, bobEnd.typed, alice2End.typed, bob2End.typed].flat();
+    expectTokens(saved, edits, 'after restart');
+    expect(
+      edits.every((token) => saved.indexOf(token) === saved.lastIndexOf(token)),
+      'duplicate edit after restart'
+    );
+    expect(reopened.events('room-upgraded').length === 0, 'repeat migration after restart');
+    await stop(reopened);
     return {
+      original: original.length,
       before: aliceEnd.typed.length + bobEnd.typed.length,
       refusedOnHold: aliceEnd.refused + bobEnd.refused,
       after: alice2End.typed.length + bob2End.typed.length,
@@ -508,7 +538,8 @@ const scenarios = {
     const rooms = path.join(work, 'rooms-missing');
     mkdirSync(rooms);
     const port = await freePort();
-    const first = await startServer(earlier, port, rooms, 'bridge');
+    // Shorten only the killed server's lease. The replacement needs the normal lease during migration.
+    const first = await startServer(earlier, port, rooms, 'bridge', 3000);
     const live = roomName('returning');
     const blocked = roomName('missing');
     const alice = startClient(earlier, port, live, 'alice', 'create', ['--prefix', 'a']);
@@ -523,7 +554,7 @@ const scenarios = {
       rooms,
       (db) => db.prepare('SELECT hash FROM rooms WHERE name=?').get(blocked)?.hash
     );
-    const second = await startServer(later, port, rooms, 'replacement', 3000, earlier, 12000);
+    const second = await startServer(later, port, rooms, 'replacement', undefined, earlier, 12000);
     expect(
       second.lines.some((line) => line.blocked === 1),
       'wrong number of blocked rooms'
@@ -564,7 +595,7 @@ const scenarios = {
         return peer.line((line) => line.typedCount >= count + 20, 'offline edits');
       })
     );
-    const second = await startServer(later, port, rooms, 'later', 3000, earlier);
+    const second = await startServer(later, port, rooms, 'later', undefined, earlier);
     const tokens = (await Promise.all(peers.map(tokensOf))).flatMap((end) => end.typed);
     for (const peer of peers) expect((await peer.exited) === 42, 'missing reload');
     expect(

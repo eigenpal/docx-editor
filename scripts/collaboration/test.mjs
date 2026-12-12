@@ -1,7 +1,7 @@
 import { mkdirSync, rmSync } from 'node:fs';
 import { resolve } from 'node:path';
 import assert from 'node:assert/strict';
-import { json, option, writeJSON, versions, formatOf } from './common.mjs';
+import { json, run, option, writeJSON, versions, formatOf } from './common.mjs';
 import { catalog, verifyCatalog, verifyReleaseFiles } from './catalog.mjs';
 import {
   CACHE,
@@ -10,7 +10,7 @@ import {
   verifyCandidate,
   install,
 } from './installation.mjs';
-import { liveBaseline, liveUpgrade } from './live-upgrade.mjs';
+import { liveBaseline, liveUpgrade, originalRelease } from './live-upgrade.mjs';
 import { Peer } from './peer.mjs';
 import { commentEditScenario } from './comment-edit-scenario.mjs';
 import {
@@ -101,7 +101,15 @@ try {
         console.log(
           `Checking live rooms from ${entry.version} (${entry.format}) to ${info.format}`
         );
-        liveRooms = liveUpgrade(entry, info.format, directory, candidate);
+        const original = originalRelease(value.releases, entry, info.format);
+        if (original) verifyReleaseFiles(original);
+        const previous = original && releaseInstallation(original);
+        try {
+          liveRooms = liveUpgrade(entry, info.format, directory, candidate, run, previous);
+          if (original) liveRooms.originalVersion = original.version;
+        } finally {
+          if (previous) rmSync(previous, { recursive: true, force: true });
+        }
       }
       if (entry.format === info.format) {
         context.phase = 'comment-edit';

@@ -96,8 +96,9 @@ try {
         socket.connectToServer();
       });
     }
-    await p.goto(url);
-    await p.locator('.collab-seat').nth(i).click();
+    // Wait for the application controls, not every Vite asset on a cold checkout.
+    await p.goto(url, { waitUntil: 'commit' });
+    await p.locator('.collab-seat').nth(i).click({ timeout: 60000 });
     await expect(p.locator('.collab-state')).toContainText('Live', { timeout: 20000 });
     return p;
   }
@@ -172,10 +173,10 @@ try {
       );
       page.on('dialog', (dialog) => dialog.accept());
       await Promise.all([
-        page.waitForEvent('domcontentloaded'),
+        page.waitForEvent('framenavigated', (frame) => frame === page.mainFrame()),
         page.getByRole('button', { name: 'Reload tab' }).click(),
       ]);
-      await expect(page.locator('.collab-state')).toContainText('Live', { timeout: 25000 });
+      await expect(page.locator('.collab-state')).toContainText('Live', { timeout: 60000 });
       expect(page.url()).toBe(previous);
       return page;
     })
