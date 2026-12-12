@@ -617,7 +617,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Text and narrower tables wrap around floating tables at their saved positions, also in table cells. A framed heading can stay above a split table, even when the anchor moves to another page. You cannot edit floating-table positions from the interface.',
+      'Text and narrower tables wrap around floating tables at their saved positions, also in table cells. Framed headings can stay above split tables, and empty section marks can anchor tables without adding a line. You cannot edit floating-table positions from the interface.',
   },
   {
     id: 'tables.text-direction',

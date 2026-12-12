@@ -299,7 +299,7 @@ export const MODE_RULES = {
     'ECMA-376 Part 1 §20.4.2.11 positionV'
   ),
   sectionMarkAfterTableKeepsLine: modern(
-    'An empty paragraph that only carries the mark of a section before a continuous section keeps its line and its space after when a table is directly before it. Its space before is not applied. In legacy modes it takes no room there either',
+    'An empty paragraph that only carries the mark of a section before a continuous section keeps its line and its space after after a table, unless the table floats relative to that mark. Its space before is not applied. In legacy modes it takes no room there either',
     'ECMA-376 Part 1 §17.6.18 sectPr'
   ),
   leadingPageBreakTextKeepsSpaceBefore: legacy(

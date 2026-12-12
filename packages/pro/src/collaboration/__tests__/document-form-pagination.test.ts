@@ -158,6 +158,18 @@ test('two editors preserve punctuation across matching runs during edits', async
   await checkPeers(form, 15, [['COST', 'After']]);
 });
 
+test('a floating table anchored to a section mark leaves no extra line in either editor', async () => {
+  const form =
+    '<w:tbl><w:tblPr><w:tblpPr w:vertAnchor="text" w:horzAnchor="margin" w:tblpY="100"/><w:tblW w:w="4800" w:type="dxa"/></w:tblPr>' +
+    '<w:tblGrid><w:gridCol w:w="4800"/></w:tblGrid><w:tr><w:tc>' +
+    p('Cell') +
+    `</w:tc></w:tr></w:tbl><w:p><w:pPr><w:sectPr>${page}</w:sectPr></w:pPr></w:p>` +
+    p('After', 120) +
+    `<w:sectPr><w:type w:val="continuous"/>${page}</w:sectPr>`;
+  // The 145 pt body fits the offset, the row, and the next line with 6 pt left.
+  await checkPeers(form, 15, [['Cell', 'After']]);
+});
+
 test('two editors keep a framed heading above a split floating table', async () => {
   const heading = p('Heading', 12).replace(
     '<w:pPr>',

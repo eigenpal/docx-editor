@@ -1854,9 +1854,12 @@ function* layoutBlocksPass(
   /** The mark a trailing page break kept on its own sheet (`markJoinsBreakSheet`). */
   let markOnBreakSheet = -1;
   /** `markStaysAfterTable` for the paragraph at `at`, before a continuous section. */
-  const staysAfterTable = (at: number, entry: PreparedParagraph): boolean =>
-    options.sectionMarkCollapses === true &&
-    markStaysAfterTable(entry.paragraph, prepared[at - 1], options.compatibilityMode);
+  const staysAfterTable = (at: number, entry: PreparedParagraph): boolean => {
+    const previous = prepared[at - 1];
+    if (!options.sectionMarkCollapses || previous?.kind !== 'table') return false;
+    const anchor = positionedByTable.get(previous.table.id);
+    return markStaysAfterTable(entry.paragraph, anchor, options.compatibilityMode);
+  };
   // Before a continuous section, the empty closing mark is out of flow; its fragment stays.
   const collapsesSectionMark = (at: number, lines?: readonly PendingLine[]): boolean => {
     if (at === markOnBreakSheet) return true;
