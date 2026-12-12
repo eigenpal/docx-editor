@@ -330,7 +330,7 @@ export const wordFeatures: WordFeature[] = [
     roundTrip: 'full',
     tier: 'community',
     notes:
-      'Insert and delete symbols as single characters. Symbols without a Unicode equivalent require their original font, and Find does not match symbols. You cannot edit existing symbol formatting.',
+      'Insert and delete symbols as single characters. Missing legacy symbols keep the placeholder width when available, but require the original font for display. You cannot find symbols or edit their formatting.',
   },
 
   // --- Paragraphs & styles ---------------------------------------------

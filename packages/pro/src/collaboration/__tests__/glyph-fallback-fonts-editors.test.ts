@@ -9,8 +9,9 @@ Production use requires a commercial agreement: licensing@eigenpal.com
 import { beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { strFromU8, unzipSync } from 'fflate';
+import { applyAwarenessUpdate, encodeAwarenessUpdate } from 'y-protocols/awareness';
 import { createDocxEditor, type DocxEditorInstance } from '@docx-editor.dev/core/editor';
-import { initializeHarfBuzz } from '@docx-editor.dev/core/layout';
+import { caretAt, initializeHarfBuzz } from '@docx-editor.dev/core/layout';
 import { packagedFonts } from '../../../../fonts/src/index.ts';
 import { collaborationModule } from '../collaboration-module.ts';
 import { createPeerHarness, zipDocument, type Peer } from './document-peer-support.ts';
@@ -141,6 +142,33 @@ test('a symbol typed by one peer loads the fallback face on both peers', async (
     for (const view of views)
       expect(view.fetched.filter((file) => file === SYMBOL_FACE)).toHaveLength(1);
 
+    // A private symbol with no replacement keeps its advance on both peers.
+    select(left.editor, 1);
+    expect(left.editor.exec({ type: 'insertText', text: '\uf071' }).ok).toBe(true);
+    await shared('A\uf071BR☒');
+    expect(left.editor.exec({ type: 'undo' }).ok).toBe(true);
+    await shared('ABR☒');
+    expect(left.editor.exec({ type: 'redo' }).ok).toBe(true);
+    await shared('A\uf071BR☒');
+    select(left.editor, 1, 2);
+    applyAwarenessUpdate(
+      pair.bob.awareness,
+      encodeAwarenessUpdate(pair.alice.awareness, [pair.alice.ydoc.clientID]),
+      'test'
+    );
+    const remote = pair.bob.room.session.remoteSelections()[0]!;
+    for (const side of ['anchor', 'head'] as const) {
+      const local = left.editor.surface!;
+      const caret = caretAt(local.layout(), local.state().selection[side]);
+      expect(caret).toBeTruthy();
+      expect(
+        caretAt(right.editor.surface!.layout(), {
+          paragraphId: remote[side].nodeId,
+          offset: remote[side].offset,
+        })
+      ).toEqual(caret);
+    }
+
     // Save and reopen: the reopened document lays the symbol out in the same face.
     const cold = document.createElement('div');
     document.body.append(cold);
@@ -164,12 +192,20 @@ test('a symbol typed by one peer loads the fallback face on both peers', async (
     };
     try {
       await until(() => !!reopened.editor.surface);
-      expect(reopened.editor.surface!.session.bodyText()).toBe('ABR☒');
+      expect(reopened.editor.surface!.session.bodyText()).toBe('A\uf071BR☒');
       await until(() => lineHeights(reopened).join() === lineHeights(left).join());
     } finally {
       reopened.editor.destroy();
       cold.remove();
     }
+    pair.pause();
+    select(left.editor, 1, 2);
+    select(right.editor, 2);
+    expect(left.editor.exec({ type: 'deleteText' }).ok).toBe(true);
+    expect(right.editor.exec({ type: 'insertText', text: 'C' }).ok).toBe(true);
+    flush();
+    pair.resume();
+    await shared('ACBR☒');
   } finally {
     for (const view of views) {
       view.editor.destroy();

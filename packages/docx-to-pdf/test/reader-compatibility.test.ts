@@ -31,16 +31,19 @@ async function read(body: string) {
   }
 }
 
-test('a missing glyph does not erase either side of a word or reappear through ActualText', async () => {
-  const body = paragraph('Before\u0378After');
-  const { text, operators, diagnostics } = await read(body);
-  expect(diagnostics.some((d) => d.code === 'missing-glyph')).toBe(true);
-  expect(text.replace(/\s/g, '')).toBe('BeforeAfter');
-  expect(operators).not.toContain('/ActualText');
-  await expect(
-    exportPdf(docx(body), { useSystemFonts: false, fidelityPolicy: 'strict' })
-  ).rejects.toBeInstanceOf(PdfFidelityError);
-});
+test.each(['\u0378', '\uf071'])(
+  'a missing glyph preserves adjacent text and reports the gap (case %#)',
+  async (missing) => {
+    const body = paragraph('Before' + missing + 'After');
+    const { text, operators, diagnostics } = await read(body);
+    expect(diagnostics.some((d) => d.code === 'missing-glyph')).toBe(true);
+    expect(text.replace(/\s/g, '')).toBe('BeforeAfter');
+    expect(operators).not.toContain('/ActualText');
+    await expect(
+      exportPdf(docx(body), { useSystemFonts: false, fidelityPolicy: 'strict' })
+    ).rejects.toBeInstanceOf(PdfFidelityError);
+  }
+);
 
 test('PDFium can read supplementary emoji from ToUnicode without a surrogate ActualText override', async () => {
   const { operators, text } = await read(paragraph('ABC ✅ ❤️ 😀 🧑‍💻 XYZ'));

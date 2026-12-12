@@ -11,7 +11,7 @@ import { runLigatureFeatureKey } from './run-ligatures.ts';
 import { fontMapsCodePoint } from './sfnt-cmap-coverage.ts';
 import { createShapedLineMetrics, type LineMetricsSlot } from './shaped-line-metrics.ts';
 import { withSymbolFaceMetrics } from './symbol-face-metrics.ts';
-import { isSymbolEncodedFamily, symbolFaceByteOf } from './symbol-encoding.ts';
+import { hasSymbolPua, isSymbolEncodedFamily, symbolFaceByteOf } from './symbol-encoding.ts';
 import {
   countAsciiSpaces,
   fallbackCaretAdvances,
@@ -62,6 +62,7 @@ import {
   substitutesOnlyMissingGlyphs,
   type FixedPointRoundingMode,
   type NormalizationPolicy,
+  type ShapedRun,
   type TextShaper,
   type VersionedShapingLibrary,
 } from './shaped-run.ts';
@@ -145,6 +146,17 @@ export interface LayoutEnvironmentShapedMeasurerOptions {
 const MAX_LINE_GAP_FACE_BOXES = 0.5;
 /** Text that can select emoji presentation, which the glyph fallback moves to a color face. */
 const MAY_ASK_FOR_EMOJI = /[\uFE0F\u20E3]/u;
+
+// A legacy symbol byte in w:t (CT_Text, ECMA-376 Part 1 §17.3.3.31) or w:sym
+// (CT_Sym, §17.3.3.30) is specific to its face. After font selection (w:rFonts,
+// CT_Fonts, §17.3.2.26), keep that face's missing-glyph advance for a symbol
+// with no replacement. Other missing characters still need host measurements.
+function needsHostAdvances(run: ShapedRun): boolean {
+  return run.glyphs.some(
+    (glyph) =>
+      glyph.id === 0 && !(glyph.advanceX > 0 && hasSymbolPua(run.text.charAt(glyph.cluster)))
+  );
+}
 
 /** Bound on cached coverage answers per face; a file controls which characters are asked. */
 const MAX_COVERAGE_ENTRIES_PER_FONT = 4096;
@@ -466,9 +478,7 @@ export function createShapedMeasurer(
             return unshapedWidth(text, style, syntheticBold);
           }
           const shaped = shapeLayoutStyleRun(shaper, baseEnvironment, font, style, text);
-          // Missing-glyph advances do not describe the browser's fallback ink.
-          if (shaped.glyphs.some((glyph) => glyph.id === 0))
-            return unshapedWidth(text, style, syntheticBold);
+          if (needsHostAdvances(shaped)) return unshapedWidth(text, style, syntheticBold);
           for (const glyph of shaped.glyphs) total += glyph.advanceX;
           // A face without bold widens each inked glyph when it draws the bold itself.
           if (syntheticBold)
@@ -549,8 +559,7 @@ export function createShapedMeasurer(
         )
           return unshapedAdvances(text, style, syntheticBold);
         const run = shapeLayoutStyleRun(shaper, baseEnvironment, font, style, text);
-        if (run.glyphs.some((glyph) => glyph.id === 0))
-          return unshapedAdvances(text, style, syntheticBold);
+        if (needsHostAdvances(run)) return unshapedAdvances(text, style, syntheticBold);
         const advances =
           shapedCaretAdvances(
             text,
